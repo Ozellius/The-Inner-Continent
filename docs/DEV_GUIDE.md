@@ -38,6 +38,9 @@ All from the repository root.
 | Check the data sources and write `data/game/` | `py tools/data/export.py` |
 | Check only, write nothing | `py tools/data/export.py --check` |
 | Tests of the data checks | `py -m unittest discover -s tools/data` |
+| World sheet of one world, as raw grids | `cargo run --release --bin worldgen -- dump <settings> <folder>` |
+| World sheet parity with the Atlas (20 gate worlds) | `cargo build --release --bin worldgen` then `node tools/parity/world.mjs` |
+| Same, with pictures (Atlas, Rust, differences) | `node tools/parity/world.mjs --pictures [settings ...]`, written to `target/parity/` |
 
 ## Data export
 
@@ -63,7 +66,15 @@ JSON keys are the column names in snake_case without the part in brackets (`Prio
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
-- **Build and test**, on Windows and Linux: core format, lint and tests; type check; build; the window smoke test (Linux on a virtual display).
+- **Build and test**, on Windows and Linux: core format, lint and tests (including the world sheet snapshots); type check; build; world sheet parity with the Atlas; the window smoke test (Linux on a virtual display).
+
+## World generation (M1)
+
+The world sheet (`core/src/worldgen/`) is a port of the Biome Atlas prototype's `genWorld` and `erode`. Settings use the Atlas notation, for example `S100_R3_T10_P900_C1_W1_Acollision_D0.85` (size in km, relief, temperature, rain, coast, seed, setting, diversity). The Atlas biomes come from `data/source/world/atlas_biomes.csv`.
+
+- `js.rs` copies JavaScript behaviour the Atlas relies on: its random stream, `Math.round`, V8's `Math.hypot`, its heap. Math goes through `libm`, so Windows and Linux give the same bits.
+- `tools/parity/world.mjs` runs the Atlas code (cut from `reference/prototypes/biomes.html`) in Node and compares it cell by cell with the Rust dump. Tolerances are at the top of the script. Today 19 of the 20 gate worlds are bit-exact; the 1000 km world differs by one last digit in 4 heights.
+- `core/tests/worldgen_snapshot.rs` hashes five worlds. A changed hash means the generator's output changed: fix it, or raise `GENERATOR_VERSION` by decision.
 - **Data export and checks**, on Linux: the tests of the checks, then the export check.
 
 ## The path of a feature

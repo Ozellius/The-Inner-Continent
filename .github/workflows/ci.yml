@@ -40,6 +40,12 @@ jobs:
       - name: Build client and shell
         run: npm run build
 
+      # M1: the Rust world sheet must match the Biome Atlas prototype on the 20 gate worlds.
+      - name: World sheet parity with the Atlas
+        run: |
+          cargo build --release --bin worldgen
+          node tools/parity/world.mjs
+
       # The window must really open: the shell quits with 0 once the client is drawn.
       - name: Window smoke test (Linux, virtual display)
         if: runner.os == 'Linux'
