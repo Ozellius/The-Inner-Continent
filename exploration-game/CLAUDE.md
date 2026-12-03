@@ -27,8 +27,7 @@ If a snapshot and the live doc disagree, the live doc wins: say so and ask the u
 ## Current state
 
 - Phase: **pre-M0**. Design and texts are done. Next: M0 Setup, then M1 step 1 (world sheet), checked against the Atlas.
-- Decided (TRANSMISSION 221): licence MIT; repository `Ozellius/The-Inner-Continent` on GitHub.
-- Open before M0 (ask the user, never guess): CI on GitHub Actions.
+- Decided (TRANSMISSION 221, 222): licence MIT; public repository `Ozellius/The-Inner-Continent` on GitHub; CI on GitHub Actions (Windows and Linux).
 - Update this section at the end of every milestone.
 
 ## Standing rules (from the user, all binding)
