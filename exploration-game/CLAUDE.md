@@ -27,7 +27,8 @@ If a snapshot and the live doc disagree, the live doc wins: say so and ask the u
 ## Current state
 
 - Phase: **pre-M0**. Design and texts are done. Next: M0 Setup, then M1 step 1 (world sheet), checked against the Atlas.
-- Open before M0 (ask the user, never guess): licence (GPL-3.0 or MIT), repository name and owner, CI on GitHub Actions.
+- Decided (TRANSMISSION 221): licence MIT; repository `Ozellius/The-Inner-Continent` on GitHub.
+- Open before M0 (ask the user, never guess): CI on GitHub Actions.
 - Update this section at the end of every milestone.
 
 ## Standing rules (from the user, all binding)
@@ -75,7 +76,7 @@ For each feature: design entry exists → data rows and schema → core → clie
 ## Git
 
 - Work on a branch per task. Small commits with clear messages.
-- Commit when a step passes its tests. Push and open PRs only when the user asks.
+- Commit when a step passes its tests. Never push: the user pushes to GitHub.
 - Line endings are LF everywhere (`.gitattributes`).
 
 ## Working with the user
