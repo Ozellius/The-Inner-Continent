@@ -1,0 +1,121 @@
+[
+ {
+  "": 1,
+  "collection_biome": "Temperate mountain valley",
+  "animals": 50,
+  "plants_and_fungi": 65,
+  "status": "pilot (16 Nov)"
+ },
+ {
+  "": 2,
+  "collection_biome": "Temperate lowland forest and rivers",
+  "animals": 58,
+  "plants_and_fungi": 61,
+  "status": "batch 1 (24 Nov), accepted"
+ },
+ {
+  "": 3,
+  "collection_biome": "Boreal forest",
+  "animals": 44,
+  "plants_and_fungi": 44,
+  "status": "batch 2 (24 Nov), accepted 25 Nov"
+ },
+ {
+  "": 4,
+  "collection_biome": "Tundra and permafrost",
+  "animals": 33,
+  "plants_and_fungi": 24,
+  "status": "batch 3 (25 Nov), accepted"
+ },
+ {
+  "": 5,
+  "collection_biome": "Ice and high glacier",
+  "animals": 15,
+  "plants_and_fungi": 9,
+  "status": "batch 16 (25 Nov), waiting for review"
+ },
+ {
+  "": 6,
+  "collection_biome": "Steppe and grassland",
+  "animals": 31,
+  "plants_and_fungi": 20,
+  "status": "batch 4 (25 Nov), accepted"
+ },
+ {
+  "": 7,
+  "collection_biome": "Hot desert",
+  "animals": 31,
+  "plants_and_fungi": 16,
+  "status": "batch 8 (25 Nov), accepted"
+ },
+ {
+  "": 8,
+  "collection_biome": "High cold desert",
+  "animals": 22,
+  "plants_and_fungi": 15,
+  "status": "batch 9 (25 Nov), accepted"
+ },
+ {
+  "": 9,
+  "collection_biome": "Mediterranean scrub",
+  "animals": 26,
+  "plants_and_fungi": 30,
+  "status": "batch 7 (25 Nov), accepted"
+ },
+ {
+  "": 10,
+  "collection_biome": "Savanna and dry woodland",
+  "animals": 34,
+  "plants_and_fungi": 13,
+  "status": "batch 10 (25 Nov), accepted"
+ },
+ {
+  "": 11,
+  "collection_biome": "Tropical rainforest",
+  "animals": 46,
+  "plants_and_fungi": 19,
+  "status": "batch 11 (25 Nov), accepted"
+ },
+ {
+  "": 12,
+  "collection_biome": "Cloud forest and paramo",
+  "animals": 23,
+  "plants_and_fungi": 18,
+  "status": "batch 12 (25 Nov), accepted"
+ },
+ {
+  "": 13,
+  "collection_biome": "Wetlands",
+  "animals": 37,
+  "plants_and_fungi": 22,
+  "status": "batch 5 (25 Nov), accepted"
+ },
+ {
+  "": 14,
+  "collection_biome": "Cold and temperate coast",
+  "animals": 29,
+  "plants_and_fungi": 22,
+  "status": "batch 6 (25 Nov), accepted"
+ },
+ {
+  "": 15,
+  "collection_biome": "Tropical coast",
+  "animals": 28,
+  "plants_and_fungi": 11,
+  "status": "batch 13 (25 Nov), accepted"
+ },
+ {
+  "": 16,
+  "collection_biome": "Volcanic and geothermal ground",
+  "animals": 11,
+  "plants_and_fungi": 13,
+  "status": "batch 14 (25 Nov), accepted"
+ },
+ {
+  "": 17,
+  "collection_biome": "Caves",
+  "animals": 16,
+  "plants_and_fungi": 5,
+  "status": "batch 15 (25 Nov), accepted"
+ }
+]

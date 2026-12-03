@@ -1,0 +1,702 @@
+[
+ {
+  "id": "NA3-01-1",
+  "situation": "The one who could not stay",
+  "inner_question": "Is there a place worth staying for?",
+  "beat": 1,
+  "unlocks_when": "Day 3",
+  "form": "Thought",
+  "text_or_card": "Three days in one valley. My feet are already itching.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-01-2",
+  "situation": "The one who could not stay",
+  "inner_question": "Is there a place worth staying for?",
+  "beat": 2,
+  "unlocks_when": "Day 60+, a known place revisited",
+  "form": "Encounter",
+  "text_or_card": "EN-065 Could not stay, the map (choice b sets the flag).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-01-3",
+  "situation": "The one who could not stay",
+  "inner_question": "Is there a place worth staying for?",
+  "beat": 3,
+  "unlocks_when": "A base camp kept 5+ days",
+  "form": "Journal",
+  "text_or_card": "Five nights in the same place, and for once I did not count them down.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-01-4",
+  "situation": "The one who could not stay",
+  "inner_question": "Is there a place worth staying for?",
+  "beat": 4,
+  "unlocks_when": "A construct finished (CS9a)",
+  "form": "Thought",
+  "text_or_card": "I built a roof. People who leave don't build roofs.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-01-5",
+  "situation": "The one who could not stay",
+  "inner_question": "Is there a place worth staying for?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The map is full of returns now, and the last one has no departure after it. Went back: Somewhere on the map there is a ring of stones that will still be warm when I think of it.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-02-1",
+  "situation": "The debt",
+  "inner_question": "What is owed, and to whom?",
+  "beat": 1,
+  "unlocks_when": "First crate ordered",
+  "form": "Encounter",
+  "text_or_card": "EN-038 The debt collector in the wind (choice b sets beat 1).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-02-2",
+  "situation": "The debt",
+  "inner_question": "What is owed, and to whom?",
+  "beat": 2,
+  "unlocks_when": "Day 30",
+  "form": "Thought",
+  "text_or_card": "A month without a single payment due.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-02-3",
+  "situation": "The debt",
+  "inner_question": "What is owed, and to whom?",
+  "beat": 3,
+  "unlocks_when": "A good deed with nothing in return (take one leave one, raven splinted, food left for a fox)",
+  "form": "Journal",
+  "text_or_card": "I gave something away today and nobody wrote it down, which felt like being paid.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-02-4",
+  "situation": "The debt",
+  "inner_question": "What is owed, and to whom?",
+  "beat": 4,
+  "unlocks_when": "Personal ticket about money",
+  "form": "Thought",
+  "text_or_card": "A letter about money. Into the fire.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-02-5",
+  "situation": "The debt",
+  "inner_question": "What is owed, and to whom?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The account was never mine to settle, and the land never sent a bill. Went back: I will pay what I owe, but I know now it was never the whole of me.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-03-1",
+  "situation": "The empty chair",
+  "inner_question": "Can the chair stay empty without being left behind?",
+  "beat": 1,
+  "unlocks_when": "Day 1, dusk",
+  "form": "Thought",
+  "text_or_card": "Damn, I've put out two cups again.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-03-2",
+  "situation": "The empty chair",
+  "inner_question": "Can the chair stay empty without being left behind?",
+  "beat": 2,
+  "unlocks_when": "Mind below 30, night",
+  "form": "Encounter",
+  "text_or_card": "EN-037 The empty chair speaks (reply c sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-03-3",
+  "situation": "The empty chair",
+  "inner_question": "Can the chair stay empty without being left behind?",
+  "beat": 3,
+  "unlocks_when": "The place they talked about reached (a named feature drawn for this situation)",
+  "form": "Journal",
+  "text_or_card": "I reached the place you always talked about, and I told it about you.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-03-4",
+  "situation": "The empty chair",
+  "inner_question": "Can the chair stay empty without being left behind?",
+  "beat": 4,
+  "unlocks_when": "Day 100",
+  "form": "Thought",
+  "text_or_card": "I can think of you without it hurting.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-03-5",
+  "situation": "The empty chair",
+  "inner_question": "Can the chair stay empty without being left behind?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The chair stays out by the fire, empty, and it is no longer waiting. Went back: I am bringing you home in stories, and the chair will have someone in it again.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-04-1",
+  "situation": "The sentence",
+  "inner_question": "What does freedom weigh?",
+  "beat": 1,
+  "unlocks_when": "Day 1",
+  "form": "Thought",
+  "text_or_card": "First night outside a fence in years.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-04-2",
+  "situation": "The sentence",
+  "inner_question": "What does freedom weigh?",
+  "beat": 2,
+  "unlocks_when": "Day 30, 100 or 200",
+  "form": "Encounter",
+  "text_or_card": "EN-059 The sentence counts (choice b sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-04-3",
+  "situation": "The sentence",
+  "inner_question": "What does freedom weigh?",
+  "beat": 3,
+  "unlocks_when": "Thirty days without meeting anyone",
+  "form": "Journal",
+  "text_or_card": "Nobody has looked at me for a month, and I have stopped looking back.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-04-4",
+  "situation": "The sentence",
+  "inner_question": "What does freedom weigh?",
+  "beat": 4,
+  "unlocks_when": "A summit",
+  "form": "Thought",
+  "text_or_card": "Up here nobody can tell me where to stand.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-04-5",
+  "situation": "The sentence",
+  "inner_question": "What does freedom weigh?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The sentence ends where the fences end, and there are none here. Went back: I served the time out here, on my own terms, and that was the only freedom I needed.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-05-1",
+  "situation": "The call",
+  "inner_question": "Whose voice was it?",
+  "beat": 1,
+  "unlocks_when": "Day 2, a summit or col seen",
+  "form": "Thought",
+  "text_or_card": "That ridge. That's where it's pulling.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-05-2",
+  "situation": "The call",
+  "inner_question": "Whose voice was it?",
+  "beat": 2,
+  "unlocks_when": "Night, a summit or col within 1 km",
+  "form": "Encounter",
+  "text_or_card": "EN-060 The call at night (choice a sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-05-3",
+  "situation": "The call",
+  "inner_question": "Whose voice was it?",
+  "beat": 3,
+  "unlocks_when": "A lore altar found",
+  "form": "Journal",
+  "text_or_card": "Someone else heard it too, long ago, and built stones to answer it.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-05-4",
+  "situation": "The call",
+  "inner_question": "Whose voice was it?",
+  "beat": 4,
+  "unlocks_when": "The pulled-to summit reached",
+  "form": "Thought",
+  "text_or_card": "This is where I was meant to be.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-05-5",
+  "situation": "The call",
+  "inner_question": "Whose voice was it?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The voice has stopped asking, because I stopped leaving. Went back: It called me here to show me something, and I am taking it home with me.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-06-1",
+  "situation": "The run",
+  "inner_question": "What am I running from, and is it still behind me?",
+  "beat": 1,
+  "unlocks_when": "Day 5",
+  "form": "Thought",
+  "text_or_card": "Nobody knows where I am. Good.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-06-2",
+  "situation": "The run",
+  "inner_question": "What am I running from, and is it still behind me?",
+  "beat": 2,
+  "unlocks_when": "A fresh track seen, day 20+",
+  "form": "Encounter",
+  "text_or_card": "EN-057 The one who ran, and the dog (choice a sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-06-3",
+  "situation": "The run",
+  "inner_question": "What am I running from, and is it still behind me?",
+  "beat": 3,
+  "unlocks_when": "A camp kept 3+ nights",
+  "form": "Journal",
+  "text_or_card": "I stayed three nights in one place and nobody came.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-06-4",
+  "situation": "The run",
+  "inner_question": "What am I running from, and is it still behind me?",
+  "beat": 4,
+  "unlocks_when": "Day 100",
+  "form": "Thought",
+  "text_or_card": "A hundred days. They've stopped looking.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-06-5",
+  "situation": "The run",
+  "inner_question": "What am I running from, and is it still behind me?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: Whatever was behind me never crossed the sea, and I have stopped looking over my shoulder. Went back: I am going back to face it, because running taught me I could walk.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-07-1",
+  "situation": "The returned",
+  "inner_question": "Can I come back to the place that took them?",
+  "beat": 1,
+  "unlocks_when": "Day 1",
+  "form": "Thought",
+  "text_or_card": "The same smell. The same wind. I'm back.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-07-2",
+  "situation": "The returned",
+  "inner_question": "Can I come back to the place that took them?",
+  "beat": 2,
+  "unlocks_when": "The sea first seen",
+  "form": "Encounter",
+  "text_or_card": "EN-066 The returned finds the coast (choice a sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-07-3",
+  "situation": "The returned",
+  "inner_question": "Can I come back to the place that took them?",
+  "beat": 3,
+  "unlocks_when": "A lost team's site found",
+  "form": "Journal",
+  "text_or_card": "I found someone else's camp today, and for once I stayed long enough to say their names.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-07-4",
+  "situation": "The returned",
+  "inner_question": "Can I come back to the place that took them?",
+  "beat": 4,
+  "unlocks_when": "A storm survived at camp",
+  "form": "Thought",
+  "text_or_card": "Same storm. Different ending.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-07-5",
+  "situation": "The returned",
+  "inner_question": "Can I come back to the place that took them?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: I stay for them, and for the first time it does not feel like a debt. Went back: This time I am going home with everyone I came with, even if it is only me.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-08-1",
+  "situation": "The trail",
+  "inner_question": "Will I find them, or myself?",
+  "beat": 1,
+  "unlocks_when": "Day 1",
+  "form": "Thought",
+  "text_or_card": "Her handwriting again.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-08-2",
+  "situation": "The trail",
+  "inner_question": "Will I find them, or myself?",
+  "beat": 2,
+  "unlocks_when": "A logbook site reached",
+  "form": "Encounter",
+  "text_or_card": "EN-068 The trail, her cairn (per site).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-08-3",
+  "situation": "The trail",
+  "inner_question": "Will I find them, or myself?",
+  "beat": 3,
+  "unlocks_when": "Remains found",
+  "form": "Thought",
+  "text_or_card": "Please don't be her.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-08-4",
+  "situation": "The trail",
+  "inner_question": "Will I find them, or myself?",
+  "beat": 4,
+  "unlocks_when": "The last logbook site",
+  "form": "Journal",
+  "text_or_card": "The last page ends here, at the edge of the map, and I have decided not to look for the next one.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-08-5",
+  "situation": "The trail",
+  "inner_question": "Will I find them, or myself?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: I followed her words until they ran out, and now I am writing my own. Went back: I will take her logbook home, with my pages tucked in after hers.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-09-1",
+  "situation": "The silence",
+  "inner_question": "Is quiet the same as peace?",
+  "beat": 1,
+  "unlocks_when": "Day 3",
+  "form": "Thought",
+  "text_or_card": "Not a word spoken all day. Perfect.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-09-2",
+  "situation": "The silence",
+  "inner_question": "Is quiet the same as peace?",
+  "beat": 2,
+  "unlocks_when": "Five days without a voice or machine",
+  "form": "Encounter",
+  "text_or_card": "EN-061 The silence, broken (choice b sets beat 1).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-09-3",
+  "situation": "The silence",
+  "inner_question": "Is quiet the same as peace?",
+  "beat": 3,
+  "unlocks_when": "An exploration computer wakes",
+  "form": "Thought",
+  "text_or_card": "Too many words in one small machine.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-09-4",
+  "situation": "The silence",
+  "inner_question": "Is quiet the same as peace?",
+  "beat": 4,
+  "unlocks_when": "Mind steady 10 days in a row",
+  "form": "Journal",
+  "text_or_card": "The quiet has stopped being an absence and become a place I live in.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-09-5",
+  "situation": "The silence",
+  "inner_question": "Is quiet the same as peace?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The silence was never empty, and I have learned its language. Went back: I am taking some of the quiet home, folded small, for the loud days.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-10-1",
+  "situation": "The form",
+  "inner_question": "What exactly did I sign?",
+  "beat": 1,
+  "unlocks_when": "Day 1",
+  "form": "Thought",
+  "text_or_card": "{place}, a name on a form, and here it is.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-10-2",
+  "situation": "The form",
+  "inner_question": "What exactly did I sign?",
+  "beat": 2,
+  "unlocks_when": "A lore lab found",
+  "form": "Encounter",
+  "text_or_card": "EN-062 The form, small print (choice a sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-10-3",
+  "situation": "The form",
+  "inner_question": "What exactly did I sign?",
+  "beat": 3,
+  "unlocks_when": "A drone or a computer that knows the character's name",
+  "form": "Journal",
+  "text_or_card": "The machine knew my name today, and I am trying not to think about clause nine.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-10-4",
+  "situation": "The form",
+  "inner_question": "What exactly did I sign?",
+  "beat": 4,
+  "unlocks_when": "Day 100",
+  "form": "Thought",
+  "text_or_card": "Observed by all means available. Go on, watch this.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-10-5",
+  "situation": "The form",
+  "inner_question": "What exactly did I sign?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: Whatever they wanted to observe, I gave them a life worth watching. Went back: I am taking back a copy of the form, with my own notes in the margins.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-11-1",
+  "situation": "The dare",
+  "inner_question": "What was I trying to prove, and to whom?",
+  "beat": 1,
+  "unlocks_when": "Day 2",
+  "form": "Thought",
+  "text_or_card": "They bet I'd never do this.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-11-2",
+  "situation": "The dare",
+  "inner_question": "What was I trying to prove, and to whom?",
+  "beat": 2,
+  "unlocks_when": "A hard step or jump done",
+  "form": "Encounter",
+  "text_or_card": "EN-063 The dare, filmed by nobody (choice b sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-11-3",
+  "situation": "The dare",
+  "inner_question": "What was I trying to prove, and to whom?",
+  "beat": 3,
+  "unlocks_when": "A turn-back taken at a limit (TU5)",
+  "form": "Journal",
+  "text_or_card": "I turned back today, and nobody will ever know how hard that was, which is the point.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-11-4",
+  "situation": "The dare",
+  "inner_question": "What was I trying to prove, and to whom?",
+  "beat": 4,
+  "unlocks_when": "A first ascent (catalog FIRST)",
+  "form": "Thought",
+  "text_or_card": "Nobody's going to see this. That's good.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-11-5",
+  "situation": "The dare",
+  "inner_question": "What was I trying to prove, and to whom?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The bet was lost long ago, and I won something else. Went back: I will tell them they were wrong, and then I will stop talking about it.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-12-1",
+  "situation": "The clean slate",
+  "inner_question": "Who am I with nobody to remember me?",
+  "beat": 1,
+  "unlocks_when": "Day 10",
+  "form": "Thought",
+  "text_or_card": "Ten days, and nobody here knows me. I like that.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-12-2",
+  "situation": "The clean slate",
+  "inner_question": "Who am I with nobody to remember me?",
+  "beat": 2,
+  "unlocks_when": "A notebook or cairn book",
+  "form": "Encounter",
+  "text_or_card": "EN-070 The clean slate signs a name (choice a sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-12-3",
+  "situation": "The clean slate",
+  "inner_question": "Who am I with nobody to remember me?",
+  "beat": 3,
+  "unlocks_when": "An old trace of the character's own (N14)",
+  "form": "Journal",
+  "text_or_card": "I found my own old camp today, the first thing here that remembers me.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-12-4",
+  "situation": "The clean slate",
+  "inner_question": "Who am I with nobody to remember me?",
+  "beat": 4,
+  "unlocks_when": "Day 100",
+  "form": "Thought",
+  "text_or_card": "This is who I am now. I like it.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-12-5",
+  "situation": "The clean slate",
+  "inner_question": "Who am I with nobody to remember me?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The new name is the only one this land has heard, and it fits. Went back: I am taking the new name home and seeing if the old world can learn it.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-13-1",
+  "situation": "The promise",
+  "inner_question": "Whose promise was it, really?",
+  "beat": 1,
+  "unlocks_when": "Day 1",
+  "form": "Thought",
+  "text_or_card": "I made a promise. I'm keeping it.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-13-2",
+  "situation": "The promise",
+  "inner_question": "Whose promise was it, really?",
+  "beat": 2,
+  "unlocks_when": "A summit or named feature on the list",
+  "form": "Encounter",
+  "text_or_card": "EN-058 The promise, written down (count of ticks).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-13-3",
+  "situation": "The promise",
+  "inner_question": "Whose promise was it, really?",
+  "beat": 3,
+  "unlocks_when": "Half the list ticked",
+  "form": "Journal",
+  "text_or_card": "Half the boxes are ticked now, and I have started adding places of my own at the bottom.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-13-4",
+  "situation": "The promise",
+  "inner_question": "Whose promise was it, really?",
+  "beat": 4,
+  "unlocks_when": "A place not on the list loved",
+  "form": "Thought",
+  "text_or_card": "You'd have loved this lake.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-13-5",
+  "situation": "The promise",
+  "inner_question": "Whose promise was it, really?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: The list is finished, and the rest of the page is mine. Went back: I kept the promise, and I am bringing the list home with every box ticked.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-14-1",
+  "situation": "The blank",
+  "inner_question": "Do I need to remember why I came?",
+  "beat": 1,
+  "unlocks_when": "Day 2",
+  "form": "Thought",
+  "text_or_card": "Who was I before this? I can't remember.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-14-2",
+  "situation": "The blank",
+  "inner_question": "Do I need to remember why I came?",
+  "beat": 2,
+  "unlocks_when": "A smell or a sound at camp, Mind steady",
+  "form": "Encounter",
+  "text_or_card": "EN-064 The blank remembers (choice a sets beat 2).",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-14-3",
+  "situation": "The blank",
+  "inner_question": "Do I need to remember why I came?",
+  "beat": 3,
+  "unlocks_when": "Hidden trait revealed (SI1)",
+  "form": "Journal",
+  "text_or_card": "Something about me came back today that I did not expect, and I am not sure I like it.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-14-4",
+  "situation": "The blank",
+  "inner_question": "Do I need to remember why I came?",
+  "beat": 4,
+  "unlocks_when": "Day 100",
+  "form": "Thought",
+  "text_or_card": "Writing it down before I forget this too.",
+  "status": "accepted, arcs 1"
+ },
+ {
+  "id": "NA3-14-5",
+  "situation": "The blank",
+  "inner_question": "Do I need to remember why I came?",
+  "beat": 5,
+  "unlocks_when": "Helicopter choice",
+  "form": "End page",
+  "text_or_card": "Stayed: I still do not know why I came, and I have stopped needing to. Went back: I am going back to find out who sent me, with a hundred days of answers already in my pocket.",
+  "status": "accepted, arcs 1"
+ }
+]

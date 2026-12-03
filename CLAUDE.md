@@ -11,8 +11,10 @@ Claude writes all the code. The user directs, reviews and tests. The user reads 
 | Design decisions | Claude Doc "Exploration Game — Design Reference": https://claude.ai/artifact/RNq5kfAGei2Fk3aUWyeNa8 | Source of truth. Snapshot in `docs/design/design_reference.md` (user exports it). |
 | Build plan | Claude Doc "Build Roadmap": https://claude.ai/artifact/JsMhxvPuHgYwRXMpM6mird | Snapshot in `docs/design/build_roadmap.md`. |
 | Game texts | Sheet "Text Library": https://claude.ai/artifact/CX8yS49Zo5w8CaqpHQKPY2 | Source of truth. Snapshot `data/source/text_library.xlsx`. The CSVs in `data/source/text/` are older working copies: the sheet wins. |
+| Items | Sheet "Game Item Database": https://claude.ai/artifact/VQkx5j3Wbt2YanB2bzBjs4 | Source of truth. Snapshot `data/source/item_db.xlsx` (not exported yet). `data/source/items_v1.csv` is an old copy (142 rows, before rev 20). |
 | Decision log | `docs/TRANSMISSION.md` | Every decision gets a dated, numbered entry. |
-| Prototype guide | `docs/DEV_GUIDE_prototype.md` | How the Biome Atlas prototype works. Rewritten for the real build in M0. |
+| Developer guide | `docs/DEV_GUIDE.md` | Layout, commands, data export and checks, CI. |
+| Prototype guide | `docs/DEV_GUIDE_prototype.md` | How the Biome Atlas prototype works (for the M1 port). |
 | Prototypes | `reference/prototypes/` | Read-only references. Never edit them. |
 
 If a snapshot and the live doc disagree, the live doc wins: say so and ask the user for a fresh export.
@@ -26,7 +28,7 @@ If a snapshot and the live doc disagree, the live doc wins: say so and ask the u
 
 ## Current state
 
-- Phase: **pre-M0**. Design and texts are done. Next: M0 Setup, then M1 step 1 (world sheet), checked against the Atlas.
+- Phase: **M0 Setup**, branch `m0/skeleton`. Done: licence, core/client/shell, window smoke test, CI (Windows and Linux), data export and checks, DEV_GUIDE. Gate left: the export passes on the current Sheets (8 Look rows say "Tracking", see TRANSMISSION 225) and the Item DB is exported. Next: M1 step 1 (world sheet), checked against the Atlas.
 - Decided (TRANSMISSION 221, 222): licence MIT; public repository `Ozellius/The-Inner-Continent` on GitHub; CI on GitHub Actions (Windows and Linux).
 - Update this section at the end of every milestone.
 
@@ -87,4 +89,9 @@ For each feature: design entry exists → data rows and schema → core → clie
 
 ## Commands
 
-To fill in during M0 (build, test, run sandbox, export data, lint texts).
+Full list in `docs/DEV_GUIDE.md`. On Windows call Python as `py` (Inkscape's `python` comes first in this PC's PATH).
+
+- Core: `cargo test`, `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`
+- Client and shell: `npm run typecheck`, `npm run build`, `npm start` (window), `npm run smoke` (window smoke test)
+- Data: `py tools/data/export.py` (export the Sheets to `data/game/` and check), `--check` (check only), `py -m unittest discover -s tools/data`
+- Sandbox: from M2.

@@ -13,5 +13,5 @@ Applies to every game text: thoughts, Look/Observe/Analyse, journal, encounters,
 - "then", "than" and "as if" are allowed but very rare. "Then" never opens a sentence.
 - Only existing mechanics, items, skills (16, see CLAUDE.md), attributes and triggers. A line never states a game event that did not happen.
 - Every text keeps its stable ID (PT-, JN-, EN-, LT-, NA6-, NA9-, LR-...). Never renumber.
-- Placeholders: `{place}`, `{species}`, `{season}`, `{days_to_flight}`, `{F1}`, `{F2}`, `{TIME}`, `{DIR}`, `{SENDER}`. No other placeholder without a design entry.
+- Placeholders: `{place}`, `{species}`, `{season}`, `{day}`, `{days_to_flight}`, `{F1}`, `{F2}`, `{TIME}`, `{DIR}`, `{SENDER}`. No other placeholder without a design entry.
 - Per-library limits (word counts, sentence length, self-orders, one-word sentences) are in the Text Library "Fields" sheet and enforced by the scripts in `tools/text_lint/`. Run them after any text change.

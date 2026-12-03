@@ -9,7 +9,7 @@ Do this once on the PC.
 - **Rust**, via rustup (needed from M0).
 - **Build Tools for Visual Studio** (Windows only), with the "Desktop development with C++" workload. Rust needs its linker to build programs on Windows. VS Code is a different product and does not include it.
 - **Node.js LTS** (needed from M0, and for the prototype scripts).
-- **Python 3** (for the text checks in `tools/`).
+- **Python 3** with `openpyxl` (`py -m pip install openpyxl`), for the data export and checks in `tools/`.
 - A **GitHub** account.
 
 ## 2. Install Claude Code

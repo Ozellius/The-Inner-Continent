@@ -1,0 +1,1127 @@
+[
+ {
+  "id": "TU-01-01",
+  "session": 1,
+  "title": "The map and moving",
+  "group": "Essentials",
+  "part": "Briefing card",
+  "text": "A small valley, one afternoon, nothing to fear. You will learn to read the map, choose a route and walk it. The straight line is rarely the quick one.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-01-02",
+  "session": 1,
+  "title": "The map and moving",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Open the big map. The shading shows slope; the darker it is, the steeper the ground.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-01-03",
+  "session": 1,
+  "title": "The map and moving",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Pick the lake at the top of the valley and set a route straight to it. Look at the time estimate.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-01-04",
+  "session": 1,
+  "title": "The map and moving",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Now set a second route that follows the stream and the gentle ground. Compare the two estimates.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-01-05",
+  "session": 1,
+  "title": "The map and moving",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Walk the second route. Watch the clock and the Energy bar as you go.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-01-06",
+  "session": 1,
+  "title": "The map and moving",
+  "group": "Essentials",
+  "part": "Free part",
+  "text": "Reach the lake by any way you like. Try the steep line if you want to see why it is slow.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-01-07",
+  "session": 1,
+  "title": "The map and moving",
+  "group": "Essentials",
+  "part": "Closing card",
+  "text": "A slow route you have read beats a straight line you have not. Taking time is part of the journey.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-01-08",
+  "session": 1,
+  "title": "The map and moving",
+  "group": "Essentials",
+  "part": "Log pointer (TU7)",
+  "text": "First long route: Tutorial 1, \"The map and moving\", shows how to read slope and time.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-01",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Briefing card",
+  "text": "You are hungry, thirsty and tired, and the light is going. You will find water, make it safe, light a fire, set up camp and sleep.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-02",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Fill the bottle at the stream. River water is not safe yet: boil it, or pass it through the filter.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-03",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Gather wood within 25 metres of the camp spot. Wood from farther away costs more effort.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-04",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Open the big map and choose Make camp. Read the line: about 60 game minutes, about 125 kcal. Setting up camp has a cost, and it comes out of your food.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-05",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Build the camp, light the fire and eat. Watch the Energy bar fall with the work, and rise with the meal.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-06",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Sleep. A night is 8 game hours; Exertion clears with rest, Exhaustion with sleep.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-07",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Free part",
+  "text": "Wake, break camp and walk to the far meadow before noon.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-08",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Closing card",
+  "text": "Camp is never free. Make it before you are spent, not after.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-02-09",
+  "session": 2,
+  "title": "Needs, camp and rest",
+  "group": "Essentials",
+  "part": "Log pointer (TU7)",
+  "text": "First camp: Tutorial 2, \"Needs, camp and rest\", shows water, fire, the cost of a camp and sleep.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-03-01",
+  "session": 3,
+  "title": "Look, Observe, Analyse and actions",
+  "group": "Essentials",
+  "part": "Briefing card",
+  "text": "A meadow full of life, and one mistake waiting in it. You will learn to look, to look closer and to test what you see.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-03-02",
+  "session": 3,
+  "title": "Look, Observe, Analyse and actions",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Press Look. You see what is in sight at the clarity your skills allow.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-03-03",
+  "session": 3,
+  "title": "Look, Observe, Analyse and actions",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Pick the yellow flower and choose Observe. Observing takes time; the wait screen shows it passing.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-03-04",
+  "session": 3,
+  "title": "Look, Observe, Analyse and actions",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Choose Analyse on the berries by the rock. The result names them, and says what it is not sure of.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-03-05",
+  "session": 3,
+  "title": "Look, Observe, Analyse and actions",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Two plants here look alike. One is safe to eat, the other is not. Observe both before you pick.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-03-06",
+  "session": 3,
+  "title": "Look, Observe, Analyse and actions",
+  "group": "Essentials",
+  "part": "Free part",
+  "text": "Fill the encyclopedia with five entries from this meadow.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-03-07",
+  "session": 3,
+  "title": "Look, Observe, Analyse and actions",
+  "group": "Essentials",
+  "part": "Closing card",
+  "text": "A first look can be wrong. Look again before you trust it.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-03-08",
+  "session": 3,
+  "title": "Look, Observe, Analyse and actions",
+  "group": "Essentials",
+  "part": "Log pointer (TU7)",
+  "text": "First Observe: Tutorial 3, \"Look, Observe, Analyse and actions\", shows how to look closer and test what you see.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-04-01",
+  "session": 4,
+  "title": "Weather, light, night and the tide clock",
+  "group": "Essentials",
+  "part": "Briefing card",
+  "text": "A coast at dusk, a front coming in, a tide on its way up. You will read the sky, the light and the tide, and get home dry.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-04-02",
+  "session": 4,
+  "title": "Weather, light, night and the tide clock",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Open the weather panel. The forecast gives what it knows, and its clarity says how far to trust it.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-04-03",
+  "session": 4,
+  "title": "Weather, light, night and the tide clock",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Watch the cloud on the western horizon. It is moving faster than the forecast said.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-04-04",
+  "session": 4,
+  "title": "Weather, light, night and the tide clock",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Open the tide clock. The causeway to the island closes in 90 game minutes.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-04-05",
+  "session": 4,
+  "title": "Weather, light, night and the tide clock",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Night falls. Light the lamp, and see how far it reaches.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-04-06",
+  "session": 4,
+  "title": "Weather, light, night and the tide clock",
+  "group": "Essentials",
+  "part": "Free part",
+  "text": "Cross to the island and back before the tide closes it, or wait it out on the far side.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-04-07",
+  "session": 4,
+  "title": "Weather, light, night and the tide clock",
+  "group": "Essentials",
+  "part": "Closing card",
+  "text": "A forecast is a guess written down. The sky in front of you is the latest news.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-04-08",
+  "session": 4,
+  "title": "Weather, light, night and the tide clock",
+  "group": "Essentials",
+  "part": "Log pointer (TU7)",
+  "text": "First storm warning: Tutorial 4, \"Weather, light, night and the tide clock\", shows how to read the sky and the tide.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-01",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Briefing card",
+  "text": "One small valley, a short cave and a summit in cloud. Weather is building. Today's lesson is the most important one in the game.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-02",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Walk up the valley towards the col. Keep an eye on the weather panel.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-03",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "The wind is rising. You can go on, or turn back now. Nothing will tell you which.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-04",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Below the col is a short rappel. Once the rope is pulled down after you, the way back up is closed. Choose before you go down.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-05",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "The cave ends in a squeeze. Try it.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-06",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Guided step",
+  "text": "Nobody fits through this squeeze. Some passages will never be passed.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-07",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Free part",
+  "text": "Get back to camp before the storm, by any route you choose.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-08",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Closing card",
+  "text": "Turning back is not failing. Every summit waits; no summit is worth the one who climbs it.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-05-09",
+  "session": 5,
+  "title": "Limits and turning back",
+  "group": "Essentials",
+  "part": "Log pointer (TU7)",
+  "text": "First time a limit is close: Tutorial 5, \"Limits and turning back\", shows when to stop.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-06-01",
+  "session": 6,
+  "title": "The rig, bags, Wear and Hands",
+  "group": "Field",
+  "part": "Briefing card",
+  "text": "Your gear is the only house you have. You will pack it, wear it, use it and mend it.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-06-02",
+  "session": 6,
+  "title": "The rig, bags, Wear and Hands",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Open Bags. Weight changes how fast you walk and how much Energy you spend.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-06-03",
+  "session": 6,
+  "title": "The rig, bags, Wear and Hands",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Open Wear and dress for the cold. Each layer has its own warmth and its own wetness.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-06-04",
+  "session": 6,
+  "title": "The rig, bags, Wear and Hands",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Open Hands and hold the axe. Only what is in your hands can be used at once.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-06-05",
+  "session": 6,
+  "title": "The rig, bags, Wear and Hands",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Your boots are worn. Repair them at the rig, with the kit.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-06-06",
+  "session": 6,
+  "title": "The rig, bags, Wear and Hands",
+  "group": "Field",
+  "part": "Free part",
+  "text": "Pack for a two-day trip under the weight limit, and walk to the far hut.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-06-07",
+  "session": 6,
+  "title": "The rig, bags, Wear and Hands",
+  "group": "Field",
+  "part": "Closing card",
+  "text": "Every gram is carried. Pack for the trip you are making, not the one you fear.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-06-08",
+  "session": 6,
+  "title": "The rig, bags, Wear and Hands",
+  "group": "Field",
+  "part": "Log pointer (TU7)",
+  "text": "First full pack: Tutorial 6, \"The rig, bags, Wear and Hands\", shows weight, layers and repair.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-07-01",
+  "session": 7,
+  "title": "Hunting, fishing, foraging and cooking",
+  "group": "Field",
+  "part": "Briefing card",
+  "text": "A lake, a wood and a few days' food. You will gather, catch and cook, and learn which risks come with each.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-07-02",
+  "session": 7,
+  "title": "Hunting, fishing, foraging and cooking",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Set a line in the lake shallows and wait. Fish come with patience and the right hour.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-07-03",
+  "session": 7,
+  "title": "Hunting, fishing, foraging and cooking",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Forage the wood's edge. Some mushrooms are food, some are not. Observe before you pick.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-07-04",
+  "session": 7,
+  "title": "Hunting, fishing, foraging and cooking",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Follow the hare's tracks. Hunting takes skill and time, and the land notices.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-07-05",
+  "session": 7,
+  "title": "Hunting, fishing, foraging and cooking",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Cook what you have. Undercooked meat and dirty water both carry risks.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-07-06",
+  "session": 7,
+  "title": "Hunting, fishing, foraging and cooking",
+  "group": "Field",
+  "part": "Free part",
+  "text": "Eat for two days without opening your own food.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-07-07",
+  "session": 7,
+  "title": "Hunting, fishing, foraging and cooking",
+  "group": "Field",
+  "part": "Closing card",
+  "text": "Food from the land is earned slowly. Take what you need, and cook it well.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-07-08",
+  "session": 7,
+  "title": "Hunting, fishing, foraging and cooking",
+  "group": "Field",
+  "part": "Log pointer (TU7)",
+  "text": "First catch: Tutorial 7, \"Hunting, fishing, foraging and cooking\", shows food from the land and its risks.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-08-01",
+  "session": 8,
+  "title": "River crossings",
+  "group": "Field",
+  "part": "Briefing card",
+  "text": "A river between you and the camp, higher than it was this morning. You will read it, choose a place and cross, or not.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-08-02",
+  "session": 8,
+  "title": "River crossings",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Look at the river. Speed, depth and the bed decide where to cross.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-08-03",
+  "session": 8,
+  "title": "River crossings",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Walk upstream to where it braids into channels. A wide river is often the easier one.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-08-04",
+  "session": 8,
+  "title": "River crossings",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Unclip the hip belt before you step in.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-08-05",
+  "session": 8,
+  "title": "River crossings",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Cross facing upstream, with the poles. Wetness rises; warmth will fall afterwards.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-08-06",
+  "session": 8,
+  "title": "River crossings",
+  "group": "Field",
+  "part": "Free part",
+  "text": "Cross where you choose. Or wait for morning, when the melt is lower.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-08-07",
+  "session": 8,
+  "title": "River crossings",
+  "group": "Field",
+  "part": "Closing card",
+  "text": "A river rises in the afternoon and falls by morning. Waiting is a crossing method too.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-08-08",
+  "session": 8,
+  "title": "River crossings",
+  "group": "Field",
+  "part": "Log pointer (TU7)",
+  "text": "First river: Tutorial 8, \"River crossings\", shows how to read and cross a river.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-09-01",
+  "session": 9,
+  "title": "Encounters, the journal and the Mind rituals",
+  "group": "Field",
+  "part": "Briefing card",
+  "text": "Three quiet days in one valley. Things will happen to you, and you will write about them.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-09-02",
+  "session": 9,
+  "title": "Encounters, the journal and the Mind rituals",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "An encounter opens. Read it, choose, and see what changes.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-09-03",
+  "session": 9,
+  "title": "Encounters, the journal and the Mind rituals",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Open the journal. The day has written its own lines; add your own if you like.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-09-04",
+  "session": 9,
+  "title": "Encounters, the journal and the Mind rituals",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Mind is low after a hard day. Choose a Mind ritual at camp.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-09-05",
+  "session": 9,
+  "title": "Encounters, the journal and the Mind rituals",
+  "group": "Field",
+  "part": "Free part",
+  "text": "Live the three days your own way.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-09-06",
+  "session": 9,
+  "title": "Encounters, the journal and the Mind rituals",
+  "group": "Field",
+  "part": "Closing card",
+  "text": "The journal remembers what you do, not what you meant. Write in it often.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-09-07",
+  "session": 9,
+  "title": "Encounters, the journal and the Mind rituals",
+  "group": "Field",
+  "part": "Log pointer (TU7)",
+  "text": "First encounter: Tutorial 9, \"Encounters, the journal and the Mind rituals\", shows encounters, the journal and Mind.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-01",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Briefing card",
+  "text": "A year in one valley, in fast steps. You will see what the seasons change, what events do and how the land answers you.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-02",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Spring: the melt is high, the paths are wet. Look at the river.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-03",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Summer: insects rise near water. Camp in the wind.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-04",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Autumn: the first frost, and the animals move down.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-05",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Winter: the pass is closed by snow.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-06",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "An event: the ground shakes and a slope gives way. The map changes.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-07",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Guided step",
+  "text": "Acceptance: you have left little trace. Look at what the land offers back.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-08",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Free part",
+  "text": "Choose one season and spend three days in it.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-09",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Closing card",
+  "text": "The land is not a backdrop. It changes, and it notices.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-10-10",
+  "session": 10,
+  "title": "Seasons, events and the land's acceptance",
+  "group": "Field",
+  "part": "Log pointer (TU7)",
+  "text": "First event: Tutorial 10, \"Seasons, events and the land's acceptance\", shows how the land changes and answers.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-01",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Briefing card",
+  "text": "A short rock face with a ledge halfway. You will climb it, protect it and come down.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-02",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Look at the face. The route follows cracks and ledges.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-03",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Rope up and place protection at the first crack.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-04",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Climb to the ledge. Exertion rises with every hard move.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-05",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Rest on the ledge, then finish to the top.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-06",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Rappel down from the anchor.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-07",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Free part",
+  "text": "Climb the right-hand line alone.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-08",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Closing card",
+  "text": "Every summit can be climbed with the right gear, skill and weather. All three have to be there on the same day.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-11-09",
+  "session": 11,
+  "title": "Climbing",
+  "group": "Sites",
+  "part": "Log pointer (TU7)",
+  "text": "First rock face: Tutorial 11, \"Climbing\", shows protection, rest and the rappel.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-01",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Briefing card",
+  "text": "A cave with a shaft, a long gallery and a flooded end. You will rig, explore, make a depot and decide about the dive.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-02",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Rig the shaft: anchor, rope, descend.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-03",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Leave food and a spare lamp at the depot in the gallery.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-04",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Light runs out faster underground. Count your batteries.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-05",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "The gallery ends at a squeeze. This one passes. Take it slowly.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-06",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "The flooded end is a sump. You can dive it, or not.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-07",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Free part",
+  "text": "Reach the far chamber and come out.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-08",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Closing card",
+  "text": "In a cave the way out is half the trip. Plan it before you go in.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-12-09",
+  "session": 12,
+  "title": "Caves",
+  "group": "Sites",
+  "part": "Log pointer (TU7)",
+  "text": "First cave: Tutorial 12, \"Caves\", shows rigging, depots and the squeeze.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-13-01",
+  "session": 13,
+  "title": "Canyons",
+  "group": "Sites",
+  "part": "Briefing card",
+  "text": "A narrow canyon with a pool at the bottom. Once you go down the first drop, the only way is on.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-13-02",
+  "session": 13,
+  "title": "Canyons",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Read the canyon from the rim: drops, pools, exits.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-13-03",
+  "session": 13,
+  "title": "Canyons",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "The first drop is a committed descent: the rope comes down after you.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-13-04",
+  "session": 13,
+  "title": "Canyons",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Swim the pool with the pack floating.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-13-05",
+  "session": 13,
+  "title": "Canyons",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Take the boat through the lower narrows.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-13-06",
+  "session": 13,
+  "title": "Canyons",
+  "group": "Sites",
+  "part": "Free part",
+  "text": "Reach the canyon exit.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-13-07",
+  "session": 13,
+  "title": "Canyons",
+  "group": "Sites",
+  "part": "Closing card",
+  "text": "A canyon is committed once the rope is down. Read it all before the first drop.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-13-08",
+  "session": 13,
+  "title": "Canyons",
+  "group": "Sites",
+  "part": "Log pointer (TU7)",
+  "text": "First canyon: Tutorial 13, \"Canyons\", shows committed descents and the boat.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-14-01",
+  "session": 14,
+  "title": "Ridges",
+  "group": "Sites",
+  "part": "Briefing card",
+  "text": "A ridge with a summit at each end and a gap in the middle. Weather comes in by afternoon.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-14-02",
+  "session": 14,
+  "title": "Ridges",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Open Ridge mode. Each section shows its difficulty and its exits.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-14-03",
+  "session": 14,
+  "title": "Ridges",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Walk the first section to the gap.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-14-04",
+  "session": 14,
+  "title": "Ridges",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "The gap looks harder up close. Turn back, or climb it.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-14-05",
+  "session": 14,
+  "title": "Ridges",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Cloud on the far summit. Choose an exit before it reaches you.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-14-06",
+  "session": 14,
+  "title": "Ridges",
+  "group": "Sites",
+  "part": "Free part",
+  "text": "Reach either summit, or no summit, and get down safe.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-14-07",
+  "session": 14,
+  "title": "Ridges",
+  "group": "Sites",
+  "part": "Closing card",
+  "text": "On a ridge, the exits matter more than the summits.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-14-08",
+  "session": 14,
+  "title": "Ridges",
+  "group": "Sites",
+  "part": "Log pointer (TU7)",
+  "text": "First ridge: Tutorial 14, \"Ridges\", shows sections, gaps and exits.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-15-01",
+  "session": 15,
+  "title": "Glaciers",
+  "group": "Sites",
+  "part": "Briefing card",
+  "text": "A glacier with a crevasse field between you and the col. You will rope up, probe and cross.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-15-02",
+  "session": 15,
+  "title": "Glaciers",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Put on crampons and rope up.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-15-03",
+  "session": 15,
+  "title": "Glaciers",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Probe the snow ahead. Hollow snow means a bridge over a crevasse.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-15-04",
+  "session": 15,
+  "title": "Glaciers",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "Cross the bridge one at a time.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-15-05",
+  "session": 15,
+  "title": "Glaciers",
+  "group": "Sites",
+  "part": "Guided step",
+  "text": "A crevasse fall: hold the rope, then pull out.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-15-06",
+  "session": 15,
+  "title": "Glaciers",
+  "group": "Sites",
+  "part": "Free part",
+  "text": "Cross to the col and back down.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-15-07",
+  "session": 15,
+  "title": "Glaciers",
+  "group": "Sites",
+  "part": "Closing card",
+  "text": "On a glacier, what you cannot see is the danger. Probe, rope up and go early, while the snow is hard.",
+  "status": "accepted, tutorial 1"
+ },
+ {
+  "id": "TU-15-08",
+  "session": 15,
+  "title": "Glaciers",
+  "group": "Sites",
+  "part": "Log pointer (TU7)",
+  "text": "First glacier: Tutorial 15, \"Glaciers\", shows the rope, the probe and the crevasse.",
+  "status": "accepted, tutorial 1"
+ }
+]

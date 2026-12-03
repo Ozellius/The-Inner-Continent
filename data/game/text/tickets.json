@@ -1,0 +1,492 @@
+[
+ {
+  "id": "NA6-S1-1",
+  "serial": "Stranded Hearts (the island reality show)",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Week 2+",
+  "needs": "Any character",
+  "ticket_text": "STRANDED HEARTS RETURNS. Twelve singles, one tropical island, no phones. Producers promise \"the most real season yet\". The island has a catering tent.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S1-2",
+  "serial": "Stranded Hearts (the island reality show)",
+  "order": 2,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 6+",
+  "needs": "Any character",
+  "ticket_text": "STRANDED HEARTS: CONTESTANT EVACUATED after a coconut \"fell with intent\". Ratings up 40%. The coconut has been offered its own series.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S1-3",
+  "serial": "Stranded Hearts (the island reality show)",
+  "order": 3,
+  "register": "Default",
+  "earliest": "Week 10+",
+  "needs": "Any character",
+  "ticket_text": "STRANDED HEARTS COUPLE \"MARRY\" ON BEACH. The ceremony was performed by the host, who is not ordained, in front of a lagoon that turned out to be a swimming pool.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S1-4",
+  "serial": "Stranded Hearts (the island reality show)",
+  "order": 4,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 16+",
+  "needs": "Any character",
+  "ticket_text": "STRANDED HEARTS VIEWERS VOTE TO LEAVE ONE CONTESTANT ON THE ISLAND after filming. Lawyers say the vote is \"not binding, probably\". He is said to be in good spirits and has built a raft.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S1-5",
+  "serial": "Stranded Hearts (the island reality show)",
+  "order": 5,
+  "register": "Default",
+  "earliest": "Week 22+",
+  "needs": "Any character",
+  "ticket_text": "RAFT MAN REACHES MAINLAND. Former contestant paddles 40 km, declines all interviews, opens a small shop selling rope.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S1-6",
+  "serial": "Stranded Hearts (the island reality show)",
+  "order": 6,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 30+",
+  "needs": "Any character",
+  "ticket_text": "STRANDED HEARTS ANNOUNCES \"EXTREME\" SEASON ON THE NEW CONTINENT. Application refused by the continent authority. The network calls the refusal \"a fantastic cliffhanger\".",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S1-7",
+  "serial": "Stranded Hearts (the island reality show)",
+  "order": 7,
+  "register": "Default",
+  "earliest": "Week 38+",
+  "needs": "Any character",
+  "ticket_text": "STRANDED HEARTS CANCELLED. The final episode was watched by fewer people than the raft man's shop gets on a Saturday.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S1-8",
+  "serial": "Stranded Hearts (the island reality show)",
+  "order": 8,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 46+",
+  "needs": "Any character",
+  "ticket_text": "NETWORK LAUNCHES \"STRANDED HEARTS: THE RAFT\". Eight episodes of a man selling rope. Critics call it \"unbearably honest\". It wins everything.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S2-1",
+  "serial": "The senator's son on the flight",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Week 1+",
+  "needs": "Any character; he flew out on the same helicopter as the character",
+  "ticket_text": "SENATOR'S SON AMONG THIS YEAR'S EXPLORERS. Office says he \"chose the hardest path, like his father\". His father's path is a chauffeured car.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S2-2",
+  "serial": "The senator's son on the flight",
+  "order": 2,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 5+",
+  "needs": "Any character; he flew out on the same helicopter as the character",
+  "ticket_text": "SENATOR'S SON SENDS FIRST REPORT: a photograph of a sunset and the word \"humbling\". His crate allowance is said to be four times everyone else's. The office says \"allowance\" is the wrong word.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S2-3",
+  "serial": "The senator's son on the flight",
+  "order": 3,
+  "register": "Default",
+  "earliest": "Week 12+",
+  "needs": "Any character; he flew out on the same helicopter as the character",
+  "ticket_text": "SENATOR'S SON MISSING FOR 9 DAYS. Search drones deployed at public cost. The senator thanks \"the brave pilots\" and announces a run for higher office.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S2-4",
+  "serial": "The senator's son on the flight",
+  "order": 4,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 14+",
+  "needs": "Any character; he flew out on the same helicopter as the character",
+  "ticket_text": "SENATOR'S SON FOUND, in a hot spring, with a sheep. He had \"lost track of time\". Sheep unharmed. Polls up 6 points.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S2-5",
+  "serial": "The senator's son on the flight",
+  "order": 5,
+  "register": "Default",
+  "earliest": "Week 30+",
+  "needs": "Any character; he flew out on the same helicopter as the character",
+  "ticket_text": "SENATOR'S SON WRITES MEMOIR, title \"Alone With the Land\". Co-written by three people. The sheep is not credited.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S2-6",
+  "serial": "The senator's son on the flight",
+  "order": 6,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 50+",
+  "needs": "Any character; he flew out on the same helicopter as the character",
+  "ticket_text": "SENATOR'S SON EXTENDS STAY \"INDEFINITELY\". Insiders say it is to avoid a court date. He says it is the mountains. Both may be true.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S3-1",
+  "serial": "The renamed colour blue",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Week 3+",
+  "needs": "Any character",
+  "ticket_text": "COMPANY TRADEMARKS A SHADE OF BLUE. Lawyers confirm the shade, \"Infinite Sky 7\", may no longer appear on rival packaging. The sky has not been informed.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S3-2",
+  "serial": "The renamed colour blue",
+  "order": 2,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 9+",
+  "needs": "Any character",
+  "ticket_text": "PAINTERS SUED OVER SKY. Landscape artist fined for \"unlicensed use of Infinite Sky 7\" in a sunset. Her lawyer argues the sky did it first.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S3-3",
+  "serial": "The renamed colour blue",
+  "order": 3,
+  "register": "Default",
+  "earliest": "Week 15+",
+  "needs": "Any character",
+  "ticket_text": "SCHOOLS ADVISED TO SAY \"SKY-COLOURED\" in place of the old word, \"to avoid confusion\". Children reported to be confused.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S3-4",
+  "serial": "The renamed colour blue",
+  "order": 4,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 24+",
+  "needs": "Any character",
+  "ticket_text": "OCEAN \"UNDER REVIEW\". The company says it is \"in dialogue with the ocean\".",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S3-5",
+  "serial": "The renamed colour blue",
+  "order": 5,
+  "register": "Default",
+  "earliest": "Week 33+",
+  "needs": "Any character",
+  "ticket_text": "COURT RULES BLUE BELONGS TO EVERYONE. The company accepts the ruling and launches \"Infinite Green\".",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S3-6",
+  "serial": "The renamed colour blue",
+  "order": 6,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 44+",
+  "needs": "Any character",
+  "ticket_text": "GRASS SUED.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S3-7",
+  "serial": "The renamed colour blue",
+  "order": 7,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 48+",
+  "needs": "Any character",
+  "ticket_text": "INFINITE GREEN WITHDRAWN after a judge walks to court across a park and refuses to pay for it.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S4-1",
+  "serial": "The ex's podcast",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Week 4+",
+  "needs": "Situation: The dumped one",
+  "ticket_text": "NEW PODCAST TOPS CHARTS: \"Left on Read\", hosted by the ex-partner of a serving explorer. Episode 1: \"They went to a continent to avoid a conversation.\" You know which explorer.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S4-2",
+  "serial": "The ex's podcast",
+  "order": 2,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 10+",
+  "needs": "Situation: The dumped one",
+  "ticket_text": "\"LEFT ON READ\" EPISODE 7: the host reads your old messages aloud, with a guest who does voices. 2 million listens.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S4-3",
+  "serial": "The ex's podcast",
+  "order": 3,
+  "register": "Default",
+  "earliest": "Week 18+",
+  "needs": "Situation: The dumped one",
+  "ticket_text": "\"LEFT ON READ\" ANNOUNCES LIVE TOUR. Merchandise includes a mug with your worst text on it, in Infinite Sky 7.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S4-4",
+  "serial": "The ex's podcast",
+  "order": 4,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 26+",
+  "needs": "Situation: The dumped one",
+  "ticket_text": "\"LEFT ON READ\" GUEST CLAIMS TO HAVE BEEN YOUR CHILDHOOD FRIEND. You have never met this person. They are very convincing.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S4-5",
+  "serial": "The ex's podcast",
+  "order": 5,
+  "register": "Default",
+  "earliest": "Week 36+",
+  "needs": "Situation: The dumped one",
+  "ticket_text": "\"LEFT ON READ\" FINAL EPISODE. The host says: \"I hope wherever they are, it's quiet.\" For a second it sounds as if they mean it.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S4-6",
+  "serial": "The ex's podcast",
+  "order": 6,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 40+",
+  "needs": "Situation: The dumped one",
+  "ticket_text": "\"LEFT ON READ\" RENEWED FOR SECOND SEASON. Working title: \"Still Gone\". The host has bought a boat.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S5-1",
+  "serial": "The sender's budget cut",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Week 6+",
+  "needs": "Any character (sender from the passport)",
+  "ticket_text": "{SENDER} REVIEWS EXPEDITION COSTS. A spokesperson says explorers are \"the heart of the programme\" and asks them to keep receipts.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S5-2",
+  "serial": "The sender's budget cut",
+  "order": 2,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 14+",
+  "needs": "Any character (sender from the passport)",
+  "ticket_text": "{SENDER} SWITCHES CRATE SUPPLIER. The new supplier also makes dog food. A spokesperson says the two lines \"never touch\".",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S5-3",
+  "serial": "The sender's budget cut",
+  "order": 3,
+  "register": "Default",
+  "earliest": "Week 22+",
+  "needs": "Any character (sender from the passport)",
+  "ticket_text": "{SENDER} ANNOUNCES BRANDED EXPEDITIONS. Next year's explorers will wear the logo of a fizzy drink. This year's are \"grandfathered in\".",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S5-4",
+  "serial": "The sender's budget cut",
+  "order": 4,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 30+",
+  "needs": "Any character (sender from the passport)",
+  "ticket_text": "{SENDER} BOARD AWARDS ITSELF A BONUS for \"cost discipline in remote operations\". Explorers are thanked by name, alphabetically, with yours spelt wrong.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S5-5",
+  "serial": "The sender's budget cut",
+  "order": 5,
+  "register": "Default",
+  "earliest": "Week 42+",
+  "needs": "Any character (sender from the passport)",
+  "ticket_text": "{SENDER} CONFIRMS THE HELICOPTER WILL COME. \"It was never in doubt,\" says a spokesperson, who would not say whether it had been in doubt.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-S5-6",
+  "serial": "The sender's budget cut",
+  "order": 6,
+  "register": "Harsher (MT5)",
+  "earliest": "Week 48+",
+  "needs": "Any character (sender from the passport)",
+  "ticket_text": "{SENDER} SELLS NAMING RIGHTS TO THE HELICOPTER. It will now arrive as \"The Crunchy Flakes Return Flight\". Seats unchanged. Snacks not included.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P1-1",
+  "serial": "Personal: a parent",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Month 1+",
+  "needs": "Left behind: (1) a parent",
+  "ticket_text": "HOME TOWN: LOCAL PARENT TELLS PAPER THEIR CHILD IS \"EXPLORING A WHOLE CONTINENT\". The paper printed it next to the bin collection dates.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P1-2",
+  "serial": "Personal: a parent",
+  "order": 2,
+  "register": "Default",
+  "earliest": "Month 4+",
+  "needs": "Left behind: (1) a parent",
+  "ticket_text": "HOME TOWN GARDEN SHOW: second prize for marrows, to a parent who \"had more time this year\". The photograph shows an empty chair beside them, with a jacket on it.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P1-3",
+  "serial": "Personal: a parent",
+  "order": 3,
+  "register": "Harsher (MT5)",
+  "earliest": "Month 8+",
+  "needs": "Left behind: (1) a parent",
+  "ticket_text": "HOME TOWN: PARENT CALLS RADIO PHONE-IN TO ASK IF ANYONE KNOWS HOW COLD THE CONTINENT GETS. Host does not know. Twelve callers do, all differently.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P2-1",
+  "serial": "Personal: a partner",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Month 1+",
+  "needs": "Left behind: (2) a partner",
+  "ticket_text": "PERSONAL NOTICE, CLASSIFIEDS: \"Watered the plants. All but one are alive. The one that died was ugly anyway. Come home when you're done.\"",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P2-2",
+  "serial": "Personal: a partner",
+  "order": 2,
+  "register": "Default",
+  "earliest": "Month 5+",
+  "needs": "Left behind: (2) a partner",
+  "ticket_text": "PERSONAL NOTICE: \"Learned to make your soup. It's wrong. I'll keep making it wrong until you're back to show me.\"",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P2-3",
+  "serial": "Personal: a partner",
+  "order": 3,
+  "register": "Harsher (MT5)",
+  "earliest": "Month 9+",
+  "needs": "Left behind: (2) a partner",
+  "ticket_text": "PERSONAL NOTICE: \"Your mother came to dinner. Twice. Hurry.\"",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P3-1",
+  "serial": "Personal: a child",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Month 1+",
+  "needs": "Left behind: (3) a child",
+  "ticket_text": "HOME TOWN SCHOOL NEWS: Class 3 project \"Where is everyone's family?\" The map has one pin on the new continent, much bigger than the others.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P3-2",
+  "serial": "Personal: a child",
+  "order": 2,
+  "register": "Default",
+  "earliest": "Month 6+",
+  "needs": "Left behind: (3) a child",
+  "ticket_text": "SCHOOL SPORTS DAY: third in the sack race. The winner's parent was in the front row. Yours was in the newsletter, on page two, under \"away\".",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P3-3",
+  "serial": "Personal: a child",
+  "order": 3,
+  "register": "Default",
+  "earliest": "Month 10+",
+  "needs": "Left behind: (3) a child",
+  "ticket_text": "HOME TOWN SCHOOL NEWS: a drawing of a mountain with a sun on top wins the art prize. The caption says \"for when they come back\".",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P4-1",
+  "serial": "Personal: a friend",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Month 2+",
+  "needs": "Left behind: (4) a friend",
+  "ticket_text": "PERSONAL NOTICE: \"Pub quiz team lost without you. Literally: we came last. The question was about mountains.\"",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P4-2",
+  "serial": "Personal: a friend",
+  "order": 2,
+  "register": "Harsher (MT5)",
+  "earliest": "Month 7+",
+  "needs": "Left behind: (4) a friend",
+  "ticket_text": "PERSONAL NOTICE: \"Got engaged. Wanted you to be the first to know. You are the forty-first. The post is slow.\"",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P5-1",
+  "serial": "Personal: nobody",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Month 3+",
+  "needs": "Left behind: (5) nobody",
+  "ticket_text": "HOME TOWN: FLAT NUMBER 4 RE-LET. The new tenants found a plant on the windowsill that had survived three months without water and named it after the previous occupant.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P5-2",
+  "serial": "Personal: nobody",
+  "order": 2,
+  "register": "Harsher (MT5)",
+  "earliest": "Month 9+",
+  "needs": "Left behind: (5) nobody",
+  "ticket_text": "DATA OFFICE CONFIRMS: you have been removed from four mailing lists for \"inactivity\". The fifth list, for a pizza place, has not given up hope.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P5-3",
+  "serial": "Personal: nobody",
+  "order": 3,
+  "register": "Harsher (MT5)",
+  "earliest": "Month 11+",
+  "needs": "Left behind: (5) nobody",
+  "ticket_text": "HOME TOWN: YOUR NAME FOUND ON A BENCH PLAQUE \"IN LOVING MEMORY\". Council apologises: \"wrong list\". The bench is reportedly very comfortable.",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P6-1",
+  "serial": "Personal: a pet",
+  "order": 1,
+  "register": "Default",
+  "earliest": "Month 2+",
+  "needs": "Left behind: (6) an animal",
+  "ticket_text": "PERSONAL NOTICE: \"The dog sleeps by the door every night. We have told him. He doesn't believe us either.\"",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ },
+ {
+  "id": "NA6-P6-2",
+  "serial": "Personal: a pet",
+  "order": 2,
+  "register": "Default",
+  "earliest": "Month 8+",
+  "needs": "Left behind: (6) an animal",
+  "ticket_text": "PERSONAL NOTICE: \"The cat has got fat and is happy and has forgotten you. That's a lie. She sits in your chair.\"",
+  "status": "accepted, tickets 1; placeholders edited 30 Nov (SI3b)"
+ }
+]

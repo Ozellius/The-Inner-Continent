@@ -1,0 +1,244 @@
+[
+ {
+  "id": "HP-01",
+  "feature_type": "Lake, long",
+  "phrasing_1": "the long lake",
+  "phrasing_2": "the lake shaped like a finger",
+  "phrasing_3": "the narrow lake that runs along the valley",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-02",
+  "feature_type": "Lake, round",
+  "phrasing_1": "the round lake",
+  "phrasing_2": "the lake round as a plate",
+  "phrasing_3": "the little round tarn",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-03",
+  "feature_type": "Lake, large",
+  "phrasing_1": "the big lake",
+  "phrasing_2": "the wide lake you can see from everywhere",
+  "phrasing_3": "the lake too big to walk round in a day",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-04",
+  "feature_type": "Lake, small",
+  "phrasing_1": "the pool",
+  "phrasing_2": "the small dark tarn",
+  "phrasing_3": "the pond in the hollow",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-05",
+  "feature_type": "River, fork",
+  "phrasing_1": "the fork of the river",
+  "phrasing_2": "where the river splits in two",
+  "phrasing_3": "the place where two streams meet",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-06",
+  "feature_type": "River, waterfall",
+  "phrasing_1": "the falls",
+  "phrasing_2": "the waterfall",
+  "phrasing_3": "the white water you can hear from far off",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-07",
+  "feature_type": "River, gorge",
+  "phrasing_1": "the gorge",
+  "phrasing_2": "the narrow cut where the river runs deep",
+  "phrasing_3": "the ravine",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-08",
+  "feature_type": "River, large",
+  "phrasing_1": "the big river",
+  "phrasing_2": "the wide river",
+  "phrasing_3": "the river you cannot wade",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-09",
+  "feature_type": "Cliff, basalt",
+  "phrasing_1": "the black cliffs",
+  "phrasing_2": "the dark wall of rock",
+  "phrasing_3": "the cliffs black as a stove",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-10",
+  "feature_type": "Cliff, limestone",
+  "phrasing_1": "the white cliffs",
+  "phrasing_2": "the pale wall of rock",
+  "phrasing_3": "the grey crags",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-11",
+  "feature_type": "Cliff, sandstone",
+  "phrasing_1": "the red cliffs",
+  "phrasing_2": "the red wall",
+  "phrasing_3": "the rust-coloured crags",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-12",
+  "feature_type": "Cliff, granite",
+  "phrasing_1": "the grey slabs",
+  "phrasing_2": "the smooth grey wall",
+  "phrasing_3": "the great grey cliff",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-13",
+  "feature_type": "Summit, high",
+  "phrasing_1": "the big peak",
+  "phrasing_2": "the highest top in sight",
+  "phrasing_3": "the peak that holds the snow longest",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-14",
+  "feature_type": "Summit, isolated",
+  "phrasing_1": "the lone hill",
+  "phrasing_2": "the peak standing by itself",
+  "phrasing_3": "the knob on its own",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-15",
+  "feature_type": "Col",
+  "phrasing_1": "the col",
+  "phrasing_2": "the saddle between the two tops",
+  "phrasing_3": "the low notch in the ridge",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-16",
+  "feature_type": "Ridge",
+  "phrasing_1": "the long ridge",
+  "phrasing_2": "the ridge like a saw",
+  "phrasing_3": "the sharp crest",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-17",
+  "feature_type": "Glacier",
+  "phrasing_1": "the glacier",
+  "phrasing_2": "the ice tongue",
+  "phrasing_3": "the river of ice",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-18",
+  "feature_type": "Dunes",
+  "phrasing_1": "the dunes",
+  "phrasing_2": "the sand hills",
+  "phrasing_3": "the sea of sand",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-19",
+  "feature_type": "Forest edge",
+  "phrasing_1": "the edge of the forest",
+  "phrasing_2": "where the trees end",
+  "phrasing_3": "the tree line",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-20",
+  "feature_type": "Hot spring",
+  "phrasing_1": "the hot spring",
+  "phrasing_2": "the steaming pool",
+  "phrasing_3": "the warm water",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-21",
+  "feature_type": "Lore place",
+  "phrasing_1": "the old camp",
+  "phrasing_2": "the place where somebody lived once",
+  "phrasing_3": "the other team's camp",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-22",
+  "feature_type": "Coast, headland",
+  "phrasing_1": "the headland",
+  "phrasing_2": "the point",
+  "phrasing_3": "the bluff over the sea",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-23",
+  "feature_type": "Coast, bay",
+  "phrasing_1": "the bay",
+  "phrasing_2": "the curve of the beach",
+  "phrasing_3": "the sheltered water",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-24",
+  "feature_type": "Cave mouth",
+  "phrasing_1": "the cave mouth",
+  "phrasing_2": "the dark hole in the rock",
+  "phrasing_3": "the opening in the cliff",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-25",
+  "feature_type": "Boulder, large",
+  "phrasing_1": "the big boulder",
+  "phrasing_2": "the rock the size of a house",
+  "phrasing_3": "the lone stone on the flat",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-26",
+  "feature_type": "Meadow",
+  "phrasing_1": "the meadow",
+  "phrasing_2": "the open grass",
+  "phrasing_3": "the flat green place",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-27",
+  "feature_type": "Crater",
+  "phrasing_1": "the crater",
+  "phrasing_2": "the bowl at the top",
+  "phrasing_3": "the round hollow in the mountain",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-28",
+  "feature_type": "Volcanic vent",
+  "phrasing_1": "the steaming vent",
+  "phrasing_2": "the smoking hole",
+  "phrasing_3": "the place where the ground breathes",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-29",
+  "feature_type": "TIME",
+  "phrasing_1": "an hour",
+  "phrasing_2": "half a day",
+  "phrasing_3": "a day",
+  "more": "a long day; two days; three days",
+  "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-30",
+  "feature_type": "DIR",
+  "phrasing_1": "north",
+  "phrasing_2": "south",
+  "phrasing_3": "east",
+  "more": "west; up the valley; down the valley; toward the sea; toward the sunset; uphill; across the river",
+  "status": "draft, hints 1"
+ }
+]
