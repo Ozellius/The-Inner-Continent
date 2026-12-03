@@ -69,5 +69,26 @@
       "Default",
       "Harsher (MT5)"
     ]
+  },
+  "item_types": {
+    "source": "Item DB, Fields: Type",
+    "values": [
+      "Consumable",
+      "Consumable gear",
+      "Wearable",
+      "Gear/Machinery",
+      "Lore/Data",
+      "Misc"
+    ]
+  },
+  "item_tiers": {
+    "source": "Item DB, Fields: Tier",
+    "values": [
+      "1 Basic",
+      "2 Simple",
+      "3 Standard",
+      "4 Technical",
+      "5 Advanced"
+    ]
   }
 }

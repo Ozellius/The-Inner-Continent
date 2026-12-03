@@ -692,7 +692,7 @@
   "target_type": "Sign",
   "target": "Droppings",
   "clarity": "Well",
-  "skill": "Tracking 20+",
+  "skill": "Tracking and hunting 20+",
   "words": 8,
   "status": "accepted, batch 1"
  },
@@ -898,7 +898,7 @@
   "target_type": "Area",
   "target": "Animal behaviour",
   "clarity": "Well",
-  "skill": "Tracking 10+",
+  "skill": "Tracking and hunting 10+",
   "words": 11,
   "status": "accepted, batch 1"
  },
@@ -2325,7 +2325,7 @@
   "target_type": "Sign",
   "target": "Rubbing marks",
   "clarity": "Well",
-  "skill": "Tracking 0+",
+  "skill": "Tracking and hunting 0+",
   "words": 8,
   "status": "draft, batch 2"
  },
@@ -2356,7 +2356,7 @@
   "target_type": "Sign",
   "target": "Den",
   "clarity": "Well",
-  "skill": "Tracking 50+",
+  "skill": "Tracking and hunting 50+",
   "words": 10,
   "status": "draft, batch 2"
  },
@@ -2417,7 +2417,7 @@
   "target_type": "Sign",
   "target": "Silence",
   "clarity": "Well",
-  "skill": "Tracking 60+",
+  "skill": "Tracking and hunting 60+",
   "words": 9,
   "status": "draft, batch 2"
  },
@@ -2724,7 +2724,7 @@
   "target_type": "Area",
   "target": "Tracks found",
   "clarity": "Well",
-  "skill": "Tracking 0+",
+  "skill": "Tracking and hunting 0+",
   "words": 8,
   "status": "draft, batch 2"
  },
@@ -2735,7 +2735,7 @@
   "target_type": "Area",
   "target": "Track age",
   "clarity": "Well",
-  "skill": "Tracking 20+",
+  "skill": "Tracking and hunting 20+",
   "words": 9,
   "status": "draft, batch 2"
  },
@@ -2746,7 +2746,7 @@
   "target_type": "Area",
   "target": "Wind direction",
   "clarity": "Well",
-  "skill": "Tracking 40+",
+  "skill": "Tracking and hunting 40+",
   "words": 12,
   "status": "draft, batch 2"
  },

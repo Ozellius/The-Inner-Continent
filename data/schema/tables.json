@@ -12,7 +12,8 @@
   "books": {
     "text_library": "data/source/text_library.xlsx",
     "fauna_flora": "data/source/fauna_flora/fauna_flora_db.xlsx",
-    "crystals_fossils": "data/source/crystals_fossils.xlsx"
+    "crystals_fossils": "data/source/crystals_fossils.xlsx",
+    "item_db": "data/source/item_db.xlsx"
   },
   "id_mentions": {
     "_about": "IDs quoted inside any text or note must name a real row.",
@@ -151,6 +152,22 @@
       "drop": ["Inspired by (design only)"],
       "text": ["Analysis facts"]
     },
+    "items": {
+      "book": "item_db", "sheet": "Items", "out": "world/items.json",
+      "id": "ID", "id_pattern": "^(CO|CG|WE|GM|LD|MI)-\\d{3}$",
+      "columns": ["ID", "Name", "Type", "Tier", "Category", "Descriptor", "Name variations", "Slot", "Weight per unit (g)", "PS (package size)", "PS unit", "Item weight (g)", "IT (max items)", "Volume per item (points, 1 pt = 3 L)", "Container capacity (points)", "Container waterproof", "Container passes squeezes", "Container location", "WP (wear points)", "WP lost per use", "Indestructible (never breaks for good)", "Power / fuel type", "Fuel capacity", "Capacity unit", "Use rate", "Edible", "Energy per unit (kcal)", "Water per unit (ml)", "Keeps (game days)", "Risk", "Skill", "Skill step", "Use / effect", "Source", "Selectable at start", "Always at start", "Repairable", "Craftable", "Can be left in place", "Criticality (1-5)", "EP price", "Doc refs / notes"],
+      "refs": [
+        {"column": "Type", "vocab": "item_types"},
+        {"column": "Tier", "vocab": "item_tiers"},
+        {"column": "Skill", "vocab": "skills", "allow": ["None"]}
+      ],
+      "text": ["Descriptor"]
+    },
+    "world_containers": {
+      "book": "item_db", "sheet": "World containers", "out": "world/containers.json",
+      "id": "Container", "id_pattern": "^\\S.*$",
+      "columns": ["Container", "Kind", "Capacity (points)", "Dry", "Safe from animals", "Risks", "Found by", "Doc ref"]
+    },
     "fossils": {
       "book": "crystals_fossils", "sheet": "Fossils", "out": "world/fossils.json",
       "id": "ID", "id_pattern": "^FS-\\d{3}$",
@@ -166,6 +183,7 @@
   "notes_only": {
     "_about": "Tabs that document the Sheet for people. Not exported.",
     "text_library": ["Fields", "Dropdown options"],
-    "crystals_fossils": ["Fields"]
+    "crystals_fossils": ["Fields"],
+    "item_db": ["Fields", "Dropdown options"]
   }
 }
