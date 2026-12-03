@@ -13,4 +13,5 @@ paths:
 - Sheet codes (`S_R_B_T_P_C_W_A_D_X_Y`) and world codes are the debug currency. Every test failure prints the code that reproduces it.
 - Pristine world: no human elements.
 - Known issue to fix in v2 (user, 3 Dec): relief has a strong directivity. Break it with variation, random or following the regional tectonics and slope direction.
+- Tile and border seams (user, 3 Dec): earlier versions lost rivers at tile edges and showed seams at tile and map borders. Rivers and other networks are traced once on the whole world sheet; tiles only draw them, never decide them. Anything a tile computes from neighbours uses an overlap margin. A seam test checks that heights and rivers agree across every tile edge.
 - Prototype regression (parity work): `syn.js` must print 28, `climbe.js` must end with `[]`, `ph.js` must print 400. Scripts are in `reference/scripts/`.

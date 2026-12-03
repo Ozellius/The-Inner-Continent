@@ -1,0 +1,17 @@
+//! World generation (M1). Step 1, the world sheet, is a port of the Biome Atlas prototype.
+//! Rules: .claude/rules/worldgen.md. Parity with the prototype: tools/parity/.
+
+// The Atlas writes 6.28, 6.2832 and 3.14 where TAU or PI would be expected. The port keeps
+// its literals: the exact constants would change every world.
+#![allow(clippy::approx_constant)]
+
+pub mod biomes;
+pub mod dump;
+pub mod js;
+pub mod noise;
+pub mod world;
+
+/// Version of the world generator. Part of every world code (GM3): any change to what the
+/// generator makes raises it, and old versions stay available so old codes rebuild old worlds.
+/// Version 1 is the Atlas v71 port.
+pub const GENERATOR_VERSION: u32 = 1;

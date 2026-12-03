@@ -1,7 +1,8 @@
 //! Game core: simulation, world generation and server.
 //!
-//! M0 only holds the crate in place so CI can build and test it.
-//! World generation arrives in M1 (see docs/design/build_roadmap.md).
+//! See docs/design/build_roadmap.md for the milestones.
+
+pub mod worldgen;
 
 /// Version of the core, taken from Cargo.toml.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");

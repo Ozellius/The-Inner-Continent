@@ -1,0 +1,23 @@
+# The 20 fixed worlds of the M1 gate: the Rust world sheet must match the Biome Atlas on each.
+# Atlas notation: S size km, R relief, T base temperature, P base rain, C coast, W seed, A setting, D diversity.
+# Sizes 50 to 1000 km, every setting and auto, coast and landlocked, the Atlas's 8 base climates.
+S100_R3_T10_P900_C1_W1_Acollision_D0.85
+S100_R3_T10_P900_C1_W2_Aauto_D0.85
+S100_R2_T16_P600_C1_W3_Asubduction_D0.6
+S100_R1_T6_P480_C0_W4_Astable_D0.85
+S100_R3_T-3_P450_C1_W5_Arift_D0.85
+S50_R3_T10_P900_C1_W6_Aauto_D0.85
+S50_R4_T4_P300_C0_W7_Acollision_D0.3
+S200_R3_T24_P80_C0_W8_Aauto_D0.85
+S200_R2_T25_P900_C1_W9_Asubduction_D0.85
+S200_R3_T26_P2600_C1_W10_Arift_D1
+S200_R1_T10_P900_C1_W11_Astable_D0.1
+S400_R3_T10_P900_C1_W12_Aauto_D0.85
+S400_R4_T6_P480_C1_W13_Acollision_D0.85
+S400_R3_T16_P600_C1_W14_Asubduction_D0.5
+S400_R2_T-3_P450_C0_W15_Astable_D0.85
+S400_R3_T24_P80_C1_W16_Arift_D0.85
+S1000_R3_T10_P900_C1_W17_Aauto_D0.85
+S1000_R4_T6_P480_C1_W18_Acollision_D0.85
+S1000_R2_T26_P2600_C1_W19_Asubduction_D0.85
+S1000_R1_T4_P300_C0_W20_Astable_D0.85

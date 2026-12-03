@@ -1,0 +1,60 @@
+//! Writes a world sheet to a folder in the format tools/parity/ reads, so the Rust world can
+//! be compared with the Atlas prototype's world cell by cell and drawn as a picture.
+//!
+//! Folder content: meta.json (size, setting, candidates, areas...) and one raw little-endian
+//! file per grid: e, t, p, asp, acc, vh, w (.f32), sea, lith (.u8), down (.i32).
+
+use std::fs;
+use std::path::Path;
+
+use super::world::World;
+
+fn write_f32(path: &Path, v: &[f32]) -> std::io::Result<()> {
+    fs::write(
+        path,
+        v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(),
+    )
+}
+
+fn json_str(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+pub fn write(world: &World, dir: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    for (name, grid) in [
+        ("e", &world.e),
+        ("t", &world.t),
+        ("p", &world.p),
+        ("asp", &world.asp),
+        ("acc", &world.acc),
+        ("vh", &world.vh),
+        ("w", &world.w),
+    ] {
+        write_f32(&dir.join(format!("{name}.f32")), grid)?;
+    }
+    fs::write(dir.join("sea.u8"), &world.sea)?;
+    fs::write(dir.join("lith.u8"), &world.lith)?;
+    fs::write(
+        dir.join("down.i32"),
+        world
+            .down
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect::<Vec<u8>>(),
+    )?;
+    let list = |v: Vec<String>| v.join(",");
+    let meta = format!(
+        "{{\"n\":{},\"kmpp\":{},\"setting\":{},\"volc\":[{}],\"trend\":{},\"accT\":{},\"cand\":[{}],\"area\":[{}],\"edifices\":{}}}\n",
+        world.n,
+        world.kmpp,
+        json_str(world.setting.name()),
+        list(world.volc.iter().map(|v| json_str(v)).collect()),
+        world.trend,
+        world.acc_t,
+        list(world.cand.iter().map(|c| json_str(c)).collect()),
+        list(world.area.iter().map(|a| a.to_string()).collect()),
+        world.edifices.len(),
+    );
+    fs::write(dir.join("meta.json"), meta)
+}

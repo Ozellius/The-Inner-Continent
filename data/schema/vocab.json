@@ -90,5 +90,14 @@
       "4 Technical",
       "5 Advanced"
     ]
+  },
+  "atlas_biome_kinds": {
+    "source": "Biome Atlas v71: zonal, relief, coast, terrain",
+    "values": [
+      "zonal",
+      "relief",
+      "coast",
+      "terrain"
+    ]
   }
 }

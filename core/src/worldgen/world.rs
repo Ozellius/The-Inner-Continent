@@ -1,0 +1,1533 @@
+//! The world sheet (M1 step 1): the whole continent at about 1 km per cell, ported from the
+//! Biome Atlas prototype v71 (`genWorld` and `erode` in reference/prototypes/biomes.html).
+//!
+//! What it makes: relief from plate tectonics (mountain belts, massifs, volcanoes, plateaus),
+//! the coast, large-scale erosion, rain with rain shadows, temperature, rivers and estuaries,
+//! rock provinces, and for every land cell the weight of each landscape biome.
+//!
+//! Port rules (see .claude/rules/worldgen.md):
+//! - Every random draw happens in the same order as in the Atlas, from the same stream:
+//!   `rnd` (main), `rnd2` (plains, fold belts, tepuis) and `rnd3` (extra volcanism).
+//!   Short-circuits (`a && rnd() < x`) and loop conditions that draw (`q < floor(R() * 3)`)
+//!   are kept as they are, since they decide whether a draw happens.
+//! - Grids the Atlas keeps in 32-bit arrays (`Float32Array`) are `Vec<f32>` here, and every
+//!   value is computed in 64-bit before being stored, as JavaScript does.
+
+use std::f64::consts::PI;
+
+use super::biomes::Biome;
+use super::js::{AtlasHeap, Stream, atan2, cos, exp, hypot, log10, pow, round, sin, smoothc, sqrt};
+use super::noise::{fbm, h2, rid};
+
+/// The plate setting that shapes a world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Setting {
+    /// An old shield: low domes and plateaus.
+    Stable,
+    /// A mountain belt, with a foreland basin beside it.
+    Collision,
+    /// An ocean plate diving under the coast: a coastal range and a line of volcanoes.
+    Subduction,
+    /// The ground pulling apart: a trench valley between raised shoulders.
+    Rift,
+}
+
+impl Setting {
+    pub fn name(self) -> &'static str {
+        match self {
+            Setting::Stable => "stable",
+            Setting::Collision => "collision",
+            Setting::Subduction => "subduction",
+            Setting::Rift => "rift",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Setting> {
+        match s {
+            "stable" => Some(Setting::Stable),
+            "collision" => Some(Setting::Collision),
+            "subduction" => Some(Setting::Subduction),
+            "rift" => Some(Setting::Rift),
+            _ => None,
+        }
+    }
+}
+
+/// What a world is built from: the Atlas world settings (its sheet code without the tile part).
+#[derive(Clone, Debug)]
+pub struct WorldSettings {
+    /// Side of the world, km (S).
+    pub size_km: f64,
+    /// Relief strength (R): about the height of the highest ranges, km.
+    pub relief: f64,
+    /// Base temperature, °C (T).
+    pub t0: f64,
+    /// Base yearly rain, mm (P).
+    pub p0: f64,
+    /// A sea on the west side (C).
+    pub coast: bool,
+    /// World seed (W).
+    pub seed: f64,
+    /// Plate setting (A), or None for "auto": drawn from the seed.
+    pub setting: Option<Setting>,
+    /// Diversity (D), 0..1: from a uniform world to a mosaic.
+    pub diversity: f64,
+}
+
+impl WorldSettings {
+    /// Reads the Atlas notation, for example `S100_R3_T10_P900_C1_W1_Acollision_D0.85`.
+    pub fn parse(code: &str) -> Result<WorldSettings, String> {
+        let mut parts = std::collections::HashMap::new();
+        for part in code.trim().split('_') {
+            if part.len() > 1 {
+                let (k, v) = part.split_at(1);
+                parts.insert(k.to_string(), v.to_string());
+            }
+        }
+        let num = |k: &str| -> Result<f64, String> {
+            parts
+                .get(k)
+                .ok_or(format!("{code}: {k} is missing"))?
+                .parse::<f64>()
+                .map_err(|_| format!("{code}: {k} is not a number"))
+        };
+        let set = parts.get("A").ok_or(format!("{code}: A is missing"))?;
+        let setting = if set == "auto" {
+            None
+        } else {
+            Some(Setting::from_name(set).ok_or(format!("{code}: unknown setting {set}"))?)
+        };
+        Ok(WorldSettings {
+            size_km: num("S")?,
+            relief: num("R")?,
+            t0: num("T")?,
+            p0: num("P")?,
+            coast: num("C")? != 0.0,
+            seed: num("W")?,
+            setting,
+            diversity: num("D")?,
+        })
+    }
+}
+
+/// One volcanic edifice (a cone, a stratovolcano, a shield, a caldera, or a dome that
+/// raises a volcanic plateau).
+#[derive(Clone, Debug)]
+pub struct Edifice {
+    pub kind: EdificeKind,
+    pub x: f64,
+    pub y: f64,
+    pub h: f64,
+    pub r: f64,
+    pub r2: f64,
+    pub angle: f64,
+    /// 0 active, 1 dormant, 2 extinct.
+    pub age: usize,
+    pub flat: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdificeKind {
+    Strato,
+    Cone,
+    Shield,
+    Caldera,
+    Dome,
+}
+
+/// The world sheet: grids of N × N cells, row by row (cell k = j * N + i), plus a summary.
+pub struct World {
+    pub n: usize,
+    /// km per cell.
+    pub kmpp: f64,
+    /// Height, km (sea cells are below 0).
+    pub e: Vec<f32>,
+    /// 1 where the cell is sea.
+    pub sea: Vec<u8>,
+    /// Mean temperature, °C.
+    pub t: Vec<f32>,
+    /// Yearly rain, mm.
+    pub p: Vec<f32>,
+    /// Sun exposure added to the temperature, °C (south faces warmer).
+    pub asp: Vec<f32>,
+    /// Water gathered by each cell (drainage area weighted by rain).
+    pub acc: Vec<f32>,
+    /// The cell each cell drains to, or -1.
+    pub down: Vec<i32>,
+    /// Rock: 0 crystalline, 1 limestone, 2 soft, 3 volcanic.
+    pub lith: Vec<u8>,
+    /// Height of volcanoes above the ground, km.
+    pub vh: Vec<f32>,
+    /// Biome weights: for cell k and candidate c, `w[k * cand.len() + c]`; each land cell sums to 1.
+    pub w: Vec<f32>,
+    /// The biomes this world can have, in table order (ids).
+    pub cand: Vec<String>,
+    /// Total weight of each candidate over the land, in cand order.
+    pub area: Vec<f64>,
+    /// River threshold: cells with more water than this are rivers.
+    pub acc_t: f64,
+    pub setting: Setting,
+    /// Names of the volcanic provinces.
+    pub volc: Vec<&'static str>,
+    pub edifices: Vec<Edifice>,
+    /// Main structural trend, radians.
+    pub trend: f64,
+}
+
+struct Belt {
+    x: f64,
+    y: f64,
+    a: f64,
+    w: f64,
+    l: f64,
+    h: f64,
+}
+
+struct Massif {
+    x: f64,
+    y: f64,
+    ang: f64,
+    a: f64,
+    b: f64,
+    h: f64,
+    ov: bool,
+}
+
+enum Singular {
+    Inselberg { x: f64, y: f64, r: f64, h: f64 },
+    Scarp { x: f64, y: f64, ang: f64, h: f64 },
+}
+
+struct Fold {
+    c: f64,
+    w: f64,
+    lam: f64,
+    h: f64,
+}
+
+struct Tepui {
+    x: f64,
+    y: f64,
+    r: f64,
+    h: f64,
+    s: f64,
+}
+
+const YOUTH: [f64; 3] = [1.0, 0.55, 0.12];
+
+/// Builds the world sheet. `biomes` is the Atlas biome table (data/game/world/atlas_biomes.json).
+pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
+    let s = ws.size_km;
+    let n = if s <= 400.0 { s as usize } else { 400 };
+    let nf = n as f64;
+    let kmpp = s / nf;
+    let sd = ws.seed * 101.0;
+    let r = ws.relief;
+    let coast = ws.coast;
+    let k_scale = 1.0; // the Atlas's K: a game km is a real km
+    let lat = s * k_scale * 0.0075;
+    let inland_k = if coast {
+        (s * k_scale / 1200.0).min(0.35)
+    } else {
+        (s * k_scale / 900.0).min(0.45)
+    };
+    let spread = (s * k_scale / 3000.0).min(1.0);
+    let nn = n * n;
+    let mut e_grid = vec![0f32; nn];
+    let mut vh_grid = vec![0f32; nn];
+    let mut vy_grid = vec![0f32; nn];
+    let mut vc_grid = vec![0f32; nn];
+    let mut asp = vec![0f32; nn];
+    let mut sea = vec![0u8; nn];
+    let mut t_grid = vec![0f32; nn];
+    let mut p_grid = vec![0f32; nn];
+    let mut dsea = vec![0f32; nn];
+
+    // ---- relief from tectonics ----
+    let mut rnd = Stream::new(sd * 7919.0 + s);
+    let mut trend1 = rnd.next() * PI;
+    let trend2 = {
+        let a = 0.6 + 0.6 * rnd.next();
+        let sign = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
+        trend1 + a * sign
+    };
+    let sz = pow(s / 100.0, 0.6);
+    let dv = ws.diversity;
+    let setting = match ws.setting {
+        Some(set) => set,
+        None => {
+            const PICK: [Setting; 7] = [
+                Setting::Stable,
+                Setting::Collision,
+                Setting::Collision,
+                Setting::Collision,
+                Setting::Subduction,
+                Setting::Subduction,
+                Setting::Rift,
+            ];
+            PICK[(rnd.next() * 7.0).floor() as usize]
+        }
+    };
+    if setting == Setting::Subduction && coast {
+        trend1 = PI / 2.0 + (rnd.next() - 0.5) * 0.25; // the range follows the coast
+    }
+    let tc = cos(trend1);
+    let ts = sin(trend1);
+    let ax_x = if setting == Setting::Subduction {
+        0.28 * s
+    } else {
+        (0.4 + 0.3 * rnd.next()) * s
+    };
+    let ax_y = (0.3 + 0.4 * rnd.next()) * s;
+    let basin_side = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
+    let arc_off = 0.13 * s;
+    let across_ax = |x: f64, y: f64| -(x - ax_x) * ts + (y - ax_y) * tc;
+    let along_ax = |x: f64, y: f64| (x - ax_x) * tc + (y - ax_y) * ts;
+    // ground that sinks (0..1) with the setting
+    let sink = |x: f64, y: f64| -> f64 {
+        let a = across_ax(x, y);
+        let l = along_ax(x, y).abs();
+        let fade = smoothc(0.7 * s, 0.45 * s, l);
+        match setting {
+            Setting::Collision => fade * exp(-pow((a - basin_side * 0.16 * s) / (0.07 * s), 2.0)),
+            Setting::Rift => fade * smoothc(0.045 * s, 0.02 * s, a.abs()),
+            Setting::Subduction => smoothc(0.1 * s, 0.22 * s, a) * 0.6,
+            Setting::Stable => 0.0,
+        }
+    };
+    // raised shoulders of a rift
+    let shoulder = |x: f64, y: f64| -> f64 {
+        if setting != Setting::Rift {
+            return 0.0;
+        }
+        let a = across_ax(x, y).abs();
+        smoothc(0.7 * s, 0.45 * s, along_ax(x, y).abs())
+            * exp(-pow((a - 0.07 * s) / (0.04 * s), 2.0))
+    };
+
+    // ---- volcanism ----
+    let p_v = match setting {
+        Setting::Stable => 0.03,
+        Setting::Collision => 0.1,
+        Setting::Subduction => 0.75,
+        Setting::Rift => 0.6,
+    };
+    let p_world = 1.0 - pow(1.0 - p_v, pow(s * s / 1e4, 0.6));
+    let mut eds: Vec<Edifice> = Vec::new();
+    let mut vpn: Vec<&'static str> = Vec::new();
+    let n_vp = if rnd.next() < p_world {
+        1 + (rnd.next() * (s / 250.0).min(4.0)).floor() as usize
+    } else {
+        0
+    };
+    let sty: Vec<(&'static str, f64)> = match setting {
+        Setting::Subduction => vec![
+            ("arc", 0.5),
+            ("single", 0.25),
+            ("plateau", if s >= 300.0 { 0.3 } else { 0.0 }),
+            ("caldera", 0.1),
+        ],
+        Setting::Rift => vec![("field", 0.45), ("single", 0.3), ("caldera", 0.25)],
+        Setting::Collision => vec![("field", 0.55), ("single", 0.3), ("caldera", 0.15)],
+        Setting::Stable => vec![("traps", 0.4), ("shield", 0.3), ("field", 0.3)],
+    };
+    let on_ax = |u: f64, v: f64| (ax_x + u * tc - v * ts, ax_y + u * ts + v * tc);
+    let ctx = VolcCtx {
+        s,
+        setting,
+        arc_off,
+        trend1,
+        on_ax: &on_ax,
+    };
+    for _ in 0..n_vp {
+        add_province(&ctx, &sty, &mut rnd, &mut eds, &mut vpn);
+    }
+    // a second chance of a province over a subduction or a rift, on its own stream
+    let mut rnd3 = Stream::new(sd * 7919.0 + s + 3.0);
+    let p_extra = match setting {
+        Setting::Subduction => 0.55,
+        Setting::Rift => 0.45,
+        Setting::Collision => 0.1,
+        Setting::Stable => 0.03,
+    };
+    if rnd3.next() < p_extra * (pow(s * s / 1e4, 0.4) / 3.0).min(1.0) {
+        add_province(&ctx, &sty, &mut rnd3, &mut eds, &mut vpn);
+    }
+
+    // ---- belts and massifs ----
+    let n_b = match setting {
+        Setting::Stable | Setting::Rift => 0,
+        _ => 1 + (s / 350.0).floor() as usize + usize::from(rnd.next() < 0.5 * dv),
+    };
+    let mut belts = Vec::new();
+    for bq in 0..n_b {
+        let ba = if bq == 1 {
+            trend2
+        } else {
+            trend1 + (rnd.next() - 0.5) * 0.3
+        };
+        let x = if bq > 0 {
+            (0.35 + 0.5 * rnd.next()) * s
+        } else {
+            ax_x
+        };
+        let y = if bq > 0 {
+            (0.2 + 0.6 * rnd.next()) * s
+        } else {
+            ax_y
+        };
+        let a = if bq > 0 { ba } else { trend1 };
+        let w = (0.06 + 0.05 * rnd.next()) * s;
+        let l = (0.7 + 0.6 * rnd.next()) * s;
+        let h = if bq > 0 { 0.55 + 0.3 * rnd.next() } else { 1.0 };
+        belts.push(Belt { x, y, a, w, l, h });
+    }
+    let n_m = match setting {
+        Setting::Stable => (2.0 + round(s / 80.0)).min(20.0),
+        Setting::Rift => (2.0 + round(s / 60.0)).min(30.0),
+        _ => (4.0 + round(s / 25.0)).min(70.0),
+    } as usize;
+    let mut massifs = Vec::new();
+    for q in 0..n_m {
+        let mut ovoid = rnd.next() < 0.35;
+        let mut tr = if rnd.next() < 0.65 {
+            trend1
+        } else if rnd.next() < 0.75 {
+            trend2
+        } else {
+            rnd.next() * PI
+        };
+        let len = (12.0 + 38.0 * rnd.next()) * sz * if q == 0 { 1.5 } else { 1.0 };
+        let (mut px0, mut py0);
+        if !belts.is_empty() && rnd.next() < 0.8 {
+            let bt = &belts[(rnd.next() * belts.len() as f64).floor() as usize];
+            let u0 = (rnd.next() - 0.5) * bt.l;
+            let v0 = (rnd.next() - 0.5) * 2.0 * bt.w;
+            px0 = bt.x + u0 * cos(bt.a) - v0 * sin(bt.a);
+            py0 = bt.y + u0 * sin(bt.a) + v0 * cos(bt.a);
+            if rnd.next() < 0.5 {
+                tr = bt.a + (rnd.next() - 0.5) * 0.3;
+            }
+        } else {
+            px0 = (0.18 + 0.8 * rnd.next()) * s;
+            py0 = rnd.next() * s;
+        }
+        if setting == Setting::Rift {
+            let sd2 = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
+            let u3 = (rnd.next() - 0.5) * 0.9 * s;
+            let v3 = sd2 * (0.06 + 0.04 * rnd.next()) * s;
+            px0 = ax_x + u3 * tc - v3 * ts;
+            py0 = ax_y + u3 * ts + v3 * tc;
+            tr = trend1;
+            ovoid = rnd.next() < 0.3;
+        }
+        let mut hh = if q == 0 { 1.0 } else { 0.35 + 0.6 * rnd.next() };
+        if setting == Setting::Stable {
+            ovoid = rnd.next() < 0.7;
+            hh *= 0.35;
+        }
+        let ang = tr + (rnd.next() - 0.5) * 0.25;
+        let a = if ovoid { len * 0.5 } else { len };
+        let b = if ovoid {
+            len * (0.32 + 0.2 * rnd.next())
+        } else {
+            len * (0.12 + 0.1 * rnd.next())
+        };
+        massifs.push(Massif {
+            x: px0,
+            y: py0,
+            ang,
+            a,
+            b,
+            h: hh,
+            ov: ovoid,
+        });
+    }
+    let mut sing = Vec::new();
+    if rnd.next() < 0.7 {
+        let x = (0.2 + 0.75 * rnd.next()) * s;
+        let y = rnd.next() * s;
+        let r0 = 1.5 + 2.0 * rnd.next();
+        let h = 0.25 + 0.15 * rnd.next();
+        sing.push(Singular::Inselberg { x, y, r: r0, h });
+    }
+    if rnd.next() < if setting == Setting::Stable { 0.8 } else { 0.4 } {
+        let x = (0.3 + 0.6 * rnd.next()) * s;
+        let y = rnd.next() * s;
+        let h = 0.15 + 0.15 * rnd.next();
+        sing.push(Singular::Scarp {
+            x,
+            y,
+            ang: trend2,
+            h,
+        });
+    }
+
+    // ---- plains, fold belts, tepuis (own stream) ----
+    let mut rnd2 = Stream::new(sd * 3571.0 + s + 17.0);
+    let fold = if setting == Setting::Collision && rnd2.next() < 0.65 {
+        let c = 0.085 + 0.03 * rnd2.next();
+        let w = 0.035 + 0.02 * rnd2.next();
+        let lam = (0.03 * s).clamp(3.0, 12.0) * (0.8 + 0.4 * rnd2.next());
+        let h = 0.18 + 0.1 * rnd2.next();
+        Some(Fold { c, w, lam, h })
+    } else {
+        None
+    };
+    let mut fold_grid = vec![0f32; nn];
+    let n_tep = match setting {
+        Setting::Stable => {
+            if rnd2.next() < 0.55 {
+                1 + (rnd2.next() * (1.0 + s / 150.0).min(5.0)).floor() as usize
+            } else {
+                0
+            }
+        }
+        Setting::Rift => usize::from(rnd2.next() < 0.2),
+        _ => 0,
+    };
+    let mut tep: Vec<Tepui> = Vec::new();
+    for tq in 0..n_tep {
+        let tx0 = (0.25 + 0.7 * rnd2.next()) * s;
+        let ty0 = (0.1 + 0.8 * rnd2.next()) * s;
+        let r0 = (3.5 + 5.5 * rnd2.next()) * (sqrt(s / 200.0) + 0.4).min(1.6);
+        let h = 0.3 + 0.3 * rnd2.next();
+        tep.push(Tepui {
+            x: tx0,
+            y: ty0,
+            r: r0,
+            h,
+            s: tq as f64,
+        });
+        if rnd2.next() < 0.5 {
+            let ta = rnd2.next() * 6.28;
+            let td = 2.5 * r0;
+            let r1 = r0 * (0.4 + 0.3 * rnd2.next());
+            let h1 = h * (0.8 + 0.2 * rnd2.next());
+            tep.push(Tepui {
+                x: tx0 + td * cos(ta),
+                y: ty0 + td * sin(ta),
+                r: r1,
+                h: h1,
+                s: tq as f64 + 10.0,
+            });
+        }
+    }
+
+    // ---- the ground, cell by cell ----
+    for j in 0..n {
+        for i in 0..n {
+            let x = (i as f64 + 0.5) * kmpp;
+            let y = (j as f64 + 0.5) * kmpp;
+            let k = j * n + i;
+            let sc = (s / 3.0).max(40.0);
+            let wx = x + 0.06 * s * (fbm(x / sc, y / sc, sd + 1.0, 3) - 0.5);
+            let wy = y + 0.06 * s * (fbm(x / sc + 7.0, y / sc, sd + 2.0, 3) - 0.5);
+            let (mut hi, mut lo2, mut up) = (0.0f64, 0.0f64, 0.0f64);
+            for bt in &belts {
+                let dx0 = wx - bt.x;
+                let dy0 = wy - bt.y;
+                let al0 = dx0 * cos(bt.a) + dy0 * sin(bt.a);
+                let ac0 = -dx0 * sin(bt.a) + dy0 * cos(bt.a);
+                up = up.max(
+                    bt.h * exp(-pow(ac0 / (bt.w * 1.8), 2.0))
+                        * smoothc(bt.l * 0.75, bt.l * 0.45, al0.abs()),
+                );
+            }
+            for (q2, g) in massifs.iter().enumerate() {
+                let q2 = q2 as f64;
+                let ca = cos(g.ang);
+                let sa = sin(g.ang);
+                let dx = wx - g.x;
+                let dy = wy - g.y;
+                let al = dx * ca + dy * sa;
+                let ac = -dx * sa + dy * ca;
+                let rr = hypot(al / g.a, ac / g.b);
+                if rr > 1.6 {
+                    continue;
+                }
+                let env = pow(
+                    smoothc(
+                        1.45,
+                        0.25,
+                        rr + 0.25 * (fbm(al / 10.0, ac / 10.0, sd + 30.0 + q2, 2) - 0.5),
+                    ),
+                    1.3,
+                );
+                let tex = if g.ov {
+                    0.5 + 0.5
+                        * rid(
+                            al / (5.0 * sqrt(sz)),
+                            ac / (5.0 * sqrt(sz)),
+                            sd + 40.0 + q2,
+                            3,
+                        )
+                } else {
+                    0.35 + 0.65
+                        * rid(
+                            al / (14.0 * sqrt(sz)),
+                            ac / (3.5 * sqrt(sz)),
+                            sd + 40.0 + q2,
+                            3,
+                        )
+                };
+                let v = g.h * env * if g.ov { 0.75 + 0.25 * tex } else { tex };
+                if v > hi {
+                    lo2 = hi;
+                    hi = v;
+                } else if v > lo2 {
+                    lo2 = v;
+                }
+            }
+            let m = hi + 0.45 * lo2 * (lo2 / hi.max(1e-6) * 1.5).min(1.0);
+            let plain_k = smoothc(
+                0.5,
+                0.66,
+                fbm(x / (0.35 * s), y / (0.35 * s), sd + 200.0, 2),
+            ) * smoothc(0.3, 0.05, m + 0.5 * up);
+            let mut e = r
+                * (m + 0.28
+                    * up
+                    * (0.6 + 0.4 * rid(x / (8.0 * sqrt(sz)), y / (8.0 * sqrt(sz)), sd + 50.0, 3)))
+                .min(1.15)
+                + r.min(1.0)
+                    * (0.4 + 0.8 * dv)
+                    * (1.0 - 0.75 * plain_k)
+                    * (0.14 * fbm(x / 12.0, y / 12.0, sd + 4.0, 4)
+                        + 0.12 * fbm(x / 45.0, y / 45.0, sd + 5.0, 3))
+                + 0.04
+                + r * 0.45 * shoulder(wx, wy);
+            e = e * (1.0 - 0.85 * sink(wx, wy)) + 0.02 * sink(wx, wy);
+            if let Some(f) = &fold {
+                let fa = across_ax(wx, wy) * basin_side / s;
+                let fl = along_ax(wx, wy).abs();
+                let band = exp(-pow((fa - f.c) / f.w, 2.0))
+                    * smoothc(0.42 * s, 0.25 * s, fl)
+                    * smoothc(
+                        0.3,
+                        0.6,
+                        fbm(x / (0.2 * s), y / (0.2 * s), sd + 210.0, 2) + 0.15,
+                    );
+                if band > 0.02 {
+                    let fu = across_ax(wx, wy)
+                        + 0.4
+                            * f.lam
+                            * (fbm(x / (3.0 * f.lam), y / (3.0 * f.lam), sd + 211.0, 2) - 0.5)
+                            * 2.0;
+                    let crest = pow(0.5 + 0.5 * cos(fu / f.lam * 6.2832), 1.6);
+                    let plunge = smoothc(
+                        0.15,
+                        0.55,
+                        fbm(along_ax(wx, wy) / (2.5 * f.lam), fu / f.lam, sd + 212.0, 2),
+                    );
+                    e += r * f.h * band * (0.25 + 0.75 * crest * plunge);
+                    fold_grid[k] = band as f32;
+                }
+            }
+            for tp in &tep {
+                let tdx = x - tp.x;
+                let tdy = y - tp.y;
+                if tdx.abs() > tp.r * 1.6 || tdy.abs() > tp.r * 1.6 {
+                    continue;
+                }
+                let tu = hypot(tdx, tdy)
+                    / (tp.r
+                        * (0.8
+                            + 0.4 * fbm(atan2(tdy, tdx) * 1.3 + tp.s * 7.0, 0.5, sd + 220.0, 3)
+                            + 0.15 * (fbm(x / 1.5, y / 1.5, sd + 221.0, 2) - 0.5)));
+                e = e.max(
+                    e * 0.6
+                        + r.max(0.8)
+                            * tp.h
+                            * smoothc(1.06, 0.94, tu)
+                            * (0.96 + 0.04 * fbm(x / 2.0, y / 2.0, sd + 222.0, 2)),
+                );
+            }
+            for s2 in &sing {
+                match *s2 {
+                    Singular::Scarp {
+                        x: sx,
+                        y: sy,
+                        ang,
+                        h,
+                    } => {
+                        let d2 = (x - sx) * sin(ang) - (y - sy) * cos(ang);
+                        let along2 = (x - sx) * cos(ang) + (y - sy) * sin(ang);
+                        e += r
+                            * h
+                            * 0.6
+                            * smoothc(-1.5, 1.5, d2)
+                            * smoothc(0.12 * s, 0.3 * s, d2.abs())
+                            * smoothc(0.3 * s, 0.15 * s, along2.abs());
+                    }
+                    Singular::Inselberg {
+                        x: sx,
+                        y: sy,
+                        r: sr,
+                        h,
+                    } => {
+                        let d3 = hypot(x - sx, y - sy);
+                        if d3 > sr * 3.0 {
+                            continue;
+                        }
+                        e = e.max(r * h * exp(-pow(d3 / sr, 4.0)) + e * 0.5);
+                    }
+                }
+            }
+            let (mut vy, mut vc, mut vhh) = (0.0, 0.0, 0.0);
+            for g3 in &eds {
+                if (x - g3.x).abs() > g3.r * 1.3 + 2.0 || (y - g3.y).abs() > g3.r * 1.3 + 2.0 {
+                    continue;
+                }
+                let Some((oh, ocov)) = edifice_at(g3, x, y, sd) else {
+                    continue;
+                };
+                e += oh;
+                if g3.kind != EdificeKind::Dome {
+                    vhh += oh;
+                }
+                vy += ocov;
+                vc += if oh > 0.02 { 1.0 } else { 0.0 };
+            }
+            vy_grid[k] = vy as f32;
+            vc_grid[k] = vc as f32;
+            vh_grid[k] = vhh as f32;
+            // the shore: a warped land field, fractal, so it makes peninsulas, bays, capes and islands
+            let mut lc = 1e9;
+            if coast {
+                let cwx =
+                    x + 0.1 * s * (fbm(x / (0.25 * s), y / (0.25 * s), sd + 90.0, 3) - 0.5) * 4.0;
+                let cwy = y + 0.1
+                    * s
+                    * (fbm(x / (0.25 * s) + 3.0, y / (0.25 * s), sd + 92.0, 3) - 0.5)
+                    * 4.0;
+                let mut nz = 0.0;
+                let octaves = [(0.4 * s, 0.16 * s), (60.0, 16.0), (18.0, 6.0), (6.0, 2.2)];
+                for (oi, (wl, amp)) in octaves.iter().enumerate() {
+                    nz += amp
+                        * (wl / (0.4 * s) * 3.0).min(1.0)
+                        * (fbm(cwx / wl, cwy / wl, sd + 100.0 + oi as f64, 2) - 0.5)
+                        * 4.0;
+                }
+                lc = cwx - 0.16 * s - nz + 8.0 * (e - 0.3).max(0.0);
+            }
+            if lc < 0.0 {
+                sea[k] = 1;
+                e = -0.05;
+            } else {
+                e = (e * (0.35 + 0.65 * smoothc(0.0, 0.05 * s, lc))
+                    + if coast {
+                        0.22 * (lc / (0.6 * s)).min(1.0)
+                    } else {
+                        0.0
+                    })
+                .max(0.01);
+            }
+            e_grid[k] = e as f32;
+            dsea[k] = if coast { lc.max(0.0) as f32 } else { 1e9 };
+        }
+    }
+    erode(&mut e_grid, &sea, n, kmpp, r);
+
+    // ---- rain and temperature: wind from the west, rain shadow behind crests ----
+    let reach = 30.0 * kmpp.max(1.0);
+    let trail_len = (reach / kmpp).ceil() as usize;
+    for j in 0..n {
+        let mut trail: std::collections::VecDeque<f64> = std::collections::VecDeque::new();
+        for i in 0..n {
+            let k = j * n + i;
+            let x2 = (i as f64 + 0.5) * kmpp;
+            let y2 = (j as f64 + 0.5) * kmpp;
+            let e2 = f64::from(e_grid[k]);
+            trail.push_back(e2);
+            if trail.len() > trail_len {
+                trail.pop_front();
+            }
+            let up_max = trail.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let shadow = (up_max - e2).max(0.0);
+            let reg = pow(
+                10.0,
+                spread
+                    * (0.2 + 0.8 * dv)
+                    * 0.7
+                    * (fbm(x2 / (s * 0.4), y2 / (s * 0.4), sd + 7.0, 3) - 0.5)
+                    * 2.0,
+            );
+            p_grid[k] = (ws.p0 * reg * (1.0 + 0.5 * e2) / (1.0 + 0.9 * shadow)
+                * (1.0 - inland_k * x2 / s)) as f32;
+            let d_ey = (f64::from(e_grid[(j + 1).min(n - 1) * n + i])
+                - f64::from(e_grid[j.saturating_sub(1) * n + i]))
+                / (2.0 * kmpp);
+            asp[k] = (-d_ey * 20.0).clamp(-2.5, 2.5) as f32;
+            t_grid[k] =
+                (ws.t0 + lat * (y2 / s - 0.5) - 6.5 * e2.max(0.0) + f64::from(asp[k])) as f32;
+        }
+    }
+
+    // ---- rivers: fill the hollows, then let water run downhill ----
+    let fz = priority_flood(&e_grid, &sea, n);
+    let mut acc = vec![0f32; nn];
+    for k in 0..nn {
+        acc[k] = ((f64::from(p_grid[k]) / 1000.0).max(0.05) * kmpp * kmpp) as f32;
+    }
+    let mut ord: Vec<usize> = (0..nn).collect();
+    ord.sort_by(|&a, &b| {
+        fz[b]
+            .partial_cmp(&fz[a])
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut down = vec![-1i32; nn];
+    for &k3 in &ord {
+        if sea[k3] != 0 {
+            continue;
+        }
+        let i3 = (k3 % n) as i64;
+        let j3 = (k3 / n) as i64;
+        let mut best: i64 = -1;
+        let mut be = fz[k3];
+        for dj in -1..=1i64 {
+            for di in -1..=1i64 {
+                if di == 0 && dj == 0 {
+                    continue;
+                }
+                let (ii, jj) = (i3 + di, j3 + dj);
+                if ii < 0 || jj < 0 || ii >= n as i64 || jj >= n as i64 {
+                    continue;
+                }
+                let k4 = (jj * n as i64 + ii) as usize;
+                if fz[k4] < be {
+                    be = fz[k4];
+                    best = k4 as i64;
+                }
+            }
+        }
+        down[k3] = best as i32;
+        if best >= 0 {
+            let b = best as usize;
+            acc[b] = (f64::from(acc[b]) + f64::from(acc[k3])) as f32;
+        }
+    }
+    let acc_t = 45.0 * pow(s / 100.0, 1.05) * pow((ws.p0 / 900.0).max(1.0), 0.5);
+    // estuaries: the sea runs up the valley of a big river over low ground
+    if coast {
+        let acc_big = acc_t * 12.0;
+        let est_l = 10.0 + 0.12 * s;
+        let mut est = Vec::new();
+        for k in 0..nn {
+            let a = f64::from(acc[k]);
+            let ds = f64::from(dsea[k]);
+            if sea[k] == 0 && a > acc_big && f64::from(e_grid[k]) < 0.16 && ds < est_l {
+                let radius = (0.9 * sqrt(a / acc_big) * kmpp.max(1.0)).min(0.035 * s)
+                    * (0.25 + 0.75 * (1.0 - ds / est_l));
+                est.push((k, radius));
+            }
+        }
+        for (k, radius) in est {
+            let i9 = (k % n) as i64;
+            let j9 = (k / n) as i64;
+            let rp = radius / kmpp;
+            let ri = rp.ceil() as i64;
+            for dj9 in -ri..=ri {
+                for di9 in -ri..=ri {
+                    if ((di9 * di9 + dj9 * dj9) as f64) > rp * rp {
+                        continue;
+                    }
+                    let (ia, ja) = (i9 + di9, j9 + dj9);
+                    if ia < 0 || ja < 0 || ia >= n as i64 || ja >= n as i64 {
+                        continue;
+                    }
+                    let ka = (ja * n as i64 + ia) as usize;
+                    if f64::from(e_grid[ka]) < 0.15 {
+                        sea[ka] = 1;
+                        e_grid[ka] = -0.02;
+                    }
+                }
+            }
+        }
+        // distance to the sea along the ground (chamfer), now that estuaries cut inland
+        for k in 0..nn {
+            dsea[k] = if sea[k] != 0 { 0.0 } else { 1e9 };
+        }
+        for pass in 0..2 {
+            for jb in 0..n {
+                for ib0 in 0..n {
+                    let ib = if pass == 1 { n - 1 - ib0 } else { ib0 };
+                    let jc = if pass == 1 { n - 1 - jb } else { jb };
+                    let kb = jc * n + ib;
+                    let mut best9 = f64::from(dsea[kb]);
+                    for dj in -1..=1i64 {
+                        for di in -1..=1i64 {
+                            let (ic, jd) = (ib as i64 + di, jc as i64 + dj);
+                            if ic < 0 || jd < 0 || ic >= n as i64 || jd >= n as i64 {
+                                continue;
+                            }
+                            let step = if di != 0 && dj != 0 {
+                                1.414
+                            } else if di != 0 || dj != 0 {
+                                1.0
+                            } else {
+                                0.0
+                            };
+                            best9 = best9
+                                .min(f64::from(dsea[(jd * n as i64 + ic) as usize]) + step * kmpp);
+                        }
+                    }
+                    dsea[kb] = best9 as f32;
+                }
+            }
+        }
+    }
+
+    // ---- rock provinces ----
+    let n_p = round((1.0 + 4.0 * dv) * pow(s / 100.0, 0.55)).max(1.0) as usize;
+    let mut prov = Vec::new();
+    for _ in 0..n_p {
+        let px = rnd.next() * s;
+        let py = rnd.next() * s;
+        let l = (rnd.next() * 3.0).floor() as u8; // crystalline, limestone, soft
+        prov.push((px, py, l));
+    }
+    let mut lith = vec![0u8; nn];
+    for k in 0..nn {
+        let xi = ((k % n) as f64 + 0.5) * kmpp;
+        let yi = ((k / n) as f64 + 0.5) * kmpp;
+        let wpx = xi + 0.15 * s * (fbm(xi / (0.3 * s), yi / (0.3 * s), sd + 70.0, 3) - 0.5);
+        let wpy = yi + 0.15 * s * (fbm(xi / (0.3 * s) + 5.0, yi / (0.3 * s), sd + 71.0, 3) - 0.5);
+        let (mut bd, mut bi2) = (1e18, 0);
+        for (pi, p2) in prov.iter().enumerate() {
+            let dd = (wpx - p2.0) * (wpx - p2.0) + (wpy - p2.1) * (wpy - p2.1);
+            if dd < bd {
+                bd = dd;
+                bi2 = pi;
+            }
+        }
+        lith[k] = prov[bi2].2;
+        if f64::from(e_grid[k]) > 1.2 && setting != Setting::Stable {
+            lith[k] = 0; // high cores of the belts are crystalline
+        }
+        if vc_grid[k] > 0.0 {
+            lith[k] = 3;
+        }
+    }
+    if fold.is_some() {
+        for k in 0..nn {
+            if fold_grid[k] > 0.35 && sea[k] == 0 {
+                lith[k] = 1; // the fold belt is a pile of limestone beds
+            }
+        }
+    }
+
+    // ---- biome weights ----
+    let cand: Vec<&Biome> = biomes
+        .iter()
+        .filter(|b| {
+            if b.kind == "relief" && ws.relief < b.rise.unwrap_or(0.0) {
+                return false;
+            }
+            if b.kind == "coast" && !coast {
+                return false;
+            }
+            if (b.id == "volcanic" || b.id == "geothermal") && eds.is_empty() {
+                return false;
+            }
+            true
+        })
+        .collect();
+    // the base biome: what the lowlands would be without relief
+    let mut base_b: Option<usize> = None;
+    let mut bdist = 1e9;
+    for (c, b) in cand.iter().enumerate() {
+        if b.kind != "zonal" {
+            continue;
+        }
+        let dd = hypot((ws.t0 - b.tc()) / 10.0, (log10(ws.p0) - b.pc()) / 0.6);
+        if dd < bdist {
+            bdist = dd;
+            base_b = Some(c);
+        }
+    }
+    let sharp = 1.0 + 2.5 * (1.0 - dv);
+    let base_bonus = 1.0 + 6.0 * pow(1.0 - dv, 2.0);
+    let nc = cand.len();
+    let mut w_grid = vec![0f32; nn * nc];
+    let mut area = vec![0f64; nc];
+    for k in 0..nn {
+        if sea[k] != 0 {
+            continue;
+        }
+        let i5 = k % n;
+        let j5 = k / n;
+        let x5 = (i5 as f64 + 0.5) * kmpp;
+        let y5 = (j5 as f64 + 0.5) * kmpp;
+        let t = f64::from(t_grid[k]);
+        let lp = log10(f64::from(p_grid[k]).max(5.0));
+        let e5 = f64::from(e_grid[k]);
+        let ds = f64::from(dsea[k]);
+        let mut tot = 0.0;
+        for (c, b) in cand.iter().enumerate() {
+            let (t_lo, t_hi) = (b.t_min, b.t_max);
+            let (lp_lo, lp_hi) = b.lp();
+            let d_t = 0f64.max(t_lo - t).max(t - t_hi) / 2.5;
+            let d_p = 0f64.max(lp_lo - lp).max(lp - lp_hi) / 0.1;
+            let mut w = exp(-(d_t * d_t + d_p * d_p))
+                * (1.0
+                    + 0.6
+                        * (1.0
+                            - hypot(
+                                (t - b.tc()) / ((t_hi - t_lo) / 2.0 + 0.5),
+                                (lp - b.pc()) / ((lp_hi - lp_lo) / 2.0 + 0.05),
+                            ))
+                        .max(0.0));
+            let rise = b.rise.unwrap_or(0.0);
+            if b.kind == "relief" {
+                w *= smoothc(rise * 0.6, rise * 0.9, e5)
+                    * 1.6
+                    * if b.id == "sierra" {
+                        if lith[k] == 0 { 1.4 } else { 0.15 }
+                    } else {
+                        1.0
+                    };
+            }
+            if b.kind == "zonal" && b.id == "canyon" {
+                w *= if lith[k] == 0 { 0.3 } else { 1.0 };
+            }
+            if b.kind == "coast" {
+                let cw = (b.patch_max * 0.6).max(1.0);
+                w *= smoothc(cw * 1.4, cw * 0.5, ds) * 2.2;
+                if b.id == "estuary" {
+                    w *= if f64::from(acc[k]) > acc_t * 3.0 {
+                        1.0
+                    } else {
+                        0.05
+                    };
+                }
+                if b.id == "fjord" {
+                    w *= smoothc(0.4, 1.0, e5 + 0.3);
+                }
+            }
+            if b.kind == "terrain" {
+                if b.id == "river" {
+                    let a = f64::from(acc[k]);
+                    w = if a > acc_t {
+                        (0.6 + log10(a / acc_t)).min(1.6)
+                    } else {
+                        0.0
+                    };
+                } else {
+                    let lk5 = lith[k];
+                    let vp = f64::from(vy_grid[k]).min(1.0);
+                    match b.id.as_str() {
+                        // fresh lava and ash; old volcanoes are covered by the climate's own biome
+                        "volcanic" => w *= 2.2 * vp,
+                        "geothermal" => {
+                            w *= 1.4
+                                * smoothc(0.5, 0.9, f64::from(vy_grid[k]))
+                                * smoothc(0.6, 0.68, fbm(x5 / 5.0, y5 / 5.0, sd + 80.0, 2))
+                        }
+                        "karst" => {
+                            w *= if lk5 == 1 {
+                                1.4 * smoothc(0.1, 0.3, e5) * (1.0 - vp)
+                            } else {
+                                0.0
+                            }
+                        }
+                        "gorges" => {
+                            w *= if lk5 != 0 {
+                                0.9 * smoothc(0.15, 0.4, e5) * smoothc(1.6, 0.8, e5) * (1.0 - vp)
+                            } else {
+                                0.0
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            w = pow(w, sharp) * if Some(c) == base_b { base_bonus } else { 1.0 };
+            // the Atlas adds up the 64-bit weight, not the stored 32-bit one
+            w_grid[k * nc + c] = w as f32;
+            tot += w;
+        }
+        if tot > 0.0 {
+            for c in 0..nc {
+                let v = f64::from(w_grid[k * nc + c]) / tot;
+                w_grid[k * nc + c] = v as f32;
+                area[c] += v;
+            }
+        }
+    }
+
+    World {
+        n,
+        kmpp,
+        e: e_grid,
+        sea,
+        t: t_grid,
+        p: p_grid,
+        asp,
+        acc,
+        down,
+        lith,
+        vh: vh_grid,
+        w: w_grid,
+        cand: cand.iter().map(|b| b.id.clone()).collect(),
+        area,
+        acc_t,
+        setting,
+        volc: vpn,
+        edifices: eds,
+        trend: trend1,
+    }
+}
+
+/// Fills the hollows of a height grid so all water can flow out (priority flood from the
+/// sea and the edges), as the Atlas does before tracing rivers.
+fn priority_flood(e: &[f32], sea: &[u8], n: usize) -> Vec<f32> {
+    let nn = n * n;
+    let mut fz = vec![0f32; nn];
+    let mut done = vec![false; nn];
+    let mut heap = AtlasHeap::default();
+    for k in 0..nn {
+        let (i, j) = (k % n, k / n);
+        if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
+            fz[k] = e[k];
+            done[k] = true;
+            heap.push(k, f64::from(e[k]));
+        }
+    }
+    while !heap.is_empty() {
+        let (k7, _) = heap.pop();
+        let (i7, j7) = ((k7 % n) as i64, (k7 / n) as i64);
+        for dj in -1..=1i64 {
+            for di in -1..=1i64 {
+                let (i8, j8) = (i7 + di, j7 + dj);
+                if i8 < 0 || j8 < 0 || i8 >= n as i64 || j8 >= n as i64 {
+                    continue;
+                }
+                let k8 = (j8 * n as i64 + i8) as usize;
+                if done[k8] {
+                    continue;
+                }
+                done[k8] = true;
+                fz[k8] = f64::from(e[k8]).max(f64::from(fz[k7]) + 1e-5) as f32;
+                heap.push(k8, f64::from(fz[k8]));
+            }
+        }
+    }
+    fz
+}
+
+/// Large-scale erosion (`erode` in the Atlas): rivers cut down in proportion to the water they
+/// carry and their slope (stream power), and slopes relax a little; repeated a few times.
+/// This is what separates massifs with valleys and breaks straight ridges into spurs.
+fn erode(e: &mut [f32], sea: &[u8], n: usize, kmpp: f64, r: f64) {
+    let nn = n * n;
+    let iters = if n > 250 { 10 } else { 16 };
+    let kc = 0.16 * (r / 3.0).clamp(0.4, 1.5) / sqrt(kmpp);
+    let mut fz = vec![0f32; nn];
+    let mut down = vec![0i32; nn];
+    let mut acc = vec![0f32; nn];
+    let mut done = vec![false; nn];
+    let mut order = vec![0usize; nn];
+    for _ in 0..iters {
+        // fill hollows; the order cells are reached runs from the outlets upstream
+        done.fill(false);
+        let mut heap = AtlasHeap::default();
+        let mut count = 0;
+        for k in 0..nn {
+            let (i, j) = (k % n, k / n);
+            if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
+                fz[k] = e[k];
+                done[k] = true;
+                down[k] = -1;
+                heap.push(k, f64::from(e[k]));
+            }
+        }
+        while !heap.is_empty() {
+            let (k1, _) = heap.pop();
+            order[count] = k1;
+            count += 1;
+            let (i1, j1) = ((k1 % n) as i64, (k1 / n) as i64);
+            for dj in -1..=1i64 {
+                for di in -1..=1i64 {
+                    let (i2, j2) = (i1 + di, j1 + dj);
+                    if i2 < 0 || j2 < 0 || i2 >= n as i64 || j2 >= n as i64 {
+                        continue;
+                    }
+                    let k2 = (j2 * n as i64 + i2) as usize;
+                    if done[k2] {
+                        continue;
+                    }
+                    done[k2] = true;
+                    fz[k2] = f64::from(e[k2]).max(f64::from(fz[k1]) + 1e-5) as f32;
+                    down[k2] = k1 as i32;
+                    heap.push(k2, f64::from(fz[k2]));
+                }
+            }
+        }
+        // water: each cell drains to the neighbour that reached it; add up from the top of the order
+        acc.fill((kmpp * kmpp) as f32);
+        for q in (0..nn).rev() {
+            let kq = order[q];
+            if down[kq] >= 0 {
+                let d = down[kq] as usize;
+                acc[d] = (f64::from(acc[d]) + f64::from(acc[kq])) as f32;
+            }
+        }
+        // cut: from the outlets upstream, each cell follows its already-lowered downstream neighbour
+        for &kc_cell in order.iter().take(nn) {
+            let d = down[kc_cell];
+            if d < 0 || sea[kc_cell] != 0 {
+                continue;
+            }
+            let d = d as usize;
+            let diff = kc_cell as i64 - d as i64;
+            let dist = if diff % n as i64 == 0 || diff.abs() == 1 {
+                1.0
+            } else {
+                1.414
+            } * kmpp;
+            let h = f64::from(fz[kc_cell]);
+            let slope = (h - f64::from(fz[d])) / dist;
+            let cut = (0.85 * (h - f64::from(fz[d]))).min(
+                kc * pow(f64::from(acc[kc_cell]), 0.5)
+                    * slope
+                    * (0.6 + 0.8 * h2((kc_cell % n) as f64, (kc_cell / n) as f64, 77.0)),
+            );
+            e[kc_cell] = (f64::from(e[d]) + 1e-5).max(f64::from(e[kc_cell]).min(h - cut)) as f32;
+        }
+        // relax slopes a little
+        let e2 = e.to_vec();
+        for k in 0..nn {
+            if sea[k] != 0 {
+                continue;
+            }
+            let (i3, j3) = (k % n, k / n);
+            if i3 == 0 || j3 == 0 || i3 == n - 1 || j3 == n - 1 {
+                continue;
+            }
+            e[k] = (f64::from(e2[k])
+                + 0.06
+                    * (f64::from(e2[k - 1])
+                        + f64::from(e2[k + 1])
+                        + f64::from(e2[k - n])
+                        + f64::from(e2[k + n])
+                        - 4.0 * f64::from(e2[k]))) as f32;
+        }
+    }
+}
+
+struct VolcCtx<'a> {
+    s: f64,
+    setting: Setting,
+    arc_off: f64,
+    trend1: f64,
+    on_ax: &'a dyn Fn(f64, f64) -> (f64, f64),
+}
+
+/// 0 active, 1 dormant, 2 extinct.
+fn age(rng: &mut Stream) -> usize {
+    let a = rng.next();
+    if a < 0.15 {
+        0
+    } else if a < 0.4 {
+        1
+    } else {
+        2
+    }
+}
+
+fn pick_weighted(list: &[(&'static str, f64)], rng: &mut Stream) -> &'static str {
+    let total: f64 = list.iter().map(|l| l.1).sum();
+    let mut r0 = rng.next() * total;
+    for (name, w) in list {
+        r0 -= w;
+        if r0 <= 0.0 {
+            return name;
+        }
+    }
+    list[0].0
+}
+
+fn ed(kind: EdificeKind, x: f64, y: f64, h: f64, r: f64, age: usize) -> Edifice {
+    Edifice {
+        kind,
+        x,
+        y,
+        h,
+        r,
+        r2: 0.0,
+        angle: 0.0,
+        age,
+        flat: false,
+    }
+}
+
+/// One volcanic province (`addProv` in the Atlas). `rng` is the stream it draws from.
+fn add_province(
+    ctx: &VolcCtx,
+    sty: &[(&'static str, f64)],
+    rng: &mut Stream,
+    eds: &mut Vec<Edifice>,
+    names: &mut Vec<&'static str>,
+) {
+    let s = ctx.s;
+    let style = pick_weighted(sty, rng);
+    let c0 = match ctx.setting {
+        Setting::Subduction => {
+            let u = (rng.next() - 0.5) * 0.7 * s;
+            (ctx.on_ax)(u, -ctx.arc_off)
+        }
+        Setting::Rift => {
+            let u = (rng.next() - 0.5) * 0.7 * s;
+            let v = (rng.next() - 0.5) * 0.03 * s;
+            (ctx.on_ax)(u, v)
+        }
+        _ => {
+            let x = (0.25 + 0.65 * rng.next()) * s;
+            let y = (0.15 + 0.7 * rng.next()) * s;
+            (x, y)
+        }
+    };
+    let fs = sqrt(s / 150.0).min(1.0);
+    names.push(match style {
+        "arc" => "volcanic arc",
+        "single" => "lone stratovolcano",
+        "plateau" => "high volcanic plateau",
+        "caldera" => "caldera",
+        "field" => "volcanic field with cones",
+        "traps" => "basalt plateau (traps)",
+        _ => "shield volcano",
+    });
+    match style {
+        "single" => {
+            let h = 1.6 + 1.6 * rng.next();
+            let r = 9.0 + 7.0 * rng.next();
+            let a = if rng.next() < 0.5 { 1 } else { age(rng) };
+            eds.push(ed(EdificeKind::Strato, c0.0, c0.1, h, r, a));
+            let mut pc = 0.0;
+            while pc < (rng.next() * 3.0).floor() {
+                let an = rng.next() * 6.28;
+                let dd = 4.0 + 5.0 * rng.next();
+                let h = 0.15 + 0.15 * rng.next();
+                let r = 0.8 + 0.6 * rng.next();
+                let a = age(rng);
+                eds.push(ed(
+                    EdificeKind::Cone,
+                    c0.0 + dd * cos(an),
+                    c0.1 + dd * sin(an),
+                    h,
+                    r,
+                    a,
+                ));
+                pc += 1.0;
+            }
+        }
+        "arc" => {
+            let n_a = round(s * 0.9 / (30.0 + 30.0 * rng.next())).max(2.0);
+            let mut aq = 0.0;
+            while aq < n_a {
+                let u = ((aq + 0.5) / n_a - 0.5) * 0.9 * s + (rng.next() - 0.5) * 12.0;
+                let v = -ctx.arc_off + (rng.next() - 0.5) * 0.04 * s;
+                let pa = (ctx.on_ax)(u, v);
+                let h = 1.0 + 1.6 * rng.next();
+                let r = 6.0 + 6.0 * rng.next();
+                let a = age(rng);
+                eds.push(ed(EdificeKind::Strato, pa.0, pa.1, h, r, a));
+                aq += 1.0;
+            }
+        }
+        "field" => {
+            let a0 = (14.0 + 26.0 * rng.next()) * fs * (s / 300.0).max(1.0);
+            let b0 = a0 * (0.5 + 0.4 * rng.next());
+            let an0 = rng.next() * 3.14;
+            let h = 0.3 + 0.4 * rng.next();
+            eds.push(Edifice {
+                kind: EdificeKind::Dome,
+                x: c0.0,
+                y: c0.1,
+                h,
+                r: a0,
+                r2: b0,
+                angle: an0,
+                age: 2,
+                flat: false,
+            });
+            let mut gq = 0.0;
+            while gq < 1.0 + (rng.next() * 2.5).floor() {
+                let gu = (rng.next() - 0.5) * a0;
+                let gv = (rng.next() - 0.5) * b0;
+                let h = 0.6 + 0.6 * rng.next();
+                let r = 8.0 + 8.0 * rng.next() * fs;
+                eds.push(ed(
+                    EdificeKind::Strato,
+                    c0.0 + gu * cos(an0) - gv * sin(an0),
+                    c0.1 + gu * sin(an0) + gv * cos(an0),
+                    h,
+                    r,
+                    2,
+                ));
+                gq += 1.0;
+            }
+            let n_c = round((12.0 + 30.0 * rng.next()) * fs);
+            let chain = rng.next() < 0.6;
+            let la = an0 + (rng.next() - 0.5) * 0.6;
+            let mut cq = 0.0;
+            while cq < n_c {
+                let (cu, cv);
+                if chain && cq < n_c * 0.6 {
+                    cu = (cq / (n_c * 0.6) - 0.5) * a0 * 1.2;
+                    cv = (rng.next() - 0.5) * 2.5;
+                } else {
+                    let rr0 = sqrt(rng.next());
+                    let aa0 = rng.next() * 6.28;
+                    cu = rr0 * cos(aa0) * a0;
+                    cv = rr0 * sin(aa0) * b0;
+                }
+                let h = 0.08 + 0.2 * rng.next();
+                let r = 0.6 + 0.8 * rng.next();
+                let a = if rng.next() < 0.7 { 1 } else { 2 };
+                eds.push(ed(
+                    EdificeKind::Cone,
+                    c0.0 + cu * cos(la) - cv * sin(la),
+                    c0.1 + cu * sin(la) + cv * cos(la),
+                    h,
+                    r,
+                    a,
+                ));
+                cq += 1.0;
+            }
+        }
+        "plateau" => {
+            let a1 = (0.12 + 0.12 * rng.next()) * s;
+            let an1 = ctx.trend1;
+            let h = 1.4 + 1.4 * rng.next();
+            eds.push(Edifice {
+                kind: EdificeKind::Dome,
+                x: c0.0,
+                y: c0.1,
+                h,
+                r: a1 * 1.6,
+                r2: a1,
+                angle: an1,
+                age: 2,
+                flat: true,
+            });
+            let mut bq2 = 0.0;
+            while bq2 < 3.0 + (rng.next() * 4.0).floor() {
+                let ba2 = rng.next() * 6.28;
+                let br = a1 * (0.7 + 0.5 * rng.next());
+                let h = 0.8 + 1.2 * rng.next();
+                let r = 6.0 + 6.0 * rng.next();
+                let a = age(rng);
+                eds.push(ed(
+                    EdificeKind::Strato,
+                    c0.0 + br * 1.6 * cos(ba2) * 0.7,
+                    c0.1 + br * sin(ba2) * 0.7,
+                    h,
+                    r,
+                    a,
+                ));
+                bq2 += 1.0;
+            }
+        }
+        "traps" => {
+            let a2 = (0.15 + 0.15 * rng.next()) * s;
+            let h = 0.4 + 0.5 * rng.next();
+            let r2 = a2 * (0.6 + 0.3 * rng.next());
+            let angle = rng.next() * 3.14;
+            eds.push(Edifice {
+                kind: EdificeKind::Dome,
+                x: c0.0,
+                y: c0.1,
+                h,
+                r: a2,
+                r2,
+                angle,
+                age: 2,
+                flat: true,
+            });
+        }
+        "shield" => {
+            let h = 1.0 + 2.0 * rng.next();
+            let r = (18.0 + 25.0 * rng.next()) * fs;
+            let a = if rng.next() < 0.6 { 0 } else { 1 };
+            eds.push(ed(EdificeKind::Shield, c0.0, c0.1, h, r, a));
+        }
+        "caldera" => {
+            let h = 0.5 + 0.6 * rng.next();
+            let r = 5.0 + 7.0 * rng.next();
+            eds.push(ed(EdificeKind::Caldera, c0.0, c0.1, h, r, 1));
+            let mut cc = 0.0;
+            while cc < 3.0 + (rng.next() * 6.0).floor() {
+                let ca2 = rng.next() * 6.28;
+                let cd2 = 8.0 + 14.0 * rng.next();
+                let h = 0.1 + 0.2 * rng.next();
+                let r = 0.7 + 0.7 * rng.next();
+                let a = age(rng);
+                eds.push(ed(
+                    EdificeKind::Cone,
+                    c0.0 + cd2 * cos(ca2),
+                    c0.1 + cd2 * sin(ca2),
+                    h,
+                    r,
+                    a,
+                ));
+                cc += 1.0;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// An edifice's height at a point (km, added to the ground) and its fresh-lava cover (0..1),
+/// or None when the point is outside it (`edAt` in the Atlas).
+fn edifice_at(g: &Edifice, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
+    let dx = x - g.x;
+    let dy = y - g.y;
+    if g.kind == EdificeKind::Dome {
+        let (ca3, sa3) = (cos(g.angle), sin(g.angle));
+        let al = dx * ca3 + dy * sa3;
+        let ac = -dx * sa3 + dy * ca3;
+        let u = hypot(al / g.r, ac / g.r2) + 0.2 * (fbm(x / 12.0, y / 12.0, sd + 95.0, 3) - 0.5);
+        if u > 1.2 {
+            return None;
+        }
+        let hh2 = g.h
+            * if g.flat {
+                smoothc(1.1, 0.9, u)
+            } else {
+                smoothc(1.2, 0.2, u)
+            };
+        return Some((
+            hh2,
+            if g.flat {
+                0.0
+            } else {
+                0.2 * smoothc(1.0, 0.5, u)
+            },
+        ));
+    }
+    let d = hypot(dx, dy);
+    let rr = g.r * (0.85 + 0.3 * fbm(atan2(dy, dx) * 1.5 + g.x, d / 5.0, sd + 96.0, 2));
+    let u = d / rr;
+    if u > 1.05 {
+        return None;
+    }
+    let cov = smoothc(1.05, 0.6, u);
+    let hh = match g.kind {
+        EdificeKind::Strato => {
+            let mut hh =
+                g.h * pow((1.0 - u).max(0.0), 1.7) - if u < 0.05 { g.h * 0.08 } else { 0.0 };
+            if g.age == 2 {
+                hh *= 0.7;
+            }
+            hh
+        }
+        EdificeKind::Cone => {
+            g.h * pow((1.0 - u).max(0.0), 1.1) - if u < 0.2 { g.h * 0.3 } else { 0.0 }
+        }
+        EdificeKind::Shield => g.h * pow((1.0 - u * u).max(0.0), 1.6),
+        _ => g.h * exp(-pow((u - 0.85) / 0.18, 2.0)) - if u < 0.8 { g.h * 0.35 } else { 0.0 },
+    };
+    Some((hh, cov * YOUTH[g.age]))
+}

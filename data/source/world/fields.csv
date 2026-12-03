@@ -1,0 +1,11 @@
+Field,Meaning
+atlas_biomes.csv,"The 26 landscape biomes of the world map (Biome Atlas prototype v71, list B). The world generator weighs each map cell against them. Row order is the generator's order: never reorder rows."
+ID,"Stable biome id, used in code and in the generator's output."
+Family,"Colour family on the Atlas climate chart: cold, boreal, temp, med, dry, trop, mount, coast, terrain."
+Kind,"zonal (set by climate), relief (needs height: Rise), coast (along the sea), terrain (a ground type inside other biomes)."
+T min (°C) / T max (°C),"Mean yearly temperature range where the biome holds."
+P min (mm) / P max (mm),"Yearly rain range where the biome holds."
+Patch min (km) / Patch max (km),"Typical width of one patch of the biome."
+Rise (km),"Relief biomes only: the height above which they appear (a world with less relief has none)."
+Atlas sheets,"The Atlas test sheets that show the biome (for reference)."
+Map colour,"Colour of the biome on the world overview map."
