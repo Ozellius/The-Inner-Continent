@@ -1,0 +1,13 @@
+{
+  "name": "exploration-game",
+  "private": true,
+  "license": "MIT",
+  "description": "Client (TypeScript, PixiJS) and shell (Electron) of the exploration game. The Rust core is built with cargo.",
+  "workspaces": ["client", "shell"],
+  "scripts": {
+    "build": "npm run build -w client && npm run build -w shell",
+    "typecheck": "npm run typecheck -w client && npm run typecheck -w shell",
+    "start": "npm run build && npm run start -w shell",
+    "smoke": "npm run build && npm run smoke -w shell"
+  }
+}

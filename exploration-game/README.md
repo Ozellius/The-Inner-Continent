@@ -11,6 +11,6 @@ Status: pre-M0. Design and texts are complete; the build starts with M0 (setup) 
 - `data/source/`: Sheet snapshots (texts, items, fauna and flora). Exported game data will live in `data/`.
 - `reference/`: prototypes and their test scripts. Read-only.
 - `tools/`: data and text checks.
-- `core/`, `client/`, `shell/`: created in M0.
+- `core/`: Rust game core. `client/`: TypeScript and PixiJS. `shell/`: Electron. Built and tested by CI (`.github/workflows/ci.yml`).
 
-Licence: to be chosen before M0.
+Licence: MIT (see `LICENSE`).

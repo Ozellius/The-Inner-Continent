@@ -1,0 +1,9 @@
+[package]
+name = "game-core"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+description = "Simulation, world generation and server for the exploration game."
+publish = false
+
+[dependencies]

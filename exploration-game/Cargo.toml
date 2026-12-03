@@ -1,0 +1,4 @@
+# Rust workspace. The game core lives in core/ (simulation, world generation, server).
+[workspace]
+members = ["core"]
+resolver = "3"

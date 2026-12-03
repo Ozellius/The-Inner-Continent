@@ -1,0 +1,49 @@
+# Builds and tests the game on Windows and Linux at every push and pull request.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # Rust core
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Core format check
+        run: cargo fmt --all --check
+      - name: Core lint
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Core tests
+        run: cargo test
+
+      # Client and shell
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install packages
+        run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Build client and shell
+        run: npm run build
+
+      # The window must really open: the shell quits with 0 once the client is drawn.
+      - name: Window smoke test (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run smoke -w shell -- --no-sandbox
+      - name: Window smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: npm run smoke -w shell

@@ -7,6 +7,7 @@ Do this once on the PC.
 - **VS Code** 1.94 or later.
 - **Git**. On Windows, use Git for Windows (it also gives Claude Code a bash shell).
 - **Rust**, via rustup (needed from M0).
+- **Build Tools for Visual Studio** (Windows only), with the "Desktop development with C++" workload. Rust needs its linker to build programs on Windows. VS Code is a different product and does not include it.
 - **Node.js LTS** (needed from M0, and for the prototype scripts).
 - **Python 3** (for the text checks in `tools/`).
 - A **GitHub** account.
