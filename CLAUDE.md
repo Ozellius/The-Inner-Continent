@@ -8,30 +8,28 @@ Claude writes all the code. The user directs, reviews and tests. The user reads 
 
 | What | Where | Rule |
 |---|---|---|
-| Design decisions | Claude Doc "Exploration Game — Design Reference": https://claude.ai/artifact/RNq5kfAGei2Fk3aUWyeNa8 | Source of truth. Snapshot in `docs/design/design_reference.md` (user exports it). |
-| Build plan | Claude Doc "Build Roadmap": https://claude.ai/artifact/JsMhxvPuHgYwRXMpM6mird | Snapshot in `docs/design/build_roadmap.md`. |
-| Game texts | Sheet "Text Library": https://claude.ai/artifact/CX8yS49Zo5w8CaqpHQKPY2 | Source of truth. Snapshot `data/source/text_library.xlsx`. The CSVs in `data/source/text/` are older working copies: the sheet wins. |
-| Items | Sheet "Game Item Database": https://claude.ai/artifact/VQkx5j3Wbt2YanB2bzBjs4 | Source of truth. Snapshot `data/source/item_db.xlsx` (not exported yet). `data/source/items_v1.csv` is an old copy (142 rows, before rev 20). |
-| Live doc edits | `docs/LIVE_DOC_SYNC.md` | Fixes made to snapshots or decided here, waiting to be carried into the live Docs and Sheets. |
+| Design decisions | `docs/design/design_reference.md` | Source of truth. Claude records decisions here directly (user's specs as decided, Claude's proposals marked "Proposed"). |
+| Build plan | `docs/design/build_roadmap.md` | Milestones M0 to M9 and their gates. |
+| Game texts and data | `data/source/**/*.csv` (text, items, fauna_flora, crystals_fossils), described by `data/schema/` | Source of truth, one CSV per table; `fields.csv` in each folder explains the columns. `py tools/data/export.py` checks them and writes `data/game/`. |
 | Decision log | `docs/TRANSMISSION.md` | Every decision gets a dated, numbered entry. |
 | Developer guide | `docs/DEV_GUIDE.md` | Layout, commands, data export and checks, CI. |
 | Prototype guide | `docs/DEV_GUIDE_prototype.md` | How the Biome Atlas prototype works (for the M1 port). |
 | Prototypes | `reference/prototypes/` | Read-only references. Never edit them. |
 
-If a snapshot and the live doc disagree, the live doc wins: say so and ask the user for a fresh export.
+The repository is the only source of truth (TRANSMISSION 228). The claude.ai Docs and Sheets (Design Reference, Build Roadmap, Text Library, Item Database) are archived as of 3 Dec: never read them for current values.
 
 ## Session start (token-cheap)
 
 1. Read this file (automatic).
 2. `docs/TRANSMISSION.md` is ~280 KB. Never read it whole. Read the last ~40 lines, then `grep` it for the codes of the topic at hand (e.g. `GM6`, `TS6a`, `HK3`, `NA11`).
-3. Same for the design snapshot: `grep` for the code, then read only that section.
+3. Same for the design reference (~630 KB): `grep` for the code, then read only that section.
 4. Check `git status` and the current milestone below.
 
 ## Current state
 
 - Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. Next: **M1 step 1** (world sheet), checked against the Atlas.
-- Live docs: edits waiting for the claude.ai Docs and Sheets are listed in `docs/LIVE_DOC_SYNC.md` (no Claude Docs connector in Claude Code).
-- Decided (TRANSMISSION 221, 222): licence MIT; public repository `Ozellius/The-Inner-Continent` on GitHub; CI on GitHub Actions (Windows and Linux).
+- Decided (TRANSMISSION 221 to 228): title The Inner Continent; licence MIT; public repository `Ozellius/The-Inner-Continent`; CI on GitHub Actions; the repository is the single source of truth.
+- Division of work (user, 3 Dec): the user directs the game and its writing; Claude runs the technical side on its own initiative (installs, CI, GitHub, data and docs upkeep) and brings design and creative choices to the user.
 - Update this section at the end of every milestone.
 
 ## Standing rules (from the user, all binding)
@@ -54,7 +52,7 @@ If a snapshot and the live doc disagree, the live doc wins: say so and ask the u
 - `core/`: Rust. Simulation, world generation, server. Solo runs the same core as a local server.
 - `client/`: TypeScript, PixiJS for the map and screens, three.js for 3D overlays. The client only draws and sends intents.
 - `shell/`: Electron.
-- `data/`: data exported from the Sheets (JSON/CSV) with schemas. Every value, list and text comes from data, never hard-coded.
+- `data/`: sources (`data/source/`, CSV), schemas (`data/schema/`) and the generated game data (`data/game/`, JSON). Every value, list and text comes from data, never hard-coded.
 - `mods/`: Lua scripts, sandboxed (level 4, M9).
 - Tiles are baked into images at several zooms (TS7).
 - Build order: base engine, menu, sandbox, tutorial, solo, multiplayer (TS6). Milestones M0 to M9 in the roadmap.
@@ -95,5 +93,5 @@ Full list in `docs/DEV_GUIDE.md`. On Windows call Python as `py` (Inkscape's `py
 
 - Core: `cargo test`, `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`
 - Client and shell: `npm run typecheck`, `npm run build`, `npm start` (window), `npm run smoke` (window smoke test)
-- Data: `py tools/data/export.py` (export the Sheets to `data/game/` and check), `--check` (check only), `py -m unittest discover -s tools/data`
+- Data: `py tools/data/export.py` (check the sources and write `data/game/`), `--check` (check only), `py -m unittest discover -s tools/data`
 - Sandbox: from M2.

@@ -1,30 +1,28 @@
 {
   "_about": [
-    "Which Sheet tabs become game data, and what the checks hold them to.",
+    "The game data sources (data/source/**.csv, one file per table) and what the checks hold them to.",
+    "Every CSV under data/source/ is a table listed here, or a fields.csv that documents a folder's columns.",
     "Read by tools/data/export.py. See the 'Data export' section of docs/DEV_GUIDE.md.",
-    "Per table: book and sheet = where it comes from; id = its ID column and the pattern every ID must match;",
-    "columns = every column the tab must have, in any order (a renamed or missing column is an error);",
-    "drop = columns that stay in the Sheet only (design notes);",
+    "Per table: source = its CSV file; id = its ID column and the pattern every ID must match;",
+    "columns = every column the file must have, in any order (a renamed or missing column is an error);",
+    "computed = columns the export works out (name: [columns multiplied]), not stored in the file;",
+    "drop = columns kept in the source only (design notes), not exported;",
+    "as_text = columns kept as text even when a cell looks like a number (lists such as '1; 3');",
     "refs = columns whose values must name rows of other tables ('to') or words of a vocab.json list ('vocab');",
     "  split cuts a cell into several values, extract keeps only what a pattern captures, allow lets fixed words through;",
     "text = columns holding game text, checked by the writing lint; lint = the library's own rules (in export.py)."
   ],
-  "books": {
-    "text_library": "data/source/text_library.xlsx",
-    "fauna_flora": "data/source/fauna_flora/fauna_flora_db.xlsx",
-    "crystals_fossils": "data/source/crystals_fossils.xlsx",
-    "item_db": "data/source/item_db.xlsx"
-  },
   "id_mentions": {
     "_about": "IDs quoted inside any text or note must name a real row.",
     "EN-\\d{3}\\b": "encounters",
     "PT-\\d{4}\\b": "thoughts",
     "JN-\\d{4}\\b": "journal",
-    "LT-\\d{2}-\\d\\b": "teams"
+    "LT-\\d{2}-\\d\\b": "teams",
+    "\\b(?:CO|CG|WE|GM|LD|MI)-\\d{3}\\b": "items"
   },
   "tables": {
     "thoughts": {
-      "book": "text_library", "sheet": "Thoughts", "out": "text/thoughts.json",
+      "source": "data/source/text/thoughts.csv", "out": "text/thoughts.json",
       "id": "ID", "id_pattern": "^PT-\\d{4}$",
       "columns": ["ID", "Text", "Trigger", "Conditions", "Situation or trait", "Register", "Slots", "Words", "Status"],
       "refs": [
@@ -35,19 +33,19 @@
       "text": ["Text"], "lint": "thoughts"
     },
     "triggers": {
-      "book": "text_library", "sheet": "Triggers", "out": "text/triggers.json",
+      "source": "data/source/text/triggers.csv", "out": "text/triggers.json",
       "id": "ID", "id_pattern": "^[SN]\\d{2}$",
       "columns": ["ID", "Trigger", "Kind", "Fires when", "Points to", "Priority (3 wins)", "Speaks from setting"]
     },
     "look": {
-      "book": "text_library", "sheet": "Look", "out": "text/look.json",
+      "source": "data/source/text/look.csv", "out": "text/look.json",
       "id": "ID", "id_pattern": "^LK-\\d{4}$",
       "columns": ["ID", "Text", "Kind", "Target type", "Target", "Clarity", "Skill", "Words", "Status"],
       "refs": [{"column": "Skill", "vocab": "skills", "extract": "^(.+?)\\s+<?\\s*\\d+\\+?$"}],
       "text": ["Text"], "lint": "look"
     },
     "look_species": {
-      "book": "text_library", "sheet": "Look species", "out": "text/look_species.json",
+      "source": "data/source/text/look_species.csv", "out": "text/look_species.json",
       "id": "ID", "id_pattern": "^LS-\\d{4}$",
       "columns": ["ID", "Text", "Kind", "Target type", "Target", "Clarity", "Skill", "Words", "Species ID", "Group", "Status"],
       "refs": [
@@ -57,83 +55,85 @@
       "text": ["Text"], "lint": "look"
     },
     "journal": {
-      "book": "text_library", "sheet": "Journal", "out": "text/journal.json",
+      "source": "data/source/text/journal.csv", "out": "text/journal.json",
       "id": "ID", "id_pattern": "^JN-\\d{4}$",
       "columns": ["ID", "Text", "Part", "Event or condition", "Also needs (facts the line asserts)", "Situation or trait", "Register", "Words", "Status"],
       "refs": [{"column": "Register", "vocab": "registers"}],
       "text": ["Text"], "lint": "journal"
     },
     "encounters": {
-      "book": "text_library", "sheet": "Encounters", "out": "text/encounters.json",
+      "source": "data/source/text/encounters.csv", "out": "text/encounters.json",
       "id": "ID", "id_pattern": "^EN-\\d{3}$",
       "columns": ["ID", "Title", "Format", "Tier", "Type", "Biomes", "Conditions", "Weight", "Cooldown (game days)", "Text (nodes)", "Effects", "Journal line", "Status"],
       "refs": [{"column": "Biomes", "to": ["biomes"], "split": "[;,]", "allow": ["Any"]}],
       "text": ["Title", "Text (nodes)", "Journal line"]
     },
     "arcs": {
-      "book": "text_library", "sheet": "Arcs", "out": "text/arcs.json",
+      "source": "data/source/text/arcs.csv", "out": "text/arcs.json",
       "id": "ID", "id_pattern": "^NA3-\\d{2}-\\d$",
       "columns": ["ID", "Situation", "Inner question", "Beat", "Unlocks when", "Form", "Text or card", "Status"],
       "text": ["Inner question", "Text or card"]
     },
     "teams": {
-      "book": "text_library", "sheet": "Teams", "out": "text/teams.json",
+      "source": "data/source/text/teams.csv", "out": "text/teams.json",
       "id": "ID", "id_pattern": "^LT-\\d{2}-\\d$",
       "columns": ["ID", "Team", "Theme", "Year after emergence", "Aim", "Members and voices", "Site", "Site kind (generator)", "Page by", "Logbook page", "Status"],
       "text": ["Logbook page"]
     },
     "tickets": {
-      "book": "text_library", "sheet": "Tickets", "out": "text/tickets.json",
+      "source": "data/source/text/tickets.csv", "out": "text/tickets.json",
       "id": "ID", "id_pattern": "^NA6-[SP]\\d-\\d+$",
       "columns": ["ID", "Serial", "Order", "Register", "Earliest", "Needs", "Ticket text", "Status"],
       "refs": [{"column": "Register", "vocab": "ticket_registers"}],
       "text": ["Ticket text"]
     },
     "endings": {
-      "book": "text_library", "sheet": "Endings", "out": "text/endings.json",
+      "source": "data/source/text/endings.csv", "out": "text/endings.json",
       "id": "ID", "id_pattern": "^NA9-[A-Z]{2}-\\d{2}$",
       "columns": ["ID", "Block", "Used when", "Text", "Status"],
       "text": ["Text"]
     },
     "tutorial": {
-      "book": "text_library", "sheet": "Tutorial", "out": "text/tutorial.json",
+      "source": "data/source/text/tutorial.csv", "out": "text/tutorial.json",
       "id": "ID", "id_pattern": "^TU-\\d{2}-\\d{2}$",
       "columns": ["ID", "Session", "Title", "Group", "Part", "Text", "Status"],
       "text": ["Text"]
     },
     "team_hints": {
-      "book": "text_library", "sheet": "Team hints", "out": "text/team_hints.json",
+      "source": "data/source/text/team_hints.csv", "out": "text/team_hints.json",
       "id": "Page ID", "id_pattern": "^LT-\\d{2}-\\d$",
       "columns": ["Page ID", "Page by", "Hint (slots: {F1} {F2} rarest features in the member's wording, {TIME} walking time, {DIR} direction)", "Fallback hint (LP7e, follows the way)", "Team's own name (LP7c, PN6)", "Status"],
       "refs": [{"column": "Page ID", "to": ["teams"]}],
       "text": ["Hint (slots: {F1} {F2} rarest features in the member's wording, {TIME} walking time, {DIR} direction)", "Fallback hint (LP7e, follows the way)"]
     },
     "hint_phrases": {
-      "book": "text_library", "sheet": "Hint phrases", "out": "text/hint_phrases.json",
+      "source": "data/source/text/hint_phrases.csv", "out": "text/hint_phrases.json",
       "id": "ID", "id_pattern": "^HP-\\d{2}$",
       "columns": ["ID", "Feature type (LP7a)", "Phrasing 1", "Phrasing 2", "Phrasing 3", "More (TIME, DIR only)", "Status"],
       "text": ["Phrasing 1", "Phrasing 2", "Phrasing 3", "More (TIME, DIR only)"]
     },
     "remains": {
-      "book": "text_library", "sheet": "Remains", "out": "text/remains.json",
+      "source": "data/source/text/remains.csv", "out": "text/remains.json",
       "id": "ID", "id_pattern": "^LR-\\d{2}$",
       "columns": ["ID", "Kind (LP1)", "Biomes", "The thing to read", "Text", "Status"],
       "refs": [{"column": "Biomes", "to": ["biomes"], "split": "[;,]", "extract": "^(?:Any but\\s*)?(\\d+)$", "allow": ["Any"]}],
       "text": ["Text"]
     },
     "animals": {
-      "book": "fauna_flora", "sheet": "Animals", "out": "world/animals.json",
+      "source": "data/source/fauna_flora/animals.csv", "out": "world/animals.json",
       "id": "ID", "id_pattern": "^[A-Z]\\d{2}$",
       "columns": ["ID", "Name", "Latin name", "Group", "Zones", "Height min (m)", "Height max (m)", "Water", "Activity", "Season events", "Size class", "Body mass (kg)", "Shyness (1-5)", "Visibility (1-5)", "Signs", "Track (cm)", "Diet", "Danger (0-3)", "Hunting / fishing", "Meat (kg)", "Kcal per 100 g", "Population", "Collectible", "Encyclopedia line", "Status", "Inspired by (design only)", "Event and lifetime", "Biomes"],
       "drop": ["Inspired by (design only)"],
+      "as_text": ["Biomes"],
       "refs": [{"column": "Biomes", "to": ["biomes"], "split": "[;,]", "extract": "^(\\d+)(?:\\s+edge)?$"}],
       "text": ["Encyclopedia line"]
     },
     "plants_fungi": {
-      "book": "fauna_flora", "sheet": "Plants and fungi", "out": "world/plants_fungi.json",
+      "source": "data/source/fauna_flora/plants_fungi.csv", "out": "world/plants_fungi.json",
       "id": "ID", "id_pattern": "^[A-Z]\\d{2}$",
       "columns": ["ID", "Name", "Latin name", "Group", "Zones", "Height min (m)", "Height max (m)", "Size (m)", "Edible parts", "Edible season", "Preparation", "Kcal per 100 g", "Toxicity (0-3)", "Lookalike", "Medicinal", "Other uses", "Season look", "Collectible", "Encyclopedia line", "Status", "Inspired by (design only)", "Event and lifetime", "Biomes"],
       "drop": ["Inspired by (design only)"],
+      "as_text": ["Biomes"],
       "refs": [
         {"column": "Lookalike", "to": ["animals", "plants_fungi"], "split": "[;,]"},
         {"column": "Biomes", "to": ["biomes"], "split": "[;,]", "extract": "^(\\d+)(?:\\s+edge)?$"}
@@ -141,49 +141,40 @@
       "text": ["Encyclopedia line"]
     },
     "biomes": {
-      "book": "fauna_flora", "sheet": "Biomes", "out": "world/biomes.json",
+      "source": "data/source/fauna_flora/biomes.csv", "out": "world/biomes.json",
       "id": "#", "id_pattern": "^\\d{1,2}$",
       "columns": ["#", "Collection biome", "Animals", "Plants and fungi", "Status"]
     },
     "crystals": {
-      "book": "crystals_fossils", "sheet": "Crystals", "out": "world/crystals.json",
+      "source": "data/source/crystals_fossils/crystals.csv", "out": "world/crystals.json",
       "id": "ID", "id_pattern": "^CR-\\d{3}$",
       "columns": ["ID", "Name", "Latin-like name", "Collection (host rock)", "Habit", "Colour", "Where exposed", "Rarity", "Analysis facts", "Inspired by (design only)"],
       "drop": ["Inspired by (design only)"],
       "text": ["Analysis facts"]
     },
     "items": {
-      "book": "item_db", "sheet": "Items", "out": "world/items.json",
+      "source": "data/source/items/items.csv", "out": "world/items.json",
       "id": "ID", "id_pattern": "^(CO|CG|WE|GM|LD|MI)-\\d{3}$",
-      "columns": ["ID", "Name", "Type", "Tier", "Category", "Descriptor", "Name variations", "Slot", "Weight per unit (g)", "PS (package size)", "PS unit", "Item weight (g)", "IT (max items)", "Volume per item (points, 1 pt = 3 L)", "Container capacity (points)", "Container waterproof", "Container passes squeezes", "Container location", "WP (wear points)", "WP lost per use", "Indestructible (never breaks for good)", "Power / fuel type", "Fuel capacity", "Capacity unit", "Use rate", "Edible", "Energy per unit (kcal)", "Water per unit (ml)", "Keeps (game days)", "Risk", "Skill", "Skill step", "Use / effect", "Source", "Selectable at start", "Always at start", "Repairable", "Craftable", "Can be left in place", "Criticality (1-5)", "EP price", "Doc refs / notes"],
+      "columns": ["ID", "Name", "Type", "Tier", "Category", "Descriptor", "Name variations", "Slot", "Weight per unit (g)", "PS (package size)", "PS unit", "IT (max items)", "Volume per item (points, 1 pt = 3 L)", "Container capacity (points)", "Container waterproof", "Container passes squeezes", "Container location", "WP (wear points)", "WP lost per use", "Indestructible (never breaks for good)", "Power / fuel type", "Fuel capacity", "Capacity unit", "Use rate", "Edible", "Energy per unit (kcal)", "Water per unit (ml)", "Keeps (game days)", "Risk", "Skill", "Skill step", "Use / effect", "Source", "Selectable at start", "Always at start", "Repairable", "Craftable", "Can be left in place", "Criticality (1-5)", "EP price", "Doc refs / notes"],
       "refs": [
         {"column": "Type", "vocab": "item_types"},
         {"column": "Tier", "vocab": "item_tiers"},
         {"column": "Skill", "vocab": "skills", "allow": ["None"]}
       ],
+      "computed": {"Item weight (g)": ["Weight per unit (g)", "PS (package size)"]},
       "text": ["Descriptor"]
     },
     "world_containers": {
-      "book": "item_db", "sheet": "World containers", "out": "world/containers.json",
+      "source": "data/source/items/world_containers.csv", "out": "world/containers.json",
       "id": "Container", "id_pattern": "^\\S.*$",
       "columns": ["Container", "Kind", "Capacity (points)", "Dry", "Safe from animals", "Risks", "Found by", "Doc ref"]
     },
     "fossils": {
-      "book": "crystals_fossils", "sheet": "Fossils", "out": "world/fossils.json",
+      "source": "data/source/crystals_fossils/fossils.csv", "out": "world/fossils.json",
       "id": "ID", "id_pattern": "^FS-\\d{3}$",
       "columns": ["ID", "Name", "Latin-like name", "Collection (layer)", "Kind", "Parts", "Dig level (FX6)", "Size", "Where exposed", "Rarity", "Encyclopedia note", "Inspired by (design only)"],
       "drop": ["Inspired by (design only)"],
       "text": ["Encyclopedia note"]
     }
-  },
-  "views": {
-    "_about": "Reading tabs that repeat rows of a table for people (one tab per biome). Not exported; every row must name a real row with the same name.",
-    "fauna_flora": {"sheet_pattern": "^B\\d+ ", "id": "ID", "name": "Name", "of": ["animals", "plants_fungi"]}
-  },
-  "notes_only": {
-    "_about": "Tabs that document the Sheet for people. Not exported.",
-    "text_library": ["Fields", "Dropdown options"],
-    "crystals_fossils": ["Fields"],
-    "item_db": ["Fields", "Dropdown options"]
   }
 }

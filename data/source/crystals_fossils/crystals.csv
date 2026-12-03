@@ -1,0 +1,51 @@
+ID,Name,Latin-like name,Collection (host rock),Habit,Colour,Where exposed,Rarity,Analysis facts,Inspired by (design only)
+CR-001,Dogtooth spar,Calcaris dentatus,Limestone,Pointed scalenohedra in clusters,Honey white,"Vugs in outcrops, cave walls",Common,"Soft, scratched by a knife; fizzes in acid; double points",calcite dogtooth
+CR-002,Cave pearl,Margarita spelaea,Limestone,"Smooth spheres, loose in shallow pools",White,Cave pools under drips,Uncommon,Grows in layers round a grain; only where drips stir the pool,cave pearls
+CR-003,Twin-sight spar,Diplopsis clara,Limestone,Clear rhombs,Clear,"Vein fillings, river cuts",Uncommon,A line seen through it doubles,Iceland spar
+CR-004,Frostwork,Pruina aragonitica,Limestone,Fine needle sprays,White,Dry cave galleries,Rare,Breaks at a touch: photograph before taking,aragonite frostwork
+CR-005,Rose heart,Cor rosaceum,Limestone,Banded nodule,Pink bands,Inside nodules (break),Rare,Bands record old water levels,pink banded calcite
+CR-006,Helix candle,Helictis torta,Limestone,Twisting thin tubes,Translucent,"Deep, still cave rooms",Very rare,Grows against gravity; no one knows quite why,helictites
+CR-007,Smoke prism,Fumiprisma vulgaris,Granite and shield,Six-sided prisms with points,Smoky grey,"Outcrops, scree under crags",Common,Scratches glass; colour fades in strong sun,smoky quartz
+CR-008,Ice point,Glacipunctum clarum,Granite and shield,Clear prisms,Clear,Clefts in granite walls,Common,Stays cold in the hand longer than glass,rock crystal
+CR-009,Black rod,Virga nigra,Granite and shield,Long striated prisms,Black,Pale dykes in granite,Uncommon,"Rubbed, it picks up dust",tourmaline
+CR-010,Moon feldspar,Lunaria fulgens,Granite and shield,Blocky crystals,White with blue sheen,"Coarse granite, river pebbles",Uncommon,The sheen moves as the stone turns,moonstone
+CR-011,Honey wedge,Cuneus mellis,Granite and shield,Wedge-ended prisms,Golden,Cavities in the coarsest granite,Rare,Very hard; splits clean along one plane,topaz
+CR-012,Window book,Liber fenestralis,Granite and shield,Stacks of thin clear sheets,Golden brown,Coarse veins,Very rare,Sheets peel thinner than paper,mica books
+CR-013,Bubble lace,Vesicaria texta,Basalt,White sprays in gas holes,White,"Old lava flows, gas holes",Common,Holds water inside its structure,zeolites
+CR-014,Olive grain,Olivula viridis,Basalt,Glassy green grains,Bottle green,"Lava bombs, black sand",Common,Came from deep under the crust,olivine
+CR-015,Thunder egg,Ovum tonitrui,Basalt,Round nodule with a crystal heart,"Grey shell, banded heart",Weathered tuff slopes (break),Uncommon,Each heart is a different star,thunder egg
+CR-016,Violet cavern,Purpurocava,Basalt,Geode lined with points,Violet,Inside large gas pockets (break),Rare,Colour deepens towards the points,amethyst geode
+CR-017,Fire hair,Capillus ignis,Basalt,Fine golden glass threads,Gold,Downwind of active vents,Uncommon,Spun by wind from lava spray; gone in the first rain,Pele's hair
+CR-018,Star column,Astrocolumna,Basalt,Radiating needles,White,Deep gas holes in thick flows,Very rare,Needles meet at one point like a star,natrolite
+CR-019,Night glass,Vitrum nocturnum,Volcanic glass and ash,Glass with curved fracture,Black,"Young flows, domes",Common,Edges sharper than steel,obsidian
+CR-020,Snowflake glass,Vitrum nivale,Volcanic glass and ash,Glass with white flowers,Black and white,Older glass flows,Uncommon,The flowers are glass turning to crystal,snowflake obsidian
+CR-021,Smoke tears,Lacrimae fumi,Volcanic glass and ash,Small rounded glass drops,Translucent black,"Ash slopes, gullies",Common,Clear when held to the light,Apache tears
+CR-022,Rainbow sheen glass,Iris vitrea,Volcanic glass and ash,Glass with bands of colour,"Black, iridescent",Domes on rift floors,Uncommon,Colours come from tiny aligned crystals,rainbow obsidian
+CR-023,Fire opal seam,Ignopalis,Volcanic glass and ash,Translucent seam,Orange,Cracks in old ash beds,Rare,Holds water; cracks if dried too fast,fire opal
+CR-024,Sky silica,Caelisilex,Volcanic glass and ash,Glassy crusts,Pale blue,Around old hot springs,Very rare,Glows faintly under the night sky's ultraviolet,hyalite opal
+CR-025,Desert rose,Rosa deserti,Sandstone and desert,Bladed rosettes with sand inside,Sand orange,"Dry lake edges, dunes",Common,Grows where groundwater dries,gypsum rose
+CR-026,Iron moon,Luna ferrea,Sandstone and desert,Dark spheres,Rust black,Weathered sandstone benches,Common,"Hollow, sand inside",Moqui marbles
+CR-027,Band agate,Fasciagata,Sandstone and desert,Banded nodules,Red and white bands,"Desert pavements, washes",Uncommon,Bands follow the cavity's shape,agate
+CR-028,Wind jasper,Iaspis venti,Sandstone and desert,Polished stones,Deep red,Wind-scoured pavements,Uncommon,Polished by sand over ages,jasper ventifacts
+CR-029,Ghost quartz,Phasma quartzi,Sandstone and desert,Crystal with a crystal inside,Clear with a shadow,Veins in old sandstone,Rare,"The ghost is an older crystal, buried",phantom quartz
+CR-030,Painted wonderstone,Lapis pictus,Sandstone and desert,Ring-painted slabs,Ochre rings,Canyon walls,Very rare,Rings left by moving groundwater,Liesegang sandstone
+CR-031,Blood dodeca,Sanguinodus,Schist and marble,Twelve-faced crystals in mica,Dark red,"Schist outcrops, river gravels",Common,Tumbles out of weathered schist,garnet
+CR-032,Mica book,Liber micae,Schist and marble,Stacked sheets,Silver,Schist,Common,"Bends, does not break",mica
+CR-033,Blue blade,Lamina caerulea,Schist and marble,Long blades,Blue,Quartz veins in schist,Uncommon,"Hard across, soft along",kyanite
+CR-034,Cross stone,Crux lapidea,Schist and marble,Cross-shaped twins,Brown,Weathered schist slopes,Uncommon,Two crystals grown through each other,staurolite
+CR-035,Sea column,Thalassocolumna,Schist and marble,Hexagonal columns,Sea green,Pegmatite veins,Rare,Colour from a trace of iron,beryl
+CR-036,Six-ray stone,Hexastrum,Schist and marble,Barrel crystals with a six-ray star,Blue,Marble bands,Very rare,The star moves with the light,star corundum
+CR-037,Salt cube,Cubus salis,Salt pans,"Hopper cubes, stepped faces",Clear white,Salt pan surface,Common,Tastes of salt; grows overnight in dry wind,halite hopper
+CR-038,Glass blade,Lamina vitrea,Salt pans,Long clear blades,Clear,Clay beds by salt lakes,Common,Bends a little when warm,selenite
+CR-039,Pink crust,Crusta rosea,Salt pans,Crust with pink bloom,Pink,Evaporating pools,Uncommon,Pink from living things in the brine,pink halite
+CR-040,Swallowtail,Hirundo gemella,Salt pans,Swallowtail twins,Clear,Mud flats,Uncommon,Two crystals mirrored,gypsum swallowtail twin
+CR-041,Salt hair,Capillus salis,Salt pans,Fine salt threads,White,Cracked crust in dry season,Rare,Grows from a crack like hair,halite hair
+CR-042,Blue salt,Sal caeruleus,Salt pans,Cubes with blue patches,Blue violet,Old deep salt beds,Very rare,Colour fades in strong light,blue halite
+CR-043,Sulphur needle,Acus sulphurea,Geothermal,Yellow needles,Yellow,Vent rims,Common,Smell of rotten eggs; melts at low heat,sulfur
+CR-044,Terrace sinter,Sinter gradatus,Geothermal,Layered crust,Cream,Spring terraces,Common,Each layer a season,travertine sinter
+CR-045,Geyser pearl,Margarita geysiris,Geothermal,Beaded crust,Grey white,Geyser rims,Uncommon,"Formed by splash, not by pool",geyserite
+CR-046,Ember crust,Crusta ignea,Geothermal,Powdery crust,Orange red,Fumaroles,Rare,"Toxic dust: analyse, do not handle bare",realgar
+CR-047,Blue vent bloom,Flos venti caeruleus,Geothermal,Crusty flowers,Blue,Acid fumaroles,Rare,Dissolves in the first rain,chalcanthite
+CR-048,Vermilion vein,Vena minii,Geothermal,Red vein,Red,Old dried springs,Very rare,Heavy for its size; toxic,cinnabar
+CR-049,The Listening Stone,Lapis auditus,Unique,A fist-sized clear crystal,Clear,One special place,Unique,Rings faintly when the wind passes,none (invented)
+CR-050,Aurora geode,Geoda auroralis,Unique,Geode with shifting colours,Iridescent,One special place,Unique,Its colours change with the hour,labradorite (loosely)

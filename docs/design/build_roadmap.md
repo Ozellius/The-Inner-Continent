@@ -28,6 +28,8 @@ M0 gives an empty game window on Windows and Linux, built by CI from a public Gi
 
 **Gate:** the CI builds open a window on both systems, and the export passes on the current Sheets.
 
+**Done 3 Dec** (TRANSMISSION 227). Since then the Sheets live in the repository as CSV files (TRANSMISSION 228).
+
 ## M1 World generation
 
 M1 moves the Atlas generator into the Rust core and proves it makes the same worlds as the prototype before anything is built on it.
@@ -165,9 +167,9 @@ You approve each gate in the sandbox; nothing moves to the next milestone withou
 
 **Decisions needed before M0:**
 
-- [ ] The open-source licence, for example GPL-3.0 (forks must stay open) or MIT (anyone may reuse, even closed).
-- [ ] The repository name and the GitHub account or organisation that owns it.
-- [ ] CI on GitHub Actions, which is free for public repositories.
+- [x] The open-source licence: **MIT** (3 Dec).
+- [x] The repository: **Ozellius/The-Inner-Continent**, public (3 Dec).
+- [x] CI on GitHub Actions (3 Dec).
 
 **Decisions that can wait:**
 

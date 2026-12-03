@@ -1,4 +1,4 @@
-# Exploration Game — Design Reference
+# The Inner Continent — Design Reference
 
 Nov 8, 2026 · @Obbert
 
@@ -3618,6 +3618,13 @@ Regenerated 24 Nov, refreshed 27 Nov. Only what is still open; everything else i
 - Hallucinations: details parked; now part of internal encounters (L6).
 
 *Closed since 23 Nov:* tides and the tide clock (TD1–TD9); fauna and flora for all 17 biomes (FF1–FF8); passing thoughts (PT1–PT9) and the story frame (NA1–NA10); mature levels (MT5); filling the wait (FW1–FW7); secondary screens (SS1–SS10); Mind rituals (MR1–MR8); keyword colours (KW1–KW6); item numbers, the water filter with cartridges (CO-037), diving (DV1–DV6), depots (CD1–CD5) and more unlockable looks (UL1–UL5); character creation (situations, traits, blind questions), game stats and technicals, ridge mode, mountaineering with its mechanics, canyoning full play, the fossil dig (with prototype), reflex checks (with prototype), kayak and canoe, the catalog and leaderboards, art direction (with the validated generator), music and sound (with the validated engine), modding levels, balloon drops, the crystal and fossil lists, other site types (none, user); geothermal places (GT1–GT8); fauna and flora for every biome; interacting with nature (IX1–IX5); hidden biters (MP1, HB1–HB5); drop crate lifetime; acceptance in multiplayer; no harm between players; accidents from a low Mind and the end by choice (SA1–SA4, LM1–LM6, capsule CO-036); pause (solo option, none in multiplayer); saving and the permadeath option; no guns and no explosives (lore); the encounter skeleton and details (EC1–EC12), the writing standard and background in the narration; lore places and logbook chains (LP1–LP12); place names (PN1–PN9) and the map grid; the passport and the passport book (PP1–PP8); the tech stack (Electron, TS1-TS8); multiplayer details (MS1-MS10); the tutorial plan (TU1-TU9); geothermal water (GW1-GW8); the ridge traverse (RM14) wired into Ridge mode; the canyon review and the Escaper (GM-073); seasonal colours with forest stands; the detail map renders (glacier, ridge, canyon, geothermal).
+
+## Build (decided 3 Dec)
+
+- **Title.** The game is called **The Inner Continent** (user, 3 Dec).
+- **Licence and repository.** MIT. Public repository Ozellius/The-Inner-Continent on GitHub; CI on GitHub Actions builds and tests every change on Windows and Linux, and `main` only takes changes whose checks pass (user, 3 Dec).
+- **Where the truth lives.** The repository is the single source of truth (user, 3 Dec). This design reference is `docs/design/design_reference.md`; the roadmap is `docs/design/build_roadmap.md`; game texts and data (Text Library, Item Database, fauna and flora, crystals and fossils) are CSV files in `data/source/`, one per table, checked by the data export on every change. The claude.ai Docs and Sheets are archived as they were on 3 Dec.
+- **Division of work.** The user directs the game and its writing; Claude builds it and runs the technical side (user, 3 Dec).
 
 # Appendix · Atlas and prototype build log
 

@@ -1,35 +1,32 @@
-"""Export the Sheet snapshots to game data, and check them (roadmap M0, MD1).
+"""Export the game data sources to data/game/, and check them (roadmap M0, MD1).
 
     py tools/data/export.py           export to data/game/ and check
     py tools/data/export.py --check   check only, write nothing; fails if data/game/ is out of date
 
-Reads the .xlsx snapshots named in data/schema/tables.json, writes one JSON file per
+The sources are the CSV files under data/source/ (one per table, the source of truth since
+TRANSMISSION 228). Reads the files named in data/schema/tables.json, writes one JSON file per
 table under data/game/, and checks:
-  - every expected tab and column is there (a renamed column is an error);
+  - every source file and column is there, and no file or column is unlisted;
   - every row has an ID that matches its pattern, and no ID repeats;
   - every reference names a real row (other tables) or a known word (data/schema/vocab.json);
   - IDs quoted inside texts name real rows;
-  - reading tabs (one per biome) still match the rows they repeat;
   - the writing standard (.claude/rules/writing.md) and each library's own limits
-    (Text Library, "Fields" tab).
-Every error names the file, the tab, the row and the column. Exit code 1 if any.
+    (data/source/text/fields.csv).
+Every error names the file, the line and the column. Exit code 1 if any.
 
-JSON keys are the Sheet's column names in snake_case, without the part in brackets:
+Cells: TRUE and FALSE become booleans, plain numbers become numbers, the rest is text.
+JSON keys are the column names in snake_case, without the part in brackets:
 "Priority (3 wins)" becomes "priority". Empty cells are left out of a row.
 """
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 import sys
 from collections import Counter
 from pathlib import Path
-
-try:
-    import openpyxl
-except ImportError:
-    sys.exit("openpyxl is missing: py -m pip install openpyxl")
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "data" / "schema"
@@ -60,27 +57,40 @@ def snake(header: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
 
+INT = re.compile(r"-?\d+")
+FLOAT = re.compile(r"-?\d+\.\d+")
+
+
 def clean(value):
-    """Cell value as stored in JSON: trimmed text, whole floats as integers."""
-    if isinstance(value, str):
-        value = value.strip()
-        return value or None
+    """Cell value as stored in JSON: trimmed text, booleans, numbers; empty is None."""
     if isinstance(value, float) and value.is_integer():
         return int(value)
+    if not isinstance(value, str):
+        return value
+    value = value.strip()
+    if not value:
+        return None
+    if value in ("TRUE", "FALSE"):
+        return value == "TRUE"
+    if INT.fullmatch(value) and not (len(value) > 1 and value.lstrip("-").startswith("0")):
+        return int(value)
+    if FLOAT.fullmatch(value):
+        return float(value)
     return value
 
 
-def read_tab(ws):
-    """Header row and data rows of a tab, each data row with its row number in the Sheet."""
-    header, rows = None, []
-    for number, cells in enumerate(ws.iter_rows(values_only=True), start=1):
-        if not any(c not in (None, "") for c in cells):
-            continue
-        if header is None:
-            header = [str(c).strip() if c is not None else "" for c in cells]
-            continue
-        rows.append((number, list(cells) + [None] * (len(header) - len(cells))))
-    return header or [], rows
+def read_csv(path: Path):
+    """Header and data rows of a CSV source, each row with the line it starts on.
+    A cell may hold line breaks (quoted), so a row can span several lines."""
+    with open(path, encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        header = [h.strip() for h in next(reader, [])]
+        rows, start = [], reader.line_num + 1
+        for cells in reader:
+            if any(c.strip() for c in cells):
+                rows.append((start, cells + [""] * (len(header) - len(cells))))
+            start = reader.line_num + 1
+    return header, rows
 
 
 # ---------------------------------------------------------------- text lint
@@ -194,31 +204,38 @@ def run(write: bool) -> int:
     schema = json.loads((SCHEMA / "tables.json").read_text(encoding="utf-8"))
     vocab = {k: set(v["values"]) for k, v in json.loads((SCHEMA / "vocab.json").read_text(encoding="utf-8")).items() if not k.startswith("_")}
     report = Report()
-    books = {name: openpyxl.load_workbook(ROOT / path, read_only=True, data_only=True) for name, path in schema["books"].items()}
 
-    # 1. Read every table: tabs, columns, IDs.
+    # 1. Read every table: files, columns, IDs.
     tables: dict[str, list[tuple[str, dict]]] = {}  # table -> [(where, row by column name)]
     for name, t in schema["tables"].items():
-        book_path = schema["books"][t["book"]]
-        wb = books[t["book"]]
-        if t["sheet"] not in wb.sheetnames:
-            report.error(book_path, f'tab "{t["sheet"]}" is missing')
+        src = t["source"]
+        if not (ROOT / src).exists():
+            report.error(src, "source file is missing")
             continue
-        header, rows = read_tab(wb[t["sheet"]])
+        header, rows = read_csv(ROOT / src)
         for col in t["columns"]:
             if col not in header:
-                report.error(f'{book_path} [{t["sheet"]}]', f'column "{col}" is missing')
+                report.error(src, f'column "{col}" is missing')
         for col in header:
             if col and col not in t["columns"]:
-                report.error(f'{book_path} [{t["sheet"]}]', f'unexpected column "{col}" (add it to data/schema/tables.json)')
-        keys = Counter(snake(c) for c in t["columns"] if c not in t.get("drop", []))
+                report.error(src, f'unexpected column "{col}" (add it to data/schema/tables.json)')
+        computed = t.get("computed", {})
+        keys = Counter(snake(c) for c in list(t["columns"]) + list(computed) if c not in t.get("drop", []))
         for key, n in keys.items():
             if n > 1:
                 report.error("data/schema/tables.json", f'{name}: two columns give the key "{key}"')
         tables[name] = []
-        for number, cells in rows:
-            row = {h: clean(c) for h, c in zip(header, cells) if h}
-            tables[name].append((f'{book_path} [{t["sheet"]}] row {number}', row))
+        for line, cells in rows:
+            as_text = set(t.get("as_text", []))
+            row = {h: (c.strip() or None) if h in as_text else clean(c) for h, c in zip(header, cells) if h}
+            for col, factors in computed.items():
+                values = [row.get(f) for f in factors]
+                if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
+                    product = 1
+                    for v in values:
+                        product *= v
+                    row[col] = clean(float(product))
+            tables[name].append((f"{src} line {line}", row))
 
     ids: dict[str, set] = {}
     for name, t in schema["tables"].items():
@@ -233,7 +250,7 @@ def run(write: bool) -> int:
             seen[rid] += 1
         for rid, n in seen.items():
             if n > 1:
-                report.error(f'{schema["books"][t["book"]]} [{t["sheet"]}]', f'{t["id"]} "{rid}" is used {n} times')
+                report.error(t["source"], f'{t["id"]} "{rid}" is used {n} times')
         ids[name] = set(seen)
 
     # 2. References between tables, and to the word lists.
@@ -259,33 +276,14 @@ def run(write: bool) -> int:
                         if found not in ids.get(target, ()):
                             report.error(f'{where} "{col}"', f'quotes {found}, which is not a row of {target}')
 
-    # 4. Reading tabs repeat real rows, under the same name.
-    for book, view in ((k, v) for k, v in schema["views"].items() if not k.startswith("_")):
-        names = {row.get("ID"): row.get("Name") for target in view["of"] for _, row in tables.get(target, [])}
-        wb = books[book]
-        for title in wb.sheetnames:
-            if not re.match(view["sheet_pattern"], title):
-                continue
-            header, rows = read_tab(wb[title])
-            for number, cells in rows:
-                row = dict(zip(header, cells))
-                rid, rname = clean(row.get(view["id"])), clean(row.get(view["name"]))
-                where = f'{schema["books"][book]} [{title}] row {number}'
-                if rid not in names:
-                    report.error(where, f'"{rid}" is not a row of {" or ".join(view["of"])}')
-                elif names[rid] != rname:
-                    report.error(where, f'"{rid}" is named "{rname}" here and "{names[rid]}" in its table')
+    # 4. Files nobody listed: a new source file must be added to the schema.
+    known = {t["source"] for t in schema["tables"].values()}
+    for path in sorted((ROOT / "data" / "source").rglob("*")):
+        rel = path.relative_to(ROOT).as_posix()
+        if path.is_file() and rel not in known and path.name != "fields.csv":
+            report.error(rel, "not a table in data/schema/tables.json (only CSV tables and fields.csv belong here)")
 
-    # 5. Tabs nobody listed: a new tab must be added to the schema, as data or as notes.
-    known = {(t["book"], t["sheet"]) for t in schema["tables"].values()}
-    for book, wb in books.items():
-        for title in wb.sheetnames:
-            view = schema["views"].get(book)
-            if (book, title) in known or title in schema["notes_only"].get(book, []) or (view and re.match(view["sheet_pattern"], title)):
-                continue
-            report.error(schema["books"][book], f'tab "{title}" is not in data/schema/tables.json')
-
-    # 6. Writing standard and library limits.
+    # 5. Writing standard and library limits.
     for name, t in schema["tables"].items():
         all_texts = []
         for where, row in tables.get(name, []):
@@ -298,9 +296,9 @@ def run(write: bool) -> int:
                     report.error(f'{where} "{col}"', problem)
         flag = report.error if t.get("lint") in ("thoughts", "journal") else report.warning
         for problem in rate_checks(name, all_texts, t.get("lint")):
-            flag(f'{schema["books"][t["book"]]} [{t["sheet"]}]', problem)
+            flag(t["source"], problem)
 
-    # 7. Write (or compare) data/game/.
+    # 6. Write (or compare) data/game/.
     stale = []
     for name, t in schema["tables"].items():
         drop = set(t.get("drop", []))
@@ -314,7 +312,7 @@ def run(write: bool) -> int:
         elif not path.exists() or path.read_text(encoding="utf-8") != text:
             stale.append(str(path.relative_to(ROOT)))
     for path in stale:
-        report.error(path, "out of date with the Sheets: run py tools/data/export.py")
+        report.error(path, "out of date with data/source: run py tools/data/export.py")
 
     for line in report.warnings:
         print(f"warning: {line}")
