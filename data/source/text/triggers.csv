@@ -1,36 +1,37 @@
-ID,Kind,Trigger,Fires when,Points to,Priority (3 wins),Speaks from setting
-S01,Situation,Need changes stage,"A need meter enters a new stage (Energy, Water, Warmth, Exertion, Exhaustion).",GS1-GS5,2,Sometimes
-S02,Situation,Condition gained,"A condition or affliction starts: wet slot, soaked, Itching, Insects, minor injury, sprain, fever.","GS7, GC2, GC4, IN1-IN5",2,Sometimes
-S03,Situation,Weather turns,"The weather in place changes: rain or snow starts, wind rises, fog closes in, sky clears, storm near, still heat.","Weather, WE1-WE4",2,Sometimes
-S04,Situation,Light changes,"Dawn, dusk, nightfall, moonrise, or a moonless clear night begins.",NL1-NL5,1,Often
-S05,Situation,Action starts,"A blocking or camp action starts (make camp, cook, collect wood, rig, cross, Analyse, check the body, pack up, bathe).","Blocking actions, IX3",1,Often
-S06,Situation,Action step,A long action reaches one of its steps.,PT6,1,Often
-S07,Situation,Wait begins,"A wait starts: for weather, for daylight, or a ferrying trip.","Ferrying 2n-1, waits",1,Often
-S08,Situation,Mind changes band,"Mind moves to another band, up or down.","MA1-MA5, LM3",3,Rare
-S09,Situation,Stress high,"Stress reaches its top stages (exposure, ridge steps, couloirs).","RM5, Stress",2,Sometimes
-S10,Situation,Featureless ground,"A move segment runs over ground that causes drift (forest, dunes, snowfield, tundra, steppe, whiteout).",HK2a drift,1,Often
-S11,Situation,Day milestone,"Days on the continent reach 1, 10, 30, 100, or the helicopter countdown reaches 14 or 3 days.",NA2,3,Rare
-S12,Situation,Season turns,"First frost, spring melt, autumn colour, first snow on the tops.",SE1-SE8,2,Sometimes
-S13,Situation,Reflex outcome,A reflex check ends Perfect or Miss (self-arrest included).,RX1-RX16,2,Sometimes
-S14,Situation,News read,A news ticket is read (crate or exploration computer).,"JN5, BD11, NA6",2,Sometimes
-N01,Near,Named feature first seen,A named feature becomes well seen for the first time.,PN5,3,Rare
-N02,Near,River bank,The character reaches a river bank.,"Crossings found by contact, RC1",2,Sometimes
-N03,Near,Cliff foot,The character reaches the foot of a cliff with a climbing way.,CW found by contact,2,Sometimes
-N04,Near,Summit,A summit is reached.,"MO4, RM8",3,Rare
-N05,Near,Lake shore,The character reaches a lake shore.,Water features,1,Often
-N06,Near,Glacier edge,The character steps onto a glacier zone.,Glaciers G1-G8,2,Sometimes
-N07,Near,Lore place,"A lore place comes into sight, is entered, or a page is read there.",LP1-LP12,3,Rare
-N08,Near,Cairn or path,A cairn or a path comes into sight (own or another's).,"Cairns, paths",1,Often
-N09,Near,Animal patch or sign,An animal patch is seen or a sign is found.,"Animals on the map, TH signs",1,Often
-N10,Near,Forage marker,A forage marker is detected.,"Forage markers, FO1-FO4",1,Often
-N11,Near,Carcass,"A carcass or bones are found, or scavenger birds circle (sign).","IX3, IX4",2,Sometimes
-N12,Near,Hot spring,A geothermal place comes near.,GT1-GT8,2,Sometimes
-N13,Near,Cave mouth,A cave entrance zone is reached.,"Cave entrance zone, S5 draught",2,Sometimes
-N14,Near,Own old trace,The character meets their own old trail or a former camp spot.,"Fading trail, stored camps",1,Often
-N15,Near,Back at the rig,The character reaches the rig after being apart from it.,"Rig rules, R7, cave entrance camp",1,Often
-N16,Near,Coast,The sea comes into sight.,Coasts,2,Sometimes
-N17,Near,Col,A col is reached.,"PN1, ridges",2,Sometimes
-N18,Near,Remains,A death monument or a dead explorer's remains are found.,DN1-DN5,3,Rare
-N19,Near,Balloon crate,A drop crate or its envelope comes into sight.,BD7,2,Sometimes
-N20,Near,Exploration computer,An exploration computer or distributor wakes.,L4 mercantile,2,Sometimes
-S15,Situation,Detail map entered,"A detail map opens: cave, canyon, glacier, ridge, climbing way, geothermal field, lore place, camp.",HO1-HO2,2,Sometimes
+ID,Trigger,Kind,Fires when,Points to,Priority (3 wins),Speaks from setting
+S01,Need changes stage,Situation,"A need meter enters a new stage (Energy, Water, Warmth, Exertion, Exhaustion).",GS1-GS5,2,Sometimes
+S02,Condition gained,Situation,"A condition or affliction starts: wet slot, soaked, Itching, Insects, minor injury, sprain, fever.","GS7, GC2, GC4, IN1-IN5",2,Sometimes
+S03,Weather turns,Situation,"The weather in place changes: rain or snow starts, wind rises, fog closes in, sky clears, storm near, still heat.","Weather, WE1-WE4",2,Sometimes
+S04,Light changes,Situation,"Dawn, dusk, nightfall, moonrise, or a moonless clear night begins.",NL1-NL5,1,Often
+S05,Action starts,Situation,"A blocking or camp action starts (make camp, cook, collect wood, rig, cross, Analyse, check the body, pack up, bathe).","Blocking actions, IX3",1,Often
+S06,Action step,Situation,A long action reaches one of its steps.,PT6,1,Often
+S07,Wait begins,Situation,"A wait starts: for weather, for daylight, or a ferrying trip.","Ferrying 2n-1, waits",1,Often
+S08,Mind changes band,Situation,"Mind moves to another band, up or down.","MA1-MA5, LM3",3,Rare
+S09,Stress high,Situation,"Stress reaches its top stages (exposure, ridge steps, couloirs).","RM5, Stress",2,Sometimes
+S10,Featureless ground,Situation,"A move segment runs over ground that causes drift (forest, dunes, snowfield, tundra, steppe, whiteout).",HK2a drift,1,Often
+S11,Day milestone,Situation,"Days on the continent reach 1, 10, 30, 100, or the helicopter countdown reaches 14 or 3 days.",NA2,3,Rare
+S12,Season turns,Situation,"First frost, spring melt, autumn colour, first snow on the tops.",SE1-SE8,2,Sometimes
+S13,Reflex outcome,Situation,A reflex check ends Perfect or Miss (self-arrest included).,RX1-RX16,2,Sometimes
+S14,News read,Situation,A news ticket is read (crate or exploration computer).,"JN5, BD11, NA6",2,Sometimes
+N01,Named feature first seen,Near,A named feature becomes well seen for the first time.,PN5,3,Rare
+N02,River bank,Near,The character reaches a river bank.,"Crossings found by contact, RC1",2,Sometimes
+N03,Cliff foot,Near,The character reaches the foot of a cliff with a climbing way.,CW found by contact,2,Sometimes
+N04,Summit,Near,A summit is reached.,"MO4, RM8",3,Rare
+N05,Lake shore,Near,The character reaches a lake shore.,Water features,1,Often
+N06,Glacier edge,Near,The character steps onto a glacier zone.,Glaciers G1-G8,2,Sometimes
+N07,Lore place,Near,"A lore place comes into sight, is entered, or a page is read there.",LP1-LP12,3,Rare
+N08,Cairn or path,Near,A cairn or a path comes into sight (own or another's).,"Cairns, paths",1,Often
+N09,Animal patch or sign,Near,An animal patch is seen or a sign is found.,"Animals on the map, TH signs",1,Often
+N10,Forage marker,Near,A forage marker is detected.,"Forage markers, FO1-FO4",1,Often
+N11,Carcass,Near,"A carcass or bones are found, or scavenger birds circle (sign).","IX3, IX4",2,Sometimes
+N12,Hot spring,Near,A geothermal place comes near.,GT1-GT8,2,Sometimes
+N13,Cave mouth,Near,A cave entrance zone is reached.,"Cave entrance zone, S5 draught",2,Sometimes
+N14,Own old trace,Near,The character meets their own old trail or a former camp spot.,"Fading trail, stored camps",1,Often
+N15,Back at the rig,Near,The character reaches the rig after being apart from it.,"Rig rules, R7, cave entrance camp",1,Often
+N16,Coast,Near,The sea comes into sight.,Coasts,2,Sometimes
+N17,Col,Near,A col is reached.,"PN1, ridges",2,Sometimes
+N18,Remains,Near,A death monument or a dead explorer's remains are found.,DN1-DN5,3,Rare
+N19,Balloon crate,Near,A drop crate or its envelope comes into sight.,BD7,2,Sometimes
+N20,Exploration computer,Near,An exploration computer or distributor wakes.,L4 mercantile,2,Sometimes
+S15,Detail map entered,Situation,"A detail map opens: cave, canyon, glacier, ridge, climbing way, geothermal field, lore place, camp.",HO1-HO2,2,Sometimes
+S16,Night event at camp,Situation,"An event of the camp night wakes the character or is heard: wind change, smoke, animal, raid, flood, rising water, tide, rockfall, branch, insects, gas, crevasse, drift, a cold night, or a quiet night at dawn.","CS7, CS8, CS13",2,Sometimes

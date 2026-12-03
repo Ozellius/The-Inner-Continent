@@ -10,7 +10,6 @@
   "weight_per_unit": 1,
   "ps": 1000,
   "ps_unit": "ml",
-  "item_weight": 1000,
   "it": 4,
   "volume_per_item": 0.35,
   "indestructible": false,
@@ -29,7 +28,8 @@
   "can_be_left_in_place": false,
   "criticality": 5,
   "ep_price": 20,
-  "doc_refs_notes": "CO3 10; FD1"
+  "doc_refs_notes": "CO3 10; FD1",
+  "item_weight": 1000
  },
  {
   "id": "CO-002",
@@ -42,7 +42,6 @@
   "weight_per_unit": 50,
   "ps": 1,
   "ps_unit": "handful",
-  "item_weight": 50,
   "it": 20,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -61,7 +60,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "FO; SE7"
+  "doc_refs_notes": "FO; SE7",
+  "item_weight": 50
  },
  {
   "id": "CO-003",
@@ -74,7 +74,6 @@
   "weight_per_unit": 50,
   "ps": 1,
   "ps_unit": "handful",
-  "item_weight": 50,
   "it": 20,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -93,7 +92,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "FO; SE7"
+  "doc_refs_notes": "FO; SE7",
+  "item_weight": 50
  },
  {
   "id": "CO-004",
@@ -106,7 +106,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "handful",
-  "item_weight": 100,
   "it": 10,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -125,7 +124,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "FO 20; FD1"
+  "doc_refs_notes": "FO 20; FD1",
+  "item_weight": 100
  },
  {
   "id": "CO-005",
@@ -138,7 +138,6 @@
   "weight_per_unit": 150,
   "ps": 1,
   "ps_unit": "handful",
-  "item_weight": 150,
   "it": 10,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -157,7 +156,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "FO 30"
+  "doc_refs_notes": "FO 30",
+  "item_weight": 150
  },
  {
   "id": "CO-006",
@@ -170,7 +170,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "handful",
-  "item_weight": 100,
   "it": 10,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -189,7 +188,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "FO 40; E3"
+  "doc_refs_notes": "FO 40; E3",
+  "item_weight": 100
  },
  {
   "id": "CO-007",
@@ -202,7 +202,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "handful",
-  "item_weight": 100,
   "it": 20,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -221,7 +220,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "CO3 40"
+  "doc_refs_notes": "CO3 40",
+  "item_weight": 100
  },
  {
   "id": "CO-008",
@@ -234,7 +234,6 @@
   "weight_per_unit": 500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 500,
   "it": 10,
   "volume_per_item": 0.2,
   "indestructible": false,
@@ -253,7 +252,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "FI"
+  "doc_refs_notes": "FI",
+  "item_weight": 500
  },
  {
   "id": "CO-009",
@@ -266,7 +266,6 @@
   "weight_per_unit": 500,
   "ps": 1,
   "ps_unit": "portion",
-  "item_weight": 500,
   "it": 10,
   "volume_per_item": 0.2,
   "indestructible": false,
@@ -285,7 +284,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "TH 30; FD2"
+  "doc_refs_notes": "TH 30; FD2",
+  "item_weight": 500
  },
  {
   "id": "CO-010",
@@ -298,7 +298,6 @@
   "weight_per_unit": 1000,
   "ps": 1,
   "ps_unit": "portion",
-  "item_weight": 1000,
   "it": 20,
   "volume_per_item": 0.4,
   "indestructible": false,
@@ -317,7 +316,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "TH 60; FD5"
+  "doc_refs_notes": "TH 60; FD5",
+  "item_weight": 1000
  },
  {
   "id": "CO-011",
@@ -330,7 +330,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "portion",
-  "item_weight": 100,
   "it": 30,
   "volume_per_item": 0.05,
   "indestructible": false,
@@ -348,7 +347,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "doc_refs_notes": "CO3 30; drying note"
+  "doc_refs_notes": "CO3 30; drying note",
+  "item_weight": 100
  },
  {
   "id": "CO-012",
@@ -360,7 +360,6 @@
   "weight_per_unit": 150,
   "ps": 1,
   "ps_unit": "portion",
-  "item_weight": 150,
   "it": 30,
   "volume_per_item": 0.05,
   "indestructible": false,
@@ -378,7 +377,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "doc_refs_notes": "CO3 50"
+  "doc_refs_notes": "CO3 50",
+  "item_weight": 150
  },
  {
   "id": "CO-013",
@@ -391,7 +391,6 @@
   "weight_per_unit": 150,
   "ps": 1,
   "ps_unit": "portion",
-  "item_weight": 150,
   "it": 30,
   "volume_per_item": 0.05,
   "indestructible": false,
@@ -409,7 +408,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "doc_refs_notes": "CO3 80"
+  "doc_refs_notes": "CO3 80",
+  "item_weight": 150
  },
  {
   "id": "CO-014",
@@ -422,7 +422,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "bar",
-  "item_weight": 100,
   "it": 30,
   "volume_per_item": 0.04,
   "indestructible": false,
@@ -440,7 +439,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 3,
-  "doc_refs_notes": "CO3 70"
+  "doc_refs_notes": "CO3 70",
+  "item_weight": 100
  },
  {
   "id": "CO-015",
@@ -453,7 +453,6 @@
   "weight_per_unit": 40,
   "ps": 6,
   "ps_unit": "pieces",
-  "item_weight": 240,
   "it": 10,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -470,7 +469,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 30,
-  "doc_refs_notes": "FD1"
+  "doc_refs_notes": "FD1",
+  "item_weight": 240
  },
  {
   "id": "CO-016",
@@ -483,7 +483,6 @@
   "weight_per_unit": 450,
   "ps": 1,
   "ps_unit": "can",
-  "item_weight": 450,
   "it": 12,
   "volume_per_item": 0.15,
   "indestructible": false,
@@ -500,7 +499,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 25,
-  "doc_refs_notes": "FD1; CO3 0"
+  "doc_refs_notes": "FD1; CO3 0",
+  "item_weight": 450
  },
  {
   "id": "CO-017",
@@ -513,7 +513,6 @@
   "weight_per_unit": 150,
   "ps": 1,
   "ps_unit": "pouch",
-  "item_weight": 150,
   "it": 20,
   "volume_per_item": 0.2,
   "indestructible": false,
@@ -530,7 +529,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 40,
-  "doc_refs_notes": "FD1"
+  "doc_refs_notes": "FD1",
+  "item_weight": 150
  },
  {
   "id": "CO-018",
@@ -543,7 +543,6 @@
   "weight_per_unit": 2,
   "ps": 50,
   "ps_unit": "doses",
-  "item_weight": 100,
   "it": 4,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -560,7 +559,8 @@
   "can_be_left_in_place": false,
   "criticality": 1,
   "ep_price": 15,
-  "doc_refs_notes": "MA rituals"
+  "doc_refs_notes": "MA rituals",
+  "item_weight": 100
  },
  {
   "id": "CO-019",
@@ -573,7 +573,6 @@
   "weight_per_unit": 1,
   "ps": 500,
   "ps_unit": "g",
-  "item_weight": 500,
   "it": 2,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -588,7 +587,8 @@
   "can_be_left_in_place": false,
   "criticality": 1,
   "ep_price": 10,
-  "doc_refs_notes": "CO3 80"
+  "doc_refs_notes": "CO3 80",
+  "item_weight": 500
  },
  {
   "id": "CO-020",
@@ -600,7 +600,6 @@
   "weight_per_unit": 15,
   "ps": 10,
   "ps_unit": "pcs",
-  "item_weight": 150,
   "it": 3,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -616,7 +615,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 40,
-  "doc_refs_notes": "IN3; FA"
+  "doc_refs_notes": "IN3; FA",
+  "item_weight": 150
  },
  {
   "id": "CO-021",
@@ -628,7 +628,6 @@
   "weight_per_unit": 5,
   "ps": 8,
   "ps_unit": "pcs",
-  "item_weight": 40,
   "it": 3,
   "volume_per_item": 0.03,
   "indestructible": false,
@@ -644,7 +643,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 20,
-  "doc_refs_notes": "IN3"
+  "doc_refs_notes": "IN3",
+  "item_weight": 40
  },
  {
   "id": "CO-022",
@@ -657,7 +657,6 @@
   "weight_per_unit": 1,
   "ps": 100,
   "ps_unit": "ml",
-  "item_weight": 100,
   "it": 2,
   "volume_per_item": 0.04,
   "indestructible": false,
@@ -673,7 +672,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 30,
-  "doc_refs_notes": "IN3"
+  "doc_refs_notes": "IN3",
+  "item_weight": 100
  },
  {
   "id": "CO-023",
@@ -685,7 +685,6 @@
   "weight_per_unit": 10,
   "ps": 10,
   "ps_unit": "sachets",
-  "item_weight": 100,
   "it": 2,
   "volume_per_item": 0.03,
   "indestructible": false,
@@ -699,7 +698,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 20,
-  "doc_refs_notes": "IN2"
+  "doc_refs_notes": "IN2",
+  "item_weight": 100
  },
  {
   "id": "CO-024",
@@ -711,7 +711,6 @@
   "weight_per_unit": 1,
   "ps": 20,
   "ps_unit": "tablets",
-  "item_weight": 20,
   "it": 2,
   "volume_per_item": 0.02,
   "indestructible": false,
@@ -728,7 +727,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 50,
-  "doc_refs_notes": "HT5"
+  "doc_refs_notes": "HT5",
+  "item_weight": 20
  },
  {
   "id": "CO-025",
@@ -740,7 +740,6 @@
   "weight_per_unit": 1,
   "ps": 10,
   "ps_unit": "tablets",
-  "item_weight": 10,
   "it": 2,
   "volume_per_item": 0.02,
   "indestructible": false,
@@ -757,7 +756,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 120,
-  "doc_refs_notes": "HT5; FA 50"
+  "doc_refs_notes": "HT5; FA 50",
+  "item_weight": 10
  },
  {
   "id": "CO-026",
@@ -769,7 +769,6 @@
   "weight_per_unit": 2,
   "ps": 10,
   "ps_unit": "tablets",
-  "item_weight": 20,
   "it": 2,
   "volume_per_item": 0.02,
   "indestructible": false,
@@ -786,7 +785,8 @@
   "can_be_left_in_place": false,
   "criticality": 5,
   "ep_price": 200,
-  "doc_refs_notes": "IN3; FA 50, 70"
+  "doc_refs_notes": "IN3; FA 50, 70",
+  "item_weight": 20
  },
  {
   "id": "CO-027",
@@ -799,7 +799,6 @@
   "weight_per_unit": 50,
   "ps": 1,
   "ps_unit": "dose",
-  "item_weight": 50,
   "it": 6,
   "volume_per_item": 0.03,
   "indestructible": false,
@@ -816,7 +815,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "doc_refs_notes": "FA 40; FO 50; HT5; GC3; GC6"
+  "doc_refs_notes": "FA 40; FO 50; HT5; GC3; GC6",
+  "item_weight": 50
  },
  {
   "id": "CO-028",
@@ -828,7 +828,6 @@
   "weight_per_unit": 1,
   "ps": 50,
   "ps_unit": "ml",
-  "item_weight": 50,
   "it": 2,
   "volume_per_item": 0.03,
   "indestructible": false,
@@ -844,7 +843,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 40,
-  "doc_refs_notes": "IN2"
+  "doc_refs_notes": "IN2",
+  "item_weight": 50
  },
  {
   "id": "CO-029",
@@ -857,7 +857,6 @@
   "weight_per_unit": 1,
   "ps": 230,
   "ps_unit": "g",
-  "item_weight": 230,
   "it": 4,
   "volume_per_item": 0.2,
   "indestructible": false,
@@ -871,7 +870,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 40,
-  "doc_refs_notes": "FD3"
+  "doc_refs_notes": "FD3",
+  "item_weight": 230
  },
  {
   "id": "CO-030",
@@ -884,7 +884,6 @@
   "weight_per_unit": 1000,
   "ps": 1,
   "ps_unit": "armful",
-  "item_weight": 1000,
   "it": 10,
   "volume_per_item": 3,
   "indestructible": false,
@@ -900,7 +899,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "WS1; CA"
+  "doc_refs_notes": "WS1; CA",
+  "item_weight": 1000
  },
  {
   "id": "CO-031",
@@ -912,7 +912,6 @@
   "weight_per_unit": 1,
   "ps": 40,
   "ps_unit": "matches",
-  "item_weight": 40,
   "it": 3,
   "volume_per_item": 0.02,
   "indestructible": false,
@@ -926,7 +925,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 15,
-  "doc_refs_notes": "FD3"
+  "doc_refs_notes": "FD3",
+  "item_weight": 40
  },
  {
   "id": "CO-032",
@@ -938,7 +938,6 @@
   "weight_per_unit": 10,
   "ps": 12,
   "ps_unit": "cubes",
-  "item_weight": 120,
   "it": 2,
   "volume_per_item": 0.05,
   "indestructible": false,
@@ -952,7 +951,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 15,
-  "doc_refs_notes": "CA 20"
+  "doc_refs_notes": "CA 20",
+  "item_weight": 120
  },
  {
   "id": "CO-033",
@@ -965,7 +965,6 @@
   "weight_per_unit": 24,
   "ps": 4,
   "ps_unit": "cells",
-  "item_weight": 96,
   "it": 4,
   "volume_per_item": 0.02,
   "indestructible": false,
@@ -979,7 +978,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 20,
-  "doc_refs_notes": "CR 40"
+  "doc_refs_notes": "CR 40",
+  "item_weight": 96
  },
  {
   "id": "CG-001",
@@ -992,7 +992,6 @@
   "weight_per_unit": 30,
   "ps": 12,
   "ps_unit": "pcs",
-  "item_weight": 360,
   "it": 4,
   "volume_per_item": 1,
   "wp": 20,
@@ -1010,7 +1009,8 @@
   "can_be_left_in_place": true,
   "criticality": 3,
   "ep_price": 30,
-  "doc_refs_notes": "Caving ropes; CL 50"
+  "doc_refs_notes": "Caving ropes; CL 50",
+  "item_weight": 360
  },
  {
   "id": "CG-002",
@@ -1022,7 +1022,6 @@
   "weight_per_unit": 40,
   "ps": 12,
   "ps_unit": "pcs",
-  "item_weight": 480,
   "it": 6,
   "volume_per_item": 1,
   "indestructible": false,
@@ -1038,7 +1037,8 @@
   "can_be_left_in_place": true,
   "criticality": 4,
   "ep_price": 60,
-  "doc_refs_notes": "B5; frozen waterfalls; caving"
+  "doc_refs_notes": "B5; frozen waterfalls; caving",
+  "item_weight": 480
  },
  {
   "id": "CG-003",
@@ -1051,7 +1051,6 @@
   "weight_per_unit": 20,
   "ps": 10,
   "ps_unit": "pcs",
-  "item_weight": 200,
   "it": 2,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -1065,7 +1064,8 @@
   "can_be_left_in_place": true,
   "criticality": 2,
   "ep_price": 20,
-  "doc_refs_notes": "C1; S2"
+  "doc_refs_notes": "C1; S2",
+  "item_weight": 200
  },
  {
   "id": "CG-004",
@@ -1078,7 +1078,6 @@
   "weight_per_unit": 65,
   "ps": 100,
   "ps_unit": "m",
-  "item_weight": 6500,
   "it": 3,
   "volume_per_item": 10,
   "wp": 300,
@@ -1096,7 +1095,8 @@
   "can_be_left_in_place": true,
   "criticality": 5,
   "ep_price": 150,
-  "doc_refs_notes": "Climbing ways; caving ropes"
+  "doc_refs_notes": "Climbing ways; caving ropes",
+  "item_weight": 6500
  },
  {
   "id": "CG-005",
@@ -1109,7 +1109,6 @@
   "weight_per_unit": 60,
   "ps": 100,
   "ps_unit": "m",
-  "item_weight": 6000,
   "it": 4,
   "volume_per_item": 10,
   "wp": 400,
@@ -1127,7 +1126,8 @@
   "can_be_left_in_place": true,
   "criticality": 5,
   "ep_price": 150,
-  "doc_refs_notes": "Caving ropes; C1"
+  "doc_refs_notes": "Caving ropes; C1",
+  "item_weight": 6000
  },
  {
   "id": "CG-006",
@@ -1140,7 +1140,6 @@
   "weight_per_unit": 150,
   "ps": 30,
   "ps_unit": "m",
-  "item_weight": 4500,
   "it": 2,
   "volume_per_item": 3,
   "wp": 150,
@@ -1157,7 +1156,8 @@
   "craftable": true,
   "can_be_left_in_place": true,
   "criticality": 2,
-  "doc_refs_notes": "RR1-RR7 (26 Nov); CR 20; caving traverse rule"
+  "doc_refs_notes": "RR1-RR7 (26 Nov); CR 20; caving traverse rule",
+  "item_weight": 4500
  },
  {
   "id": "CG-007",
@@ -1169,7 +1169,6 @@
   "weight_per_unit": 120,
   "ps": 50,
   "ps_unit": "m",
-  "item_weight": 6000,
   "it": 2,
   "volume_per_item": 5,
   "wp": 80,
@@ -1187,7 +1186,8 @@
   "craftable": false,
   "can_be_left_in_place": true,
   "criticality": 1,
-  "doc_refs_notes": "CR 20; RR1, RR6"
+  "doc_refs_notes": "CR 20; RR1, RR6",
+  "item_weight": 6000
  },
  {
   "id": "CG-008",
@@ -1200,7 +1200,6 @@
   "weight_per_unit": 5,
   "ps": 30,
   "ps_unit": "m",
-  "item_weight": 150,
   "it": 3,
   "volume_per_item": 0.2,
   "wp": 60,
@@ -1216,7 +1215,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 15,
-  "doc_refs_notes": "CR 10"
+  "doc_refs_notes": "CR 10",
+  "item_weight": 150
  },
  {
   "id": "CG-009",
@@ -1228,7 +1228,6 @@
   "weight_per_unit": 10,
   "ps": 10,
   "ps_unit": "snares",
-  "item_weight": 100,
   "it": 2,
   "volume_per_item": 0.05,
   "wp": 10,
@@ -1246,7 +1245,8 @@
   "can_be_left_in_place": true,
   "criticality": 2,
   "ep_price": 15,
-  "doc_refs_notes": "TH 30; FD1"
+  "doc_refs_notes": "TH 30; FD1",
+  "item_weight": 100
  },
  {
   "id": "CG-010",
@@ -1259,7 +1259,6 @@
   "weight_per_unit": 1,
   "ps": 20,
   "ps_unit": "hooks",
-  "item_weight": 20,
   "it": 2,
   "volume_per_item": 0.01,
   "indestructible": false,
@@ -1275,7 +1274,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 10,
-  "doc_refs_notes": "FI"
+  "doc_refs_notes": "FI",
+  "item_weight": 20
  },
  {
   "id": "CG-011",
@@ -1288,7 +1288,6 @@
   "weight_per_unit": 1,
   "ps": 100,
   "ps_unit": "m",
-  "item_weight": 100,
   "it": 2,
   "volume_per_item": 0.02,
   "wp": 30,
@@ -1306,7 +1305,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 10,
-  "doc_refs_notes": "FI; FI 90"
+  "doc_refs_notes": "FI; FI 90",
+  "item_weight": 100
  },
  {
   "id": "CG-012",
@@ -1318,7 +1318,6 @@
   "weight_per_unit": 30,
   "ps": 12,
   "ps_unit": "arrows",
-  "item_weight": 360,
   "it": 2,
   "volume_per_item": 0.5,
   "wp": 5,
@@ -1336,7 +1335,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 30,
-  "doc_refs_notes": "Reducing the drain (bow)"
+  "doc_refs_notes": "Reducing the drain (bow)",
+  "item_weight": 360
  },
  {
   "id": "CG-013",
@@ -1349,7 +1349,6 @@
   "weight_per_unit": 8,
   "ps": 10,
   "ps_unit": "m",
-  "item_weight": 80,
   "it": 2,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -1365,7 +1364,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 10,
-  "doc_refs_notes": "CR 0"
+  "doc_refs_notes": "CR 0",
+  "item_weight": 80
  },
  {
   "id": "CG-014",
@@ -1377,7 +1377,6 @@
   "weight_per_unit": 60,
   "ps": 20,
   "ps_unit": "uses",
-  "item_weight": 1200,
   "it": 1,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -1393,7 +1392,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 15,
-  "doc_refs_notes": "CR 0"
+  "doc_refs_notes": "CR 0",
+  "item_weight": 1200
  },
  {
   "id": "CG-015",
@@ -1405,7 +1405,6 @@
   "weight_per_unit": 20,
   "ps": 5,
   "ps_unit": "uses",
-  "item_weight": 100,
   "it": 2,
   "volume_per_item": 0.05,
   "indestructible": false,
@@ -1421,7 +1420,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 20,
-  "doc_refs_notes": "CR"
+  "doc_refs_notes": "CR",
+  "item_weight": 100
  },
  {
   "id": "CG-016",
@@ -1433,7 +1433,6 @@
   "weight_per_unit": 800,
   "ps": 5,
   "ps_unit": "uses",
-  "item_weight": 4000,
   "it": 1,
   "volume_per_item": 0.5,
   "indestructible": false,
@@ -1449,7 +1448,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 150,
-  "doc_refs_notes": "CR 40, 60; CR0"
+  "doc_refs_notes": "CR 40, 60; CR0",
+  "item_weight": 4000
  },
  {
   "id": "CG-017",
@@ -1462,7 +1462,6 @@
   "weight_per_unit": 60,
   "ps": 3,
   "ps_unit": "bags",
-  "item_weight": 180,
   "it": 2,
   "volume_per_item": 0.2,
   "container_capacity": 2,
@@ -1482,7 +1481,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 15,
-  "doc_refs_notes": "WA 20; RC"
+  "doc_refs_notes": "WA 20; RC",
+  "item_weight": 180
  },
  {
   "id": "WE-001",
@@ -1496,7 +1496,6 @@
   "weight_per_unit": 350,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 350,
   "volume_per_item": 0.3,
   "wp": 200,
   "wp_lost_per_use": 1,
@@ -1511,7 +1510,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 40,
-  "doc_refs_notes": "Clothing slots (to define)"
+  "doc_refs_notes": "Clothing slots (to define)",
+  "item_weight": 350
  },
  {
   "id": "WE-002",
@@ -1525,7 +1525,6 @@
   "weight_per_unit": 450,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 450,
   "volume_per_item": 0.8,
   "wp": 200,
   "wp_lost_per_use": 1,
@@ -1540,7 +1539,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 4,
-  "ep_price": 80
+  "ep_price": 80,
+  "item_weight": 450
  },
  {
   "id": "WE-003",
@@ -1553,7 +1553,6 @@
   "weight_per_unit": 400,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 400,
   "volume_per_item": 0.4,
   "wp": 250,
   "wp_lost_per_use": 1,
@@ -1567,7 +1566,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 4,
-  "ep_price": 90
+  "ep_price": 90,
+  "item_weight": 400
  },
  {
   "id": "WE-004",
@@ -1580,7 +1580,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.3,
   "wp": 250,
   "wp_lost_per_use": 1,
@@ -1594,7 +1593,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 3,
-  "ep_price": 70
+  "ep_price": 70,
+  "item_weight": 300
  },
  {
   "id": "WE-005",
@@ -1607,7 +1607,6 @@
   "weight_per_unit": 1300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1300,
   "volume_per_item": 1,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -1621,7 +1620,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 5,
-  "ep_price": 120
+  "ep_price": 120,
+  "item_weight": 1300
  },
  {
   "id": "WE-006",
@@ -1634,7 +1634,6 @@
   "weight_per_unit": 1900,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1900,
   "volume_per_item": 1.5,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -1649,7 +1648,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 200,
-  "doc_refs_notes": "MT"
+  "doc_refs_notes": "MT",
+  "item_weight": 1900
  },
  {
   "id": "WE-007",
@@ -1662,7 +1662,6 @@
   "weight_per_unit": 200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 200,
   "volume_per_item": 0.2,
   "wp": 150,
   "wp_lost_per_use": 1,
@@ -1676,7 +1675,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "ep_price": 20
+  "ep_price": 20,
+  "item_weight": 200
  },
  {
   "id": "WE-008",
@@ -1690,7 +1690,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 100,
   "volume_per_item": 0.1,
   "wp": 100,
   "wp_lost_per_use": 1,
@@ -1704,7 +1703,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "ep_price": 20
+  "ep_price": 20,
+  "item_weight": 100
  },
  {
   "id": "WE-009",
@@ -1717,7 +1717,6 @@
   "weight_per_unit": 200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 200,
   "volume_per_item": 0.2,
   "wp": 150,
   "wp_lost_per_use": 1,
@@ -1732,7 +1731,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 40,
-  "doc_refs_notes": "IN2"
+  "doc_refs_notes": "IN2",
+  "item_weight": 200
  },
  {
   "id": "WE-010",
@@ -1746,7 +1746,6 @@
   "weight_per_unit": 80,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 80,
   "volume_per_item": 0.05,
   "wp": 150,
   "wp_lost_per_use": 1,
@@ -1760,7 +1759,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "ep_price": 15
+  "ep_price": 15,
+  "item_weight": 80
  },
  {
   "id": "WE-011",
@@ -1773,7 +1773,6 @@
   "weight_per_unit": 80,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 80,
   "volume_per_item": 0.1,
   "wp": 150,
   "wp_lost_per_use": 1,
@@ -1787,7 +1786,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "ep_price": 10
+  "ep_price": 10,
+  "item_weight": 80
  },
  {
   "id": "WE-012",
@@ -1801,7 +1801,6 @@
   "weight_per_unit": 40,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 40,
   "volume_per_item": 0.05,
   "wp": 100,
   "wp_lost_per_use": 1,
@@ -1816,7 +1815,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 40,
-  "doc_refs_notes": "IN2; FA 60"
+  "doc_refs_notes": "IN2; FA 60",
+  "item_weight": 40
  },
  {
   "id": "WE-013",
@@ -1829,7 +1829,6 @@
   "weight_per_unit": 350,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 350,
   "volume_per_item": 1,
   "wp": 300,
   "wp_lost_per_use": 1,
@@ -1844,7 +1843,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 60,
-  "doc_refs_notes": "B7"
+  "doc_refs_notes": "B7",
+  "item_weight": 350
  },
  {
   "id": "WE-014",
@@ -1857,7 +1857,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 100,
   "volume_per_item": 0.1,
   "wp": 300,
   "wp_lost_per_use": 1,
@@ -1876,7 +1875,8 @@
   "can_be_left_in_place": false,
   "criticality": 5,
   "ep_price": 60,
-  "doc_refs_notes": "Lamps (16 Nov)"
+  "doc_refs_notes": "Lamps (16 Nov)",
+  "item_weight": 100
  },
  {
   "id": "WE-015",
@@ -1890,7 +1890,6 @@
   "weight_per_unit": 450,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 450,
   "volume_per_item": 0.5,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -1904,7 +1903,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 5,
-  "ep_price": 80
+  "ep_price": 80,
+  "item_weight": 450
  },
  {
   "id": "WE-016",
@@ -1918,7 +1918,6 @@
   "weight_per_unit": 2500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 2500,
   "volume_per_item": 2,
   "wp": 300,
   "wp_lost_per_use": 1,
@@ -1933,7 +1932,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 150,
-  "doc_refs_notes": "Caves; CY"
+  "doc_refs_notes": "Caves; CY",
+  "item_weight": 2500
  },
  {
   "id": "WE-017",
@@ -1947,7 +1947,6 @@
   "weight_per_unit": 900,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 900,
   "volume_per_item": 0.5,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -1964,7 +1963,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 100,
-  "doc_refs_notes": "MT 10, 30; G4"
+  "doc_refs_notes": "MT 10, 30; G4",
+  "item_weight": 900
  },
  {
   "id": "WE-018",
@@ -1977,7 +1977,6 @@
   "weight_per_unit": 1800,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1800,
   "volume_per_item": 2,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -1994,7 +1993,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 80,
-  "doc_refs_notes": "SE4; MT 0"
+  "doc_refs_notes": "SE4; MT 0",
+  "item_weight": 1800
  },
  {
   "id": "WE-019",
@@ -2007,7 +2007,6 @@
   "weight_per_unit": 3200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 3200,
   "volume_per_item": 4,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2024,7 +2023,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 250,
-  "doc_refs_notes": "MT 40"
+  "doc_refs_notes": "MT 40",
+  "item_weight": 3200
  },
  {
   "id": "WE-020",
@@ -2037,7 +2037,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "indestructible": false,
   "edible": false,
   "use_effect": "None in play",
@@ -2048,7 +2047,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 5,
-  "doc_refs_notes": "User 23 Nov: no wear, no weight, no interaction"
+  "doc_refs_notes": "User 23 Nov: no wear, no weight, no interaction",
+  "item_weight": 0
  },
  {
   "id": "GM-001",
@@ -2060,7 +2060,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "container_capacity": 120,
   "container_waterproof": true,
   "container_passes_squeezes": false,
@@ -2077,7 +2076,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 5,
-  "doc_refs_notes": "Rig (20 Nov); R7; G6; RC4; DN4; CR0"
+  "doc_refs_notes": "Rig (20 Nov); R7; G6; RC4; DN4; CR0",
+  "item_weight": 0
  },
  {
   "id": "GM-002",
@@ -2089,7 +2089,6 @@
   "weight_per_unit": 150,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 150,
   "volume_per_item": 0.05,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2104,7 +2103,8 @@
   "can_be_left_in_place": false,
   "criticality": 5,
   "ep_price": 40,
-  "doc_refs_notes": "Reducing the drain"
+  "doc_refs_notes": "Reducing the drain",
+  "item_weight": 150
  },
  {
   "id": "GM-003",
@@ -2116,7 +2116,6 @@
   "weight_per_unit": 400,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 400,
   "volume_per_item": 0.5,
   "wp": 800,
   "wp_lost_per_use": 1,
@@ -2130,7 +2129,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 5,
-  "ep_price": 40
+  "ep_price": 40,
+  "item_weight": 400
  },
  {
   "id": "GM-004",
@@ -2142,7 +2142,6 @@
   "weight_per_unit": 150,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 150,
   "volume_per_item": 0.35,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2156,7 +2155,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 4,
-  "ep_price": 10
+  "ep_price": 10,
+  "item_weight": 150
  },
  {
   "id": "GM-005",
@@ -2168,7 +2168,6 @@
   "weight_per_unit": 200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 200,
   "volume_per_item": 1,
   "wp": 300,
   "wp_lost_per_use": 1,
@@ -2182,7 +2181,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "ep_price": 20
+  "ep_price": 20,
+  "item_weight": 200
  },
  {
   "id": "GM-006",
@@ -2194,7 +2194,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.2,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -2213,7 +2212,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 80,
-  "doc_refs_notes": "CO3 10; kept with charges (user, 27 Nov)"
+  "doc_refs_notes": "CO3 10; kept with charges (user, 27 Nov)",
+  "item_weight": 300
  },
  {
   "id": "GM-007",
@@ -2225,7 +2225,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.3,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -2244,7 +2243,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 80,
-  "doc_refs_notes": "FD3"
+  "doc_refs_notes": "FD3",
+  "item_weight": 300
  },
  {
   "id": "GM-008",
@@ -2256,7 +2256,6 @@
   "weight_per_unit": 1200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1200,
   "volume_per_item": 1.5,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2275,7 +2274,8 @@
   "can_be_left_in_place": false,
   "criticality": 1,
   "ep_price": 100,
-  "doc_refs_notes": "FD3"
+  "doc_refs_notes": "FD3",
+  "item_weight": 1200
  },
  {
   "id": "GM-009",
@@ -2287,7 +2287,6 @@
   "weight_per_unit": 1500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1500,
   "volume_per_item": 1.5,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -2302,7 +2301,8 @@
   "can_be_left_in_place": false,
   "criticality": 5,
   "ep_price": 150,
-  "doc_refs_notes": "Camps"
+  "doc_refs_notes": "Camps",
+  "item_weight": 1500
  },
  {
   "id": "GM-010",
@@ -2314,7 +2314,6 @@
   "weight_per_unit": 2600,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 2600,
   "volume_per_item": 2.5,
   "wp": 800,
   "wp_lost_per_use": 1,
@@ -2328,7 +2327,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 4,
-  "ep_price": 250
+  "ep_price": 250,
+  "item_weight": 2600
  },
  {
   "id": "GM-011",
@@ -2340,7 +2340,6 @@
   "weight_per_unit": 700,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 700,
   "volume_per_item": 0.5,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -2354,7 +2353,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "ep_price": 50
+  "ep_price": 50,
+  "item_weight": 700
  },
  {
   "id": "GM-012",
@@ -2366,7 +2366,6 @@
   "weight_per_unit": 400,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 400,
   "volume_per_item": 0.3,
   "wp": 300,
   "wp_lost_per_use": 1,
@@ -2381,7 +2380,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 60,
-  "doc_refs_notes": "CL 40"
+  "doc_refs_notes": "CL 40",
+  "item_weight": 400
  },
  {
   "id": "GM-013",
@@ -2394,7 +2394,6 @@
   "weight_per_unit": 1100,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1100,
   "volume_per_item": 2,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2409,7 +2408,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 5,
-  "ep_price": 120
+  "ep_price": 120,
+  "item_weight": 1100
  },
  {
   "id": "GM-014",
@@ -2421,7 +2421,6 @@
   "weight_per_unit": 1800,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1800,
   "volume_per_item": 3,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2436,7 +2435,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 4,
-  "ep_price": 200
+  "ep_price": 200,
+  "item_weight": 1800
  },
  {
   "id": "GM-015",
@@ -2449,7 +2449,6 @@
   "weight_per_unit": 400,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 400,
   "volume_per_item": 1.5,
   "wp": 300,
   "wp_lost_per_use": 1,
@@ -2463,7 +2462,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 4,
-  "ep_price": 30
+  "ep_price": 30,
+  "item_weight": 400
  },
  {
   "id": "GM-016",
@@ -2475,7 +2475,6 @@
   "weight_per_unit": 500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 500,
   "volume_per_item": 0.4,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -2490,7 +2489,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 40,
-  "doc_refs_notes": "Tarp"
+  "doc_refs_notes": "Tarp",
+  "item_weight": 500
  },
  {
   "id": "GM-017",
@@ -2502,7 +2502,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 100,
   "volume_per_item": 0.05,
   "wp": 200,
   "wp_lost_per_use": 1,
@@ -2516,7 +2515,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "ep_price": 5
+  "ep_price": 5,
+  "item_weight": 100
  },
  {
   "id": "GM-018",
@@ -2528,7 +2528,6 @@
   "weight_per_unit": 50,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 50,
   "volume_per_item": 0.02,
   "wp": 1000,
   "indestructible": true,
@@ -2542,7 +2541,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 30,
-  "doc_refs_notes": "HK 40; MT 80"
+  "doc_refs_notes": "HK 40; MT 80",
+  "item_weight": 50
  },
  {
   "id": "GM-019",
@@ -2554,7 +2554,6 @@
   "weight_per_unit": 200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 200,
   "volume_per_item": 0.05,
   "wp": 500,
   "indestructible": true,
@@ -2567,7 +2566,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 3,
-  "doc_refs_notes": "JN4"
+  "doc_refs_notes": "JN4",
+  "item_weight": 200
  },
  {
   "id": "GM-020",
@@ -2579,7 +2579,6 @@
   "weight_per_unit": 500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 500,
   "volume_per_item": 0.3,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -2596,7 +2595,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 60,
-  "doc_refs_notes": "OB 10"
+  "doc_refs_notes": "OB 10",
+  "item_weight": 500
  },
  {
   "id": "GM-021",
@@ -2608,7 +2608,6 @@
   "weight_per_unit": 30,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 30,
   "volume_per_item": 0.01,
   "wp": 1000,
   "indestructible": true,
@@ -2622,7 +2621,8 @@
   "can_be_left_in_place": false,
   "criticality": 1,
   "ep_price": 10,
-  "doc_refs_notes": "MF3"
+  "doc_refs_notes": "MF3",
+  "item_weight": 30
  },
  {
   "id": "GM-022",
@@ -2634,7 +2634,6 @@
   "weight_per_unit": 700,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 700,
   "volume_per_item": 0.3,
   "wp": 800,
   "wp_lost_per_use": 1,
@@ -2649,7 +2648,8 @@
   "can_be_left_in_place": false,
   "criticality": 1,
   "ep_price": 30,
-  "doc_refs_notes": "MF3"
+  "doc_refs_notes": "MF3",
+  "item_weight": 700
  },
  {
   "id": "GM-023",
@@ -2662,7 +2662,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.3,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2677,7 +2676,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 25,
-  "doc_refs_notes": "FO 30; CA 40"
+  "doc_refs_notes": "FO 30; CA 40",
+  "item_weight": 300
  },
  {
   "id": "GM-024",
@@ -2690,7 +2690,6 @@
   "weight_per_unit": 600,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 600,
   "volume_per_item": 0.4,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -2705,7 +2704,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 40,
-  "doc_refs_notes": "Field-built structures"
+  "doc_refs_notes": "Field-built structures",
+  "item_weight": 600
  },
  {
   "id": "GM-025",
@@ -2717,7 +2717,6 @@
   "weight_per_unit": 1200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1200,
   "volume_per_item": 2,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -2734,7 +2733,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 120,
-  "doc_refs_notes": "Reducing the drain; TH 60"
+  "doc_refs_notes": "Reducing the drain; TH 60",
+  "item_weight": 1200
  },
  {
   "id": "GM-026",
@@ -2746,7 +2746,6 @@
   "weight_per_unit": 150,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 150,
   "volume_per_item": 0.1,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -2763,7 +2762,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 20,
-  "doc_refs_notes": "FI"
+  "doc_refs_notes": "FI",
+  "item_weight": 150
  },
  {
   "id": "GM-027",
@@ -2775,7 +2775,6 @@
   "weight_per_unit": 500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 500,
   "volume_per_item": 0.5,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2792,7 +2791,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 40,
-  "doc_refs_notes": "HK 30; RC2"
+  "doc_refs_notes": "HK 30; RC2",
+  "item_weight": 500
  },
  {
   "id": "GM-028",
@@ -2804,7 +2804,6 @@
   "weight_per_unit": 450,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 450,
   "volume_per_item": 0.5,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -2821,7 +2820,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 80,
-  "doc_refs_notes": "MT 10; G4"
+  "doc_refs_notes": "MT 10; G4",
+  "item_weight": 450
  },
  {
   "id": "GM-029",
@@ -2833,7 +2833,6 @@
   "weight_per_unit": 250,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 250,
   "volume_per_item": 0.3,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -2848,7 +2847,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 40,
-  "doc_refs_notes": "G3; G4"
+  "doc_refs_notes": "G3; G4",
+  "item_weight": 250
  },
  {
   "id": "GM-031",
@@ -2860,7 +2860,6 @@
   "weight_per_unit": 400,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 400,
   "volume_per_item": 0.3,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -2877,7 +2876,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 100,
-  "doc_refs_notes": "G4; G6; MT 60"
+  "doc_refs_notes": "G4; G6; MT 60",
+  "item_weight": 400
  },
  {
   "id": "GM-032",
@@ -2889,7 +2889,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 100,
   "volume_per_item": 0.05,
   "wp": 300,
   "wp_lost_per_use": 1,
@@ -2904,7 +2903,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 20,
-  "doc_refs_notes": "WA 40; SE5"
+  "doc_refs_notes": "WA 40; SE5",
+  "item_weight": 100
  },
  {
   "id": "GM-033",
@@ -2917,7 +2917,6 @@
   "weight_per_unit": 700,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 700,
   "volume_per_item": 0.4,
   "wp": 800,
   "wp_lost_per_use": 1,
@@ -2932,7 +2931,8 @@
   "can_be_left_in_place": false,
   "criticality": 5,
   "ep_price": 120,
-  "doc_refs_notes": "Merged 23 Nov (user); caving ropes"
+  "doc_refs_notes": "Merged 23 Nov (user); caving ropes",
+  "item_weight": 700
  },
  {
   "id": "GM-035",
@@ -2944,7 +2944,6 @@
   "weight_per_unit": 100,
   "ps": 12,
   "ps_unit": "pcs",
-  "item_weight": 1200,
   "it": 1,
   "volume_per_item": 0.5,
   "wp": 500,
@@ -2960,7 +2959,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 80,
-  "doc_refs_notes": "B5"
+  "doc_refs_notes": "B5",
+  "item_weight": 1200
  },
  {
   "id": "GM-036",
@@ -2973,7 +2973,6 @@
   "weight_per_unit": 1500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1500,
   "volume_per_item": 1,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -2992,7 +2991,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 150,
-  "doc_refs_notes": "CL 20"
+  "doc_refs_notes": "CL 20",
+  "item_weight": 1500
  },
  {
   "id": "GM-037",
@@ -3004,7 +3004,6 @@
   "weight_per_unit": 800,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 800,
   "volume_per_item": 0.5,
   "container_capacity": 12,
   "container_waterproof": false,
@@ -3023,7 +3022,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 40,
-  "doc_refs_notes": "Bags (15 Nov)"
+  "doc_refs_notes": "Bags (15 Nov)",
+  "item_weight": 800
  },
  {
   "id": "GM-038",
@@ -3035,7 +3035,6 @@
   "weight_per_unit": 1300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1300,
   "volume_per_item": 1,
   "container_capacity": 24,
   "container_waterproof": false,
@@ -3054,7 +3053,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 60,
-  "doc_refs_notes": "Bags (15 Nov)"
+  "doc_refs_notes": "Bags (15 Nov)",
+  "item_weight": 1300
  },
  {
   "id": "GM-039",
@@ -3066,7 +3066,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 2,
   "container_capacity": 2,
   "container_waterproof": true,
@@ -3084,7 +3083,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 20,
-  "doc_refs_notes": "Wet gear rules"
+  "doc_refs_notes": "Wet gear rules",
+  "item_weight": 300
  },
  {
   "id": "GM-040",
@@ -3097,7 +3097,6 @@
   "weight_per_unit": 700,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 700,
   "volume_per_item": 1,
   "container_capacity": 10,
   "container_waterproof": false,
@@ -3116,7 +3115,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 50,
-  "doc_refs_notes": "Resilience"
+  "doc_refs_notes": "Resilience",
+  "item_weight": 700
  },
  {
   "id": "GM-061",
@@ -3129,7 +3129,6 @@
   "weight_per_unit": 1300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1300,
   "volume_per_item": 1.5,
   "container_capacity": 18,
   "container_waterproof": false,
@@ -3148,7 +3147,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 80,
-  "doc_refs_notes": "VC2; user 23 Nov (more back packs)"
+  "doc_refs_notes": "VC2; user 23 Nov (more back packs)",
+  "item_weight": 1300
  },
  {
   "id": "GM-062",
@@ -3161,7 +3161,6 @@
   "weight_per_unit": 2200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 2200,
   "volume_per_item": 2.5,
   "container_capacity": 28,
   "container_waterproof": false,
@@ -3181,7 +3180,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 150,
-  "doc_refs_notes": "VC2; user 23 Nov"
+  "doc_refs_notes": "VC2; user 23 Nov",
+  "item_weight": 2200
  },
  {
   "id": "GM-063",
@@ -3194,7 +3194,6 @@
   "weight_per_unit": 700,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 700,
   "volume_per_item": 0.8,
   "container_capacity": 8,
   "container_waterproof": false,
@@ -3215,7 +3214,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 60,
-  "doc_refs_notes": "VC2; user 23 Nov"
+  "doc_refs_notes": "VC2; user 23 Nov",
+  "item_weight": 700
  },
  {
   "id": "GM-064",
@@ -3228,7 +3228,6 @@
   "weight_per_unit": 1500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1500,
   "volume_per_item": 1.5,
   "container_capacity": 14,
   "container_waterproof": true,
@@ -3249,7 +3248,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 100,
-  "doc_refs_notes": "VC2; user 23 Nov"
+  "doc_refs_notes": "VC2; user 23 Nov",
+  "item_weight": 1500
  },
  {
   "id": "GM-041",
@@ -3261,7 +3261,6 @@
   "weight_per_unit": 400,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 400,
   "volume_per_item": 0.2,
   "wp": 600,
   "wp_lost_per_use": 1,
@@ -3278,7 +3277,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 60,
-  "doc_refs_notes": "Caves survey"
+  "doc_refs_notes": "Caves survey",
+  "item_weight": 400
  },
  {
   "id": "GM-042",
@@ -3290,7 +3290,6 @@
   "weight_per_unit": 250,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 250,
   "volume_per_item": 0.1,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -3309,7 +3308,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 120,
-  "doc_refs_notes": "Caves light"
+  "doc_refs_notes": "Caves light",
+  "item_weight": 250
  },
  {
   "id": "GM-043",
@@ -3321,7 +3321,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.3,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -3338,7 +3337,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "ep_price": 30
+  "ep_price": 30,
+  "item_weight": 300
  },
  {
   "id": "GM-044",
@@ -3350,7 +3350,6 @@
   "weight_per_unit": 400,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 400,
   "volume_per_item": 0.1,
   "wp": 300,
   "indestructible": false,
@@ -3367,7 +3366,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 60,
-  "doc_refs_notes": "CR 40"
+  "doc_refs_notes": "CR 40",
+  "item_weight": 400
  },
  {
   "id": "GM-045",
@@ -3379,7 +3379,6 @@
   "weight_per_unit": 600,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 600,
   "volume_per_item": 0.5,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -3398,7 +3397,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 120,
-  "doc_refs_notes": "CR 40"
+  "doc_refs_notes": "CR 40",
+  "item_weight": 600
  },
  {
   "id": "GM-046",
@@ -3410,7 +3410,6 @@
   "weight_per_unit": 400,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 400,
   "volume_per_item": 0.3,
   "wp": 500,
   "wp_lost_per_use": 1,
@@ -3428,7 +3427,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 100,
-  "doc_refs_notes": "MF4; MF6"
+  "doc_refs_notes": "MF4; MF6",
+  "item_weight": 400
  },
  {
   "id": "GM-047",
@@ -3440,7 +3440,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.1,
   "wp": 0,
   "indestructible": true,
@@ -3453,7 +3452,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 3,
-  "doc_refs_notes": "JN1; JN7"
+  "doc_refs_notes": "JN1; JN7",
+  "item_weight": 300
  },
  {
   "id": "GM-048",
@@ -3465,7 +3465,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 1,
   "container_capacity": 1,
   "container_waterproof": true,
@@ -3483,7 +3482,8 @@
   "can_be_left_in_place": false,
   "criticality": 4,
   "ep_price": 20,
-  "doc_refs_notes": "IN3"
+  "doc_refs_notes": "IN3",
+  "item_weight": 300
  },
  {
   "id": "GM-049",
@@ -3495,7 +3495,6 @@
   "weight_per_unit": 120,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 120,
   "volume_per_item": 0.1,
   "wp": 50,
   "wp_lost_per_use": 1,
@@ -3512,7 +3511,8 @@
   "can_be_left_in_place": false,
   "criticality": 3,
   "ep_price": 30,
-  "doc_refs_notes": "FA 20; HT"
+  "doc_refs_notes": "FA 20; HT",
+  "item_weight": 120
  },
  {
   "id": "GM-050",
@@ -3524,7 +3524,6 @@
   "weight_per_unit": 12000,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 12000,
   "volume_per_item": 6,
   "wp": 400,
   "wp_lost_per_use": 1,
@@ -3543,7 +3542,8 @@
   "can_be_left_in_place": false,
   "criticality": 1,
   "ep_price": 600,
-  "doc_refs_notes": "S9; CV 70; DV1-DV6 (27 Nov)"
+  "doc_refs_notes": "S9; CV 70; DV1-DV6 (27 Nov)",
+  "item_weight": 12000
  },
  {
   "id": "GM-051",
@@ -3555,7 +3555,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "container_capacity": 20,
   "container_waterproof": true,
   "container_passes_squeezes": false,
@@ -3571,7 +3570,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "MF6; E4"
+  "doc_refs_notes": "MF6; E4",
+  "item_weight": 0
  },
  {
   "id": "GM-052",
@@ -3583,7 +3583,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "wp": 50,
   "indestructible": false,
   "edible": false,
@@ -3597,7 +3596,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "Drying, smoking and field-built structures"
+  "doc_refs_notes": "Drying, smoking and field-built structures",
+  "item_weight": 0
  },
  {
   "id": "GM-053",
@@ -3609,7 +3609,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "wp": 50,
   "indestructible": false,
   "edible": false,
@@ -3623,7 +3622,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "Same"
+  "doc_refs_notes": "Same",
+  "item_weight": 0
  },
  {
   "id": "GM-054",
@@ -3636,7 +3636,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "wp": 40,
   "indestructible": false,
   "edible": false,
@@ -3650,7 +3649,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "FI 30"
+  "doc_refs_notes": "FI 30",
+  "item_weight": 0
  },
  {
   "id": "GM-055",
@@ -3662,7 +3662,6 @@
   "weight_per_unit": 3000,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 3000,
   "container_capacity": 15,
   "container_waterproof": false,
   "container_passes_squeezes": false,
@@ -3681,7 +3680,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "CR 50"
+  "doc_refs_notes": "CR 50",
+  "item_weight": 3000
  },
  {
   "id": "GM-056",
@@ -3693,7 +3693,6 @@
   "weight_per_unit": 4000,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 4000,
   "wp": 50,
   "wp_lost_per_use": 1,
   "indestructible": false,
@@ -3708,7 +3707,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "CR 50"
+  "doc_refs_notes": "CR 50",
+  "item_weight": 4000
  },
  {
   "id": "GM-057",
@@ -3720,7 +3720,6 @@
   "weight_per_unit": 600,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 600,
   "volume_per_item": 0.5,
   "wp": 40,
   "wp_lost_per_use": 1,
@@ -3736,7 +3735,8 @@
   "craftable": true,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "CR 10; FI 70"
+  "doc_refs_notes": "CR 10; FI 70",
+  "item_weight": 600
  },
  {
   "id": "GM-058",
@@ -3748,7 +3748,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "indestructible": false,
   "power_fuel_type": "Own power",
   "edible": false,
@@ -3760,7 +3759,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "L4; CR 70"
+  "doc_refs_notes": "L4; CR 70",
+  "item_weight": 0
  },
  {
   "id": "GM-059",
@@ -3772,7 +3772,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "indestructible": false,
   "power_fuel_type": "Own power",
   "edible": false,
@@ -3784,7 +3783,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "L4; CR 70"
+  "doc_refs_notes": "L4; CR 70",
+  "item_weight": 0
  },
  {
   "id": "GM-060",
@@ -3796,7 +3796,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "container_capacity": 30,
   "container_waterproof": true,
   "container_passes_squeezes": false,
@@ -3811,7 +3810,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "L8; EP3"
+  "doc_refs_notes": "L8; EP3",
+  "item_weight": 0
  },
  {
   "id": "LD-001",
@@ -3823,7 +3823,6 @@
   "weight_per_unit": 2,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 2,
   "it": 99,
   "volume_per_item": 0,
   "indestructible": false,
@@ -3836,7 +3835,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "JN5"
+  "doc_refs_notes": "JN5",
+  "item_weight": 2
  },
  {
   "id": "LD-002",
@@ -3848,7 +3848,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "volume_per_item": 0,
   "indestructible": false,
   "edible": false,
@@ -3860,7 +3859,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "MF4; EP"
+  "doc_refs_notes": "MF4; EP",
+  "item_weight": 0
  },
  {
   "id": "LD-003",
@@ -3873,7 +3873,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "volume_per_item": 0,
   "indestructible": false,
   "edible": false,
@@ -3885,7 +3884,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "MF6; MF5"
+  "doc_refs_notes": "MF6; MF5",
+  "item_weight": 0
  },
  {
   "id": "LD-004",
@@ -3898,7 +3898,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.1,
   "indestructible": false,
   "edible": false,
@@ -3910,7 +3909,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "L1; L3; EN3"
+  "doc_refs_notes": "L1; L3; EN3",
+  "item_weight": 300
  },
  {
   "id": "LD-005",
@@ -3922,7 +3922,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.1,
   "indestructible": false,
   "edible": false,
@@ -3934,7 +3933,8 @@
   "craftable": false,
   "can_be_left_in_place": true,
   "criticality": 1,
-  "doc_refs_notes": "JN7; DN2"
+  "doc_refs_notes": "JN7; DN2",
+  "item_weight": 300
  },
  {
   "id": "LD-006",
@@ -3946,7 +3946,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "volume_per_item": 0,
   "indestructible": false,
   "edible": false,
@@ -3958,7 +3957,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "L4"
+  "doc_refs_notes": "L4",
+  "item_weight": 0
  },
  {
   "id": "LD-007",
@@ -3970,7 +3970,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "volume_per_item": 0,
   "indestructible": false,
   "edible": false,
@@ -3982,7 +3981,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "JN1; JN7; E6"
+  "doc_refs_notes": "JN1; JN7; E6",
+  "item_weight": 0
  },
  {
   "id": "MI-001",
@@ -3995,7 +3995,6 @@
   "weight_per_unit": 200,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 200,
   "volume_per_item": 0.1,
   "indestructible": false,
   "edible": false,
@@ -4007,7 +4006,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "MF1; MF6; MF7"
+  "doc_refs_notes": "MF1; MF6; MF7",
+  "item_weight": 200
  },
  {
   "id": "MI-002",
@@ -4020,7 +4020,6 @@
   "weight_per_unit": 300,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 300,
   "volume_per_item": 0.1,
   "indestructible": false,
   "edible": false,
@@ -4032,7 +4031,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "MF7; DN4"
+  "doc_refs_notes": "MF7; DN4",
+  "item_weight": 300
  },
  {
   "id": "MI-003",
@@ -4045,7 +4045,6 @@
   "weight_per_unit": 1500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 1500,
   "volume_per_item": 2,
   "indestructible": false,
   "edible": false,
@@ -4057,7 +4056,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "CR 20"
+  "doc_refs_notes": "CR 20",
+  "item_weight": 1500
  },
  {
   "id": "MI-004",
@@ -4115,7 +4115,6 @@
   "weight_per_unit": 4500,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 4500,
   "it": 1,
   "volume_per_item": 3,
   "wp": 400,
@@ -4134,7 +4133,8 @@
   "can_be_left_in_place": true,
   "criticality": 2,
   "ep_price": 250,
-  "doc_refs_notes": "RM12; CL 40"
+  "doc_refs_notes": "RM12; CL 40",
+  "item_weight": 4500
  },
  {
   "id": "GM-066",
@@ -4147,7 +4147,6 @@
   "weight_per_unit": 150,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 150,
   "it": 1,
   "volume_per_item": 0.2,
   "wp": 300,
@@ -4163,7 +4162,8 @@
   "can_be_left_in_place": false,
   "criticality": 1,
   "ep_price": 15,
-  "doc_refs_notes": "FX3; MF3"
+  "doc_refs_notes": "FX3; MF3",
+  "item_weight": 150
  },
  {
   "id": "GM-067",
@@ -4176,7 +4176,6 @@
   "weight_per_unit": 5000,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 5000,
   "it": 1,
   "volume_per_item": 10,
   "container_capacity": 8,
@@ -4199,7 +4198,8 @@
   "can_be_left_in_place": true,
   "criticality": 2,
   "ep_price": 180,
-  "doc_refs_notes": "KC1-KC9"
+  "doc_refs_notes": "KC1-KC9",
+  "item_weight": 5000
  },
  {
   "id": "GM-068",
@@ -4212,7 +4212,6 @@
   "weight_per_unit": 18000,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 18000,
   "it": 1,
   "container_capacity": 10,
   "container_waterproof": false,
@@ -4234,7 +4233,8 @@
   "can_be_left_in_place": true,
   "criticality": 2,
   "ep_price": 300,
-  "doc_refs_notes": "KC1-KC9"
+  "doc_refs_notes": "KC1-KC9",
+  "item_weight": 18000
  },
  {
   "id": "GM-069",
@@ -4247,7 +4247,6 @@
   "weight_per_unit": 12000,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 12000,
   "it": 1,
   "volume_per_item": 20,
   "container_capacity": 24,
@@ -4270,7 +4269,8 @@
   "can_be_left_in_place": true,
   "criticality": 2,
   "ep_price": 250,
-  "doc_refs_notes": "KC1-KC9"
+  "doc_refs_notes": "KC1-KC9",
+  "item_weight": 12000
  },
  {
   "id": "GM-070",
@@ -4283,7 +4283,6 @@
   "weight_per_unit": 25000,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 25000,
   "it": 1,
   "container_capacity": 30,
   "container_waterproof": false,
@@ -4305,7 +4304,8 @@
   "can_be_left_in_place": true,
   "criticality": 2,
   "ep_price": 400,
-  "doc_refs_notes": "KC1-KC9; L2"
+  "doc_refs_notes": "KC1-KC9; L2",
+  "item_weight": 25000
  },
  {
   "id": "GM-071",
@@ -4319,7 +4319,6 @@
   "weight_per_unit": 600,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 600,
   "it": 1,
   "volume_per_item": 0.3,
   "wp": 200,
@@ -4339,7 +4338,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 60,
-  "doc_refs_notes": "GT5; Geothermal places"
+  "doc_refs_notes": "GT5; Geothermal places",
+  "item_weight": 600
  },
  {
   "id": "CO-034",
@@ -4351,7 +4351,6 @@
   "weight_per_unit": 250,
   "ps": 2,
   "ps_unit": "pcs",
-  "item_weight": 500,
   "it": 4,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -4369,7 +4368,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 15,
-  "doc_refs_notes": "GT5"
+  "doc_refs_notes": "GT5",
+  "item_weight": 500
  },
  {
   "id": "WE-021",
@@ -4382,7 +4382,6 @@
   "weight_per_unit": 30,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 30,
   "volume_per_item": 0.05,
   "wp": 100,
   "wp_lost_per_use": 1,
@@ -4397,7 +4396,8 @@
   "can_be_left_in_place": false,
   "criticality": 1,
   "ep_price": 10,
-  "doc_refs_notes": "GC2; GC3"
+  "doc_refs_notes": "GC2; GC3",
+  "item_weight": 30
  },
  {
   "id": "CO-035",
@@ -4410,7 +4410,6 @@
   "weight_per_unit": 100,
   "ps": 1,
   "ps_unit": "portion",
-  "item_weight": 100,
   "it": 10,
   "volume_per_item": 0.05,
   "indestructible": false,
@@ -4429,7 +4428,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "SV1; FD2"
+  "doc_refs_notes": "SV1; FD2",
+  "item_weight": 100
  },
  {
   "id": "CO-036",
@@ -4441,7 +4441,6 @@
   "weight_per_unit": 1,
   "ps": 1,
   "ps_unit": "capsule",
-  "item_weight": 1,
   "it": 1,
   "volume_per_item": 0,
   "indestructible": true,
@@ -4455,7 +4454,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "LM4; LM5; DN1-DN5"
+  "doc_refs_notes": "LM4; LM5; DN1-DN5",
+  "item_weight": 1
  },
  {
   "id": "GM-072",
@@ -4467,7 +4467,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "volume_per_item": 0,
   "indestructible": true,
   "edible": false,
@@ -4479,7 +4478,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 5,
-  "doc_refs_notes": "NL10 (replaced by the watch, 16 Nov); PP6"
+  "doc_refs_notes": "NL10 (replaced by the watch, 16 Nov); PP6",
+  "item_weight": 0
  },
  {
   "id": "LD-008",
@@ -4491,7 +4491,6 @@
   "weight_per_unit": 0,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 0,
   "volume_per_item": 0,
   "indestructible": true,
   "edible": false,
@@ -4503,7 +4502,8 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 1,
-  "doc_refs_notes": "CB8; PP1-PP8; DN2"
+  "doc_refs_notes": "CB8; PP1-PP8; DN2",
+  "item_weight": 0
  },
  {
   "id": "CO-037",
@@ -4516,7 +4516,6 @@
   "weight_per_unit": 120,
   "ps": 2,
   "ps_unit": "pcs",
-  "item_weight": 240,
   "it": 6,
   "volume_per_item": 0.1,
   "indestructible": false,
@@ -4536,7 +4535,8 @@
   "can_be_left_in_place": false,
   "criticality": 2,
   "ep_price": 12,
-  "doc_refs_notes": "Item rules 27 Nov; GM-006"
+  "doc_refs_notes": "Item rules 27 Nov; GM-006",
+  "item_weight": 240
  },
  {
   "id": "GM-073",
@@ -4548,7 +4548,6 @@
   "weight_per_unit": 90,
   "ps": 1,
   "ps_unit": "pcs",
-  "item_weight": 90,
   "it": 1,
   "volume_per_item": 0.05,
   "indestructible": true,
@@ -4564,6 +4563,7 @@
   "craftable": false,
   "can_be_left_in_place": false,
   "criticality": 2,
-  "doc_refs_notes": "Escaper (user, 29 Nov): permanent tool, indestructible, always at start; CN3; B6"
+  "doc_refs_notes": "Escaper (user, 29 Nov): permanent tool, indestructible, always at start; CN3; B6",
+  "item_weight": 90
  }
 ]

@@ -1,0 +1,12 @@
+Container,Kind,Capacity (points),Dry,Safe from animals,Risks,Found by,Doc ref
+Rock crevice,Natural hideout,4,TRUE,TRUE,Rockfall,Observe,VC5
+Root hollow,Natural hideout,8,FALSE,FALSE,Damp; animals; storms,Observe,VC5; WS4
+Rock overhang,Natural hideout,20,TRUE,FALSE,Animals; rockfall under ledge bands (B7),Observe,VC5; WS2
+Cave entrance zone,Natural hideout,40,TRUE,FALSE,Floods in river entrances,Observe; cave entrances,VC5; WS3
+Buried in sand,Natural hideout,10,TRUE,TRUE,Moving dunes bury and uncover it,Dig (sandy ground),Sand rules; VC4
+Lost team crate,Lore place,10,TRUE,TRUE,"Content generated once, never refills",Lore places,VC6
+Locker,Lore place,6,TRUE,TRUE,"Content generated once, never refills",Lore places,VC6
+Wreck hold,Lore place,40,FALSE,FALSE,Damp; content generated once,Crash sites,VC6
+Half-buried tent,Lore place,15,FALSE,FALSE,Animals; weather; content generated once,Lore places,VC6
+Player cache,Player-made,Container's own,By container,Hung or sealed only,"Animals (food), floods, rockfall, avalanches, dunes; slow decay",Placed by the player,VC4; Gear left in place
+Balloon drop crate,Drop,30,TRUE,TRUE,"Drift, off target or lost (L8)",Drop site,GM-060

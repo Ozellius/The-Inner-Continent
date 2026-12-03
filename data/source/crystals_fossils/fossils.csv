@@ -1,0 +1,42 @@
+ID,Name,Latin-like name,Collection (layer),Kind,Parts,Dig level (FX6),Size,Where exposed,Rarity,Encyclopedia note,Inspired by (design only)
+FS-001,Coral fan,Flabellum lapideum,Reef limestone,Colony,2,1,Hand,"Cliff faces, scree",Common,Like corals of old seas,colonial coral
+FS-002,Spiral ram,Arietites spirus,Reef limestone,Coiled shell,3,2,Hand to plate,"Bedding planes, river cuts",Common,"Ridged coil, chambers inside",ammonite
+FS-003,Lamp shell,Lampas antiqua,Reef limestone,Shell,2,1,Thumb,Weathered slopes,Common,Two unequal valves,brachiopod
+FS-004,Sea lily stem,Crinodes caulis,Reef limestone,Stem and crown,4,2,Forearm,Thin bedded limestone,Uncommon,Stem of stacked discs,crinoid
+FS-005,Armoured gill-fish,Loricichthys,Reef limestone,Fish head,5,3,Forearm,Reef margins,Rare,Head in bony plates,placoderm
+FS-006,Long-snout swimmer,Rostronatans,Reef limestone,Skeleton,12,5,Body length,"Deep beds, after rockfall",Very rare,"Long snout, paddle limbs",ichthyosaur
+FS-007,Fine-fish slab,Leptichthys,Lagoon limestone,Whole fish,3,2,Hand,Split slabs,Common,Every bone in place,small lagoon fish
+FS-008,Feather print,Pluma impressa,Lagoon limestone,Imprint,2,2,Hand,Split slabs,Uncommon,"A single feather, perfect",feather imprint
+FS-009,Dragonwing,Odonalata,Lagoon limestone,Wing imprint,2,2,Hand,Split slabs,Uncommon,Four veined wings,dragonfly imprint
+FS-010,Death-march trail,Limulitrax,Lagoon limestone,Track ending in a body,4,3,Several metres,Slab surfaces,Rare,It walked until it stopped,horseshoe crab mortichnia
+FS-011,Glide-lizard,Vololacerta,Lagoon limestone,Skeleton with wings,8,4,Arm span,"Fine slabs, after a flood",Very rare,Wings of skin on long fingers,pterosaur
+FS-012,Bullet stone,Glans lapidea,Marine shale,Guard,2,1,Finger,Shale slopes,Common,Shaped like a bullet,belemnite
+FS-013,Trilobe crawler,Trilobus repens,Marine shale,Body,3,2,Hand,Shale cuts,Common,"Three lobes, many legs once",trilobite
+FS-014,Rolled crawler,Trilobus volutus,Marine shale,Rolled body,3,3,Walnut,Nodules (break),Uncommon,Rolled up as if afraid,enrolled trilobite
+FS-015,Saw line,Serra graptolitha,Marine shale,Colony,2,2,Finger,Black shale,Uncommon,Like a tiny saw blade,graptolite
+FS-016,Tooth row,Dentes squali,Marine shale,Teeth,6,3,Hand,Phosphate beds,Rare,A whole row of serrated teeth,shark teeth
+FS-017,Sea scorpion,Scorpiomaris,Marine shale,Body,8,4,Arm,"Thin shales, after a flood",Very rare,Paddles and pincers,eurypterid
+FS-018,Horsetail stem,Equisetites,Delta sandstone,Stem,2,1,Forearm,Sandstone benches,Common,"Jointed, ribbed stem",horsetail
+FS-019,Fern frond,Pteris lapidea,Delta sandstone,Frond,2,1,Hand,Shaly partings,Common,Every leaflet visible,fern
+FS-020,Three-toe track,Tridactylus vestigium,Delta sandstone,Track,4,2,Stride,Bedding surfaces,Uncommon,Walked on two legs,theropod track
+FS-021,Beaked jaw,Rostrognathus,Delta sandstone,Jaw,6,4,Forearm,Channel sands,Rare,A beak in front of teeth,ornithischian jaw
+FS-022,Long-neck bones,Cervicolon,Delta sandstone,Vertebrae,10,5,Body length,"Channel sands, after rockfall",Very rare,Neck bones as big as a chest,sauropod vertebrae
+FS-023,Leaf in ash,Folium cinereum,Volcanic ash,Imprint,2,1,Hand,Ash beds,Common,Veins sharper than in life,leaf in tuff
+FS-024,Burrow cast,Fodina ficta,Volcanic ash,Burrow,2,2,Forearm,Ash cuts,Uncommon,The shape of a home,burrow cast
+FS-025,Standing stump,Truncus stans,Volcanic ash,Stump in place,4,3,Person height,Ash cliffs,Uncommon,Buried where it grew,petrified stump
+FS-026,Ash-fall bird,Avis cineris,Volcanic ash,Skeleton,6,4,Forearm,Fine ash beds,Rare,"Wings folded, as if asleep",ash-buried bird
+FS-027,Herd tracks,Gregis vestigia,Volcanic ash,Many tracks,8,3,Several metres,Ash surfaces,Rare,Many walked the same way,herd trackway
+FS-028,Grazer molar,Molaris pascens,River gravels and badlands,Tooth,2,1,Thumb,Badland slopes,Common,Ground flat by grass,mammal molar
+FS-029,Turtle shell,Testudo lapidea,River gravels and badlands,Shell plates,6,3,Plate,Badland mudstones,Uncommon,Plates like a puzzle,turtle shell
+FS-030,Scute row,Scutella crocodili,River gravels and badlands,Armour plates,5,3,Forearm,River cuts,Uncommon,Pitted bony plates,crocodile scutes
+FS-031,Tusker jaw,Proboscignathus,River gravels and badlands,Jaw with tusks,8,4,Arm,Badland ridges,Rare,"Four tusks, two up, two down",early proboscidean
+FS-032,Horned skull,Cornucephalus,River gravels and badlands,Skull,10,5,Body length,"Badland ridges, after rain",Very rare,Three horns and a frill,ceratopsian
+FS-033,Scale-bark,Lepidocortex,Coal-swamp beds,Trunk bark,3,2,Arm,"Coal seams, roof shales",Common,Diamond pattern of leaf scars,lepidodendron
+FS-034,Seed fern,Semenfilix,Coal-swamp beds,Frond with seeds,2,1,Hand,Roof shales,Common,A fern that carried seeds,seed fern
+FS-035,Amber drop,Sucinum guttae,Coal-swamp beds,Amber with insect,1,2,Thumb,Lignite beds,Uncommon,A gnat caught mid-flight,amber inclusion
+FS-036,Great wing,Megalatus,Coal-swamp beds,Giant wing,4,4,Forearm,Roof shales,Very rare,A dragonfly wing as long as a forearm,Meganeura
+FS-037,Many-leg trail,Multipedis vestigium,Coal-swamp beds,Track,4,3,Several metres,Sandstone partings,Rare,"Two lines of tiny steps, a body's width apart",arthropleura trackway
+FS-038,Bat-bed bones,Chiropterae strata,Cave deposits,Bones in a layer,3,2,Hand,Cave floors,Common,Thousands of tiny bones,bat bone bed
+FS-039,Cave sleeper skull,Ursispelaeus,Cave deposits,Skull,6,3,Forearm,"Cave floors, hibernation hollows",Uncommon,"Worn teeth, high forehead",cave bear
+FS-040,Strange skull,Cranium ignotum,Cave deposits,Skull,8,5,Forearm,Deep cave rooms,Very rare,Like nothing known,none (invented)
+FS-041,The Sleeper,Dormiens ignotus,Unique,Whole skeleton,12,5,Body length,One special place,Unique,"Complete, curled as if asleep; like nothing known",none (invented)

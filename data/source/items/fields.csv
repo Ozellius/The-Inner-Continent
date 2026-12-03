@@ -1,0 +1,36 @@
+Field,Meaning,Values / unit
+ID,"Stable item id (never reused, saves keep it)","CO consumable, CG consumable gear, WE wearable, GM gear/machinery, LD lore/data, MI misc"
+Name / Name variations,"Display name; variations share the same record (species, lengths, models)",Text; variations separated by ;
+Type,Item family,"Consumable, Consumable gear, Wearable, Gear/Machinery, Lore/Data, Misc"
+Tier,Rank from basic to advanced,"1 Basic, 2 Simple, 3 Standard, 4 Technical, 5 Advanced"
+Category,Sub-family inside the type,Text
+Slot,Body slot for wearables (clothing slots still to define),"Head, Head gear, Neck and face, Body (base, insulation, shell), Legs (base, shell), Hands, Feet, Body gear, Back (decided GS6, 23 Nov)"
+Weight per unit (g),"Weight of one PS unit (per metre of rope, per piece, per ml...)",grams
+PS (package size),Maximum quantity in one item,"Number, in PS unit"
+PS unit,Unit of PS,"m (rope), pieces/pcs (snacks), ml, g, doses, uses..."
+Item weight (g),Formula: weight per unit x PS (full item),grams
+IT (max items),Maximum number of that item carried (stack limit),Number of items
+Volume per item (points),"Space the whole item (at full PS) takes in a container; the cave bag point is the game's volume unit (VC1). A container inside another counts its capacity in use, not its contents again.","Points, 1 point = about 3 litres (10 m rope = 1, 12 spits = 1, 12 slings = 1)"
+Container capacity (points),How much a container holds (VC2),Points
+Container waterproof,Contents stay dry in water and rain,TRUE / FALSE
+Container passes squeezes,"Can go through a crawl, laminator or squeeze in caves",TRUE / FALSE
+Container location,Where the container sits,"Worn, inside a bag, on the rig, base camp, world"
+WP (wear points),Usage life of an item that wears; 0 = broken; repairs restore WP (CR2),Points
+WP lost per use,Base WP lost per use or per game hour of use (Crafting lowers wear),Points
+Indestructible,"Items needed for basic exploration actions (not survival) never break for good: at 0 WP they keep working, only slower, until repaired (user, 23 Nov)",TRUE / FALSE
+Power / fuel type,What powers or fuels the item,"Battery, Gas canister, Sun, Rig power, Integral..."
+Fuel capacity / Capacity unit / Use rate,How much it holds and how fast it is used,"Number + unit (hours, Wh, g, photos, minutes)"
+Edible,Can be eaten or drunk,TRUE / FALSE
+Energy per unit (kcal) / Water per unit (ml),Food value of one PS unit (FD2),"kcal, ml"
+Keeps (game days),Time before it spoils (FD4); cold and caves keep longer,Game days (1 real day = 4 game days)
+Risk,Known risks of use or eating,Text
+Skill / Skill step,Skill that governs it and the step that opens it (0 = open),Skill name; 0-90
+Use / effect,What it does in play,Text
+Source,Where it comes from,"Start, Drop (balloon), Distributor, Forage, Hunting, Fishing, Craft, Field-built, Salvage, Found, Always"
+Selectable at start,Can be chosen when packing the bags at the start,TRUE / FALSE
+Always at start,"Given to every character at the start, not chosen",TRUE / FALSE
+Repairable / Craftable,"Can be repaired / made by the player (Crafting and repair, Cooking, First aid)",TRUE / FALSE
+Can be left in place,"Can become a world object (anchors, ropes, snares, caches); wears while left",TRUE / FALSE
+Criticality (1-5),How vital the item is; sets the drop price (EP3),1 low to 5 vital
+EP price,First proposal of the balloon-drop price in Exploration Points (to tune),EP
+Doc refs / notes,Where the item is decided in the design doc,"Section codes (FA, CO3 30, HT5...)"

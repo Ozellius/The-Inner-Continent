@@ -9,7 +9,7 @@ Do this once on the PC.
 - **Rust**, via rustup (needed from M0).
 - **Build Tools for Visual Studio** (Windows only), with the "Desktop development with C++" workload. Rust needs its linker to build programs on Windows. VS Code is a different product and does not include it.
 - **Node.js LTS** (needed from M0, and for the prototype scripts).
-- **Python 3** with `openpyxl` (`py -m pip install openpyxl`), for the data export and checks in `tools/`.
+- **Python 3**, for the data export and checks in `tools/` (standard library only).
 - A **GitHub** account.
 
 ## 2. Install Claude Code
@@ -20,20 +20,10 @@ Do this once on the PC.
 
 ## 3. Put the project in place
 
-1. Unzip `exploration-game.zip` where you keep your projects.
-2. Add the two exports that only you can make. In each doc, use Export (under the doc's name):
-   - Design Reference doc → Markdown → save as `docs/design/design_reference.md`
-   - Build Roadmap doc → Markdown → save as `docs/design/build_roadmap.md`
-   - Text Library sheet → Download .xlsx → save as `data/source/text_library.xlsx`
-3. In VS Code: File > Open Folder > `exploration-game`. Trust the workspace (Claude Code doesn't work in Restricted Mode).
-4. Accept the recommended extensions when VS Code offers them.
-5. In the VS Code terminal:
-   ```
-   git init -b main
-   git add .
-   git commit -m "Starting point: design, texts, prototypes"
-   ```
-6. Push to GitHub once the repository name and owner are decided. The repo must be on GitHub before you can use Claude Code on the web from your phone.
+1. In a terminal: `git clone https://github.com/Ozellius/The-Inner-Continent.git exploration-game`
+2. In VS Code: File > Open Folder > `exploration-game`. Trust the workspace (Claude Code doesn't work in Restricted Mode).
+3. Accept the recommended extensions when VS Code offers them.
+4. Sign the GitHub CLI in once: `gh auth login --web` (Claude merges pull requests with it).
 
 ## 4. First session
 
@@ -49,11 +39,12 @@ Open Claude Code and send:
 ## 6. Token economy
 
 - `CLAUDE.md` loads at every session, so keep it short (under ~200 lines) and up to date.
-- `TRANSMISSION.md` and the design snapshot are large. Claude greps them and never reads them whole.
+- `TRANSMISSION.md` and the design reference are large. Claude greps them and never reads them whole.
 - Use `/clear` between unrelated tasks and `/compact` in long sessions.
 - One task per session, so each session starts small.
 
-## 7. What stays in claude.ai
+## 7. Where things live
 
-- The Claude Docs (design doc, roadmap) and the Text Library sheet stay the source of truth. Re-export them to the repo after changes, or work on them in a claude.ai chat.
-- The claude.ai Project (this chat's project) stays the place for design and writing sessions. Code lives in the repo.
+- Everything lives in the repository: the design reference and the roadmap in `docs/design/`, texts and game data as CSV files in `data/source/` (TRANSMISSION 228). Nothing needs exporting from claude.ai any more.
+- The claude.ai Docs and Sheets are an archive of 3 Dec. A claude.ai chat can still be used for design and writing talk; its decisions come into the repo through Claude Code.
+- To read the CSV tables comfortably in VS Code, use a CSV extension (for example Rainbow CSV or Edit CSV), or open them in Excel.
