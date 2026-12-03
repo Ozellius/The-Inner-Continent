@@ -75,7 +75,7 @@ For each feature: design entry exists → data rows and schema → core → clie
 ## Git
 
 - Work on a branch per task. Small commits with clear messages.
-- Commit when a step passes its tests. Never push: the user pushes to GitHub.
+- Commit when a step passes its tests. Claude may push its branches to GitHub (user, TRANSMISSION 223). Never force-push, never push to `main` directly.
 - Line endings are LF everywhere (`.gitattributes`).
 
 ## Working with the user
