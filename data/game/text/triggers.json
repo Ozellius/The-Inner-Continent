@@ -1,0 +1,326 @@
+[
+ {
+  "id": "S01",
+  "trigger": "Need changes stage",
+  "kind": "Situation",
+  "fires_when": "A need meter enters a new stage (Energy, Water, Warmth, Exertion, Exhaustion).",
+  "points_to": "GS1-GS5",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S02",
+  "trigger": "Condition gained",
+  "kind": "Situation",
+  "fires_when": "A condition or affliction starts: wet slot, soaked, Itching, Insects, minor injury, sprain, fever.",
+  "points_to": "GS7, GC2, GC4, IN1-IN5",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S03",
+  "trigger": "Weather turns",
+  "kind": "Situation",
+  "fires_when": "The weather in place changes: rain or snow starts, wind rises, fog closes in, sky clears, storm near, still heat.",
+  "points_to": "Weather, WE1-WE4",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S04",
+  "trigger": "Light changes",
+  "kind": "Situation",
+  "fires_when": "Dawn, dusk, nightfall, moonrise, or a moonless clear night begins.",
+  "points_to": "NL1-NL5",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "S05",
+  "trigger": "Action starts",
+  "kind": "Situation",
+  "fires_when": "A blocking or camp action starts (make camp, cook, collect wood, rig, cross, Analyse, check the body, pack up, bathe).",
+  "points_to": "Blocking actions, IX3",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "S06",
+  "trigger": "Action step",
+  "kind": "Situation",
+  "fires_when": "A long action reaches one of its steps.",
+  "points_to": "PT6",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "S07",
+  "trigger": "Wait begins",
+  "kind": "Situation",
+  "fires_when": "A wait starts: for weather, for daylight, or a ferrying trip.",
+  "points_to": "Ferrying 2n-1, waits",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "S08",
+  "trigger": "Mind changes band",
+  "kind": "Situation",
+  "fires_when": "Mind moves to another band, up or down.",
+  "points_to": "MA1-MA5, LM3",
+  "priority": 3,
+  "speaks_from_setting": "Rare"
+ },
+ {
+  "id": "S09",
+  "trigger": "Stress high",
+  "kind": "Situation",
+  "fires_when": "Stress reaches its top stages (exposure, ridge steps, couloirs).",
+  "points_to": "RM5, Stress",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S10",
+  "trigger": "Featureless ground",
+  "kind": "Situation",
+  "fires_when": "A move segment runs over ground that causes drift (forest, dunes, snowfield, tundra, steppe, whiteout).",
+  "points_to": "HK2a drift",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "S11",
+  "trigger": "Day milestone",
+  "kind": "Situation",
+  "fires_when": "Days on the continent reach 1, 10, 30, 100, or the helicopter countdown reaches 14 or 3 days.",
+  "points_to": "NA2",
+  "priority": 3,
+  "speaks_from_setting": "Rare"
+ },
+ {
+  "id": "S12",
+  "trigger": "Season turns",
+  "kind": "Situation",
+  "fires_when": "First frost, spring melt, autumn colour, first snow on the tops.",
+  "points_to": "SE1-SE8",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S13",
+  "trigger": "Reflex outcome",
+  "kind": "Situation",
+  "fires_when": "A reflex check ends Perfect or Miss (self-arrest included).",
+  "points_to": "RX1-RX16",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S14",
+  "trigger": "News read",
+  "kind": "Situation",
+  "fires_when": "A news ticket is read (crate or exploration computer).",
+  "points_to": "JN5, BD11, NA6",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N01",
+  "trigger": "Named feature first seen",
+  "kind": "Near",
+  "fires_when": "A named feature becomes well seen for the first time.",
+  "points_to": "PN5",
+  "priority": 3,
+  "speaks_from_setting": "Rare"
+ },
+ {
+  "id": "N02",
+  "trigger": "River bank",
+  "kind": "Near",
+  "fires_when": "The character reaches a river bank.",
+  "points_to": "Crossings found by contact, RC1",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N03",
+  "trigger": "Cliff foot",
+  "kind": "Near",
+  "fires_when": "The character reaches the foot of a cliff with a climbing way.",
+  "points_to": "CW found by contact",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N04",
+  "trigger": "Summit",
+  "kind": "Near",
+  "fires_when": "A summit is reached.",
+  "points_to": "MO4, RM8",
+  "priority": 3,
+  "speaks_from_setting": "Rare"
+ },
+ {
+  "id": "N05",
+  "trigger": "Lake shore",
+  "kind": "Near",
+  "fires_when": "The character reaches a lake shore.",
+  "points_to": "Water features",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "N06",
+  "trigger": "Glacier edge",
+  "kind": "Near",
+  "fires_when": "The character steps onto a glacier zone.",
+  "points_to": "Glaciers G1-G8",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N07",
+  "trigger": "Lore place",
+  "kind": "Near",
+  "fires_when": "A lore place comes into sight, is entered, or a page is read there.",
+  "points_to": "LP1-LP12",
+  "priority": 3,
+  "speaks_from_setting": "Rare"
+ },
+ {
+  "id": "N08",
+  "trigger": "Cairn or path",
+  "kind": "Near",
+  "fires_when": "A cairn or a path comes into sight (own or another's).",
+  "points_to": "Cairns, paths",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "N09",
+  "trigger": "Animal patch or sign",
+  "kind": "Near",
+  "fires_when": "An animal patch is seen or a sign is found.",
+  "points_to": "Animals on the map, TH signs",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "N10",
+  "trigger": "Forage marker",
+  "kind": "Near",
+  "fires_when": "A forage marker is detected.",
+  "points_to": "Forage markers, FO1-FO4",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "N11",
+  "trigger": "Carcass",
+  "kind": "Near",
+  "fires_when": "A carcass or bones are found, or scavenger birds circle (sign).",
+  "points_to": "IX3, IX4",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N12",
+  "trigger": "Hot spring",
+  "kind": "Near",
+  "fires_when": "A geothermal place comes near.",
+  "points_to": "GT1-GT8",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N13",
+  "trigger": "Cave mouth",
+  "kind": "Near",
+  "fires_when": "A cave entrance zone is reached.",
+  "points_to": "Cave entrance zone, S5 draught",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N14",
+  "trigger": "Own old trace",
+  "kind": "Near",
+  "fires_when": "The character meets their own old trail or a former camp spot.",
+  "points_to": "Fading trail, stored camps",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "N15",
+  "trigger": "Back at the rig",
+  "kind": "Near",
+  "fires_when": "The character reaches the rig after being apart from it.",
+  "points_to": "Rig rules, R7, cave entrance camp",
+  "priority": 1,
+  "speaks_from_setting": "Often"
+ },
+ {
+  "id": "N16",
+  "trigger": "Coast",
+  "kind": "Near",
+  "fires_when": "The sea comes into sight.",
+  "points_to": "Coasts",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N17",
+  "trigger": "Col",
+  "kind": "Near",
+  "fires_when": "A col is reached.",
+  "points_to": "PN1, ridges",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N18",
+  "trigger": "Remains",
+  "kind": "Near",
+  "fires_when": "A death monument or a dead explorer's remains are found.",
+  "points_to": "DN1-DN5",
+  "priority": 3,
+  "speaks_from_setting": "Rare"
+ },
+ {
+  "id": "N19",
+  "trigger": "Balloon crate",
+  "kind": "Near",
+  "fires_when": "A drop crate or its envelope comes into sight.",
+  "points_to": "BD7",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "N20",
+  "trigger": "Exploration computer",
+  "kind": "Near",
+  "fires_when": "An exploration computer or distributor wakes.",
+  "points_to": "L4 mercantile",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S15",
+  "trigger": "Detail map entered",
+  "kind": "Situation",
+  "fires_when": "A detail map opens: cave, canyon, glacier, ridge, climbing way, geothermal field, lore place, camp.",
+  "points_to": "HO1-HO2",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S16",
+  "trigger": "Night event at camp",
+  "kind": "Situation",
+  "fires_when": "An event of the camp night wakes the character or is heard: wind change, smoke, animal, raid, flood, rising water, tide, rockfall, branch, insects, gas, crevasse, drift, a cold night, or a quiet night at dawn.",
+  "points_to": "CS7, CS8, CS13",
+  "priority": 2,
+  "speaks_from_setting": "Sometimes"
+ }
+]

@@ -1,0 +1,94 @@
+{
+  "_about": "Closed word lists the data checks hold every Sheet against. Each list comes from a decision: see the source line beside it.",
+  "skills": {
+    "source": "CLAUDE.md standing rules (16 skills)",
+    "values": [
+      "Hiking",
+      "Mountaineering",
+      "Observation",
+      "Foraging",
+      "First aid",
+      "Caving",
+      "Climbing",
+      "Tracking and hunting",
+      "Camping",
+      "Water",
+      "Fishing",
+      "Crafting and repair",
+      "Weather",
+      "Resilience",
+      "Cooking",
+      "Canyoning"
+    ]
+  },
+  "old_skill_names": {
+    "source": "CLAUDE.md: Fieldcraft and Navigation are old names; there is no Survival or Stealth",
+    "values": [
+      "Fieldcraft",
+      "Navigation",
+      "Survival",
+      "Stealth"
+    ]
+  },
+  "attributes": {
+    "source": "CLAUDE.md standing rules",
+    "values": [
+      "Strength",
+      "Constitution",
+      "Agility",
+      "Perception",
+      "Composure"
+    ]
+  },
+  "placeholders": {
+    "source": ".claude/rules/writing.md; {day} is a journal generator slot in the design (JG)",
+    "values": [
+      "place",
+      "species",
+      "season",
+      "day",
+      "days_to_flight",
+      "F1",
+      "F2",
+      "TIME",
+      "DIR",
+      "SENDER"
+    ]
+  },
+  "registers": {
+    "source": "Text Library, Fields: Register (MT1-MT5)",
+    "values": [
+      "Plain",
+      "Mature",
+      "Extreme"
+    ]
+  },
+  "ticket_registers": {
+    "source": "Text Library, Tickets (NA6): default, or harsher for MT5",
+    "values": [
+      "Default",
+      "Harsher (MT5)"
+    ]
+  },
+  "item_types": {
+    "source": "Item DB, Fields: Type",
+    "values": [
+      "Consumable",
+      "Consumable gear",
+      "Wearable",
+      "Gear/Machinery",
+      "Lore/Data",
+      "Misc"
+    ]
+  },
+  "item_tiers": {
+    "source": "Item DB, Fields: Tier",
+    "values": [
+      "1 Basic",
+      "2 Simple",
+      "3 Standard",
+      "4 Technical",
+      "5 Advanced"
+    ]
+  }
+}

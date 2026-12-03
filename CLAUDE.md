@@ -1,0 +1,99 @@
+# The Inner Continent
+
+The Inner Continent, a map-centred exploration game: one explorer on foot, a procedural ~100 km pristine continent drawn as a hiking topo map, one in-game year until the helicopter. PC first (Windows and Linux), solo offline, multiplayer later (player-hosted server), open source and moddable.
+
+Claude writes all the code. The user directs, reviews and tests. The user reads Python, reads C and C++, and has basic knowledge of other languages, so explain Rust and TypeScript changes in plain terms.
+
+## Where the truth lives
+
+| What | Where | Rule |
+|---|---|---|
+| Design decisions | Claude Doc "Exploration Game — Design Reference": https://claude.ai/artifact/RNq5kfAGei2Fk3aUWyeNa8 | Source of truth. Snapshot in `docs/design/design_reference.md` (user exports it). |
+| Build plan | Claude Doc "Build Roadmap": https://claude.ai/artifact/JsMhxvPuHgYwRXMpM6mird | Snapshot in `docs/design/build_roadmap.md`. |
+| Game texts | Sheet "Text Library": https://claude.ai/artifact/CX8yS49Zo5w8CaqpHQKPY2 | Source of truth. Snapshot `data/source/text_library.xlsx`. The CSVs in `data/source/text/` are older working copies: the sheet wins. |
+| Items | Sheet "Game Item Database": https://claude.ai/artifact/VQkx5j3Wbt2YanB2bzBjs4 | Source of truth. Snapshot `data/source/item_db.xlsx` (not exported yet). `data/source/items_v1.csv` is an old copy (142 rows, before rev 20). |
+| Live doc edits | `docs/LIVE_DOC_SYNC.md` | Fixes made to snapshots or decided here, waiting to be carried into the live Docs and Sheets. |
+| Decision log | `docs/TRANSMISSION.md` | Every decision gets a dated, numbered entry. |
+| Developer guide | `docs/DEV_GUIDE.md` | Layout, commands, data export and checks, CI. |
+| Prototype guide | `docs/DEV_GUIDE_prototype.md` | How the Biome Atlas prototype works (for the M1 port). |
+| Prototypes | `reference/prototypes/` | Read-only references. Never edit them. |
+
+If a snapshot and the live doc disagree, the live doc wins: say so and ask the user for a fresh export.
+
+## Session start (token-cheap)
+
+1. Read this file (automatic).
+2. `docs/TRANSMISSION.md` is ~280 KB. Never read it whole. Read the last ~40 lines, then `grep` it for the codes of the topic at hand (e.g. `GM6`, `TS6a`, `HK3`, `NA11`).
+3. Same for the design snapshot: `grep` for the code, then read only that section.
+4. Check `git status` and the current milestone below.
+
+## Current state
+
+- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. Next: **M1 step 1** (world sheet), checked against the Atlas.
+- Live docs: edits waiting for the claude.ai Docs and Sheets are listed in `docs/LIVE_DOC_SYNC.md` (no Claude Docs connector in Claude Code).
+- Decided (TRANSMISSION 221, 222): licence MIT; public repository `Ozellius/The-Inner-Continent` on GitHub; CI on GitHub Actions (Windows and Linux).
+- Update this section at the end of every milestone.
+
+## Standing rules (from the user, all binding)
+
+- **Pristine world.** No human elements on the land: no roads, villages, fields, buildings. Lore places (abandoned camps, labs, wrecks) are the only exception.
+- **PC first.**
+- **Don't break things.** Prefer additive changes behind conditions. Never remove or weaken a test to make a build pass.
+- **Produce nothing until asked.** No new feature, file or asset unless the user asked for it. Propose first, in one or two lines.
+- **Register every decision** in the design doc and in `docs/TRANSMISSION.md`.
+- **Proposals vs decisions.** The user's specs are written as decided. Claude's own proposals are written as proposals (suggestion cards in the Claude Doc, or marked "Proposed" in repo docs) until the user accepts.
+- **English only** in the game and in the code. No French terms or conventions.
+- **Terms are defined by their game effect.** Every effect uses existing mechanics and existing items. Never invent an item, action, skill or stat that is not in the data.
+  - Skills (16): Hiking, Mountaineering, Observation, Foraging, First aid, Caving, Climbing, Tracking and hunting, Camping, Water, Fishing, Crafting and repair, Weather, Resilience, Cooking, Canyoning. (Fieldcraft and Navigation are old names; there is no Survival or Stealth.)
+  - Attributes: Strength, Constitution, Agility, Perception, Composure.
+- **Diversity is the key.** Lengths, complexity, kinds of caves, canyons and the rest. Any terrain can hold exceptional structures.
+- **Writing standard** for every game text: see `.claude/rules/writing.md` (loads when you touch text data).
+
+## Architecture (option A, decided)
+
+- `core/`: Rust. Simulation, world generation, server. Solo runs the same core as a local server.
+- `client/`: TypeScript, PixiJS for the map and screens, three.js for 3D overlays. The client only draws and sends intents.
+- `shell/`: Electron.
+- `data/`: data exported from the Sheets (JSON/CSV) with schemas. Every value, list and text comes from data, never hard-coded.
+- `mods/`: Lua scripts, sandboxed (level 4, M9).
+- Tiles are baked into images at several zooms (TS7).
+- Build order: base engine, menu, sandbox, tutorial, solo, multiplayer (TS6). Milestones M0 to M9 in the roadmap.
+
+## Determinism
+
+- A world code = generator version + seed (GM3). Same code, same world, forever.
+- Any change to generation output raises the generator version. Old codes must keep rebuilding old worlds.
+- Use explicit, separate random streams per subsystem. Never insert a draw into an existing stream (see `.claude/rules/worldgen.md`).
+- The sandbox loads the same fixed content at every launch, checked by a world-state hash.
+
+## Feature workflow
+
+For each feature: design entry exists → data rows and schema → core → client → tests → sandbox scenario → TRANSMISSION entry → DEV_GUIDE note. A mechanic with no design entry is not coded: ask.
+
+## Testing (must stay green)
+
+- Unit tests in the core; fixed-seed snapshot tests for generation (a diff is either fixed or accepted with a version bump); data checks (unique IDs, valid references, text lint); sandbox scenarios replayed headless.
+- Run the relevant tests before saying a task is done. Report what was run and the result.
+- Prototype regression scripts are in `reference/scripts/` (Node + Playwright) for parity work.
+
+## Git
+
+- Work on a branch per task. Small commits with clear messages. Merge to `main` through a pull request (`gh pr create`, `gh pr merge` once CI is green); `main` is protected.
+- Commit when a step passes its tests. Claude may push its branches to GitHub (user, TRANSMISSION 223). Never force-push, never push to `main` directly.
+- Line endings are LF everywhere (`.gitattributes`).
+
+## Working with the user
+
+- Be concise: what changed, what is known to be imperfect, what comes next.
+- Debug currency: world codes, sheet codes and text IDs. Reproduce from what the user quotes.
+- The user may work from a phone (Remote Control or Claude Code on the web): keep replies short and readable on a small screen.
+- Use subagents or `grep` for wide searches, and keep large files out of the context.
+
+## Commands
+
+Full list in `docs/DEV_GUIDE.md`. On Windows call Python as `py` (Inkscape's `python` comes first in this PC's PATH).
+
+- Core: `cargo test`, `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`
+- Client and shell: `npm run typecheck`, `npm run build`, `npm start` (window), `npm run smoke` (window smoke test)
+- Data: `py tools/data/export.py` (export the Sheets to `data/game/` and check), `--check` (check only), `py -m unittest discover -s tools/data`
+- Sandbox: from M2.

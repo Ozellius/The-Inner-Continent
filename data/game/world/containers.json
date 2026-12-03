@@ -1,0 +1,112 @@
+[
+ {
+  "container": "Rock crevice",
+  "kind": "Natural hideout",
+  "capacity": 4,
+  "dry": true,
+  "safe_from_animals": true,
+  "risks": "Rockfall",
+  "found_by": "Observe",
+  "doc_ref": "VC5"
+ },
+ {
+  "container": "Root hollow",
+  "kind": "Natural hideout",
+  "capacity": 8,
+  "dry": false,
+  "safe_from_animals": false,
+  "risks": "Damp; animals; storms",
+  "found_by": "Observe",
+  "doc_ref": "VC5; WS4"
+ },
+ {
+  "container": "Rock overhang",
+  "kind": "Natural hideout",
+  "capacity": 20,
+  "dry": true,
+  "safe_from_animals": false,
+  "risks": "Animals; rockfall under ledge bands (B7)",
+  "found_by": "Observe",
+  "doc_ref": "VC5; WS2"
+ },
+ {
+  "container": "Cave entrance zone",
+  "kind": "Natural hideout",
+  "capacity": 40,
+  "dry": true,
+  "safe_from_animals": false,
+  "risks": "Floods in river entrances",
+  "found_by": "Observe; cave entrances",
+  "doc_ref": "VC5; WS3"
+ },
+ {
+  "container": "Buried in sand",
+  "kind": "Natural hideout",
+  "capacity": 10,
+  "dry": true,
+  "safe_from_animals": true,
+  "risks": "Moving dunes bury and uncover it",
+  "found_by": "Dig (sandy ground)",
+  "doc_ref": "Sand rules; VC4"
+ },
+ {
+  "container": "Lost team crate",
+  "kind": "Lore place",
+  "capacity": 10,
+  "dry": true,
+  "safe_from_animals": true,
+  "risks": "Content generated once, never refills",
+  "found_by": "Lore places",
+  "doc_ref": "VC6"
+ },
+ {
+  "container": "Locker",
+  "kind": "Lore place",
+  "capacity": 6,
+  "dry": true,
+  "safe_from_animals": true,
+  "risks": "Content generated once, never refills",
+  "found_by": "Lore places",
+  "doc_ref": "VC6"
+ },
+ {
+  "container": "Wreck hold",
+  "kind": "Lore place",
+  "capacity": 40,
+  "dry": false,
+  "safe_from_animals": false,
+  "risks": "Damp; content generated once",
+  "found_by": "Crash sites",
+  "doc_ref": "VC6"
+ },
+ {
+  "container": "Half-buried tent",
+  "kind": "Lore place",
+  "capacity": 15,
+  "dry": false,
+  "safe_from_animals": false,
+  "risks": "Animals; weather; content generated once",
+  "found_by": "Lore places",
+  "doc_ref": "VC6"
+ },
+ {
+  "container": "Player cache",
+  "kind": "Player-made",
+  "capacity": "Container's own",
+  "dry": "By container",
+  "safe_from_animals": "Hung or sealed only",
+  "risks": "Animals (food), floods, rockfall, avalanches, dunes; slow decay",
+  "found_by": "Placed by the player",
+  "doc_ref": "VC4; Gear left in place"
+ },
+ {
+  "container": "Balloon drop crate",
+  "kind": "Drop",
+  "capacity": 30,
+  "dry": true,
+  "safe_from_animals": true,
+  "risks": "Drift, off target or lost (L8)",
+  "found_by": "Drop site",
+  "doc_ref": "GM-060"
+ }
+]

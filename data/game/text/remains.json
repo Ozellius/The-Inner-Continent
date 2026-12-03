@@ -1,0 +1,258 @@
+[
+ {
+  "id": "LR-01",
+  "kind": "Scientists' last camp",
+  "biomes": "Any but 5",
+  "the_thing_to_read": "A label on a sample crate",
+  "text": "SITE 14. SOIL CORES 1–40. DO NOT FREEZE. Someone has added, in pencil: \"Too late for that.\"",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-02",
+  "kind": "Scientists' last camp",
+  "biomes": "3;4;5",
+  "the_thing_to_read": "A notebook page frozen to the tent floor",
+  "text": "Temperature at 06:00: −31. Morale: a word I'm no longer allowed to write in a government notebook. Still, the light on the ice this morning. You should have seen it.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-03",
+  "kind": "Scientists' last camp",
+  "biomes": "2;3;9",
+  "the_thing_to_read": "A note pinned inside a tent flap",
+  "text": "Gone to the lake for water. Back by 4. If I'm not, I've found something interesting, and you should come and look.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-04",
+  "kind": "Scientists' last camp",
+  "biomes": "Any",
+  "the_thing_to_read": "A survey tripod, a card taped to one leg",
+  "text": "Station 9. Benchmark set. The ground has moved 4 cm since we arrived. Recheck. Recheck again.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-05",
+  "kind": "Field lab",
+  "biomes": "Any",
+  "the_thing_to_read": "A whiteboard, half wiped",
+  "text": "TO DO: calibrate spectrometer / order more filters / ask K about the readings from the north valley / ask K why she won't talk about the north valley",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-06",
+  "kind": "Field lab",
+  "biomes": "2;3;11;12",
+  "the_thing_to_read": "A coffee mug with writing on it",
+  "text": "WORLD'S OKAYEST BOTANIST. Inside it, a dried flower nobody has ever named.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-07",
+  "kind": "Field lab",
+  "biomes": "Any",
+  "the_thing_to_read": "A printout, the margins written over",
+  "text": "The species count goes up every week. That is not how species counts work. Unless the species are new. Unless.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-08",
+  "kind": "Field lab",
+  "biomes": "5;8",
+  "the_thing_to_read": "A notice on the door",
+  "text": "DOOR STICKS. PUSH HARD AND APOLOGISE TO IT.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-09",
+  "kind": "Crashed rescue helicopter",
+  "biomes": "Any",
+  "the_thing_to_read": "The flight log, last line",
+  "text": "1407 auto-rotation, no power, no reason. Setting down in the clearing. All fine. All fine.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-10",
+  "kind": "Crashed rescue helicopter",
+  "biomes": "Any",
+  "the_thing_to_read": "A child's drawing tucked in the sun visor",
+  "text": "A helicopter with a smiling face, flying over a mountain. Under it, in big letters: COME HOME SAFE DADDY.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-11",
+  "kind": "Boat wreck on a shore",
+  "biomes": "14;15",
+  "the_thing_to_read": "A brass plate on the wheelhouse",
+  "text": "The boat's name, filed off by somebody with care and time. Under it, scratched with a knife: \"She did her best.\"",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-12",
+  "kind": "Boat wreck on a shore",
+  "biomes": "14;13",
+  "the_thing_to_read": "A logbook, the pages swollen",
+  "text": "Wind rising NW. Anchor dragging. Crew ashore. Will return for her when the weather turns. (No later entry.)",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-13",
+  "kind": "Boat wreck in a lake",
+  "biomes": "1;3;13",
+  "the_thing_to_read": "A paddle carved with initials",
+  "text": "Two sets of initials and a heart, cut into the blade, and a date, and under it, newer and deeper, one set of initials alone.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-14",
+  "kind": "Failed drilling camp",
+  "biomes": "7;6;4",
+  "the_thing_to_read": "A safety board by the gate",
+  "text": "DAYS WITHOUT INCIDENT: the number has been scratched out many times, and the last one is a question mark.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-15",
+  "kind": "Failed drilling camp",
+  "biomes": "Any",
+  "the_thing_to_read": "A memo in the site office",
+  "text": "Drilling suspended. The bit came up warm at 400 m and the core sample was water. Not wet. Water. Awaiting instructions. No instructions received.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-16",
+  "kind": "Supply depot",
+  "biomes": "Any",
+  "the_thing_to_read": "A packing list under a tarp",
+  "text": "12 × rations / 4 × fuel / 2 × first aid / 1 × mouth organ (for morale, signed out to D.). The mouth organ is not in the box.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-17",
+  "kind": "Supply depot",
+  "biomes": "Any",
+  "the_thing_to_read": "A note in a tin on top of the crates",
+  "text": "Take what you need. Leave what you can. Somebody did this for us once.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-18",
+  "kind": "Supply depot",
+  "biomes": "2;3;6",
+  "the_thing_to_read": "A crate stencilled in faded paint",
+  "text": "EMERGENCY ONLY. Inside, someone has packed a tin of good tea, a novel with the last page missing, and a pair of very thick socks.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-19",
+  "kind": "A line of survey posts",
+  "biomes": "Any",
+  "the_thing_to_read": "A post, the paint nearly gone",
+  "text": "BM 117. And below, carved with a knife at a later date: \"I walked the whole line. Every post. You're welcome.\"",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-20",
+  "kind": "A line of survey posts",
+  "biomes": "Any",
+  "the_thing_to_read": "The last post",
+  "text": "BM 140. The line stops here. The next post is lying on the ground beside it, never set, with a pair of gloves folded on top.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-21",
+  "kind": "A grave or memorial cairn",
+  "biomes": "Any",
+  "the_thing_to_read": "A flat stone on the cairn",
+  "text": "Here lies nobody. We didn't find him. We built this anyway, because a man should have a place.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-22",
+  "kind": "A grave or memorial cairn",
+  "biomes": "Any",
+  "the_thing_to_read": "A small cairn with a plaque",
+  "text": "For Theo, who liked this view. He would have hated this plaque.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-23",
+  "kind": "A grave or memorial cairn",
+  "biomes": "14;15",
+  "the_thing_to_read": "A cairn above the beach",
+  "text": "To the ones the sea kept. We'll stop looking for you when the tide stops coming in.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-24",
+  "kind": "An altar or crafted temple",
+  "biomes": "Any",
+  "the_thing_to_read": "Words cut into a lintel stone",
+  "text": "WE CAME TO THANK SOMETHING. WE ARE NOT SURE WHAT. THIS WILL HAVE TO DO.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-25",
+  "kind": "An altar or crafted temple",
+  "biomes": "Any",
+  "the_thing_to_read": "A row of small offerings on a ledge",
+  "text": "A wristwatch stopped at ten past three. A child's shoe. A compass that points at the altar. A photograph too faded to read.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-26",
+  "kind": "An altar or crafted temple",
+  "biomes": "16;17",
+  "the_thing_to_read": "Marks on the cave wall",
+  "text": "Handprints, dozens of them, in soot, all sizes, around a crack in the rock that breathes warm air.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-27",
+  "kind": "A military camp left empty",
+  "biomes": "Any",
+  "the_thing_to_read": "A duty roster on a tent pole",
+  "text": "WATCH: 0000 Pike / 0200 Holm / 0400 Abara / 0600 ALL. The last line is underlined three times.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-28",
+  "kind": "A military camp left empty",
+  "biomes": "Any",
+  "the_thing_to_read": "A note in an empty ration crate",
+  "text": "To whoever finds this. We left everything we were told to leave. We left in good order. We left. — Sgt. ...",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-29",
+  "kind": "A military camp left empty",
+  "biomes": "4;5;8",
+  "the_thing_to_read": "A letter in a mess tin, never sent",
+  "text": "Dear Joan, they say we are pulling out tomorrow and nobody can say why. I am not sorry. It is the most beautiful place I have ever been and I would not want to fight in it.",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-30",
+  "kind": "Single remains, no note",
+  "biomes": "Any",
+  "the_thing_to_read": "None",
+  "text": "(Nothing to read. A rusted tin, a tent peg, a straight line where nature has none.)",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-31",
+  "kind": "Single remains, no note",
+  "biomes": "Any",
+  "the_thing_to_read": "None",
+  "text": "(Nothing to read. A boot, old, alone, with a stone placed carefully inside it.)",
+  "status": "draft, remains 1"
+ },
+ {
+  "id": "LR-32",
+  "kind": "Single remains, no note",
+  "biomes": "Any",
+  "the_thing_to_read": "None",
+  "text": "(Nothing to read. A fire ring, the stones still blackened, and a seat made of three flat rocks for two people.)",
+  "status": "draft, remains 1"
+ }
+]

@@ -1,0 +1,310 @@
+[
+ {
+  "id": "NA9-OP-01",
+  "block": "Opening",
+  "used_when": "Go back, Mind low (below 30)",
+  "text": "The helicopter came in low over the water, and I was so tired that I did not wave. I climbed in with everything I had left, which was not much, and none of it fitted in a bag.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-OP-02",
+  "block": "Opening",
+  "used_when": "Go back, Mind steady (30–69)",
+  "text": "The helicopter came on the day they promised, which felt strange after a year of keeping the land's own time. I stood on the landing square with my pack and found I was in no hurry at all.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-OP-03",
+  "block": "Opening",
+  "used_when": "Go back, Mind high (70+)",
+  "text": "I heard the helicopter long before I saw it, and I laughed, because for a whole year I had forgotten that machines could sound so small. I went down to meet it the slow way.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-OP-04",
+  "block": "Opening",
+  "used_when": "Stay, Mind low (below 30)",
+  "text": "The helicopter waited twenty minutes with the door open. I watched it from the rocks above the landing square, and I did not go down, and I am still not sure that staying was the brave choice.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-OP-05",
+  "block": "Opening",
+  "used_when": "Stay, Mind steady (30–69)",
+  "text": "I walked down to the landing square to tell the pilot myself. He asked twice whether I was sure, and the second time I said yes before he had finished asking.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-OP-06",
+  "block": "Opening",
+  "used_when": "Stay, Mind high (70+)",
+  "text": "I waved the helicopter off from the top of the ridge, both arms, the way you wave at a ship. It dipped once, which pilots are not supposed to do, and turned for the sea.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-AR-01",
+  "block": "Arc",
+  "used_when": "Arc beat 5",
+  "text": "The situation's own closing line (Arcs sheet, beat 5, by the choice made).",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-AR-02",
+  "block": "Arc",
+  "used_when": "Arc reached fewer than 3 beats",
+  "text": "I came here with a reason, and the year was too full of other things for me to think about it much. Perhaps that was the answer.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-QU-01",
+  "block": "Questions",
+  "used_when": "0–2 of the land's questions met",
+  "text": "I hardly noticed the strange things. There was too much ordinary wonder to be getting on with.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-QU-02",
+  "block": "Questions",
+  "used_when": "3–5 met",
+  "text": "The land asked me a few questions this year, and I am leaving with every one of them still open, carefully, the way you carry a full cup.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-QU-03",
+  "block": "Questions",
+  "used_when": "6+ met",
+  "text": "I have a whole page of questions and not one answer, and I would not swap the page for all the answers there are.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TM-01",
+  "block": "Teams",
+  "used_when": "No team found",
+  "text": "Other people came here before me. I never found where they went, and I have stopped minding.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TM-02",
+  "block": "Teams",
+  "used_when": "1 team found",
+  "text": "I found one of the teams who came before. I know their names now, and I said them out loud on the last night.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TM-03",
+  "block": "Teams",
+  "used_when": "2–3 teams found",
+  "text": "I followed other people's footsteps several times this year, and every set of them ended somewhere I did not expect.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TM-04",
+  "block": "Teams",
+  "used_when": "All teams of the world found",
+  "text": "I found every one of them, every camp, every page. None of them told me what this place is. All of them told me what it was like to love it.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-01",
+  "block": "Team line",
+  "used_when": "LT-01 found",
+  "text": "I keep thinking about Grieve's compass. I still do not know what it was right about.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-02",
+  "block": "Team line",
+  "used_when": "LT-02 found",
+  "text": "The blue star flower is still nameless in my notes. I have left it that way.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-03",
+  "block": "Team line",
+  "used_when": "LT-03 found",
+  "text": "I rang the bell on the summit. It is still ringing, somewhere, I am sure of it.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-04",
+  "block": "Team line",
+  "used_when": "LT-04 found",
+  "text": "There is a flag on that ridge in the wrong colours, and it is the most honest thing up there.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-05",
+  "block": "Team line",
+  "used_when": "LT-05 found",
+  "text": "I ate porridge eleven ways this year, and thought of Benny every time.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-06",
+  "block": "Team line",
+  "used_when": "LT-06 found",
+  "text": "I handed in the chart from the tin. It took a lot of boats.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-07",
+  "block": "Team line",
+  "used_when": "LT-07 found",
+  "text": "Two sets of prints in the crater mud, walking out side by side. I think about forgiveness more than I used to.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-08",
+  "block": "Team line",
+  "used_when": "LT-08 found",
+  "text": "There is a postcard in a cairn by the crater, waiting for someone who may never come for it.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-09",
+  "block": "Team line",
+  "used_when": "LT-09 found",
+  "text": "I made a frame out of sticks once, and held it up to the valley, and laughed until I sat down.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-10",
+  "block": "Team line",
+  "used_when": "LT-10 found",
+  "text": "Whenever a fox came to the edge of my fire, I fed it a little, for Teodor.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-11",
+  "block": "Team line",
+  "used_when": "LT-11 found",
+  "text": "There is a full coffee tin on a shelf in an empty station. I left it full.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-12",
+  "block": "Team line",
+  "used_when": "LT-12 found",
+  "text": "Whoever wins, it's a draw. It's 12–10 to the younger one.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-13",
+  "block": "Team line",
+  "used_when": "LT-13 found",
+  "text": "A line runs eighty-two metres under the mountain to a room full of air, and somebody was very happy there.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-TL-14",
+  "block": "Team line",
+  "used_when": "LT-14 found",
+  "text": "I drank Edith's tea slowly, with my feet up, the only proper way.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DA-01",
+  "block": "Data",
+  "used_when": "Before the data overview (JN6)",
+  "text": "What follows is the plain record: the miles, the camps, the species, the places I named. It is true, and it leaves out almost everything.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-CL-01",
+  "block": "Close",
+  "used_when": "Go back",
+  "text": "I am writing this last page in the helicopter. The land is getting smaller in the window, and it is not getting smaller in me.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-CL-02",
+  "block": "Close",
+  "used_when": "Go back, alt.",
+  "text": "The pilot asked what it had been like. I opened my mouth, and closed it again, and gave him the journal instead.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-CL-03",
+  "block": "Close",
+  "used_when": "Stay",
+  "text": "Tomorrow the map has no edge. I will start a new page.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-CL-04",
+  "block": "Close",
+  "used_when": "Stay, alt.",
+  "text": "The helicopter is gone, the year is over, and the fire needs wood. That seems the right order of things.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DE-01",
+  "block": "Death",
+  "used_when": "Death page header",
+  "text": "The journal ends here.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DE-02",
+  "block": "Death",
+  "used_when": "Cold",
+  "text": "The cold came on slowly, the way it does, and the last entry is short. Whoever reads this next will find the camp as it was left.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DE-03",
+  "block": "Death",
+  "used_when": "Fall",
+  "text": "The last entry was written on the morning of a climb. The route was a good one. The journal was found below it.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DE-04",
+  "block": "Death",
+  "used_when": "Drowning",
+  "text": "The river was high that week. The pack came ashore downstream, and the journal inside it dried in the sun.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DE-05",
+  "block": "Death",
+  "used_when": "Illness or injury",
+  "text": "The last pages are in a weaker hand, and they are mostly about the view from the tent door.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DE-06",
+  "block": "Death",
+  "used_when": "Animal",
+  "text": "The land was never cruel, only itself. The last entry is about something beautiful that had been seen that morning.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DE-07",
+  "block": "Death",
+  "used_when": "Unknown",
+  "text": "Nobody knows how it ended. The journal was found closed, with a pencil laid across it, at a place the explorer had loved.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-DE-08",
+  "block": "Death",
+  "used_when": "Body and journal become a lore place (DN)",
+  "text": "The camp is still there. The next explorer to come this way will find it, and read these pages, and know a name.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-CA-01",
+  "block": "Capsule",
+  "used_when": "Header (LM4)",
+  "text": "The journal ends here, in the explorer's own words.",
+  "status": "accepted, endings 1"
+ },
+ {
+  "id": "NA9-CA-02",
+  "block": "Capsule",
+  "used_when": "After the last entry",
+  "text": "Nothing is added to these pages. They are left as they were written.",
+  "status": "accepted, endings 1"
+ }
+]
