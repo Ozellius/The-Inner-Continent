@@ -1,0 +1,469 @@
+<title>Canyon Detail Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=EB+Garamond:wght@400;500;600&display=swap">
+<style>
+/* Canyon detail map (CN1-CN10, CY steps, C1-C3, RX7 pothole) in the big map's layout. The canyon comes from a real Atlas sheet
+   (structure sample "gorge", seed 9001): a brook leaving a limestone plateau cuts through the cliff band down to the main river.
+   Top: the canyon from above, survey style, at canyon scale; bottom: the side strip (drops, pools, water line). Only what has been seen is drawn. */
+:root{
+  --bench:#141518; --panel:#1C1E22; --line:#34373d; --cream:#EFE6D2; --dim:#a7a090;
+  --amber:#E8A33B; --amber-dim:#8a6224; --orange:#E8632B; --blue:#2F7DF6;
+  --ui:"IBM Plex Mono",ui-monospace,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  --serif:"EB Garamond",Georgia,serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+body{background:var(--bench);color:var(--cream);font-family:var(--ui);font-size:13px;line-height:1.45;margin:0}
+.wrap{max-width:1360px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 32px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:17px;margin:0;font-weight:600;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--dim);max-width:92ch;font-size:12.5px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px}
+.stage{position:relative;height:700px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#d9d2c4;display:grid;grid-template-rows:70% 30%}
+.pane{position:relative;min-height:0;cursor:crosshair;touch-action:none}
+.pane canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pane.prof{border-top:1px solid var(--line);background:#EFE6D2}
+#hud{position:absolute;left:10px;top:10px;background:rgba(28,30,34,.88);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:11.5px;white-space:pre;pointer-events:none;font-variant-numeric:tabular-nums}
+#zoom{position:absolute;right:10px;top:10px;display:flex;gap:4px}#zoom button{width:30px;padding:3px 0}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--amber);background:#141518;z-index:6}
+#tip{position:absolute;pointer-events:none;background:rgba(28,30,34,.94);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font-size:11.5px;max-width:300px;z-index:3}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:rgba(28,30,34,.97);border:1px solid var(--amber);border-radius:5px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:4}
+.modal .h{padding:6px 10px;border-bottom:1px solid var(--amber-dim);color:var(--amber);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase}
+.modal .body{padding:10px 12px}
+.modal .res{font-family:var(--serif);font-size:16.5px;line-height:1.4;margin:0 0 10px}
+.modal dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0 0 10px;font-size:12px}.modal dt{color:var(--dim)}.modal dd{margin:0}
+.modal button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:6px 10px;color:var(--cream);font-size:12.5px}
+.modal button:hover:not(:disabled){background:#2a2d33}
+.modal button:disabled{color:#6d6a63;cursor:default}
+.modal .why{color:var(--orange);font-size:11px;text-align:right}.modal .spit{color:var(--amber)}.modal .danger{color:#ff6b5a}
+.hbars{display:grid;grid-template-columns:150px 1fr 60px;gap:4px 8px;align-items:center;font-size:11.5px;margin:0 0 10px}.hbars i{display:block;height:9px;border-radius:1px}.hbars span:last-child{text-align:right;font-variant-numeric:tabular-nums}.modal .c{color:var(--dim);font-size:11px;text-align:right}
+aside{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:700px;overflow:auto}
+aside h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 4px;font-weight:600}
+.layers{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.layers label{display:grid;grid-template-columns:18px 1fr;align-items:center;gap:6px;padding:2px 4px;border-radius:3px;cursor:pointer}
+.f{display:grid;grid-template-columns:110px 1fr;gap:5px 8px;align-items:center;font-size:12px}.f label{color:var(--dim)}
+.key{display:grid;grid-template-columns:30px 1fr;gap:4px 8px;align-items:center;font-size:12px}.key svg{width:30px;height:14px}
+input[type=checkbox],input[type=range]{accent-color:var(--amber)}
+.meter{display:grid;grid-template-columns:70px 1fr 40px;gap:6px;align-items:center;font-size:12px}
+.seg{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;height:9px}.seg i{background:#2c2f35;border-radius:1px}
+.meter span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+dl.st{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:12px}dl.st dt{color:var(--dim)}dl.st dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.inset{width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:4px;display:block;background:#1a1c20}
+#log{font-size:11.5px;color:var(--dim);max-height:160px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+#log b{color:var(--cream);font-weight:500}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:var(--dim);font-size:12px}
+.bar label{display:flex;align-items:center;gap:6px}
+button,select{font:inherit;font-size:12px;color:var(--cream);background:#22252a;border:1px solid var(--line);border-radius:4px;padding:5px 10px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--amber)}button:disabled{color:#6d6a63;cursor:default}
+button.primary{border-color:var(--amber);color:var(--amber)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#status{color:var(--amber)}
+.notes{margin:0;padding-left:18px;color:var(--dim);font-size:12px;max-width:94ch}
+.notes li{margin:2px 0}.notes b{color:var(--cream);font-weight:500}
+@media (max-width:960px){.main{grid-template-columns:1fr}.stage{height:82vh}aside{max-height:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Canyon Detail Map</h1>
+    <p>Render pass for the canyon detail map (CN1-CN10), on a canyon found on a real Atlas sheet: a brook leaves a limestone plateau and cuts down through the cliff band to the main river. You stand at the head. Above, the canyon from above at canyon scale; below, the side strip. Click on the floor ahead to move; every obstacle stops you with its choices. Only what you have seen is drawn and costed.</p>
+  </header>
+  <div class="main">
+    <div class="stage" id="stage">
+      <div class="pane" id="mapPane"><canvas id="cvMap"></canvas><div id="hud"></div><div id="zoom"><button type="button" id="zIn" aria-label="Zoom in">+</button><button type="button" id="zOut" aria-label="Zoom out">−</button></div></div>
+      <div class="pane prof" id="profPane"><canvas id="cvProf"></canvas></div>
+      <div id="tip" hidden></div>
+      <div class="modal" id="modal" hidden></div>
+      <div id="loading">Loading the Atlas sheet…</div>
+    </div>
+    <aside>
+      <section><h2>Character</h2>
+        <div class="f"><label for="cy">Canyoning</label><select id="cy"><option>0</option><option>10</option><option>20</option><option>30</option><option>40</option><option>50</option><option selected>60</option><option>70</option><option>80</option><option>90</option></select></div>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">
+          <div class="meter"><span>Warmth</span><div class="seg" id="mWa"></div><span id="vWa"></span></div>
+          <div class="meter"><span>Exertion</span><div class="seg" id="mEx"></div><span id="vEx"></span></div>
+          <div class="meter"><span>Stress</span><div class="seg" id="mSt"></div><span id="vSt"></span></div>
+        </div>
+        <dl class="st" style="margin-top:6px"><dt>Rope</dt><dd id="dRope"></dd><dt>Spits</dt><dd id="dSpit"></dd><dt>Injuries</dt><dd id="dInj">none</dd></dl>
+      </section>
+      <section><h2>Gear</h2><div class="layers" id="gear"></div>
+        <div class="f" style="margin-top:6px"><label for="rope">Rope</label><select id="rope"><option value="40">40 m</option><option value="60" selected>60 m</option><option value="80">80 m</option><option value="100">100 m</option></select><label for="spits">Spits</label><select id="spits"><option>0</option><option>3</option><option selected>6</option><option>10</option></select></div></section>
+      <section><h2>Rig (follows on the rim)</h2><div class="f"><label for="rigRope">Rope in the rig</label><select id="rigRope"><option value="0">none</option><option value="60">60 m</option><option value="100" selected>100 m</option></select><label for="rigSpits">Spits in the rig</label><select id="rigSpits"><option>0</option><option selected>10</option><option>20</option></select></div><p style="margin:6px 0 0;font-size:11.5px;color:var(--dim)" id="rigNote"></p></section>
+      <section><h2>Big map</h2><canvas class="inset" id="inset" width="440" height="440" aria-label="The canyon on the big map"></canvas></section>
+      <section><h2>Legend</h2><div class="key" id="legend"></div></section>
+      <section><h2>Log</h2><div id="log"></div></section>
+    </aside>
+  </div>
+  <div class="bar">
+    <button id="analyse">Analyse</button><button id="rest">Rest</button><button id="camp">Camp</button><button id="callrig">Call the rig</button><button id="escape">Take the escape gully</button><button id="reset">New start</button>
+    <label for="level">Water <select id="level"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="flood">Flood</option></select></label>
+    <label for="temp">Water temperature <select id="temp"><option>6</option><option selected>10</option><option>14</option><option>18</option></select> °C</label>
+    <label for="hour">Start hour <input id="hour" type="range" min="6" max="15" step="0.5" value="8"></label><span id="hourv">08:00</span>
+    <span id="status"></span>
+  </div>
+  <ul class="notes">
+    <li><b>Where it plays (CN1, CN2):</b> the canyon line, its drop from the plateau to the river and its wall heights come from the Atlas sheet; drops, pools, potholes, chokes, a siphon, ledges and an escape gully are grown from them with a seed of the place (HO1). Limestone gives pools and potholes. Analyse instead of Observe (OA4).</li>
+    <li><b>Sight:</b> along the floor up to about 60 m, never round a sharp bend, never below a drop until you stand at its lip. The top view, the side strip and the big map inset show only what has been seen; the gear check counts only known drops (\"?\" for the rest, CN7).</li>
+    <li><b>Obstacles (CN3):</b> downclimb up to 4 m; jump into a pool (up to 3 m for anyone; higher, up to 10 m, from Canyoning 10, pool reading: a render choice); slide (steep ones from Canyoning 20); abseil on a pull-down rope (twice the drop, a jam check in waterfalls, lower after Analyse) or on one strand, leaving the rope; swim (cold-water clock, CN5); pothole exit (strong flow: a hold check, RX7); choke over or under; siphon (Analyse or Canyoning 80 shows the safe line).</li>
+    <li><b>Commitment (CN6):</b> a pull-down, or a jump or slide you could not climb back, is the point of no return; it is marked once passed. Before it you can walk back up. The escape gully shows on the floor from Canyoning 40, otherwise only once passed (by survey).</li>
+    <li><b>Review changes (user, 29 Nov):</b> every choice shows its cost and risk; spits shown in amber wherever one is used; Jump anyway on any drop (odds of death in words); Camp on ledges and dry banks; the rig follows on the rim and lowers rope and spits where a wall is 60 m or lower (Call the rig); the head shows the height loss against the rope needed and carried; the Escaper (always carried) abseils on one strand and retrieves the rope, but can release early (a fall); abseils are either doubled and pulled down, or single on the Escaper, never single leaving the rope; the rig is not shown on the map.</li>
+    <li><b>Anchors (CN4):</b> natural (tree, jammed block, rock bridge) or a spit you place; a spit stays and the drop is equipped. <b>Time:</b> moving along the floor takes its real game time; rigging, abseils and Analyse are blocking actions (1.5 s real per game minute, 3-60 s, RM13).</li>
+  </ul>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+function hash2(i,j,s){let h=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(s,2246822519);h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296;}
+function vn(x,s){const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return hash2(i,0,s)+(hash2(i+1,0,s)-hash2(i,0,s))*u;}
+function vn2(x,y,s){const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);const a=hash2(i,j,s),b=hash2(i+1,j,s),c=hash2(i,j+1,s),d=hash2(i+1,j+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ================= the canyon from the Atlas sheet ================= */
+let D,IMG,Fm,N,CX,CY,NXv,NYv,BED,WID,WALL=[null,null],ZT,FEAT=[],POOL=[],LEDGE=[],GULLY=null,A0;   // A0: index of the head
+const U=5;                                   // one sheet unit = 5 m
+function prep(){
+  const fc=D.Fcrop,cell=fc.G*U;Fm=(x,y)=>{const gx=clamp(x/cell-fc.i0,0,fc.nx-1.001),gy=clamp(y/cell-fc.j0,0,fc.ny-1.001);const i=Math.floor(gx),j=Math.floor(gy),fx=gx-i,fy=gy-j,F=fc.F,n=fc.nx;const a=F[j*n+i],b=F[j*n+i+1],c=F[(j+1)*n+i],d=F[(j+1)*n+i+1];return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy;};
+  // the brook line from the sheet, smoothed (Chaikin) and resampled every metre
+  let p=D.course.map(q=>[q[0]*U,q[1]*U]);for(let it=0;it<3;it++){const q=[p[0]];for(let k=0;k<p.length-1;k++)q.push([p[k][0]*.75+p[k+1][0]*.25,p[k][1]*.75+p[k+1][1]*.25],[p[k][0]*.25+p[k+1][0]*.75,p[k][1]*.25+p[k+1][1]*.75]);q.push(p[p.length-1]);p=q;}
+  const R=[p[0]];let acc=0;for(let k=1;k<p.length;k++){let [x0,y0]=p[k-1];const [x1,y1]=p[k];let seg=Math.hypot(x1-x0,y1-y0);while(acc+seg>=1){const t=(1-acc)/seg;x0+=(x1-x0)*t;y0+=(y1-y0)*t;R.push([x0,y0]);seg=Math.hypot(x1-x0,y1-y0);acc=0;}acc+=seg;}
+  // small meanders inside the sheet's line (the sheet is drawn at 5 m)
+  N=R.length;CX=new Float32Array(N);CY=new Float32Array(N);
+  for(let i=0;i<N;i++){const a=R[Math.max(0,i-2)],b=R[Math.min(N-1,i+2)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l,ny=(b[0]-a[0])/l;const m=3.2*(vn(i/26,41)-.5)*2+1.2*(vn(i/8,43)-.5)*2;CX[i]=R[i][0]+nx*m;CY[i]=R[i][1]+ny*m;}
+  NXv=new Float32Array(N);NYv=new Float32Array(N);for(let i=0;i<N;i++){const a=Math.max(0,i-2),b=Math.min(N-1,i+2),dx=CX[b]-CX[a],dy=CY[b]-CY[a],l=Math.hypot(dx,dy)||1;NXv[i]=-dy/l;NYv[i]=dx/l;}
+  ZT=new Float32Array(N);const raw=Array.from({length:N},(_,i)=>Fm(R[i][0],R[i][1]));for(let i=0;i<N;i++){let s=0,n=0;for(let k=-10;k<=10;k++){const j=i+k;if(j>=0&&j<N){s+=raw[j];n++;}}ZT[i]=s/n;}
+  for(let i=1;i<N;i++)ZT[i]=Math.min(ZT[i],ZT[i-1]);                     // water runs downhill
+  let hs=0;while(hs<N-1&&ZT[hs]>ZT[0]-8)hs++;A0=Math.max(0,hs-35);       // the head: just above where the brook starts to cut in
+}
+function generate(){const r=rng(9001*31+14);
+  BED=new Float32Array(N);WID=new Float32Array(N);FEAT=[];POOL=[];LEDGE=[];GULLY=null;
+  for(let i=0;i<N;i++){const n=vn(i/18,51);WID[i]=n<.22?1.6+n*4:3.2+n*5.5;}
+  for(let i=0;i<=A0;i++)BED[i]=ZT[i];
+  // walk down the bed: gentle slopes, then the deficit to the sheet's profile becomes a drop (CN2)
+  let th=6,lastDrop=-99;
+  for(let i=A0+1;i<N;i++){let b=BED[i-1]-.045;const def=b-ZT[i];
+    if(def>th&&i-lastDrop>5&&i<N-6){let h=Math.round(def*10)/10;h=Math.max(1.6,Math.round(h));b-=h;lastDrop=i;
+      const deep=h>2.5||r()<.5,plen=deep?4+Math.round(r()*7):0,depth=deep?+(0.5+r()*(h>8?4:2.6)).toFixed(1):0;
+      const slide=h<=9&&r()<.22,anc=h<=4?null:["tree","block","bridge",null,null][Math.floor(r()*5)];
+      FEAT.push({t:"drop",i,h,depth,slide,anchor:anc,lookErr:(r()-.5)*.5,jamB:.03+r()*.05,know:0,equipped:false,passed:false});
+      if(plen){POOL.push({i0:i,i1:Math.min(N-2,i+plen),depth,drop:true});WID[i]=Math.max(WID[i],3.5);for(let k=i;k<i+plen&&k<N;k++)WID[k]=Math.max(WID[k],3.2+2*Math.sin(Math.PI*(k-i)/plen));}
+      const u=r();th=u<.5?3+r()*6:u<.82?9+r()*12:20+r()*24;}
+    BED[i]=b;}
+  for(let i=1;i<N;i++){if(BED[i]>BED[i-1])BED[i]=BED[i-1];}
+  // flat stretches: swims, potholes, a choke, a siphon, ledges (above the flood line)
+  const free=i=>!FEAT.some(f=>Math.abs(f.i-i)<6)&&!POOL.some(p=>i>=p.i0-3&&i<=p.i1+3);
+  for(let i=A0+20;i<N-12;i+=1){if(!free(i))continue;const u=r();
+    if(u<.018){const len=8+Math.round(r()*16);POOL.push({i0:i,i1:Math.min(N-3,i+len),depth:+(1.4+r()*2).toFixed(1),drop:false});i+=len+4;}
+    else if(u<.026){FEAT.push({t:"pothole",i,lip:+(0.6+r()*1.7).toFixed(1),depth:+(1.5+r()*1.5).toFixed(1),know:0,passed:false});POOL.push({i0:i,i1:i+3,depth:2,drop:false,pot:true});i+=8;}
+    else if(u<.031){FEAT.push({t:"choke",i,h:+(2+r()*3).toFixed(1),under:r()<.6,know:0,passed:false});i+=8;}}
+  // one siphon under blocks, in the lower half, at the head of a pool
+  {const cand=POOL.filter(p=>!p.drop&&!p.pot&&p.i0>A0+(N-A0)*.45);if(cand.length){const p=cand[Math.floor(r()*cand.length)];FEAT.push({t:"siphon",i:p.i1,know:0,passed:false});}}
+  if(!FEAT.some(f=>f.t==="pothole")){for(let i=Math.round(A0+(N-A0)*.4);i<N-15;i++){if(free(i)){FEAT.push({t:"pothole",i,lip:+(0.8+r()*1.4).toFixed(1),depth:+(1.6+r()*1.2).toFixed(1),know:0,passed:false});POOL.push({i0:i,i1:i+3,depth:2,drop:false,pot:true});break;}}}
+  FEAT.sort((a,b)=>a.i-b.i);POOL.sort((a,b)=>a.i0-b.i0);
+  // wall heights both sides: the plateau above the bed, from the sheet (at least 6 m inside the canyon)
+  WALL=[new Float32Array(N),new Float32Array(N)];
+  for(let i=0;i<N;i++)[-1,1].forEach((sd,k)=>{let m=0;for(let t=WID[i]/2+4;t<=60;t+=4)m=Math.max(m,Fm(CX[i]+NXv[i]*t*sd,CY[i]+NYv[i]*t*sd)-BED[i]);const fade=Math.min(1,(i-A0)/40,(N-1-i)/25);WALL[k][i]=Math.max(i<A0?1:6*Math.max(0,fade),m*Math.max(0,fade)+ (i<A0?0:8*vn(i/30,61+k)));});
+  // ledges above the flood line on the wider flat stretches
+  for(let i=A0+30;i<N-20;i+=1){if(free(i)&&WID[i]>5&&r()<.03){LEDGE.push(i);i+=40;}}
+  // the escape gully: where one wall is lowest in the middle of the canyon (a side ravine)
+  let best=null;for(let i=Math.round(A0+(N-A0)*.3);i<A0+(N-A0)*.75;i++){[0,1].forEach(k=>{if(!best||WALL[k][i]<best.h)best={i,side:k,h:WALL[k][i]};});}
+  if(best){GULLY={i:best.i,side:best.side,known:false};for(let k=-12;k<=12;k++){const j=best.i+k;if(j>0&&j<N)WALL[best.side][j]*=.35+.65*Math.min(1,Math.abs(k)/12);}}
+}
+
+/* ================= the picture of the ground (top view), built once ================= */
+let TER=null;const RES=3;   // pixels per metre in the ground picture
+function buildTerrain(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<N;i++){x0=Math.min(x0,CX[i]);y0=Math.min(y0,CY[i]);x1=Math.max(x1,CX[i]);y1=Math.max(y1,CY[i]);}
+  const M=60;x0-=M;y0-=M;x1+=M;y1+=M;const W=Math.round((x1-x0)*RES),H=Math.round((y1-y0)*RES);
+  // nearest centre point per pixel through 10 m bins
+  const B=10,bw=Math.ceil((x1-x0)/B),bh=Math.ceil((y1-y0)/B),bins=Array.from({length:bw*bh},()=>[]);for(let i=0;i<N;i++)bins[Math.floor((CY[i]-y0)/B)*bw+Math.floor((CX[i]-x0)/B)].push(i);
+  const NI=new Int32Array(W*H),DL=new Float32Array(W*H),HH=new Float32Array(W*H);
+  for(let j=0;j<H;j++){const y=y0+(j+.5)/RES,by=Math.floor((y-y0)/B);for(let i=0;i<W;i++){const x=x0+(i+.5)/RES,bx=Math.floor((x-x0)/B);let bi=-1,bd=1e9;
+    for(let rr=0;rr<=7;rr++){for(let q=-rr;q<=rr;q++)for(let p=-rr;p<=rr;p++){if(Math.max(Math.abs(p),Math.abs(q))!==rr)continue;const X=bx+p,Y=by+q;if(X<0||Y<0||X>=bw||Y>=bh)continue;for(const k of bins[Y*bw+X]){const d=(CX[k]-x)**2+(CY[k]-y)**2;if(d<bd){bd=d;bi=k;}}}if(bi>=0&&bd<=(rr*B)**2)break;}
+    const o=j*W+i;NI[o]=bi;const dl=(x-CX[bi])*NXv[bi]+(y-CY[bi])*NYv[bi];DL[o]=dl;const hw=WID[bi]/2,ad=Math.abs(dl),side=dl<0?0:1,wh=WALL[side][bi];
+    HH[o]=ad<=hw?BED[bi]:ad<=hw+1.2?BED[bi]+wh*(ad-hw)/1.2:Math.max(Fm(x,y),BED[bi]+wh+(ad-hw-1.2)*.15);}}
+  const c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d"),img=g.createImageData(W,H),d=img.data;
+  for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const o=j*W+i,bi=NI[o],ad=Math.abs(DL[o]),hw=WID[bi]/2,x=x0+i/RES,y=y0+j/RES;
+    const gx=(HH[o+1]-HH[o-1])*RES/2,gy=(HH[o+W]-HH[o-W])*RES/2;const sh=clamp(.55+(gx*.35+gy*.5)*.08,0,1);   // light from the north-west, as on the map
+    let col;const n=vn2(x/3,y/3,71)-.5;
+    if(ad<=hw)col=[226,218,203];                                            // the floor: gravel and cobbles
+    else if(ad<=hw+1.2)col=[150,143,133];                                   // the wall itself
+    else{const rockW=6+10*vn2(x/9,y/9,73);if(ad<hw+1.2+rockW)col=[214,208,198];else{const f=vn2(x/22,y/22,75);col=f>.5?[196,216,164]:[214,226,182];}}
+    const f=.78+.38*sh;const q=o*4;d[q]=clamp((col[0]+n*10)*f,0,255);d[q+1]=clamp((col[1]+n*10)*f,0,255);d[q+2]=clamp((col[2]+n*8)*f,0,255);d[q+3]=255;}
+  g.putImageData(img,0,0);
+  // boulders on the floor, trees on the plateau (Atlas circle symbol), scree under the walls
+  const r=rng(77);for(let n=0;n<W*H/180;n++){const i=Math.floor(r()*W),j=Math.floor(r()*H),o=j*W+i,bi=NI[o],ad=Math.abs(DL[o]),hw=WID[bi]/2,x=x0+i/RES,y=y0+j/RES;
+    if(ad<hw-.4&&r()<.5){g.fillStyle="rgba(110,100,88,.55)";g.beginPath();g.arc(i,j,.6+r()*1.6,0,7);g.fill();}
+    else if(ad>hw+18&&vn2(x/22,y/22,75)>.5&&r()<.18){g.strokeStyle="rgba(70,120,55,.85)";g.lineWidth=1;g.beginPath();g.arc(i,j,4+r()*3,0,7);g.stroke();}}
+  // contours every 10 m on the plateau and slopes (index 50 m), never inside the canyon
+  const st=4;for(let lev=Math.ceil(Math.min(...BED)/10)*10;lev<1100;lev+=10){g.strokeStyle=lev%50===0?"rgba(140,92,52,.8)":"rgba(140,92,52,.45)";g.lineWidth=lev%50===0?1.4:.8;g.beginPath();
+    for(let j=0;j<H-st;j+=st)for(let i=0;i<W-st;i+=st){const o=j*W+i;if(Math.abs(DL[o])<WID[NI[o]]/2+1.5)continue;const A=HH[o],Bv=HH[o+st],C=HH[o+st*W+st],Dv=HH[o+st*W];const pts=[];
+      if((A>lev)!==(Bv>lev))pts.push([i+st*(lev-A)/(Bv-A),j]);if((Bv>lev)!==(C>lev))pts.push([i+st,j+st*(lev-Bv)/(C-Bv)]);if((Dv>lev)!==(C>lev))pts.push([i+st*(lev-Dv)/(C-Dv),j+st]);if((A>lev)!==(Dv>lev))pts.push([i,j+st*(lev-A)/(Dv-A)]);
+      if(pts.length>=2){g.moveTo(pts[0][0],pts[0][1]);g.lineTo(pts[1][0],pts[1][1]);}}g.stroke();}
+  TER={c,x0,y0};}
+
+/* ================= state ================= */
+let dead=false,rigRope=100,rigSpits=10,pos=0,clock=8*60,warm=85,ex=12,st=8,inj=[],rope=60,spits=6,ropeLost=false,pnr=null,ended=false,busy=false,seen=null,walked=[],wet=false,camX=0,camY=0,Z=5.5;
+const GEAR=[["harness","Harness",1],["kit","Rope kit (descender, ascenders)",1],["helmet","Helmet",1],["wetsuit","Wetsuit (WE-016)",1],["cpack","Canyon pack",1]];
+$("gear").innerHTML=GEAR.map(([k,t,on])=>`<label><input type="checkbox" id="g-${k}" ${on?"checked":""}><span>${t}</span></label>`).join("");
+const has=k=>k==="escaper"||$("g-"+k).checked,CYs=()=>+$("cy").value,LV=()=>$("level").value,TW=()=>+$("temp").value;
+const GRADE_OPEN=cy=>cy>=90?6:cy>=80?5:cy>=60?4:cy>=40?3:cy>=20?2:1;   // CY3: grade 1 at 0, 2 at 20, 3 at 40, 4 at 60, 5 at 80, 6 at 90
+const realS=m=>Math.max(3,Math.min(60,Math.round(m*1.5)));
+const spend=m=>{clock+=realS(m)/60*4;};          // a blocking action (RM13): the clock runs at R = 4 while it plays
+const move=m=>{clock+=m;};                        // moving on the floor takes its real game time
+function fmt(){const m=Math.round(clock),h=Math.floor((m%1440)/60),mm=m%60;return `${String(h).padStart(2,"0")}:${String(mm).padStart(2,"0")}`;}
+function log(t){const e=document.createElement("div");e.innerHTML=`<b>${fmt()}</b> ${t}`;$("log").prepend(e);}
+function say(t){$("status").textContent=t;}
+function seg10(el,v,col){let s="";for(let i=0;i<10;i++)s+=`<i style="${i<Math.round(v/10)?`background:${col}`:""}"></i>`;el.innerHTML=s;}
+function meters(){seg10($("mWa"),warm,warm<30?"#d0463b":warm<55?"#d9b23c":"#8FC46B");$("vWa").textContent=warm<15?"Danger":warm<30?"Cold":warm<55?"Chilled":"Warm";
+  seg10($("mEx"),ex,ex>=85?"#d0463b":ex>=50?"#d9b23c":"#8FC46B");$("vEx").textContent=ex>=85?"Spent":ex>=70?"Worn":ex>=50?"Tired":"Fresh";
+  seg10($("mSt"),st,st>70?"#d0463b":st>45?"#d9b23c":"#8FC46B");$("vSt").textContent=Math.round(st);
+  $("rigNote").textContent=`In the rig: ${rigRope?rigRope+" m rope":"no rope"}, ${rigSpits} spits.`;$("dRope").textContent=ropeLost?"none (left behind)":`${rope} m (abseils up to ${rope/2} m pulled down)`;$("dSpit").textContent=spits;$("dInj").textContent=inj.length?inj.join(", "):"none";}
+const addEx=v=>{ex=clamp(ex+v,0,100);},addSt=v=>{st=clamp(st+v,0,100);};
+// cold-water clock (CN5): each game minute in the water costs Warmth by water temperature; the wetsuit cuts it to about a third; Canyoning x0.7 at 100 (CY2)
+function cold(mins){const k=Math.max(.2,(22-TW())/10)*1.3*(has("wetsuit")?.34:1)*(1-.3*CYs()/100);warm=clamp(warm-k*mins,0,100);wet=true;if(!has("cpack")&&!bagsWet){bagsWet=true;log("Bags soaked: no canyon pack (GS7).");}}
+let bagsWet=false;
+const inPool=i=>POOL.find(p=>i>=p.i0&&i<=p.i1);
+const lvlDepth=d=>+(d+(LV()==="high"?.5:LV()==="low"?-.4:0)).toFixed(1);
+const flowing=()=>LV()!=="low";
+function grade(knownOnly){let big=0,water=0;FEAT.forEach(f=>{if(knownOnly&&!f.know)return;if(f.t==="drop")big=Math.max(big,f.h);if(f.t==="pothole")water=Math.max(water,LV()==="high"?5:3);});if(POOL.some(p=>!knownOnly||seen[p.i0]))water=Math.max(water,1);
+  const g=big<1?0:big<10?1:big<20?2:big<35?3:big<50?4:big<70?5:6;return Math.min(6,Math.max(g,water));}
+
+/* ================= sight along the floor ================= */
+function see(){const i0=Math.floor(pos);seen[i0]=1;let turn=0,prev=Math.atan2(CY[Math.min(N-1,i0+3)]-CY[i0],CX[Math.min(N-1,i0+3)]-CX[i0]);
+  for(let i=i0+1;i<Math.min(N,i0+60);i++){seen[i]=1;const f=FEAT.find(f=>f.i===i);if(f){if(f.know<1)f.know=1;if(f.t==="drop"&&f.h>2&&i>i0+1)break;}
+    if(i%3===0){const a=Math.atan2(CY[Math.min(N-1,i+3)]-CY[i],CX[Math.min(N-1,i+3)]-CX[i]);let da=a-prev;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;turn+=Math.abs(da);prev=a;if(turn>1.1&&i>i0+8)break;}}
+  for(let i=Math.max(0,i0-8);i<=i0;i++)seen[i]=1;
+  if(GULLY&&seen[GULLY.i]&&(CYs()>=40||pos>GULLY.i))GULLY.known=true;}
+
+/* ================= moving and obstacles ================= */
+function choose(title,text,opts,rows){return new Promise(res=>{const m=$("modal");m.innerHTML=`<div class="h">${title}</div><div class="body"><p class="res">${text}</p>${rows?`<dl>${rows}</dl>`:""}${opts.map((o,i)=>`<button type="button" data-i="${i}" ${o.why?"disabled":""}><span>${o.t}</span>${o.why?`<span class="why">${o.why}</span>`:o.c?`<span class="c">${o.c}</span>`:""}</button>`).join("")}</div>`;m.hidden=false;m.querySelectorAll("button:not(:disabled)").forEach(b=>b.onclick=()=>{m.hidden=true;res(opts[+b.dataset.i].v);});});}
+const tell=(t,x)=>choose(t,x,[{t:"Go on",v:1}]);const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const cyM=()=>1-.5*CYs()/100;   // mishaps x0.5 at Canyoning 100 (CY2)
+// the Escaper (user, 29 Nov): one strand, rope retrieved, but the device can release early; worse in a waterfall (the rope bounces), better with skill
+const escR=wf=>.07*(wf?1.5:1)*(1-.4*CYs()/100);
+// the rig follows on the rim (user, 29 Nov, changes CN8): it reaches you where one wall is 60 m or lower and lowers gear on its line
+const reachAt=i=>i>=0&&i<N&&Math.min(WALL[0][i],WALL[1][i])<=60;
+function rigIdx(){const i0=Math.round(pos);for(let d=0;d<=40;d++){if(reachAt(i0-d))return i0-d;if(reachAt(i0+d)&&seen[i0+d])return i0+d;}let j=i0;while(j>0&&!reachAt(j))j--;return j;}
+const rigReach=()=>entered&&!ended&&Math.abs(rigIdx()-pos)<=3;
+function lookDrop(f){return f.know>=2?`${f.h} m`:`about ${Math.max(2,Math.round(f.h*(1+f.lookErr)))} m`;}
+function lookPool(f){const d=lvlDepth(f.depth);if(!f.depth)return "no pool, rock below";if(f.know>=2)return `${d} m deep`;if(CYs()>=10)return `about ${Math.round(d*2)/2} m deep (pool reading)`;return (f.lookErr>.18?d<2:d>=2)?"looks deep":"looks shallow";}
+const ANC={tree:"a tree on the lip",block:"a jammed block",bridge:"a rock bridge"};
+function passPNR(i,how){if(pnr==null){pnr=i;log(`Point of no return passed (${how}): from here only the end or an escape gully get out.`);}}
+async function walkTo(target){if(busy||ended)return;busy=true;say("");
+  const dir=target>pos?1:-1;
+  while(Math.abs(target-pos)>.5&&!ended){const next=Math.round(pos)+dir;if(next<0||next>=N)break;
+    if(dir<0){// going back up: a drop is climbed back only if 4 m or less and the way back is still open
+      const f=FEAT.find(f=>f.t==="drop"&&f.i===Math.round(pos));if(f){if(pnr!=null&&pos>=pnr){say("Past the point of no return: the way back is closed.");break;}if(f.h>4){say(`A ${f.h} m drop is in the way back: it cannot be climbed back up.`);break;}spend(3);addEx(2);log(`Climbed back up the ${f.h} m step.`);}
+      pos=next;walked.push(pos);see();await sleep(6);continue;}
+    const f=FEAT.find(f=>f.i===next&&!f.passed);
+    if(f){const ok=await obstacle(f);if(!ok)break;if(ended)break;continue;}
+    const p=inPool(next);if(p&&lvlDepth(p.depth)>1.2){move(.05);cold(.05);addEx(.03);}else{move(.1);addEx(.01);if(p&&lvlDepth(p.depth)>0)cold(.03);}   // swim ~1.2 km/h, boulder floor ~0.6 km/h
+    if(!wet)warm=clamp(warm+.02,0,100);else warm=clamp(warm-.02*(has("wetsuit")?.4:1),0,100);
+    pos=next;walked.push(pos);see();await sleep(8);
+    if(pos>=N-1&&!dead){ended=true;log("Out at the main river. The rig has driven round on the rim and waits on the bank (CN8).");await tell("The end of the canyon",`The walls open and the brook runs out into the main river. The rig waits on the bank. ${grade(false)?`Canyon grade ${grade(false)} (CN9), now in the catalog with its survey.`:""}`);}
+    if(warm<15&&!ended){say("Danger of hypothermia: rest on a ledge in the sun, or get out.");}}
+  busy=false;meters();}
+// odds in words (EC3): the player never sees a number for a life-or-death roll
+function odds(p){return p<.04?"a small chance of dying":p<.15?"a real chance of dying":p<.4?"a high chance of dying":p<.75?"death is likely":"almost certain death";}
+// a fall or jump of h metres onto a pool d deep (0 = rock): chance of death, chance of a serious injury
+function landRisk(h,d){const soft=d>0?Math.min(1,d/(1.2+.25*h)):0;const eff=h*(1-.65*soft);const pD=clamp((eff-7)/22,0,.97),pS=clamp((eff-3)/9,0,.95-pD);return {pD,pS};}
+async function land(h,d,what){const {pD,pS}=landRisk(h,d),u=Math.random();
+  if(u<pD){ended=true;dead=true;inj.push("killed");log(`${what}: ${h} m onto ${d>0?`${d} m of water`:"rock"}. The character died here (DN1).`);meters();await tell("The end of this explorer",`${what}. The water was not enough to stop ${Math.round(h)} metres. The canyon keeps the body; the rig waits on the rim, and the next explorer will land on the next flight (DN1-DN5).`);return false;}
+  if(u<pD+pS){inj.push(h>12?"broken leg":"broken ankle");addSt(40);log(`${what}: ${h} m, a serious injury.`);await tell("A bad landing",`${what}. The impact goes through the legs and the back; something gives. You drag yourself out of the water.`);return true;}
+  if(h>4&&u<pD+pS+.3){inj.push("bruised");addSt(15);log(`${what}: ${h} m, bruised and shaken.`);return true;}
+  log(`${what}: ${h} m${d>0?" into the pool":""}.`);return true;}
+const SPIT=n=>`<span class="spit">uses 1 spit (${n} left)</span>`;
+async function obstacle(f){const CY=CYs(),flow=flowing(),hi=LV()==="high";
+  if(f.t==="drop"){f.know=Math.max(f.know,1);const d=lvlDepth(f.depth),gear=has("harness")&&has("kit"),needR=2*f.h,nat=f.anchor||f.equipped,ancOK=nat||spits>0;
+    const jumpMax=CY>=10?10:3,wf=flow&&!f.slide,exact=f.know>=2,hs=exact?`${f.h}`:`~${Math.max(2,Math.round(f.h*(1+f.lookErr)))}`,hs2=exact?`${2*f.h}`:`~${2*Math.max(2,Math.round(f.h*(1+f.lookErr)))}`;
+    const rigT=Math.round((nat?3:15)*(1-.5*CY/100)*(CY>=60?.5:1)+1+f.h/10),jam=Math.round((wf?f.jamB*(hi?2:1):.02)*(exact&&f.analysed?.5:1)*cyM()*100);
+    const anc=nat?"":" · "+SPIT(spits),noBack=" · no way back up";
+    const rows=`<dt>Drop</dt><dd>${lookDrop(f)}${wf?", a waterfall":""}</dd><dt>Below</dt><dd>${lookPool(f)}</dd><dt>Anchor</dt><dd>${f.equipped?"your spit (equipped)":f.anchor?ANC[f.anchor]:`<span class="spit">none: a spit is needed</span>`}</dd><dt>Rope</dt><dd>${ropeLost?"none":`${rope} m`}</dd>`;
+    const opts=[];
+    if(f.h<=4)opts.push({t:"Downclimb",c:`2 game min · Exertion +3 · slip ${Math.round(4*cyM()*(wf?1.5:1))}%${wf?" (wet rock)":""} · can be climbed back`,v:"down"});
+    if(f.depth&&f.h<=jumpMax)opts.push({t:"Jump",c:`1 game min · soaked · ${exact||CY>=10?(d>=1.2+.25*f.h?"deep enough":"too shallow: injury"):"depth not sure"}${f.h>4?noBack:""}`,v:"jump"});
+    if(f.slide&&f.depth)opts.push({t:"Slide",c:`1 game min · soaked · knock ${Math.round(8*cyM())}%${f.h>4?noBack:""}`,v:"slide",why:f.h>4&&CY<20?"a steep slide: needs Canyoning 20":""});
+    const gw=!gear?"needs harness and rope kit":ropeLost?"no rope left":!ancOK?"no anchor and no spit left":"";
+    opts.push({t:"Abseil, pull the rope down",c:`${rigT} game min · rope ${hs2} m doubled${wf?` · in the waterfall: cold, jam ${jam}%`:""}${anc}${noBack}`,v:"rap",why:gw||(rope<needR?`rope too short (${hs2} m doubled)`:"")});
+    if(has("escaper"))opts.push({t:"Abseil on one strand with the Escaper",c:`${rigT} game min · rope ${hs} m, pulled down after · <span class="danger">it may release early: ${escR(wf)<.05?"a small risk":escR(wf)<.09?"a real risk":"a high risk"} of a fall</span>${anc}${noBack}`,v:"esc",why:gw||(rope<f.h?"rope too short":"")});
+    if(f.h>jumpMax||!f.depth){const {pD}=landRisk(f.h,f.depth?d:0);opts.push({t:"Jump anyway",c:`<span class="danger">${exact?odds(pD):"unknown height and depth: "+odds(pD)}</span>${noBack}`,v:"jumpx"});}
+    opts.push({t:"Analyse first",c:"3 game min · exact height, depth, anchor, jam",v:"an",why:exact?"already known":""});
+    opts.push({t:"Not now",c:pnr==null||pos<pnr?"stay above":"",v:"no"});
+    const v=await choose(`Drop · ${lookDrop(f)}`,f.h>12?"The floor ends at a lip; below, the water falls away into the shade.":f.h>4?"The bed drops away over a step of grey limestone.":"A short step in the bed.",opts,rows);
+    if(v==="no")return false;if(v==="an"){analyse();return obstacle(f);}
+    f.know=2;
+    if(v==="down"){spend(2);addEx(3);if(Math.random()<.04*cyM()*(wf?1.5:1)){addSt(8);if(f.depth)log("Slipped on the downclimb and fell into the pool: wet, shaken.");else{inj.push("knock");log("Slipped on the downclimb: a knock.");}}else log(`Downclimbed the ${f.h} m step.`);}
+    if(v==="jump"){spend(1);cold(.5);addSt(f.h>5?6:2);if(f.h>4)passPNR(f.i,"jump");if(d<1.2+.25*f.h){inj.push(f.h>5?"broken ankle":"sprained ankle");addSt(25);await tell("A bad landing",`The pool was shallower than it looked: ${d} m. The foot hits the bottom hard.`);log(`Jumped ${f.h} m into ${d} m of water: ${f.h>5?"broken ankle":"sprained ankle"}.`);}else log(`Jumped ${f.h} m into the pool.`);}
+    if(v==="jumpx"){spend(1);addSt(30);passPNR(f.i,"jump");if(f.depth)cold(.5);const alive=await land(f.h,f.depth?d:0,"Jumped from the lip");if(!alive)return true;}
+    if(v==="slide"){spend(1);cold(.4);if(f.h>4)passPNR(f.i,"slide");if(Math.random()<.08*cyM()){inj.push("knock");log(`Slid down ${f.h} m; the chute was rough: a knock.`);}else log(`Slid ${f.h} m into the pool.`);}
+    if(v==="rap"||v==="fixed"||v==="esc"){if(!nat){spits--;f.equipped=true;log(`Placed a spit on the lip (${spits} left); the drop is equipped.`);}
+      spend(rigT);addEx(1+f.h/25);if(wf){cold(1+f.h/10);addSt(hi?12:4);if(hi&&CY<70){inj.push("bruised (water hammer)");log("High water: the fall hammers you on the way down.");}}
+      if(v==="fixed"){ropeLost=true;passPNR(f.i,"rope left");log(`Abseiled ${f.h} m on one strand; the rope stays on the anchor.`);}
+      else if(v==="esc"){passPNR(f.i,"Escaper");if(Math.random()<escR(wf)){const fh=Math.round(f.h*(.25+.7*Math.random()));addSt(25);const alive=await land(fh,f.depth?d:0,`The Escaper released ${fh} m above the pool`);if(!alive)return true;log("Rope and Escaper fell with you: both recovered.");}
+        else log(`Abseiled ${f.h} m on one strand; the Escaper released at the bottom and the rope came down.`);}
+      else{passPNR(f.i,"pull-down");spend(2);
+        if(Math.random()<jam/100){const w=await choose("The rope jams","Pulling from below, the rope stops dead: it has caught in a crack behind the waterfall.",[{t:"Pull hard",c:"Exertion +8 · frees it 3 times in 4",v:1},{t:"Leave the rope",c:"no more abseils unless the rig lowers one",v:0}]);
+          if(w&&Math.random()<.75){addEx(8);log("The rope jammed; pulled hard and it came free.");}else{ropeLost=true;addEx(w?8:0);log("The rope jammed and stays up there.");}}
+        else log(`Abseiled ${f.h} m${f.anchor?` from ${ANC[f.anchor]}`:" from a spit"}, rope pulled down.`);}}
+    f.passed=true;pos=f.i;walked.push(pos);see();meters();return true;}
+  if(f.t==="pothole"){f.know=2;const lip=f.lip,hold=hi;const opts=[{t:"Climb out",c:`${lip<=1?1:3} game min · cold${lip>1?` · Exertion +${CY>=30?3:6} (a ${lip} m lip)`:" · a low lip"}${hold?" · the water holds you: a hold check":""}`,v:1},{t:"Not now",c:"stay in the pool, getting colder",v:0}];
+    const v=await choose("Pothole",`A round hole full of water, ${f.depth} m deep, the lip ${lip} m above the surface.${hold?" The water circles and pulls you back to the middle.":""}`,opts);if(!v)return false;
+    cold(2);spend(lip<=1?1:3);if(lip>1)addEx(CY>=30?3:6);
+    if(hold){let tries=0;while(Math.random()>.55+.4*CY/100*1.25&&tries<3){tries++;addEx(6);addSt(8);cold(1);await tell("Held by the water","The current spins you back into the middle of the pothole. Again, with the next pulse of water.");}log(`Out of the pothole${tries?` after ${tries} failed tr${tries>1?"ies":"y"} (hold check, RX7)`:""}.`);}
+    else log("Out of the pothole.");f.passed=true;pos=f.i;return true;}
+  if(f.t==="choke"){f.know=2;const opts=[{t:"Climb over the blocks",c:`4 game min · Exertion +4 · dry · a loose block: knock ${Math.round(5*cyM())}%`,v:"over"}];
+    if(f.under)opts.push({t:"Crawl under",c:`3 game min · Exertion +2 · soaked and cold, no fall risk${!has("cpack")?" · bags soak (no canyon pack)":""}`,v:"under",why:hi?"the tunnel is full of water at high water":""});opts.push({t:"Not now",v:0});
+    const v=await choose("Choke",`Fallen blocks jam the canyon from wall to wall, ${f.h} m high.${f.under?" The water runs through a low tunnel underneath.":""}`,opts);if(!v)return false;
+    if(v==="over"){spend(4);addEx(4);if(Math.random()<.05*cyM()){inj.push("knock");log("A block shifted on the choke: a knock.");}else log("Climbed over the choke.");}
+    else{spend(3);addEx(2);cold(1.5);log("Crawled under the choke, in the water.");}
+    f.passed=true;pos=f.i;return true;}
+  if(f.t==="siphon"){const sure=f.know>=2||CY>=80;
+    const v=await choose("The water disappears",sure?"The pool drains under the blocks ahead; the safe line goes over them on the left wall.":"The pool ends against a heap of blocks and the water disappears beneath them.",[{t:sure?"Take the safe line over the blocks":"Swim on",c:sure?"4 game min · Exertion +3 · dry":flowing()?`<span class="danger">unknown: the current pulls under the rock</span>`:"still water: no pull",v:"go"},{t:"Analyse first",c:"5 game min · find the safe line",v:"an",why:sure?"already known":""},{t:"Not now",v:0}]);
+    if(v===0)return false;if(v==="an"){f.know=2;spend(5);log("Analysed the siphon: the water goes under the blocks; a dry line climbs over them on the left.");return obstacle(f);}
+    if(sure||!flowing()){spend(4);addEx(3);log("Passed the siphon by the line over the blocks.");}
+    else{inj.push("cracked ribs");addSt(60);addEx(20);cold(3);await tell("Pulled under","The current takes the legs and pulls you down against the rock. For a long moment there is nothing but water and stone, then a gap, and air. You come out below the blocks, by luck.");log("Swept into the siphon; came out below by luck. In game this is often deadly (CN3).");}
+    f.passed=true;f.know=2;pos=f.i;return true;}
+  return true;}
+function analyse(){if(ended)return;let n=0;const i0=Math.floor(pos);FEAT.forEach(f=>{if(f.i>=i0&&seen[f.i]&&f.i<i0+60&&f.know<2){f.know=2;f.analysed=true;n++;}});spend(3);log(n?`Analysed what is in sight: ${n} obstacle${n>1?"s":""} now exact (stones thrown into the pools, the rope line read).`:"Analysed: nothing new in sight.");meters();}
+
+/* ================= drawing ================= */
+const cvM=$("cvMap"),cM=cvM.getContext("2d"),cvP=$("cvProf"),cP=cvP.getContext("2d");let dpr=1,mw=0,mh=0,pw=0,ph=0;
+function resize(){dpr=Math.min(2,devicePixelRatio||1);let r=$("mapPane").getBoundingClientRect();mw=cvM.width=Math.round(r.width*dpr);mh=cvM.height=Math.round(r.height*dpr);r=$("profPane").getBoundingClientRect();pw=cvP.width=Math.round(r.width*dpr);ph=cvP.height=Math.round(r.height*dpr);}
+new ResizeObserver(resize).observe($("stage"));
+let LQ=[];const label=(c,t,x,y,font,fill,halo,al)=>LQ.push([c,t,x,y,font,fill,halo,al]);
+function flush(c){LQ.filter(a=>a[0]===c).forEach(([c2,t,x,y,font,fill,halo,al])=>{c2.font=font;c2.textAlign=al||"center";c2.lineJoin="round";c2.lineWidth=3.5*dpr;c2.strokeStyle=halo;c2.strokeText(t,x,y);c2.fillStyle=fill;c2.fillText(t,x,y);});LQ=LQ.filter(a=>a[0]!==c);}
+const FONT=s=>`${s*dpr}px "IBM Plex Mono",monospace`;
+let fogPat=null;function fogPattern(){const p=document.createElement("canvas");p.width=p.height=8;const g=p.getContext("2d");g.fillStyle="#2b2e33";g.fillRect(0,0,8,8);g.fillStyle="rgba(232,99,43,.45)";g.fillRect(3,3,1.6,1.6);return cM.createPattern(p,"repeat");}
+const fogC=document.createElement("canvas"),fogG=fogC.getContext("2d");
+function drawMap(){const c=cM,k=Z*dpr;c.setTransform(1,0,0,1,0,0);c.fillStyle="#d9d2c4";c.fillRect(0,0,mw,mh);if(!TER)return;
+  const ip=Math.round(pos),tx=CX[ip],ty=CY[ip];camX+=(tx-camX)*.15;camY+=(ty-camY)*.15;
+  const SX=x=>(x-camX)*k+mw/2,SY=y=>(y-camY)*k+mh/2;
+  c.imageSmoothingEnabled=true;c.drawImage(TER.c,SX(TER.x0),SY(TER.y0),TER.c.width/RES*k,TER.c.height/RES*k);
+  const vis=i=>seen[i];
+  // water: pools, and the running channel at normal or high water
+  const lv=LV();
+  POOL.forEach(p=>{if(!vis(p.i0)&&!vis(p.i1))return;const d=lvlDepth(p.depth);if(d<=0)return;c.fillStyle=d>2?"rgba(96,152,196,.9)":"rgba(143,190,218,.88)";c.beginPath();
+    for(let i=p.i0;i<=p.i1;i++){const hw=WID[i]/2-.25;i===p.i0?c.moveTo(SX(CX[i]+NXv[i]*hw),SY(CY[i]+NYv[i]*hw)):c.lineTo(SX(CX[i]+NXv[i]*hw),SY(CY[i]+NYv[i]*hw));}
+    for(let i=p.i1;i>=p.i0;i--){const hw=WID[i]/2-.25;c.lineTo(SX(CX[i]-NXv[i]*hw),SY(CY[i]-NYv[i]*hw));}c.closePath();c.fill();c.strokeStyle="#4F8FC0";c.lineWidth=.8*dpr;c.stroke();});
+  if(lv!=="low"){c.strokeStyle="#4F8FC0";c.lineCap="round";c.lineWidth=(lv==="high"?Math.min(3,WID[ip]*.6):.7)*k;c.globalAlpha=.75;c.beginPath();let on=false;for(let i=0;i<N;i++){if(!vis(i)||i<A0-10){on=false;continue;}on?c.lineTo(SX(CX[i]),SY(CY[i])):c.moveTo(SX(CX[i]),SY(CY[i]));on=true;}c.stroke();c.globalAlpha=1;}
+  // the main river at the canyon's foot (from the sheet's river lines)
+  c.lineCap="round";c.lineJoin="round";D.river.forEach(L=>{c.strokeStyle="#4F8FC0";c.lineWidth=24*k;c.beginPath();L.forEach((q,n)=>n?c.lineTo(SX(q[0]*U),SY(q[1]*U)):c.moveTo(SX(q[0]*U),SY(q[1]*U)));c.stroke();c.strokeStyle="#A9D0E0";c.lineWidth=22*k;c.stroke();});
+  // the walls in the Atlas cliff style: the rim line with teeth pointing down into the canyon
+  [-1,1].forEach((sd,kk)=>{c.strokeStyle="#3F3A35";c.lineWidth=1.3*dpr;c.beginPath();let on=false;for(let i=A0;i<N;i++){if(!vis(i)||WALL[kk][i]<2.5){on=false;continue;}const o=WID[i]/2+1.2;const x=SX(CX[i]+NXv[i]*o*sd),y=SY(CY[i]+NYv[i]*o*sd);on?c.lineTo(x,y):c.moveTo(x,y);on=true;}c.stroke();
+    c.lineWidth=1*dpr;c.beginPath();for(let i=A0;i<N;i+=2){if(!vis(i)||WALL[kk][i]<2.5)continue;const o=WID[i]/2+1.2,L=Math.min(1.6,.4+WALL[kk][i]/40);c.moveTo(SX(CX[i]+NXv[i]*o*sd),SY(CY[i]+NYv[i]*o*sd));c.lineTo(SX(CX[i]+NXv[i]*(o-L)*sd),SY(CY[i]+NYv[i]*(o-L)*sd));}c.stroke();});
+  // ledges, escape gully, drops and obstacles (survey notation), anchors
+  LEDGE.forEach(i=>{if(!vis(i))return;c.strokeStyle="#2b2520";c.lineWidth=1*dpr;c.setLineDash([3*dpr,2*dpr]);const x=SX(CX[i]+NXv[i]*(WID[i]/2-1)),y=SY(CY[i]+NYv[i]*(WID[i]/2-1));c.strokeRect(x-1.2*k,y-1.2*k,2.4*k,2.4*k);c.setLineDash([]);});
+  if(GULLY&&GULLY.known){const i=GULLY.i,sd=GULLY.side?1:-1,o=WID[i]/2+2;const x=SX(CX[i]+NXv[i]*o*sd),y=SY(CY[i]+NYv[i]*o*sd),x2=SX(CX[i]+NXv[i]*(o+12)*sd),y2=SY(CY[i]+NYv[i]*(o+12)*sd);c.strokeStyle="#2F7DF6";c.lineWidth=2.2*dpr;c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke();const a=Math.atan2(y2-y,x2-x);c.fillStyle="#2F7DF6";c.beginPath();c.moveTo(x2+Math.cos(a)*8*dpr,y2+Math.sin(a)*8*dpr);c.lineTo(x2+Math.cos(a+2.4)*7*dpr,y2+Math.sin(a+2.4)*7*dpr);c.lineTo(x2+Math.cos(a-2.4)*7*dpr,y2+Math.sin(a-2.4)*7*dpr);c.fill();label(c,"escape gully",x2,y2-9*dpr,FONT(10.5),"#1d3f75","rgba(239,230,210,.9)");}
+  FEAT.forEach(f=>{if(!f.know)return;const i=f.i,hw=WID[i]/2;const ax=SX(CX[i]+NXv[i]*hw),ay=SY(CY[i]+NYv[i]*hw),bx=SX(CX[i]-NXv[i]*hw),by=SY(CY[i]-NYv[i]*hw),lx=SX(CX[i]+NXv[i]*(hw+6)),ly=SY(CY[i]+NYv[i]*(hw+6));
+    if(f.t==="drop"){c.strokeStyle="#2b2520";c.lineWidth=2.4*dpr;c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();
+      // ticks pointing downstream, as a cave survey pitch
+      const j=Math.min(N-1,i+2),dx=SX(CX[j])-SX(CX[i]),dy=SY(CY[j])-SY(CY[i]),l=Math.hypot(dx,dy)||1;c.lineWidth=1*dpr;c.beginPath();for(let t=.2;t<=.8;t+=.2){const x=ax+(bx-ax)*t,y=ay+(by-ay)*t;c.moveTo(x,y);c.lineTo(x+dx/l*4*dpr,y+dy/l*4*dpr);}c.stroke();
+      const tag=f.slide&&f.depth?"Sl":flowing()&&!f.slide?"Wf":f.h<=4?"St":"P";const needSpit=f.know>=2&&!f.anchor&&!f.equipped&&!f.passed;label(c,`${tag} ${f.know>=2?f.h:"~"+Math.max(2,Math.round(f.h*(1+f.lookErr)))}${needSpit?" · spit":""}`,lx,ly,`600 ${10.5*dpr}px "IBM Plex Mono",monospace`,needSpit?"#9a5a06":"#2b2520",needSpit?"rgba(255,232,180,.95)":"rgba(239,230,210,.92)");
+      if(f.know>=2&&(f.anchor||f.equipped)){const x=SX(CX[i-1]),y=SY(CY[i-1]);c.lineWidth=1.6*dpr;if(f.equipped){c.strokeStyle="#E8632B";c.beginPath();c.moveTo(x-3*dpr,y);c.lineTo(x+3*dpr,y);c.moveTo(x,y-3*dpr);c.lineTo(x,y+3*dpr);c.stroke();}
+        else{c.strokeStyle="#2b2520";c.beginPath();if(f.anchor==="tree"){c.strokeStyle="#4f7f3a";c.arc(x,y,3*dpr,0,7);}else if(f.anchor==="block"){c.moveTo(x,y-3.5*dpr);c.lineTo(x+3.5*dpr,y+2.5*dpr);c.lineTo(x-3.5*dpr,y+2.5*dpr);c.closePath();}else{c.arc(x,y+2*dpr,3.5*dpr,Math.PI,0);}c.stroke();}}}
+    else{const sym={pothole:"Ph",choke:"Ch",siphon:"S!"}[f.t];c.strokeStyle=f.t==="siphon"?"#d0463b":"#2b2520";c.lineWidth=1.6*dpr;c.beginPath();if(f.t==="pothole")c.arc(SX(CX[i]),SY(CY[i]),Math.max(4*dpr,1.4*k),0,7);else if(f.t==="choke"){for(let t=-1;t<=1;t++){c.moveTo(SX(CX[i]+NXv[i]*t*hw*.6)-3*dpr,SY(CY[i]+NYv[i]*t*hw*.6));c.arc(SX(CX[i]+NXv[i]*t*hw*.6),SY(CY[i]+NYv[i]*t*hw*.6),3*dpr,0,7);}}else{c.moveTo(ax,ay);c.lineTo(bx,by);}c.stroke();
+      label(c,f.t==="siphon"&&f.know<2&&CYs()<80?"the water disappears":sym+(f.t==="choke"?` ${f.h}`:f.t==="pothole"&&f.know>=2?` lip ${f.lip}`:""),lx,ly,`600 ${10.5*dpr}px "IBM Plex Mono",monospace`,f.t==="siphon"?"#8a2a22":"#2b2520","rgba(239,230,210,.92)");}});
+  // the point of no return, once passed
+  if(pnr!=null){const i=pnr,hw=WID[i]/2+3;c.strokeStyle="#d0463b";c.lineWidth=2*dpr;c.setLineDash([5*dpr,4*dpr]);c.beginPath();c.moveTo(SX(CX[i]+NXv[i]*hw),SY(CY[i]+NYv[i]*hw));c.lineTo(SX(CX[i]-NXv[i]*hw),SY(CY[i]-NYv[i]*hw));c.stroke();c.setLineDash([]);label(c,"no return",SX(CX[i]-NXv[i]*(hw+4)),SY(CY[i]-NYv[i]*(hw+4)),FONT(10.5),"#8a2a22","rgba(239,230,210,.92)");}
+  // head and end
+  label(c,"head",SX(CX[A0]+NXv[A0]*14),SY(CY[A0]+NYv[A0]*14),`600 ${11*dpr}px "IBM Plex Mono",monospace`,"#2b2520","rgba(239,230,210,.92)");
+  if(vis(N-1))label(c,"main river · the rig waits",SX(CX[N-1]+NXv[N-1]*16),SY(CY[N-1]+NYv[N-1]*16),`600 ${11*dpr}px "IBM Plex Mono",monospace`,"#1d3f75","rgba(239,230,210,.92)");
+  // fog of war: slate with the cadmium dot matrix, cleared along what has been seen
+  if(fogC.width!==mw||fogC.height!==mh){fogC.width=mw;fogC.height=mh;}fogG.globalCompositeOperation="source-over";fogG.clearRect(0,0,mw,mh);fogG.fillStyle=fogPat||(fogPat=fogPattern());fogG.fillRect(0,0,mw,mh);
+  fogG.globalCompositeOperation="destination-out";fogG.lineCap="round";fogG.lineJoin="round";fogG.filter=`blur(${6*dpr}px)`;fogG.strokeStyle="#000";
+  let run=null;const flushRun=()=>{if(run&&run.length){fogG.lineWidth=46*k;fogG.beginPath();run.forEach(([x,y],n)=>n?fogG.lineTo(x,y):fogG.moveTo(x,y));if(run.length===1)fogG.lineTo(run[0][0]+.1,run[0][1]);fogG.stroke();}run=null;};
+  for(let i=0;i<N;i++){if(seen[i]){(run=run||[]).push([SX(CX[i]),SY(CY[i])]);}else flushRun();}flushRun();fogG.filter="none";c.drawImage(fogC,0,0);
+  // walked line and the character
+  c.strokeStyle="#E8632B";c.lineWidth=2*dpr;c.beginPath();walked.forEach((i,n)=>{const x=SX(CX[i]),y=SY(CY[i]);n?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();
+  const px=SX(CX[ip]),py=SY(CY[ip]);c.fillStyle="#E8632B";c.strokeStyle="rgba(0,0,0,.55)";c.lineWidth=1.5*dpr;c.beginPath();c.rect(px-2*dpr,py-10*dpr,4*dpr,20*dpr);c.rect(px-10*dpr,py-2*dpr,20*dpr,4*dpr);c.stroke();c.fill();
+  // scale bar
+  const sbm=Z>=6?10:Z>=3?20:50;const sbx=14*dpr,sby=mh-16*dpr;c.fillStyle="#2b2520";c.fillRect(sbx,sby,sbm*k,3*dpr);label(c,`${sbm} m`,sbx+sbm*k/2,sby-5*dpr,FONT(10),"#2b2520","rgba(239,230,210,.9)");
+  flush(c);
+  const kn=grade(true);$("hud").textContent=`Canyon · grade ${kn?(FEAT.every(f=>f.know)?kn:"≥ "+kn):"?"} (as known) · Canyoning opens ${GRADE_OPEN(CYs())}\nWater ${LV()}, ${TW()} °C · ${Math.round(Math.max(0,pos-A0))} m in · ${fmt()}`;}
+// the side strip (CN1): bed, pools and water line, the walls' rims dashed, drops with their heights; only what has been seen
+function drawProf(){const c=cP;c.setTransform(1,0,0,1,0,0);c.fillStyle="#EFE6D2";c.fillRect(0,0,pw,ph);if(!BED)return;const m=[48*dpr,16*dpr,22*dpr,24*dpr];
+  let zmin=1e9,zmax=-1e9;for(let i=A0-10;i<N;i++){if(i<0)continue;zmin=Math.min(zmin,BED[i]);zmax=Math.max(zmax,BED[i]+Math.max(WALL[0][i],WALL[1][i]));}zmin-=10;
+  const PX=i=>m[3]+(i-(A0-10))/(N-(A0-10))*(pw-m[1]-m[3]),PY=z=>ph-m[2]-(z-zmin)/(zmax-zmin)*(ph-m[0]-m[2]);
+  c.strokeStyle="rgba(140,92,52,.35)";c.lineWidth=1;c.font=FONT(10);c.fillStyle="#6b5d4c";c.textAlign="right";for(let z=Math.ceil(zmin/50)*50;z<zmax;z+=50){c.beginPath();c.moveTo(m[3],PY(z));c.lineTo(pw-m[1],PY(z));c.stroke();c.fillText(`${z}`,m[3]-4*dpr,PY(z)+3*dpr);}
+  // rims
+  c.strokeStyle="rgba(63,58,53,.5)";c.setLineDash([4*dpr,3*dpr]);c.lineWidth=1*dpr;c.beginPath();let on=false;for(let i=Math.max(0,A0-10);i<N;i++){if(!seen[i]){on=false;continue;}const z=BED[i]+Math.max(WALL[0][i],WALL[1][i]);on?c.lineTo(PX(i),PY(z)):c.moveTo(PX(i),PY(z));on=true;}c.stroke();c.setLineDash([]);
+  // rock under the bed, the bed itself
+  c.fillStyle="rgba(150,143,133,.16)";for(let i=Math.max(0,A0-10);i<N;i++){if(!seen[i])continue;c.fillRect(PX(i),PY(BED[i]),PX(i+1)-PX(i)+.5,ph-m[2]-PY(BED[i]));}   // rock under the seen bed only
+  POOL.forEach(p=>{if(!seen[p.i0])return;const d=lvlDepth(p.depth);if(d<=0)return;c.fillStyle="rgba(96,152,196,.75)";const z=BED[p.i0];c.fillRect(PX(p.i0),PY(z),Math.max(2*dpr,PX(p.i1)-PX(p.i0)),Math.max(2*dpr,PY(z-d)-PY(z)));});
+  c.strokeStyle="#2b2520";c.lineWidth=1.8*dpr;c.beginPath();on=false;for(let i=Math.max(0,A0-10);i<N;i++){if(!seen[i]){on=false;continue;}on?c.lineTo(PX(i),PY(BED[i])):c.moveTo(PX(i),PY(BED[i]));on=true;}c.stroke();
+  FEAT.forEach(f=>{if(!f.know||f.t!=="drop"||f.h<4)return;label(c,`${f.know>=2?f.h:"~"+Math.max(2,Math.round(f.h*(1+f.lookErr)))}`,PX(f.i)+10*dpr,PY(BED[f.i]+f.h/2),FONT(9.5),"#2b2520","rgba(239,230,210,.9)");});
+  if(pnr!=null){c.strokeStyle="#d0463b";c.setLineDash([4*dpr,3*dpr]);c.beginPath();c.moveTo(PX(pnr),m[0]);c.lineTo(PX(pnr),ph-m[2]);c.stroke();c.setLineDash([]);label(c,"no return",PX(pnr),m[0]-4*dpr,FONT(10),"#8a2a22","rgba(239,230,210,.9)");}
+  if(GULLY&&GULLY.known){label(c,"↑ gully",PX(GULLY.i),PY(BED[GULLY.i]+Math.max(WALL[0][GULLY.i],WALL[1][GULLY.i]))-6*dpr,FONT(10),"#1d3f75","rgba(239,230,210,.9)");}
+  c.strokeStyle="#E8632B";c.lineWidth=2*dpr;c.beginPath();walked.forEach((i,n)=>n?c.lineTo(PX(i),PY(BED[i])):c.moveTo(PX(i),PY(BED[i])));c.stroke();
+  const ip=Math.round(pos);c.fillStyle="#E8632B";c.beginPath();c.arc(PX(ip),PY(BED[ip]),4*dpr,0,7);c.fill();
+  label(c,"head",PX(A0),PY(BED[A0])-10*dpr,FONT(10),"#2b2520","rgba(239,230,210,.9)");if(seen[N-1])label(c,"river",PX(N-1)-14*dpr,PY(BED[N-1])-8*dpr,FONT(10),"#1d3f75","rgba(239,230,210,.9)");
+  c.fillStyle="#6b5d4c";c.font=FONT(10);c.textAlign="left";c.fillText("side strip: bed, pools, rims (dashed)",m[3],14*dpr);flush(c);}
+function drawInset(){const c=$("inset").getContext("2d"),W=440;c.clearRect(0,0,W,W);if(!IMG)return;c.drawImage(IMG,0,0,W,W);const [rx,ry,rw,rh]=D.region,S=W/rw/U;const X=x=>(x/U-rx)*W/rw,Y=y=>(y/U-ry)*W/rh;
+  c.strokeStyle="#E8632B";c.lineWidth=3;c.beginPath();walked.forEach((i,n)=>n?c.lineTo(X(CX[i]),Y(CY[i])):c.moveTo(X(CX[i]),Y(CY[i])));c.stroke();
+  const ip=Math.round(pos);c.fillStyle="#E8632B";c.strokeStyle="rgba(0,0,0,.6)";c.lineWidth=1.5;const x=X(CX[ip]),y=Y(CY[ip]);c.beginPath();c.rect(x-2,y-9,4,18);c.rect(x-9,y-2,18,4);c.stroke();c.fill();
+  if(GULLY&&GULLY.known){c.fillStyle="#2F7DF6";c.beginPath();c.arc(X(CX[GULLY.i]),Y(CY[GULLY.i]),5,0,7);c.fill();}}
+
+/* ================= start, gear check at the head (CN7) ================= */
+async function head(){if(busy)return;busy=true;see();const known=FEAT.filter(f=>f.know&&f.t==="drop"),lg=known.reduce((m,f)=>Math.max(m,f.h),0),g=grade(true),open=GRADE_OPEN(CYs());
+  const unk=FEAT.some(f=>!f.know&&f.t==="drop"),loss=Math.round(ZT[A0]-ZT[N-1]),myR=+$("rope").value,rigR=+$("rigRope").value,need=lg?2*lg:0;
+  // height-loss indicator (user, 29 Nov): what the map says the canyon drops, against the rope known to be needed and the rope carried
+  const mx=Math.max(loss,need,myR+rigR,1),bar=(t,v,col,txt)=>`<span>${t}</span><span><i style="width:${Math.max(2,v/mx*100)}%;background:${col}"></i></span><span>${txt}</span>`;
+  const bars=`<div class="hbars">${bar("Height loss (map)",loss,"#8a7a62",`${loss} m`)}${bar("Known drops, summed",known.reduce((a,f)=>a+f.h,0),"#6e665a",`${known.reduce((a,f)=>a+f.h,0)} m`)}${bar("Rope for the longest",need,"#E8A33B",need?`${need} m`:"?")}${bar("Your rope",myR,"#E8632B",`${myR} m`)}${bar("In the rig",rigR,"#2F7DF6",rigR?`${rigR} m`:"none")}</div><p class="c" style="margin:0 0 8px;font-size:11.5px;text-align:left">A pulled-down rope is used again at every drop: the longest drop sets the rope (twice its height doubled, or once on a single strand with the Escaper, which you always carry). The height loss tells how much abseiling to expect; ${unk?"most drops are still out of sight.":"all drops are known."}</p>`;
+  const rows=`<dt>Grade</dt><dd>${g?g:"?"} as seen from the head (CN9)${unk?", more drops out of sight":""}</dd>`+GEAR.map(([k,t])=>`<dt>${t.split(" (")[0]}</dt><dd>${has(k)?"yes":"no"}</dd>`).join("")+`<dt>Escaper</dt><dd>always carried</dd><dt>Spits</dt><dd><span class="spit">${$("spits").value}</span> carried, ${$("rigSpits").value} in the rig</dd><dt>Water</dt><dd>${LV()}, ${TW()} °C</dd>`;
+  const why=LV()==="flood"?"the canyon is closed in flood (CN5)":LV()==="high"&&CYs()<70?"high water opens at Canyoning 70":g>open?`grade ${g}: your Canyoning opens grade ${open}`:"";
+  const v=await choose("The canyon head",`The plateau stream slides into a cleft and is gone between grey walls. From here you see down to the first bend; the rest is a guess.</p>${bars}<p class="res" style="display:none">`,[{t:"Go down",c:"the rig follows on the rim",v:1,why},{t:"Not today",v:0}],rows);
+  busy=false;if(v){entered=true;log(`Into the canyon with ${rope} m of rope, ${spits} spits${has("wetsuit")?", wetsuit on":""}.`);say("Click on the floor ahead to move.");}else say("Gear and water can be changed, then New start.");}
+let entered=false;
+// camp (CN8): on a ledge above the flood line, or on a bank (a wide dry floor) except at high water
+$("camp").onclick=async()=>{if(busy||!entered||ended)return;const i=Math.round(pos),led=LEDGE.some(l=>Math.abs(l-i)<4),bank=WID[i]>=5.5&&!inPool(i);
+  if(!led&&!(bank&&LV()!=="high")){say(bank?"At high water the banks can be flooded: only a ledge above the flood line.":"No room for a camp here: a ledge above the flood line or a wide dry bank.");return;}
+  const rg=rigReach();const v=await choose("Camp in the canyon",`${led?"A ledge above the flood line":"A dry bank of gravel"}, the walls closing the sky to a strip. ${rg?"The rig is right above and lowers the tent and the sleeping bag.":"The rig is out of reach: a bivouac with what you carry."}`,[{t:"Camp until morning",c:rg?"Warmth back to full · Exertion and Stress down":"colder night · Exertion and Stress down",v:1},{t:"Not here",v:0}]);if(!v)return;
+  const h=(clock/60)%24;clock+=((h<7?7-h:24-h+7))*60;warm=rg?95:Math.max(warm,65);addEx(-60);addSt(-20);wet=false;log(rg?"Camped in the canyon, the rig's tent lowered from the rim.":"Bivouac in the canyon with what was carried; a cold night.");meters();};
+// call the rig: it lowers rope and spits on its line from the rim, and takes back what you hand up
+$("callrig").onclick=async()=>{if(busy||!entered||ended)return;if(!rigReach()){say("The rig cannot reach you here: the walls are over 60 m on both sides. It waits at the next low wall (rig mark).");return;}busy=true;
+  const opts=[];if(rigRope)opts.push({t:`Take the ${rigRope} m rope`,c:ropeLost?"you have no rope":`hand up your ${rope} m rope`,v:"rope"});if(rigSpits)opts.push({t:`Take ${Math.min(5,rigSpits)} spits`,c:`${rigSpits} in the rig`,v:"spits"});opts.push({t:"Nothing",v:0});
+  const v=await choose("The rig above",`The rig leans over the rim ${Math.round(Math.min(WALL[0][Math.round(pos)],WALL[1][Math.round(pos)]))} m above and lets down its line (15 game min).`,opts);
+  if(v){spend(15);if(v==="rope"){const t=rigRope;if(ropeLost){rigRope=0;}else{rigRope=rope;}rope=t;ropeLost=false;log(`The rig lowered the ${t} m rope.`);}else{const n=Math.min(5,rigSpits);rigSpits-=n;spits+=n;log(`The rig lowered ${n} spits.`);}}busy=false;meters();};
+
+function reset(){if(busy)return;pos=Math.max(0,A0-6);clock=+$("hour").value*60;warm=85;ex=12;st=8;inj=[];rope=+$("rope").value;spits=+$("spits").value;ropeLost=false;pnr=null;ended=false;dead=false;rigRope=+$("rigRope").value;rigSpits=+$("rigSpits").value;wet=false;bagsWet=false;entered=false;walked=[pos];seen=new Uint8Array(N);
+  FEAT.forEach(f=>{f.know=0;f.passed=false;f.equipped=false;f.analysed=false;});if(GULLY)GULLY.known=false;camX=CX[Math.round(pos)];camY=CY[Math.round(pos)];$("log").innerHTML="";see();meters();head();}
+
+/* ================= input ================= */
+function nearestIdx(px,py){const k=Z*dpr;let bi=-1,bd=1e9;for(let i=0;i<N;i++){const x=(CX[i]-camX)*k+mw/2,y=(CY[i]-camY)*k+mh/2,d=(x-px)**2+(y-py)**2;if(d<bd){bd=d;bi=i;}}return Math.sqrt(bd)<40*dpr?bi:-1;}
+$("cvMap").addEventListener("click",e=>{if(busy)return;if(!entered){head();return;}const r=cvM.getBoundingClientRect(),i=nearestIdx((e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr);if(i<0)return;if(!seen[i]){say("Not seen yet: you can only go where you have seen.");return;}walkTo(i);});
+$("cvMap").addEventListener("mousemove",e=>{const r=cvM.getBoundingClientRect(),px=(e.clientX-r.left)*dpr,py=(e.clientY-r.top)*dpr,i=nearestIdx(px,py),tip=$("tip");if(i<0||!seen[i]){tip.hidden=true;return;}
+  const f=FEAT.find(f=>Math.abs(f.i-i)<=2&&f.know);const p=inPool(i);let t=f?(f.t==="drop"?`Drop, ${lookDrop(f)}; below: ${lookPool(f)}`:f.t==="pothole"?"Pothole":f.t==="choke"?"Choke: blocks wall to wall":f.know>=2||CYs()>=80?"Siphon: the safe line goes over the blocks":"The water disappears under the blocks"):p?`Pool, ${lvlDepth(p.depth)>1.2?"swim":"wade"}`:LEDGE.some(l=>Math.abs(l-i)<3)?"Ledge above the flood line: rest":`Floor, ${WID[i].toFixed(1)} m wide, walls ${Math.round(Math.min(WALL[0][i],WALL[1][i]))}-${Math.round(Math.max(WALL[0][i],WALL[1][i]))} m`;
+  tip.textContent=t;tip.hidden=false;tip.style.left=(e.clientX-$("stage").getBoundingClientRect().left+14)+"px";tip.style.top=(e.clientY-$("stage").getBoundingClientRect().top+12)+"px";});
+$("cvMap").addEventListener("mouseleave",()=>{$("tip").hidden=true;});
+$("cvProf").addEventListener("click",e=>{if(busy||!entered)return;const r=cvP.getBoundingClientRect(),px=(e.clientX-r.left)*dpr;const m3=24*dpr,m1=16*dpr;const i=Math.round((A0-10)+(px-m3)/(pw-m1-m3)*(N-(A0-10)));if(i>=0&&i<N&&seen[i])walkTo(i);});
+$("zIn").onclick=()=>{Z=Math.min(10,Z*1.4);};$("zOut").onclick=()=>{Z=Math.max(1.5,Z/1.4);};
+$("cvMap").addEventListener("wheel",e=>{e.preventDefault();Z=clamp(Z*(e.deltaY<0?1.12:1/1.12),1.5,10);},{passive:false});
+$("analyse").onclick=()=>{if(busy||!entered)return;analyse();};
+$("rest").onclick=()=>{if(busy||!entered||ended)return;const l=LEDGE.find(l=>Math.abs(l-pos)<4);if(!l){say("No room to rest here: a ledge above the flood line is needed (CN8).");return;}move(20);warm=clamp(warm+(has("wetsuit")?14:9),0,100);addEx(-15);addSt(-8);wet=false;log("Rested on a ledge above the flood line; warmer, breath back.");meters();};
+$("escape").onclick=async()=>{if(busy||!entered||ended)return;if(!GULLY||!GULLY.known||Math.abs(GULLY.i-pos)>4){say(GULLY&&GULLY.known?"Go to the escape gully first (blue arrow).":"No escape known here.");return;}
+  const v=await choose("Escape gully","A side ravine breaks the wall: loose and steep, but it climbs out to the plateau. The rig can drive round to its top.",[{t:"Climb out",c:"about 40 game min",v:1},{t:"Stay in the canyon",v:0}]);if(!v)return;move(40);addEx(12);ended=true;log("Left the canyon by the escape gully; the rig meets you on the rim (CN6, CN8).");say("Out by the escape gully. The big map returns.");meters();};
+$("reset").onclick=()=>reset();
+["level","temp","cy"].forEach(id=>$(id).onchange=()=>{if(!entered)reset();meters();});["rope","spits"].forEach(id=>$(id).onchange=()=>{if(!entered){rope=+$("rope").value;spits=+$("spits").value;meters();}});GEAR.forEach(([k])=>$("g-"+k).onchange=()=>meters());
+$("hour").oninput=e=>{const v=+e.target.value;$("hourv").textContent=String(Math.floor(v)).padStart(2,"0")+(v%1?":30":":00");if(!entered)clock=v*60;};
+$("legend").innerHTML=[
+  [`<path d="M2 4h26" stroke="#3F3A35" stroke-width="1.4"/><path d="M5 4v4M10 4v4M15 4v4M20 4v4M25 4v4" stroke="#3F3A35"/>`,"Canyon wall (Atlas cliff), teeth down into the canyon"],
+  [`<rect x="2" y="3" width="26" height="8" fill="#8fbeda" stroke="#4F8FC0"/>`,"Pool (darker: deep), the running water"],
+  [`<path d="M4 7h22" stroke="#2b2520" stroke-width="2.4"/><path d="M8 7v3M15 7v3M22 7v3" stroke="#2b2520"/>`,"Drop: P pitch, Wf waterfall, St step, Sl slide"],
+  [`<circle cx="15" cy="7" r="4" fill="none" stroke="#2b2520" stroke-width="1.6"/>`,"Ph pothole · Ch choke"],
+  [`<path d="M8 7h14" stroke="#d0463b" stroke-width="1.6"/>`,"S! siphon: the water goes under"],
+  [`<circle cx="9" cy="7" r="3" fill="none" stroke="#4f7f3a" stroke-width="1.6"/><path d="M18 4l3 5h-6z" fill="none" stroke="#2b2520" stroke-width="1.4"/><path d="M26 4v6M23 7h6" stroke="#E8632B" stroke-width="1.6"/>`,"Anchors: tree, block, your spit"],
+  [`<rect x="2" y="2" width="26" height="10" fill="rgba(255,232,180,.95)"/><text x="15" y="10" font-size="8" text-anchor="middle" fill="#9a5a06" font-family="monospace">spit</text>`,"Drop with no natural anchor: needs a spit"],
+  [`<rect x="11" y="3" width="8" height="8" fill="none" stroke="#2b2520" stroke-dasharray="2 2"/>`,"Ledge above the flood line: rest, camp"],
+  [`<path d="M4 7h18" stroke="#2F7DF6" stroke-width="2.2"/><path d="M26 7l-5-3v6z" fill="#2F7DF6"/>`,"Escape gully"],
+  [`<path d="M3 7h24" stroke="#d0463b" stroke-width="2" stroke-dasharray="5 4"/>`,"Point of no return (once passed)"],
+  [`<path d="M3 7h24" stroke="#E8632B" stroke-width="2"/>`,"Your way"],
+  [`<rect x="1" y="1" width="28" height="12" fill="#2b2e33"/><circle cx="8" cy="7" r="1" fill="#E8632B"/><circle cx="16" cy="7" r="1" fill="#E8632B"/><circle cx="24" cy="7" r="1" fill="#E8632B"/>`,"Not seen yet"]
+].map(([s,t])=>`<svg viewBox="0 0 30 14" aria-hidden="true">${s}</svg><span>${t}</span>`).join("");
+window.__cn={state:()=>({dead,rigRope,rigSpits,pos,A0,N,ended,pnr,warm,ex,st,inj:inj.slice(),rope,ropeLost,spits,entered,feats:FEAT.map(f=>({t:f.t,i:f.i,h:f.h,know:f.know,passed:f.passed}))}),walkTo,analyse,obstacle};
+
+(async()=>{try{const [img,d]=await Promise.all([new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src="canyon_base.webp";}),fetch("canyon_data.json").then(r=>r.json())]);
+  IMG=img;D=d;prep();generate();buildTerrain();resize();$("loading").hidden=true;reset();
+  (function frame(){drawMap();drawProf();drawInset();requestAnimationFrame(frame);})();}
+  catch(e){$("loading").textContent="Could not load the Atlas sheet: "+e.message;}})();
+</script>

@@ -1,0 +1,275 @@
+<title>Ridge Traverse</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=EB+Garamond:wght@400;500;600&display=swap">
+<style>
+/* Ridge traverse, balance version (RM14 as decided 29 Nov): the crest seen from above, the character walks on by itself, the player keeps the balance cursor in the zone
+   with the arrow keys (as in the reflex checks). Platforms stop the balance for a rest and an anchor; long balanced stretches place anchors on their own. */
+:root{
+  --bench:#141518; --panel:#1C1E22; --line:#34373d; --cream:#EFE6D2; --dim:#a7a090;
+  --amber:#E8A33B; --amber-dim:#8a6224; --orange:#E8632B; --blue:#2F7DF6;
+  --ui:"IBM Plex Mono",ui-monospace,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  --serif:"EB Garamond",Georgia,serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+body{background:var(--bench);color:var(--cream);font-family:var(--ui);font-size:13px;line-height:1.45;margin:0}
+.wrap{max-width:1360px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 32px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:17px;margin:0;font-weight:600;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--dim);max-width:90ch;font-size:12.5px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px}
+.stage{position:relative;height:560px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#cfc6b2;outline:none}
+.stage:focus-visible{box-shadow:0 0 0 2px var(--amber)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{position:absolute;left:10px;top:10px;background:rgba(28,30,34,.88);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:11.5px;white-space:pre;pointer-events:none;font-variant-numeric:tabular-nums}
+.pad{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
+.pad button{width:54px;height:44px;font-size:18px}
+.result{min-height:2.6em;font-family:var(--serif);font-size:17px;line-height:1.45;max-width:80ch}
+aside{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0}
+aside h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 4px;font-weight:600}
+.f{display:grid;grid-template-columns:110px 1fr;gap:5px 8px;align-items:center;font-size:12px}.f label{color:var(--dim)}
+.meter{display:grid;grid-template-columns:90px 1fr 34px;gap:6px;align-items:center;font-size:12px}
+.seg{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;height:9px}.seg i{background:#2c2f35;border-radius:1px}
+.meter span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+dl.st{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:12px}dl.st dt{color:var(--dim)}dl.st dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.key{display:grid;grid-template-columns:30px 1fr;gap:4px 8px;align-items:center;font-size:12px}.key svg{width:30px;height:14px}
+button,select{font:inherit;font-size:12px;color:var(--cream);background:#22252a;border:1px solid var(--line);border-radius:4px;padding:5px 9px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--amber)}button.primary{border-color:var(--amber);color:var(--amber)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+input[type=checkbox]{accent-color:var(--amber)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;color:var(--dim);font-size:12px}
+#log{font-size:11.5px;color:var(--dim);max-height:160px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+.notes{margin:0;padding-left:18px;color:var(--dim);font-size:12px;max-width:94ch}.notes li{margin:2px 0}.notes b{color:var(--cream);font-weight:500}
+@media (max-width:960px){.main{grid-template-columns:1fr}.stage{height:62vh}}
+/* embedded in Ridge mode: the step comes from the ridge, only the play and the meters show */
+body.embed header,body.embed .notes,body.embed #new,body.embed aside>section:first-child,body.embed aside .f{display:none!important}
+body.embed .wrap{padding-block:10px 12px}body.embed .stage{height:calc(100vh - 140px);min-height:300px}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Ridge Traverse</h1>
+    <p>Render pass for the ridge traverse, balance version (RM14). The crest seen from above, drops on both sides. Press Space (or Start) and the character walks on along the crest; keep the cursor inside the zone with ← → (or A / D, or the pad). Platforms stop you for a rest and an anchor.</p>
+  </header>
+  <div class="main">
+    <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+      <div class="stage" id="stage" tabindex="0" aria-label="Ridge traverse: arrow keys to balance, Space to start or go on">
+        <canvas id="cv"></canvas>
+        <div id="hud"></div>
+        <div class="pad"><button type="button" id="padL" aria-label="Lean left">←</button><button type="button" id="padR" aria-label="Lean right">→</button></div>
+      </div>
+      <div class="result" id="result" aria-live="polite"></div>
+    </div>
+    <aside>
+      <section><h2>The step</h2>
+        <div class="f">
+          <label for="kind">Kind</label><select id="kind"><option value="knife">Knife-edge</option><option value="loose">Loose band</option></select>
+          <label for="len">Length</label><select id="len"><option>20</option><option selected>40</option><option>60</option><option>80</option></select>
+          <label for="grade">Grade</label><select id="grade"><option value="2">PD</option><option value="3" selected>AD</option><option value="4">4</option><option value="5">5</option></select>
+          <label for="rock">Rock</label><select id="rock"><option value="granite">Granite</option><option value="limestone">Limestone</option><option value="sandstone">Sandstone fin</option><option value="volcanic">Volcanic dyke</option><option value="snow">Snow and ice crest</option></select>
+          <label for="weather">Weather</label><select id="weather"><option value="dry">Dry</option><option value="rain">Rain</option><option value="verglas">Verglas</option><option value="wind">Wind</option><option value="fresh">Fresh snow</option></select>
+          <label for="seed">Seed</label><select id="seed"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+        </div>
+      </section>
+      <section><h2>Character</h2>
+        <div class="f">
+          <label for="mt">Mountaineering</label><select id="mt"><option>0</option><option>20</option><option selected>40</option><option>60</option><option>80</option></select>
+          <label for="way">Way</label><select id="way"><option value="roped">Roped (rig belays)</option><option value="free">Unroped</option></select>
+        </div>
+        <div style="margin-top:8px"><div class="meter"><span>Stress</span><div class="seg" id="mSt"></div><span id="vSt"></span></div><div class="meter"><span>Exertion</span><div class="seg" id="mEx"></div><span id="vEx"></span></div></div>
+        <dl class="st" style="margin-top:6px"><dt>Done</dt><dd id="done">0 m</dd><dt>Since anchor</dt><dd id="sinceA">0 m</dd><dt>Anchors</dt><dd id="anch">1</dd><dt>Falls</dt><dd id="falls">0</dd><dt>Injuries</dt><dd id="inj">none</dd></dl>
+      </section>
+      <section><h2>Legend</h2><div class="key" id="legend"></div></section>
+      <section><h2>Log</h2><div id="log"></div></section>
+    </aside>
+  </div>
+  <div class="bar"><button class="primary" id="start">Start (Space)</button><button id="new">New ridge</button><span id="status" style="color:var(--amber)"></span></div>
+  <ul class="notes">
+    <li><b>Balance:</b> the cursor drifts; ← → push it back. The bar has four bands: black (more than 0.5 s there is a fall), orange (holding, but Exertion rises fast), green (fine), deep green (3 s there places an anchor). Grade, rock and weather narrow the bands and strengthen the drift; foot slips come more often on hard grades, wet rock, verglas and fresh snow; wind comes in gusts, strongest on snow crests; tiredness (Exertion) speeds the drift as in the reflex checks. Mountaineering widens the bands a lot and weakens drift, slips and gusts.</li>
+    <li><b>Anchors:</b> a platform stops the walk, rests you (Stress and Exertion down) and places an anchor. 3 s in the deep green with the last anchor more than 4 m behind places an anchor where you are (the thin bar under the balance bar fills). Unroped, no anchors at all.</li>
+    <li><b>Falls:</b> how bad by the metres since the last anchor (up to 4 m a knock, up to 10 m a light injury, beyond a serious one; unroped always serious). An anchor fails 10% of the time (20% on a loose band): the fall is as bad and the anchor is gone. Back to the last anchor, and the balance starts again after 1 s.</li>
+    <li><b>The path:</b> the crest from above, bumpy and winding, drawn with the map's terrain colours and contour lines (5 m, index 25 m), the drop shaded on both sides.</li>
+  </ul>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+function hash2(i,j,s){let h=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(s,2246822519);h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296;}
+function vn(x,s){const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return hash2(i,0,s)+(hash2(i+1,0,s)-hash2(i,0,s))*u;}
+function vn2(x,y,s){const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);const a=hash2(i,j,s),b=hash2(i+1,j,s),c=hash2(i,j+1,s),d=hash2(i+1,j+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+
+/* the rock and weather looks (RT8 kept) */
+const ROCK={granite:{crest:[168,164,158],face:[150,146,140],low:[196,190,176]},limestone:{crest:[206,200,186],face:[188,182,168],low:[214,206,186]},sandstone:{crest:[196,146,96],face:[176,128,84],low:[214,190,150]},volcanic:{crest:[96,94,96],face:[80,78,82],low:[150,142,128]},snow:{crest:[240,244,247],face:[218,228,236],low:[230,236,240]}};
+const S=14;   // pixels per metre on the stage (the crest seen from above)
+let L,cl,cw,cz,PLAT,terrain,W,H,dpr=1;
+function build(){const seed=+$("seed").value*131+(+$("len").value)+(+$("grade").value)*17+($("kind").value==="loose"?7:0);const r=rng(seed);L=+$("len").value;
+  const a1=2+r()*2,a2=1+r()*1.5,p1=r()*6,p2=r()*6;cl=s=>a1*Math.sin(s/21+p1)+a2*Math.sin(s/9+p2)+.6*(vn(s/3,seed)-.5);           // winding centreline (m, across)
+  cw=s=>{let w=($("kind").value==="loose"?1.6:.8)+.6*vn(s/4,seed+3);PLAT.forEach(p=>{w+=3*Math.exp(-(((s-p)/2.2)**2));});return w;};   // crest width, wider on platforms
+  cz=s=>2*Math.sin(s/13+p2)+1.2*(vn(s/2.5,seed+5)-.5)*3;                                                                             // bumps along the crest (m)
+  PLAT=[];let s0=8+r()*6;while(s0<L-6){PLAT.push(s0);s0+=12+r()*14;}
+  // terrain picture: height falls away from the crest, the north face steeper; hillshade, contours every 5 m (index 25 m)
+  const M0=-30,M1=L+40,Y0=-20,Y1=20;W=Math.round((M1-M0)*S);H=Math.round((Y1-Y0)*S);const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d"),id=x.createImageData(W,H),d=id.data;
+  const rock=ROCK[$("rock").value],wx=$("weather").value;const hAt=(sx,sy)=>{const dc=sy-cl(sx),w=cw(sx)/2,e=Math.max(0,Math.abs(dc)-w);const steep=dc<0?2.2:1.6;return 2000+cz(sx)-Math.pow(e,1.1)*steep*(1+.25*(vn2(sx/7,sy/7,seed+9)-.5));};
+  const Hm=new Float32Array(W*H);for(let j=0;j<H;j++)for(let i=0;i<W;i++)Hm[j*W+i]=hAt(M0+i/S,Y0+j/S);
+  for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const k=j*W+i,sx=M0+i/S,sy=Y0+j/S;const gx=(Hm[k+1]-Hm[k-1])*S/2,gy=(Hm[k+W]-Hm[k-W])*S/2;
+    // light from the north-west, as on the map's hillshade
+    const sh=Math.max(0,Math.min(1,.55+(gx*.35+gy*.5)*.3));
+    const dc=Math.abs(sy-cl(sx)),w=cw(sx)/2,e=Math.max(0,dc-w);let col=e<.05?rock.crest:e<12?rock.face.map((q,n)=>q+(rock.low[n]-q)*(e/12)):rock.low;
+    const n=vn2(sx/4,sy/4,seed+11)-.5;col=col.map(q=>q+n*10);
+    if(e>7&&$("rock").value!=="snow"&&vn2(sx/3,sy/3,seed+13)>.58)col=col.map((q,m)=>q*.85+[150,142,128][m]*.15);
+    if(wx==="rain")col=col.map((q,m)=>q*.8+(m===2?8:0));if(wx==="verglas")col=col.map((q,m)=>q*.88+(m===2?22:m===1?8:0));if(wx==="fresh"&&e<5)col=col.map(q=>q*.35+250*.65);
+    const f=.62+.6*sh;const o=k*4;d[o]=Math.min(255,col[0]*f);d[o+1]=Math.min(255,col[1]*f);d[o+2]=Math.min(255,col[2]*f);d[o+3]=255;}
+  x.putImageData(id,0,0);
+  // scree dots below the faces (map grammar)
+  if($("rock").value!=="snow"){x.fillStyle="rgba(90,80,70,.55)";const r2=rng(seed+21);for(let n=0;n<W*H/900;n++){const i=r2()*W,j=r2()*H,sx=M0+i/S,sy=Y0+j/S,e=Math.abs(sy-cl(sx))-cw(sx)/2;if(e>8&&vn2(sx/3,sy/3,seed+13)>.55){x.beginPath();x.arc(i,j,.8+r2()*1.2,0,7);x.fill();}}}
+  // contour lines every 5 m (index every 25 m), marching squares on the height picture
+  for(let lev=1900;lev<=2010;lev+=5){x.strokeStyle=lev%25===0?"rgba(110,74,44,.8)":"rgba(110,74,44,.45)";x.lineWidth=lev%25===0?1.5:.9;x.beginPath();const st=3;
+    for(let j=0;j<H-st;j+=st)for(let i=0;i<W-st;i+=st){const A=Hm[j*W+i],B=Hm[j*W+i+st],C=Hm[(j+st)*W+i+st],D=Hm[(j+st)*W+i];const pts=[];
+      if((A>lev)!==(B>lev))pts.push([i+st*(lev-A)/(B-A),j]);if((B>lev)!==(C>lev))pts.push([i+st,j+st*(lev-B)/(C-B)]);if((D>lev)!==(C>lev))pts.push([i+st*(lev-D)/(C-D),j+st]);if((A>lev)!==(D>lev))pts.push([i,j+st*(lev-A)/(D-A)]);
+      if(pts.length>=2){x.moveTo(pts[0][0],pts[0][1]);x.lineTo(pts[1][0],pts[1][1]);}if(pts.length===4){x.moveTo(pts[2][0],pts[2][1]);x.lineTo(pts[3][0],pts[3][1]);}}x.stroke();}
+  // the big map's rock grammar around the crest (Atlas legend): cliff bands with teeth downhill, ribs and gullies, rock-field triangles,
+  // fall-line rock hatching, boulders, pinnacles off the crest, grass tufts lower down; ice-blue on a snow crest
+  const snow=$("rock").value==="snow",ink=snow?"rgba(46,106,153,.9)":"rgba(63,58,53,.92)",soft=snow?"rgba(46,106,153,.45)":"rgba(63,58,53,.42)";
+  const P=(s,sy)=>[(s-M0)*S,(sy-Y0)*S],edge=(s,sd,e)=>cl(s)+sd*(cw(s)/2+e);
+  const r3=rng(seed+31);
+  // ribs (spurs) and gullies running down both faces: alternating darker ribs and pale scree tongues
+  for(const sd of [-1,1]){for(let s=M0+r3()*6;s<M1;s+=7+r3()*9){const len=8+r3()*10,rib=r3()<.55;x.beginPath();for(let e=.5;e<len;e+=.5){const ss=s+(vn(e/4,seed+s|0)-.5)*1.1+e*.12*sd*(vn(s,seed+5)-.5);const [X,Y]=P(ss,edge(ss,sd,e));e===.5?x.moveTo(X,Y):x.lineTo(X,Y);}
+      if(rib){x.strokeStyle=snow?"rgba(46,106,153,.18)":"rgba(60,52,44,.2)";x.lineWidth=6;x.stroke();}else{x.strokeStyle=snow?"rgba(255,255,255,.35)":"rgba(225,214,196,.32)";x.lineWidth=4;x.stroke();
+        if(!snow){x.fillStyle="rgba(90,80,70,.55)";for(let e=3;e<len;e+=.7){const ss=s+(r3()-.5)*1.6;const [X,Y]=P(ss,edge(ss,sd,e));x.beginPath();x.arc(X,Y,.7+r3(),0,7);x.fill();}}}}}
+  // fall-line rock hatching (Atlas rockHatch): sparse strokes on the steep upper faces
+  x.strokeStyle=soft;x.lineWidth=1;x.beginPath();for(const sd of [-1,1])for(let s=M0;s<M1;s+=.9){if(vn(s/3,seed+41+(sd>0?7:0))<.35)continue;const e0=1+r3()*3,l=2+r3()*4;const [X0,Y0]=P(s,edge(s,sd,e0)),[X1,Y1]=P(s+(r3()-.5)*.6,edge(s,sd,e0+l));x.moveTo(X0,Y0);x.lineTo(X1,Y1);}x.stroke();
+  // cliff bands (Atlas cliff: a line, teeth pointing downhill), broken along the faces, steeper and more on the north face
+  for(const sd of [-1,1])for(const band of [[3,seed+51],[8,seed+53],[13,seed+57]]){const eb=band[0]*(sd<0?.85:1.1);let run=[];const flush=()=>{if(run.length>4){x.strokeStyle=ink;x.lineWidth=1.6;x.beginPath();run.forEach(([X,Y],n)=>n?x.lineTo(X,Y):x.moveTo(X,Y));x.stroke();
+        x.lineWidth=1.1;x.beginPath();for(let n=1;n<run.length;n+=2){const [X,Y]=run[n],[Xa,Ya]=run[n-1],dx=X-Xa,dy=Y-Ya,l=Math.hypot(dx,dy)||1;let nx=-dy/l,ny=dx/l;if(ny*sd<0){nx=-nx;ny=-ny;}x.moveTo(X,Y);x.lineTo(X+nx*7,Y+ny*7);}x.stroke();}run=[];};
+      for(let s=M0;s<M1;s+=.45){const on=vn(s/9,band[1])>(sd<0?.42:.52);if(!on){flush();continue;}const e=eb+2.2*(vn(s/5,band[1]+3)-.5);run.push(P(s,edge(s,sd,e)));}flush();}
+  // rock-field triangles (boulder fields) lower on the faces
+  x.strokeStyle=ink;x.lineWidth=.9;for(let n=0;n<(M1-M0)*1.4;n++){const s=M0+r3()*(M1-M0),sd=r3()<.5?-1:1,e=9+r3()*10;if(vn2(s/6,e/4,seed+61)<.55)continue;const [X,Y]=P(s,edge(s,sd,e)),z=2.5+r3()*2.5;x.beginPath();x.moveTo(X,Y-z);x.lineTo(X+z*.9,Y+z*.6);x.lineTo(X-z*.9,Y+z*.6);x.closePath();x.stroke();}
+  // pinnacles off the crest: small rock towers ringed by a cliff, teeth outward
+  for(let n=0;n<Math.max(2,Math.round((M1-M0)/22));n++){const s=M0+12+r3()*(M1-M0-24),sd=r3()<.5?-1:1,e=4+r3()*5,rad=1.1+r3()*1.3;const [cx0,cy0]=P(s,edge(s,sd,e));
+    x.fillStyle=snow?"rgba(120,130,140,.8)":"rgba(120,112,102,.85)";x.beginPath();for(let a=0;a<=12;a++){const t=a/12*Math.PI*2,rr=rad*S*(.75+.4*vn(a,seed+n));a?x.lineTo(cx0+Math.cos(t)*rr,cy0+Math.sin(t)*rr):x.moveTo(cx0+Math.cos(t)*rr,cy0+Math.sin(t)*rr);}x.closePath();x.fill();x.strokeStyle=ink;x.lineWidth=1.5;x.stroke();
+    x.lineWidth=1.1;x.beginPath();for(let a=0;a<14;a++){const t=a/14*Math.PI*2,rr=rad*S*(.75+.4*vn(a*12/14,seed+n));x.moveTo(cx0+Math.cos(t)*rr,cy0+Math.sin(t)*rr);x.lineTo(cx0+Math.cos(t)*(rr+6),cy0+Math.sin(t)*(rr+6));}x.stroke();}
+  // boulders on and beside the crest, with their shadow
+  for(let n=0;n<(M1-M0)*.9;n++){const s=M0+r3()*(M1-M0),sd=r3()<.5?-1:1,e=-cw(s)/2+r3()*(cw(s)+3);const [X,Y]=P(s,cl(s)+sd*Math.abs(e)*.5),rr=1.5+r3()*2.5;x.fillStyle="rgba(40,34,28,.25)";x.beginPath();x.arc(X+1.5,Y+1.5,rr,0,7);x.fill();x.fillStyle=snow?"rgba(170,180,190,.9)":"rgba(160,152,140,.95)";x.beginPath();x.arc(X,Y,rr,0,7);x.fill();x.strokeStyle=ink;x.lineWidth=.6;x.stroke();}
+  // alpine grass tufts low on the faces (Atlas pasture symbol), not on snow
+  if(!snow){x.strokeStyle="rgba(78,110,60,.7)";x.lineWidth=1;x.beginPath();for(let n=0;n<(M1-M0)*2;n++){const s=M0+r3()*(M1-M0),sd=r3()<.5?-1:1,e=12+r3()*8;if(vn2(s/8,e/5,seed+71)<.5)continue;const [X,Y]=P(s,edge(s,sd,e));for(let k=-1;k<=1;k++){x.moveTo(X+k*2,Y);x.lineTo(X+k*2.6,Y-4);}}x.stroke();}
+  // crest line and rock hachures down both faces
+  x.strokeStyle="rgba(50,44,38,.85)";x.lineWidth=1.6;x.beginPath();for(let s=M0;s<=M1;s+=.25){const X=(s-M0)*S,Y=(cl(s)-Y0)*S;s===M0?x.moveTo(X,Y):x.lineTo(X,Y);}x.stroke();
+  x.strokeStyle="rgba(50,44,38,.55)";x.lineWidth=1;x.beginPath();for(let s=M0;s<=M1;s+=.6){const w=cw(s)/2;[-1,1].forEach(sd=>{const y0=cl(s)+sd*w,len=(sd<0?2.6:1.8)*(.6+vn(s*3,seed+17));x.moveTo((s-M0)*S,(y0-Y0)*S);x.lineTo((s-M0)*S+(vn(s*5,seed+19)-.5)*4,(y0+sd*len-Y0)*S);});}x.stroke();
+  terrain={c,M0,Y0};}
+
+/* ================= state ================= */
+let t0=0,ex=20,gT=0,st="ready",pos=0,bal=0,vel=0,outT=0,okT=0,lastA=0,anchors=[0],fallsAt=[],falls=0,inj=[],stress=10,pauseT=0,keys={L:false,R:false},jolt=0,gust=0,gustT=0,platDone=new Set(),walked=[];
+function params(){const g=+$("grade").value,sk=+$("mt").value/100,wx=$("weather").value,rock=$("rock").value,loose=$("kind").value==="loose",snow=rock==="snow",wet=snow&&wx!=="dry";
+  // zone: outer edge of the orange band; narrower with grade and weather, much wider with Mountaineering
+  const W={dry:1,rain:.85,verglas:.75,wind:.9,fresh:.85}[wx]*(snow?.9:1)*(wet?.9:1)*(rock==="sandstone"?.95:1);
+  const oz=Math.max(.18,Math.min(.75,({2:.6,3:.52,4:.45,5:.38})[g]*W*(.65+.85*sk)));
+  // drift: stronger with grade, weather and snow, weaker with Mountaineering, worse when tired (RX2 Exertion factors)
+  const dW={dry:1,rain:1.15,verglas:1.15,wind:1.1,fresh:1.15}[wx]*(snow?1.1:1);
+  const exM=ex>=85?1.35:ex>=70?1.2:ex>=50?1.1:1;
+  const drift=Math.min(1.3,(.3+.1*g+(loose?.15:0))*dW*(1.3-.6*sk)*exM);
+  // foot slips: sudden kicks, more often on harder grades, wet rock, verglas and fresh snow
+  const slipR=(.04+.06*(g-2))*{dry:1,rain:2,verglas:3,wind:1,fresh:2}[wx]*(snow?1.4:1)*(1.3-.7*sk),slipV=.5*(1+.15*(g-2));
+  // wind: gusts of 0.8-1.6 s, stronger on harder grades and on snow crests, Mountaineering reads and braces them
+  const gustM=wx==="wind"?(.35+.2*g)*(snow?1.25:1)*(1.4-.85*sk):0;
+  return {oz,dz:oz*.3,gz:oz*.6,drift,freq:.9+.15*g,slipR,slipV,gustM,damp:wx==="verglas"?1.25:wet?1.4:1.6,push:2.4,speed:Math.max(.6,Math.min(1.4,1.3-.12*g)),loose,exM};}
+function band(P){const a=Math.abs(bal);return a<=P.dz?0:a<=P.gz?1:a<=P.oz?2:3;}
+function reset(){build();pos=0;bal=0;vel=0;outT=0;okT=0;lastA=0;anchors=[0];fallsAt=[];falls=0;inj=[];stress=10;ex=20;gT=0;gust=0;st="ready";pauseT=0;platDone=new Set();walked=[[0,cl(0)]];$("result").textContent="";$("log").innerHTML="";ui();say("Press Space or Start.");}
+function log(t){const e=document.createElement("div");e.textContent=t;$("log").prepend(e);}
+function say(t){$("status").textContent=t;}
+function seg10(el,v,col){let s="";for(let i=0;i<10;i++)s+=`<i style="${i<Math.round(v/10)?`background:${col}`:""}"></i>`;el.innerHTML=s;}
+function ui(){seg10($("mSt"),stress,stress>70?"#d0463b":stress>45?"#d9b23c":"#8FC46B");$("vSt").textContent=Math.round(stress);seg10($("mEx"),ex,ex>=85?"#d0463b":ex>=50?"#d9b23c":"#8FC46B");$("vEx").textContent=ex>=85?"Spent":ex>=70?"Worn":ex>=50?"Tired":"Fresh";$("done").textContent=`${Math.round(pos)} of ${L} m`;
+  $("sinceA").textContent=$("way").value==="roped"?`${(pos-lastA).toFixed(1)} m`:"no rope";$("anch").textContent=$("way").value==="roped"?anchors.length:0;$("falls").textContent=falls;$("inj").textContent=inj.length?inj.join(", "):"none";}
+
+/* ================= the loop: walk on, balance, anchors, platforms, falls ================= */
+let last=0;
+function step(t){const dt=Math.min(.05,last?(t-last)/1000:0);last=t;const P=params();
+  if(st==="walk"){
+    // the cursor drifts: slow wander, loose-band jolts, wind gusts; keys push it back
+    const wander=(vn(t/1000*P.freq,7)-.5)*2*P.drift;if(P.loose&&Math.random()<dt*.5)jolt=(Math.random()<.5?-1:1)*(1.2+Math.random());
+    if(Math.random()<dt*P.slipR)vel+=(Math.random()<.5?-1:1)*P.slipV*(.6+Math.random()*.8);
+    if(P.gustM){gustT-=dt;if(gustT<=0){gT=gT?0:(Math.random()<.5?-1:1)*P.gustM*(.4+Math.random()*1.2);gustT=gT?.8+Math.random()*.8:1+Math.random()*3;}gust+=(gT-gust)*Math.min(1,dt*4);}else{gust=0;gT=0;}
+    const acc=wander+jolt+gust+(keys.L?-P.push:0)+(keys.R?P.push:0);jolt*=Math.pow(.02,dt);
+    vel+=acc*dt;vel-=vel*P.damp*dt;bal+=vel*dt;bal=Math.max(-1.2,Math.min(1.2,bal));
+    const b=band(P);if(b===3)outT+=dt;else outT=0;if(b===0)okT+=dt;else okT=0;
+    ex=Math.min(100,ex+dt*[.08,.15,.6,.6][b]);   // orange and black tire (Exertion), green barely
+    pos+=P.speed*dt;walked.push([pos,cl(pos)+bal*.6]);
+    if(outT>.5){fall();draw(t);requestAnimationFrame(step);return;}
+    // auto anchor: balanced 3 s and the last anchor more than 4 m behind
+    if($("way").value==="roped"&&okT>=3&&pos-lastA>4){anchors.push(pos);lastA=pos;okT=0;log(`Anchor placed at ${pos.toFixed(0)} m (3 s in the deep green).`);}
+    // platforms stop the balance: rest and an anchor
+    const pl=PLAT.find(p=>!platDone.has(p)&&pos>=p);if(pl!=null){platDone.add(pl);st="platform";bal=0;vel=0;stress=Math.max(0,stress-8);ex=Math.max(0,ex-15);if($("way").value==="roped"&&pos-lastA>.5){anchors.push(pos);lastA=pos;}log(`Platform at ${pos.toFixed(0)} m: rest${$("way").value==="roped"?", anchor placed":""}.`);say("A platform: rest. Space or Start to go on.");}
+    if(pos>=L){pos=L;st="done";const msg=falls?`The far end at last, after ${falls} fall${falls>1?"s":""}. The crest goes on; the legs are still shaking.`:"The far end, clean all the way. Each step found the rock where it was meant to be.";$("result").textContent=msg;if(window.__onDone){const res={falls,inj:inj.slice(),ex,stress,anchors:anchors.length,realS:(performance.now()-t0)/1000,text:msg};setTimeout(()=>window.__onDone(res),1800);}log(falls?`Step passed with ${falls} fall${falls>1?"s":""} (each a Miss).`:"Step passed clean (catalog value 1).");say("");}
+    ui();}
+  else if(st==="fallen"){pauseT-=dt;if(pauseT<=0){st="walk";outT=0;okT=0;bal=0;vel=0;say("Balance again.");}}
+  draw(t);requestAnimationFrame(step);}
+function fall(){falls++;fallsAt.push([pos,cl(pos)+bal*.6]);const roped=$("way").value==="roped",dist=pos-lastA;let lvl=!roped?3:dist<=4?1:dist<=10?2:3;let failed=false;
+  if(roped&&anchors.length>1&&Math.random()<($("kind").value==="loose"?.2:.1)){failed=true;anchors.pop();}
+  const txt={1:"The foot slides off the crest and the rope comes tight at once. A bruise, and a heart beating hard.",2:"The edge gives way. A short swing on the rope, a knee against the rock, skin left on it.",3:roped?"The crest crumbles and the fall is long before the rope takes it; the swing ends hard against the face.":"No rope. The slide stops on a ledge below the crest, by luck more than skill, and the climb back is long."}[lvl];
+  stress=Math.min(100,stress+[0,10,18,30][lvl]);ex=Math.min(100,ex+3);gT=0;gust=0;if(lvl>=2)inj.push(lvl===2?"grazed knee":"cracked ribs");
+  $("result").textContent=txt+(failed?" The anchor ripped out with the fall; it is gone.":"");log(`Fall ${dist.toFixed(1)} m from the anchor: ${["","a knock","a light injury","a serious injury"][lvl]}${failed?", anchor failed and removed":""}.`);
+  lastA=roped?anchors[anchors.length-1]:0;pos=lastA;walked.push([pos,cl(pos)]);st="fallen";pauseT=1;bal=0;vel=0;say("Back at the anchor. Balance starts again in 1 s.");ui();}
+
+/* ================= drawing ================= */
+const cv=$("cv"),ctx=cv.getContext("2d");function resize(){dpr=Math.min(2,devicePixelRatio||1);const r=$("stage").getBoundingClientRect();cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);}new ResizeObserver(resize).observe($("stage"));resize();
+let LQ=[];const label=(t,x,y,font,fill,halo,al)=>LQ.push([t,x,y,font,fill,halo,al]);
+function flush(){LQ.forEach(([t,x,y,font,fill,halo,al])=>{ctx.font=font;ctx.textAlign=al||"center";ctx.lineJoin="round";ctx.lineWidth=3.5*dpr;ctx.strokeStyle=halo;ctx.strokeText(t,x,y);ctx.fillStyle=fill;ctx.fillText(t,x,y);});LQ=[];}
+function draw(t){const w=cv.width,h=cv.height,k=dpr;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="#cfc6b2";ctx.fillRect(0,0,w,h);if(!terrain)return;
+  const camX=pos-w/(S*k)*.38,camY=cl(pos)-(h-110*k)/(S*k)/2;const X=s=>(s-camX)*S*k,Y=y=>(y-camY)*S*k;
+  ctx.imageSmoothingEnabled=true;ctx.drawImage(terrain.c,X(terrain.M0),Y(terrain.Y0),terrain.c.width*k,terrain.c.height*k);
+  // platforms
+  PLAT.forEach(p=>{ctx.strokeStyle="rgba(50,44,38,.7)";ctx.lineWidth=1.2*k;ctx.setLineDash([3*k,3*k]);ctx.beginPath();ctx.ellipse(X(p),Y(cl(p)),2.6*S*k,1.8*S*k,0,0,7);ctx.stroke();ctx.setLineDash([]);label("platform",X(p),Y(cl(p))-2.3*S*k,`${10*k}px "IBM Plex Mono",monospace`,"#2b2520","rgba(239,230,210,.85)");});
+  // the far node
+  ctx.fillStyle="#EFE6D2";ctx.strokeStyle="#2b2520";ctx.lineWidth=2*k;ctx.beginPath();ctx.rect(X(L)-6*k,Y(cl(L))-6*k,12*k,12*k);ctx.fill();ctx.stroke();label("next node",X(L),Y(cl(L))-14*k,`600 ${10.5*k}px "IBM Plex Mono",monospace`,"#1d3f75","rgba(239,230,210,.9)");
+  ctx.beginPath();ctx.rect(X(0)-6*k,Y(cl(0))-6*k,12*k,12*k);ctx.fill();ctx.stroke();
+  // walked line, rope, anchors, falls
+  ctx.strokeStyle="#E8632B";ctx.lineWidth=2*k;ctx.beginPath();walked.forEach(([s,y],i)=>i?ctx.lineTo(X(s),Y(y)):ctx.moveTo(X(s),Y(y)));ctx.stroke();
+  if($("way").value==="roped"){ctx.strokeStyle="rgba(232,99,43,.9)";ctx.setLineDash([5*k,4*k]);ctx.lineWidth=1.6*k;ctx.beginPath();ctx.moveTo(X(lastA),Y(cl(lastA)));ctx.lineTo(X(pos),Y(cl(pos)+bal*.6));ctx.stroke();ctx.setLineDash([]);
+    anchors.forEach(a=>{ctx.strokeStyle="#E8632B";ctx.lineWidth=2.2*k;ctx.beginPath();ctx.arc(X(a),Y(cl(a)),6*k,0,7);ctx.stroke();ctx.fillStyle="#2b2520";ctx.beginPath();ctx.arc(X(a),Y(cl(a)),2*k,0,7);ctx.fill();});}
+  fallsAt.forEach(([s,y])=>{ctx.strokeStyle="#d0463b";ctx.lineWidth=2.4*k;ctx.beginPath();ctx.moveTo(X(s)-5*k,Y(y)-5*k);ctx.lineTo(X(s)+5*k,Y(y)+5*k);ctx.moveTo(X(s)+5*k,Y(y)-5*k);ctx.lineTo(X(s)-5*k,Y(y)+5*k);ctx.stroke();});
+  // the character, leaning with the balance
+  const px=X(pos),py=Y(cl(pos)+bal*.6);ctx.fillStyle="#E8632B";ctx.strokeStyle="rgba(0,0,0,.6)";ctx.lineWidth=1.5*k;ctx.save();ctx.translate(px,py);ctx.rotate(bal*.5);ctx.beginPath();ctx.rect(-2*k,-11*k,4*k,22*k);ctx.rect(-11*k,-2*k,22*k,4*k);ctx.stroke();ctx.fill();ctx.restore();
+  // wind grit
+  if($("weather").value==="wind"){ctx.strokeStyle="rgba(239,230,210,.35)";ctx.lineWidth=1*k;for(let n=0;n<40;n++){const yy=((n*53)%(h-120*k)),xx=((n*131+t*.25*(1+gust))%(w+80*k))-40*k;ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(xx+16*k,yy-2*k);ctx.stroke();}}
+  if($("weather").value==="rain"){ctx.strokeStyle="rgba(60,80,110,.25)";ctx.lineWidth=1*k;for(let n=0;n<80;n++){const xx=(n*97+t*.6)%w,yy=(n*61+t*.9)%(h-110*k);ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(xx-3*k,yy+9*k);ctx.stroke();}}
+  // the balance bar (as the reflex bar): zone in the middle, cursor drifting
+  const P=params(),bw=Math.min(520*k,w-140*k),bx=(w-bw)/2,by=h-60*k,bh=22*k;ctx.fillStyle="rgba(20,21,24,.9)";ctx.fillRect(bx-10*k,by-28*k,bw+20*k,bh+44*k);
+  ctx.fillStyle="#0d0e10";ctx.fillRect(bx,by,bw,bh);
+  const zb=(z,c)=>{const zw=z/1.2*bw;ctx.fillStyle=c;ctx.fillRect(bx+bw/2-zw/2,by,zw,bh);};
+  zb(P.oz,"#C9772E");zb(P.gz,"#8FC46B");zb(P.dz,"#3E7B3C");
+  // the deep-green timer towards an anchor
+  if($("way").value==="roped"&&st==="walk"){const f=Math.min(1,okT/3);ctx.fillStyle="#EFE6D2";ctx.fillRect(bx,by+bh+3*k,bw*f,3*k);}
+  ctx.strokeStyle=outT>0?"#d0463b":"#EFE6D2";ctx.lineWidth=(outT>0?2.5:1)*k;ctx.strokeRect(bx,by,bw,bh);const cx=bx+bw/2+bal/1.2*bw/2;ctx.fillStyle="#E8A33B";ctx.fillRect(cx-3*k,by-6*k,6*k,bh+12*k);
+  label(st==="ready"?"Space or Start · ← → to balance":st==="platform"?"Platform: resting · Space to go on":st==="fallen"?"Fallen · balance again in a moment":st==="done"?"Step passed":["Deep green: anchor after 3 s","Green: fine","Orange: holding, tiring","Black: falling"][band(P)],w/2,by-10*k,`500 ${11*k}px "IBM Plex Mono",monospace`,"#EFE6D2","rgba(20,21,24,.9)");
+  flush();
+  $("hud").textContent=`${$("kind").value==="knife"?"Knife-edge":"Loose band"} · ${["F","F+","PD","AD","4","5"][+$("grade").value]} · ${$("rock").selectedOptions[0].text.toLowerCase()} · ${$("weather").selectedOptions[0].text.toLowerCase()}\n${Math.round(pos)} of ${L} m`;}
+
+/* ================= input ================= */
+function go(){if(st==="ready")t0=performance.now();if(st==="ready"||st==="platform"){st="walk";okT=0;outT=0;say("");$("stage").focus();}else if(st==="done"&&!window.__EMBED){reset();}}
+const keyMap={ArrowLeft:"L",a:"L",A:"L",q:"L",ArrowRight:"R",d:"R",D:"R"};
+window.addEventListener("keydown",e=>{if(e.target.tagName==="SELECT")return;if(e.code==="Space"){e.preventDefault();go();return;}const k=keyMap[e.key];if(k){e.preventDefault();keys[k]=true;}});
+window.addEventListener("keyup",e=>{const k=keyMap[e.key];if(k)keys[k]=false;});
+[["padL","L"],["padR","R"]].forEach(([id,k])=>{const b=$(id);b.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true;});["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>{keys[k]=false;}));});
+$("start").onclick=go;$("new").onclick=()=>{$("seed").value=String(1+Math.floor(Math.random()*5));reset();};
+["kind","len","grade","rock","weather","seed","mt","way"].forEach(id=>$(id).onchange=()=>reset());
+$("legend").innerHTML=[
+  [`<path d="M2 9q7-6 13 0t13-2" stroke="#3a322b" stroke-width="1.6" fill="none"/>`,"Crest line, hachures down both faces"],
+  [`<path d="M2 7h26" stroke="rgba(110,74,44,.75)" stroke-width="1.4"/>`,"Contours (5 m, index 25 m)"],
+  [`<path d="M2 5h26" stroke="#3F3A35" stroke-width="1.6"/><path d="M5 5v5M10 5v5M15 5v5M20 5v5M25 5v5" stroke="#3F3A35"/>`,"Cliff band, teeth downhill (as on the big map)"],
+  [`<path d="M8 3l4 7h-8zM20 4l4 7h-8z" fill="none" stroke="#3F3A35"/>`,"Rock field (boulders)"],
+  [`<circle cx="15" cy="7" r="4.5" fill="rgba(120,112,102,.85)" stroke="#3F3A35" stroke-width="1.4"/>`,"Pinnacle off the crest"],
+  [`<path d="M3 11l3-7M10 11l3-7M17 11l3-7" stroke="rgba(63,58,53,.5)"/>`,"Rock hatching, ribs and scree gullies"],
+  [`<ellipse cx="15" cy="7" rx="11" ry="5" fill="none" stroke="#3a322b" stroke-dasharray="3 3"/>`,"Platform: rest, anchor"],
+  [`<circle cx="15" cy="7" r="5" fill="none" stroke="#E8632B" stroke-width="2"/><circle cx="15" cy="7" r="1.6" fill="#2b2520"/>`,"Anchor"],
+  [`<path d="M2 7h26" stroke="#E8632B" stroke-width="1.6" stroke-dasharray="5 4"/>`,"Rope from the last anchor"],
+  [`<path d="M10 2l10 10M20 2l-10 10" stroke="#d0463b" stroke-width="2.4"/>`,"Fall"],
+  [`<rect x="1" y="3" width="28" height="8" fill="#0d0e10"/><rect x="5" y="3" width="20" height="8" fill="#C9772E"/><rect x="9" y="3" width="12" height="8" fill="#8FC46B"/><rect x="12" y="3" width="6" height="8" fill="#3E7B3C"/><rect x="14" y="1" width="2.5" height="12" fill="#E8A33B"/>`,"Balance bar: black falls, orange tires, green holds, deep green anchors"]
+].map(([s,t])=>`<svg viewBox="0 0 30 14" aria-hidden="true">${s}</svg><span>${t}</span>`).join("");
+if(window.__EMBED)document.body.classList.add("embed");
+// used by Ridge mode: the step's kind, length, grade, rock, weather, skill and way, and the character's meters on arrival
+function setSel(id,v){const e=$(id);v=String(v);if(![...e.options].some(o=>o.value===v)){const op=document.createElement("option");op.value=op.textContent=v;e.appendChild(op);}e.value=v;}
+reset();requestAnimationFrame(step);
+window.__bt={state:()=>({st,pos,bal,falls,anchors:anchors.slice(),L}),go,keys};
+window.__bt.configure=o=>{["kind","len","grade","rock","weather","seed","mt","way"].forEach(k=>{if(o[k]!=null)setSel(k,o[k]);});reset();if(o.ex!=null)ex=o.ex;if(o.stress!=null)stress=o.stress;ui();$("stage").focus();};
+</script>

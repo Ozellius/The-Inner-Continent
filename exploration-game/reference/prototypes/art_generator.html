@@ -1,0 +1,580 @@
+<title>Art Generator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap">
+<style>
+/* Layout: PDA field unit — tabs on top, controls left, generated plates right; stacks on phones. Single dark look (game UI). */
+:root{
+  --bg:#17191c; --panel:#202328; --line:#3a3f46; --ink:#efe6d2; --dim:#a39b8a;
+  --amber:#e8b04b; --orange:#e8632b; --blue:#2f7df6; --paper:#efe6d2;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 32px}
+.wrap{max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px;border-bottom:1px solid var(--line);padding-bottom:10px}
+h1{font-family:var(--mono);font-size:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--amber);margin:0}
+.sub{font-family:var(--mono);font-size:12px;color:var(--dim)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button[aria-selected="true"]{background:var(--amber);color:#1c1e22;border-color:var(--amber)}
+button,select{font-family:var(--mono);font-size:13px;color:var(--ink);background:#2a2e34;border:1px solid var(--line);border-radius:3px;padding:7px 9px;cursor:pointer}
+button:hover{border-color:var(--amber)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.lbl{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.grp{display:flex;flex-direction:column;gap:6px}
+.sw{display:flex;flex-wrap:wrap;gap:5px}
+.sw button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid #0000}
+.sw button[aria-pressed="true"]{border-color:var(--ink);outline:2px solid var(--amber)}
+.sw button:disabled{opacity:.25;cursor:not-allowed}
+.motifs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.motifs button{padding:0;border-radius:3px;overflow:hidden;aspect-ratio:1;border:2px solid #0000;background:#111;position:relative}
+.motifs button svg{width:100%;height:100%;display:block}
+.motifs button[aria-pressed="true"]{border-color:var(--amber)}
+.motifs button.locked::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,#000a 0 4px,#0006 4px 8px)}
+.deed{font-family:var(--mono);font-size:12px;color:var(--dim);min-height:2.6em}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chk{font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.chk input{accent-color:var(--amber)}
+.plates{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;min-width:0}
+.plate{background:var(--paper);border-radius:3px;border:1px solid #0006;display:flex;flex-direction:column;min-width:0}
+.plate svg{width:100%;height:auto;display:block}
+.plate .cap{font-family:var(--mono);font-size:11.5px;color:#3a3226;padding:4px 8px;border-top:1px solid #0002;display:flex;justify-content:space-between;gap:6px}
+.scene{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px;min-width:0}
+.scene svg{width:100%;height:auto;display:block;border-radius:2px}
+svg.drawing .nodraw{display:none}
+svg.drawing .fill, svg.drawing path, svg.drawing ellipse, svg.drawing circle, svg.drawing rect:not(.paper), svg.drawing polygon, svg.drawing line, svg.drawing polyline{fill:#efe6d2!important;fill-opacity:1!important;stroke:#3a3226!important;stroke-width:1.3!important;stroke-opacity:1!important;opacity:1!important}
+svg.drawing path[fill="none"], svg.drawing polyline{fill:none!important}
+.note{font-size:13px;color:var(--dim);max-width:78ch}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Art generator · validation</h1>
+    <div class="sub">AD1–AD9 · all pictures generated, nothing hand-drawn</div>
+  </header>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="looks">Looks</button>
+    <button role="tab" aria-selected="false" data-tab="animals">Animals</button>
+    <button role="tab" aria-selected="false" data-tab="plants">Plants</button>
+    <button role="tab" aria-selected="false" data-tab="picture">Picture stacker</button>
+  </div>
+
+  <!-- LOOKS -->
+  <section class="main" data-view="looks">
+    <div class="panel">
+      <div class="grp"><div class="lbl">Base colour</div><div class="sw" id="swBase"></div></div>
+      <div class="grp"><div class="lbl">Accent colour</div><div class="sw" id="swAcc"></div></div>
+      <div class="grp"><div class="lbl">Motif</div><div class="motifs" id="motifs"></div><div class="deed" id="deed"></div></div>
+      <div class="grp"><div class="lbl">Trim</div>
+        <select id="trim" aria-label="Trim"><option value="">None</option><option value="gilt">Gilt edge (Flawless)</option><option value="black">Black edge (survived Catastrophic)</option></select></div>
+      <div class="grp"><div class="lbl">Wear state</div>
+        <select id="wear" aria-label="Wear"><option value="new">New</option><option value="worn">Worn</option><option value="broken">Broken</option></select></div>
+      <label class="chk"><input type="checkbox" id="unlockAll">Show all unlockables as earned</label>
+    </div>
+    <div class="plates" id="looksOut"></div>
+  </section>
+
+  <!-- ANIMALS -->
+  <section class="main" data-view="animals" hidden>
+    <div class="panel">
+      <div class="grp"><div class="lbl">Body plan</div>
+        <select id="aPlan" aria-label="Body plan"><option value="ungulate">Ungulate</option><option value="feline">Feline</option><option value="canid">Canid</option><option value="mustelid">Mustelid</option><option value="bear">Bear-like</option><option value="rodent">Rodent</option><option value="bird">Bird</option><option value="fish">Fish (long or round)</option><option value="serpent">Serpent</option></select></div>
+      <div class="row"><button id="aNew">New species set</button></div>
+      <div class="note">Each card is one invented species from its parameters (size, proportions, colour slots, markings), shown in its poses. In the game the parameters come from the species database.</div>
+    </div>
+    <div class="plates" id="animalsOut"></div>
+  </section>
+
+  <!-- PLANTS -->
+  <section class="main" data-view="plants" hidden>
+    <div class="panel">
+      <div class="grp"><div class="lbl">Form</div>
+        <select id="pForm" aria-label="Plant form"><option value="tree">Tree</option><option value="shrub">Shrub</option><option value="herb">Herb</option><option value="fungus">Fungus</option></select></div>
+      <div class="row"><button id="pNew">New species set</button></div>
+      <div class="note">Each row is one species through its seasonal states (leaf, bloom, fruit, autumn, bare). Fungi show young, open and old.</div>
+    </div>
+    <div id="plantsOut" style="display:flex;flex-direction:column;gap:12px;min-width:0"></div>
+  </section>
+
+  <!-- PICTURE -->
+  <section class="main" data-view="picture" hidden>
+    <div class="panel">
+      <div class="grp"><div class="lbl">Subject</div>
+        <select id="sSubj" aria-label="Subject"><option value="quad">Animal · four-legged</option><option value="bird">Animal · bird</option><option value="serpent">Animal · serpent</option><option value="tree">Plant · tree</option><option value="fungus">Plant · fungus</option><option value="none">Landscape only</option></select></div>
+      <div class="grp"><div class="lbl">Biome</div>
+        <select id="sBiome" aria-label="Biome"><option value="forest">Mountain forest</option><option value="alpine">Alpine</option><option value="steppe">Steppe</option><option value="tundra">Tundra</option><option value="desert">Desert</option><option value="coast">Temperate coast</option></select></div>
+      <div class="grp"><div class="lbl">Terrain in view</div>
+        <select id="sTerr" aria-label="Terrain"><option value="mountains">Mountains</option><option value="hills">Hills</option><option value="plain">Plain</option><option value="woods">Inside the woods</option><option value="shore">Shore</option><option value="dunes">Dunes</option></select></div>
+      <div class="grp"><div class="lbl">Time</div>
+        <select id="sTime" aria-label="Time"><option value="dawn">Dawn</option><option value="day" selected>Day</option><option value="dusk">Dusk</option><option value="night">Night (moon)</option></select></div>
+      <div class="grp"><div class="lbl">Weather</div>
+        <select id="sWx" aria-label="Weather"><option value="clear">Clear</option><option value="cloud">Overcast</option><option value="fog">Fog</option><option value="rain">Rain</option><option value="snow">Snow</option></select></div>
+      <div class="grp"><div class="lbl">Season</div>
+        <select id="sSeason" aria-label="Season"><option value="leaf">Summer</option><option value="bloom">Spring</option><option value="autumn">Autumn</option><option value="bare">Winter</option></select></div>
+      <div class="grp"><div class="lbl">Framing</div>
+        <select id="sFrame" aria-label="Framing"><option value="photo">Photo (camera)</option><option value="drawing">Journal drawing</option></select></div>
+      <div class="row"><button id="sNew">New place</button></div>
+      <div class="note">Layers back to front: sky, far horizon (in game: the real horizon from the heightfield), middle ground, ground, subject, light and air, framing.</div>
+    </div>
+    <div class="scene"><div id="sceneOut"></div></div>
+  </section>
+
+  <p class="note">Validation tool for the art direction (AD1–AD9, decided 24 Nov). Everything is generated as vector shapes from parameters and a seed; in the build the same generators export SVG and image sheets for review family by family. Test hook: <code>window.__art</code>.</p>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+function mul(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const OUT="#1c1e22";
+function shade(hex,f){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;const m=v=>Math.max(0,Math.min(255,Math.round(f<1?v*f:v+(255-v)*(f-1))));return"#"+[m(r),m(g),m(b)].map(v=>v.toString(16).padStart(2,"0")).join("")}
+function mix(a,b,t){const A=parseInt(a.slice(1),16),B=parseInt(b.slice(1),16);const c=(s)=>Math.round(((A>>s)&255)*(1-t)+((B>>s)&255)*t);return"#"+[c(16),c(8),c(0)].map(v=>v.toString(16).padStart(2,"0")).join("")}
+let UID=0;const uid=p=>p+(++UID);
+
+// ================= LOOKS =================
+const COLS=[
+ {id:"olive",n:"Field olive",c:"#6b7246"},{id:"slate",n:"Slate",c:"#56606b"},{id:"rust",n:"Rust",c:"#9a4f2e"},{id:"sand",n:"Sand",c:"#c8b48a"},
+ {id:"glacier",n:"Glacier blue",c:"#7fa6b8"},{id:"graphite",n:"Graphite",c:"#2f3238"},{id:"orange",n:"Cadmium orange",c:"#e8632b"},{id:"cream",n:"Cream",c:"#efe6d2"},
+ {id:"moss",n:"Moss",c:"#4f6b3a",lock:"Lived long in a forest biome"},{id:"ochre",n:"Ochre",c:"#c08a2e",lock:"Lived long in a desert biome"},
+ {id:"tundra",n:"Tundra grey",c:"#8d8f86",lock:"Lived long in the tundra"},{id:"lagoon",n:"Lagoon",c:"#2f8c8a",lock:"Lived long on a coast"},{id:"ash",n:"Ash",c:"#a7a39a",lock:"Lived long on volcanic ground"}];
+const MOTIFS=[
+ {id:"plain",n:"Plain"},{id:"twotone",n:"Two-tone"},{id:"stripe",n:"Stripe"},{id:"ripstop",n:"Ripstop grid"},
+ {id:"contour",n:"Contour lines",lock:"10 summits performed"},{id:"chevron",n:"Ridge chevrons",lock:"5 ridges traversed A to B"},
+ {id:"strata",n:"Strata bands",lock:"10 fossil digs"},{id:"ammonite",n:"Ammonite spiral",lock:"One Excellent fossil dig"},
+ {id:"karst",n:"Karst dots",lock:"One cave surveyed 100%"},{id:"flow",n:"Flowstone drips",lock:"A cave over 2 km performed"},
+ {id:"riffle",n:"Riffle waves",lock:"20 rapids run"},{id:"crevasse",n:"Crevasse cracks",lock:"A named glacier crossed"},
+ {id:"basalt",n:"Basalt hexes",lock:"A volcanic summit"},{id:"lichen",n:"Lichen camo",lock:"The rock-finger special place"},
+ {id:"rust",n:"Ship rust",lock:"The wreck special place"},{id:"tracks",n:"Track prints",lock:"25 animal species identified"},
+ {id:"feather",n:"Feather",lock:"Specimens › feathers complete"},{id:"leaf",n:"Pressed leaf",lock:"Flora of one biome complete"},
+ {id:"stars",n:"Star chart",lock:"30 nights slept out under a clear sky"},{id:"aurora",n:"Aurora",lock:"A rare sky event seen"}];
+function motifDef(id,m,b,a){
+  const A=a, D=shade(b,.75), L=shade(b,1.25);
+  const P=(w,h,body,extra="")=>`<pattern id="${id}" patternUnits="userSpaceOnUse" width="${w}" height="${h}" ${extra}><rect width="${w}" height="${h}" fill="${b}"/>${body}</pattern>`;
+  switch(m){
+   case"plain":return P(20,20,"");
+   case"twotone":return P(400,400,`<polygon points="0,400 400,0 400,400" fill="${A}"/>`);
+   case"stripe":return P(24,24,`<rect y="8" width="24" height="7" fill="${A}"/>`,`patternTransform="rotate(-30)"`);
+   case"ripstop":return P(10,10,`<path d="M0 .5H10M.5 0V10" stroke="${A}" stroke-width="1" opacity=".55"/>`);
+   case"contour":return P(60,30,`<path d="M0 6 C15 0 30 12 60 6 M0 16 C20 9 35 22 60 16 M0 26 C15 20 40 31 60 26" fill="none" stroke="${A}" stroke-width="1.6"/>`);
+   case"chevron":return P(24,16,`<polyline points="0,12 6,4 12,12 18,4 24,12" fill="none" stroke="${A}" stroke-width="3.2"/>`);
+   case"strata":return P(40,34,`<rect y="2" width="40" height="5" fill="${A}"/><rect y="11" width="40" height="2" fill="${D}"/><rect y="17" width="40" height="8" fill="${A}" opacity=".7"/><rect y="29" width="40" height="2" fill="${D}"/>`);
+   case"ammonite":return P(36,36,`<path d="M18 18 m0 -2 a2 2 0 1 1 -2 2 a4 4 0 1 1 4 4 a6 6 0 1 1 -6 -6 a9 9 0 1 1 9 9" fill="none" stroke="${A}" stroke-width="1.8"/>`);
+   case"karst":return P(28,28,`<circle cx="6" cy="7" r="3.4" fill="${A}"/><circle cx="19" cy="5" r="1.6" fill="${A}"/><circle cx="16" cy="18" r="4.5" fill="${A}"/><circle cx="4" cy="22" r="1.8" fill="${A}"/><circle cx="25" cy="25" r="1.2" fill="${A}"/>`);
+   case"flow":return P(30,30,`<path d="M3 0 v10 a3 3 0 0 0 6 0 V0 M14 0 v18 a2.5 2.5 0 0 0 5 0 V0 M23 0 v6 a3 3 0 0 0 6 0 V0" fill="${A}"/>`);
+   case"riffle":return P(24,12,`<path d="M0 8 q6 -7 12 0 t12 0" fill="none" stroke="${A}" stroke-width="2"/>`);
+   case"crevasse":return P(50,40,`<polyline points="0,12 9,8 15,15 24,9 33,14 41,7 50,12" fill="none" stroke="${A}" stroke-width="1.8"/><polyline points="4,32 12,27 20,34 30,28 38,33 50,29" fill="none" stroke="${D}" stroke-width="1.3"/>`);
+   case"basalt":return P(24,41.57,`<path d="M12 0 L24 6.93 V20.78 L12 27.71 L0 20.78 V6.93 Z M0 20.78 L0 34.64 L12 41.57 M24 20.78 V34.64 L12 41.57 V27.71" fill="none" stroke="${A}" stroke-width="1.4"/>`);
+   case"lichen":return P(48,48,`<circle cx="10" cy="12" r="8" fill="${A}" opacity=".8"/><circle cx="33" cy="9" r="5" fill="${D}"/><circle cx="30" cy="30" r="11" fill="${A}" opacity=".6"/><circle cx="8" cy="38" r="6" fill="${L}"/><circle cx="44" cy="44" r="5" fill="${D}"/><circle cx="20" cy="26" r="3" fill="${L}"/>`);
+   case"rust":return P(56,56,`<path d="M6 8 q10 -6 18 4 q-2 12 -14 10 q-8 -4 -4 -14Z" fill="${A}"/><path d="M34 30 q14 -4 16 8 q-4 12 -16 8 q-6 -8 0 -16Z" fill="${A}" opacity=".85"/><path d="M38 6 q6 0 6 6 q-6 4 -8 -2Z" fill="${D}"/><path d="M10 40 q6 2 4 8 q-6 2 -6 -4Z" fill="${D}"/>`);
+   case"tracks":return P(30,30,`<g fill="${A}"><ellipse cx="9" cy="11" rx="3.4" ry="2.8"/><circle cx="5.5" cy="6.5" r="1.2"/><circle cx="8.3" cy="5.4" r="1.2"/><circle cx="11.2" cy="5.8" r="1.2"/><circle cx="13.2" cy="8" r="1.1"/><ellipse cx="22" cy="25" rx="3.4" ry="2.8"/><circle cx="18.5" cy="20.5" r="1.2"/><circle cx="21.3" cy="19.4" r="1.2"/><circle cx="24.2" cy="19.8" r="1.2"/><circle cx="26.2" cy="22" r="1.1"/></g>`);
+   case"feather":return P(28,34,`<path d="M6 30 C4 18 12 6 22 3 C22 14 16 26 6 30Z" fill="${A}"/><path d="M6 30 L20 6" stroke="${D}" stroke-width="1"/>`);
+   case"leaf":return P(30,30,`<path d="M5 25 C5 12 14 5 25 5 C25 16 18 25 5 25Z" fill="none" stroke="${A}" stroke-width="1.6"/><path d="M5 25 L21 9 M10 20 h5 M13 17 v-5" stroke="${A}" stroke-width="1"/>`);
+   case"stars":return P(40,40,`<g fill="${A}"><circle cx="5" cy="6" r="1"/><circle cx="22" cy="12" r="1.6"/><circle cx="33" cy="4" r=".8"/><circle cx="12" cy="30" r="1.2"/><circle cx="34" cy="28" r="1"/><path d="M27 20 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2Z"/></g><path d="M5 6 L22 12 L33 4" stroke="${A}" stroke-width=".5" opacity=".6" fill="none"/>`);
+   case"aurora":return P(80,40,`<path d="M0 14 C20 4 40 24 80 12 L80 20 C45 30 25 12 0 22Z" fill="${A}" opacity=".7"/><path d="M0 30 C25 22 50 38 80 28 L80 32 C50 40 25 28 0 34Z" fill="${L}" opacity=".6"/>`);
+  }
+}
+// objects: paint zones + parts, viewBox 0 0 200 200
+const OBJECTS={
+ rig:{n:"Rig",draw:(p,a,trim)=>`
+  <ellipse cx="100" cy="168" rx="80" ry="14" fill="#000" opacity=".18"/>
+  <g fill="#2f3238" stroke="${OUT}" stroke-width="2.5"><rect x="28" y="134" width="144" height="26" rx="13"/></g>
+  <g fill="#5b5f66">${[44,72,100,128,156].map(x=>`<circle cx="${x}" cy="147" r="8" stroke="${OUT}" stroke-width="2"/>`).join("")}</g>
+  <path d="M36 70 L150 58 L176 74 L176 132 L36 136 Z" fill="${p}" stroke="${trim||OUT}" stroke-width="${trim?4:2.5}" stroke-linejoin="round"/>
+  <path d="M150 58 L176 74 L176 132 L150 134 Z" fill="#000" opacity=".2"/>
+  <path d="M36 70 L150 58 L176 74 L62 86 Z" fill="${p}" stroke="${OUT}" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M36 70 L150 58 L176 74 L62 86 Z" fill="#fff" opacity=".15"/>
+  <path d="M62 86 L62 136" stroke="${OUT}" stroke-width="2"/>
+  <g stroke="${a}" stroke-width="6" stroke-linecap="round"><path d="M44 66 L44 46 L140 36 L140 56"/></g>
+  <g stroke="${OUT}" stroke-width="1.5" fill="none"><path d="M44 66 L44 46 L140 36 L140 56"/></g>
+  <rect x="80" y="96" width="44" height="14" rx="2" fill="${a}" stroke="${OUT}" stroke-width="2"/>
+  <circle cx="160" cy="98" r="5" fill="#e8b04b" stroke="${OUT}" stroke-width="1.5"/>`},
+ tent:{n:"Tent (dome)",draw:(p,a,trim)=>`
+  <ellipse cx="100" cy="164" rx="82" ry="14" fill="#000" opacity=".18"/>
+  <path d="M22 160 C30 70 170 70 178 160 Z" fill="${p}" stroke="${trim||OUT}" stroke-width="${trim?4:2.5}" stroke-linejoin="round"/>
+  <path d="M100 74 C150 80 172 120 178 160 L120 160 C122 120 112 90 100 74Z" fill="#000" opacity=".18"/>
+  <path d="M40 120 C60 100 80 90 100 74" fill="none" stroke="#fff" stroke-width="5" opacity=".18"/>
+  <path d="M100 74 C82 100 76 130 74 160 M100 74 C118 100 124 130 126 160" fill="none" stroke="${a}" stroke-width="4"/>
+  <path d="M76 160 C80 128 120 128 124 160Z" fill="${shade(a,.6)}" stroke="${OUT}" stroke-width="2"/>
+  <path d="M22 160 L8 170 M178 160 L192 170 M60 96 L20 130" stroke="#6b6b6b" stroke-width="1.2"/>`},
+ pack:{n:"Back pack",draw:(p,a,trim)=>`
+  <ellipse cx="100" cy="176" rx="58" ry="10" fill="#000" opacity=".18"/>
+  <path d="M58 44 C58 28 142 28 142 44 L148 160 C148 172 52 172 52 160 Z" fill="${p}" stroke="${trim||OUT}" stroke-width="${trim?4:2.5}"/>
+  <path d="M120 34 C136 36 142 40 142 44 L148 160 C148 168 132 170 122 171Z" fill="#000" opacity=".18"/>
+  <path d="M54 36 C60 18 140 18 146 36 C148 56 52 56 54 36Z" fill="${a}" stroke="${OUT}" stroke-width="2.5"/>
+  <rect x="70" y="96" width="60" height="50" rx="8" fill="${p}" stroke="${OUT}" stroke-width="2"/>
+  <rect x="70" y="96" width="60" height="50" rx="8" fill="#000" opacity=".1"/>
+  <path d="M70 108 H130" stroke="${a}" stroke-width="3"/>
+  <g stroke="#2f3238" stroke-width="6" stroke-linecap="round"><path d="M80 56 V88 M120 56 V88"/></g>
+  <rect x="90" y="150" width="20" height="8" rx="2" fill="${a}" stroke="${OUT}" stroke-width="1.5"/>`},
+ jacket:{n:"Outer jacket",draw:(p,a,trim)=>`
+  <path d="M70 34 L100 44 L130 34 L168 56 L184 130 L160 136 L150 90 L150 172 L50 172 L50 90 L40 136 L16 130 L32 56 Z" fill="${p}" stroke="${trim||OUT}" stroke-width="${trim?4:2.5}" stroke-linejoin="round"/>
+  <path d="M130 34 L168 56 L184 130 L160 136 L150 90 L150 172 L118 172 Z" fill="#000" opacity=".16"/>
+  <path d="M70 34 C80 22 120 22 130 34 L100 50Z" fill="${a}" stroke="${OUT}" stroke-width="2"/>
+  <path d="M100 48 V172" stroke="${a}" stroke-width="4"/><path d="M100 48 V172" stroke="${OUT}" stroke-width="1" stroke-dasharray="2 3"/>
+  <path d="M60 110 h26 M114 110 h26" stroke="${OUT}" stroke-width="2"/>
+  <path d="M16 130 L40 136 M184 130 L160 136" stroke="${a}" stroke-width="6"/>`},
+ helmet:{n:"Helmet",draw:(p,a,trim)=>`
+  <ellipse cx="100" cy="160" rx="70" ry="12" fill="#000" opacity=".18"/>
+  <path d="M34 140 C30 60 170 60 166 140 Z" fill="${p}" stroke="${trim||OUT}" stroke-width="${trim?4:2.5}"/>
+  <path d="M100 66 C150 70 168 100 166 140 L120 140 C124 104 114 80 100 66Z" fill="#000" opacity=".18"/>
+  <path d="M60 90 C72 74 90 68 104 68" fill="none" stroke="#fff" stroke-width="6" opacity=".2"/>
+  <path d="M34 128 H166" stroke="${a}" stroke-width="8"/>
+  <g fill="${OUT}">${[78,100,122].map(x=>`<rect x="${x-5}" y="84" width="10" height="16" rx="4"/>`).join("")}</g>
+  <circle cx="100" cy="112" r="9" fill="#e8b04b" stroke="${OUT}" stroke-width="2"/>`},
+ kayak:{n:"Kayak (hull)",draw:(p,a,trim)=>`
+  <ellipse cx="100" cy="112" rx="94" ry="20" fill="#000" opacity=".15"/>
+  <path d="M6 100 C50 74 150 74 194 100 C150 126 50 126 6 100Z" fill="${p}" stroke="${trim||OUT}" stroke-width="${trim?4:2.5}"/>
+  <path d="M6 100 C50 126 150 126 194 100 C150 112 50 112 6 100Z" fill="#000" opacity=".2"/>
+  <ellipse cx="100" cy="98" rx="26" ry="11" fill="${OUT}"/><ellipse cx="100" cy="98" rx="26" ry="11" fill="none" stroke="${a}" stroke-width="4"/>
+  <path d="M20 98 H70 M130 98 H180" stroke="${a}" stroke-width="2" stroke-dasharray="6 4"/>`}
+};
+// paint zone (clip) and the lit part of it where wear marks go: [x0,y0,x1,y1]
+const ZONES={
+ rig:{z:"M36 70 L150 58 L176 74 L176 132 L36 136 Z",box:[66,90,140,128]},
+ tent:{z:"M22 160 C30 70 170 70 178 160 Z",box:[40,112,110,152]},
+ pack:{z:"M58 44 C58 28 142 28 142 44 L148 160 C148 172 52 172 52 160 Z",box:[60,62,112,150]},
+ jacket:{z:"M70 34 L100 44 L130 34 L168 56 L184 130 L160 136 L150 90 L150 172 L50 172 L50 90 L40 136 L16 130 L32 56 Z",box:[56,70,112,160]},
+ helmet:{z:"M34 140 C30 60 170 60 166 140 Z",box:[50,96,110,124]},
+ kayak:{z:"M6 100 C50 74 150 74 194 100 C150 126 50 126 6 100Z",box:[34,90,74,104]}};
+function wearOverlay(w,rng,zone,cid){
+  if(w==="new")return"";const [x0,y0,x1,y1]=zone.box,R=(a,b)=>a+rng()*(b-a);let s="";
+  for(let i=0;i<12;i++){const x=R(x0,x1),y=R(y0,y1),l=5+rng()*10,an=rng()*3;s+=`<path d="M${x.toFixed(1)} ${y.toFixed(1)} l${(Math.cos(an)*l).toFixed(1)} ${(Math.sin(an)*l).toFixed(1)}" stroke="#fff" stroke-width="1.3" opacity=".45"/>`}
+  const pw=Math.min(20,(x1-x0)*.4),ph=Math.min(14,(y1-y0)*.6),px=R(x0,x1-pw),py=R(y0,y1-ph);
+  s+=`<rect x="${px.toFixed(1)}" y="${py.toFixed(1)}" width="${pw}" height="${ph}" fill="#7a6a4a" stroke="${OUT}" stroke-width="1.4" stroke-dasharray="2 2" transform="rotate(${(rng()*16-8).toFixed(1)} ${px+pw/2} ${py+ph/2})"/>`;
+  if(w==="broken"){const x=R(x0,x1-20),y=R(y0,Math.max(y0,y1-24));const sc=Math.min(1,(y1-y0)/36);
+    s+=`<path d="M${x} ${y} l${6*sc} ${8*sc} l${-5*sc} ${5*sc} l${8*sc} ${9*sc} l${-3*sc} ${6*sc}" fill="none" stroke="${OUT}" stroke-width="2.6"/>`;
+    const tx=R(x0,x1-26),ty=R(y0,y1-8);s+=`<rect x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="26" height="7" fill="#9a9a96" stroke="${OUT}" stroke-width="1.1" transform="rotate(18 ${tx+13} ${ty+3.5})"/>`}
+  return`<g clip-path="url(#${cid})">${s}</g>`;
+}
+const L={base:"olive",acc:"orange",motif:"plain"};
+const unlocked=x=>!x.lock||$("unlockAll").checked;
+function renderSwatches(){
+  for(const [elId,key] of [["swBase","base"],["swAcc","acc"]]){
+    $(elId).innerHTML=COLS.map(c=>`<button style="background:${c.c}" title="${c.n}${c.lock?" · "+c.lock:""}" aria-label="${c.n}" aria-pressed="${L[key]===c.id}" ${unlocked(c)?"":"disabled"} data-id="${c.id}"></button>`).join("");
+    $(elId).querySelectorAll("button").forEach(b=>b.onclick=()=>{L[key]=b.dataset.id;renderLooks()});
+  }
+  const b=COLS.find(c=>c.id===L.base).c,a=COLS.find(c=>c.id===L.acc).c;
+  $("motifs").innerHTML=MOTIFS.map(m=>{const id=uid("mm");return`<button title="${m.n}" aria-label="${m.n}" aria-pressed="${L.motif===m.id}" class="${unlocked(m)?"":"locked"}" data-id="${m.id}"><svg viewBox="0 0 60 60"><defs>${motifDef(id,m.id,b,a)}</defs><rect width="60" height="60" fill="url(#${id})"/></svg></button>`}).join("");
+  $("motifs").querySelectorAll("button").forEach(btn=>btn.onclick=()=>{const m=MOTIFS.find(x=>x.id===btn.dataset.id);showDeed(m);if(!unlocked(m))return;L.motif=m.id;renderLooks()});
+  showDeed(MOTIFS.find(x=>x.id===L.motif));
+}
+function showDeed(m){$("deed").textContent=m.lock?`${m.n} · ${unlocked(m)?"earned":"locked"}: ${m.lock}`:`${m.n} · start set`}
+function renderLooks(){
+  // keep selections valid
+  if(!unlocked(COLS.find(c=>c.id===L.base)))L.base="olive";if(!unlocked(COLS.find(c=>c.id===L.acc)))L.acc="orange";if(!unlocked(MOTIFS.find(m=>m.id===L.motif)))L.motif="plain";
+  renderSwatches();
+  const b=COLS.find(c=>c.id===L.base).c,a=COLS.find(c=>c.id===L.acc).c,trim={gilt:"#d4a93a",black:"#0b0b0b"}[$("trim").value]||"";
+  $("looksOut").innerHTML=Object.entries(OBJECTS).map(([k,o],i)=>{const id=uid("pt"),cid=uid("cz");const rng=mul(77+i);
+    return`<div class="plate"><svg viewBox="0 0 200 200"><defs>${motifDef(id,L.motif,b,a)}<clipPath id="${cid}"><path d="${ZONES[k].z}"/></clipPath></defs>${o.draw(`url(#${id})`,a,trim)}${wearOverlay($("wear").value,rng,ZONES[k],cid)}</svg><div class="cap"><span>${o.n}</span><span>${MOTIFS.find(m=>m.id===L.motif).n}</span></div></div>`}).join("");
+}
+["trim","wear","unlockAll"].forEach(i=>$(i).addEventListener("change",renderLooks));
+
+// ================= ANIMALS =================
+const FUR=["#8a6a48","#6f5a42","#a07a4e","#5a4a3a","#b39570","#7d7466","#4a4038","#9b8a6a","#c2a27a","#c99a5a","#3a3430","#d8c8a8"];
+const BIRDC=["#5d6b7a","#8a5a3a","#3f4a3c","#b0a48a","#2e2e33","#7a8a5a","#a0603a"];
+const FISHC=["#6f8a7a","#8a8a6a","#5a6f86","#a08a5a","#7a6a7a","#c9a23a","#b8603a"];
+const SNAKEC=["#6b6a3a","#8a6a42","#3f4a3a","#a08a5a","#5a5a66","#9a4a2e"];
+// body kinds for four-legged animals: [min,max] ranges
+const QK={
+ ungulate:{n:"Ungulate",len:[.85,1.25],depth:[.8,1.1],leg:[1,1.5],neck:[.7,1.3],head:[.8,1.1],tail:"thin",ears:["point","long","horns","antlers"],snout:0,tilt:12,marks:["none","spots","saddle","mask"]},
+ feline:{n:"Feline",len:[1.15,1.4],depth:[.72,.88],leg:[.65,.85],neck:[.2,.35],head:[.8,.95],tail:"long",ears:["tri"],snout:.15,tilt:0,marks:["spots","stripes","rosettes","none"]},
+ canid:{n:"Canid",len:[1,1.2],depth:[.78,.95],leg:[.85,1.05],neck:[.45,.65],head:[.8,.95],tail:"bushy",ears:["tall"],snout:1,tilt:0,marks:["saddle","mask","none"]},
+ mustelid:{n:"Mustelid",len:[1.35,1.6],depth:[.52,.68],leg:[.32,.45],neck:[.25,.4],head:[.65,.8],tail:"bushy",ears:["round"],snout:.5,tilt:0,marks:["mask","stripes","none"]},
+ bear:{n:"Bear-like",len:[1.05,1.2],depth:[1.2,1.45],leg:[.6,.75],neck:[.15,.25],head:[1.15,1.35],tail:"stub",ears:["round"],snout:.7,tilt:0,marks:["none","mask","saddle"]},
+ rodent:{n:"Rodent",len:[.65,.85],depth:[1,1.25],leg:[.3,.42],neck:[.05,.15],head:[1,1.2],tail:"thin",ears:["round","long"],snout:.3,tilt:0,marks:["none","stripes","spots"]}};
+function animalSpecies(seed,plan){
+  const r=mul(seed);const pick=a=>a[Math.floor(r()*a.length)],rg=a=>a[0]+r()*(a[1]-a[0]);
+  if(QK[plan]){const K=QK[plan];return{plan,kind:plan,r,len:rg(K.len),depth:rg(K.depth),leg:rg(K.leg),neck:rg(K.neck),head:rg(K.head),tail:K.tail,ears:pick(K.ears),snout:K.snout,tilt:K.tilt,col:pick(FUR),mark:pick(K.marks),markC:"#2e2620",belly:r()<.75}}
+  if(plan==="bird")return{plan,r,size:.7+r()*.6,beak:pick(["short","long","hook","cone"]),tail:.5+r()*1,leg:.4+r()*.8,col:pick(BIRDC),mark:pick(["none","cap","bars","breast"]),markC:pick(["#e8b04b","#c9483f","#efe6d2","#2e2e33"]),crest:r()<.3};
+  if(plan==="fish"){const round=r()<.5;return{plan,r,round,len:round?.55+r()*.15:.8+r()*.5,depth:round?1.5+r()*.4:.55+r()*.5,col:pick(FISHC),mark:pick(["spots","bars","stripe","none"]),markC:"#2e2e33",fin:round?1.2+r()*.6:.6+r()*.8}}
+  return{plan:"serpent",r,thick:.8+r()*.5,col:pick(SNAKEC),mark:pick(["bands","blotches","stripe","none"]),markC:pick(["#2e2620","#e8d8a8","#c9483f"])};
+}
+function drawQuad(S,pose){
+  const c=S.col,d=shade(c,.7),l=shade(c,1.3);const bx=100,rx=42*S.len,ry=18*S.depth;
+  const legL=32*S.leg,groundY=158,by=pose==="rest"?groundY-ry*.9:groundY-legL-ry*.4;
+  const cid=uid("cb");let g=`<defs><clipPath id="${cid}"><ellipse cx="${bx}" cy="${by}" rx="${rx}" ry="${ry}"/></clipPath></defs>`;
+  g+=`<ellipse cx="100" cy="${groundY}" rx="${rx+14}" ry="6" fill="#000" opacity=".15" class="nodraw"/>`;
+  // tail (behind)
+  const tx=bx-rx*.95,ty=by-ry*.3;
+  if(S.tail==="thin")g+=`<path d="M${tx} ${ty} q-14 4 -18 ${18+ry*.6}" fill="none" stroke="${d}" stroke-width="3" stroke-linecap="round"/>`;
+  if(S.tail==="long")g+=`<path d="M${tx} ${ty} c-26 4 -34 ${ry*1.4} -30 ${ry*1.9} c2 6 10 6 12 0" fill="none" stroke="${c}" stroke-width="${5*S.depth+1}" stroke-linecap="round"/><path d="M${tx-30+12} ${ty+ry*1.9}" />`;
+  if(S.tail==="bushy")g+=`<ellipse class="fill" cx="${tx-16}" cy="${ty+10}" rx="${18}" ry="${7*S.depth+1}" fill="${c}" stroke="${OUT}" stroke-width="1.8" transform="rotate(${pose==="move"?-10:30} ${tx-16} ${ty+10})"/>`;
+  if(S.tail==="stub")g+=`<circle cx="${tx+2}" cy="${ty}" r="5" fill="${d}" stroke="${OUT}" stroke-width="1.5"/>`;
+  // legs
+  const legs=pose==="rest"?[]:[[bx-rx*.6,-1],[bx-rx*.4,1],[bx+rx*.5,-1],[bx+rx*.7,1]];
+  const lw=Math.max(5,7*S.depth*(S.kind==="bear"?1.4:1));
+  for(const [x,side] of legs){const sp=pose==="move"?side*12:0;g+=`<path d="M${x} ${by+ry*.4} L${x+sp} ${groundY}" fill="none" stroke="${side<0?d:c}" stroke-width="${lw}" stroke-linecap="round"/>`;
+    if(S.kind!=="ungulate")g+=`<ellipse cx="${x+sp+2}" cy="${groundY-1}" rx="${lw*.7}" ry="${lw*.4}" fill="${side<0?d:c}"/>`}
+  if(pose==="rest")g+=`<ellipse cx="${bx+rx*.5}" cy="${groundY-3}" rx="${lw*1.6}" ry="${lw*.6}" fill="${c}" stroke="${OUT}" stroke-width="1.5"/>`;
+  // body
+  g+=`<ellipse class="fill" cx="${bx}" cy="${by}" rx="${rx}" ry="${ry}" fill="${c}" stroke="${OUT}" stroke-width="2"/>`;
+  let mk="";
+  if(S.belly)mk+=`<ellipse cx="${bx}" cy="${by+ry*.8}" rx="${rx*.8}" ry="${ry*.45}" fill="${l}"/>`;
+  if(S.mark==="spots")for(let i=0;i<12;i++)mk+=`<circle cx="${bx-rx+S.r()*rx*2}" cy="${by-ry+S.r()*ry*1.4}" r="${2+S.r()*3}" fill="${S.markC}" opacity=".7"/>`;
+  if(S.mark==="rosettes")for(let i=0;i<10;i++)mk+=`<circle cx="${bx-rx+S.r()*rx*2}" cy="${by-ry+S.r()*ry*1.4}" r="${3+S.r()*2}" fill="none" stroke="${S.markC}" stroke-width="1.8" opacity=".75" stroke-dasharray="4 2"/>`;
+  if(S.mark==="stripes")for(let i=0;i<8;i++){const x=bx-rx*.85+i*rx*.24;mk+=`<path d="M${x} ${by-ry} q4 ${ry} 0 ${ry*1.6}" stroke="${S.markC}" stroke-width="3" opacity=".6" fill="none"/>`}
+  if(S.mark==="saddle")mk+=`<ellipse cx="${bx}" cy="${by-ry*.6}" rx="${rx*.6}" ry="${ry*.6}" fill="${S.markC}" opacity=".55"/>`;
+  g+=`<g clip-path="url(#${cid})" class="nodraw">${mk}</g>`;
+  // neck & head
+  const nx=bx+rx*.75,ny=by-ry*.35;const hr=10*S.head;
+  let hx=nx+10+S.neck*16,hy=ny-8-S.neck*28;
+  if(pose==="feed"){hx=nx+14+S.neck*12;hy=Math.min(groundY-hr*.9,ny+18+S.neck*20)}
+  if(pose==="rest"){hy+=4}
+  {const dx=hx-nx,dy=hy-ny,dl=Math.hypot(dx,dy)||1,px=-dy/dl,py=dx/dl,wb=ry*.62,wt=hr*.55;
+   g+=`<path class="fill" d="M${nx+px*wb} ${ny+py*wb} L${hx+px*wt} ${hy+py*wt} L${hx-px*wt} ${hy-py*wt} L${nx-px*wb} ${ny-py*wb}Z" fill="${c}" stroke="${OUT}" stroke-width="2" stroke-linejoin="round"/>`;}
+  // ears / horns
+  if(S.ears==="round")g+=`<circle cx="${hx-hr*.3}" cy="${hy-hr*.75}" r="${hr*.38}" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
+  if(S.ears==="point")g+=`<path d="M${hx-8} ${hy-hr*.6} l2 ${-hr} l6 ${hr*.8}Z" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
+  if(S.ears==="tri")g+=`<path d="M${hx-hr*.7} ${hy-hr*.5} l${hr*.25} ${-hr*.7} l${hr*.4} ${hr*.55}Z M${hx-hr*.05} ${hy-hr*.6} l${hr*.25} ${-hr*.65} l${hr*.35} ${hr*.6}Z" fill="${d}" stroke="${OUT}" stroke-width="1.5"/>`;
+  if(S.ears==="tall")g+=`<path d="M${hx-hr*.6} ${hy-hr*.5} l${hr*.2} ${-hr*1.3} l${hr*.55} ${hr*1.1}Z" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
+  if(S.ears==="long")g+=`<ellipse cx="${hx-6}" cy="${hy-hr*1.4}" rx="${hr*.3}" ry="${hr}" fill="${d}" stroke="${OUT}" stroke-width="1.6" transform="rotate(-15 ${hx-6} ${hy-hr*1.4})"/>`;
+  if(S.ears==="horns")g+=`<path d="M${hx-4} ${hy-hr*.6} q-10 -14 -2 -24" fill="none" stroke="#d9cdb4" stroke-width="4" stroke-linecap="round"/>`;
+  if(S.ears==="antlers")g+=`<path d="M${hx-4} ${hy-hr*.6} l-4 -22 m2 8 l-10 -6 m8 -6 l-6 -8 m2 -2 l8 -6" fill="none" stroke="#d9cdb4" stroke-width="3" stroke-linecap="round"/>`;
+  const rot=pose==="feed"?(S.kind==="ungulate"?40:20):S.tilt;
+  g+=`<g transform="rotate(${rot} ${hx} ${hy})">`;
+  if(S.snout>0)g+=`<ellipse class="fill" cx="${hx+hr*(.9+S.snout*.35)}" cy="${hy+hr*.2}" rx="${hr*(.45+S.snout*.45)}" ry="${hr*.42}" fill="${c}" stroke="${OUT}" stroke-width="1.8"/><circle cx="${hx+hr*(1.25+S.snout*.75)}" cy="${hy+hr*.1}" r="${hr*.14}" fill="${OUT}"/>`;
+  g+=`<ellipse class="fill" cx="${hx}" cy="${hy}" rx="${hr*(S.kind==="ungulate"?1.3:1.05)}" ry="${hr*.85}" fill="${c}" stroke="${OUT}" stroke-width="2"/>`;
+  if(S.mark==="mask")g+=`<ellipse class="nodraw" cx="${hx+hr*.3}" cy="${hy-hr*.05}" rx="${hr*.7}" ry="${hr*.35}" fill="${S.markC}" opacity=".7"/>`;
+  g+=`<circle cx="${hx+hr*.35}" cy="${hy-hr*.2}" r="1.9" fill="${OUT}"/>`;
+  if(S.kind==="feline")g+=`<path d="M${hx+hr*.9} ${hy+hr*.25} l10 -3 M${hx+hr*.9} ${hy+hr*.35} l10 2" stroke="${OUT}" stroke-width=".8"/>`;
+  g+=`</g>`;
+  return g;
+}
+function drawBird(S,pose){
+  const c=S.col,d=shade(c,.65),l=shade(c,1.4),s=S.size;let g=`<ellipse cx="100" cy="160" rx="${40*s}" ry="5" fill="#000" opacity=".15" class="nodraw"/>`;
+  const by=pose==="fly"?86:112;
+  if(pose!=="fly")g+=`<path d="M40 ${by+30+S.leg*14} H160" stroke="#6b5a40" stroke-width="5" stroke-linecap="round"/>`;
+  if(pose!=="fly")g+=`<path d="M96 ${by+18} v${S.leg*14+12} M106 ${by+18} v${S.leg*14+12}" stroke="#c49a5a" stroke-width="2.4"/>`;
+  g+=`<path d="M${100-30*s} ${by+4} L${100-30*s-26*S.tail} ${by+14+10*S.tail} L${100-30*s-18*S.tail} ${by+22}" fill="${d}" stroke="${OUT}" stroke-width="1.8"/>`;
+  if(pose==="fly")g+=`<path d="M90 ${by} C70 ${by-50} 40 ${by-46} 20 ${by-30} C46 ${by-20} 70 ${by-6} 92 ${by+6}Z M110 ${by} C130 ${by-56} 160 ${by-50} 182 ${by-36} C156 ${by-22} 130 ${by-6} 108 ${by+6}Z" fill="${d}" stroke="${OUT}" stroke-width="1.8"/>`;
+  g+=`<ellipse class="fill" cx="100" cy="${by}" rx="${34*s}" ry="${20*s}" fill="${c}" stroke="${OUT}" stroke-width="2" transform="rotate(${pose==="fly"?0:-14} 100 ${by})"/>`;
+  if(S.mark==="breast")g+=`<ellipse class="nodraw" cx="${108+6*s}" cy="${by+6}" rx="${14*s}" ry="${12*s}" fill="${S.markC}"/>`;
+  if(pose!=="fly")g+=`<path d="M${80} ${by-4} C96 ${by-14} 118 ${by-4} 120 ${by+10} C104 ${by+14} 86 ${by+8} 80 ${by-4}Z" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
+  if(S.mark==="bars"&&pose!=="fly")for(let i=0;i<3;i++)g+=`<path class="nodraw" d="M${88+i*9} ${by-4} l4 12" stroke="${l}" stroke-width="2"/>`;
+  const hx=100+28*s,hy=by-18*s;
+  if(S.crest)g+=`<path d="M${hx-6} ${hy-10*s} l-6 -14 l6 6 l2 -12 l4 12" fill="${d}" stroke="${OUT}" stroke-width="1.5"/>`;
+  g+=`<circle class="fill" cx="${hx}" cy="${hy}" r="${12*s}" fill="${c}" stroke="${OUT}" stroke-width="2"/>`;
+  if(S.mark==="cap")g+=`<path class="nodraw" d="M${hx-11*s} ${hy-2} a${11*s} ${11*s} 0 0 1 ${22*s} 0Z" fill="${S.markC}"/>`;
+  const bl={short:8,long:22,hook:10,cone:9}[S.beak];
+  g+=S.beak==="hook"?`<path d="M${hx+10*s} ${hy-3} q${bl} 0 ${bl*.8} ${8}" fill="#d9a441" stroke="${OUT}" stroke-width="1.5"/>`:`<path d="M${hx+10*s} ${hy-3} L${hx+10*s+bl} ${hy+1} L${hx+10*s} ${hy+(S.beak==="cone"?6:4)}Z" fill="#d9a441" stroke="${OUT}" stroke-width="1.5"/>`;
+  g+=`<circle cx="${hx+4*s}" cy="${hy-3}" r="2" fill="${OUT}"/>`;
+  return g;
+}
+function drawFish(S,pose){
+  const c=S.col,d=shade(c,.65),l=shade(c,1.45);const rx=60*S.len,ry=22*S.depth,by=pose==="turn"?104:100;const cid=uid("cf");
+  let g=`<defs><clipPath id="${cid}"><ellipse cx="100" cy="${by}" rx="${rx}" ry="${ry}"/></clipPath></defs>`;
+  const t=pose==="swim"?10:0,fb=S.round?14:18;
+  g+=`<path d="M${100-rx+6} ${by} L${100-rx-24} ${by-fb*S.fin-t} L${100-rx-18} ${by} L${100-rx-24} ${by+fb*S.fin-t}Z" fill="${d}" stroke="${OUT}" stroke-width="1.8"/>`;
+  if(S.round){g+=`<path d="M${100-rx*.5} ${by-ry*.8} C${100-rx*.4} ${by-ry-24*S.fin} ${100+rx*.2} ${by-ry-20*S.fin} ${100+rx*.35} ${by-ry*.75}Z" fill="${d}" stroke="${OUT}" stroke-width="1.6"/><path d="M${100-rx*.5} ${by+ry*.8} C${100-rx*.4} ${by+ry+18*S.fin} ${100+rx*.1} ${by+ry+14*S.fin} ${100+rx*.2} ${by+ry*.8}Z" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`}
+  else g+=`<path d="M${100-rx*.3} ${by-ry+2} q${12} ${-16*S.fin} ${rx*.6} ${0}" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
+  g+=`<ellipse class="fill" cx="100" cy="${by}" rx="${rx}" ry="${ry}" fill="${c}" stroke="${OUT}" stroke-width="2"/>`;
+  let mk=`<ellipse cx="100" cy="${by+ry*.7}" rx="${rx}" ry="${ry*.5}" fill="${l}"/>`;
+  if(S.mark==="spots")for(let i=0;i<14;i++)mk+=`<circle cx="${100-rx+S.r()*rx*1.8}" cy="${by-ry+S.r()*ry*1.2}" r="${1.5+S.r()*2}" fill="${S.markC}" opacity=".6"/>`;
+  if(S.mark==="bars")for(let i=0;i<5;i++)mk+=`<rect x="${100-rx*.6+i*rx*.28}" y="${by-ry}" width="${rx*.1}" height="${ry*1.6}" fill="${S.markC}" opacity=".45"/>`;
+  if(S.mark==="stripe")mk+=`<rect x="${100-rx}" y="${by-3}" width="${rx*2}" height="5" fill="#c96a5a" opacity=".7"/>`;
+  g+=`<g clip-path="url(#${cid})" class="nodraw">${mk}</g>`;
+  g+=`<path d="M${100+rx*.45} ${by-ry*.6} q-8 ${ry*.6} 0 ${ry*1.2}" fill="none" stroke="${OUT}" stroke-width="1.6"/>`;
+  g+=`<path d="M${100+rx*.1} ${by+ry*.2} l-12 10 l16 -2Z" fill="${d}" stroke="${OUT}" stroke-width="1.3"/>`;
+  g+=`<circle cx="${100+rx*.7}" cy="${by-ry*.25}" r="${S.round?3.5:3}" fill="${OUT}"/>`;
+  if(S.round)g+=`<path d="M${100+rx-2} ${by+ry*.1} l5 1" stroke="${OUT}" stroke-width="1.5"/>`;
+  return g;
+}
+function drawSerpent(S,pose){
+  const c=S.col,w=10*S.thick;let pts=[];
+  if(pose==="move")for(let i=0;i<=60;i++){const t=i/60;pts.push([22+t*150,128+Math.sin(t*Math.PI*3)*20*(1-t*.3)])}
+  if(pose==="coil"){for(let i=0;i<=80;i++){const t=i/80,a=t*Math.PI*3.4,rr=48-t*34;pts.push([100+Math.cos(a)*rr,132+Math.sin(a)*rr*.45])}const L=pts[pts.length-1];for(let i=1;i<=12;i++)pts.push([L[0]+i*1.2,L[1]-i*4.2])}
+  if(pose==="raised"){for(let i=0;i<=40;i++){const t=i/40;pts.push([20+t*100,140+Math.sin(t*Math.PI*2)*10])}const L=pts[pts.length-1];for(let i=1;i<=24;i++){const t=i/24;pts.push([L[0]+t*30+Math.sin(t*3)*6,L[1]-t*70])}}
+  const d="M"+pts.map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" L");
+  let g=`<path class="nodraw" d="${d}" transform="translate(0,6)" fill="none" stroke="#000" stroke-opacity=".15" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  g+=`<path d="${d}" fill="none" stroke="${OUT}" stroke-width="${w+4}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  g+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if(S.mark==="bands")g+=`<path class="nodraw" d="${d}" fill="none" stroke="${S.markC}" stroke-width="${w}" stroke-dasharray="5 11" stroke-opacity=".75"/>`;
+  if(S.mark==="blotches")g+=`<path class="nodraw" d="${d}" fill="none" stroke="${S.markC}" stroke-width="${w*.55}" stroke-dasharray="7 9" stroke-linecap="round" stroke-opacity=".7"/>`;
+  if(S.mark==="stripe")g+=`<path class="nodraw" d="${d}" fill="none" stroke="${S.markC}" stroke-width="${w*.25}" stroke-opacity=".8"/>`;
+  const L=pts[pts.length-1],P=pts[pts.length-4],an=Math.atan2(L[1]-P[1],L[0]-P[0])*57.3;
+  g+=`<g transform="translate(${L[0]},${L[1]}) rotate(${an})"><path d="M${w*.9} 0 l9 0 m0 0 l3 -2.5 m-3 2.5 l3 2.5" stroke="#c9483f" stroke-width="1.3" fill="none"/><ellipse class="fill" cx="0" cy="0" rx="${w*1.05}" ry="${w*.72}" fill="${c}" stroke="${OUT}" stroke-width="2"/><circle cx="${w*.35}" cy="${-w*.3}" r="1.8" fill="${OUT}"/></g>`;
+  return g;
+}
+const POSES={quad:["stand","feed","move","rest"],bird:["perch","perch2","fly"],fish:["swim","still","turn"],serpent:["move","coil","raised"]};
+const drawAny=(S,p)=>S.plan==="bird"?drawBird(S,p):S.plan==="fish"?drawFish(S,p):S.plan==="serpent"?drawSerpent(S,p):drawQuad(S,p);
+let aSeed=11;
+function renderAnimals(){
+  const plan=$("aPlan").value;const poses=POSES[QK[plan]?"quad":plan];let h="";
+  for(let i=0;i<4;i++){const S=animalSpecies(aSeed*100+i,plan);
+    const desc=QK[plan]?`${QK[plan].n.toLowerCase()}, ${S.ears} ears, ${S.mark}`:plan==="bird"?`${S.beak} beak, ${S.mark}`:plan==="fish"?`${S.round?"round":"long"} body, ${S.mark}`:`serpent, ${S.mark}`;
+    h+=`<div class="plate"><svg viewBox="0 0 ${200*poses.length} 180">${poses.map((p,j)=>`<g transform="translate(${j*200},0)">${drawAny(S,p)}</g>`).join("")}</svg>
+    <div class="cap"><span>Species ${aSeed}-${i+1} · ${desc}</span><span>${poses.join(" · ")}</span></div></div>`}
+  $("animalsOut").innerHTML=h;$("animalsOut").style.gridTemplateColumns="1fr";
+}
+$("aNew").onclick=()=>{aSeed++;renderAnimals()};$("aPlan").onchange=renderAnimals;
+
+// ================= PLANTS =================
+const SEASON={leaf:{n:"Leaf"},bloom:{n:"Bloom"},fruit:{n:"Fruit"},autumn:{n:"Autumn"},bare:{n:"Bare"}};
+function plantSpecies(seed,form){const r=mul(seed);const pick=a=>a[Math.floor(r()*a.length)];
+  return{form,r,seed,h:.7+r()*.5,crown:pick(["round","cone","column","umbrella","weeping"]),green:pick(["#4f6b3a","#5d7a3e","#3f5a3a","#6e7f45","#47613f"]),
+   flower:pick(["#efe6d2","#e8b04b","#c96a8a","#8a6ac9","#d9604a"]),fruit:pick(["#b8332e","#2e2e5a","#e8a33a","#6a3a5a"]),autumn:pick(["#c9762e","#d9a441","#a8422e","#b8803a"]),
+   evergreen:r()<.35,leafShape:pick(["broad","needle","fern"]),cap:pick(["convex","flat","funnel","cone"]),capC:pick(["#a0603a","#d9b47a","#c9483f","#e8b04b","#7a5a4a","#efe6d2"]),spots:r()<.4};
+}
+function drawTree(P,s){
+  const r=mul(P.seed+5);const trunk="#5a4636",H=120*P.h;let g=`<ellipse cx="100" cy="174" rx="44" ry="6" fill="#000" opacity=".15" class="nodraw"/>`;
+  const top=172-H;g+=`<path d="M94 172 L97 ${top+30} L103 ${top+30} L106 172Z" fill="${trunk}" stroke="${OUT}" stroke-width="2"/>`;
+  const bare=s==="bare"&&!P.evergreen;
+  const col=P.evergreen?shade(P.green,.8):s==="autumn"?P.autumn:s==="bloom"?mix(P.green,"#a8c070",.3):P.green;
+  if(bare){const br=(x,y,a,l,d)=>{if(d>4)return"";const x2=x+Math.cos(a)*l,y2=y+Math.sin(a)*l;return`<path d="M${x} ${y} L${x2} ${y2}" stroke="${trunk}" stroke-width="${5-d}" stroke-linecap="round"/>`+br(x2,y2,a-.45-r()*.2,l*.72,d+1)+br(x2,y2,a+.45+r()*.2,l*.72,d+1)};g+=br(100,top+46,-Math.PI/2,H*.24,0);return g}
+  const blobs=[];const cx=100,cy=top+40;
+  if(P.crown==="cone"){g+=`<path d="M100 ${top-8} L${142} ${top+90} L58 ${top+90}Z" fill="${col}" stroke="${OUT}" stroke-width="2" stroke-linejoin="round"/><path d="M100 ${top-8} L142 ${top+90} L106 ${top+90}Z" fill="#000" opacity=".15" class="nodraw"/>`}
+  else{const n=P.crown==="column"?5:P.crown==="umbrella"?4:6;for(let i=0;i<n;i++){let x,y,rr;
+      if(P.crown==="column"){x=cx+(r()-.5)*16;y=cy-30+i*16;rr=16+r()*4}else if(P.crown==="umbrella"){x=cx-36+i*24;y=cy-10+(r()-.5)*8;rr=20+r()*6}else if(P.crown==="weeping"){x=cx+(r()-.5)*60;y=cy+(r()-.3)*40;rr=18+r()*8}else{x=cx+(r()-.5)*56;y=cy+(r()-.5)*44;rr=22+r()*10}blobs.push([x,y,rr])}
+    g+=blobs.map(b=>`<circle class="fill" cx="${b[0]}" cy="${b[1]}" r="${b[2]}" fill="${col}" stroke="${OUT}" stroke-width="2"/>`).join("");
+    g+=blobs.map(b=>`<circle class="nodraw" cx="${b[0]-b[2]*.25}" cy="${b[1]-b[2]*.3}" r="${b[2]*.55}" fill="#fff" opacity=".1"/>`).join("");
+    if(P.crown==="weeping")g+=blobs.map(b=>`<path d="M${b[0]} ${b[1]} q-4 26 2 40 M${b[0]+8} ${b[1]} q2 24 -2 36" stroke="${shade(col,.7)}" stroke-width="2" fill="none"/>`).join("");}
+  const onCrown=()=>{if(P.crown==="cone"){const y=top+10+r()*76,hw=(y-(top-8))/98*42*.8;return[100+(r()*2-1)*hw,y]}
+    const b=blobs[Math.floor(r()*blobs.length)],a=r()*6.283,d=Math.sqrt(r())*b[2]*.8;return[b[0]+Math.cos(a)*d,b[1]+Math.sin(a)*d]};
+  if(s==="bloom")for(let i=0;i<22;i++){const [x,y]=onCrown();g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="${P.flower}" stroke="${OUT}" stroke-width=".6"/>`}
+  if(s==="fruit")for(let i=0;i<14;i++){const [x,y]=onCrown();g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.4" fill="${P.fruit}" stroke="${OUT}" stroke-width=".8"/>`}
+  return g;
+}
+function drawShrub(P,s){const r=mul(P.seed+9);const col=s==="autumn"?P.autumn:P.green;let g=`<ellipse cx="100" cy="172" rx="60" ry="6" fill="#000" opacity=".15" class="nodraw"/>`;
+  if(s==="bare"&&!P.evergreen){for(let i=0;i<9;i++){const a=-Math.PI/2+(r()-.5)*2;g+=`<path d="M100 170 q${Math.cos(a)*30} ${-20} ${Math.cos(a)*55} ${Math.sin(a)*70+10}" stroke="#5a4636" stroke-width="2.4" fill="none"/>`}return g}
+  const bl=[];for(let i=0;i<9;i++){const b=[100+(r()-.5)*90,150-r()*40,16+r()*10];bl.push(b);g+=`<circle class="fill" cx="${b[0].toFixed(1)}" cy="${b[1].toFixed(1)}" r="${b[2].toFixed(1)}" fill="${col}" stroke="${OUT}" stroke-width="2"/>`}
+  const on=()=>{const b=bl[Math.floor(r()*bl.length)],a=r()*6.283,d=Math.sqrt(r())*b[2]*.8;return[b[0]+Math.cos(a)*d,b[1]+Math.sin(a)*d]};
+  if(s==="bloom")for(let i=0;i<26;i++){const [x,y]=on();g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="${P.flower}" stroke="${OUT}" stroke-width=".6"/>`}
+  if(s==="fruit")for(let i=0;i<16;i++){const [x,y]=on();g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.4" fill="${P.fruit}" stroke="${OUT}" stroke-width=".8"/>`}return g}
+function drawHerb(P,s){const r=mul(P.seed+3);let g=`<ellipse cx="100" cy="172" rx="40" ry="5" fill="#000" opacity=".15" class="nodraw"/>`;
+  const col=s==="autumn"?mix(P.green,P.autumn,.6):s==="bare"?"#8a7a5a":P.green;const n=5+Math.floor(r()*4);
+  for(let i=0;i<n;i++){const x=100+(r()-.5)*40,h=50+r()*70*P.h,tip=x+(r()-.5)*20;
+    g+=`<path d="M${x} 170 Q${x} ${170-h*.6} ${tip} ${170-h}" stroke="${shade(col,.8)}" stroke-width="2.4" fill="none"/>`;
+    if(s!=="bare"){for(let k=1;k<4;k++){const yy=170-h*k/4,sd=k%2?1:-1;g+=P.leafShape==="needle"?`<path d="M${x} ${yy} l${sd*12} -6" stroke="${col}" stroke-width="2"/>`:`<ellipse class="fill" cx="${x+sd*9}" cy="${yy}" rx="${P.leafShape==="fern"?11:8}" ry="${P.leafShape==="fern"?3:4.5}" fill="${col}" stroke="${OUT}" stroke-width="1.2" transform="rotate(${sd*-25} ${x+sd*9} ${yy})"/>`}}
+    if(s==="bloom")g+=`<g>${[0,72,144,216,288].map(a=>`<ellipse cx="${tip+Math.cos(a/57.3)*5}" cy="${170-h+Math.sin(a/57.3)*5}" rx="4" ry="2.6" fill="${P.flower}" stroke="${OUT}" stroke-width=".7" transform="rotate(${a} ${tip+Math.cos(a/57.3)*5} ${170-h+Math.sin(a/57.3)*5})"/>`).join("")}<circle cx="${tip}" cy="${170-h}" r="2.4" fill="#e8b04b"/></g>`;
+    if(s==="fruit")g+=`<circle cx="${tip}" cy="${170-h}" r="4" fill="${P.fruit}" stroke="${OUT}" stroke-width=".8"/>`;
+    if(s==="autumn"||s==="bare")g+=`<path d="M${tip-3} ${170-h} l3 -6 l3 6" stroke="#7a6a4a" stroke-width="1.5" fill="none"/>`;}
+  return g}
+function drawFungus(P,st){const r=mul(P.seed+1);let g=`<ellipse cx="100" cy="172" rx="34" ry="5" fill="#000" opacity=".15" class="nodraw"/>`;
+  const age={young:.55,open:1,old:1.1}[st]||1;const H=60*P.h*age,W=36*P.h*(st==="young"?.6:age);const sc="#e9dfc8";
+  g+=`<path d="M${100-6*age} 170 L${100-4*age} ${170-H} L${100+4*age} ${170-H} L${100+6*age} 170Z" fill="${sc}" stroke="${OUT}" stroke-width="1.8"/>`;
+  const cy=170-H,cc=st==="old"?shade(P.capC,.8):P.capC;
+  const shape=st==="young"?"convex":P.cap;
+  if(shape==="convex")g+=`<path class="fill" d="M${100-W} ${cy+4} C${100-W} ${cy-W*.9} ${100+W} ${cy-W*.9} ${100+W} ${cy+4}Z" fill="${cc}" stroke="${OUT}" stroke-width="2"/>`;
+  if(shape==="flat")g+=`<path class="fill" d="M${100-W} ${cy+2} C${100-W*.8} ${cy-W*.35} ${100+W*.8} ${cy-W*.35} ${100+W} ${cy+2}Z" fill="${cc}" stroke="${OUT}" stroke-width="2"/>`;
+  if(shape==="funnel")g+=`<path class="fill" d="M${100-W} ${cy-W*.4} L${100-5} ${cy+6} L${100+5} ${cy+6} L${100+W} ${cy-W*.4} Q100 ${cy-W*.1} ${100-W} ${cy-W*.4}Z" fill="${cc}" stroke="${OUT}" stroke-width="2"/>`;
+  if(shape==="cone")g+=`<path class="fill" d="M${100-W*.6} ${cy+4} L100 ${cy-W*1.1} L${100+W*.6} ${cy+4}Z" fill="${cc}" stroke="${OUT}" stroke-width="2" stroke-linejoin="round"/>`;
+  if(shape!=="funnel")for(let i=-3;i<=3;i++)g+=`<path d="M${100+i*W/4.5} ${cy+4} L${100+i*W/9} ${cy+9}" stroke="${shade(cc,.6)}" stroke-width="1"/>`;
+  if(P.spots&&shape!=="funnel")for(let i=0;i<7;i++)g+=`<circle class="nodraw" cx="${100+(r()-.5)*W*1.2}" cy="${cy-r()*W*.4}" r="${1.5+r()*2}" fill="#efe6d2"/>`;
+  if(st==="old")g+=`<path d="M${100-W*.4} ${cy-2} l6 -4 l-2 6" stroke="${OUT}" stroke-width="1.2" fill="none"/>`;
+  return g}
+let pSeed=21;
+function renderPlants(){const form=$("pForm").value;let h="";
+  for(let i=0;i<3;i++){const P=plantSpecies(pSeed*100+i,form);const states=form==="fungus"?["young","open","old"]:["leaf","bloom","fruit","autumn","bare"];
+    const fn=form==="tree"?drawTree:form==="shrub"?drawShrub:form==="herb"?drawHerb:drawFungus;
+    h+=`<div class="plate"><svg viewBox="0 0 ${200*states.length} 190">${states.map((s,j)=>`<g transform="translate(${j*200},0)">${fn(P,s)}<text x="100" y="186" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#6b5a40">${s}</text></g>`).join("")}</svg>
+    <div class="cap"><span>Species ${pSeed}-${i+1} · ${form==="tree"?P.crown+" crown"+(P.evergreen?", evergreen":""):form==="fungus"?P.cap+" cap"+(P.spots?", spotted":""):P.leafShape+" leaves"}</span><span>${states.length} states</span></div></div>`}
+  $("plantsOut").innerHTML=h;}
+$("pNew").onclick=()=>{pSeed++;renderPlants()};$("pForm").onchange=renderPlants;
+
+// ================= PICTURE STACKER =================
+const SKY={dawn:["#2f3a5a","#d98a6a","#f2c48a"],day:["#4f86b8","#9cc3dd","#d8e6ea"],dusk:["#2a2a4a","#a8506a","#e8925a"],night:["#0b0f1c","#18223a","#2a3450"]};
+const WXK={clear:1,cloud:.35,fog:.25,rain:.3,snow:.4};
+const BIOME={forest:{far:"#5a6a78",mid:"#3f5a3a",ground:"#6b5a3e",tuft:"#4f6b3a"},alpine:{far:"#7a8494",mid:"#8a8a80",ground:"#8a8270",tuft:"#7a8a5a"},steppe:{far:"#9a8e78",mid:"#a89a6a",ground:"#b09a6a",tuft:"#8a8a5a"},tundra:{far:"#7d8590",mid:"#7a7d6a",ground:"#8a8676",tuft:"#7a7a58"},
+ desert:{far:"#b89a74",mid:"#c9a66b",ground:"#d8b67e",tuft:"#9a8a5a"},coast:{far:"#6a7a6a",mid:"#5d7a4a",ground:"#8a7a5a",tuft:"#6a7a4a"}};
+let sSeed=5;
+function ridge(r,y0,amp,rough,W){let pts=[],y=y0;const n=60;let v=0;for(let i=0;i<=n;i++){v+=(r()-.5)*rough;v*=.92;const x=i/n*W;const h=y0+Math.sin(i*.21+r())*amp*.3+v*amp;pts.push([x,h])}return pts}
+function renderScene(){
+  const W=600,H=360,r=mul(sSeed*13);const t=$("sTime").value,wx=$("sWx").value,bi=BIOME[$("sBiome").value],season=$("sSeason").value,frame=$("sFrame").value,subj=$("sSubj").value;
+  const night=t==="night";const sk=SKY[t].map(c=>wx==="clear"?c:mix(c,night?"#2a2f38":"#a7acae",1-WXK[wx]));
+  const gid=uid("sky"),vid=uid("vig"),fid=uid("grain"),fogid=uid("fog");
+  const air=c=>mix(c,sk[2],night?.2:wx==="fog"?.7:.45);
+  let s=`<svg viewBox="0 0 ${W} ${H}" class="${frame==="drawing"?"drawing":""}" role="img" aria-label="Generated picture"><defs>
+   <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sk[0]}"/><stop offset=".6" stop-color="${sk[1]}"/><stop offset="1" stop-color="${sk[2]}"/></linearGradient>
+   <radialGradient id="${vid}" cx=".5" cy=".5" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+   <linearGradient id="${fogid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8dcdc" stop-opacity=".2"/><stop offset=".7" stop-color="#d8dcdc" stop-opacity=".75"/><stop offset="1" stop-color="#d8dcdc" stop-opacity=".35"/></linearGradient>
+   <filter id="${fid}"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${sSeed}"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .14 0"/></filter></defs>`;
+  s+=frame==="drawing"?`<rect class="paper" width="${W}" height="${H}" fill="#efe6d2"/>`:`<rect class="nodraw" width="${W}" height="${H}" fill="url(#${gid})"/>`;
+  // sun / moon
+  if(wx==="clear"||wx==="cloud"){const sx=t==="dawn"?90:t==="dusk"?500:t==="night"?460:380,sy=t==="day"?70:t==="night"?70:170;
+    s+=`<circle class="nodraw" cx="${sx}" cy="${sy}" r="${night?14:22}" fill="${night?"#e9e4d0":t==="day"?"#fff6d8":"#f6c27a"}" opacity="${wx==="cloud"?.35:.95}"/>`;
+    if(night&&wx==="clear")for(let i=0;i<60;i++)s+=`<circle class="nodraw" cx="${r()*W}" cy="${r()*150}" r="${r()*1.1+.3}" fill="#fff" opacity="${.4+r()*.5}"/>`;}
+  if(wx==="cloud"||wx==="rain"||wx==="snow")for(let i=0;i<5;i++){const cx=r()*W,cy=30+r()*70;s+=`<ellipse class="nodraw" cx="${cx}" cy="${cy}" rx="${80+r()*80}" ry="${14+r()*10}" fill="${mix(sk[1],"#ffffff",.2)}" opacity=".5"/>`}
+  // far horizon and middle ground, by terrain
+  const terr=$("sTerr").value,bid=$("sBiome").value;
+  const poly=(pts,col,cls)=>`<path class="${cls||""}" d="M0 ${H} ${pts.map(p=>`L${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")} L${W} ${H}Z" fill="${col}" stroke="${frame==="drawing"?"#3a3226":"none"}"/>`;
+  const smooth=(y0,amp,f,ph)=>{const pts=[];for(let i=0;i<=60;i++){const x=i/60*W;pts.push([x,y0+Math.sin(x*f+ph)*amp+Math.sin(x*f*2.3+ph*1.7)*amp*.35])}return pts};
+  const mid=mix(bi.mid,sk[2],night?.5:.25),mcol=season==="autumn"&&(bid==="forest"||bid==="coast")?mix(mid,"#b8702e",.5):mid;
+  const snowy=bid==="alpine"||season==="bare"||wx==="snow";
+  let groundTop=268;
+  if(terr==="mountains"){const far=ridge(r,150,70,1.6,W),near=ridge(r,200,45,1.2,W);s+=poly(far,air(bi.far));
+    if(snowy)s+=`<path class="nodraw" d="${far.map((p,i)=>`${i?"L":"M"}${p[0].toFixed(1)} ${(p[1]+(p[1]<140?14:3)).toFixed(1)}`).join(" ")} ${far.slice().reverse().map(p=>`L${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")}Z" fill="#f2f2ee" opacity=".7"/>`;
+    s+=poly(near,mix(air(bi.far),bi.mid,.5))}
+  if(terr==="hills"){s+=poly(smooth(196,16,.011,r()*6),air(bi.far));s+=poly(smooth(220,12,.017,r()*6),mix(air(bi.far),bi.mid,.55))}
+  if(terr==="plain"){s+=poly(smooth(226,2.5,.02,r()*6),air(bi.far))}
+  if(terr==="shore"){const hz=212;s+=`<rect x="0" y="${hz}" width="${W}" height="${H-hz}" fill="${mix(night?"#1c2a3a":"#4a7a8a",sk[2],.25)}" class="${frame==="drawing"?"":"nodraw"}"/>`;
+    if(frame==="drawing")s+=`<path d="M0 ${hz} H${W}" stroke="#3a3226"/>`;
+    for(let i=0;i<40;i++){const x=r()*W,y=hz+6+r()*46;s+=`<path d="M${x} ${y} q6 -3 12 0" fill="none" stroke="#e8eef0" stroke-width="1.2" opacity="${frame==="drawing"?1:.5}"/>`}
+    if(r()<.6)s+=poly(smooth(hz-6,6,.02,r()*6).map(p=>[p[0]*.35+W*.65,p[1]]),air(bi.far));groundTop=284}
+  if(terr==="dunes"){const sand=bid==="desert"?"#d8b67e":mix(bi.ground,"#d8b67e",.6);
+    for(let k=0;k<3;k++){const y0=200+k*26,col=mix(air(sand),sand,k/2);let d=`M0 ${H} L0 ${y0}`;let x=0,sh="";
+      while(x<W){const wdt=110+r()*120,h=18+r()*22-k*3,px=x+wdt*.6,py=y0-h/2;d+=` Q${px} ${y0-h} ${x+wdt} ${y0}`;
+        sh+=`<path class="nodraw" d="M${px} ${py} Q${x+wdt*.82} ${y0-h*.25} ${x+wdt} ${y0} L${px+4} ${y0}Z" fill="#000" opacity=".12"/>`;x+=wdt}
+      s+=`<path d="${d} L${W} ${H}Z" fill="${col}" stroke="${frame==="drawing"?"#3a3226":"none"}"/>`+sh}
+    groundTop=280}
+  // middle ground
+  let mg="";
+  if(terr==="woods"){s+=`<rect class="nodraw" width="${W}" height="${H}" fill="${mix(bi.mid,"#000000",.45)}" opacity=".55"/>`;
+    for(let i=0;i<28;i++){const x=r()*W,h=180+r()*120,base=262+r()*14,tw=8+r()*6;mg+=`<rect x="${x-tw/2}" y="${base-h}" width="${tw}" height="${h}" fill="${shade("#5a4636",.8+r()*.4)}" stroke="${OUT}" stroke-width=".8"/>`}
+    for(let i=0;i<22;i++){const x=r()*W,y=r()*110;mg+=`<circle cx="${x}" cy="${y}" r="${30+r()*30}" fill="${season==="bare"&&bid!=="forest"?"none":mcol}" stroke="${OUT}" stroke-width=".8"/>`}
+    s+=mg;mg=""}
+  else if(terr!=="dunes"&&terr!=="shore"){
+    for(let i=0;i<46;i++){const x=r()*W,y=228+r()*28;
+      if(bid==="forest"||bid==="coast"){const h=24+r()*26;mg+=r()<.6?`<path d="M${x} ${y-h} L${x+h*.32} ${y} L${x-h*.32} ${y}Z" fill="${mcol}" stroke="${OUT}" stroke-width=".8"/>`:`<circle cx="${x}" cy="${y-h*.5}" r="${h*.35}" fill="${season==="bare"?"none":mcol}" stroke="${OUT}" stroke-width=".8"/>`}
+      else if(bid==="alpine"){mg+=`<path d="M${x-10} ${y} l6 -9 l8 3 l6 6Z" fill="${shade(mid,1.1)}" stroke="${OUT}" stroke-width=".8"/>`}
+      else if((bid==="steppe"||bid==="desert")&&i<14){mg+=`<ellipse cx="${x}" cy="${y-4}" rx="9" ry="5" fill="${mcol}" stroke="${OUT}" stroke-width=".8"/>`}
+      else if(bid==="tundra"&&i<20){mg+=`<ellipse cx="${x}" cy="${y-2}" rx="7" ry="3" fill="${mcol}" stroke="${OUT}" stroke-width=".7"/>`}}
+    s+=`<path d="M0 ${H} L0 236 C150 226 300 244 ${W} 230 L${W} ${H}Z" fill="${mix(bi.mid,sk[2],night?.45:.2)}"/>`+mg;}
+  // ground
+  const sandy=terr==="shore"||terr==="dunes";
+  const gcol=sandy?(terr==="shore"?"#cdb88e":"#dcbc84"):(wx==="snow"||season==="bare"&&bid!=="steppe"&&bid!=="desert"?"#e8e8e2":terr==="woods"?shade(bi.ground,.75):bi.ground);
+  s+=`<path d="M0 ${H} L0 ${groundTop} C200 ${groundTop-10} 400 ${groundTop+8} ${W} ${groundTop-6} L${W} ${H}Z" fill="${night?shade(gcol,.45):gcol}" stroke="${frame==="drawing"?"#3a3226":"none"}"/>`;
+  if(terr==="shore")s+=`<path d="M0 ${groundTop+4} C200 ${groundTop-6} 400 ${groundTop+12} ${W} ${groundTop-2}" fill="none" stroke="${shade(gcol,.8)}" stroke-width="5" opacity=".6"/>`;
+  for(let i=0;i<70;i++){const x=r()*W,y=groundTop+12+r()*(H-groundTop-12);
+    if(sandy){if(i<14)s+=`<ellipse cx="${x}" cy="${y}" rx="${2+r()*4}" ry="${1+r()*2}" fill="${shade(gcol,.8)}" stroke="${OUT}" stroke-width=".5"/>`;else if(terr==="dunes"&&i<40)s+=`<path d="M${x} ${y} q8 -3 16 0" fill="none" stroke="${shade(gcol,.85)}" stroke-width="1"/>`;continue}
+    s+=r()<.8?`<path d="M${x} ${y} l-3 -7 M${x} ${y} l0 -9 M${x} ${y} l3 -7" stroke="${night?shade(bi.tuft,.5):bi.tuft}" stroke-width="1.4"/>`:`<ellipse cx="${x}" cy="${y}" rx="${4+r()*6}" ry="${2+r()*3}" fill="${shade(gcol,.8)}" stroke="${OUT}" stroke-width=".6"/>`}
+  // subject
+  if(subj!=="none"){let g="",sc=1.1,tx=W/2-110,ty=168;
+    if(subj==="quad"){const ks=Object.keys(QK);g=drawQuad(animalSpecies(sSeed*7+1,ks[sSeed%ks.length]),"stand")}
+    if(subj==="serpent"){g=drawSerpent(animalSpecies(sSeed*7+5,"serpent"),"raised");ty=180}
+    if(subj==="bird")g=drawBird(animalSpecies(sSeed*7+2,"bird"),"perch");
+    if(subj==="tree"){g=drawTree(plantSpecies(sSeed*7+3,"tree"),season);sc=1.3;ty=118;tx=W/2-130}
+    if(subj==="fungus"){g=drawFungus(plantSpecies(sSeed*7+4,"fungus"),"open");sc=1.5;ty=100;tx=W/2-150}
+    s+=`<g transform="translate(${tx},${ty}) scale(${sc})" ${night&&frame!=="drawing"?'opacity=".75"':""}>${g}</g>`;}
+  // light & air
+  if(frame!=="drawing"){
+    if(t==="dusk"||t==="dawn")s+=`<rect class="nodraw" width="${W}" height="${H}" fill="#e8823a" opacity=".12"/>`;
+    if(night)s+=`<rect class="nodraw" width="${W}" height="${H}" fill="#0b1430" opacity=".35"/>`;
+    if(wx==="fog")s+=`<rect class="nodraw" width="${W}" height="${H}" fill="url(#${fogid})"/>`;
+    if(wx==="rain")for(let i=0;i<160;i++){const x=r()*W,y=r()*H;s+=`<path class="nodraw" d="M${x} ${y} l-4 14" stroke="#c8d4dc" stroke-width="1" opacity=".5"/>`}
+    if(wx==="snow")for(let i=0;i<180;i++)s+=`<circle class="nodraw" cx="${r()*W}" cy="${r()*H}" r="${.8+r()*1.8}" fill="#fff" opacity=".8"/>`;
+    s+=`<rect class="nodraw" width="${W}" height="${H}" filter="url(#${fid})"/><rect class="nodraw" width="${W}" height="${H}" fill="url(#${vid})"/>`;
+    s+=`<rect class="nodraw" x="6" y="6" width="${W-12}" height="${H-12}" fill="none" stroke="#efe6d2" stroke-width="2" opacity=".5"/>`;
+    s+=`<text class="nodraw" x="${W-14}" y="${H-14}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="12" fill="#efe6d2" opacity=".85">${{dawn:"05:48",day:"13:20",dusk:"19:12",night:"23:40"}[t]} · ${$("sBiome").selectedOptions[0].text} · ${$("sTerr").selectedOptions[0].text.toLowerCase()}</text>`;
+  } else {
+    s+=`<text x="16" y="${H-14}" font-family="IBM Plex Sans Condensed, sans-serif" font-style="italic" font-size="14" fill="#3a3226">sketched ${{dawn:"at dawn",day:"at midday",dusk:"at dusk",night:"by moonlight"}[t]}</text>`;
+  }
+  s+="</svg>";$("sceneOut").innerHTML=s;
+}
+["sSubj","sBiome","sTerr","sTime","sWx","sSeason","sFrame"].forEach(i=>$(i).addEventListener("change",renderScene));
+$("sNew").onclick=()=>{sSeed++;renderScene()};
+
+// tabs
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",String(x===b)));
+  document.querySelectorAll("[data-view]").forEach(v=>v.hidden=v.dataset.view!==b.dataset.tab);
+});
+renderLooks();renderAnimals();renderPlants();renderScene();
+window.__art={L,renderLooks,renderAnimals,renderPlants,renderScene,animalSpecies,plantSpecies};
+})();
+</script>

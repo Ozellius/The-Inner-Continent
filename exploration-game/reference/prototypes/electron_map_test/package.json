@@ -1,0 +1,13 @@
+{
+  "name": "map-display-test-electron",
+  "version": "2.0.0",
+  "description": "Map Display Test v2 in Electron: the same page as the browser test, with the bundled Chromium and real tile files on disk.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^43.0.0"
+  }
+}

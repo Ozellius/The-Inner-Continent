@@ -1,0 +1,432 @@
+<title>Catalog Pages</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=EB+Garamond:wght@400;500;600&display=swap">
+<style>
+/* Book > Catalog (CT1-CT7) in the PDA look: one window over the live map, list left, page right, function-key bar.
+   Two fonts only: IBM Plex Mono for the interface, EB Garamond for names and written text. Topos are printed on paper inside the window. */
+:root{
+  --bench:#141518; --panel:#1C1E22; --line:#34373d; --cream:#EFE6D2; --dim:#a7a090;
+  --amber:#E8A33B; --amber-dim:#8a6224; --orange:#E8632B; --blue:#2F7DF6;
+  --iface:#E8A33B; --iface-dim:#8a6224;
+  --paper:#EFE6D2; --ink:#2b2520; --contour:#9a6b3c; --water:#5b8fc9; --waterfill:#c4d8e8; --rock:#8d877c;
+  --s0:#d0463b; --s1:#E8632B; --s2:#d9b23c; --s3:#b5c95a; --s4:#8FC46B; --s5:#6fd08c; --gilt:#d8b45a;
+  --ui:"IBM Plex Mono",ui-monospace,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  --serif:"EB Garamond",Georgia,"Times New Roman",serif;
+  color-scheme:dark;
+}
+body{background:var(--bench);color:var(--cream);font-family:var(--ui);font-size:13px;line-height:1.45;margin:0}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 32px;display:flex;flex-direction:column;gap:12px}
+header h1{font-size:17px;margin:0;font-weight:600;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--dim);max-width:90ch;font-size:12.5px}
+.opts{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;color:var(--dim);font-size:12px}
+.opts label{display:flex;gap:6px;align-items:center}
+select,button,textarea{font:inherit;font-size:12px;color:var(--cream);background:#22252a;border:1px solid var(--line);border-radius:4px;padding:5px 9px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--iface)}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--iface);outline-offset:2px}
+input[type=checkbox]{accent-color:var(--iface)}
+
+/* the live map behind the window */
+.stage{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;min-height:760px;background:
+  radial-gradient(ellipse at 30% 30%,rgba(120,140,110,.35),transparent 60%),radial-gradient(ellipse at 75% 70%,rgba(90,120,150,.35),transparent 55%),#3d4239}
+.stage::before{content:"";position:absolute;inset:0;opacity:.25;background-image:repeating-radial-gradient(circle at 40% 45%,transparent 0 22px,rgba(239,230,210,.35) 22px 23px)}
+
+/* PDA window */
+.pda{position:relative;margin:18px;background:rgba(20,21,24,.96);border:1px solid var(--iface);border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 18px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;min-height:720px}
+.pbar{display:flex;justify-content:space-between;gap:10px;padding:6px 12px;border-bottom:1px solid var(--iface-dim);color:var(--iface);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-right:1px solid var(--line);border-radius:0;background:none;color:var(--dim);padding:7px 12px}
+.tabs button[aria-selected=true]{color:var(--iface);background:#1f2125;box-shadow:inset 0 -2px 0 var(--iface)}
+.cols{flex:1;display:grid;grid-template-columns:310px minmax(0,1fr);min-height:0}
+.list{border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;border-bottom:1px solid var(--line)}
+.filters label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+.filters label.full{grid-column:1/-1}
+.rows{overflow:auto;flex:1;max-height:620px}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;width:100%;text-align:left;border:0;border-bottom:1px solid #2a2d33;border-radius:0;background:none;padding:8px 10px}
+.row[aria-current=true]{background:#24272c;box-shadow:inset 3px 0 0 var(--iface)}
+.row .nm{font-family:var(--serif);font-size:16px;line-height:1.15;color:var(--cream)}
+.row .meta{grid-column:1;font-size:11px;color:var(--dim)}
+.row .sc{grid-row:1/3;grid-column:2;align-self:center;text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
+.row .sc small{display:block;font-size:10.5px;color:var(--dim)}
+.count{padding:6px 10px;font-size:11px;color:var(--dim);border-top:1px solid var(--line)}
+
+.page{overflow:auto;max-height:690px;padding:14px 16px 18px;min-width:0}
+.ph{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:start}
+.ph h2{font-family:var(--serif);font-weight:500;font-size:30px;line-height:1.05;margin:0}
+.ph .alias{font-family:var(--serif);font-size:18px;color:var(--orange)}
+.ph .kind{font-size:12px;color:var(--dim);margin-top:4px}
+.ph .kind b{color:var(--iface);font-weight:600}
+.score{text-align:right;min-width:150px}
+.score .big{font-size:40px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+.score .lab{font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.score .sub{font-size:11px;color:var(--dim)}
+.gauge{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;height:8px;margin:6px 0 2px}
+.gauge i{background:#2c2f35;border-radius:1px}
+.flawless .big{text-shadow:0 0 0 var(--gilt)}
+.flawless{outline:1px solid var(--gilt);outline-offset:6px;border-radius:2px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;margin-top:14px}
+h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--iface);margin:14px 0 6px;font-weight:600}
+.grid2 h3:first-child{margin-top:0}
+.topo{background:var(--paper);border-radius:3px;padding:6px;box-shadow:inset 0 0 0 1px #c9bea6}
+.topo svg{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dim);margin-top:5px}
+.legend span::before{content:"";display:inline-block;width:14px;height:0;border-top:2px solid currentColor;vertical-align:middle;margin-right:5px}
+.legend .own{color:var(--orange)}.legend .unk{color:var(--dim)}.legend .unk::before{border-top-style:dashed}
+.desc{font-family:var(--serif);font-size:17px;line-height:1.45;margin:0;max-width:62ch;color:#efe6d2}
+dl.stats{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:12.5px}
+dl.stats dt{color:var(--dim)}dl.stats dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.loc{font-size:12.5px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px}
+.loc span:nth-child(odd){color:var(--dim)}.loc span:nth-child(even){text-align:right}
+.break{font-size:11.5px;color:var(--dim);display:grid;grid-template-columns:1fr auto;gap:1px 10px;margin-top:6px}
+.break b{font-weight:500;color:var(--cream);text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:8px;border:1px solid var(--iface-dim);border-radius:2px;overflow:hidden;margin:4px 0 2px}
+.bar i{display:block;height:100%;background:var(--iface)}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--dim);text-align:left;border-bottom:1px solid var(--line);padding:4px 6px;font-size:11px;letter-spacing:.04em}
+td{border-bottom:1px solid #2a2d33;padding:5px 6px;vertical-align:top}
+td.r,th.r{text-align:right}
+tr.best td{background:#202328}
+.photos{display:flex;gap:8px;flex-wrap:wrap}
+.photo{width:120px}
+.photo svg{display:block;width:120px;height:80px;border:3px solid #e9e1cf;border-bottom-width:12px;box-sizing:content-box;background:#e9e1cf}
+.photo div{font-size:10.5px;color:var(--dim);margin-top:2px}
+textarea{width:100%;box-sizing:border-box;min-height:58px;font-family:var(--serif);font-size:16px;line-height:1.35;background:#1a1c20;resize:vertical}
+.board td.me{color:var(--iface)}
+.tag{font-size:10px;letter-spacing:.08em;border:1px solid var(--gilt);color:var(--gilt);border-radius:3px;padding:0 4px;margin-left:6px}
+.muted{color:var(--dim);font-size:12px}
+.lookline{font-size:12px;color:var(--cream);background:#1a1c20;border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.fkeys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:8px 10px;border-top:1px solid var(--iface-dim)}
+.fkeys button{display:flex;gap:8px;align-items:center;justify-content:center;padding:6px 4px;background:none;border:1px solid var(--iface-dim);color:var(--cream);min-width:0}
+.fkeys button b{border:1px solid var(--iface);color:var(--iface);border-radius:3px;padding:0 4px;font-weight:500;font-size:11px}
+.fkeys button:disabled{color:#6d6a63;border-color:#3a3c40}.fkeys button:disabled b{color:#6d6a63;border-color:#4a4c50}
+.status{padding:4px 12px 8px;font-size:11.5px;color:var(--iface);min-height:1.4em}
+.notes{margin:0;padding-left:18px;color:var(--dim);font-size:12px;max-width:96ch}
+.notes li{margin:2px 0}.notes b{color:var(--cream);font-weight:500}
+@media (max-width:980px){.cols{grid-template-columns:1fr}.list{border-right:0;border-bottom:1px solid var(--line)}.rows{max-height:260px}.grid2{grid-template-columns:1fr}.page{max-height:none}.fkeys{grid-template-columns:repeat(3,minmax(0,1fr))}.pda{margin:8px}}
+@media (max-width:520px){.ph{grid-template-columns:1fr}.score{text-align:left}.ph h2{font-size:25px}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Catalog Pages</h1>
+    <p>Render pass for Book › Catalog (CT1–CT7): one page per performed structure, with score, progression, a topo drawn only from what this character recorded, a written description, attempts, photos, an own note and, in a multiplayer world, the leaderboard. Nine sample pages, one per page type.</p>
+  </header>
+  <div class="opts">
+    <label>Interface colour <select id="iface"><option value="#E8A33B">Amber</option><option value="#8FC46B">Green</option><option value="#5fc9d6">Cyan</option><option value="#e9e4d8">White</option><option value="#e2574c">Red</option></select></label>
+    <label><input type="checkbox" id="mp"> Multiplayer world</label>
+    <label><input type="checkbox" id="hideboards"> Setting: hide all boards</label>
+  </div>
+  <div class="stage">
+    <div class="pda" role="dialog" aria-label="Book">
+      <div class="pbar"><span>Book</span><span id="clock">Day 112 · 19:40</span></div>
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="cols">
+        <div class="list">
+          <div class="filters">
+            <label>Type<select id="fType"></select></label>
+            <label>Status<select id="fStatus"><option value="">All</option><option value="attempted">Attempted</option><option value="performed">Performed</option><option value="flawless">Flawless</option></select></label>
+            <label class="full">Region<select id="fRegion"></select></label>
+          </div>
+          <div class="rows" id="rows"></div>
+          <div class="count" id="count"></div>
+        </div>
+        <div class="page" id="page"></div>
+      </div>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="fkeys" id="fkeys"></div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><b>Score (CT2):</b> 100 × the average step value, minus falls, injuries, items lost and rig rescues. The breakdown sits under the number; labels and colours are the fixed status scale, and a flawless page gets the gilt edge.</li>
+    <li><b>Topo (CT4, CT5):</b> printed on paper in the map's grammar. The character's own line is orange; parts known but not walked or surveyed are dashed. Nothing the character did not see is drawn.</li>
+    <li><b>Description:</b> written once from the structure's data, in the book font. The Look line is what hovering the structure on the map shows (CT7).</li>
+    <li><b>Board (CT6):</b> only in a multiplayer world, top 5 and own rank, "First" mark, dead explorers marked †; the setting hides every board.</li>
+  </ul>
+</div>
+
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+function noise1(x,seed){const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);const h=n=>{let q=Math.imul(n+seed*7919,374761393)^0x5bd1e995;q=Math.imul(q^(q>>>13),1274126177);return((q^(q>>>16))>>>0)/4294967296;};return h(i)+(h(i+1)-h(i))*u;}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const P=pts=>pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join("");
+const C={paper:"#EFE6D2",ink:"#2b2520",contour:"#9a6b3c",water:"#5b8fc9",wfill:"#c4d8e8",rock:"#8d877c",own:"#E8632B",unk:"#6e665a",snow:"#f7f4ec",ice:"#dfe9ef"};
+const LABELS=[[0,"Catastrophic","--s0"],[1,"Rough","--s1"],[30,"Shaky","--s2"],[60,"Clean","--s3"],[85,"Fine","--s4"],[100,"Flawless","--s5"]];
+function label(sc){let l=LABELS[0];for(const x of LABELS)if(sc>=x[0])l=x;return l;}
+function fossilBand(sc){return sc>=85?["Excellent","--s5"]:sc>=65?["Good","--s4"]:sc>=40?["Fair","--s3"]:sc>=15?["Poor","--s2"]:["Damaged","--s0"];}
+const scale=(x,y,w,len,txt)=>`<g font-family="IBM Plex Mono, ui-monospace, monospace" font-size="9" fill="${C.ink}"><path d="M${x} ${y}h${w}M${x} ${y-3}v6M${x+w} ${y-3}v6M${x+w/2} ${y-2}v4" stroke="${C.ink}" stroke-width="1.2"/><text x="${x+w/2}" y="${y-6}" text-anchor="middle">${txt}</text></g>`;
+const north=(x,y)=>`<g transform="translate(${x} ${y})"><path d="M0 -12L5 6L0 2L-5 6Z" fill="${C.ink}"/><text y="18" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="9" fill="${C.ink}">N</text></g>`;
+const svg=(w,h,body)=>`<svg viewBox="0 0 ${w} ${h}" role="img">${body}</svg>`;
+const T=(x,y,t,o={})=>`<text x="${x}" y="${y}" font-family="${o.serif?"EB Garamond, Georgia, serif":"IBM Plex Mono, ui-monospace, monospace"}" font-size="${o.s||9.5}" fill="${o.c||C.ink}" text-anchor="${o.a||"start"}"${o.w?` font-weight="${o.w}"`:""}>${esc(t)}</text>`;
+
+/* ---------- topo drawings: each draws only what this character recorded ---------- */
+function topoSummit(e){const r=rng(e.seed);const W=520,H=320,cx=330,cy=120;let b="";
+  // contours as noisy closed rings around the summit, every fifth thicker (IGN grammar)
+  for(let k=1;k<=22;k++){const R=k*13;const pts=[];for(let i=0;i<=72;i++){const a=i/72*Math.PI*2;const n=noise1(a*2.2+k*.13,e.seed)*.45+noise1(a*5+k*.3,e.seed+3)*.15;const sh=1+.35*Math.cos(a-2.4);pts.push([cx+Math.cos(a)*R*(.8+n)*sh,cy+Math.sin(a)*R*(.75+n)*sh*.8]);}
+    b+=`<path d="${P(pts)}Z" fill="none" stroke="${C.contour}" stroke-width="${k%5===0?1.3:.6}" opacity=".85"/>`;}
+  // rock band near the top: small fall-line strokes
+  for(let i=0;i<70;i++){const a=r()*Math.PI*2,d=18+r()*30;const x=cx+Math.cos(a)*d,y=cy+Math.sin(a)*d*.8;b+=`<path d="M${x} ${y}l${Math.cos(a)*5} ${Math.sin(a)*5}" stroke="${C.rock}" stroke-width=".9"/>`;}
+  const route=[[60,300],[95,282],[120,286],[150,262],[170,268],[196,240],[222,236],[240,206],[268,188],[288,160],[305,146],[318,132],[cx,cy]];
+  const descent=[[cx,cy],[350,140],[372,168],[396,186],[430,214],[470,232],[506,250]];
+  b+=`<path d="${P(descent)}" fill="none" stroke="${C.unk}" stroke-width="1.6" stroke-dasharray="4 4"/>`;
+  b+=`<path d="${P(route)}" fill="none" stroke="${C.own}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  b+=`<path d="M${cx} ${cy-9}l7 12h-14Z" fill="${C.ink}"/>`+T(cx+10,cy-6,"2914",{s:11,w:600})+T(cx+10,cy+8,e.name,{serif:1,s:13});
+  b+=T(64,312,"start of the climb, 1 960 m",{s:9})+T(505,276,"north side: seen, not walked",{s:9,c:C.unk,a:"end"});
+  b+=scale(20,26,62,500,"500 m")+north(500,28);
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${b}`);}
+
+function topoCave(e){const r=rng(e.seed);const W=520,H=360;let b="";
+  // plan view: survey legs with passage width, stations, leads
+  let x=70,y=60,a=.5;const legs=[];for(let i=0;i<22;i++){a+=(r()-.45)*.9;const L=14+r()*18;const nx=x+Math.cos(a)*L,ny=y+Math.sin(a)*L*.75;if(nx<30||nx>490||ny<30||ny>200){a+=Math.PI*.6;continue;}legs.push({x0:x,y0:y,x1:nx,y1:ny,w:3+r()*8,surv:i<15});x=nx;y=ny;}
+  const branch=[];let bx=legs[7].x1,by=legs[7].y1,ba=legs[7]?-1.2:0;for(let i=0;i<5;i++){ba+=(r()-.5)*.6;const L=14+r()*10;const nx=bx+Math.cos(ba)*L,ny=Math.max(28,by+Math.sin(ba)*L*.75);branch.push({x0:bx,y0:by,x1:nx,y1:ny,w:3+r()*4,surv:i<2});bx=nx;by=ny;}
+  const all=legs.concat(branch);
+  all.forEach(l=>{if(l.surv)b+=`<path d="M${l.x0} ${l.y0}L${l.x1} ${l.y1}" stroke="${C.ink}" stroke-width="${l.w+2.4}" stroke-linecap="round"/>`;});
+  all.forEach(l=>{if(l.surv)b+=`<path d="M${l.x0} ${l.y0}L${l.x1} ${l.y1}" stroke="#f6efdf" stroke-width="${l.w}" stroke-linecap="round"/>`;else b+=`<path d="M${l.x0} ${l.y0}L${l.x1} ${l.y1}" stroke="${C.unk}" stroke-width="1.3" stroke-dasharray="3 3"/>`;});
+  legs.slice(0,15).forEach((l,i)=>{if(i>3&&i<12)b+=`<path d="M${l.x0} ${l.y0}L${l.x1} ${l.y1}" stroke="${C.water}" stroke-width="1.2"/>`;});
+  all.forEach(l=>{if(l.surv)b+=`<circle cx="${l.x1}" cy="${l.y1}" r="1.3" fill="${C.ink}"/>`;});
+  b+=`<circle cx="70" cy="60" r="5" fill="none" stroke="${C.ink}" stroke-width="1.4"/>`+T(78,52,"entrance",{s:9});
+  const last=legs[legs.length-1],ls=legs[14];b+=T(ls.x1+6,ls.y1-4,"P 44",{s:9.5,w:600})+T(last.x1+4,last.y1+12,"?",{s:12,c:C.unk})+T(branch[4].x1+4,branch[4].y1,"draught, lead",{s:9,c:C.unk});
+  b+=scale(380,224,60,100,"100 m")+north(500,40);
+  // extended elevation: depth on the way surveyed
+  const top=250,dz=[0,8,40,44,52,60,62,104,108,120,148,150,170,214,236];b+=`<line x1="20" y1="${top}" x2="${W-20}" y2="${top}" stroke="${C.ink}" stroke-width=".4"/>`;
+  let px=40;const prof=[];dz.forEach((d,i)=>{prof.push([px,top+d*.42]);px+=26;});
+  b+=`<path d="${P(prof)}" fill="none" stroke="${C.ink}" stroke-width="5" stroke-linejoin="round"/><path d="${P(prof)}" fill="none" stroke="#f6efdf" stroke-width="3" stroke-linejoin="round"/>`;
+  b+=`<path d="${P(prof)}" fill="none" stroke="${C.own}" stroke-width="1.2"/>`;
+  [[2,"P 32"],[6,"P 42"],[9,"St 12"],[12,"P 44"]].forEach(([i,t])=>{b+=T(prof[i][0]+5,(prof[i-1][1]+prof[i][1])/2,t,{s:9});});
+  const end=prof[prof.length-1];b+=`<path d="M${end[0]} ${end[1]}l26 4" stroke="${C.unk}" stroke-dasharray="3 3"/>`+`<rect x="${end[0]+26}" y="${end[1]-2}" width="22" height="9" fill="${C.wfill}" stroke="${C.water}"/>`+T(end[0]+50,end[1]+6,"S1",{s:9.5,c:C.water,w:600});
+  for(let d=0;d<=240;d+=50)b+=T(24,top+d*.42+3,"−"+d,{s:8.5,c:C.unk});b+=T(W-22,top+12,"extended elevation",{s:9,a:"end",c:C.unk});
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${T(20,22,"plan",{s:9,c:C.unk})}${b}`);}
+
+function topoClimb(e){const r=rng(e.seed);const W=520,H=380;let b="";const x0=150,x1=430,yTop=30,yBot=350;
+  // face: jittered polygon cells shaded by depth, pale limestone with black streaks
+  const cells=[];for(let y=yTop;y<yBot;y+=26)for(let x=x0;x<x1;x+=30){const jx=x+(r()-.5)*10,jy=y+(r()-.5)*8;cells.push([jx,jy,30+r()*8,26+r()*6,r()]);}
+  cells.forEach(([x,y,w,h,d])=>{const g=Math.round(196+d*28);b+=`<path d="M${x} ${y}l${w*.95} ${(r()-.5)*5}l${(r()-.5)*5} ${h}l${-w} ${(r()-.5)*5}Z" fill="rgb(${g},${g-4},${g-14})" stroke="#9f978a" stroke-width=".5"/>`;});
+  [[300,40,140],[340,60,110],[395,30,90]].forEach(([x,y,l])=>{b+=`<path d="M${x} ${y}q4 ${l/2} -2 ${l}" stroke="#3c3a36" stroke-width="5" opacity=".28" fill="none"/>`;});
+  b+=`<path d="M${x0-8} ${yBot}H${x1+12}" stroke="${C.ink}" stroke-width="1.4"/>`+`<path d="M${x0-6} ${yTop}q140 -16 ${x1-x0+18} 0" stroke="${C.ink}" stroke-width="1.4" fill="none"/>`;
+  // line climbed: parts of 100 m max, rig anchor at each stop, protection marks
+  const pts=[];let y=yBot;let x=232;while(y>yTop){pts.push([x,y]);y-=12;x+=(r()-.5)*9;x=Math.max(200,Math.min(380,x));}pts.push([x,yTop]);
+  b+=`<path d="${P(pts)}" fill="none" stroke="${C.own}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  pts.forEach((p,i)=>{if(i%3===1)b+=`<path d="M${p[0]-3} ${p[1]-3}l6 6M${p[0]+3} ${p[1]-3}l-6 6" stroke="${C.ink}" stroke-width="1.1"/>`;});
+  const stops=[[pts[0],"foot"],[pts[Math.round(pts.length*.42)],"stop 1"],[pts[Math.round(pts.length*.78)],"stop 2"],[pts[pts.length-1],"top"]];
+  stops.forEach(([p,t],i)=>{b+=`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${C.paper}" stroke="${C.ink}" stroke-width="1.4"/>`+T(p[0]+9,p[1]+3,t,{s:9});});
+  [["part 1 · 6","5"],["part 2 · 6","6"],["part 3 · 5","5"]].forEach(([t],i)=>{const a=stops[i][0],c=stops[i+1][0];b+=T(x0-12,(a[1]+c[1])/2,t,{s:10,a:"end",w:600});});
+  for(let h=0;h<=240;h+=40){const yy=yBot-(h/240)*(yBot-yTop);b+=`<path d="M${x1+20} ${yy}h6" stroke="${C.ink}"/>`+T(x1+30,yy+3,h+" m",{s:8.5});}
+  b+=T(x0-12,yBot+16,"protection placed: × ",{s:9,a:"end",c:C.unk})+T(x1+20,yTop-10,"walk-off north",{s:9,c:C.unk});
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${b}`);}
+
+function topoCouloir(e){const W=520,H=340;let b="";
+  const ridge=[[0,330],[60,250],[110,170],[160,110],[205,60],[230,48],[262,70],[290,40],[322,30],[360,80],[420,160],[480,230],[520,270],[520,340],[0,340]];
+  b+=`<path d="${P(ridge)}Z" fill="#d9cfbb" stroke="${C.ink}" stroke-width="1.2"/>`;
+  const gully=[[262,72],[255,110],[246,160],[232,215],[214,268],[196,318]];const gl=[[250,70],[243,110],[233,160],[218,215],[199,268],[178,318]],gr=[[275,72],[268,110],[259,160],[248,215],[232,268],[216,318]];
+  b+=`<path d="${P(gl)}L${gr.slice().reverse().map(p=>p.join(" ")).join("L")}Z" fill="${C.snow}" stroke="#8aa3b5" stroke-width="1"/>`;
+  b+=`<path d="M244 64q20 -10 40 4l-6 6q-14 -6 -30 0Z" fill="${C.snow}" stroke="#8aa3b5"/>`+T(290,62,"cornice",{s:9});
+  for(let i=0;i<40;i++){const t=i/40;b+=`<path d="M${150+i*3} ${300-i*5}l-4 6" stroke="${C.rock}" stroke-width=".7"/>`;}
+  const n=gully.length,cut=Math.round((n-1)*.7);const done=gully.slice(n-1-cut).reverse(),rest=gully.slice(0,n-cut);
+  b+=`<path d="${P(rest)}" fill="none" stroke="${C.unk}" stroke-width="1.6" stroke-dasharray="4 4"/>`;
+  b+=`<path d="${P(done)}" fill="none" stroke="${C.own}" stroke-width="2.4"/>`;
+  const tp=done[done.length-1];b+=`<path d="M${tp[0]-6} ${tp[1]}h12" stroke="${C.own}" stroke-width="2.4"/>`+T(tp[0]+12,tp[1]+3,"turned back, 70%",{s:9.5,c:"#a8401c",w:600});
+  [[226,240,"40°"],[244,175,"45°"],[256,118,"50°"]].forEach(([x,y,t])=>{b+=T(x-26,y,t,{s:9.5,a:"end"});});
+  b+=T(330,24,"Twin Cols, 3 120 m",{s:9.5})+T(190,334,"foot of the gully, 2 740 m",{s:9,a:"end"})+T(470,320,"side view",{s:9,c:C.unk,a:"end"});
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${b}`);}
+
+function topoCanyon(e){const W=520,H=340;let b="";
+  // side strip: bed falling through drops, pools, slides; point of no return
+  const feats=[["walk",40,0],["P 8",0,32],["pool",30,0],["J 5",0,20],["pool",26,0],["S",36,18],["P 15",0,60],["swim",44,0],["P 12",0,48],["pool",28,0],["P 6",0,24],["walk",40,0],["P 10",0,40],["pool",30,0],["walk",60,6]];
+  let x=20,y=70;const bed=[[x,y]];const marks=[];feats.forEach(([k,dx,dy])=>{if(dx===0){bed.push([x,y+dy*.9]);marks.push([k,x,y,dy]);y+=dy*.9;}else{x+=dx*1.2;y+=dy*.6;bed.push([x,y]);if(k!=="walk")marks.push([k,x-dx*.6,y,0]);}});
+  const wall=bed.map(p=>[p[0],p[1]-34]);b+=`<path d="${P(bed)}L${W} ${H}L0 ${H}L0 ${bed[0][1]}Z" fill="#d9cfbb" stroke="${C.ink}" stroke-width="1.3"/>`;
+  b+=`<path d="${P(wall)}" fill="none" stroke="${C.rock}" stroke-width=".8" stroke-dasharray="1 3"/>`;
+  marks.forEach(([k,mx,my,dy])=>{if(k==="pool"||k==="swim"){b+=`<rect x="${mx-14}" y="${my-6}" width="${k==="swim"?44:26}" height="7" fill="${C.wfill}" stroke="${C.water}"/>`;if(k==="swim")b+=T(mx+8,my-10,"swim 40 m",{s:9,c:C.water});}
+    else if(k==="S")b+=T(mx,my-8,"slide",{s:9});else b+=T(mx+5,my+dy*.45,k,{s:9.5,w:600});});
+  b+=`<path d="${P(bed.map(p=>[p[0],p[1]-3]))}" fill="none" stroke="${C.own}" stroke-width="2"/>`;
+  const nr=bed[7];b+=`<path d="M${nr[0]} ${nr[1]-60}v70" stroke="#d0463b" stroke-width="1.6"/>`+T(nr[0]+4,nr[1]-50,"no return",{s:9,c:"#b0392f",w:600});
+  b+=T(bed[0][0],bed[0][1]-40,"entry",{s:9})+T(bed[bed.length-1][0]-4,bed[bed.length-1][1]-40,"exit at the river",{s:9,a:"end"});
+  b+=T(20,H-10,"P pitch (abseil) · J jump · S slide · lengths not to scale",{s:8.5,c:C.unk});
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${b}`);}
+
+function topoRidge(e){const r=rng(e.seed);const W=520,H=300;let b="";const grades=["F","PD","AD","4","5","6a"],gc=["#7a9a5a","#9aa24a","#c59a3a","#c97a32","#c9582e","#a8401c"];
+  const pts=[];let h=150;for(let i=0;i<=60;i++){const t=i/60;h=210-Math.sin(t*Math.PI)*120-noise1(i*.35,e.seed)*40+(i===22||i===38?18:0);pts.push([30+t*460,h]);}
+  b+=`<path d="${P(pts)}L490 290L30 290Z" fill="#e3d9c4"/>`;
+  for(let i=0;i<60;i++){const g=Math.min(5,Math.floor(Math.abs(pts[i+1][1]-pts[i][1])/5+r()*1.4));const walked=i<60;b+=`<path d="M${pts[i][0]} ${pts[i][1]}L${pts[i+1][0]} ${pts[i+1][1]}" stroke="${gc[g]}" stroke-width="5" stroke-linecap="round"/>`;}
+  b+=`<path d="${P(pts.map(p=>[p[0],p[1]-6]))}" fill="none" stroke="${C.own}" stroke-width="1.8"/>`;
+  [[22,"gendarme"],[38,"gendarme"]].forEach(([i,t])=>{b+=`<path d="M${pts[i][0]-5} ${pts[i][1]+2}l5 -14l5 14Z" fill="${C.rock}" stroke="${C.ink}" stroke-width=".8"/>`+T(pts[i][0],pts[i][1]+16,t,{s:8.5,a:"middle"});});
+  let top=0;pts.forEach((p,i)=>{if(p[1]<pts[top][1])top=i;});b+=`<path d="M${pts[top][0]} ${pts[top][1]-22}l6 10h-12Z" fill="${C.ink}"/>`+T(pts[top][0]+9,pts[top][1]-14,"Black Horn shoulder, 2 788",{s:9});
+  [14,46].forEach(i=>{b+=`<path d="M${pts[i][0]} ${pts[i][1]}v40" stroke="${C.water}" stroke-dasharray="2 3"/>`+T(pts[i][0]+3,pts[i][1]+48,"escape",{s:8.5,c:C.water});});
+  const f=pts[33];b+=`<path d="M${f[0]-4} ${f[1]-4}l8 8M${f[0]+4} ${f[1]-4}l-8 8" stroke="#b0392f" stroke-width="2"/>`+T(f[0]+8,f[1]-8,"fall, 4 m",{s:9,c:"#b0392f",w:600});
+  b+=T(30,pts[0][1]+18,"A · Lower Col",{s:9.5,w:600})+T(490,pts[60][1]+18,"B",{s:9.5,w:600,a:"end"});
+  grades.forEach((g,i)=>{b+=`<rect x="${30+i*44}" y="16" width="12" height="6" fill="${gc[i]}"/>`+T(46+i*44,22,g,{s:8.5});});
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${b}`);}
+
+function topoRapid(e){const W=520,H=300;let b="";
+  const L=[],R=[];for(let i=0;i<=30;i++){const y=i*10;L.push([170+Math.sin(i*.4)*16+(i>11&&i<19?40:0)+noise1(i*.5,e.seed)*10,y]);R.push([350+Math.sin(i*.4)*16-(i>11&&i<19?36:0)+noise1(i*.5,e.seed+2)*10,y]);}
+  b+=`<path d="${P(L)}L${R.slice().reverse().map(p=>p.join(" ")).join("L")}Z" fill="${C.wfill}" stroke="${C.water}" stroke-width="1.2"/>`;
+  [[220,130,22,"shelf"],[312,140,20,"shelf"]].forEach(([x,y,w])=>{b+=`<ellipse cx="${x}" cy="${y}" rx="${w}" ry="10" fill="#b8ad98" stroke="${C.ink}" stroke-width=".9"/>`;});
+  b+=`<ellipse cx="262" cy="160" rx="14" ry="9" fill="#9c9282" stroke="${C.ink}"/>`+T(244,182,"boulder",{s:8.5,a:"end"});
+  for(let i=0;i<9;i++){const y=150+i*12;b+=`<path d="M${250+i%2*8} ${y}l8 -5l8 5" fill="none" stroke="${C.water}" stroke-width="1"/>`;}
+  b+=`<path d="M238 142a10 6 0 1 0 1 0" fill="none" stroke="${C.ink}" stroke-width="1" stroke-dasharray="2 2"/>`+T(198,150,"hole",{s:9,a:"end"});
+  const line=[[300,20],[296,70],[290,110],[282,140],[285,165],[292,195],[288,240],[280,290]];b+=`<path d="${P(line)}" fill="none" stroke="${C.own}" stroke-width="2.4"/><path d="M280 290l-4 -10l9 2Z" fill="${C.own}"/>`;
+  const cap=[[268,20],[262,80],[252,120],[240,140]];b+=`<path d="${P(cap)}" fill="none" stroke="${C.unk}" stroke-width="1.4" stroke-dasharray="3 3"/>`+`<circle cx="240" cy="140" r="4" fill="none" stroke="#b0392f" stroke-width="1.6"/>`+T(130,108,"1st attempt: capsized",{s:9,c:"#b0392f"});
+  b+=T(372,40,"III",{s:20,w:600})+T(372,56,"scouted from the right bank",{s:9})+T(372,290,"flow",{s:9,c:C.water})+`<path d="M410 286v-14" stroke="${C.water}" marker-end=""/><path d="M410 290l-3 -6h6Z" fill="${C.water}"/>`;
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${b}`);}
+
+function topoGlacier(e){const r=rng(e.seed);const W=520,H=320;let b="";
+  const out=[];for(let i=0;i<=40;i++){const t=i/40;out.push([60+t*400,70+Math.sin(t*3)*14-t*10+noise1(i*.4,e.seed)*12]);}const inn=[];for(let i=40;i>=0;i--){const t=i/40;inn.push([60+t*400,230+Math.sin(t*3+1)*16+t*20+noise1(i*.4,e.seed+5)*12]);}
+  b+=`<path d="${P(out.concat(inn))}Z" fill="${C.ice}" stroke="#7d97aa" stroke-width="1.2"/>`;
+  for(let i=0;i<90;i++){const x=60+r()*400,y=80+r()*160;if(x>200&&x<330&&y>110&&y<200){b+=`<path d="M${x} ${y}l${2+r()*3} ${8+r()*6}" stroke="#5b7486" stroke-width="1"/>`;}else if(r()<.25)b+=`<path d="M${x} ${y}l${(r()-.5)*4} ${5+r()*4}" stroke="#7d97aa" stroke-width=".7"/>`;}
+  for(let i=0;i<140;i++){const t=r();const x=60+t*400,y=230+Math.sin(t*3+1)*16+t*20+4+r()*10;b+=`<circle cx="${x}" cy="${y}" r="${.6+r()}" fill="${C.rock}"/>`;}
+  const ms=[[64,150],[150,140],[205,170],[270,212],[340,190],[410,160],[462,150]];b+=`<path d="${P(ms)}" fill="none" stroke="${C.own}" stroke-width="2.2"/>`;
+  ms.forEach((p,i)=>{b+=`<circle cx="${p[0]}" cy="${p[1]}" r="${i===ms.length-1?6:4}" fill="${C.paper}" stroke="${C.own}" stroke-width="1.6"/>`+T(p[0],p[1]-9,i===ms.length-1?"OP":"MS"+i,{s:8.5,a:"middle"});});
+  b+=T(260,100,"crevasse field, bend",{s:9,a:"middle"})+T(120,300,"moraine",{s:9,c:C.rock})+T(60,58,"from Seven Tarns plateau",{s:9})+scale(380,300,62,500,"500 m")+north(500,30);
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${b}`);}
+
+function topoDig(e){const r=rng(e.seed);const N=7,S=34,W=N*S+190,H=N*S+40;let b="";const dirt=["#c9b89a","#b49d79","#9c8462","#86704f","#6f5c40","#5a4a33"];
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const d=Math.floor(r()*(i+j>7?6:4));b+=`<rect x="${20+i*S}" y="${20+j*S}" width="${S}" height="${S}" fill="${dirt[d]}" stroke="#4a3f30" stroke-width=".6"/>`+`<rect x="${20+i*S+S-6}" y="${20+j*S+4}" width="3" height="${S-8}" fill="#2b2520" opacity=".25"/><rect x="${20+i*S+S-6}" y="${20+j*S+4+(S-8)*(1-d/5)}" width="3" height="${(S-8)*d/5}" fill="#efe6d2" opacity=".85"/>`;}
+  const parts=[[3.1,3.3,1.6,.7,"#E8E0CC","femur",.9],[4.6,4.4,.7,.5,"#E8E0CC","vertebra",.7],[1.6,5.2,.6,.4,"#d9a07a","tooth, chipped",.35]];
+  parts.forEach(([cx,cy,rx,ry,col,t])=>{b+=`<ellipse cx="${20+cx*S}" cy="${20+cy*S}" rx="${rx*S}" ry="${ry*S}" fill="${col}" stroke="${C.ink}" stroke-width="1.2" transform="rotate(${-18} ${20+cx*S} ${20+cy*S})"/>`;
+    b+=`<ellipse cx="${20+cx*S}" cy="${20+cy*S}" rx="${rx*S+7}" ry="${ry*S+7}" fill="none" stroke="${C.own}" stroke-width="1.3" transform="rotate(${-18} ${20+cx*S} ${20+cy*S})"/>`;});
+  const lx=N*S+34;b+=T(lx,30,"parts found",{s:9.5,w:600});parts.forEach(([, , , , , t,st],i)=>{b+=T(lx,50+i*30,t,{s:9.5})+`<rect x="${lx}" y="${55+i*30}" width="120" height="5" fill="#d9cfbb"/><rect x="${lx}" y="${55+i*30}" width="${120*st}" height="5" fill="${st>.6?"#6f9a4a":st>.4?"#c59a3a":"#b0392f"}"/>`;});
+  b+=T(lx,160,"1 part not found (counts 0)",{s:9,c:C.unk})+T(lx,186,"square gauge: layers",{s:9,c:C.unk})+T(lx,198,"gone through, light = deep",{s:9,c:C.unk})+T(lx,224,"orange: contour drawn",{s:9,c:C.own});
+  return svg(W,H,`<rect width="${W}" height="${H}" fill="${C.paper}"/>${b}`);}
+
+/* ---------- photos: small stacker-style frames ---------- */
+function photo(kind,seed,time){const r=rng(seed);const sky=time>=19||time<6?["#3c4a66","#a1867a"]:["#9cc0d8","#e6eef0"];let b=`<defs><linearGradient id="g${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="120" height="80" fill="url(#g${seed})"/>`;
+  const ridge=(y,amp,col)=>{const p=[];for(let x=0;x<=120;x+=6)p.push([x,y-noise1(x*.06+r()*.1,seed)*amp]);return `<path d="${P(p)}L120 80L0 80Z" fill="${col}"/>`;};
+  b+=ridge(46,26,"#8a96a3")+(kind==="snow"?ridge(54,10,"#eef2f4"):"")+ridge(62,14,kind==="water"?"#5f6f5a":"#6b6a55");
+  if(kind==="water")b+=`<rect y="64" width="120" height="16" fill="#6f9cc0"/><path d="M10 70h14M40 74h20M80 69h16" stroke="#e8f1f6" stroke-width="1"/>`;
+  if(kind==="cave")b=`<rect width="120" height="80" fill="#151515"/><ellipse cx="60" cy="44" rx="38" ry="26" fill="#5a5146"/><ellipse cx="60" cy="46" rx="26" ry="16" fill="#0c0c0c"/>`;
+  if(kind==="dig")b=`<rect width="120" height="80" fill="#a89074"/><path d="M0 26h120M0 44h120M0 62h120" stroke="#7d6648"/><ellipse cx="60" cy="46" rx="26" ry="7" fill="#e8e0cc" stroke="#3a3128"/>`;
+  return `<svg viewBox="0 0 120 80" aria-hidden="true">${b}<text x="116" y="77" font-family="IBM Plex Mono, ui-monospace, monospace" font-size="7" fill="#f2c27a" text-anchor="end">${String(time).padStart(2,"0")}:${seed%6}0</text></svg>`;}
+
+/* ---------- the character's catalog (sample data) ---------- */
+const TYPES={summit:"Summit",cave:"Cave",climb:"Climbing way",couloir:"Couloir",canyon:"Canyon",ridge:"Ridge",rapid:"Rapid",glacier:"Glacier",dig:"Fossil dig"};
+const ME="Lene Arvik";
+const E=[
+ {id:"BH",type:"summit",seed:11,name:"Black Horn",alias:"the Dark Tooth",grade:"spot height 2 914 m",region:"Heron Ranges",grid:"M14 3-7",height:"2 914 m",topo:topoSummit,
+  look:"A dark granite horn over the head of the valley. Climbed once.",
+  desc:"A dark granite horn standing over the head of the Heron valley, steep on three sides and broken into slabs on the fourth. The way up follows the south-west shoulder: scree first, then a crest of blocks that warms quickly in the afternoon sun.",
+  stats:[["Height gained","954 m"],["Length walked","3.4 km"],["Steps","31"],["Steepest","38°"],["Cairns built","1"]],
+  steps:.86,pen:[["Falls",0],["Injuries",0],["Items lost",3],["Rig rescue",0]],
+  att:[{d:"Day 63",s:"Late summer",w:"clear, light wind",c:"rock dry",g:"day pack, helmet, poles",t:"5 h 10",sc:83,far:100}],
+  photos:[["mount",1,7],["mount",2,11]],journal:"Day 63",board:[["Ilse Marrow",96,"3 h 55","Day 31",3,1],["Tomas Reyhe",91,"4 h 20","Day 40",1,0],["Oskar Vell †",88,"4 h 02","Day 18",2,0],[ME,83,"5 h 10","Day 63",1,0],["Ana Quill",71,"6 h 40","Day 70",1,0]]},
+ {id:"CT",type:"cave",seed:23,name:"The Cold Throat",alias:null,grade:"depth −236 m",region:"Grey Plateau",grid:"K12 6-2",height:"1 480 m (entrance)",topo:topoCave,survey:64,
+  look:"A shaft in a doline, breathing cold air. Surveyed in part.",
+  desc:"A shaft opens in a doline on the limestone plateau, breathing cold air even in high summer. Below the first pitches the cave becomes a staircase of short drops and meanders, carrying a small stream that rises fast after rain.",
+  stats:[["Depth reached","−236 m"],["Surveyed","1.9 km"],["Pitches","4 (P 44 deepest)"],["Rope used","210 m"],["Sumps","1 (S1, not passed)"]],
+  steps:.74,pen:[["Falls",0],["Injuries",10],["Items lost",0],["Rig rescue",0]],
+  att:[{d:"Day 71",s:"Autumn",w:"overcast, dry week",c:"low water",g:"rope 210 m, 14 spits, 2 cave bags",t:"9 h 40",sc:41,far:58},{d:"Day 88",s:"Autumn",w:"rain the day before",c:"stream rising",g:"rope 260 m, 18 spits, depot at −104",t:"14 h 05",sc:64,far:100}],
+  photos:[["cave",3,14]],journal:"Day 88",board:[["Ana Quill",77,"12 h 10","Day 60",1,1],[ME,64,"14 h 05","Day 88",1,0]]},
+ {id:"GS",type:"climb",seed:37,name:"Grey Slab Way",alias:null,grade:"6 · Long Climb, 3 parts",region:"Heron Ranges",grid:"M13 8-1",height:"foot 1 620 m · 240 m high",topo:topoClimb,
+  look:"Three parts of pale limestone on Heron Wall. Climbed clean.",
+  desc:"Three parts of pale, compact limestone on Heron Wall, smooth at the start and steeper towards the top, where black water streaks mark the line. The holds are small but sound, and the ledges between parts are wide enough to sit on.",
+  stats:[["Height","240 m"],["Parts","3 (6, 6, 5)"],["Moves","96"],["Protection placed","22"],["Bolts left","0 (all collected)"]],
+  steps:1,pen:[["Falls",0],["Injuries",0],["Items lost",0],["Rig rescue",0]],
+  att:[{d:"Day 79",s:"Autumn",w:"clear, cool",c:"rock dry, shade",g:"rope kit, 24 quickdraws, bolting kit",t:"4 h 25",sc:100,far:100}],
+  photos:[["mount",4,9],["mount",5,13]],journal:"Day 79",board:[[ME,100,"4 h 25","Day 79",1,1],["Tomas Reyhe",82,"5 h 30","Day 81",1,0]]},
+ {id:"NG",type:"couloir",seed:41,name:"North Gully of the Twin Cols",alias:"the Cold Chute",grade:"III · 40–50°",region:"Heron Ranges",grid:"N13 1-4",height:"2 740 → 3 120 m",topo:topoCouloir,
+  look:"A shaded snow gully between two cols. Not completed.",
+  desc:"A narrow snow gully between the two cols, shaded until late morning, so the snow stays firm long after the slopes around it have softened. The upper third narrows to a few metres under a cornice that hangs over the left side.",
+  stats:[["Length","380 m"],["Steepest","50°"],["Snow","firm early, soft by noon"],["Reached","70% of the way"]],
+  steps:.62,pen:[["Falls",5],["Injuries",10],["Items lost",3],["Rig rescue",0]],
+  att:[{d:"Day 96",s:"Late autumn",w:"clear, warming fast",c:"snow soft by 11:00",g:"ice axe, crampons, helmet",t:"3 h 15",sc:41,far:70}],
+  photos:[["snow",6,10]],journal:"Day 96",board:[["Ilse Marrow",84,"2 h 50","Day 52",1,1]]},
+ {id:"MS",type:"canyon",seed:53,name:"Milky Steps",alias:null,grade:"3 · 8 drops",region:"Grey Plateau",grid:"K13 4-8",height:"1 310 → 1 020 m",topo:topoCanyon,
+  look:"Pale water through polished steps. Descended.",
+  desc:"Pale water falls through a chain of polished limestone steps, each ending in a pool the colour of skimmed milk. After the fourth drop the walls close in, and there is no climbing out until the gorge opens again near the river.",
+  stats:[["Length","1.6 km"],["Drops","8 (P 15 highest)"],["Swims","3 (40 m longest)"],["Rope","2 × 40 m"],["Committed","after drop 4"]],
+  steps:.91,pen:[["Falls",0],["Injuries",0],["Items lost",3],["Rig rescue",0]],
+  att:[{d:"Day 58",s:"Summer",w:"hot, no rain for 6 days",c:"low water",g:"wetsuit, canyon pack, 2 × 40 m",t:"5 h 30",sc:88,far:100}],
+  photos:[["water",7,12],["water",8,15]],journal:"Day 58",board:[[ME,88,"5 h 30","Day 58",1,1],["Oskar Vell †",80,"6 h 15","Day 20",1,0]]},
+ {id:"SR",type:"ridge",seed:67,name:"Saw Ridge",alias:null,grade:"A → B · up to 5",region:"Heron Ranges",grid:"M14 1-2",height:"2 610 → 2 788 m",topo:topoRidge,
+  look:"A notched gneiss crest to the Black Horn shoulder. Traversed.",
+  desc:"A sharp crest of broken gneiss linking the Lower Col to the shoulder of Black Horn, cut by notches and three gendarmes. The south face drops steeply to scree; the north side holds snow into early summer.",
+  stats:[["Length","1.4 km"],["Steps","34"],["Hardest step","5"],["Gendarmes","3 (2 passed over)"],["Escape points","2"]],
+  steps:.58,pen:[["Falls",5],["Injuries",10],["Items lost",0],["Rig rescue",0]],
+  att:[{d:"Day 66",s:"Late summer",w:"wind 40 km/h on the crest",c:"rock dry",g:"rope kit, 6 slings, helmet",t:"6 h 50",sc:22,far:100}],
+  photos:[["mount",9,16]],journal:"Day 66",board:[["Tomas Reyhe",73,"5 h 05","Day 44",1,1],[ME,22,"6 h 50","Day 66",1,0]]},
+ {id:"KR",type:"rapid",seed:71,name:"Kettle Run",alias:null,grade:"III · Long Water",region:"Long Water valley",grid:"L15 7-5",height:"820 m",topo:topoRapid,
+  look:"Standing waves between two granite shelves. Run on the second try.",
+  desc:"The river narrows between two granite shelves and drops into a short run of standing waves. A large boulder splits the current halfway; the clean line passes right of it, close to a recirculating hole under the left shelf.",
+  stats:[["Length","90 m"],["Grade","III (II at low water)"],["Boat","rigid kayak"],["Runs","2 (1 capsize)"]],
+  steps:.68,pen:[["Falls",0],["Injuries",0],["Items lost",0],["Rig rescue",0]],
+  att:[{d:"Day 101",s:"Late autumn",w:"overcast",c:"medium water",g:"rigid kayak, dry bag",t:"2 min",sc:0,far:45,cap:true},{d:"Day 102",s:"Late autumn",w:"clear",c:"medium water",g:"rigid kayak, dry bag",t:"2 min",sc:68,far:100}],
+  photos:[["water",10,13]],journal:"Day 102",board:[[ME,68,"2 min","Day 102",1,1]]},
+ {id:"PT",type:"glacier",seed:83,name:"Pale Tongue",alias:null,grade:"crossed · 3.2 km",region:"Seven Tarns",grid:"P12 2-6",height:"2 380 → 2 150 m",topo:topoGlacier,
+  look:"A long glacier tongue, torn where it bends. Crossed.",
+  desc:"A long, low glacier tongue flowing north from the Seven Tarns plateau, smooth in its middle and torn by transverse crevasses where it bends. Its lower end is buried in grey moraine and meltwater channels.",
+  stats:[["Crossed","3.2 km"],["Points placed","6"],["Crevasses jumped","4"],["Snow bridges","2"],["Detail maps","2"]],
+  steps:.9,pen:[["Falls",0],["Injuries",0],["Items lost",0],["Rig rescue",0]],
+  att:[{d:"Day 85",s:"Autumn",w:"clear, cold night",c:"snow firm until 10:00",g:"crampons, ice axe, probe, rope kit",t:"4 h 00",sc:90,far:100}],
+  photos:[["snow",11,8]],journal:"Day 85",board:[["Ilse Marrow",93,"3 h 30","Day 50",1,1],[ME,90,"4 h 00","Day 85",1,0],["Ana Quill",62,"5 h 10","Day 77",1,0]]},
+ {id:"SB",type:"dig",seed:97,name:"Strata Bluff",alias:null,grade:"level 3 · 7 × 7",region:"Long Water valley",grid:"L16 2-9",height:"760 m",topo:topoDig,fossil:true,
+  look:"A dig in grey mudstone, filled back. Scored Good.",
+  desc:"A bed of grey mudstone exposed in the bank of a dry riverbed, tilted gently to the east. Beneath the weathered crust the layers part cleanly, and the bones lie close to the third and fourth beds.",
+  stats:[["Grid","7 × 7"],["Layers","5"],["Parts found","3 of 4"],["Time","4 h 20"],["Find","FS-014, ribbed reptile"]],
+  fx:[["femur","state .9, tightness .82",82],["vertebra","state .7, tightness .76",67],["tooth","state .35, tightness .70",50],["(not found)","counts 0",0]],
+  att:[{d:"Day 47",s:"Summer",w:"dry, hot",c:"ground dry",g:"trowel, field brushes",t:"4 h 20",sc:50,far:100}],
+  photos:[["dig",12,16]],journal:"Day 47",board:[[ME,50,"4 h 20","Day 47",1,1]]}
+];
+E.forEach(e=>{e.best=Math.max(...e.att.map(a=>a.sc));e.performed=e.att.some(a=>a.far===100&&!a.cap);e.flawless=e.best===100;});
+
+/* ---------- UI ---------- */
+const $=id=>document.getElementById(id);
+let cur=E[0].id;
+const TABS=["Journal","Encyclopedia","Collections","Catalog","Questions","Found pages","Passports","Camp tracks"];
+$("tabs").innerHTML=TABS.map(t=>`<button role="tab" aria-selected="${t==="Catalog"}" data-t="${t}">${t}</button>`).join("");
+$("tabs").addEventListener("click",ev=>{const b=ev.target.closest("button");if(b&&b.dataset.t!=="Catalog")say(`${b.dataset.t}: not part of this render.`);});
+$("fType").innerHTML=`<option value="">All types</option>`+Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+$("fRegion").innerHTML=`<option value="">All regions</option>`+[...new Set(E.map(e=>e.region))].map(r=>`<option>${esc(r)}</option>`).join("");
+["fType","fStatus","fRegion"].forEach(id=>$(id).onchange=renderList);
+$("iface").onchange=e=>{const v=e.target.value;document.documentElement.style.setProperty("--iface",v);document.documentElement.style.setProperty("--iface-dim",`color-mix(in srgb, ${v} 55%, #141518)`);};
+$("mp").onchange=()=>{renderPage();renderKeys();};$("hideboards").onchange=()=>{renderPage();renderKeys();};
+function say(t){$("status").textContent=t;}
+function status(e){return e.flawless?"flawless":e.performed?"performed":"attempted";}
+function renderList(){const ft=$("fType").value,fs=$("fStatus").value,fr=$("fRegion").value;
+  const list=E.filter(e=>(!ft||e.type===ft)&&(!fr||e.region===fr)&&(!fs||(fs==="attempted"?!e.performed:fs==="performed"?e.performed:e.flawless)));
+  $("rows").innerHTML=list.map(e=>{const l=e.fossil?fossilBand(e.best):label(e.best).slice(1);return `<button class="row" data-id="${e.id}" aria-current="${e.id===cur}"><span class="nm">${esc(e.name)}</span><span class="sc" style="color:var(${l[1]})">${e.best}<small>${l[0]}</small></span><span class="meta">${TYPES[e.type]} · ${esc(e.grade)} · ${status(e)}</span></button>`;}).join("")||`<div class="count">Nothing matches.</div>`;
+  $("count").textContent=`${list.length} of ${E.length} pages · ${E.filter(e=>e.performed).length} performed`;}
+$("rows").addEventListener("click",ev=>{const b=ev.target.closest(".row");if(!b)return;cur=b.dataset.id;renderList();renderPage();renderKeys();say("");$("page").scrollTop=0;});
+const notes={};
+function gauge(sc,v){let s="";for(let i=0;i<10;i++)s+=`<i style="${i<Math.round(sc/10)?`background:var(${v})`:""}"></i>`;return `<div class="gauge" aria-hidden="true">${s}</div>`;}
+function legendFor(t){const own=`<span class="own">my line</span>`,unk=`<span class="unk">known, not walked</span>`;
+  return {summit:own+unk,cave:`<span class="own">my survey line</span><span class="unk">leads seen, not surveyed</span>`,climb:own+`<span>× protection</span>`,couloir:own+unk,canyon:own+`<span style="color:var(--water,#5b8fc9)">water</span>`,ridge:own+`<span>step grade colour</span>`,rapid:`<span class="own">line run (best)</span><span class="unk">first attempt</span>`,glacier:`<span class="own">my points and legs</span>`,dig:`<span class="own">contour drawn</span>`}[t];}
+function renderPage(){const e=E.find(x=>x.id===cur);const l=e.fossil?fossilBand(e.best):label(e.best).slice(1);const bestAtt=e.att.find(a=>a.sc===e.best);
+  const steps=e.steps!=null?Math.round(e.steps*100):null;const penSum=e.pen?e.pen.reduce((s,p)=>s+p[1],0):0;
+  const breakdown=e.fossil?`<div class="break">${e.fx.map(([n,d,s])=>`<span>${esc(n)} · ${esc(d)}</span><b>${s}</b>`).join("")}<span>average of all parts (FX7)</span><b>${e.best}</b></div>`
+    :`<div class="break"><span>steps, 100 × average</span><b>${steps}</b>${e.pen.filter(p=>p[1]).map(([n,v])=>`<span>${n}</span><b>−${v}</b>`).join("")}<span>best attempt</span><b>${e.best}</b></div>`;
+  const mp=$("mp").checked,hide=$("hideboards").checked;
+  let board="";if(mp&&e.type==="glacier")board=`<h3>Board</h3><p class="muted">No board for glaciers: each crossing has its own start and end, so attempts cannot be compared.</p>`;else if(mp&&!hide){const rows=e.board.slice().sort((a,b)=>b[1]-a[1]);const top=rows.slice(0,5);const myRank=rows.findIndex(r=>r[0]===ME)+1;
+    board=`<h3>Board · this world</h3><div class="tablewrap"><table class="board"><thead><tr><th>#</th><th>Explorer</th><th class="r">Best</th><th class="r">Time</th><th>Date</th><th class="r">Done</th></tr></thead><tbody>${top.map((r,i)=>`<tr><td>${i+1}</td><td class="${r[0]===ME?"me":""}">${esc(r[0])}${r[5]?`<span class="tag">FIRST</span>`:""}</td><td class="r">${r[1]}</td><td class="r">${r[2]}</td><td>${r[3]}</td><td class="r">${r[4]}</td></tr>`).join("")}</tbody></table></div>${myRank>5?`<p class="muted">Your rank: ${myRank}</p>`:""}`;}
+  else if(mp&&hide)board=`<h3>Board</h3><p class="muted">Boards are hidden (Settings).</p>`;
+  $("page").innerHTML=`
+  <div class="ph"><div><h2>${esc(e.name)}</h2>${e.alias?`<div class="alias">${esc(e.alias)}</div>`:""}<div class="kind"><b>${TYPES[e.type].toUpperCase()}</b> · ${esc(e.grade)} · ${status(e)}</div></div>
+    <div class="score ${e.flawless?"flawless":""}"><div class="big" style="color:var(${l[1]})">${e.best}</div><div class="lab" style="color:var(${l[1]})">${l[0]}</div>${gauge(e.best,l[1])}<div class="sub">best of ${e.att.length} attempt${e.att.length>1?"s":""}${e.performed?` · first done ${e.att.find(a=>a.far===100&&!a.cap).d}`:""}</div>${breakdown}</div></div>
+  <div class="grid2">
+    <div><h3>Topo</h3><div class="topo">${e.topo(e)}</div><div class="legend">${legendFor(e.type)}</div>
+      <h3>Description</h3><p class="desc">${esc(e.desc)}</p>
+      <h3>Attempts</h3><div class="tablewrap"><table><thead><tr><th>Date</th><th>Season, weather</th><th>State</th><th>Gear</th><th class="r">Time</th><th class="r">Way</th><th class="r">Score</th></tr></thead><tbody>
+      ${e.att.map(a=>`<tr class="${a===bestAtt?"best":""}"><td>${a.d}</td><td>${esc(a.s)}, ${esc(a.w)}</td><td>${esc(a.c)}</td><td>${esc(a.g)}</td><td class="r">${a.t}</td><td class="r">${a.cap?"capsized":a.far+"%"}</td><td class="r" style="color:var(${(e.fossil?fossilBand(a.sc):label(a.sc).slice(1))[1]})">${a.sc}</td></tr>`).join("")}</tbody></table></div></div>
+    <div><h3>Location</h3><div class="loc"><span>Region</span><span>${esc(e.region)}</span><span>Grid</span><span>${e.grid}</span><span>Height</span><span>${esc(e.height)}</span></div>
+      ${e.survey!=null?`<h3>Survey completion</h3><div class="bar"><i style="width:${e.survey}%"></i></div><div class="muted">${e.survey}% of the known cave surveyed</div>`:""}
+      <h3>Stats</h3><dl class="stats">${e.stats.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      <h3>Look on the map</h3><div class="lookline">${esc(e.look)}</div>
+      <h3>Photos</h3><div class="photos">${e.photos.map(([k,s,t])=>`<div class="photo">${photo(k,s,t)}<div>${e.att[e.att.length-1].d}</div></div>`).join("")}</div>
+      <h3>My note</h3><textarea id="note" aria-label="My note" placeholder="A line of your own about this place">${esc(notes[e.id]||"")}</textarea>
+      ${board}</div>
+  </div>`;
+  $("note").oninput=ev=>{notes[e.id]=ev.target.value;};}
+function renderKeys(){const e=E.find(x=>x.id===cur);const mp=$("mp").checked,hide=$("hideboards").checked;
+  const keys=[["F1","Show on map",""],["F2","Attempts",""],["F3","Board",!mp?"solo world":e.type==="glacier"?"no board for glaciers":hide?"boards hidden":""],["F4","My note",""],["F5","Journal page",e.journal?"":"no page that day"],["Esc","Close",""]];
+  $("fkeys").innerHTML=keys.map(([k,t,why])=>`<button type="button" data-k="${k}" ${why?`disabled title="${esc(why)}"`:""}><b>${k}</b>${t}${why?` <span class="muted">· ${esc(why)}</span>`:""}</button>`).join("");}
+function act(k){const e=E.find(x=>x.id===cur);const pg=$("page");
+  if(k==="F1")say(`The map centres on ${e.name} (${e.grid}); the Book stays open.`);
+  else if(k==="F2"){const h=[...pg.querySelectorAll("h3")].find(h=>h.textContent==="Attempts");h&&h.scrollIntoView({block:"start",behavior:"smooth"});}
+  else if(k==="F3"){const h=[...pg.querySelectorAll("h3")].find(h=>h.textContent.startsWith("Board"));h&&h.scrollIntoView({block:"start",behavior:"smooth"});}
+  else if(k==="F4")$("note").focus();
+  else if(k==="F5")say(`Journal opens at ${e.journal}.`);
+  else if(k==="Esc")say("The Book closes (render only: it stays open here).");}
+$("fkeys").addEventListener("click",ev=>{const b=ev.target.closest("button");if(b&&!b.disabled)act(b.dataset.k);});
+document.addEventListener("keydown",ev=>{if(ev.target.tagName==="TEXTAREA"&&ev.key!=="Escape")return;const k=ev.key==="Escape"?"Esc":ev.key;if(["F1","F2","F3","F4","F5","Esc"].includes(k)){const b=$("fkeys").querySelector(`[data-k="${k}"]`);if(b&&!b.disabled){ev.preventDefault();act(k);}}});
+renderList();renderPage();renderKeys();
+</script>

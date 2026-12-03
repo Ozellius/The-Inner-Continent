@@ -1,0 +1,395 @@
+<title>Geothermal Detail Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=EB+Garamond:wght@400;500;600&display=swap">
+<style>
+/* Geothermal detail map (Geothermal places, GT1-GT8, GW1-GW8, VP1, RX7) in the big map's layout. The field comes from a real Atlas sheet
+   (structure sample "vgeo", seed 101): its sinter apron, altered ground, hot pools, geysers, fumaroles, mud pots and explosion crater are placed where the sheet has them,
+   then grown to detail scale (HO1). Right-click any element for its actions; only what has been seen is drawn. */
+:root{
+  --bench:#141518; --panel:#1C1E22; --line:#34373d; --cream:#EFE6D2; --dim:#a7a090;
+  --amber:#E8A33B; --amber-dim:#8a6224; --orange:#E8632B; --blue:#2F7DF6;
+  --ui:"IBM Plex Mono",ui-monospace,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  --serif:"EB Garamond",Georgia,serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+body{background:var(--bench);color:var(--cream);font-family:var(--ui);font-size:13px;line-height:1.45;margin:0}
+.wrap{max-width:1360px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 32px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:17px;margin:0;font-weight:600;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--dim);max-width:92ch;font-size:12.5px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px}
+.stage{position:relative;height:680px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#d9d2c4;cursor:crosshair;touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{position:absolute;left:10px;top:10px;background:rgba(28,30,34,.88);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:11.5px;white-space:pre;pointer-events:none;font-variant-numeric:tabular-nums}
+#zoom{position:absolute;right:10px;top:10px;display:flex;gap:4px}#zoom button{width:30px;padding:3px 0}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--amber);background:#141518;z-index:6}
+#tip{position:absolute;pointer-events:none;background:rgba(28,30,34,.94);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font-size:11.5px;max-width:300px;z-index:3}
+#menu{position:absolute;z-index:5;min-width:250px;background:rgba(28,30,34,.97);border:1px solid var(--amber);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#menu .h{padding:5px 10px;border-bottom:1px solid var(--amber-dim);color:var(--amber);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+#menu button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:5px 10px;color:var(--cream);font-size:12px}
+#menu button:hover:not(:disabled){background:#2a2d33}#menu button:disabled{color:#6d6a63;cursor:default}
+#menu .why{color:var(--orange);font-size:11px;text-align:right}#menu .c{color:var(--dim);font-size:11px;text-align:right}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:rgba(28,30,34,.97);border:1px solid var(--amber);border-radius:5px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:7}
+.modal .h{padding:6px 10px;border-bottom:1px solid var(--amber-dim);color:var(--amber);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase}
+.modal .body{padding:10px 12px}.modal .res{font-family:var(--serif);font-size:16.5px;line-height:1.4;margin:0 0 10px}
+.modal dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0 0 10px;font-size:12px}.modal dt{color:var(--dim)}.modal dd{margin:0}
+.modal button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:6px 10px;color:var(--cream);font-size:12.5px}
+.modal button:hover:not(:disabled){background:#2a2d33}.modal button:disabled{color:#6d6a63;cursor:default}
+.modal .why{color:var(--orange);font-size:11px;text-align:right}.modal .c{color:var(--dim);font-size:11px;text-align:right}.danger{color:#ff6b5a}
+#qte{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:8;text-align:center;pointer-events:none}
+#qte .ring{width:110px;height:110px;margin:0 auto}#qte .t{color:var(--cream);font-size:13px;background:rgba(20,21,24,.9);padding:4px 10px;border-radius:4px;margin-top:6px}
+aside{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:680px;overflow:auto}
+aside h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 4px;font-weight:600}
+.f{display:grid;grid-template-columns:120px 1fr;gap:5px 8px;align-items:center;font-size:12px}.f label{color:var(--dim)}
+.layers{display:flex;flex-direction:column;gap:2px;font-size:12px}.layers label{display:grid;grid-template-columns:18px 1fr;align-items:center;gap:6px;padding:2px 4px;cursor:pointer}
+.key{display:grid;grid-template-columns:30px 1fr;gap:4px 8px;align-items:center;font-size:12px}.key svg{width:30px;height:14px}
+input[type=checkbox]{accent-color:var(--amber)}
+.meter{display:grid;grid-template-columns:70px 1fr 54px;gap:6px;align-items:center;font-size:12px}
+.seg{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;height:9px}.seg i{background:#2c2f35;border-radius:1px}
+.meter span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+dl.st{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:12px}dl.st dt{color:var(--dim)}dl.st dd{margin:0;text-align:right}
+.inset{width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:4px;display:block;background:#1a1c20}
+#log{font-size:11.5px;color:var(--dim);max-height:170px;overflow:auto;display:flex;flex-direction:column;gap:3px}#log b{color:var(--cream);font-weight:500}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:var(--dim);font-size:12px}.bar label{display:flex;align-items:center;gap:6px}
+button,select{font:inherit;font-size:12px;color:var(--cream);background:#22252a;border:1px solid var(--line);border-radius:4px;padding:5px 10px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--amber)}button:disabled{color:#6d6a63;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#status{color:var(--amber)}
+.notes{margin:0;padding-left:18px;color:var(--dim);font-size:12px;max-width:94ch}.notes li{margin:2px 0}.notes b{color:var(--cream);font-weight:500}
+@media (max-width:960px){.main{grid-template-columns:1fr}.stage{height:72vh}aside{max-height:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Geothermal Detail Map</h1>
+    <p>Render pass for the geothermal detail map (GT1-GT8, GW1-GW8), on a field found on a real Atlas sheet. You arrive at its south edge. Click to walk (the way goes round hot water); right-click any pool, vent, geyser, crust or the ground for its actions, refused ones greyed with the reason. The spot's class is set by the world in game; here you can switch it to see all five.</p>
+  </header>
+  <div class="main">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas><div id="hud"></div>
+      <div id="zoom"><button type="button" id="zIn" aria-label="Zoom in">+</button><button type="button" id="zOut" aria-label="Zoom out">−</button></div>
+      <div id="tip" hidden></div><div id="menu" hidden></div><div class="modal" id="modal" hidden></div>
+      <div id="qte" hidden><svg class="ring" viewBox="0 0 110 110"><circle cx="55" cy="55" r="46" fill="rgba(20,21,24,.85)" stroke="#34373d" stroke-width="8"/><circle id="qteArc" cx="55" cy="55" r="46" fill="none" stroke="#E8A33B" stroke-width="8" stroke-dasharray="289" stroke-dashoffset="0" transform="rotate(-90 55 55)"/><text x="55" y="62" text-anchor="middle" font-size="20" fill="#EFE6D2" font-family="IBM Plex Mono,monospace" id="qteK">SPACE</text></svg><div class="t" id="qteT"></div></div>
+      <div id="loading">Loading the Atlas sheet…</div>
+    </div>
+    <aside>
+      <section><h2>The spot</h2><div class="f">
+        <label for="cls">Class (GT1)</label><select id="cls"><option value="1">1 Warm springs</option><option value="2">2 Hot springs</option><option value="3" selected>3 Boiling field</option><option value="4">4 Fuming field</option><option value="5">5 Acid field</option></select>
+        <label for="air">Air</label><select id="air"><option value="-8">−8 °C, frost</option><option value="4" selected>4 °C</option><option value="16">16 °C</option><option value="26">26 °C</option></select></div></section>
+      <section><h2>Character</h2><div class="f"><label for="obs">Observation</label><select id="obs"><option>0</option><option>20</option><option selected>40</option><option>60</option><option>80</option></select><label for="cook">Cooking</label><select id="cook"><option>0</option><option selected>30</option><option>60</option></select></div>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">
+          <div class="meter"><span>Warmth</span><div class="seg" id="mWa"></div><span id="vWa"></span></div>
+          <div class="meter"><span>Exertion</span><div class="seg" id="mEx"></div><span id="vEx"></span></div>
+          <div class="meter"><span>Stress</span><div class="seg" id="mSt"></div><span id="vSt"></span></div>
+          <div class="meter"><span>Mind</span><div class="seg" id="mMi"></div><span id="vMi"></span></div>
+          <div class="meter"><span>Clothes</span><div class="seg" id="mWe"></div><span id="vWe"></span></div>
+        </div>
+        <dl class="st" style="margin-top:6px"><dt>Gas</dt><dd id="dGas">none</dd><dt>Injuries</dt><dd id="dInj">none</dd><dt>Food</dt><dd id="dFood"></dd></dl></section>
+      <section><h2>Gear</h2><div class="layers" id="gear"></div><div class="f" style="margin-top:6px"><label for="filters">Mask filters</label><select id="filters"><option>0</option><option selected>2</option><option>4</option></select></div><div class="f" style="margin-top:4px"><label>Filter left</label><span id="dFilt" style="font-size:12px"></span></div></section>
+      <section><h2>Big map</h2><canvas class="inset" id="inset" width="420" height="420" aria-label="The field on the big map"></canvas></section>
+      <section><h2>Legend</h2><div class="key" id="legend"></div></section>
+      <section><h2>Log</h2><div id="log"></div></section>
+    </aside>
+  </div>
+  <div class="bar">
+    <button id="wait">Wait 10 min</button><button id="look">Observe the field</button><button id="reset">New start</button>
+    <span id="status"></span>
+  </div>
+  <ul class="notes">
+    <li><b>The field (GT1, GT2, HO1):</b> sinter apron, altered ground, pools, geysers, fumaroles, mud pots and the explosion crater sit where the Atlas sheet has them; small pools, crust, travertine terraces, the runoff stream and gas hollows are grown from them by the seed of the place. Pools carry heat mats (VP1): green warm, orange hot, yellow very hot, bare when boiling.</li>
+    <li><b>Knowledge:</b> sight about 200 m, cut by steam drifting with the wind; Look gives a pool's band from its mats and steam, Analyse the exact degrees, where a crust holds and where gas lies. Gas is invisible: dead insects, bare ground and the smell are its signs, read better with Observation.</li>
+    <li><b>Actions (GT3, GW1-GW5):</b> Bathe (comfortable 30-38 °C up to 60 game min, hot bath 38-42 °C up to 20 game min, then dress at once or dry off first), Warm up (a hand test on unknown water), Drink (class 1 cooled, class 2 a few cups, never 3-5), Cook in the pool (pot; slow cook 60-85 °C twice a fire's time, meat from Cooking 60 at three times; 85-100 °C a fire's time), Steam-dry, Collect (vent minerals, classes 4-5), Read the geyser, Photograph, Camp (GT6).</li>
+    <li><b>Hazards (GT4):</b> crust breaks under the foot (a QTE after a warning, Miss = a leg burn); geyser spray burns at eruption; water above 45 °C is uncrossable; gas without a mask raises Stress, then Exertion, then dizziness, then fainting with a rescue roll; acid wears gear. Every element soothes the Mind a little each game hour (GT7). The clock runs at R = 4; moves take their game time, actions are blocking (RM13).</li>
+  </ul>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+function hash2(i,j,s){let h=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(s,2246822519);h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296;}
+function vn2(x,y,s){const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);const a=hash2(i,j,s),b=hash2(i+1,j,s),c=hash2(i,j+1,s),d=hash2(i+1,j+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const U=5;let D,IMG,W0,H0,OX,OY,Fm;   // world in metres, origin at the region's corner
+
+/* ================= the field ================= */
+let POOLS=[],GEYS=[],FUMS=[],MUDS=[],CRUST=[],GAS=[],STREAM=[],CRATER=null,DEAD=[],ACIDZ=[];
+const CLS=()=>+$("cls").value;
+function inPoly(p,x,y){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
+function prep(){const [rx,ry,rw,rh]=D.region;OX=rx*U;OY=ry*U;W0=rw*U;H0=rh*U;const fc=D.Fcrop,cell=fc.G*U;
+  Fm=(x,y)=>{const gx=clamp((x+OX)/cell-fc.i0,0,fc.nx-1.001),gy=clamp((y+OY)/cell-fc.j0,0,fc.ny-1.001);const i=Math.floor(gx),j=Math.floor(gy),fx=gx-i,fy=gy-j,F=fc.F,n=fc.nx;const a=F[j*n+i],b=F[j*n+i+1],c=F[(j+1)*n+i],d=F[(j+1)*n+i+1];return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy+ (vn2(x/14,y/14,9)-.5)*1.2;};
+  const L=p=>p.map(q=>[q[0]*U-OX,q[1]*U-OY]);D.sinterM=D.sinter.map(L);D.edgeM=D.edge.map(L);D.altM=D.altered.map(L);
+  const P=q=>[q[0]*U-OX,q[1]*U-OY];D.poolsM=D.pools.map(L);D.gM=D.geysers.map(P);D.fM=D.fumaroles.map(P);D.mM=D.mud.map(P);D.dM=D.dead.map(P);
+  const cp=D.craterPts.map(P),cx=cp.reduce((a,q)=>a+q[0],0)/cp.length,cy=cp.reduce((a,q)=>a+q[1],0)/cp.length;CRATER={x:cx,y:cy,r:cp.reduce((a,q)=>a+Math.hypot(q[0]-cx,q[1]-cy),0)/cp.length};}
+function pdist(p,x,y){if(inPoly(p.pts,x,y))return 0;let m=1e9;const P=p.pts;for(let i=0,j=P.length-1;i<P.length;j=i++){const [ax,ay]=P[j],[bx,by]=P[i],dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy||1,t=clamp(((x-ax)*dx+(y-ay)*dy)/l,0,1);m=Math.min(m,Math.hypot(x-ax-dx*t,y-ay-dy*t));}return m;}
+const onSinter=(x,y)=>D.sinterM.some(p=>inPoly(p,x,y));
+// temperatures by class (GT1) and pool kind
+function build(){const c=CLS(),r=rng(101*7+c);POOLS=[];GEYS=[];FUMS=[];MUDS=[];CRUST=[];GAS=[];STREAM=[];ACIDZ=[];DEAD=D.dM.slice();
+  const tRange={1:[31,40],2:[38,60],3:[62,98],4:[60,95],5:[70,95]}[c];
+  D.poolsM.forEach((p,k)=>{const cx=p.reduce((a,q)=>a+q[0],0)/p.length,cy=p.reduce((a,q)=>a+q[1],0)/p.length;
+    // the sheet's pool outline, enlarged a little and roughened at detail scale
+    const pts=[];const R0=Math.max(3,p.reduce((a,q)=>a+Math.hypot(q[0]-cx,q[1]-cy),0)/p.length);for(let a=0;a<24;a++){const t=a/24*Math.PI*2,rr=R0*(.85+.35*vn2(Math.cos(t)*2+k*7,Math.sin(t)*2,13));pts.push([cx+Math.cos(t)*rr*1.15,cy+Math.sin(t)*rr]);}
+    let T=Math.round(tRange[0]+r()*(tRange[1]-tRange[0]));if(c===2&&k%3===0)T=Math.round(36+r()*5);   // hot springs: cooler edges and side pools to bathe in
+    POOLS.push({k,x:cx,y:cy,r:R0,pts,T,acid:c===5&&r()<.6,know:0,name:null,cooled:0});});
+  // small satellite pools round the vents
+  for(let n=0;n<10;n++){const b=POOLS[Math.floor(r()*POOLS.length)],a=r()*6.28,d=b.r+6+r()*14,x=b.x+Math.cos(a)*d,y=b.y+Math.sin(a)*d,rr=1.2+r()*2.2;const pts=[];for(let q=0;q<16;q++){const t=q/16*6.28;pts.push([x+Math.cos(t)*rr*(.8+.4*hash2(q,n,3)),y+Math.sin(t)*rr*(.8+.4*hash2(q,n,5))]);}
+    POOLS.push({k:100+n,x,y,r:rr,pts,T:clamp(Math.round(b.T+(r()-.6)*14),28,99),acid:c===5&&r()<.5,know:0,cooled:0});}
+  if(c>=2)D.fM.forEach(([x,y])=>FUMS.push({x,y,str:c>=4?1.4:c>=3?1:.6,know:0}));
+  if(c>=3)D.gM.forEach(([x,y],k)=>GEYS.push({x,y,int:16+Math.round(r()*40),dur:2+r()*2,phase:r(),rad:10+r()*10,know:0,read:false}));
+  else D.gM.forEach(([x,y],k)=>POOLS.push({k:200+k,x,y,r:2.5,pts:Array.from({length:16},(_,q)=>[x+Math.cos(q/16*6.28)*2.5,y+Math.sin(q/16*6.28)*2.5]),T:c===1?39:52,acid:false,know:0,cooled:0}));
+  if(c>=2)D.mM.forEach(([x,y])=>MUDS.push({x,y,r:2.2+r()*1.5,T:c===2?48:92,know:0}));
+  // crust over hot water (classes 3-5): pale crust round the hottest pools; some patches hold, some break (Analyse shows which)
+  if(c>=3)POOLS.filter(p=>p.T>70&&p.k<100).forEach(p=>{const n=1+Math.floor(r()*2);for(let q=0;q<n;q++){const a=r()*6.28,d=p.r+3+r()*5;CRUST.push({x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d,r:4+r()*6,holds:r()<.35,read:false,know:0});}});
+  // gas hollows (classes 4-5, one weak one in 3): in low spots near the vents, invisible
+  const gN=c>=5?4:c===4?3:c===3?1:0;for(let n=0;n<gN;n++){let best=null;for(let t=0;t<40;t++){const f=FUMS.length?FUMS[Math.floor(r()*FUMS.length)]:POOLS[0],a=r()*6.28,d=12+r()*35,x=f.x+Math.cos(a)*d,y=f.y+Math.sin(a)*d;const z=Fm(x,y);if(!best||z<best.z)best={x,y,z};}
+    GAS.push({x:best.x,y:best.y,r:9+r()*9,str:c>=5?2:c===4?1:.6,found:0});}
+  if(c===5)POOLS.filter(p=>p.acid).forEach(p=>ACIDZ.push({x:p.x,y:p.y,r:p.r+5}));
+  // the runoff stream: from the biggest pool downhill, cooling as it goes (hot rivers, GT2)
+  if(c>=2){const src=POOLS.slice(0,11).sort((a,b)=>b.r-a.r)[0];let x=src.x,y=src.y,T=src.T;for(let s=0;s<180;s++){STREAM.push({x,y,T:Math.round(T)});let bx=0,by=0,bz=1e9;for(let a=0;a<16;a++){const t=a/16*6.28,nx=x+Math.cos(t)*2,ny=y+Math.sin(t)*2,z=Fm(nx,ny)+(STREAM.length>3&&Math.hypot(nx-STREAM[STREAM.length-3].x,ny-STREAM[STREAM.length-3].y)<2?5:0);if(z<bz){bz=z;bx=nx;by=ny;}}x=bx;y=by;T=Math.max(Math.min(T,c>=3?75:46),T-.25);if(x<2||y<2||x>W0-2||y>H0-2)break;}}
+  GEYS.forEach(g=>g.next=nextErupt(g,clock));}
+const nextErupt=(g,t)=>{const p=g.int,o=g.phase*p;return Math.ceil((t-o)/p)*p+o;};
+const band=T=>T<30?"cool":T<38?"comfortable":T<42?"hot bath":T<45?"painful":T<60?"scalding":T<85?"slow cook":"simmer and boil";
+const mat=T=>T<45?"green mats":T<70?"orange mats":T<90?"yellow mats":"bare rock round it";
+
+/* ================= the ground picture, built per class ================= */
+let TER=null;const RES=2;
+function buildTerrain(){const W=Math.round(W0*RES),H=Math.round(H0*RES),c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d"),cl=CLS();
+  g.fillStyle="#E2D8BB";g.fillRect(0,0,W,H);const poly=(p,fill,stroke,lw)=>{g.beginPath();p.forEach(([x,y],n)=>n?g.lineTo(x*RES,y*RES):g.moveTo(x*RES,y*RES));g.closePath();if(fill){g.fillStyle=fill;g.fill();}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1;g.stroke();}};
+  D.altM.forEach(p=>poly(p,"#E9DFC6"));D.edgeM.forEach(p=>poly(p,"#EADBB8"));D.sinterM.forEach(p=>poly(p,"#F6F2E8","#D9A066",1.5));
+  // texture and light: noise, a soft hillshade from the sheet's heights
+  const img=g.getImageData(0,0,W,H),d=img.data;for(let j=1;j<H-1;j+=1)for(let i=1;i<W-1;i+=1){const x=i/RES,y=j/RES,o=(j*W+i)*4,n=(vn2(x/3,y/3,21)-.5)*12+(vn2(x/.8,y/.8,23)-.5)*6;
+    const gx=Fm(x+1,y)-Fm(x-1,y),gy=Fm(x,y+1)-Fm(x,y-1),sh=clamp(1+(gx*.6+gy*.8)*.18,.85,1.12);let gas=0;GAS.forEach(q=>{const dd=Math.hypot(x-q.x,y-q.y);if(dd<q.r)gas=Math.max(gas,1-dd/q.r);});
+    for(let k=0;k<3;k++)d[o+k]=clamp((d[o+k]+n)*sh-gas*18*(k===1?1.2:1),0,255);}
+  g.putImageData(img,0,0);
+  // steppe dots and tufts off the sinter (Atlas steppe), none in gas hollows ("no plants"), dead trees as the Atlas symbol
+  const r=rng(77);g.fillStyle="rgba(98,96,64,.7)";for(let n=0;n<W*H/260;n++){const x=r()*W0,y=r()*H0;if(onSinter(x,y)||GAS.some(q=>Math.hypot(x-q.x,y-q.y)<q.r))continue;g.fillRect(x*RES,y*RES,1.4,1.4);}
+  g.strokeStyle="rgba(110,120,70,.6)";g.lineWidth=1;g.beginPath();for(let n=0;n<W*H/2200;n++){const x=r()*W0,y=r()*H0;if(onSinter(x,y)||GAS.some(q=>Math.hypot(x-q.x,y-q.y)<q.r))continue;for(let k=-1;k<=1;k++){g.moveTo(x*RES+k*2,y*RES);g.lineTo(x*RES+k*2.5,y*RES-4);}}g.stroke();
+  // travertine terraces: scalloped rims on the downhill side of the sinter apron
+  g.strokeStyle="rgba(206,150,92,.75)";g.lineWidth=1.2;D.sinterM.forEach(p=>{for(let k=0;k<p.length;k+=2){const [x,y]=p[k],[x2,y2]=p[(k+1)%p.length];const dx=x2-x,dy=y2-y,l=Math.hypot(dx,dy)||1;if(Fm(x-dy/l*8,y+dx/l*8)>Fm(x,y)-.4&&Fm(x+dy/l*8,y-dx/l*8)>Fm(x,y)-.4)continue;for(let q=1;q<=3;q++){g.beginPath();g.arc((x-dy/l*q*2.2)*RES,(y+dx/l*q*2.2)*RES,(l*.6)*RES,Math.atan2(dy,dx),Math.atan2(dy,dx)+Math.PI);g.stroke();}}});
+  // crust: pale, cracked (it looks like sinter; a careful eye sees the colour and the steam)
+  CRUST.forEach(q=>{g.fillStyle="rgba(226,214,178,.95)";g.beginPath();for(let a=0;a<=20;a++){const t=a/20*6.28,rr=q.r*(.8+.35*vn2(Math.cos(t)*2,Math.sin(t)*2,q.x|0));a?g.lineTo((q.x+Math.cos(t)*rr)*RES,(q.y+Math.sin(t)*rr)*RES):g.moveTo((q.x+Math.cos(t)*rr)*RES,(q.y+Math.sin(t)*rr)*RES);}g.closePath();g.fill();
+    g.strokeStyle="rgba(150,120,80,.55)";g.lineWidth=.8;g.beginPath();for(let n=0;n<12;n++){const a=r()*6.28,d=r()*q.r*.8,x=q.x+Math.cos(a)*d,y=q.y+Math.sin(a)*d;g.moveTo(x*RES,y*RES);g.lineTo((x+(r()-.5)*4)*RES,(y+(r()-.5)*4)*RES);}g.stroke();});
+  // contours every 2 m (index 10 m) from the sheet's heights
+  const st=4;let zmin=1e9,zmax=-1e9;for(let y=0;y<H0;y+=8)for(let x=0;x<W0;x+=8){const z=Fm(x,y);zmin=Math.min(zmin,z);zmax=Math.max(zmax,z);}
+  for(let lev=Math.ceil(zmin/2)*2;lev<zmax;lev+=2){g.strokeStyle=lev%10===0?"rgba(150,100,60,.55)":"rgba(150,100,60,.28)";g.lineWidth=lev%10===0?1.2:.7;g.beginPath();
+    for(let j=0;j<H-st;j+=st)for(let i=0;i<W-st;i+=st){const f=(a,b)=>Fm(a/RES,b/RES);const A=f(i,j),B=f(i+st,j),C=f(i+st,j+st),Dd=f(i,j+st);const pts=[];
+      if((A>lev)!==(B>lev))pts.push([i+st*(lev-A)/(B-A),j]);if((B>lev)!==(C>lev))pts.push([i+st,j+st*(lev-B)/(C-B)]);if((Dd>lev)!==(C>lev))pts.push([i+st*(lev-Dd)/(C-Dd),j+st]);if((A>lev)!==(Dd>lev))pts.push([i,j+st*(lev-A)/(Dd-A)]);
+      if(pts.length>=2){g.moveTo(pts[0][0],pts[0][1]);g.lineTo(pts[1][0],pts[1][1]);}}g.stroke();}
+  TER={c};}
+
+/* ================= state ================= */
+let px=0,py=0,clock=9*60,warm=70,ex=20,st=10,mind=50,wetC=0,gas=0,inj=[],ended=false,busy=false,route=[],seen=null,SW=0,SH=0,camX=0,camY=0,Z=1.6,baths=0,bathDay=0,food=3,filterMin=240,maskOn=false,walked=[],lastMindT=0;
+const GEAR=[["mask","Gas mask (GM-071)",1],["pot","Pot (GM-003)",1]];$("gear").innerHTML=GEAR.map(([k,t,on])=>`<label><input type="checkbox" id="g-${k}" ${on?"checked":""}><span>${t}</span></label>`).join("");
+const has=k=>$("g-"+k).checked,OBS=()=>+$("obs").value,AIR=()=>+$("air").value;
+function fmt(){const m=Math.round(clock),h=Math.floor((m%1440)/60),mm=m%60;return `${String(h).padStart(2,"0")}:${String(mm).padStart(2,"0")}`;}
+function log(t){const e=document.createElement("div");e.innerHTML=`<b>${fmt()}</b> ${t}`;$("log").prepend(e);}
+function say(t){$("status").textContent=t;}
+function seg10(el,v,col){let s="";for(let i=0;i<10;i++)s+=`<i style="${i<Math.round(v/10)?`background:${col}`:""}"></i>`;el.innerHTML=s;}
+const realS=m=>Math.max(3,Math.min(60,Math.round(m*1.5)));
+const spend=m=>{tick(realS(m)/60*4);};     // a blocking action (RM13): the clock runs at R = 4 while it plays; costs for the full game time
+function meters(){seg10($("mWa"),warm,warm<30?"#d0463b":warm<55?"#d9b23c":"#8FC46B");$("vWa").textContent=warm<15?"Danger":warm<30?"Cold":warm<55?"Chilled":"Warm";
+  seg10($("mEx"),ex,ex>=85?"#d0463b":ex>=50?"#d9b23c":"#8FC46B");$("vEx").textContent=ex>=85?"Spent":ex>=70?"Worn":ex>=50?"Tired":"Fresh";
+  seg10($("mSt"),st,st>70?"#d0463b":st>45?"#d9b23c":"#8FC46B");$("vSt").textContent=Math.round(st);seg10($("mMi"),mind,mind<30?"#d0463b":mind<50?"#d9b23c":"#8FC46B");$("vMi").textContent=Math.round(mind);
+  seg10($("mWe"),wetC,wetC>60?"#4F8FC0":wetC>25?"#8fbeda":"#8FC46B");$("vWe").textContent=wetC>60?"Soaked":wetC>25?"Damp":"Dry";
+  $("dGas").textContent=gas<=0?(maskOn?"mask on":"none"):gas<4?"a smell, Stress":gas<8?"heavy breathing":gas<12?"dizzy":"fainting";$("dInj").textContent=inj.length?inj.join(", "):"none";$("dFood").textContent=`${food} rations (eggs, fish, roots)`;
+  $("dFilt").textContent=has("mask")?`${Math.round(filterMin)} game min in this filter, ${+$("filters").value} spare`:"no mask";}
+const addEx=v=>{ex=clamp(ex+v,0,100);},addSt=v=>{st=clamp(st+v,0,100);};
+// the world clock: gas, warmth by the air, the Mind gain of the place (GT7), mask filters
+function tick(m){clock+=m;const inG=gasAt(px,py);
+  if(inG>0&&!(has("mask")&&maskOn&&filterMin>0)){gas+=inG*m;if(gas>=4)addSt(m*.6);if(gas>=8)addEx(m*.5);}else gas=Math.max(0,gas-m*.8);
+  if(has("mask")&&maskOn){filterMin-=m;if(filterMin<=0){const f=+$("filters").value;if(f>0){$("filters").value=String(f-1);filterMin=240;log("Mask filter spent; a new one screwed in.");}else{filterMin=0;maskOn=false;log("Mask filter spent and no spare: the mask no longer protects.");}}}
+  const warmGround=onSinter(px,py)&&CLS()>=2;warm=clamp(warm+m*((AIR()-12)/120+(warmGround?.06:0)-wetC/1200),0,100);
+  if(m>0){mind=clamp(mind+m*(2/60),0,100);}   // every geothermal element soothes the Mind a little each game hour
+  if(Math.floor(clock/1440)!==bathDay){bathDay=Math.floor(clock/1440);baths=0;}}
+const gasAt=(x,y)=>{let s=0;GAS.forEach(q=>{const d=Math.hypot(x-q.x,y-q.y);if(d<q.r)s=Math.max(s,q.str);});return s;};
+
+/* ================= steam: plumes drift with the wind, cut sight (GT2) ================= */
+let windA=0.6;const WIND=()=>[Math.cos(windA),Math.sin(windA)];
+function puffs(t){const out=[],[wx,wy]=WIND();const src=[...FUMS.map(f=>({x:f.x,y:f.y,s:f.str})),...POOLS.filter(p=>p.T>=70&&p.k<100).map(p=>({x:p.x,y:p.y,s:.45})),...GEYS.filter(g=>erupting(g)).map(g=>({x:g.x,y:g.y,s:2.2}))];
+  src.forEach((s,k)=>{for(let j=0;j<8;j++){const f=((t/1000*0.08*(1+k%3*.2))+j/8)%1,d=f*40*s.s,wob=Math.sin(t/1700+j*1.7+k)*3*f;out.push({x:s.x+wx*d-wy*wob,y:s.y+wy*d+wx*wob,r:(2+f*12)*Math.sqrt(s.s),a:(1-f)*.55*Math.min(1,s.s)});}});return out;}
+let PUFFS=[];
+function steamAt(x,y){let s=0;for(const p of PUFFS){const d2=(x-p.x)**2+(y-p.y)**2;if(d2<p.r*p.r*4)s+=p.a*Math.exp(-d2/(p.r*p.r));}return s;}
+const erupting=g=>g&&clock>=g.next&&clock<g.next+g.dur;
+// sight: rays from the eye, cut by steam; cells once seen stay known (the map is knowledge)
+const CELL=4;function sight(){const R=200;for(let a=0;a<360;a+=1.5){const t=a*Math.PI/180,dx=Math.cos(t),dy=Math.sin(t);let acc=0;for(let d=0;d<R;d+=3){const x=px+dx*d,y=py+dy*d;if(x<0||y<0||x>=W0||y>=H0)break;seen[Math.floor(y/CELL)*SW+Math.floor(x/CELL)]=1;acc+=steamAt(x,y)*.35;if(acc>1.3)break;}}
+  const k=(x,y)=>seen[Math.floor(clamp(y,0,H0-1)/CELL)*SW+Math.floor(clamp(x,0,W0-1)/CELL)];
+  POOLS.forEach(p=>{if(k(p.x,p.y)&&!p.know)p.know=1;});GEYS.forEach(g=>{if(k(g.x,g.y)&&!g.know)g.know=1;});FUMS.forEach(f=>{if(k(f.x,f.y))f.know=1;});MUDS.forEach(m=>{if(k(m.x,m.y))m.know=1;});CRUST.forEach(c=>{if(k(c.x,c.y)&&!c.know)c.know=1;});}
+const isSeen=(x,y)=>x>=0&&y>=0&&x<W0&&y<H0&&seen[Math.floor(y/CELL)*SW+Math.floor(x/CELL)];
+
+/* ================= moving: A* on a 2 m grid round hot water (GW1: above 45 °C uncrossable) ================= */
+const GS=2;let GW,GH,BLOCK;
+function buildGrid(){GW=Math.ceil(W0/GS);GH=Math.ceil(H0/GS);BLOCK=new Uint8Array(GW*GH);
+  for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){const x=i*GS+1,y=j*GS+1;let b=0;for(const p of POOLS)if(Math.hypot(x-p.x,y-p.y)<p.r*1.15+.5&&inPoly(p.pts,x,y)){b=1;break;}
+    for(const m of MUDS)if(Math.hypot(x-m.x,y-m.y)<m.r)b=1;for(const s of STREAM)if(s.T>45&&Math.hypot(x-s.x,y-s.y)<1.2)b=1;BLOCK[j*GW+i]=b;}}
+function cellCost(i,j){const x=i*GS+1,y=j*GS+1;let c=1;for(const q of CRUST){if(Math.hypot(x-q.x,y-q.y)<q.r){c+=q.read?(q.holds?0:40):3;}}for(const g of GAS)if(g.found&&Math.hypot(x-g.x,y-g.y)<g.r)c+=30;if(!isSeen(x,y))c+=4;return c;}
+function astar(x0,y0,x1,y1){const si=clamp(Math.floor(x0/GS),0,GW-1),sj=clamp(Math.floor(y0/GS),0,GH-1),ti=clamp(Math.floor(x1/GS),0,GW-1),tj=clamp(Math.floor(y1/GS),0,GH-1);if(BLOCK[tj*GW+ti])return null;
+  const N=GW*GH,g=new Float32Array(N).fill(1e9),par=new Int32Array(N).fill(-1),open=[[0,sj*GW+si]];g[sj*GW+si]=0;const done=new Uint8Array(N);
+  while(open.length){let bi=0;for(let k=1;k<open.length;k++)if(open[k][0]<open[bi][0])bi=k;const [,c]=open.splice(bi,1)[0];if(done[c])continue;done[c]=1;if(c===tj*GW+ti)break;const ci=c%GW,cj=(c/GW)|0;
+    for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){if(!di&&!dj)continue;const ni=ci+di,nj=cj+dj;if(ni<0||nj<0||ni>=GW||nj>=GH)continue;const n=nj*GW+ni;if(BLOCK[n]||done[n])continue;const ng=g[c]+Math.hypot(di,dj)*cellCost(ni,nj);if(ng<g[n]){g[n]=ng;par[n]=c;open.push([ng+Math.hypot(ti-ni,tj-nj),n]);}}
+    if(open.length>6000)open.sort((a,b)=>a[0]-b[0]).length=3000;}
+  if(par[tj*GW+ti]<0&&tj*GW+ti!==sj*GW+si)return null;const path=[];let c=tj*GW+ti;while(c>=0){path.push([(c%GW)*GS+1,((c/GW)|0)*GS+1]);c=par[c];}return path.reverse();}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function walk(path){if(busy||!path)return;busy=true;say("");const done=new Set();
+  for(let n=1;n<path.length&&!ended;n++){const [x,y]=path[n],d=Math.hypot(x-px,y-py);const dizzy=gas>=8;
+    // crust under the foot: unread crust may break (QTE after a warning, RX7)
+    const cr=CRUST.find(q=>!done.has(q)&&Math.hypot(x-q.x,y-q.y)<q.r);if(cr){done.add(cr);if(!(cr.read&&cr.holds)&&Math.random()<(cr.read?.9:.45)){const ok=await qte("The crust cracks under your foot!");if(!ok){inj.push("leg burn");addSt(25);log("The crust broke: a burn on the leg (First aid).");}else{addSt(8);log("The crust cracked; you threw your weight back in time.");}route=[];break;}}
+    px=x;py=y;walked.push([x,y]);tick(d/50*(dizzy?1.7:1)*(onSinter(x,y)?1.3:1));addEx(d*.01);sight();
+    // geyser spray (GT4)
+    for(const g of GEYS)if(erupting(g)&&Math.hypot(px-g.x,py-g.y)<g.rad){inj.push("scald (geyser)");addSt(20);log("Caught in the geyser's spray: scalded.");route=[];break;}
+    // gas ladder (GT4)
+    if(gas>=12){await faint();break;}
+    if(ACIDZ.some(a=>Math.hypot(px-a.x,py-a.y)<a.r)&&Math.random()<.08){log("Acid splashes: the boots lose wear (WP).");}
+    await sleep(dizzy?26:14);}
+  route=[];busy=false;meters();}
+async function faint(){addSt(30);const v=Math.random();if(v<.6){gas=4;inj.push("gas headache");log("Fainted in the gas, came to at its edge, crawled out (rescue roll passed).");await tell("Gas","The world tilts and goes grey. When it comes back you are on your side at the edge of the hollow, mouth full of the taste of rotten eggs. You crawl until the air is clean.");
+    const out=GAS.find(q=>Math.hypot(px-q.x,py-q.y)<q.r);if(out){const a=Math.atan2(py-out.y,px-out.x);px=out.x+Math.cos(a)*(out.r+2);py=out.y+Math.sin(a)*(out.r+2);}out&&(out.found=1);}
+  else{ended=true;inj.push("killed");log("Fainted in the gas and never came to. The character died here (DN1).");await tell("The end of this explorer","The hollow is quiet, warm and empty of birds. The gas takes you without a sound. The rig waits at the edge of the field; the next explorer will land on the next flight (DN1-DN5).");}}
+// the QTE ring with its warning (RX7): 0.5 s warning, then press Space within the ring
+function qte(text){return new Promise(res=>{const el=$("qte"),arc=$("qteArc");$("qteT").textContent=text;el.hidden=false;$("qteK").textContent="!";arc.style.stroke="#6e665a";arc.setAttribute("stroke-dashoffset","0");let phase=0,t0=performance.now(),dur=900*(1+OBS()/200),done=false;
+  const key=e=>{if(e.code==="Space"&&phase===1&&!done){e.preventDefault();done=true;fin(true);}};const fin=ok=>{window.removeEventListener("keydown",key);el.hidden=true;res(ok);};window.addEventListener("keydown",key);el.onclick=()=>{if(phase===1&&!done){done=true;fin(true);}};el.style.pointerEvents="auto";
+  (function f(t){if(done)return;const e=t-t0;if(phase===0&&e>500){phase=1;t0=t;$("qteK").textContent="SPACE";arc.style.stroke="#E8A33B";}if(phase===1){const k=(t-t0)/dur;arc.setAttribute("stroke-dashoffset",String(289*k));if(k>=1){done=true;fin(false);return;}}requestAnimationFrame(f);})(performance.now());});}
+
+/* ================= right-click actions (GT3, GW1-GW5, IX3) ================= */
+function choose(title,text,opts,rows){return new Promise(res=>{const m=$("modal");m.innerHTML=`<div class="h">${title}</div><div class="body"><p class="res">${text}</p>${rows?`<dl>${rows}</dl>`:""}${opts.map((o,i)=>`<button type="button" data-i="${i}" ${o.why?"disabled":""}><span>${o.t}</span>${o.why?`<span class="why">${o.why}</span>`:o.c?`<span class="c">${o.c}</span>`:""}</button>`).join("")}</div>`;m.hidden=false;m.querySelectorAll("button:not(:disabled)").forEach(b=>b.onclick=()=>{m.hidden=true;res(opts[+b.dataset.i].v);});});}
+const tell=(t,x)=>choose(t,x,[{t:"Go on",v:1}]);
+function targetAt(x,y){const n=(o,r)=>Math.hypot(x-o.x,y-o.y)<r;
+  for(const g of GEYS)if(g.know&&n(g,4))return{kind:"geyser",o:g};for(const f of FUMS)if(f.know&&n(f,4))return{kind:"fumarole",o:f};for(const m of MUDS)if(m.know&&n(m,m.r+1.5))return{kind:"mud",o:m};
+  for(const p of POOLS.slice().sort((a,b)=>a.r-b.r))if(p.know&&pdist(p,x,y)<2)return{kind:"pool",o:p};for(const c of CRUST)if(c.know&&n(c,c.r))return{kind:"crust",o:c};const s=STREAM.find(s=>n(s,2));if(s&&isSeen(s.x,s.y))return{kind:"stream",o:s};
+  if(isSeen(x,y))return{kind:"ground",o:{x,y}};return null;}
+function reachR(o){const [fx,fy]=(()=>{const d=Math.hypot(px-o.x,py-o.y)||1;let x=o.x,y=o.y,k=0;const blk=(a,b)=>BLOCK[clamp(Math.floor(b/GS),0,GH-1)*GW+clamp(Math.floor(a/GS),0,GW-1)];while(blk(x,y)&&k<d){x+=(px-x)/d;y+=(py-y)/d;k++;}return[x,y];})();return Math.hypot(fx-o.x,fy-o.y)+5;}
+const near=(o,r)=>Math.hypot(px-o.x,py-o.y)<=r;
+function lookText(t){const o=t.o,c=CLS(),ob=OBS();
+  if(t.kind==="pool"){if(o.know>=2)return `${o.acid?"An acid pool":"A pool"}, ${o.T} °C exactly: ${band(o.T)}.`;const b=band(o.T);return `${o.acid?"Yellow-green water, a sharp smell. ":"Clear water, "}${mat(o.T)}${o.T>=70?", steam rising":""}: ${ob>=40||o.T>=85||o.T<38?`it looks ${b}`:"hot, how hot is hard to say"}.`;}
+  if(t.kind==="geyser")return o.read?`A geyser cone of grey sinter. It erupts every ${o.int} game min; next at ${fmtT(o.next)}.`:"A cone of grey sinter, wet round the vent. A geyser: when it goes is unknown.";
+  if(t.kind==="fumarole")return `A steam vent; the steam drifts with the wind.${c>=4?" Yellow crust round the mouth: sulphur.":""}`;
+  if(t.kind==="mud")return `A mud pot, grey mud slowly bubbling${o.T>60?", too hot to touch":""}.`;
+  if(t.kind==="crust")return o.read?(o.holds?"Crust that holds: you can walk it.":"Thin crust over boiling water: it will break."):"Pale crust, a little steam seeping through the cracks.";
+  if(t.kind==="stream")return `Runoff from the pools${o.T>45?", steaming: too hot to cross":o.T>38?", hot to the hand":", warm"}.`;
+  const g=GAS.find(q=>Math.hypot(o.x-q.x,o.y-q.y)<q.r+6);if(g&&(g.found||ob>=40))return `${g.found?"Gas lies here (found). ":""}Bare ground, no plants; dead flies in a hollow; the smell of rotten eggs.`;
+  return onSinter(o.x,o.y)?"Sinter, white and hard, warm underfoot.":"Steppe grass and gravel.";}
+const fmtT=m=>{m=Math.round(m);return `${String(Math.floor((m%1440)/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;};
+function actions(t){const o=t.o,c=CLS(),A=[],T=o.T,known=o.know>=2,close=r=>near(o,r)?"":"walk closer";
+  A.push({t:"Look",c:"free",f:()=>{log(lookText(t));say(lookText(t));}});
+  if(t.kind==="pool"||t.kind==="crust"||t.kind==="ground"||t.kind==="stream"||t.kind==="mud")A.push({t:"Analyse",c:`${t.kind==="pool"?3:5} game min · ${t.kind==="pool"?"exact degrees":t.kind==="crust"?"where it holds":"gas, ground"}`,why:t.kind==="pool"&&known?"already known":t.kind==="crust"&&o.read?"already read":close(40),f:()=>analyse(t)});
+  if(t.kind==="pool"){const pw=null,edge=pdist(o,px,py)<=3.5?"":"walk closer";
+    A.push({t:"Bathe",c:T<30?"":T<38?"up to 60 game min · Warmth full, Mind +3":T<42?"up to 20 game min · then dizzy":"",why:o.acid?"acid":c>2?"no bathing in this class":!known&&o.know<2&&!(OBS()>=40)?"temperature unknown: Warm up or Analyse first":T<30?"too cool: no benefit":T>=42?`${band(T)}: no bathing`:baths>=2?"two baths today already":edge,f:()=>bathe(o)});
+    A.push({t:"Warm up",c:o.know>=2?"hands and feet":`a hand test${T>45?"":""}`,why:o.acid?"acid":o.know>=2&&T>=45?"scalding: no contact":edge,f:()=>warmUp(o)});
+    A.push({t:"Drink",c:c===1?"cooled in the bottle, 30 game min":c===2?"a few cups: mineral":"",why:c>=3||o.acid?"mineral or acid water: never drinkable (GW3)":edge,f:()=>drink(o)});
+    A.push({t:"Cook in the pool",c:T>=85?"a fire's time, no fuel":T>=60?"twice a fire's time (meat 3x, Cooking 60)":"",why:c>=4||o.acid?"gas and acid: never for food":T<60?"too cool to cook":!has("pot")?"needs the pot":food<=0?"no food to cook":edge,f:()=>cook(o)});
+    A.push({t:"Steam-dry",c:"wet clothes dry fast",why:c<2||c>3||T<60?"no steam here":wetC<5?"nothing wet":edge,f:()=>steamDry()});}
+  if(t.kind==="fumarole"){A.push({t:"Steam-dry",c:"wet clothes dry fast",why:c>3?"gas at the vent":wetC<5?"nothing wet":close(reachR(o)),f:()=>steamDry()});
+    A.push({t:"Collect",c:c===5?"ember crust, blue vent bloom, vermilion vein":"sulphur needles",why:c<4?"nothing to collect here":o.taken?"already taken":!(has("mask")&&maskOn)?"put the gas mask on first":close(reachR(o)),f:()=>collect(o)});}
+  if(t.kind==="geyser")A.push({t:"Read the geyser",c:o.read?"interval known":"watch until it goes (Observe)",why:o.read?"already read":close(80),f:()=>readGeyser(o)});
+  A.push({t:"Photograph",c:"1 game min",f:()=>{spend(1);log(`Photographed ${t.kind==="ground"?"the field":"the "+t.kind}.`);}});
+  if(t.kind==="ground"){A.push({t:"Walk here",c:"",f:()=>go(o.x,o.y)});A.push({t:"Camp here",c:c<=2?"warm ground: a warmth bonus":c===3?"on the margins only":"",why:c>=4?"toxic ground: no camp (GT6)":c===3&&onSinter(o.x,o.y)?"class 3: only on the margins":GAS.some(q=>Math.hypot(o.x-q.x,o.y-q.y)<q.r+4)?"too close to gas":close(6),f:()=>camp()});
+    A.push({t:has("mask")?(maskOn?"Take the mask off":"Put the gas mask on"):"Put the gas mask on",c:has("mask")?`filters ${+$("filters").value} spare`:"",why:!has("mask")?"no gas mask (GM-071)":"",f:()=>{maskOn=!maskOn;log(maskOn?"Gas mask on.":"Gas mask off.");meters();}});}
+  return A;}
+function showMenu(t,cx,cy){const m=$("menu"),A=actions(t);m.innerHTML=`<div class="h">${{pool:"Pool",geyser:"Geyser",fumarole:"Steam vent",mud:"Mud pot",crust:"Crust",stream:"Hot stream",ground:"Ground"}[t.kind]}</div>`+A.map((a,i)=>`<button type="button" data-i="${i}" ${a.why&&a.why!=="walk closer"?"disabled":""}><span>${a.t}</span>${a.why==="walk closer"?`<span class="c">walks there first${a.c?" · "+a.c:""}</span>`:a.why?`<span class="why">${a.why}</span>`:a.c?`<span class="c">${a.c}</span>`:""}</button>`).join("");
+  m.hidden=false;const sr=$("stage").getBoundingClientRect();m.style.left=Math.min(cx,sr.width-270)+"px";m.style.top=Math.min(cy,sr.height-m.offsetHeight-8)+"px";m.querySelectorAll("button:not(:disabled)").forEach(b=>b.onclick=async()=>{m.hidden=true;if(busy||ended)return;const a=A[+b.dataset.i];
+    if(a.why==="walk closer"){await go(t.o.x,t.o.y);const a2=actions(t).find(z=>z.t===a.t);if(a2&&!a2.why)a2.f();else if(a2)say(a2.why);}else a.f();meters();});}
+function analyse(t){const o=t.o;spend(t.kind==="pool"?3:5);
+  if(t.kind==="pool"){o.know=2;log(`Analysed the pool: ${o.T} °C, ${band(o.T)}${o.acid?", acid":""}.`);}
+  else if(t.kind==="crust"){o.read=true;o.know=2;log(o.holds?"Analysed the crust: it holds; a safe line across.":"Analysed the crust: thin over boiling water; keep off.");}
+  else{let n=0;GAS.forEach(q=>{if(!q.found&&Math.hypot(t.o.x-q.x,t.o.y-q.y)<q.r+40){q.found=1;n++;}});CRUST.forEach(q=>{if(Math.hypot(t.o.x-q.x,t.o.y-q.y)<30&&!q.read){q.read=true;q.know=2;}});log(n?`Analysed the ground: gas lies in ${n} hollow${n>1?"s":""} here (marked).`:"Analysed the ground: no gas here.");}}
+async function bathe(o){const lim=o.T<38?60:20;const v=await choose("Bathe",`${o.T<38?"Comfortable water":"A hot bath"}: ${o.know>=2?o.T+" °C":band(o.T)}. Clothes come off and stay as they were.`,[{t:"20 game min",c:"Warmth full, rest as at a good camp, Mind +3",v:20},{t:"40 game min",c:lim<40?`past the ${lim} min limit: Exertion, then dizzy`:"",v:40},{t:"60 game min",c:lim<60?`past the ${lim} min limit: Exertion, then dizzy`:"healing x0.8 while staying",v:60},{t:"Not now",v:0}]);if(!v)return;
+  spend(v);warm=100;addEx(-25);addSt(-15);mind=clamp(mind+3,0,100);baths++;if(v>lim){addEx(10*(v-lim)/20);gas=Math.max(gas,0);log(`Stayed ${v} min in ${o.T} °C water, past its ${lim} min limit: dizzy when getting out.`);}else log(`Bathed ${v} min: warm through, the knots gone, Mind +3.`);
+  const air=AIR(),how=air>20?"free":await choose("Out of the water",`The air is ${air} °C.`,[{t:"Dress at once",c:"each worn slot +25 wetness",v:"dress"},{t:"Dry off first",c:`10 game min · Warmth falls ${air<0?"a lot (frost)":onSinter(px,py)?"a little (warm ground)":"some"}`,v:"dry"}]);
+  if(how==="dress"){wetC=clamp(wetC+25,0,100);log("Dressed at once: clothes damp (+25).");}else if(how==="dry"){spend(10);warm=clamp(warm-(air<0?35:onSinter(px,py)?6:15),0,100);log("Dried off first in the open air.");}else log("Warm air: the skin dried in a minute.");}
+function warmUp(o){spend(5);if(o.know<2&&o.T>45){inj.push("hand burn");addSt(10);o.know=2;log(`Hand test: ${o.T} °C, scalding. A light burn on the hand (GW5).`);return;}o.know=Math.max(o.know,2);warm=clamp(warm+(o.T>=38?20:10),0,100);log(`Warmed hands and feet: ${band(o.T)} water.`);}
+function drink(o){if(CLS()===1){spend(30);log("Filled the bottle and let it cool: clean water.");}else{spend(2);log("A few cups of mineral water; more today would upset the stomach (GW3).");}}
+async function cook(o){const meat=+$("cook").value>=60;const v=await choose("Cook in the pool",`The pot sits in the ${o.T} °C water${o.T<85?" (slow cook)":""}.`,[{t:"Eggs, fish or roots",c:`${o.T>=85?15:30} game min`,v:"plant"},{t:"Meat",c:o.T>=85?"15 game min":"45 game min",v:"meat",why:o.T<85&&!meat?"slow-cooking meat needs Cooking 60":""},{t:"Not now",v:0}]);if(!v)return;
+  spend(v==="plant"?(o.T>=85?15:30):(o.T>=85?15:45));food--;log(`Cooked ${v==="meat"?"meat":"a ration"} in the pool, no fuel used.`);}
+function steamDry(){spend(15);wetC=clamp(wetC-60,0,100);log("Clothes held in the steam: dry in a quarter of an hour.");}
+function collect(o){spend(10);o.taken=true;const c=CLS();const what=c===5?["ember crust","blue vent bloom","vermilion vein"][Math.floor(Math.random()*3)]:"sulphur needles";if(c===5&&Math.random()<.25){inj.push("acid burn");log(`Collected ${what}; acid on the glove: a small burn.`);}else log(`Collected ${what} for the geothermal collection (each exists once).`);}
+async function readGeyser(g){busy=true;const wait=Math.max(1,g.next-clock);log(`Watching the geyser${wait>30?" for a long while":""}…`);tick(wait);await sleep(500);g.read=true;g.next=nextErupt(g,clock+.01);
+  log(`The geyser went at ${fmtT(g.next-g.int)}; it erupts every ${g.int} game min. Next at ${fmtT(g.next)}.`);busy=false;}
+async function camp(){const c=CLS();const v=await choose("Camp",`${c<=2?"Warm ground under the tent: the night will be warm.":"On the margin of the field, out of the steam."} Steam wets gear left out (GT6).`,[{t:"Camp until morning",c:"Warmth, Exertion and Stress restored",v:1},{t:"Not here",v:0}]);if(!v)return;
+  const h=(clock/60)%24;tick(((h<7?7-h:24-h+7))*60);warm=c<=2?100:85;addEx(-60);addSt(-25);wetC=clamp(wetC+(c<=3?10:0),0,100);log("Camped on the field's edge; the steam settled on everything left out.");}
+function freeNear(x,y){const i0=Math.floor(x/GS),j0=Math.floor(y/GS);for(let r=0;r<12;r++)for(let dj=-r;dj<=r;dj++)for(let di=-r;di<=r;di++){if(Math.max(Math.abs(di),Math.abs(dj))!==r)continue;const i=i0+di,j=j0+dj;if(i<0||j<0||i>=GW||j>=GH)continue;if(!BLOCK[j*GW+i])return[i*GS+1,j*GS+1];}return[x,y];}
+async function go(x,y){if(busy||ended)return;if(!isSeen(x,y)){say("Not seen yet: go where you have seen.");return;}{const blk=(a,b)=>BLOCK[clamp(Math.floor(b/GS),0,GH-1)*GW+clamp(Math.floor(a/GS),0,GW-1)];const d=Math.hypot(px-x,py-y)||1;let k=0;while(blk(x,y)&&k<d){x+=(px-x)/d*1;y+=(py-y)/d*1;k++;}if(blk(x,y))[x,y]=freeNear(x,y);}const p=astar(px,py,x,y);if(!p){say("No way there that keeps out of hot water.");return;}route=p;await walk(p);}
+
+/* ================= drawing ================= */
+const cv=$("cv"),ctx=cv.getContext("2d");let dpr=1,w=0,h=0;function resize(){dpr=Math.min(2,devicePixelRatio||1);const r=$("stage").getBoundingClientRect();w=cv.width=Math.round(r.width*dpr);h=cv.height=Math.round(r.height*dpr);}new ResizeObserver(resize).observe($("stage"));
+let LQ=[];const label=(t,x,y,font,fill,halo)=>LQ.push([t,x,y,font,fill,halo]);const FONT=s=>`${s*dpr}px "IBM Plex Mono",monospace`;
+function flush(){LQ.forEach(([t,x,y,font,fill,halo])=>{ctx.font=font;ctx.textAlign="center";ctx.lineJoin="round";ctx.lineWidth=3.5*dpr;ctx.strokeStyle=halo;ctx.strokeText(t,x,y);ctx.fillStyle=fill;ctx.fillText(t,x,y);});LQ=[];}
+let fogPat=null;const fogC=document.createElement("canvas"),fogG=fogC.getContext("2d"),seenC=document.createElement("canvas");
+function poolFill(p){return p.acid?"rgba(185,201,106,.92)":p.T>=90?"rgba(170,214,222,.95)":p.T>=60?"rgba(110,190,210,.95)":p.T>=40?"rgba(84,170,196,.95)":"rgba(70,150,190,.95)";}
+const matCol=T=>T<45?"rgba(120,170,70,.8)":T<70?"rgba(222,130,50,.85)":T<90?"rgba(232,200,70,.85)":"rgba(220,215,205,.9)";
+function draw(t){const k=Z*dpr;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="#d9d2c4";ctx.fillRect(0,0,w,h);if(!TER)return;camX+=(px-camX)*.12;camY+=(py-camY)*.12;const SX=x=>(x-camX)*k+w/2,SY=y=>(y-camY)*k+h/2;
+  ctx.drawImage(TER.c,SX(0),SY(0),W0*k,H0*k);PUFFS=puffs(t);
+  // crater rim (Atlas explosion crater: a ring of ticks pointing in)
+  if(CRATER&&isSeen(CRATER.x,CRATER.y)){ctx.strokeStyle="rgba(138,106,74,.9)";ctx.lineWidth=1.4*dpr;ctx.beginPath();ctx.arc(SX(CRATER.x),SY(CRATER.y),CRATER.r*k,0,7);ctx.stroke();ctx.beginPath();for(let a=0;a<48;a++){const th=a/48*6.28;ctx.moveTo(SX(CRATER.x+Math.cos(th)*CRATER.r),SY(CRATER.y+Math.sin(th)*CRATER.r));ctx.lineTo(SX(CRATER.x+Math.cos(th)*(CRATER.r-3)),SY(CRATER.y+Math.sin(th)*(CRATER.r-3)));}ctx.stroke();}
+  // the runoff stream, cooling downstream
+  if(STREAM.length){for(let n=1;n<STREAM.length;n++){const a=STREAM[n-1],b=STREAM[n];if(!isSeen(b.x,b.y))continue;ctx.strokeStyle=b.T>45?"rgba(79,143,192,.95)":"rgba(127,167,196,.9)";ctx.lineWidth=(b.T>45?2.2:1.6)*Math.max(1,k*.5);ctx.beginPath();ctx.moveTo(SX(a.x),SY(a.y));ctx.lineTo(SX(b.x),SY(b.y));ctx.stroke();if(b.T>45){ctx.strokeStyle=matCol(b.T);ctx.lineWidth=.8*dpr;ctx.stroke();}}}
+  // pools with their heat mats (VP1)
+  POOLS.forEach(p=>{if(!p.know)return;ctx.beginPath();p.pts.forEach(([x,y],n)=>n?ctx.lineTo(SX(x),SY(y)):ctx.moveTo(SX(x),SY(y)));ctx.closePath();ctx.strokeStyle=matCol(p.T);ctx.lineWidth=Math.max(2*dpr,1.6*k);ctx.stroke();ctx.fillStyle=poolFill(p);ctx.fill();ctx.strokeStyle="#4F8FC0";ctx.lineWidth=.8*dpr;ctx.stroke();
+    if(p.r>2.5||Z>3)label(p.know>=2?`${p.T}°`:band(p.T)==="comfortable"&&OBS()>=40?"warm":"",SX(p.x),SY(p.y)+4*dpr,`600 ${10*dpr}px "IBM Plex Mono",monospace`,"#1d3f75","rgba(239,230,210,.85)");});
+  // mud pots, bubbling
+  MUDS.forEach(m=>{if(!m.know)return;ctx.fillStyle="#A8907A";ctx.strokeStyle="#6A5A48";ctx.lineWidth=1*dpr;ctx.beginPath();ctx.arc(SX(m.x),SY(m.y),m.r*k,0,7);ctx.fill();ctx.stroke();for(let b=0;b<3;b++){const ph=(t/900+b*.33+m.x)%1;ctx.strokeStyle=`rgba(80,64,48,${1-ph})`;ctx.beginPath();ctx.arc(SX(m.x+Math.cos(b*2.1+m.y)*m.r*.4),SY(m.y+Math.sin(b*2.1)*m.r*.4),ph*m.r*.5*k,0,7);ctx.stroke();}});
+  // geysers: the Atlas star on a sinter cone; spray radius drawn when known, eruption animated
+  GEYS.forEach(g=>{if(!g.know)return;const x=SX(g.x),y=SY(g.y);ctx.fillStyle="#E6DFCF";ctx.beginPath();ctx.arc(x,y,Math.max(4*dpr,2.5*k),0,7);ctx.fill();ctx.strokeStyle="#B5442B";ctx.lineWidth=1.6*dpr;ctx.beginPath();for(let a=0;a<6;a++){const th=a/6*6.28;ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(th)*7*dpr,y+Math.sin(th)*7*dpr);}ctx.stroke();
+    if(g.read){ctx.setLineDash([4*dpr,4*dpr]);ctx.strokeStyle="rgba(181,68,43,.6)";ctx.beginPath();ctx.arc(x,y,g.rad*k,0,7);ctx.stroke();ctx.setLineDash([]);label(`next ${fmtT(g.next)}`,x,y-12*dpr,FONT(10),"#8a2a22","rgba(239,230,210,.9)");}
+    if(erupting(g)){ctx.fillStyle="rgba(240,248,252,.55)";ctx.beginPath();ctx.arc(x,y,g.rad*k*(.7+.3*Math.sin(t/120)),0,7);ctx.fill();label("erupting",x,y-24*dpr,`600 ${11*dpr}px "IBM Plex Mono",monospace`,"#8a2a22","rgba(239,230,210,.95)");}});
+  // fumaroles: the Atlas steam ticks
+  FUMS.forEach(f=>{if(!f.know)return;const x=SX(f.x),y=SY(f.y);ctx.strokeStyle="#8A8274";ctx.lineWidth=1.4*dpr;ctx.beginPath();for(const o of[-3,3]){ctx.moveTo(x+o*dpr,y+4*dpr);ctx.quadraticCurveTo(x+o*dpr+4*dpr,y,x+o*dpr,y-4*dpr);}ctx.stroke();});
+  DEAD.forEach(([x,y])=>{if(!isSeen(x,y))return;ctx.fillStyle="#9A8F7A";ctx.beginPath();ctx.arc(SX(x),SY(y),2.4*dpr,0,7);ctx.fill();ctx.strokeStyle="#6e665a";ctx.beginPath();ctx.moveTo(SX(x),SY(y));ctx.lineTo(SX(x)+4*dpr,SY(y)-5*dpr);ctx.stroke();});
+  // what Analyse found: crust that holds / breaks, gas hollows
+  CRUST.forEach(q=>{if(!q.read)return;ctx.strokeStyle=q.holds?"rgba(90,140,60,.9)":"rgba(208,70,59,.9)";ctx.setLineDash(q.holds?[]:[5*dpr,3*dpr]);ctx.lineWidth=1.6*dpr;ctx.beginPath();ctx.arc(SX(q.x),SY(q.y),q.r*k,0,7);ctx.stroke();ctx.setLineDash([]);label(q.holds?"crust holds":"crust breaks",SX(q.x),SY(q.y)-q.r*k-4*dpr,FONT(10),q.holds?"#3c6a2a":"#8a2a22","rgba(239,230,210,.9)");});
+  GAS.forEach(q=>{if(!q.found)return;ctx.fillStyle="rgba(214,200,60,.18)";ctx.strokeStyle="rgba(150,130,20,.9)";ctx.setLineDash([4*dpr,3*dpr]);ctx.lineWidth=1.4*dpr;ctx.beginPath();ctx.arc(SX(q.x),SY(q.y),q.r*k,0,7);ctx.fill();ctx.stroke();ctx.setLineDash([]);label("gas",SX(q.x),SY(q.y)+4*dpr,`600 ${10.5*dpr}px "IBM Plex Mono",monospace`,"#6a5a10","rgba(239,230,210,.9)");});
+  // steam puffs
+  PUFFS.forEach(p=>{const g=ctx.createRadialGradient(SX(p.x),SY(p.y),0,SX(p.x),SY(p.y),p.r*k);g.addColorStop(0,`rgba(214,222,230,${Math.min(.85,p.a*1.4)})`);g.addColorStop(1,"rgba(230,236,240,0)");ctx.fillStyle=g;ctx.beginPath();ctx.arc(SX(p.x),SY(p.y),p.r*k,0,7);ctx.fill();});
+  // fog of war: slate with the cadmium dot matrix over what has not been seen
+  if(seenC.width!==SW){seenC.width=SW;seenC.height=SH;}const sg=seenC.getContext("2d"),id=sg.createImageData(SW,SH);for(let i=0;i<SW*SH;i++){id.data[i*4+3]=seen[i]?0:255;}sg.putImageData(id,0,0);
+  if(fogC.width!==w||fogC.height!==h){fogC.width=w;fogC.height=h;}fogG.globalCompositeOperation="source-over";fogG.clearRect(0,0,w,h);if(!fogPat){const p=document.createElement("canvas");p.width=p.height=8;const g2=p.getContext("2d");g2.fillStyle="#2b2e33";g2.fillRect(0,0,8,8);g2.fillStyle="rgba(232,99,43,.45)";g2.fillRect(3,3,1.6,1.6);fogPat=ctx.createPattern(p,"repeat");}
+  fogG.fillStyle=fogPat;fogG.fillRect(0,0,w,h);fogG.globalCompositeOperation="destination-in";fogG.imageSmoothingEnabled=true;fogG.filter=`blur(${4*dpr}px)`;fogG.fillStyle="#000";fogG.fillRect(0,0,SX(0),h);fogG.fillRect(0,0,w,SY(0));fogG.fillRect(SX(W0),0,w,h);fogG.fillRect(0,SY(H0),w,h);fogG.drawImage(seenC,SX(0),SY(0),W0*k,H0*k);fogG.filter="none";ctx.drawImage(fogC,0,0);
+  // route, walked line, the character
+  if(route.length){ctx.strokeStyle="#2F7DF6";ctx.lineWidth=2*dpr;ctx.setLineDash([6*dpr,4*dpr]);ctx.beginPath();route.forEach(([x,y],n)=>n?ctx.lineTo(SX(x),SY(y)):ctx.moveTo(SX(x),SY(y)));ctx.stroke();ctx.setLineDash([]);}
+  ctx.strokeStyle="#E8632B";ctx.lineWidth=2*dpr;ctx.beginPath();walked.forEach(([x,y],n)=>n?ctx.lineTo(SX(x),SY(y)):ctx.moveTo(SX(x),SY(y)));ctx.stroke();
+  const cx=SX(px),cy=SY(py);ctx.fillStyle="#E8632B";ctx.strokeStyle="rgba(0,0,0,.55)";ctx.lineWidth=1.5*dpr;ctx.beginPath();ctx.rect(cx-2*dpr,cy-10*dpr,4*dpr,20*dpr);ctx.rect(cx-10*dpr,cy-2*dpr,20*dpr,4*dpr);ctx.stroke();ctx.fill();
+  // wind arrow and scale bar
+  const [wx,wy]=WIND();ctx.strokeStyle="#2b2520";ctx.lineWidth=2*dpr;const ax=w-40*dpr,ay=70*dpr;ctx.beginPath();ctx.moveTo(ax-wx*14*dpr,ay-wy*14*dpr);ctx.lineTo(ax+wx*14*dpr,ay+wy*14*dpr);ctx.stroke();ctx.beginPath();ctx.arc(ax+wx*14*dpr,ay+wy*14*dpr,3*dpr,0,7);ctx.fill();label("wind",ax,ay+28*dpr,FONT(10),"#2b2520","rgba(239,230,210,.9)");
+  const sbm=Z>=3?20:50;ctx.fillStyle="#2b2520";ctx.fillRect(14*dpr,h-16*dpr,sbm*k,3*dpr);label(`${sbm} m`,14*dpr+sbm*k/2,h-21*dpr,FONT(10),"#2b2520","rgba(239,230,210,.9)");
+  flush();
+  $("hud").textContent=`${["","Warm springs","Hot springs","Boiling field","Fuming field","Acid field"][CLS()]} (class ${CLS()}) · air ${AIR()} °C · ${fmt()}\n${gasAt(px,py)>0?(has("mask")&&maskOn?"In gas: the mask holds":"You smell rotten eggs"):"Clean air"}${ended?" · ended":""}`;}
+function drawInset(){const c=$("inset").getContext("2d"),W=420;c.clearRect(0,0,W,W);if(!IMG)return;c.drawImage(IMG,0,0,W,W);const [x0,y0]=[720,315],S=W/160;const X=x=>((x+OX)/U-x0)*S,Y=y=>((y+OY)/U-y0)*S;
+  c.strokeStyle="#E8632B";c.lineWidth=2;c.strokeRect(X(0),Y(0),W0/U*S,H0/U*S);c.fillStyle="#E8632B";c.beginPath();c.arc(X(px),Y(py),4,0,7);c.fill();}
+
+/* ================= start ================= */
+function reset(){if(busy)return;build();buildTerrain();buildGrid();SW=Math.ceil(W0/CELL);SH=Math.ceil(H0/CELL);seen=new Uint8Array(SW*SH);
+  px=D.sinterM[1]?D.sinterM[1].reduce((a,q)=>a+q[0],0)/D.sinterM[1].length:W0/2;py=H0-18;   // the south edge of the field
+  while(py>0&&BLOCK[Math.floor(py/GS)*GW+Math.floor(px/GS)])py-=2;
+  clock=9*60;warm=70;ex=20;st=10;mind=50;wetC=0;gas=0;inj=[];ended=false;route=[];walked=[[px,py]];baths=0;bathDay=0;food=3;filterMin=240;maskOn=false;windA=.3+Math.random()*2.4;camX=px;camY=py;GEYS.forEach(g=>{g.next=nextErupt(g,clock);g.read=false;});
+  $("log").innerHTML="";PUFFS=puffs(performance.now());sight();meters();log(`At the south edge of the field: ${["","warm springs","hot springs","a boiling field","a fuming field","an acid field"][CLS()]}.`);say("Click to walk, right-click anything for its actions.");}
+const stage=$("stage");
+stage.addEventListener("contextmenu",e=>{e.preventDefault();if(busy||ended)return;const r=cv.getBoundingClientRect(),k=Z*dpr,x=((e.clientX-r.left)*dpr-w/2)/k+camX,y=((e.clientY-r.top)*dpr-h/2)/k+camY;const t=targetAt(x,y);if(!t){say("Not seen yet.");return;}showMenu(t,e.clientX-r.left,e.clientY-r.top);});
+stage.addEventListener("click",e=>{if(e.target.closest("#menu,#modal,#zoom"))return;$("menu").hidden=true;if(busy||ended)return;const r=cv.getBoundingClientRect(),k=Z*dpr,x=((e.clientX-r.left)*dpr-w/2)/k+camX,y=((e.clientY-r.top)*dpr-h/2)/k+camY;go(x,y);});
+stage.addEventListener("mousemove",e=>{const r=cv.getBoundingClientRect(),k=Z*dpr,x=((e.clientX-r.left)*dpr-w/2)/k+camX,y=((e.clientY-r.top)*dpr-h/2)/k+camY,t=targetAt(x,y),tip=$("tip");if(!t||t.kind==="ground"&&!GAS.some(q=>q.found&&Math.hypot(x-q.x,y-q.y)<q.r)){tip.hidden=true;return;}tip.textContent=lookText(t);tip.hidden=false;tip.style.left=(e.clientX-r.left+14)+"px";tip.style.top=(e.clientY-r.top+12)+"px";});
+stage.addEventListener("mouseleave",()=>{$("tip").hidden=true;});
+stage.addEventListener("wheel",e=>{e.preventDefault();Z=clamp(Z*(e.deltaY<0?1.12:1/1.12),.8,8);},{passive:false});
+$("zIn").onclick=()=>{Z=Math.min(8,Z*1.4);};$("zOut").onclick=()=>{Z=Math.max(.8,Z/1.4);};
+$("wait").onclick=()=>{if(busy||ended)return;tick(10);sight();log("Waited ten minutes, watching the steam.");meters();};
+$("look").onclick=()=>{if(busy||ended)return;spend(5);sight();const ob=OBS();let n=0;GAS.forEach(q=>{if(!q.found&&Math.hypot(px-q.x,py-q.y)<(30+ob)&&Math.random()<.3+ob/150){q.found=1;n++;}});CRUST.forEach(q=>{if(!q.read&&Math.hypot(px-q.x,py-q.y)<20+ob/2&&Math.random()<ob/120){q.read=true;q.know=2;}});
+  log(`Observed the field: ${POOLS.filter(p=>p.know).length} pools, ${GEYS.filter(g=>g.know).length} geysers in sight${n?`; signs of gas in ${n} hollow${n>1?"s":""} (dead insects, bare ground)`:""}.`);meters();};
+$("reset").onclick=()=>reset();["cls","air"].forEach(id=>$(id).onchange=()=>reset());$("obs").onchange=()=>meters();GEAR.forEach(([k])=>$("g-"+k).onchange=()=>meters());$("filters").onchange=()=>meters();
+$("legend").innerHTML=[
+  [`<rect x="2" y="2" width="26" height="10" fill="#F6F2E8" stroke="#D9A066"/>`,"Sinter apron (Atlas), altered ground round it"],
+  [`<ellipse cx="15" cy="7" rx="10" ry="5" fill="#6ebed2" stroke="rgba(222,130,50,.9)" stroke-width="2.4"/>`,"Pool with its heat mats: green warm, orange hot, yellow very hot, bare boiling"],
+  [`<ellipse cx="15" cy="7" rx="10" ry="5" fill="#b9c96a" stroke="#4F8FC0"/>`,"Acid pool (class 5)"],
+  [`<path d="M15 7l7 0M15 7l-7 0M15 7l4 5M15 7l-4 5M15 7l4-5M15 7l-4-5" stroke="#B5442B" stroke-width="1.6"/>`,"Geyser (dashed ring: spray reach once read)"],
+  [`<path d="M12 11q4-4 0-8M18 11q4-4 0-8" stroke="#8A8274" fill="none" stroke-width="1.4"/>`,"Steam vent (fumarole): steam drifts with the wind"],
+  [`<circle cx="15" cy="7" r="5" fill="#A8907A" stroke="#6A5A48"/>`,"Mud pot"],
+  [`<path d="M2 7h26" stroke="#4F8FC0" stroke-width="2.2"/>`,"Hot runoff (dark: over 45 °C, uncrossable)"],
+  [`<path d="M3 10q4-6 8 0M11 10q4-6 8 0M19 10q4-6 8 0" stroke="rgba(206,150,92,.9)" fill="none"/>`,"Travertine terraces"],
+  [`<circle cx="15" cy="7" r="5" fill="none" stroke="rgba(90,140,60,.9)" stroke-width="1.6"/>`,"Crust that holds (after Analyse); red dashed: breaks"],
+  [`<circle cx="15" cy="7" r="5" fill="rgba(214,200,60,.25)" stroke="rgba(150,130,20,.9)" stroke-dasharray="3 2"/>`,"Gas found (Observe signs or Analyse)"],
+  [`<circle cx="15" cy="7" r="5.5" fill="none" stroke="rgba(138,106,74,.9)"/>`,"Explosion crater rim"],
+  [`<path d="M3 7h24" stroke="#2F7DF6" stroke-width="2" stroke-dasharray="5 3"/>`,"Your route (keeps out of hot water)"],
+  [`<rect x="1" y="1" width="28" height="12" fill="#2b2e33"/><circle cx="8" cy="7" r="1" fill="#E8632B"/><circle cx="16" cy="7" r="1" fill="#E8632B"/><circle cx="24" cy="7" r="1" fill="#E8632B"/>`,"Not seen yet (steam cuts sight)"]
+].map(([s,t])=>`<svg viewBox="0 0 30 14" aria-hidden="true">${s}</svg><span>${t}</span>`).join("");
+window.__gt={state:()=>({px,py,clock,warm,ex,st,mind,wetC,gas,inj:inj.slice(),ended,pools:POOLS.map(p=>({x:p.x,y:p.y,T:p.T,know:p.know,acid:p.acid})),geys:GEYS.length,crust:CRUST.length,gasN:GAS.length}),go,actions,targetAt,reset};
+let lastT=0;(async()=>{try{const [img,d]=await Promise.all([new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src="geo_base.webp";}),fetch("geo_data.json").then(r=>r.json())]);
+  IMG=img;D=d;prep();resize();reset();$("loading").hidden=true;
+  (function frame(t){if(lastT&&!busy&&!ended&&$("modal").hidden){const dt=(t-lastT)/1000;tick(dt*4/60);if(Math.floor(t/500)!==Math.floor(lastT/500)){sight();meters();}}lastT=t;draw(t);drawInset();requestAnimationFrame(frame);})(performance.now());}
+  catch(e){$("loading").textContent="Could not load the Atlas sheet: "+e.message;console.error(e);}})();
+</script>

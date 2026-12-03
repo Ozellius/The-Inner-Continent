@@ -1,0 +1,1240 @@
+<title>Cave Exploration Test</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* layout: survey sheet (top view, then side view on the same horizontal axis, then controls) on the left; caver's notebook (status, choice, kit, plan check) on the right; the meander maze opens as an overlay */
+:root {
+  --bg: #EEEAE2; --panel: #F8F6F1; --ink: #27231E; --muted: #6E665B; --line: #CFC7B9;
+  --accent: #2F6E95; --warn: #A4512D; --ok: #4E7A3A;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #1C1B19; --panel: #262421; --ink: #ECE6DB; --muted: #A79E90; --line: #403B34;
+  --accent: #7DB3D6; --warn: #E08A62; --ok: #93C27A; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #1C1B19; --panel: #262421; --ink: #ECE6DB; --muted: #A79E90; --line: #403B34;
+  --accent: #7DB3D6; --warn: #E08A62; --ok: #93C27A; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 14px; }
+.wrap { max-width: 1340px; margin: 0 auto; padding-block: 16px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 10px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+h1 { font: 600 20px/1.2 var(--sans); margin: 0; letter-spacing: .02em; }
+h1 span { font: 500 12px var(--mono); color: var(--muted); letter-spacing: .08em; margin-left: 6px; }
+.sub { color: var(--muted); margin: 0; max-width: 90ch; line-height: 1.45; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lbl { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-right: 2px; }
+button.t { font: 500 12px var(--mono); padding: 5px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 3px; cursor: pointer; }
+button.t[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+button.p { font: 600 13px var(--sans); padding: 7px 12px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button.p:disabled { opacity: .45; cursor: default; }
+button.q { font: 500 13px var(--sans); padding: 7px 12px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+@media (max-width: 1000px) { .app { grid-template-columns: minmax(0, 1fr); } }
+.sheet { background: #F7F3EA; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; min-width: 0; color: #27231E; }
+.sheet svg { display: block; width: 100%; height: auto; touch-action: manipulation; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 5px 10px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #6E665B; border-top: 1px solid #CFC7B9; background: #F2EDE2; }
+.cap:first-child { border-top: 0; }
+.ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-top: 1px solid #CFC7B9; font: 500 12px var(--mono); color: #4A4239; background: #F2EDE2; }
+.ctl input[type=range] { flex: 1 1 140px; min-width: 0; accent-color: #2F6E95; }
+.ctl select { font: 500 12px var(--mono); padding: 3px; border: 1px solid #CFC7B9; background: #FBF8F1; color: #27231E; border-radius: 3px; }
+.ctl button.t { background: #FBF8F1; color: #27231E; border-color: #CFC7B9; }
+.ctl button.t[aria-pressed="true"] { background: #27231E; color: #FBF8F1; }
+.side { display: grid; gap: 12px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
+.card h2 { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0; }
+.card p { margin: 0; line-height: 1.45; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font: 400 12.5px var(--mono); }
+.kv b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.choice { border-left: 3px solid var(--accent); }
+.choice.block { border-left-color: var(--warn); }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 600 12px var(--mono); padding: 5px 9px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+.prog { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.prog i { display: block; height: 100%; width: 0; background: var(--accent); }
+.log { font: 400 12px var(--mono); color: var(--muted); max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.log .w { color: var(--warn); } .log .o { color: var(--ok); }
+.ropes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.rp { border: 1px solid var(--line); border-radius: 3px; padding: 3px; text-align: center; font: 500 11.5px var(--mono); }
+.rp div { display: flex; justify-content: center; align-items: center; gap: 3px; margin-top: 2px; }
+.rp button { width: 21px; height: 21px; padding: 0; font: 600 13px var(--mono); border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 3px; cursor: pointer; }
+.rp.on { border-color: var(--accent); }
+.stock { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font: 500 12px var(--mono); }
+.stock .rp { display: inline-flex; gap: 6px; align-items: center; padding: 3px 6px; } .stock .rp div { margin: 0; }
+details summary { cursor: pointer; font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.tbl { width: 100%; border-collapse: collapse; font: 400 11.5px var(--mono); font-variant-numeric: tabular-nums; margin-top: 6px; }
+.tbl th { text-align: left; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); padding: 3px 4px; }
+.tbl td { border-bottom: 1px solid var(--line); padding: 4px; vertical-align: top; }
+.ok { color: var(--ok); } .bad { color: var(--warn); } .mut { color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+#mz { position: fixed; inset: 0; background: rgba(20, 18, 15, .72); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+#mz.on { display: flex; }
+#mz .box { background: #F7F3EA; color: #27231E; border-radius: 4px; width: min(1000px, 100%); max-height: 100%; overflow: auto; padding: 12px; display: grid; gap: 8px; }
+#mz h3 { margin: 0; font: 600 15px var(--sans); }
+#mz .row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font: 500 12px var(--mono); color: #4A4239; }
+#mz button.q { background: #EFE8DA; color: #27231E; border-color: #CFC7B9; }
+#mzsvg { width: 100%; height: auto; display: block; touch-action: manipulation; cursor: pointer; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>CAVE EXPLORATION <span>VALIDATION RENDER · V2</span></h1>
+    <p class="sub">Tap a point you can see on the top view or the side view: the caver walks there along the floor and stops at anything that needs a choice (a rope, a climb, a swim, a meander). The light limits what is seen; Analyse surveys what the light reaches (contours, hidden leads, true lengths, flood marks).</p>
+  </header>
+  <div class="bar" id="classes"><span class="lbl">Cave</span></div>
+  <div class="bar">
+    <span class="lbl">View</span><button class="t" data-m="explore" aria-pressed="true" type="button">explore</button><button class="t" data-m="full" aria-pressed="false" type="button">full survey</button>
+    
+    <span class="sep"></span><span class="lbl">Zoom</span><button class="t" id="zout" type="button" aria-label="zoom out">−</button><button class="t" id="zin" type="button" aria-label="zoom in">+</button>
+    <span class="sep"></span><button class="t" id="newCave" type="button">new cave</button>
+  </div>
+  <div class="app">
+    <div class="sheet">
+      <div class="cap"><span id="capPlan">Top view</span><span id="capPlanR"></span></div>
+      <svg id="plan" aria-label="Top view of the cave"></svg>
+      <div class="cap"><span id="capSide">Side view</span><span id="capSideR"></span></div>
+      <svg id="side" aria-label="Side view of the cave"></svg>
+      <div class="ctl">
+        <label for="lamp">Light</label><select id="lamp"><option value="3">candle 3 m</option><option value="5">torch 5 m</option><option value="10" selected>headlamp 10 m</option><option value="20">strong lamp 20 m</option></select>
+        <label for="skill">Skill</label><input type="range" id="skill" min="0" max="100" step="10" value="30"><span id="skillTxt"></span>
+      </div>
+      <div class="ctl">
+        <label for="flood">Water</label><input type="range" id="flood" min="0" max="100" value="0"><span id="floodTxt">normal</span>
+        <span>Test speed</span><button class="t" data-sp="1" aria-pressed="true" type="button">×1</button><button class="t" data-sp="4" aria-pressed="false" type="button">×4</button><button class="t" data-sp="16" aria-pressed="false" type="button">×16</button>
+      </div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2>Caver</h2>
+        <div class="kv" id="status"></div>
+        <div class="prog" id="prog" hidden><i></i></div>
+        <div class="btns"><button class="p" id="bAna" type="button">Analyse</button><button class="q" id="bStop" type="button">Stop</button><button class="q" id="bCol" type="button" hidden>Collect</button><button class="q" id="bLeave" type="button" hidden>Leave a bag here</button><button class="q" id="bPick" type="button" hidden>Pick up the bags</button><button class="q" id="bReset" type="button">Back to entrance</button></div>
+      </div>
+      <div class="card choice" id="choice" hidden></div>
+      <div class="card"><h2>Kit carried</h2><div id="inv"></div><div class="log" id="log" aria-live="polite"></div></div>
+      <div class="card">
+        <h2>Starting rope set (cut only at camp)</h2>
+        <div class="ropes" id="ropes"></div>
+        <div class="stock" id="stock"></div>
+        <div class="bar"><span class="lbl">Preset</span><button class="t" data-p="light" type="button">light</button><button class="t" data-p="std" type="button">standard</button><button class="t" data-p="big" type="button">expedition</button></div>
+        <p class="mut" style="font-size:12px">Applies when you go back to the entrance.</p>
+      </div>
+      <div class="card"><details><summary>Skill scaling (proposed, to tune)</summary><table class="tbl" id="skillTbl"></table></details></div>
+      <div class="card"><h2>This cave</h2><div class="kv" id="facts"></div><p class="mut" id="note"></p>
+        <details><summary>Plan check: starting set against the main way</summary><div id="verdict" class="mut" style="font:500 12px var(--mono);margin-top:6px"></div><table class="tbl" id="sheet"></table></details>
+      </div>
+    </div>
+  </div>
+  <div class="legend">
+    <span><svg width="18" height="12"><rect x="1" y="2" width="16" height="8" fill="#EDE5D6" stroke="#27231E"/></svg>passage (lighter = higher)</span>
+    <span><svg width="22" height="12"><path d="M1 4q5 3 10 0t10 0M1 9q5 3 10 0t10 0" stroke="#A8957A" fill="none"/></svg>floor contours, 1 m (surveyed)</span>
+    <span><svg width="18" height="12"><rect x="1" y="2" width="16" height="8" fill="#7FB0CF"/></svg>water</span>
+    <span><svg width="18" height="12"><rect x="1" y="2" width="16" height="8" fill="#24506F"/></svg>sump (diving only)</span>
+    <span><svg width="22" height="10"><path d="M1 5H21" stroke="#98764A" stroke-dasharray="3 2" stroke-width="1.5"/></svg>flood mark (surveyed)</span>
+    <span><svg width="22" height="10"><path d="M1 5H21" stroke="#C9A227" stroke-width="2.2"/></svg>rope</span>
+    <span><svg width="12" height="12"><circle cx="6" cy="6" r="3.5" fill="#B4442E"/></svg>spit</span>
+    <span><svg width="12" height="12"><circle cx="6" cy="6" r="3.2" fill="none" stroke="#3F7A3A" stroke-width="2"/></svg>sling</span>
+    <span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="#E8632B" stroke="#fff" stroke-width="1.5"/></svg>caver</span>
+    <span><svg width="14" height="14"><path d="M2 12L7 3L12 12Z" fill="#4E7A3A"/></svg>dry at flood peak (rest)</span>
+  </div>
+</div>
+
+<div id="mz" role="dialog" aria-modal="true" aria-labelledby="mzT">
+  <div class="box">
+    <h3 id="mzT">Meander</h3>
+    <div class="row" id="mzInfo"></div>
+    <svg id="mzsvg" aria-label="Meander seen from the side"></svg>
+    <div class="row"><span>Tap a spot to move there. Ledges are floors and ceilings: you go up or down only through an opening in a ledge. Walls force you back.</span></div>
+    <div class="row"><button class="q" id="mzBack" type="button">Back out the way I came</button><button class="q" id="mzFlood" type="button">Test: a flood starts</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+// ================= random and noise =================
+function rng(seed) { var s = seed >>> 0; return function () { s = (s + 0x6D2B79F5) >>> 0; var t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function h1(a, b) { var h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); }
+function hash(i, j, s) { var h = (i * 374761393 + j * 668265263 + s * 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vn(x, y, s) { var i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  var a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s); var top = a + (b - a) * u, bot = c + (d - c) * u; return top + (bot - top) * v; }
+var R = Math.random; function U(a, b) { return a + (b - a) * R(); } function I(a, b) { return Math.floor(U(a, b + 1)); }
+function pick(w) { var t = 0, k; for (k in w) t += w[k]; var u = R() * t; for (k in w) { u -= w[k]; if (u <= 0) return k; } return k; }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function f1(v) { return (+v).toFixed(1); } function f2(v) { return (+v).toFixed(2); }
+
+// ================= elements (design doc: Cave elements) =================
+var EL = {
+  gallery: { n: 'gallery', sp: 1, wet: 0, st: 0 }, chamber: { n: 'room', sp: 0.8, wet: 0, st: 0 }, boulder: { n: 'boulder chaos', sp: 0.4, wet: 0, st: 1 },
+  gours: { n: 'formations, gours', sp: 0.5, wet: 1, st: 0 }, mud: { n: 'mud banks', sp: 0.6, wet: 0, st: 0 }, sand: { n: 'sand banks', sp: 0.8, wet: 0, st: 0 },
+  slope: { n: 'slippery slope', sp: 0.3, wet: 0, st: 1 }, crawl: { n: 'crawl', sp: 0.25, wet: 1, st: 2 }, lamin: { n: 'laminator', sp: 0.15, wet: 1, st: 3 },
+  squeeze: { n: 'squeeze', sp: 0.1, wet: 0, st: 3 }, meander: { n: 'meander', sp: 0.3, wet: 1, st: 1 }, pool: { n: 'pool', sp: 0.3, wet: 2, st: 1 },
+  stream: { n: 'streamway', sp: 0.5, wet: 3, st: 1 }, pitch: { n: 'hole', sp: 0.4, wet: 0, st: 2 }, cascade: { n: 'cascade step', sp: 0.3, wet: 2, st: 2 },
+  window: { n: 'high passage', sp: 0.2, wet: 0, st: 2 }, exit: { n: 'way out', sp: 1, wet: 0, st: 0 }
+};
+function par(el) {
+  switch (el) {
+    case 'gallery': return { hl: U(14, 34), dz: U(-2, 0.5), w: U(3, 7), h: U(2.5, 6) };
+    case 'chamber': var d = U(18, 40); return { hl: d, dz: U(-3, 0), w: d * U(0.6, 0.85), h: U(8, 25) };
+    case 'boulder': return { hl: U(10, 24), dz: U(-4, 1.5), w: U(5, 10), h: U(4, 9) };
+    case 'gours': return { hl: U(8, 20), dz: U(-1, 0), w: U(3, 6), h: U(3, 6) };
+    case 'mud': return { hl: U(10, 25), dz: U(-1.5, 0.3), w: U(2.5, 5), h: U(2, 4) };
+    case 'sand': return { hl: U(10, 25), dz: U(-1, 0.3), w: U(4, 8), h: U(2.5, 5) };
+    case 'slope': var s = U(8, 20); return { hl: s, dz: -s * U(0.35, 0.8), w: U(2, 5), h: U(2, 4) };
+    case 'crawl': return { hl: U(6, 18), dz: U(-1, 0.3), w: U(1, 1.6), h: U(0.5, 0.9) };
+    case 'lamin': return { hl: U(5, 14), dz: U(-0.5, 0), w: U(3, 8), h: U(0.3, 0.45) };
+    case 'squeeze': return { hl: U(1.5, 3), dz: 0, w: 0.45, h: 0.45 };
+    case 'meander': return { hl: U(14, 32), dz: U(-4, 3), w: U(0.7, 1.2), h: U(7, 13), drop: U(2, 6) };
+    case 'pool': return { hl: U(5, 18), dz: 0, w: U(3, 7), h: U(2, 5), depth: U(0.4, 2.6) };
+    case 'stream': return { hl: U(20, 46), dz: U(-2, -0.5), w: U(2, 5), h: U(3, 8) };
+    case 'pitch': if (R() < 0.68) return { hl: U(0.3, 1.5), dz: -U(6, 42), w: U(2, 6), h: 0 };
+      var hl = U(5, 12); return { hl: hl, dz: -hl * U(1.05, 2), w: U(2, 5), h: 0, diag: true };
+    case 'cascade': return { hl: U(1, 3), dz: U(1.5, 4), w: U(1.5, 3), h: 3 };
+    case 'window': return { hl: U(10, 18), dz: U(-0.5, 0.5), w: 1.2, h: 2, D: U(7, 18) };
+  }
+  return { hl: 10, dz: 0, w: 3, h: 3 };
+}
+
+// ================= generator =================
+var CLASSES = [['blind', 'Blind hole'], ['short', 'Short cave'], ['stream', 'Stream cave'], ['swallet', 'Swallet'], ['multi', 'Multi-level'], ['through', 'Through cave'], ['maze', 'Phreatic maze']];
+var NOTES = {
+  blind: 'One hole and a small room. Nothing beyond: a choke, a pool or a slot too narrow.',
+  short: 'Under ~150 m: a few rooms and passages, perhaps one rope.',
+  stream: 'A resurgence: the stream comes out of the entrance. Upstream through pools, ducks, meanders and cascade steps to a sump. A dry oxbow climbs above the flood line.',
+  swallet: 'A stream sinks at the entrance and goes down by holes and meanders to a terminal sump. A flood arrives from behind.',
+  multi: 'A dry fossil level with big rooms over an active streamway, joined by a shaft. A second entrance drops into the fossil level from the surface.',
+  through: 'In at the top, out at the bottom: a dry descent meets a stream that leaves the hill at the lower entrance.',
+  maze: 'A grid of old phreatic tubes just above the base river. Floods back up from below and close the tubes one by one.'
+};
+var FLOOD = { blind: 1.2, short: 1.5, stream: 6, swallet: 9, multi: 8, through: 5, maze: 5 };
+
+function generate(cls, seed) {
+  R = rng(seed);
+  var G = { cls: cls, seed: seed, nodes: [], legs: [], feats: [], ents: [], trunk: [], branches: [] };
+  function node(x, y, z) { G.nodes.push({ x: x, y: y, z: z, i: G.nodes.length, legs: [] }); return G.nodes.length - 1; }
+  function addLeg(a, b, el, p, active) {
+    var L = { i: G.legs.length, a: a, b: b, el: el, hl: p.hl, w: p.w, h: p.h, depth: p.depth || 0, diag: !!p.diag, D: p.D || 0, drop: p.drop || 0, active: !!active, sump: !!p.sump, ent: !!p.ent };
+    G.legs.push(L); G.nodes[a].legs.push(L.i); G.nodes[b].legs.push(L.i); return L;
+  }
+  function leg(a, el, p, dir, active) { var A = G.nodes[a], b = node(A.x + Math.cos(dir) * p.hl, A.y + Math.sin(dir) * p.hl, A.z + p.dz); return addLeg(a, b, el, p, active); }
+  function feat(t, x, y, z, o) { o = o || {}; o.t = t; o.x = x; o.y = y; o.z = z; G.feats.push(o); return o; }
+  function endFeat(nd, t) { var N = G.nodes[nd]; feat(t, N.x, N.y, N.z); }
+  function decorate(L) {
+    var A = G.nodes[L.a], B = G.nodes[L.b], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, mz = Math.min(A.z, B.z), sz = Math.min(L.w, L.hl);
+    if (L.el === 'chamber' || L.el === 'gours' || (L.el === 'gallery' && R() < 0.4)) { var n = L.el === 'chamber' ? I(1, 4) : I(0, 2); for (var k = 0; k < n; k++) feat('column', mx + U(-0.3, 0.3) * sz, my + U(-0.3, 0.3) * sz, mz, { leg: L.i }); }
+    if (L.el === 'chamber' && !L.isRoom && R() < 0.4) { var ah = R() < 0.5 ? U(2, 4) : U(6, 26); feat('aven', mx + U(-0.2, 0.2) * L.w, my + U(-0.2, 0.2) * L.w, mz, { hgt: ah, leg: L.i }); }
+    if ((L.el === 'squeeze' || L.el === 'crawl' || L.el === 'lamin') && R() < 0.6) feat('draught', mx, my, mz, { ang: Math.atan2(B.y - A.y, B.x - A.x) + (R() < 0.5 ? Math.PI : 0), leg: L.i });
+    if ((L.el === 'boulder' || L.el === 'chamber' || L.el === 'meander') && R() < 0.3) feat('lead', mx + U(-0.3, 0.3) * Math.min(L.w, 6), my + U(-0.3, 0.3) * Math.min(L.w, 6), mz, { hidden: true, leg: L.i });
+  }
+  function run(start, dir, recipe, n, o) {
+    o = o || {}; var cur = start, seq = [], d = dir, prev = null;
+    for (var s = 0; s < n; s++) {
+      var el, tries = 0; do { el = pick(recipe); } while (tries++ < 6 && ((el === prev && el !== 'stream' && el !== 'pitch') || (o.up && (el === 'pitch' || el === 'slope' || el === 'window'))));
+      var p = par(el);
+      if (o.lift && s === 0) { el = 'cascade'; p = par('cascade'); p.dz = o.lift; }
+      else if (o.up) { if (el !== 'cascade') p.dz = el === 'meander' ? U(0, 1.5) : Math.abs(p.dz) * 0.25 + U(0.1, 0.6); }
+      else if (o.active && el !== 'cascade' && p.dz > 0) p.dz = -p.dz * 0.5; // a stream only runs downhill
+      if (el === 'cascade' && !o.up) p.dz = -p.dz;
+      var A = G.nodes[cur], r = Math.hypot(A.x, A.y);
+      d += U(-0.75, 0.75); if (r > (o.rad || 240)) d = Math.atan2(-A.y, -A.x) + U(-0.6, 0.6);
+      var L = leg(cur, el, p, d, o.active && el !== 'window');
+      seq.push(L); cur = L.b; prev = el; decorate(L);
+      if (el === 'pitch' && !p.diag && !o.up && !o.noSplit) {
+        var depth = G.nodes[L.a].z - G.nodes[L.b].z;
+        if (depth >= 14 && R() < 0.4) { // a passage in the middle of the hole
+          var oldB = L.b, Ap = G.nodes[L.a], Bp = G.nodes[oldB], mid = node((Ap.x + Bp.x) / 2, (Ap.y + Bp.y) / 2, Ap.z - depth * U(0.35, 0.6));
+          G.nodes[oldB].legs.splice(G.nodes[oldB].legs.indexOf(L.i), 1); L.b = mid; G.nodes[mid].legs.push(L.i);
+          var P2 = addLeg(mid, oldB, 'pitch', { hl: 0.3, w: L.w, h: 0 }, L.active); P2.ropeOf = L.i; L.child = P2.i; seq.push(P2); cur = oldB;
+          var sdir = d + (R() < 0.5 ? 1.57 : -1.57), Wm = leg(mid, 'window', { hl: U(3, 6), dz: 0, w: 1.4, h: 2 }, sdir, false); Wm.mid = true;
+          var br = run(Wm.b, sdir, { gallery: 2, crawl: 1.5, mud: 1, chamber: 0.6 }, I(1, 3), { noSplit: true }); G.branches.push([Wm].concat(br.seq)); endFeat(br.end, pick({ lead: 2, choke: 2, narrow: 1 }));
+        } else if (depth >= 8 && R() < 0.3) { // a passage on the other side of the hole
+          var ang = d + U(-0.4, 0.4), Wo = leg(L.a, 'window', { hl: Math.max(3, L.w + U(1, 3)), dz: U(-0.3, 0.3), w: 1.4, h: 2 }, ang, false); Wo.over = true;
+          var br2 = run(Wo.b, ang, { gallery: 2, crawl: 1, boulder: 1, chamber: 0.6 }, I(1, 3), { noSplit: true }); G.branches.push([Wo].concat(br2.seq)); endFeat(br2.end, pick({ lead: 2, choke: 2, narrow: 1 }));
+        }
+      }
+      if (el === 'window') { // a room below the high passage: the passage runs along its wall, a hole drops to its floor
+        var Aw = G.nodes[L.a], Bw = G.nodes[L.b], nx = -Math.sin(d), ny = Math.cos(d), rw = U(10, 16), off = rw / 2 - 0.6;
+        var c1 = node(Aw.x + nx * off * 0.5, Aw.y + ny * off * 0.5, Aw.z - L.D), c2 = node(Bw.x + nx * off * 0.5, Bw.y + ny * off * 0.5, Bw.z - L.D - U(0, 2));
+        var P = addLeg(L.a, c1, 'pitch', { hl: off * 0.5, w: 3, h: 0 }, false); P.under = L.i;
+        var room = addLeg(c1, c2, 'chamber', { hl: L.hl + 6, w: rw, h: L.D + U(3, 6) }, false); room.isRoom = true; decorate(room);
+        G.branches.push([P, room]); endFeat(c2, R() < 0.5 ? 'lead' : 'choke'); L.room = room.i;
+      }
+    }
+    return { seq: seq, end: cur };
+  }
+  function branch(fromSeq, recipe, n, o) {
+    if (!fromSeq.length) return; var L0 = fromSeq[I(0, fromSeq.length - 1)], r = run(L0.b, U(0, 6.28), recipe, n, o);
+    G.branches.push(r.seq); endFeat(r.end, pick({ lead: 2, choke: 2, narrow: 1.5 }));
+  }
+  var e = node(0, 0, 0), d0 = U(0, 6.28), t, t2;
+  G.ents.push({ node: e, name: 'Entrance' });
+  if (cls === 'blind') {
+    var P = leg(e, 'pitch', { hl: U(0.3, 1.2), dz: -U(10, 45), w: U(2, 5), h: 0 }, d0, false); P.ent = true; G.trunk.push(P);
+    t = run(P.b, d0, { chamber: 2, gallery: 1, boulder: 1, crawl: 1 }, I(1, 2)); G.trunk = G.trunk.concat(t.seq);
+    endFeat(t.end, pick({ choke: 2, narrow: 1.5 }));
+  } else if (cls === 'short') {
+    var E = leg(e, 'gallery', { hl: U(8, 14), dz: -U(1, 3), w: U(3, 6), h: U(3, 6) }, d0, false); E.ent = true;
+    t = run(E.b, d0, { gallery: 3, chamber: 1.5, crawl: 1.5, boulder: 1, gours: 1, mud: 1, squeeze: 0.5, slope: 0.8, lamin: 0.4, pitch: 0.4, meander: 0.6 }, I(3, 6), { rad: 120 });
+    G.trunk = [E].concat(t.seq); endFeat(t.end, pick({ choke: 2, narrow: 2, lead: 1 }));
+    if (R() < 0.6) branch(t.seq, { gallery: 2, crawl: 2, mud: 1 }, I(1, 2), { rad: 120 });
+  } else if (cls === 'stream') {
+    var E2 = leg(e, 'stream', { hl: U(10, 18), dz: U(0.3, 1), w: U(3, 6), h: U(3, 6) }, d0, true); E2.ent = true;
+    t = run(E2.b, d0, { stream: 3.5, pool: 1.5, meander: 1.2, boulder: 1, chamber: 0.8, lamin: 0.6, cascade: 1, gours: 0.5, crawl: 0.4 }, I(6, 10), { active: true, up: true });
+    G.trunk = [E2].concat(t.seq);
+    var S = leg(t.end, 'pool', { hl: U(4, 8), dz: 0, w: 3, h: 0.3, depth: 3, sump: true }, d0 + U(-1, 1), true); S.upSump = true; G.trunk.push(S); endFeat(S.b, 'sump');
+    branch(t.seq.slice(1), { gallery: 2, sand: 1.5, gours: 1, mud: 1, chamber: 0.8 }, I(3, 5), { up: true, lift: U(3, 4) });
+  } else if (cls === 'swallet') {
+    t = run(e, d0, { pitch: 2.4, meander: 2.2, stream: 1.5, chamber: 0.8, crawl: 0.5, lamin: 0.4, slope: 0.6, pool: 0.6, boulder: 0.5, squeeze: 0.3, window: 0.5 }, I(8, 12), { active: true });
+    t.seq[0].ent = true; G.trunk = t.seq;
+    var S2 = leg(t.end, 'pool', { hl: U(4, 8), dz: -0.5, w: 3, h: 0.3, depth: 3, sump: true }, U(0, 6.28), true); G.trunk.push(S2); endFeat(S2.b, 'sump');
+    if (R() < 0.6) branch(t.seq.slice(2), { gallery: 2, mud: 1, boulder: 1, chamber: 0.6 }, I(1, 3));
+  } else if (cls === 'multi') {
+    var E3 = leg(e, 'gallery', { hl: U(10, 18), dz: -U(2, 5), w: U(4, 8), h: U(4, 8) }, d0, false); E3.ent = true;
+    t = run(E3.b, d0, { gallery: 3, chamber: 2, boulder: 1.5, gours: 1, sand: 1, mud: 0.8, crawl: 0.6, window: 0.8, slope: 0.6, squeeze: 0.3, meander: 0.5 }, I(5, 8), { rad: 220 });
+    var sh = leg(t.end, 'pitch', { hl: U(0.3, 1), dz: -U(15, 35), w: U(3, 6), h: 0 }, d0, false);
+    t2 = run(sh.b, U(0, 6.28), { stream: 3, pool: 1, meander: 1.2, lamin: 0.6, boulder: 0.6, chamber: 0.5, pitch: 0.4 }, I(3, 5), { active: true });
+    var S3 = leg(t2.end, 'pool', { hl: U(4, 8), dz: -0.5, w: 3, h: 0.3, depth: 3, sump: true }, U(0, 6.28), true); endFeat(S3.b, 'sump');
+    G.trunk = [E3].concat(t.seq, [sh], t2.seq, [S3]);
+    var up = run(sh.b, U(0, 6.28), { stream: 3, pool: 1, cascade: 1 }, I(2, 3), { active: true, up: true }); G.branches.push(up.seq); endFeat(up.end, 'sump');
+    var rooms = t.seq.filter(function (L) { return L.el === 'chamber' && !L.isRoom; }), room = rooms.length ? rooms[0] : t.seq[Math.floor(t.seq.length / 2)];
+    var rb = G.nodes[room.b], e2 = node(rb.x + 3, rb.y + 3, 0); G.ents.push({ node: e2, name: 'Upper entrance' });
+    var P2 = addLeg(e2, room.b, 'pitch', { hl: 4, w: 3, h: 0 }, false); P2.ent = true; G.branches.push([P2]);
+    branch(t.seq, { gallery: 2, crawl: 1.5, boulder: 1 }, I(1, 3));
+  } else if (cls === 'through') {
+    t = run(e, d0, { gallery: 2, chamber: 1, pitch: 1.2, meander: 1, slope: 1, boulder: 1, crawl: 0.6 }, I(5, 8));
+    t.seq[0].ent = true; feat('inlet', G.nodes[t.end].x, G.nodes[t.end].y, G.nodes[t.end].z);
+    t2 = run(t.end, U(0, 6.28), { stream: 3, pool: 1, lamin: 0.5, boulder: 0.5, meander: 0.8 }, I(3, 5), { active: true });
+    var X = leg(t2.end, 'exit', { hl: U(6, 12), dz: -1, w: U(3, 6), h: U(3, 5) }, U(0, 6.28), true);
+    G.trunk = t.seq.concat(t2.seq, [X]); G.ents.push({ node: X.b, name: 'Lower entrance', lower: true });
+  } else if (cls === 'maze') {
+    var Ein = leg(e, 'slope', { hl: 12, dz: -7, w: 3, h: 3 }, d0, false); Ein.ent = true;
+    var gx = 5, gy = 4, sp = 26, base = G.nodes[Ein.b], grid = [], ang = d0;
+    for (var j = 0; j < gy; j++) for (var i = 0; i < gx; i++) {
+      var ox = (i + 0.5) * sp, oy = (j - gy / 2 + 0.5) * sp;
+      grid.push(node(base.x + Math.cos(ang) * ox - Math.sin(ang) * oy + U(-5, 5), base.y + Math.sin(ang) * ox + Math.cos(ang) * oy + U(-5, 5), -7.5 - 0.35 * i - 0.25 * j + U(-0.8, 0.8)));
+    }
+    var id = function (i, j) { return grid[j * gx + i]; }, vis = {}, stack = [[0, 0]], tubes = [];
+    vis['0,0'] = 1; addLeg(Ein.b, id(0, Math.floor(gy / 2)), 'gallery', { hl: sp / 2, w: 3, h: 2.5 }, false);
+    while (stack.length) { var c = stack[stack.length - 1], nb = [];
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (dd) { var ni = c[0] + dd[0], nj = c[1] + dd[1]; if (ni >= 0 && nj >= 0 && ni < gx && nj < gy && !vis[ni + ',' + nj]) nb.push([ni, nj]); });
+      if (!nb.length) { stack.pop(); continue; } var n2 = nb[I(0, nb.length - 1)]; vis[n2[0] + ',' + n2[1]] = 1; tubes.push([c, n2]); stack.push(n2); }
+    for (var a2 = 0; a2 < gx; a2++) for (var b2 = 0; b2 < gy; b2++) [[1, 0], [0, 1]].forEach(function (dd) { if (a2 + dd[0] < gx && b2 + dd[1] < gy && R() < 0.35) tubes.push([[a2, b2], [a2 + dd[0], b2 + dd[1]]]); });
+    tubes.forEach(function (tb) { var el = pick({ gallery: 3, crawl: 1.5, lamin: 0.8, mud: 1, squeeze: 0.3 }), p = par(el); p.hl = sp; addLeg(id(tb[0][0], tb[0][1]), id(tb[1][0], tb[1][1]), el, p, false); });
+    grid.forEach(function (nd) { if (R() < 0.25) feat('column', G.nodes[nd].x + U(-1.5, 1.5), G.nodes[nd].y + U(-1.5, 1.5), G.nodes[nd].z); });
+    var last = id(gx - 1, gy - 1), riv = leg(last, 'stream', { hl: 22, dz: -2.5, w: 6, h: 3 }, ang + 0.3, true); riv.base = true; endFeat(riv.b, 'sump');
+    G.trunk = pathLegs(G, e, riv.b);
+    G.legs.forEach(function (L) { if (G.trunk.indexOf(L) < 0) { if (!G.branches.length) G.branches.push([]); G.branches[0].push(L); } });
+  }
+  return finish(G);
+}
+function pathLegs(G, from, to) {
+  var prev = {}, q = [from]; prev[from] = -1;
+  while (q.length) { var u = q.shift(); if (u === to) break; G.nodes[u].legs.forEach(function (li) { var L = G.legs[li], v = L.a === u ? L.b : L.a; if (prev[v] === undefined) { prev[v] = li; q.push(v); } }); }
+  var out = [], c = to; while (prev[c] !== undefined && prev[c] !== -1) { var L = G.legs[prev[c]]; out.unshift(L); c = L.a === c ? L.b : L.a; }
+  return out;
+}
+
+// ================= derived: floors, obstacles, samples, contours =================
+function finish(G) {
+  G.legs.forEach(function (L) {
+    var A = G.nodes[L.a], B = G.nodes[L.b]; L.za = A.z; L.zb = B.z;
+    L.len = Math.max(0.5, Math.hypot(L.hl, A.z - B.z));
+    L.floor = Math.min(A.z, B.z) - L.drop - (L.el === 'pool' ? L.depth : 0);
+    if (L.el === 'pitch') L.roof = Math.max(A.z, B.z);
+    else if (L.el === 'meander') L.roof = L.floor + Math.max(L.h, Math.abs(A.z - B.z) + L.drop + 3);
+    else L.roof = Math.min(A.z, B.z) + L.h;
+    L.n = Math.max(2, Math.ceil(L.len) + 1); L.seen = new Uint8Array(L.n); L.surv = new Uint8Array(L.n);
+    L.sx = []; L.sy = []; L.sz = [];
+    for (var k = 0; k < L.n; k++) { var t = k / (L.n - 1); L.sx.push(A.x + (B.x - A.x) * t); L.sy.push(A.y + (B.y - A.y) * t); L.sz.push(A.z + (B.z - A.z) * t); }
+  });
+  G.obs = []; var R2 = rng(G.seed * 13 + 1);
+  function ob(L, kind, len, base) {
+    var o = { L: L, kind: kind, len: Math.max(1, Math.ceil(len)), base: base, types: [] };
+    var pS = L.el === 'chamber' || L.el === 'boulder' ? 0.45 : L.el === 'window' ? 0.75 : 0.62;
+    for (var k = 0; k < base + 8; k++) o.types.push(R2() < pS ? 'S' : 'L');
+    G.obs.push(o); L.ob = o; return o;
+  }
+  var order = G.trunk.slice(); G.branches.forEach(function (b) { b.forEach(function (L) { if (order.indexOf(L) < 0) order.push(L); }); });
+  G.legs.forEach(function (L) { if (order.indexOf(L) < 0) order.push(L); });
+  order.forEach(function (L) {
+    var dz = Math.abs(L.za - L.zb), sl = Math.hypot(L.hl, dz);
+    if (L.el === 'pitch') { if (L.ropeOf !== undefined) return; var full = L.child !== undefined ? L.za - G.legs[L.child].zb : dz; ob(L, 'hole', Math.hypot(L.hl, full), 3); }
+    else if (L.el === 'slope') { if (dz >= L.hl) ob(L, 'hole', sl, 3); else ob(L, 'handline', sl, Math.ceil(sl / 2) + 1); }
+    else if (L.el === 'window') { if (L.mid) ob(L, 'midtraverse', L.hl, 1 + Math.ceil(L.hl / 2) + 1); else ob(L, 'traverse', L.hl, Math.ceil(L.hl / 2) + 1); }
+  });
+  G.obs.forEach(function (o, k) { o.n = k + 1; o.trunk = G.trunk.indexOf(o.L) >= 0; });
+  G.cont = contours(G);
+  return G;
+}
+function bandOf(L) { return Math.round(((L.za + L.zb) / 2) / 10); }
+function contours(G) {
+  var bands = {}; G.legs.forEach(function (L) { if (L.el === 'pitch' || L.el === 'meander' || L.el === 'window' || L.el === 'squeeze') return; var k = bandOf(L); (bands[k] = bands[k] || []).push(L); });
+  var out = {};
+  Object.keys(bands).forEach(function (k) {
+    var legs = bands[k], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, zl = 1e9, zh = -1e9;
+    legs.forEach(function (L) { var A = G.nodes[L.a], B = G.nodes[L.b], r = Math.max(L.w, L.el === 'chamber' ? L.hl : 0) / 2 + 2; x0 = Math.min(x0, A.x - r, B.x - r); y0 = Math.min(y0, A.y - r, B.y - r); x1 = Math.max(x1, A.x + r, B.x + r); y1 = Math.max(y1, A.y + r, B.y + r); zl = Math.min(zl, L.za, L.zb); zh = Math.max(zh, L.za, L.zb); });
+    var cs = 0.75; while (((x1 - x0) / cs) * ((y1 - y0) / cs) > 160000) cs *= 1.5;
+    var nx = Math.ceil((x1 - x0) / cs) + 1, ny = Math.ceil((y1 - y0) / cs) + 1, V = new Float32Array(nx * ny).fill(NaN);
+    for (var j = 0; j < ny; j++) for (var i = 0; i < nx; i++) {
+      var x = x0 + i * cs, y = y0 + j * cs, best = -1e9, val = NaN;
+      for (var q = 0; q < legs.length; q++) { var L = legs[q], A = G.nodes[L.a], B = G.nodes[L.b], dx = B.x - A.x, dy = B.y - A.y, l2 = dx * dx + dy * dy || 1;
+        var t = clamp(((x - A.x) * dx + (y - A.y) * dy) / l2, 0, 1), px = A.x + dx * t - x, py = A.y + dy * t - y, inside, z = L.za + (L.zb - L.za) * t;
+        if (L.el === 'chamber') { var mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, ll = Math.sqrt(l2), ux = dx / ll, uy = dy / ll, au = ((x - mx) * ux + (y - my) * uy) / (L.hl / 2 + 0.5), av = (-(x - mx) * uy + (y - my) * ux) / (L.w / 2), e2 = au * au + av * av; inside = 1 - e2;
+          z += 2.2 * (vn(x / 7, y / 7, L.i) - 0.45) * Math.max(0, 1 - e2) + 0.8 * e2; }
+        else { var dn = Math.hypot(px, py) / Math.max(0.6, L.w / 2); inside = 1 - dn; if (L.el === 'boulder') z += 1.2 * (vn(x / 3, y / 3, L.i) - 0.5); else z += 0.25 * (vn(x / 4, y / 4, L.i) - 0.5) + 0.3 * Math.min(1, dn); }
+        if (inside > 0 && inside > best) { best = inside; val = z; } }
+      V[j * nx + i] = val;
+    }
+    var step = zh - zl > 60 ? 2 : 1, thin = '', bold = '';
+    for (var lv = Math.floor(zl - 3); lv <= Math.ceil(zh + 3); lv += step) { var d = iso(V, nx, ny, cs, x0, y0, lv + 0.001); if (!d) continue; if (Math.round(lv) % (5 * step) === 0) bold += d; else thin += d; }
+    out[k] = { thin: thin, bold: bold };
+  });
+  return out;
+}
+function iso(F, nx, ny, cs, x0, y0, level) {
+  var d = '';
+  for (var j = 0; j < ny - 1; j++) for (var i = 0; i < nx - 1; i++) {
+    var k = j * nx + i, a = F[k], b = F[k + 1], c = F[k + nx + 1], e = F[k + nx];
+    if (a !== a || b !== b || c !== c || e !== e) continue;
+    var idx = (a > level ? 8 : 0) | (b > level ? 4 : 0) | (c > level ? 2 : 0) | (e > level ? 1 : 0); if (idx === 0 || idx === 15) continue;
+    var X = x0 + i * cs, Y = y0 + j * cs;
+    var P = { T: [X + cs * (level - a) / (b - a), Y], R: [X + cs, Y + cs * (level - b) / (c - b)], B: [X + cs * (level - e) / (c - e), Y + cs], L: [X, Y + cs * (level - a) / (e - a)] };
+    var sg = { 1: 'LB', 2: 'BR', 3: 'LR', 4: 'TR', 5: 'LTBR', 6: 'TB', 7: 'LT', 8: 'LT', 9: 'TB', 10: 'TRLB', 11: 'TR', 12: 'LR', 13: 'BR', 14: 'LB' }[idx];
+    for (var s = 0; s < sg.length; s += 2) { var p = P[sg[s]], q = P[sg[s + 1]]; d += 'M' + f2(p[0]) + ' ' + f2(p[1]) + 'L' + f2(q[0]) + ' ' + f2(q[1]); }
+  }
+  return d;
+}
+
+// ================= water =================
+function water(G, f) {
+  var D = FLOOD[G.cls], lv = G.legs.map(function (L) {
+    if (L.sump) return L.roof + 0.1 + f * D * 0.6;
+    if (L.base) return L.floor + 1 + f * D;
+    if (L.el === 'pool') return L.floor + L.depth + (L.active ? f * D * 0.4 : 0);
+    if (!L.active) return -1e9;
+    if (L.el === 'pitch' || L.el === 'cascade') return L.floor + 0.1;
+    var slope = Math.abs(L.za - L.zb) / Math.max(1, L.hl), sf = 1 / (1 + 6 * slope), nar = L.h < 1.5 ? 1.6 : L.w < 1.5 ? 1.3 : 1;
+    return L.floor + 0.15 + (L.drop ? 0.5 : 0) + f * D * sf * nar * 0.7;
+  });
+  for (var pass = 0; pass < 60; pass++) { var ch = false;
+    G.nodes.forEach(function (N) { N.legs.forEach(function (i) { N.legs.forEach(function (j) { if (i === j) return; var Li = G.legs[i], Lj = G.legs[j];
+      if (lv[j] > N.z + 0.05 && Lj.floor <= Li.floor + 0.01 && lv[j] > lv[i] + 0.01 && Li.el !== 'exit') { lv[i] = lv[j]; ch = true; } }); }); });
+    if (!ch) break; }
+  return G.legs.map(function (L, i) { var dep = lv[i] - L.floor; return { lv: lv[i], wet: dep > 0.03, dep: dep, sump: L.el !== 'pitch' && dep > 0 && lv[i] >= L.roof - 0.02 }; });
+}
+
+// ================= rope set and the plan check =================
+var LENS = [10, 15, 20, 25, 30, 40, 50, 60, 80, 100];
+var PRESET = { light: { 20: 2, 40: 1, sp: 8, sl: 6, bstd: 2 }, std: { 10: 1, 15: 1, 20: 2, 30: 1, 50: 1, sp: 24, sl: 12, bstd: 2 }, big: { 10: 2, 15: 2, 20: 2, 25: 1, 30: 2, 40: 1, 50: 1, 60: 1, 80: 1, sp: 30, sl: 16, bbig: 2 } };
+var SET = {}; function preset(k) { var p = PRESET[k]; LENS.forEach(function (l) { SET[l] = p[l] || 0; }); SET.sp = p.sp; SET.sl = p.sl; SET.bstd = p.bstd || 0; SET.bbig = p.bbig || 0; }
+preset('std');
+function errOf(skill, kind) { return kind === 'hole' ? 0.25 - 0.2 * skill / 100 : 0.1 - 0.07 * skill / 100; }
+function estOf(o) { var e = errOf(SKILL, o.kind), u = h1(o.n * 3.1 + G.seed % 997, 2.7) * 2 - 1; return Math.max(1, Math.ceil(o.len * (1 + e * u))); }
+function planCheck() {
+  var pool = []; LENS.forEach(function (l) { for (var k = 0; k < SET[l]; k++) pool.push(l); });
+  var sp = SET.sp, sl = SET.sl, rows = [], stop = null;
+  function take(len) { pool.sort(function (a, b) { return a - b; }); for (var i = 0; i < pool.length; i++) if (pool[i] >= len) return pool.splice(i, 1)[0]; return null; }
+  function takeMax() { pool.sort(function (a, b) { return a - b; }); return pool.length ? pool.pop() : null; }
+  G.obs.filter(function (o) { return o.trunk; }).forEach(function (o) {
+    var row = { o: o, est: estOf(o), pieces: [], S: 0, Lg: 0, status: '' }; rows.push(row);
+    if (stop) { row.status = 'not reached'; return; }
+    var r = take(row.est); if (r) row.pieces.push(r); else { var need = row.est; while (need > 0) { var q = take(need) || takeMax(); if (!q) break; row.pieces.push(q); need -= q; } }
+    var tot = row.pieces.reduce(function (a, b) { return a + b; }, 0);
+    if (tot < o.len) { var add = take(o.len - tot); if (add) { row.pieces.push(add); tot += add; } }
+    var anc = o.base + 2 * Math.max(0, row.pieces.length - 1); for (var k = 0; k < anc; k++) if (o.types[k] === 'S') row.S++; else row.Lg++;
+    if (tot < o.len) { row.status = tot ? 'short by ' + (o.len - tot) + ' m' : 'no rope left'; stop = o; return; }
+    if (row.S > sp || row.Lg > sl) { row.status = row.S > sp ? 'no spits left' : 'no slings left'; stop = o; return; }
+    sp -= row.S; sl -= row.Lg; row.status = 'rigged' + (tot > o.len ? ' +' + (tot - o.len) + ' m' : '');
+  });
+  return { rows: rows, stop: stop };
+}
+
+// ================= state =================
+var CLS = 'swallet', SEED = 1, G, WS, PEAK, SKILL = 30, MODE = 'explore', PJ = 's', SPAN = 70, MULT = 1;
+var ST = null, MZ = null;
+function newState() {
+  var e0 = G.ents[0].node, L0 = G.legs[G.nodes[e0].legs[0]];
+  var inv = []; LENS.forEach(function (l) { for (var k = 0; k < SET[l]; k++) inv.push(l); });
+  G.legs.forEach(function (L) { L.seen.fill(0); L.surv.fill(0); L.rigged = null; L.prog = null; L.cleared = false; L.mzSolved = 0; });
+  G.feats.forEach(function (f) { f.revealed = !f.hidden; });
+  G.obs.forEach(function (o) { o.measured = false; });
+  ST = { pos: { leg: L0.i, t: L0.a === e0 ? 0 : 1 }, clock: 0, path: null, moving: false, busy: null, inv: inv, sp: SET.sp, sl: SET.sl, wet: 0, choice: null, target: null, logs: [], progLeg: null, onArrive: null, finalTarget: null, bags: { std: SET.bstd, big: SET.bbig }, depots: [] };
+  light(false);
+}
+function LEG(i) { return G.legs[i]; }
+function posXYZ(p) { var L = LEG(p.leg), A = G.nodes[L.a], B = G.nodes[L.b], t = p.t; return { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t, z: A.z + (B.z - A.z) * t }; }
+function U_(x, y) { return PJ === 's' ? x : -y; }
+function log(t, c) { ST.logs.unshift([t, c || '']); if (ST.logs.length > 40) ST.logs.pop(); dirtyPanel = true; }
+function lightRange() { return +document.getElementById('lamp').value; }
+
+// walking distance from the caver to every node: light follows the passage; sumps block it
+function nodeDist(p) {
+  var n = G.nodes.length, d = new Float64Array(n).fill(1e9), done = new Uint8Array(n), L = LEG(p.leg);
+  d[L.a] = p.t * L.len; d[L.b] = Math.min(d[L.b], (1 - p.t) * L.len);
+  for (;;) { var u = -1, b = 1e9; for (var i = 0; i < n; i++) if (!done[i] && d[i] < b) { b = d[i]; u = i; } if (u < 0 || b > 400) break; done[u] = 1;
+    G.nodes[u].legs.forEach(function (li) { var M = LEG(li); if (WS[li].sump) return; var v = M.a === u ? M.b : M.a; if (d[u] + M.len < d[v]) d[v] = d[u] + M.len; }); }
+  return d;
+}
+function light(survey) {
+  var r = lightRange(), d = nodeDist(ST.pos), changed = false;
+  G.legs.forEach(function (L) { var arr = survey ? L.surv : L.seen;
+    for (var k = 0; k < L.n; k++) { var t = k / (L.n - 1), dd = Math.min(d[L.a] + t * L.len, d[L.b] + (1 - t) * L.len); if (L.i === ST.pos.leg) dd = Math.min(dd, Math.abs(t - ST.pos.t) * L.len);
+      if (dd <= r && !arr[k]) { arr[k] = 1; if (survey) L.seen[k] = 1; changed = true; } } });
+  if (survey) { G.obs.forEach(function (o) { var L = o.L; if (L.surv[0] || L.surv[L.n - 1]) o.measured = true; });
+    G.feats.forEach(function (f) { if (f.hidden && !f.revealed && f.leg !== undefined) { var L = LEG(f.leg); if (L.surv[Math.floor(L.n / 2)]) { f.revealed = true; log('Analysis: a hidden lead in the ' + EL[L.el].n + '.', 'o'); } } }); }
+  if (changed) dirtyMask = true;
+  return changed;
+}
+function seenAny(L) { if (MODE === 'full') return true; for (var k = 0; k < L.n; k++) if (L.seen[k]) return true; return false; }
+
+// ================= movement =================
+function gameSpeed(L, dir) { return gameSpeed0(L, dir) / trips(); }
+function gameSpeed0(L, dir) { // metres per game minute
+  if ((L.ob && L.ob.kind === 'hole') || L.ropeOf !== undefined) return dir < 0 ? 8 : 4;
+  if (L.ob && (L.ob.kind === 'traverse' || L.ob.kind === 'midtraverse')) return 3; if (L.ob && L.ob.kind === 'handline') return 6;
+  if (L.el === 'meander') return L.mzSolved ? L.len / L.mzSolved : 6;
+  if (WS[L.i].wet && WS[L.i].dep > 1.3) return 3;
+  return 20 * EL[L.el].sp * skillSpeed();
+}
+function pathTo(tg) {
+  var p = ST.pos, L0 = LEG(p.leg);
+  if (tg.leg === p.leg) return [{ leg: p.leg, t0: p.t, t1: tg.t }];
+  var n = G.nodes.length, d = new Float64Array(n).fill(1e9), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+  function cost(M) { return M.len / Math.max(0.5, gameSpeed(M, 0)); }
+  d[L0.a] = p.t * cost(L0); d[L0.b] = Math.min(d[L0.b], (1 - p.t) * cost(L0));
+  for (;;) { var u = -1, b = 1e9; for (var i = 0; i < n; i++) if (!done[i] && d[i] < b) { b = d[i]; u = i; } if (u < 0) break; done[u] = 1;
+    G.nodes[u].legs.forEach(function (li) { var M = LEG(li); if (li === tg.leg || li === p.leg) return; if (!seenAny(M) || M.sump) return; var v = M.a === u ? M.b : M.a, c = d[u] + cost(M); if (c < d[v]) { d[v] = c; prev[v] = li; } }); }
+  var T = LEG(tg.leg), ca = d[T.a] + tg.t * cost(T), cb = d[T.b] + (1 - tg.t) * cost(T), end = ca <= cb ? T.a : T.b;
+  if (Math.min(ca, cb) >= 1e9) return null;
+  var segs = [{ leg: T.i, t0: end === T.a ? 0 : 1, t1: tg.t }], c = end;
+  while (prev[c] >= 0) { var M = LEG(prev[c]), from = M.a === c ? M.b : M.a; segs.unshift({ leg: M.i, t0: M.a === from ? 0 : 1, t1: M.a === from ? 1 : 0 }); c = from; }
+  segs.unshift({ leg: L0.i, t0: p.t, t1: c === L0.a ? 0 : 1 });
+  var last = segs[segs.length - 1];
+  return segs.filter(function (s) { return Math.abs(s.t1 - s.t0) > 1e-6 || s === last; });
+}
+function go(tg) {
+  if (ST.busy || MZ) return; if (ST.choice) pullBack();
+  var segs = pathTo(tg); if (!segs) { log('No known way there.', 'w'); return; }
+  ST.path = segs; ST.target = tg; ST.moving = true; ST.choice = null; dirtyPanel = true;
+}
+function gate(L, s) { // a choice when the caver must stop before entering this leg
+  var up = (s.t1 > s.t0 ? L.zb - L.za : L.za - L.zb) > 0.5, w = WS[L.i];
+  if (L.sump || w.sump) return { type: 'sump', L: L };
+  if (bagLoad() > bagCap() + 1e-6) return { type: 'blocked', L: L, msg: 'Your kit does not fit in your bags. Add a bag to the starting set and go back to the entrance.' };
+  if (ST.bags.big > 0 && (L.el === 'crawl' || L.el === 'lamin' || L.el === 'squeeze')) return { type: 'bigbag', L: L };
+  var Hh = L.el === 'pitch' ? holeOf(L) : null;
+  if (Hh && Hh.rigged && !up) { var need = L.ropeOf !== undefined ? Hh.ob.len : Hh.za - Hh.zb; if (Hh.rigged.reach < need - 0.5) return { type: 'blocked', L: L, msg: 'The rope was taken down below ' + Math.round(Hh.rigged.reach) + ' m. Collect the rest at the head, or rig again.' }; }
+  if (L.ropeOf !== undefined) { if (!LEG(L.ropeOf).rigged) return { type: 'below', L: L }; return null; }
+  if (L.ob && !L.rigged) {
+    if (L.ob.kind === 'hole') { if (up) return { type: 'below', L: L }; return { type: 'rope', L: L, pieces: [] }; }
+    if (ST.progLeg === L.i) return null;
+    var ex = extentT(L);
+    if (!ex) return { type: 'rope', L: L, pieces: [], prog: true, fromA: s.t0 < 0.5 };
+    var tol = 2.2 / L.len; if (s.t0 >= ex.lo - tol && s.t0 <= ex.hi + tol) return null; // on the rigged part, or one span off it after collecting an anchor
+    return { type: 'blocked', L: L, msg: 'This rope was rigged from the other side and does not reach here.' };
+  }
+  if (L.el === 'meander' && !L.mzSolved) return { type: 'meander', L: L, fromA: s.t0 < 0.5 };
+  if (L.el === 'cascade' && !L.cleared) return { type: 'climb', L: L };
+  if (w.wet && w.dep > 1.3 && L.el !== 'pitch' && !L.ob && !L.cleared) return { type: 'swim', L: L };
+  if (L.el === 'squeeze' && !L.cleared) { L.cleared = true; log('Squeeze: bag pushed ahead, then pulled through. Tight, but it goes.'); }
+  return null;
+}
+var lastTs = 0, dirtyMask = true, dirtyPanel = true, maskT = 0, panT = 0;
+function tick(ts) {
+  var dt = Math.min(0.1, (ts - lastTs) / 1000 || 0); lastTs = ts;
+  try {
+    if (ST.busy) { var bz = ST.busy; bz.el += dt * MULT; var fr = clamp(bz.el / bz.dur, 0, 1); document.querySelector('#prog i').style.width = (fr * 100) + '%';
+      if (fr >= 1) { ST.busy = null; document.getElementById('prog').hidden = true; bz.done(); dirtyPanel = true; } }
+    else if (ST.moving && ST.path && ST.path.length) {
+      var s = ST.path[0], L = LEG(s.leg);
+      if (!s.entered) { var ch = gate(L, s); if (ch) { ST.moving = false; ST.choice = ch; dirtyPanel = true; } else s.entered = true; }
+      if (s.entered) {
+        var dir = s.t1 > s.t0 ? 1 : -1, sgn = (dir > 0 ? L.zb - L.za : L.za - L.zb) < 0 ? -1 : 1, gsp = Math.max(0.3, gameSpeed(L, sgn)), v = gsp / 15 * MULT, dtt = v * dt / L.len;
+        var nt = ST.pos.t + dir * dtt; if ((dir > 0 && nt >= s.t1) || (dir < 0 && nt <= s.t1)) { nt = s.t1; ST.path.shift(); }
+        var hit = null; if (HORIZ(L) && !L.rigged && ST.progLeg !== L.i) { var ex = extentT(L); if (ex) { var lim = dir > 0 ? ex.hi : ex.lo; if ((dir > 0 && nt > lim + 1e-6) || (dir < 0 && nt < lim - 1e-6)) { nt = lim; hit = lim; } } }
+        ST.clock += Math.abs(nt - ST.pos.t) * L.len / gsp;
+        ST.pos = { leg: L.i, t: nt }; ST.wet = Math.max(ST.wet, comfortWet(L));
+        if (ts - maskT > 200) { light(false); maskT = ts; }
+        if (hit !== null) { ST.path = null; ST.moving = false; ST.target = null; ST.choice = edgeChoice(L, hit); light(false); dirtyPanel = true; }
+        else if (!ST.path.length) { ST.moving = false; ST.target = null; light(false); dirtyPanel = true; if (ST.onArrive) { var cb = ST.onArrive; ST.onArrive = null; cb(); } }
+        else if (ST.path && ST.path[0].leg !== L.i) ST.pos = { leg: ST.path[0].leg, t: ST.path[0].t0 };
+      }
+      if (ts - panT > 400) { dirtyPanel = true; panT = ts; }
+    }
+    render(false);
+  } catch (err) { console.error(err); }
+  requestAnimationFrame(tick);
+}
+function comfortWet(L) { var w = WS[L.i], c = EL[L.el].wet; if (L.el === 'pool') c = L.depth > 1.3 ? 3 : 2; if (w.wet && L.el !== 'pitch') c = Math.max(c, w.dep > 1.3 ? 3 : 2); return c; }
+
+// ================= actions =================
+function busy(label, gameMin, realSec, done) { ST.busy = { label: label, el: 0, dur: realSec, done: function () { ST.clock += gameMin; done(); } }; document.getElementById('prog').hidden = false; dirtyPanel = true; }
+function analyse() { if (ST.busy || ST.moving || MZ) return; busy('Analysing', 10 * skillTime(), 15 * skillTime(), function () { light(true); dirtyMask = true; log('Analysis done: ' + lightRange() + ' m around you surveyed.', 'o'); }); }
+function pickRope(len) {
+  var ch = ST.choice; if (!ch || ch.type !== 'rope') return; var i = ST.inv.indexOf(len); if (i < 0) return;
+  if (ch.prog) { ST.inv.splice(i, 1); var Lp = ch.L;
+    if (ch.junction) { var P = Lp.prog, t1 = Lp.ob.types[P.anchors.length % Lp.ob.types.length], t2 = Lp.ob.types[(P.anchors.length + 1) % Lp.ob.types.length], need = { S: 0, L: 0 }; need[t1]++; need[t2]++;
+      if (need.S > ST.sp || need.L > ST.sl) { ST.inv.push(len); ch.msg = 'A junction here needs ' + need.S + ' spits and ' + need.L + ' slings: not enough.'; dirtyPanel = true; return; }
+      ST.choice = null; P.pieces.push(len); P.ropeLen += len; var gmj = (t1 === 'S' ? 15 : 3) + (t2 === 'S' ? 15 : 3);
+      busy('Junction', gmj, clamp(1.5 * gmj, 6, 24) * skillTime(), function () { ST.sp -= need.S; ST.sl -= need.L; var dj = distAlong(Lp); P.anchors.push({ d: dj, tp: t1, j: true }, { d: dj, tp: t2, j: true }); log('Junction: ' + P.pieces.join(' + ') + ' m joined on 2 anchors.'); ST.progLeg = Lp.i; progStep(); });
+      return; }
+    startProg(Lp, ch.fromA, len); dirtyPanel = true; return; }
+  ST.inv.splice(i, 1); ch.pieces.push(len); var o = ch.L.ob, tot = ch.pieces.reduce(function (a, b) { return a + b; }, 0);
+  if (tot < o.len) { ch.msg = 'The rope ends ' + (o.len - tot) + ' m short of the ' + (o.kind === 'hole' ? 'bottom' : 'far side') + '. Join another rope (a junction takes 2 anchors), or pull it back.'; dirtyPanel = true; return; }
+  var anc = o.base + 2 * (ch.pieces.length - 1), S = 0, Lg = 0; for (var k = 0; k < anc; k++) if (o.types[k] === 'S') S++; else Lg++;
+  if (S > ST.sp || Lg > ST.sl) { ch.msg = 'Not enough ' + (S > ST.sp ? 'spits' : 'slings') + ' for ' + anc + ' anchors (' + S + ' spits, ' + Lg + ' slings). Ropes pulled back.'; ST.inv = ST.inv.concat(ch.pieces); ch.pieces = []; dirtyPanel = true; return; }
+  var gm = S * 15 + Lg * 3, n = ch.pieces.length, real = n * clamp(1.5 * gm / n, 30, 60) * skillTime(), pieces = ch.pieces.slice(), L = ch.L;
+  ST.choice = null;
+  busy('Rigging', gm, real, function () { ST.sp -= S; ST.sl -= Lg; var groups = [{ d: 0, tp: o.types.slice(0, 3) }], acc = 0; for (var q = 0; q < pieces.length - 1; q++) { acc += pieces[q]; groups.push({ d: acc, tp: o.types.slice(3 + 2 * q, 5 + 2 * q) }); } L.rigged = { pieces: pieces, S: S, Lg: Lg, groups: groups, reach: o.len }; o.measured = true;
+    log('Rigged ' + (o.kind === 'hole' ? 'the hole' : o.kind === 'traverse' ? 'the traverse' : o.kind === 'midtraverse' ? 'the way into the passage (1 anchor on the hole rope, then a traverse)' : 'the handline') + ' (' + o.len + ' m) with ' + pieces.join(' + ') + ' m, ' + S + ' spits, ' + Lg + ' slings' + (pieces.length > 1 ? ', ' + (pieces.length - 1) + ' junction' : '') + '.', 'o');
+    ST.moving = true; });
+}
+function pullBack() { var ch = ST.choice; if (!ch) return; if (ch.pieces && ch.pieces.length) { ST.inv = ST.inv.concat(ch.pieces); ch.pieces = []; } ch.msg = ''; dirtyPanel = true; }
+function cancelChoice() { pullBack(); ST.choice = null; ST.path = null; ST.moving = false; ST.target = null; dirtyPanel = true; }
+function climbRisk() { return clamp(0.22 * (1 - SKILL / 100) + 0.02, 0.02, 0.24); }
+// ---- skill (for now, to tune): faster moves, rigging and analysis, less stress, fewer slips ----
+function skillSpeed() { return 0.85 + 0.3 * SKILL / 100; }
+function skillTime() { return 1.25 - 0.5 * SKILL / 100; }
+// ---- progressive horizontal rigging: one anchor, advance 2 m, the next anchor... each spot's nature shows when reached ----
+function HORIZ(L) { return L.ob && L.ob.kind !== 'hole'; }
+function tOf(L, d) { return L.prog.fromA ? d / L.len : 1 - d / L.len; }
+function distAlong(L) { return L.prog.fromA ? ST.pos.t * L.len : (1 - ST.pos.t) * L.len; }
+function extentT(L) { if (!L.prog || !L.prog.anchors.length) return null; var ts = L.prog.anchors.map(function (a) { return tOf(L, a.d); }); return { lo: Math.min.apply(null, ts), hi: Math.max.apply(null, ts) }; }
+function edgeChoice(L, t) { var d = L.prog.fromA ? t * L.len : (1 - t) * L.len, hi = Math.max.apply(null, L.prog.anchors.map(function (a) { return a.d; }));
+  if (Math.abs(d - hi) < 0.3 && hi < L.len - 0.01) return { type: 'continue', L: L };
+  return { type: 'blocked', L: L, msg: 'The rope stops here.' }; }
+function anchorTime(tp) { var gm = tp === 'S' ? 15 : 3; return { gm: gm, real: clamp(1.5 * gm, 3, 12) * skillTime() }; }
+function startProg(L, fromA, rope) {
+  L.prog = { fromA: fromA, anchors: [], pieces: [rope], ropeLen: rope, next: 0, ropeAnchor: L.ob.kind === 'midtraverse' };
+  ST.pos = { leg: L.i, t: fromA ? 0 : 1 }; ST.progLeg = L.i; ST.finalTarget = null; ST.choice = null; ST.target = null; ST.path = null; progStep();
+}
+// Step by step, driven by the player: walk to the next spot (2 m on), then the spot shows what it takes, and the player places it or goes back.
+function progStep() {
+  var L = LEG(ST.progLeg); if (!L || !L.prog) { ST.progLeg = null; return; } var P = L.prog;
+  if (Math.abs(distAlong(L) - P.next) > 0.15) {
+    if (P.next > P.ropeLen + 0.01) { ST.choice = { type: 'rope', L: L, pieces: [], prog: true, junction: true, msg: 'The rope ends before the next spot. Join another rope here: a junction takes 2 anchors.' }; dirtyPanel = true; return; }
+    ST.path = [{ leg: L.i, t0: ST.pos.t, t1: tOf(L, P.next), entered: true }]; ST.moving = true; ST.onArrive = askAnchor; return; }
+  askAnchor();
+}
+function askAnchor() { var L = LEG(ST.progLeg); if (!L || !L.prog) return; var P = L.prog, tp = P.ropeAnchor ? 'S' : L.ob.types[P.anchors.length % L.ob.types.length];
+  ST.choice = { type: 'anchor', L: L, tp: tp, rope: P.ropeAnchor, first: !P.anchors.length }; ST.moving = false; dirtyPanel = true; }
+function placeAnchor() {
+  var ch = ST.choice; if (!ch || ch.type !== 'anchor') return; var L = ch.L, P = L.prog, o = L.ob, tp = ch.tp;
+  if ((tp === 'S' && ST.sp < 1) || (tp === 'L' && ST.sl < 1)) { ch.msg = 'You have no ' + (tp === 'S' ? 'spit' : 'sling') + ' left for this spot.'; dirtyPanel = true; return; }
+  ST.choice = null; var at = anchorTime(tp);
+  busy('Placing ' + (ch.rope ? 'an anchor on the hole rope' : tp === 'S' ? 'a spit' : 'a sling'), at.gm, at.real, function () {
+    if (tp === 'S') ST.sp--; else ST.sl--; P.anchors.push({ d: P.next, tp: tp, rope: ch.rope });
+    if (ch.rope) { P.ropeAnchor = false; progStep(); return; }
+    if (P.next >= L.len - 0.01) { var S = 0, Lg = 0; P.anchors.forEach(function (a) { if (a.tp === 'S') S++; else Lg++; }); L.rigged = { pieces: P.pieces.slice(), S: S, Lg: Lg }; o.measured = true; ST.progLeg = null;
+      log('Rigged ' + (o.kind === 'midtraverse' ? 'the way into the passage' : o.kind === 'traverse' ? 'the traverse' : 'the handline') + ': ' + P.anchors.length + ' anchors (' + S + ' spits, ' + Lg + ' slings).', 'o'); dirtyPanel = true; return; }
+    P.next = Math.min(L.len, P.next + 2); progStep(); });
+}
+function goBackAnchor() { // back to the last anchor placed (or off the line if none was placed)
+  var ch = ST.choice; if (!ch) return; var L = ch.L, P = L.prog; ST.choice = null; ST.progLeg = null;
+  if (!P || !P.anchors.length) { if (P) { ST.inv = ST.inv.concat(P.pieces); L.prog = null; } ST.path = null; ST.moving = false; log('Turned back: the rope is back in the bag.'); dirtyPanel = true; return; }
+  var hi = Math.max.apply(null, P.anchors.map(function (a) { return a.d; }));
+  ST.path = [{ leg: L.i, t0: ST.pos.t, t1: tOf(L, hi), entered: true }]; ST.moving = true; ST.onArrive = null; log('Back to the last anchor (' + Math.round(hi) + ' m of ' + Math.round(L.len) + ' m rigged).'); dirtyPanel = true;
+}
+function resumeProg() { var ch = ST.choice; if (!ch) return; var L = ch.L, P = L.prog, hi = Math.max.apply(null, P.anchors.map(function (a) { return a.d; }));
+  ST.choice = null; ST.progLeg = L.i; if (P.next <= hi) P.next = Math.min(L.len, hi + 2); progStep(); }
+// ---- collecting anchors: stand on it. Anchors come out last in, first out (a chain): a hole's lower anchors before its head,
+// a horizontal line from its far end back. Grouped anchors (a hole's head, a junction) come out together. ----
+function nodeHere() { var L = LEG(ST.pos.leg); return ST.pos.t < 0.02 ? L.a : ST.pos.t > 0.98 ? L.b : -1; }
+function holeOf(L) { return L.ropeOf !== undefined ? LEG(L.ropeOf) : L; }
+function holeDeps(H) { // horizontal rigs hanging on this hole's rope (a passage in the middle)
+  return G.legs.filter(function (W) { return W.mid && W.prog && W.prog.anchors.length && H.child !== undefined && W.a === H.b; }); }
+function collectable() {
+  if (ST.busy || ST.moving || MZ) return null; var nd = nodeHere(), here = posXYZ(ST.pos), found = null;
+  var order = [LEG(ST.pos.leg)].concat(G.legs.filter(function (L) { return L.i !== ST.pos.leg; }));
+  order.forEach(function (L) { if (found) return;
+    if (L.ob && L.ob.kind === 'hole' && L.rigged && L.rigged.groups.length) {
+      var onIt = ST.pos.leg === L.i || (L.child !== undefined && ST.pos.leg === L.child) || nd === L.a; if (!onIt) return;
+      var g = L.rigged.groups[L.rigged.groups.length - 1], depth = G.nodes[L.a].z - here.z;
+      if (Math.abs(depth - g.d) > 1.2) return;
+      var deps = holeDeps(L); found = { L: L, hole: true, g: g, blocked: deps.length ? 'Take down the passage line hanging on this rope first.' : null }; }
+    else if (HORIZ(L) && L.prog && L.prog.anchors.length && (ST.pos.leg === L.i || nd === L.a || nd === L.b)) {
+      var last = L.prog.anchors[L.prog.anchors.length - 1], d = ST.pos.leg === L.i ? distAlong(L) : (nd === L.a) === L.prog.fromA ? 0 : L.len;
+      if (Math.abs(d - last.d) < 0.8) found = { L: L, d: last.d }; } });
+  return found;
+}
+function collect() {
+  var c = collectable(); if (!c || c.blocked) { if (c && c.blocked) log(c.blocked, 'w'); return; } var L = c.L;
+  if (c.hole) { var rg = L.rigged, g = c.g, gm = g.tp.reduce(function (s, t) { return s + (t === 'S' ? 5 : 1); }, 0);
+    busy(g.d === 0 ? 'Collecting the head anchors' : 'Collecting a junction', gm, clamp(1.5 * gm, 3, 15) * skillTime(), function () {
+      g.tp.forEach(function (t) { if (t === 'S') ST.sp++; else ST.sl++; }); rg.groups.pop();
+      if (g.d === 0) { ST.inv = ST.inv.concat(rg.pieces); L.rigged = null; log('Collected the head of the hole: ' + rg.pieces.join(' + ') + ' m of rope back in the bag.', 'o'); }
+      else { var freed = rg.pieces.pop(); ST.inv.push(freed); rg.reach = g.d; log('Collected the junction at ' + Math.round(g.d) + ' m: the ' + freed + ' m rope below is free. The hole is rigged to ' + Math.round(g.d) + ' m only.', 'o'); } });
+    return; }
+  var P = L.prog, grp = P.anchors.filter(function (a) { return Math.abs(a.d - c.d) < 0.01; }), gm2 = grp.reduce(function (s, a) { return s + (a.tp === 'S' ? 5 : 1); }, 0);
+  busy('Collecting', gm2, clamp(1.5 * gm2, 2, 8) * skillTime(), function () {
+    grp.forEach(function (a) { if (a.tp === 'S') ST.sp++; else ST.sl++; }); P.anchors = P.anchors.filter(function (a) { return grp.indexOf(a) < 0; }); L.rigged = null; P.next = P.anchors.length ? P.anchors[P.anchors.length - 1].d : 0;
+    var msg = 'Collected ' + (grp.length > 1 ? grp.length + ' grouped anchors' : grp[0].tp === 'S' ? 'a spit' : 'a sling') + '.';
+    if (grp.some(function (a) { return a.j; })) { var fr = P.pieces.pop(); ST.inv.push(fr); P.ropeLen -= fr; msg += ' The ' + fr + ' m rope beyond the junction is free.'; }
+    if (P.anchors.length <= 1) { P.anchors.forEach(function (a) { if (a.tp === 'S') ST.sp++; else ST.sl++; }); ST.inv = ST.inv.concat(P.pieces); L.prog = null; msg += ' The rope is free: back in the bag.'; }
+    log(msg, 'o'); });
+}
+// ---- bags: kept simple. One or two standard bags move at full speed; more means going back and forth.
+// A big speleo bag holds twice as much but cannot pass a crawl, a laminator or a squeeze. The rig stays at the entrance. ----
+var BAGCAP = { std: 12, big: 24 };
+function bagLoad() { return ST.inv.reduce(function (a, l) { return a + l / 10; }, 0) + ST.sp / 12 + ST.sl / 12 + 3; } // 10 m of rope = 1 point; kit (light, food, stove, drum) = 3
+function bagCap() { return ST.bags.std * BAGCAP.std + ST.bags.big * BAGCAP.big; }
+function trips() { var u = ST.bags.std + 2 * ST.bags.big; return u <= 2 ? 1 : 2 * Math.ceil(u / 2) - 1; }
+function depotHere() { var me = posXYZ(ST.pos); return ST.depots.filter(function (d) { var p = posXYZ(d.pos); return Math.hypot(p.x - me.x, p.y - me.y) < 2 && Math.abs(p.z - me.z) < 2; }); }
+function leaveBag(big) {
+  var kind = big ? 'big' : ST.bags.big ? 'big' : 'std'; if (!ST.bags[kind]) return false;
+  var cap = bagCap() - BAGCAP[kind]; if (bagLoad() > cap + 1e-6) { log('The rest of the kit does not fit in the other bags: rig or leave ropes first.', 'w'); dirtyPanel = true; return false; }
+  ST.bags[kind]--; var dp = depotHere()[0]; if (dp) dp[kind]++; else ST.depots.push({ pos: { leg: ST.pos.leg, t: ST.pos.t }, std: kind === 'std' ? 1 : 0, big: kind === 'big' ? 1 : 0 });
+  log('Left a ' + (kind === 'big' ? 'big' : 'standard') + ' bag here (the kit repacked into the others).'); dirtyPanel = true; return true;
+}
+function pickBags() { var ds = depotHere(); if (!ds.length) return; ds.forEach(function (d) { ST.bags.std += d.std; ST.bags.big += d.big; }); ST.depots = ST.depots.filter(function (d) { return ds.indexOf(d) < 0; }); log('Picked up the bags left here.'); dirtyPanel = true; }
+// ---- skill scaling (proposed, to tune) ----
+var SKILLTABLE = [0, 30, 60, 90, 100];
+function skillStress() { return SKILL >= 90 ? 2 : SKILL >= 50 ? 1 : 0; }
+function skillFatigue() { return 1.2 - 0.4 * SKILL / 100; }
+function skillInjury() { return 1.5 - 1.0 * SKILL / 100; }
+// ---- water coherence: streams run downhill to their outlet; sumps sit where the water ends ----
+function waterCheck() {
+  var act = G.legs.filter(function (L) { return L.active && !L.sump; }), issues = [];
+  if (!act.length) return 'no stream';
+  var lvl = function (L) { return Math.min(L.za, L.zb); }, minF = Math.min.apply(null, G.legs.filter(function (L) { return L.active; }).map(lvl)), maxZ = Math.max.apply(null, act.map(function (L) { return Math.max(L.za, L.zb); }));
+  var outlet = CLS === 'stream' ? G.trunk[0] : G.trunk[G.trunk.length - 1];
+  if (lvl(outlet) > minF + 0.05) issues.push('outlet not lowest');
+  if (CLS === 'swallet' && G.trunk[0].za < maxZ - 0.05) issues.push('water above the sink');
+  if (CLS === 'stream' && G.trunk[0].za > Math.min.apply(null, act.map(function (L) { return Math.min(L.za, L.zb); })) + 0.05) issues.push('water below the resurgence');
+  return issues.length ? issues.join(', ') : 'coherent: water runs down to the ' + (CLS === 'stream' ? 'resurgence' : CLS === 'through' ? 'lower entrance' : 'terminal sump');
+}
+
+function climb() { var L = ST.choice.L, p = climbRisk(); ST.choice = null;
+  busy('Climbing', 3, 6, function () { if (Math.random() < p) { log('Slipped on the cascade step and fell back: bruised, soaked.', 'w'); ST.wet = 3; ST.path = null; ST.moving = false; ST.target = null; } else { L.cleared = true; log('Climbed the ' + Math.round(Math.abs(L.za - L.zb)) + ' m step.', 'o'); ST.moving = true; } }); }
+function swim() { var L = ST.choice.L; ST.choice = null; L.cleared = true; ST.wet = 3; log('Swimming at the surface; bags float in their drum. Soaked.', 'w'); ST.moving = true; dirtyPanel = true; }
+
+// ================= meander minigame =================
+// A true maze on the vertical plane: cells 1 m wide and 1 m high. Ledges are floors and ceilings (hw), walls are walls (vw).
+// The caver never passes through a ledge or a wall: going up or down needs an opening in the ledge.
+function mazeFor(L) {
+  if (L.mz) return L.mz;
+  // size from the meander on the map: 1 m cells along its length and up its height
+  var r = rng(G.seed * 31 + L.i * 977), C = clamp(Math.round(L.hl), 10, 34), Rr = clamp(Math.round(L.roof - L.floor), 6, 15);
+  // layering from the meander's nature: a narrow cleft has more ledges, an active one is more cut, a deep incision has more walls
+  var pLedge = clamp(0.55 + (1.2 - L.w) * 0.8, 0.45, 0.95), gapMin = L.active ? 2 : 4, gapMax = L.active ? 6 : 9, pWall = clamp(0.04 + (1.2 - L.w) * 0.08 + L.drop * 0.006, 0.03, 0.12);
+  function opening(nd) { var z = G.nodes[nd].z, r0 = clamp(Math.round(z - L.floor), 0, Rr - 2), others = G.nodes[nd].legs.filter(function (li) { return li !== L.i; }).map(LEG).sort(function (a, b) { return b.w - a.w; });
+    var isEnt = G.ents.some(function (e) { return e.node === nd; });
+    if (!others.length && !isEnt) return null; // a dead end: no output on this side
+    if (!others.length) return { r0: r0, r1: Math.min(Rr - 1, r0 + 1), others: [] }; // the entrance: open to the surface
+    var main = others[0], hs = clamp(Math.round(main.el === 'pitch' ? 2 : main.h), 1, 3);
+    return { r0: r0, r1: Math.min(Rr - 1, r0 + hs - 1), others: others.slice(1) }; }
+  var oa = opening(L.a), ob = opening(L.b), sides = [];
+  if (oa) oa.others.forEach(function (M) { sides.push({ leg: M.i, node: L.a, col: 2, r0: oa.r0, r1: Math.min(Rr - 1, oa.r0 + 1) }); });
+  if (ob) ob.others.forEach(function (M) { sides.push({ leg: M.i, node: L.b, col: C - 3, r0: ob.r0, r1: Math.min(Rr - 1, ob.r0 + 1) }); });
+  var best = null, bestD = -2, M;
+  for (var tries = 0; tries < 160; tries++) {
+    var hw = [], vw = [];
+    for (var y = 0; y <= Rr; y++) { var row = new Uint8Array(C);
+      if (y === 0 || y === Rr) row.fill(1);
+      else if (r() < pLedge) { row.fill(1); var c = I(0, gapMax); while (c < C) { var g = r() < 0.12 ? I(3, 5) : I(1, 2); for (var k = c; k < c + g && k < C; k++) row[k] = 0; c += g + I(gapMin, gapMax); } }
+      else { var c2 = I(0, 4); while (c2 < C) { var sg = I(2, 4); for (var k2 = c2; k2 < c2 + sg && k2 < C; k2++) row[k2] = 1; c2 += sg + I(3, 7); } }
+      hw.push(row); }
+    for (var y2 = 0; y2 < Rr; y2++) { var w = new Uint8Array(C + 1); w[0] = 1; w[C] = 1; for (var b = 1; b < C; b++) if (r() < pWall) w[b] = 1; vw.push(w); }
+    M = { L: L, C: C, Rr: Rr, hw: hw, vw: vw, oa: oa, ob: ob, sides: sides, dry: true, seed: G.seed * 7 + L.i };
+    mzOpen(M);
+    var ok = mzConnected(M), d = ok ? mzDist(M) : -1;
+    if (ok && d > bestD) { bestD = d; best = M; }
+    if (ok && (d >= C + 4 || !oa || !ob)) break; // takes some ups and downs, not a straight walk
+  }
+  if (!best) { best = M; mzCarve(best, r); } // never leave a meander with a way on unsolvable
+  best.dry = false; L.mz = best; return best;
+}
+function mzOpen(M) { // openings are open space: no wall at the edge, no ledge inside them
+  var C = M.C;
+  if (M.oa) for (var y = M.oa.r0; y <= M.oa.r1; y++) { M.vw[y][0] = 0; M.vw[y][1] = 0; if (y > M.oa.r0) { M.hw[y][0] = 0; M.hw[y][1] = 0; } }
+  if (M.ob) for (var y2 = M.ob.r0; y2 <= M.ob.r1; y2++) { M.vw[y2][C] = 0; M.vw[y2][C - 1] = 0; if (y2 > M.ob.r0) { M.hw[y2][C - 1] = 0; M.hw[y2][C - 2] = 0; } }
+  M.sides.forEach(function (sd) { for (var y3 = sd.r0 + 1; y3 <= sd.r1; y3++) M.hw[y3][sd.col] = 0; });
+}
+function mzOpenings(M) { var o = []; if (M.oa) o.push({ col: 0, r0: M.oa.r0, r1: M.oa.r1 }); if (M.ob) o.push({ col: M.C - 1, r0: M.ob.r0, r1: M.ob.r1 }); M.sides.forEach(function (s) { o.push(s); }); return o; }
+function mzConnected(M) { var ops = mzOpenings(M); if (ops.length < 2) return true; var st = ops[0].r0 * 100 + ops[0].col, prev = mzBfs(M, st);
+  return ops.every(function (op) { for (var y = op.r0; y <= op.r1; y++) if (prev[y * 100 + op.col] !== undefined) return true; return false; }); }
+function mzCarve(M, r) { // carve a winding way from the entry to every other opening
+  var ops = mzOpenings(M); if (ops.length < 2) return; var s = ops[0];
+  ops.slice(1).forEach(function (t) { var y = s.r0, c = s.col, guard = 0;
+    while ((c !== t.col || y < t.r0 || y > t.r1) && guard++ < 500) {
+      if (c !== t.col && (r() < 0.7 || (y >= t.r0 && y <= t.r1))) { var dc = t.col > c ? 1 : -1; M.vw[y][Math.max(c, c + dc)] = 0; c += dc; }
+      else { var dy = y < t.r0 ? 1 : y > t.r1 ? -1 : (y + 1 < M.Rr ? 1 : -1); if (dy > 0) M.hw[y + 1][c] = 0; else M.hw[y][c] = 0; y += dy; } } });
+}
+function mzWaterRow(M) { return M.dry ? -1e9 : WS[M.L.i].lv - M.L.floor; }
+function mzAir(M, y) { return mzWaterRow(M) < y + 0.75; } // no swimming under water without gear
+function mzNb(M, y, c) {
+  var out = [];
+  if (c + 1 < M.C && !M.vw[y][c + 1]) out.push([y, c + 1]);
+  if (c - 1 >= 0 && !M.vw[y][c]) out.push([y, c - 1]);
+  if (y + 1 < M.Rr && !M.hw[y + 1][c]) out.push([y + 1, c]); // up through an opening in the ledge above
+  if (y - 1 >= 0 && !M.hw[y][c]) out.push([y - 1, c]);       // down through an opening in the ledge below
+  return out.filter(function (q) { return mzAir(M, q[0]); });
+}
+function mzBfs(M, from, only) { var prev = {}, q = [from]; prev[from] = -1;
+  while (q.length) { var u = q.shift(); mzNb(M, Math.floor(u / 100), u % 100).forEach(function (n) { var v = n[0] * 100 + n[1]; if (only && !only.has(v)) return; if (prev[v] === undefined) { prev[v] = u; q.push(v); } }); }
+  return prev; }
+function mzDist(M) { if (!M.oa || !M.ob) return 0; var best = -1;
+  for (var y = M.oa.r0; y <= M.oa.r1; y++) { if (!mzAir(M, y)) continue; var prev = mzBfs(M, y * 100);
+    for (var y2 = M.ob.r0; y2 <= M.ob.r1; y2++) { var k = y2 * 100 + M.C - 1; if (prev[k] === undefined) continue; var n = 0; while (prev[k] !== -1) { k = prev[k]; n++; } if (best < 0 || n < best) best = n; } }
+  return best; }
+function mzSee() { // light follows the open space of the meander: walls and ledges stop it; water does not
+  var M = MZ.M, r = lightRange(); if (!M.seen) M.seen = new Set(); var dist = {}, q = [MZ.y * 100 + MZ.c]; dist[q[0]] = 0;
+  while (q.length) { var u = q.shift(), y = Math.floor(u / 100), c = u % 100; M.seen.add(u); if (dist[u] >= r) continue;
+    [[y, c + 1, c + 1 < M.C && !M.vw[y][c + 1]], [y, c - 1, c > 0 && !M.vw[y][c]], [y + 1, c, y + 1 < M.Rr && !M.hw[y + 1][c]], [y - 1, c, y > 0 && !M.hw[y][c]]].forEach(function (n) { if (!n[2]) return; var v = n[0] * 100 + n[1]; if (dist[v] === undefined) { dist[v] = dist[u] + 1; q.push(v); } }); }
+}
+function openMeander(L, fromA) {
+  var M = mazeFor(L), o = fromA ? M.oa : M.ob, c = fromA ? 0 : M.C - 1, y = -1;
+  for (var yy = o.r0; yy <= o.r1; yy++) if (mzAir(M, yy)) { y = yy; break; }
+  if (y < 0) { log('The way into the meander is under water here.', 'w'); ST.choice = null; ST.path = null; dirtyPanel = true; return; }
+  MZ = { M: M, y: y, c: c, fromA: fromA, steps: 0, min: 0, path: [], timer: 0, away: false, flood: 0 }; mzSee();
+  ST.choice = null; ST.moving = false; document.getElementById('mz').classList.add('on'); drawMaze();
+}
+function mzNoise(M, x, y, s) { return vn(x, y, M.seed * 13 + s) * 2 - 1; }
+function drawMaze() {
+  var M = MZ.M, L = M.L, cell = clamp(Math.floor(900 / M.C), 18, 34), pad = 22, Wd = M.C * cell + 2 * pad, Ht = M.Rr * cell + 2 * pad, wl = mzWaterRow(M);
+  function X(c) { return pad + c * cell; } function YB(y) { return pad + (M.Rr - y) * cell; } // the boundary under row y
+  function pts(a) { return a.map(function (p) { return f1(p[0]) + ',' + f1(p[1]); }).join(' '); }
+  var o = ['<rect width="' + Wd + '" height="' + Ht + '" fill="#3A342C"/>'];
+  // the cleft: bumpy roof and floor, rock beyond
+  var top = [], bot = [], n = M.C * 3;
+  for (var i = 0; i <= n; i++) { var x = pad + i * (M.C * cell) / n; top.push([x, pad + 3 + 5 * mzNoise(M, i / 3, 1, 1) + 3]); bot.push([x, pad + M.Rr * cell - 3 + 4 * mzNoise(M, i / 3, 2, 2) - 2]); }
+  o.push('<polygon points="' + pts(top.concat(bot.reverse())) + '" fill="#E9E0CE"/>');
+  // erosion scallops on the far wall
+  for (var y = 0; y < M.Rr; y++) { var d = ''; for (var j = 0; j <= n; j++) { var x2 = pad + j * (M.C * cell) / n, yy = YB(y) - cell * 0.55 + 3 * mzNoise(M, j / 2, y + 7, 3); d += (j ? 'L' : 'M') + f1(x2) + ' ' + f1(yy); } o.push('<path d="' + d + '" stroke="#D8CDB7" stroke-width="1.2" fill="none"/>'); }
+  // side ways, dotted on the far wall
+  M.sides.forEach(function (sd) { var cx = X(sd.col) + cell / 2, cy = (YB(sd.r1 + 1) + YB(sd.r0)) / 2, rx = cell * 0.85, ry = (sd.r1 - sd.r0 + 1) * cell / 2, bl = [];
+    for (var a = 0; a < 20; a++) { var th = a / 20 * 6.283, k = 1 + 0.12 * mzNoise(M, Math.cos(th) * 2 + sd.col, Math.sin(th) * 2, 4); bl.push([cx + Math.cos(th) * rx * k, cy + Math.sin(th) * ry * k]); }
+    o.push('<polygon points="' + pts(bl) + '" fill="#D6CAB2" stroke="#27231E" stroke-width="1.4" stroke-dasharray="3 3"/><text x="' + f1(cx) + '" y="' + f1(cy - ry - 5) + '" font-family="IBM Plex Mono, monospace" font-size="10" text-anchor="middle" fill="#27231E">side way</text>'); });
+  // water, with a wavy surface
+  if (wl > 0) { var wy = YB(0) - wl * cell, wv = []; for (var q = 0; q <= n; q++) wv.push([pad + q * (M.C * cell) / n, wy + 1.5 * Math.sin(q * 0.9 + MZ.steps)]); wv.push([pad + M.C * cell, Ht - pad], [pad, Ht - pad]); o.push('<polygon points="' + pts(wv) + '" fill="' + (MZ.flood ? '#8C6E45' : '#3F7DA5') + '" opacity=".62"/>'); }
+  // ledges: rock shelves with a bumpy underside and tapered ends
+  for (var y2 = 1; y2 < M.Rr; y2++) { var row = M.hw[y2], c = 0; while (c < M.C) { if (!row[c]) { c++; continue; } var s = c; while (c < M.C && row[c]) c++;
+      var x0 = X(s) + 2, x1 = X(c) - 2, yb = YB(y2), up = [], dn = [], m = Math.max(3, (c - s) * 3);
+      for (var k = 0; k <= m; k++) { var t = k / m, xx = x0 + (x1 - x0) * t, tap = Math.min(1, Math.min(t, 1 - t) * 6); up.push([xx, yb - 2.5 * tap + 1.5 * mzNoise(M, xx / 9, y2, 5)]); dn.push([xx, yb + (cell * 0.2 + 3 * mzNoise(M, xx / 6, y2 + 3, 6)) * tap + 1]); }
+      o.push('<polygon points="' + pts(up.concat(dn.reverse())) + '" fill="#6E5B46" stroke="#4A3C2E" stroke-width="1"/>'); } }
+  // walls: rock ribs spanning one row
+  for (var y3 = 0; y3 < M.Rr; y3++) for (var b = 1; b < M.C; b++) if (M.vw[y3][b]) { var xm = X(b), ya = YB(y3 + 1) - 2, yz = YB(y3) + 2, lf = [], rt = [];
+      for (var k2 = 0; k2 <= 6; k2++) { var t2 = k2 / 6, yy2 = ya + (yz - ya) * t2, wd = cell * 0.13 * (0.7 + 0.6 * Math.sin(Math.PI * t2)); lf.push([xm - wd + 2 * mzNoise(M, b, yy2 / 6, 7), yy2]); rt.push([xm + wd + 2 * mzNoise(M, b + 9, yy2 / 6, 8), yy2]); }
+      o.push('<polygon points="' + pts(lf.concat(rt.reverse())) + '" fill="#4A3F33" stroke="#33291F" stroke-width="1"/>'); }
+  // the ends of the cleft, open only where the passages meet the meander
+  [[M.oa, 0, true], [M.ob, M.C, false]].forEach(function (q) { var x = X(q[1]);
+    o.push('<rect x="' + f1(q[2] ? 0 : x) + '" y="0" width="' + f1(pad + 2) + '" height="' + Ht + '" fill="#3A342C"/>');
+    if (q[0] && !(function () { for (var yy = q[0].r0; yy <= q[0].r1; yy++) if (M.seen && M.seen.has(yy * 100 + (q[2] ? 0 : M.C - 1))) return true; return false; })()) return; // not seen yet: no spoiler
+    if (!q[0]) { if (!M.seen || !M.seen.has((q[2] ? 0 : M.C - 1) + 100 * Math.min(M.Rr - 1, 0))) { var any = false; for (var yz = 0; yz < M.Rr; yz++) if (M.seen && M.seen.has(yz * 100 + (q[2] ? 0 : M.C - 1))) any = true; if (!any) return; } o.push('<text x="' + f1(q[2] ? x + 6 : x - 6) + '" y="' + f1(pad + 14) + '" font-family="IBM Plex Mono, monospace" font-size="10" font-weight="600" text-anchor="' + (q[2] ? 'start' : 'end') + '" fill="#A4512D">dead end</text>'); return; }
+    var y0 = YB(q[0].r1 + 1) + 2, y1 = YB(q[0].r0) - 2; o.push('<rect x="' + f1(q[2] ? 0 : x - 1) + '" y="' + f1(y0) + '" width="' + f1(pad + 3) + '" height="' + f1(y1 - y0) + '" fill="#E9E0CE"/>');
+    o.push('<text x="' + f1(q[2] ? x + 4 : x - 4) + '" y="' + f1(y0 - 5) + '" font-family="IBM Plex Mono, monospace" font-size="10" font-weight="600" text-anchor="' + (q[2] ? 'start' : 'end') + '" fill="#2F6E95">' + (q[2] === MZ.fromA ? 'you came in here' : 'way on') + '</text>'); });
+  var fog = ''; for (var fy = 0; fy < M.Rr; fy++) for (var fc = 0; fc < M.C; fc++) if (!M.seen.has(fy * 100 + fc)) fog += '<rect x="' + f1(X(fc) - 1.5) + '" y="' + f1(YB(fy + 1) - 1.5) + '" width="' + f1(cell + 3) + '" height="' + f1(cell + 3) + '"/>';
+  o.push('<g fill="#2B2620">' + fog + '</g>');
+  o.push('<circle cx="' + f1(X(MZ.c) + cell / 2) + '" cy="' + f1(YB(MZ.y) - cell * 0.45) + '" r="' + f1(cell * 0.27) + '" fill="#E8632B" stroke="#fff" stroke-width="2"/>');
+  var svg = document.getElementById('mzsvg'); svg.setAttribute('viewBox', '0 0 ' + Wd + ' ' + Ht); svg.innerHTML = o.join('');
+  MZ.geo = { cell: cell, pad: pad };
+  document.getElementById('mzT').textContent = 'Meander · ' + Math.round(L.hl) + ' m long · ' + Math.round(L.roof - L.floor) + ' m high';
+  document.getElementById('mzInfo').innerHTML = '<span>' + f1(MZ.min) + ' game min</span><span>' + MZ.steps + ' moves</span><span>entry ' + f1(G.nodes[MZ.fromA ? L.a : L.b].z - L.floor) + ' m above the floor' + (function () { var op = MZ.fromA ? M.ob : M.oa, col = MZ.fromA ? M.C - 1 : 0; if (!op) return ''; for (var yy = op.r0; yy <= op.r1; yy++) if (M.seen.has(yy * 100 + col)) return ', way on ' + f1(G.nodes[MZ.fromA ? L.b : L.a].z - L.floor) + ' m'; return ', way on not seen yet'; })() + '</span>' + (wl > 0 ? '<span style="color:' + (MZ.flood ? '#8C6E45' : '#2F6E95') + '">water ' + f1(wl) + ' m deep' + (MZ.flood ? ', rising' : '') + '</span>' : '') + (MZ.msg ? '<span style="color:#A4512D">' + MZ.msg + '</span>' : '');
+  document.getElementById('mzFlood').disabled = !!MZ.flood;
+}
+function mazeClick(e) {
+  if (!MZ || MZ.timer) return; var svg = document.getElementById('mzsvg'), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; var p = pt.matrixTransform(svg.getScreenCTM().inverse()), g = MZ.geo, M = MZ.M;
+  var c = clamp(Math.floor((p.x - g.pad) / g.cell), 0, M.C - 1), y = clamp(M.Rr - 1 - Math.floor((p.y - g.pad) / g.cell), 0, M.Rr - 1);
+  if (!mzAir(M, y)) { MZ.msg = 'Under water: no way without diving gear.'; drawMaze(); MZ.msg = ''; return; }
+  if (!M.seen.has(y * 100 + c)) { MZ.msg = 'You cannot see there yet.'; drawMaze(); MZ.msg = ''; return; }
+  var prev = mzBfs(M, MZ.y * 100 + MZ.c, M.seen), k = y * 100 + c;
+  if (prev[k] === undefined) { MZ.msg = 'No way from here to there.'; drawMaze(); MZ.msg = ''; return; }
+  var path = []; while (k !== -1 && k !== undefined) { path.unshift(k); k = prev[k]; } path.shift();
+  MZ.path = path; stepMaze();
+}
+function stepMaze() {
+  if (!MZ) return; if (!MZ.path.length) { MZ.timer = 0; return; }
+  var k = MZ.path.shift(), y = Math.floor(k / 100), c = k % 100, vert = y !== MZ.y;
+  MZ.min += (vert ? 0.6 : 0.25) * skillTime() * trips(); MZ.steps++; MZ.y = y; MZ.c = c; mzSee(); if (c >= 2 && c <= MZ.M.C - 3) MZ.away = true; if (y < mzWaterRow(MZ.M)) ST.wet = Math.max(ST.wet, 2);
+  if (MZ.flood) floodStep();
+  if (!MZ) return; drawMaze();
+  var M = MZ.M, L = M.L, out = null, entryCol = MZ.fromA ? 0 : M.C - 1;
+  if (M.ob && c === M.C - 1 && y >= M.ob.r0 && y <= M.ob.r1 && (entryCol !== c || MZ.away)) out = { node: L.b, leg: null };
+  if (M.oa && c === 0 && y >= M.oa.r0 && y <= M.oa.r1 && (entryCol !== c || MZ.away)) out = { node: L.a, leg: null };
+  M.sides.forEach(function (sd) { if (c === sd.col && y >= sd.r0 && y <= sd.r1 && MZ.away && !MZ.path.length) out = { node: sd.node, leg: sd.leg }; });
+  if (out) { MZ.path = []; MZ.timer = setTimeout(function () { exitMaze(out); }, 250); return; }
+  MZ.timer = setTimeout(stepMaze, 160 / Math.sqrt(MULT));
+}
+// a flood: the whole cave's water rises; in the maze, cells under water close and the caver must climb or get out
+function floodStep() {
+  var f = document.getElementById('flood'); f.value = Math.min(100, +f.value + 3); WS = water(G, FL()); fillWater(); dirtyPanel = true;
+  var M = MZ.M; if (mzAir(M, MZ.y)) return;
+  var prev = {}, q = [MZ.y * 100 + MZ.c], found = null; prev[q[0]] = -1;
+  while (q.length && !found) { var u = q.shift(), uy = Math.floor(u / 100), uc = u % 100;
+    [[uy, uc + 1, !M.vw[uy][uc + 1]], [uy, uc - 1, uc > 0 && !M.vw[uy][uc]], [uy + 1, uc, uy + 1 < M.Rr && !M.hw[uy + 1][uc]], [uy - 1, uc, uy > 0 && !M.hw[uy][uc]]].forEach(function (n) {
+      if (!n[2] || n[1] < 0 || n[1] >= M.C || n[0] < 0 || n[0] >= M.Rr) return; var v = n[0] * 100 + n[1]; if (prev[v] !== undefined) return; prev[v] = u; if (mzAir(M, n[0]) && !found) found = v; q.push(v); }); }
+  if (found !== null) { MZ.y = Math.floor(found / 100); MZ.c = found % 100; mzSee(); MZ.min += 1; MZ.path = []; MZ.msg = 'The water reached you: you climbed away from it.'; ST.wet = 3; log('Flood in the meander: the water reached you, you climbed above it.', 'w'); }
+  else { log('Caught by the flood in the meander: swept back to the entry, soaked and shaken.', 'w'); ST.wet = 3; MZ.min += 10; clearTimeout(MZ.timer); var Lm = M.L; exitMaze({ node: MZ.fromA ? Lm.a : Lm.b, leg: null }); }
+}
+function exitMaze(out) {
+  var L = MZ.M.L, through = out.node !== (MZ.fromA ? L.a : L.b);
+  clearInterval(MZ.iv); ST.clock += MZ.min;
+  if (out.leg !== null) { var S = LEG(out.leg); ST.pos = { leg: S.i, t: S.a === out.node ? 0 : 1 }; log('Left the meander by a side way (' + f1(MZ.min) + ' game min).', 'o'); }
+  else { ST.pos = { leg: L.i, t: out.node === L.a ? 0 : 1 }; if (through) { L.mzSolved = Math.max(1, MZ.min); log('Through the meander in ' + f1(MZ.min) + ' game min. The way is known now.', 'o'); } else log('Back out of the meander.'); }
+  MZ = null; document.getElementById('mz').classList.remove('on'); ST.path = null; ST.moving = false; ST.target = null; light(false); dirtyPanel = true; dirtyMask = true;
+}
+document.getElementById('mzsvg').addEventListener('click', mazeClick);
+document.getElementById('mzBack').onclick = function () { if (!MZ) return; clearTimeout(MZ.timer); var L = MZ.M.L; exitMaze({ node: MZ.fromA ? L.a : L.b, leg: null }); };
+document.getElementById('mzFlood').onclick = function () { if (!MZ || MZ.flood) return; MZ.flood = 1; MZ.iv = setInterval(function () { if (!MZ) return; floodStep(); if (MZ) drawMaze(); }, 1500 / Math.sqrt(MULT)); drawMaze(); };
+
+// ================= drawing =================
+var INK = '#27231E', PAPER = '#F7F3EA', ROPE = '#C9A227', SPIT = '#B4442E', SLING = '#3F7A3A', ME = '#E8632B', ROCKBG = '#2E2A25';
+var NS = ' vector-effect="non-scaling-stroke"';
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+var DARKMAP = { '#3A332B': '#F1EADC', '#5A5045': '#E2D8C6', '#27231E': '#F1EADC', '#8A8173': '#B8AE9E', '#24506F': '#8CC0E0' };
+function T(x, y, s, o) { o = o || {}; var dk = MODE !== 'full', fill = o.fill || '#3A332B'; if (dk && DARKMAP[fill]) fill = DARKMAP[fill]; return '<text x="' + f1(x) + '" y="' + f1(y) + '" font-family="IBM Plex Mono, monospace" font-size="' + (o.size || 10) + '" fill="' + fill + '" text-anchor="' + (o.anchor || 'middle') + '" paint-order="stroke" stroke="' + (dk ? '#24211D' : PAPER) + '" stroke-width="3" stroke-linejoin="round"' + (o.weight ? ' font-weight="' + o.weight + '"' : '') + '>' + esc(s) + '</text>'; }
+var CAM = { p: { s: 5, tx: 0, ty: 0, H: 460 }, q: { s: 5, sv: 5, tx: 0, ty: 0, H: 300 } }, BUILT = { plan: null, side: null };
+function pstr(a) { return a.map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' '); }
+function nz(L, a, b, s) { return vn(a, b, L.i * 7 + s * 101) * 2 - 1; }
+function bottomOf(L) { return L.child !== undefined ? G.nodes[G.legs[L.child].b] : G.nodes[L.b]; }
+
+function bounds() { var b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, z0: 1e9, z1: -1e9, u0: 1e9, u1: -1e9 };
+  G.legs.forEach(function (L) { var r = Math.max(L.w, L.el === 'chamber' ? L.hl : 0) / 2; [L.a, L.b].forEach(function (n) { var N = G.nodes[n]; b.x0 = Math.min(b.x0, N.x - r); b.x1 = Math.max(b.x1, N.x + r); b.y0 = Math.min(b.y0, N.y - r); b.y1 = Math.max(b.y1, N.y + r); b.u0 = Math.min(b.u0, U_(N.x, N.y) - r); b.u1 = Math.max(b.u1, U_(N.x, N.y) + r); }); b.z0 = Math.min(b.z0, L.floor); b.z1 = Math.max(b.z1, L.roof, L.za, L.zb); }); return b; }
+function camera() {
+  var me = posXYZ(ST.pos), b = bounds(), P = CAM.p, Q = CAM.q;
+  if (MODE === 'full') {
+    var dx = b.x1 - b.x0 + 16, dy = b.y1 - b.y0 + 16; P.s = Math.min(1000 / dx, 560 / dy, 12); P.H = Math.max(260, Math.ceil(dy * P.s)); P.tx = 500 - (b.x0 + b.x1) / 2 * P.s; P.ty = P.H / 2 - (b.y0 + b.y1) / 2 * P.s;
+    var du = b.u1 - b.u0 + 16; Q.s = PJ === 's' ? P.s : Math.min(1000 / du, 12); Q.tx = PJ === 's' ? P.tx : 500 - (b.u0 + b.u1) / 2 * Q.s;
+    var dz = b.z1 - b.z0 + 8; Q.sv = Math.min(Q.s, 480 / dz); Q.H = Math.max(150, Math.ceil(dz * Q.sv + 20)); Q.ty = 10 + (b.z1 + 4) * Q.sv;
+  } else {
+    P.s = 1000 / SPAN; P.H = 460; P.tx = 500 - me.x * P.s; P.ty = P.H / 2 - me.y * P.s;
+    Q.s = P.s; Q.sv = P.s; Q.H = 300; Q.tx = 500 - U_(me.x, me.y) * Q.s; Q.ty = Q.H / 2 + me.z * Q.sv;
+  }
+}
+function wPlan(x, y) { return [x * CAM.p.s + CAM.p.tx, y * CAM.p.s + CAM.p.ty]; }
+function wSide(u, z) { return [u * CAM.q.s + CAM.q.tx, -z * CAM.q.sv + CAM.q.ty]; }
+// the side view looks from the less compact of south and east (decided; it hints at the cave's shape)
+function autoProjection() { var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; G.nodes.forEach(function (N) { x0 = Math.min(x0, N.x); x1 = Math.max(x1, N.x); y0 = Math.min(y0, N.y); y1 = Math.max(y1, N.y); }); return x1 - x0 >= y1 - y0 ? 's' : 'e'; }
+
+// ---- organic outlines: lvl 0 = sketch (smooth), lvl 1 = surveyed (bumpy, detailed) ----
+function legOutline(L, lvl, ws) {
+  ws = ws || 1; var A = G.nodes[L.a], B = G.nodes[L.b], dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 0.01, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+  if (L.el === 'chamber') { var mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, rx = (L.hl / 2 + 0.5) * ws, ry = L.w / 2 * ws, N = lvl ? 80 : 30, out = [];
+    for (var i = 0; i < N; i++) { var th = i / N * 6.2832, c = Math.cos(th), s = Math.sin(th), k = 1 + 0.13 * nz(L, c * 1.5 + 5, s * 1.5 + 5, 1) + (lvl ? 0.06 * nz(L, c * 6 + 9, s * 6 + 9, 2) + 0.03 * nz(L, c * 14, s * 14, 12) : 0);
+      out.push([mx + ux * c * rx * k + nx * s * ry * k, my + uy * c * rx * k + ny * s * ry * k]); }
+    return out; }
+  var step = lvl ? 0.5 : 1.4, n = Math.max(2, Math.ceil(len / step)), meand = L.el === 'meander', amp = meand ? Math.min(2.4, 0.6 + len * 0.05) : Math.min(L.w * 0.3, 1.4), Lf = [], Rt = [], hw0 = Math.max(0.22, L.w / 2 * ws);
+  for (var j = 0; j <= n; j++) { var t = j / n, d0 = t * len, taper = Math.sin(Math.PI * t), off = amp * taper * (meand ? Math.sin(d0 / 2.3 + L.i) * 0.75 + 0.3 * nz(L, d0 / 5, 1, 3) : nz(L, d0 / 7, 1, 3));
+    var wl = hw0 * (1 + 0.2 * nz(L, d0 / 5, 2, 4) + (lvl ? 0.22 * nz(L, d0 / 1.2, 3, 5) + 0.1 * nz(L, d0 / 0.5, 3, 15) : 0)), wr = hw0 * (1 + 0.2 * nz(L, d0 / 5, 4, 6) + (lvl ? 0.22 * nz(L, d0 / 1.2, 5, 7) + 0.1 * nz(L, d0 / 0.5, 5, 17) : 0));
+    var cx = A.x + ux * d0 + nx * off, cy = A.y + uy * d0 + ny * off; Lf.push([cx + nx * Math.max(0.15, wl), cy + ny * Math.max(0.15, wl)]); Rt.push([cx - nx * Math.max(0.15, wr), cy - ny * Math.max(0.15, wr)]); }
+  var pts = Lf.slice();
+  for (var k1 = 1; k1 < 7; k1++) { var p1 = k1 / 7 * Math.PI, vx = nx * Math.cos(p1) + ux * Math.sin(p1), vy = ny * Math.cos(p1) + uy * Math.sin(p1); pts.push([B.x + vx * hw0, B.y + vy * hw0]); }
+  pts = pts.concat(Rt.slice().reverse());
+  for (var k2 = 1; k2 < 7; k2++) { var p2 = k2 / 7 * Math.PI, wx = -nx * Math.cos(p2) - ux * Math.sin(p2), wy = -ny * Math.cos(p2) - uy * Math.sin(p2); pts.push([A.x + wx * hw0, A.y + wy * hw0]); }
+  return pts;
+}
+function planDrawn(L) { return !((L.el === 'pitch' && L.hl < 3) || L.el === 'window' || L.under !== undefined); }
+function planBands() { var groups = {}; G.legs.forEach(function (L) { if (!planDrawn(L)) return; var k = bandOf(L); (groups[k] = groups[k] || []).push(L); }); return groups; }
+function planLayer(lvl) {
+  var zmin = 0; G.nodes.forEach(function (N) { zmin = Math.min(zmin, N.z); });
+  var groups = planBands(), keys = Object.keys(groups).map(Number).sort(function (a, b) { return a - b; }), o = [], defs = '';
+  keys.forEach(function (k) { var g = groups[k], t = clamp(-((k * 10) / Math.min(-20, zmin)), 0, 1), fl = 'rgb(' + Math.round(240 - 30 * t) + ',' + Math.round(234 - 34 * t) + ',' + Math.round(222 - 42 * t) + ')', polys = g.map(function (L) { return pstr(legOutline(L, lvl)); });
+    polys.forEach(function (p) { o.push('<polygon points="' + p + '" fill="' + INK + '" stroke="' + INK + '" stroke-width="2.8" stroke-linejoin="round"' + NS + '/>'); });
+    polys.forEach(function (p) { o.push('<polygon points="' + p + '" fill="' + fl + '"/>'); });
+    o.push('<g class="wband" data-k="' + k + '" data-l="' + lvl + '"></g>');
+    if (lvl) { defs += '<clipPath id="cb' + k + '">' + polys.map(function (p) { return '<polygon points="' + p + '"/>'; }).join('') + '</clipPath>';
+      if (G.cont[k]) o.push('<g clip-path="url(#cb' + k + ')"><path d="' + G.cont[k].thin + '" stroke="#B8A88C" stroke-width=".6" fill="none"' + NS + '/><path d="' + G.cont[k].bold + '" stroke="#9A8668" stroke-width="1.1" fill="none"' + NS + '/></g>');
+      g.forEach(function (L) { o.push(texture(L)); }); } });
+  return { defs: defs, pas: o.join('') };
+}
+function planMarks(detail) {
+  var o = [];
+  G.legs.forEach(function (L) { if (L.el !== 'window') return; var A = G.nodes[L.a], B = G.nodes[L.b], ux = (B.x - A.x) / L.hl, uy = (B.y - A.y) / L.hl, nx = -uy, ny = ux, tk = '', ln = '';
+    for (var t = 0; t <= L.hl; t += 0.5) { var j = 0.12 * nz(L, t / 1.5, 2, 9); ln += (t ? 'L' : 'M') + f2(A.x + ux * t + nx * j) + ' ' + f2(A.y + uy * t + ny * j); }
+    for (var t2 = 0.6; t2 < L.hl; t2 += 1.3) tk += 'M' + f2(A.x + ux * t2) + ' ' + f2(A.y + uy * t2) + 'l' + f2(nx * 0.7) + ' ' + f2(ny * 0.7);
+    o.push('<path d="M' + f2(A.x - nx * 0.6) + ' ' + f2(A.y - ny * 0.6) + 'L' + f2(B.x - nx * 0.6) + ' ' + f2(B.y - ny * 0.6) + '" stroke="#E6DCC8" stroke-width="1.2" stroke-linecap="round"/><path d="' + ln + '" stroke="' + INK + '" stroke-width="1.6" fill="none"' + NS + '/><path d="' + tk + '" stroke="' + INK + '" stroke-width="1"' + NS + '/>'); });
+  G.legs.forEach(function (L) { if (L.el !== 'pitch' || L.ropeOf !== undefined) return; var A = G.nodes[L.a], r = clamp(L.w / 2, 1, 3), tk = '', ring = [];
+    for (var a = 0; a < 24; a++) { var an = a / 24 * 6.283, rr = r * (1 + 0.12 * nz(L, Math.cos(an) * 2, Math.sin(an) * 2, 8)); ring.push([A.x + Math.cos(an) * rr, A.y + Math.sin(an) * rr]); if (a % 2 === 0) tk += 'M' + f2(A.x + Math.cos(an) * rr) + ' ' + f2(A.y + Math.sin(an) * rr) + 'L' + f2(A.x + Math.cos(an) * (rr + 0.8)) + ' ' + f2(A.y + Math.sin(an) * (rr + 0.8)); }
+    o.push('<polygon points="' + pstr(ring) + '" fill="#D9CFBB" stroke="' + INK + '" stroke-width="1.4"' + NS + '/><path d="' + tk + '" stroke="' + INK + '" stroke-width=".9"' + NS + '/>'); });
+  G.feats.forEach(function (f) {
+    if (f.t === 'column') o.push('<circle cx="' + f2(f.x) + '" cy="' + f2(f.y) + '" r=".6" fill="' + INK + '"/>');
+    else if (f.t === 'aven') o.push('<circle cx="' + f2(f.x) + '" cy="' + f2(f.y) + '" r="1.4" fill="none" stroke="' + INK + '" stroke-dasharray="2 2"' + NS + '/><circle cx="' + f2(f.x) + '" cy="' + f2(f.y) + '" r=".35" fill="' + INK + '"/>');
+    else if (f.t === 'choke') { var rr2 = rng(Math.round(f.x * 7 + f.y)); for (var k = 0; k < 5; k++) { var bx = f.x + (rr2() - 0.5) * 3, by = f.y + (rr2() - 0.5) * 3; o.push('<polygon points="' + [0, 1, 2, 3, 4].map(function (q) { var an = q / 5 * 6.28 + rr2(); return f2(bx + Math.cos(an) * 0.8) + ',' + f2(by + Math.sin(an) * 0.8); }).join(' ') + '" fill="' + PAPER + '" stroke="' + INK + '" stroke-width=".8"' + NS + '/>'); } }
+    else if (detail && f.t === 'draught') { var c = Math.cos(f.ang), sn = Math.sin(f.ang); o.push('<path d="M' + f2(f.x - c * 2) + ' ' + f2(f.y - sn * 2) + 'Q' + f2(f.x - sn * 0.7) + ' ' + f2(f.y + c * 0.7) + ' ' + f2(f.x + c * 2) + ' ' + f2(f.y + sn * 2) + 'M' + f2(f.x + c * 2) + ' ' + f2(f.y + sn * 2) + 'l' + f2(-c * 1 - sn * 0.6) + ' ' + f2(-sn * 1 + c * 0.6) + 'M' + f2(f.x + c * 2) + ' ' + f2(f.y + sn * 2) + 'l' + f2(-c * 1 + sn * 0.6) + ' ' + f2(-sn * 1 - c * 0.6) + '" stroke="#5B7FA0" stroke-width="1.4" fill="none"' + NS + '/>'); } });
+  if (detail) G.legs.forEach(function (L) { if (!L.active || L.el === 'pitch' || L.sump || L.hl < 8) return; var A = G.nodes[L.a], B = G.nodes[L.b], dn = A.z >= B.z, sx = dn ? A : B, ex = dn ? B : A, an = Math.atan2(ex.y - sx.y, ex.x - sx.x), c = Math.cos(an), sn = Math.sin(an), mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+    o.push('<path d="M' + f2(mx - c * 0.9 - sn * 0.7) + ' ' + f2(my - sn * 0.9 + c * 0.7) + 'L' + f2(mx + c * 0.6) + ' ' + f2(my + sn * 0.6) + 'L' + f2(mx - c * 0.9 + sn * 0.7) + ' ' + f2(my - sn * 0.9 - c * 0.7) + '" stroke="#2F5F84" stroke-width="1.3" fill="none"' + NS + '/>'); });
+  return o.join('');
+}
+function texture(L) {
+  var A = G.nodes[L.a], B = G.nodes[L.b], len = Math.hypot(B.x - A.x, B.y - A.y); if (len < 1.5) return '';
+  var ux = (B.x - A.x) / len, uy = (B.y - A.y) / len, nx = -uy, ny = ux, w = L.w, r = rng(L.i * 31 + 5), s = '';
+  function P(t, q) { return [A.x + ux * t + nx * q, A.y + uy * t + ny * q]; }
+  var n = Math.floor(len / 2.5);
+  if (L.el === 'boulder' || (L.el === 'chamber' && r() < 0.5)) { var m = Math.min(L.el === 'chamber' ? 26 : 50, Math.floor(len * w / 10) + 3); s += '<g fill="' + PAPER + '" stroke="#4A4036" stroke-width=".7">'; for (var k = 0; k < m; k++) { var p = P(r() * len, (r() - 0.5) * Math.min(w, len) * 0.6), rad = 0.35 + r() * Math.min(1.1, w / 6); s += '<polygon' + NS + ' points="' + [0, 1, 2, 3, 4, 5].map(function (q) { var an = q / 6 * 6.28 + r() * 0.5, rr = rad * (0.7 + r() * 0.5); return f2(p[0] + Math.cos(an) * rr) + ',' + f2(p[1] + Math.sin(an) * rr); }).join(' ') + '"/>'; } s += '</g>'; }
+  if (L.el === 'mud') { s += '<g stroke="#8A6A45" stroke-width="1">'; for (var k2 = 0; k2 < n * 3; k2++) { var p2 = P(r() * len, (r() - 0.5) * w * 0.6); s += '<path' + NS + ' d="M' + f2(p2[0] - 0.4) + ' ' + f2(p2[1]) + 'h.8"/>'; } s += '</g>'; }
+  if (L.el === 'sand') { s += '<g fill="#8A7A5A">'; for (var k3 = 0; k3 < n * 6; k3++) { var p3 = P(r() * len, (r() - 0.5) * w * 0.6); s += '<circle cx="' + f2(p3[0]) + '" cy="' + f2(p3[1]) + '" r=".12"/>'; } s += '</g>'; }
+  if (L.el === 'gours') { s += '<g stroke="#4A6A80" fill="none" stroke-width=".9">'; for (var k4 = 0; k4 < n * 2; k4++) { var p4 = P(r() * len, (r() - 0.5) * w * 0.5); s += '<path' + NS + ' d="M' + f2(p4[0] - 0.6) + ' ' + f2(p4[1]) + 'q.6 .6 1.2 0"/>'; } s += '</g>'; }
+  if (L.el === 'lamin') { s += '<g stroke="' + INK + '" stroke-width=".7" opacity=".7">'; for (var t = 0.6; t < len - 0.6; t += 0.9) { var a1 = P(t, -w * 0.28), a2 = P(t, w * 0.28); s += '<path' + NS + ' d="M' + f2(a1[0]) + ' ' + f2(a1[1]) + 'L' + f2(a2[0]) + ' ' + f2(a2[1]) + '"/>'; } s += '</g>'; }
+  if (L.el === 'slope') { var dn = A.z >= B.z ? 1 : -1; s += '<g stroke="' + INK + '" stroke-width=".9" fill="none">'; for (var t3 = 1.2; t3 < len - 0.8; t3 += 1.5) { var c3 = P(t3, 0); s += '<path' + NS + ' d="M' + f2(c3[0] + nx * 0.7 - ux * 0.5 * dn) + ' ' + f2(c3[1] + ny * 0.7 - uy * 0.5 * dn) + 'L' + f2(c3[0] + ux * 0.5 * dn) + ' ' + f2(c3[1] + uy * 0.5 * dn) + 'L' + f2(c3[0] - nx * 0.7 - ux * 0.5 * dn) + ' ' + f2(c3[1] - ny * 0.7 - uy * 0.5 * dn) + '"/>'; } s += '</g>'; }
+  return s;
+}
+function waterPlan(lvl) {
+  var o = {}, f = FL();
+  G.legs.forEach(function (L) { var w = WS[L.i]; if (!w.wet || !planDrawn(L)) return; var col = w.sump ? 'url(#hatch)' : f > 0.15 && (w.dep > 1.2 || (!L.active && L.el !== 'pool')) ? '#98764A' : w.dep > 1.2 ? '#3F7DA5' : '#7FB0CF';
+    var fr = w.sump ? 0.97 : L.el === 'chamber' ? clamp(w.dep / Math.max(2, L.h * 0.5), 0.15, 0.95) : clamp(0.35 + w.dep / 3, 0.35, 0.95);
+    var k = bandOf(L); o[k] = (o[k] || '') + '<polygon points="' + pstr(legOutline(L, lvl, fr)) + '" fill="' + col + '" opacity=".85"/>'; });
+  return o;
+}
+// ---- side view: projected elevation, organic outlines; connected passages at a similar depth merge with no border across their joins ----
+function sidePoly(L, lvl) {
+  var A = G.nodes[L.a], B = G.nodes[L.b], ua = U_(A.x, A.y), ub = U_(B.x, B.y), lh = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+  var perp = PJ === 's' ? Math.abs((B.y - A.y) / lh) : Math.abs((B.x - A.x) / lh), pad = Math.max(0.35, L.w / 2 * perp), am = lvl ? 1 : 0.4;
+  if (L.el === 'pitch') { var hw = Math.max(0.8, L.w / 2), top = L.za + 1.5, bot = L.zb, n = Math.max(4, Math.ceil((top - bot) / (lvl ? 0.8 : 2))), lf = [], rt = [];
+    for (var i = 0; i <= n; i++) { var t = i / n, z = top + (bot - top) * t, u = ua + (ub - ua) * t; lf.push([u - hw + am * 0.4 * nz(L, z / 1.3, 1, 21), z]); rt.push([u + hw + am * 0.4 * nz(L, z / 1.3, 2, 22), z]); }
+    return lf.concat(rt.reverse()); }
+  var F = [], Rf = [], N = Math.max(4, Math.ceil(Math.abs(ub - ua) / (lvl ? 0.7 : 2)) + (L.el === 'chamber' ? 8 : 0));
+  for (var j = 0; j <= N; j++) { var t2 = j / N, u2 = ua + (ub - ua) * t2, zl = L.za + (L.zb - L.za) * t2, fl = zl, rf, d0 = t2 * L.hl, edge = Math.min(1, Math.min(t2, 1 - t2) * 5);
+    if (L.el === 'pool') fl = (j === 0 || j === N) ? zl : L.floor + (zl - L.floor) * (1 - edge);
+    if (L.el === 'meander') { fl = L.floor; rf = L.roof; }
+    else if (L.el === 'chamber') rf = zl + L.h * (0.35 + 0.65 * Math.sin(Math.PI * t2));
+    else if (L.el === 'window') rf = zl + 2;
+    else rf = zl + L.h;
+    var bumpF = (L.el === 'chamber' || L.el === 'boulder' ? 0.6 : 0.25) * am, bumpR = (L.el === 'chamber' ? 1.2 : L.el === 'meander' ? 0.7 : 0.35) * am;
+    fl += edge * (bumpF * nz(L, d0 / 2.5, 3, 23) + (lvl ? 0.15 * nz(L, d0 / 0.7, 4, 24) : 0)); rf += edge * (bumpR * nz(L, d0 / 3, 5, 25) + (lvl ? 0.25 * nz(L, d0 / 0.8, 6, 26) : 0));
+    if (rf < fl + 0.3) rf = fl + 0.3;
+    F.push([u2, fl]); Rf.push([u2, rf]); }
+  if (ub < ua) { F.reverse(); Rf.reverse(); }
+  var first = F[0], lastF = F[F.length - 1];
+  return [[first[0] - pad, first[1]]].concat(F, [[lastF[0] + pad, lastF[1]], [lastF[0] + pad, Rf[Rf.length - 1][1]]], Rf.slice().reverse(), [[first[0] - pad, Rf[0][1]]]);
+}
+function depthKey(L) { return PJ === 's' ? (G.nodes[L.a].y + G.nodes[L.b].y) : (G.nodes[L.a].x + G.nodes[L.b].x); }
+function sideClusters() { // legs joined at a node and at a similar distance from the viewer are drawn as one shape
+  var key = G.legs.map(depthKey), par = G.legs.map(function (_, i) { return i; });
+  function f(i) { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }
+  G.nodes.forEach(function (N) { N.legs.forEach(function (i) { N.legs.forEach(function (j) { if (i < j && Math.abs(key[i] - key[j]) < 40) par[f(i)] = f(j); }); }); });
+  var g = {}; G.legs.forEach(function (L) { var r = f(L.i); (g[r] = g[r] || []).push(L); });
+  return Object.keys(g).map(function (k) { var arr = g[k]; return { legs: arr, key: arr.reduce(function (a, L) { return a + key[L.i]; }, 0) / arr.length }; }).sort(function (a, b) { return a.key - b.key; }); // far first
+}
+function sideLayer(lvl, clusters) {
+  var o = [], defs = '', dash = [], zmin = 0; G.nodes.forEach(function (N) { zmin = Math.min(zmin, N.z); });
+  clusters.forEach(function (cl) { var polys = cl.legs.map(function (L) { return { L: L, p: pstr(sidePoly(L, lvl).map(function (q) { return [q[0], -q[1]]; })) }; });
+    var tz = clamp(-(cl.legs.reduce(function (a, L) { return a + L.za + L.zb; }, 0) / (2 * cl.legs.length)) / Math.min(-20, zmin), 0, 1), fl = 'rgb(' + Math.round(240 - 26 * tz) + ',' + Math.round(234 - 30 * tz) + ',' + Math.round(222 - 36 * tz) + ')';
+    polys.forEach(function (q) { defs += '<clipPath id="sc' + lvl + '_' + q.L.i + '"><polygon points="' + q.p + '"/></clipPath>'; o.push('<polygon points="' + q.p + '" fill="' + INK + '" stroke="' + INK + '" stroke-width="2.8" stroke-linejoin="round"' + NS + '/>'); });
+    polys.forEach(function (q) { o.push('<polygon points="' + q.p + '" fill="' + (q.L.el === 'window' ? '#E6DCC8' : fl) + '"/>'); });
+    polys.forEach(function (q) { o.push('<g class="wside" data-i="' + q.L.i + '" data-l="' + lvl + '"></g>'); dash.push('<polygon points="' + q.p + '" fill="none" stroke="' + INK + '" stroke-width="1" stroke-dasharray="2.5 3" opacity=".35"' + NS + '/>'); }); });
+  return { defs: defs, pas: o.join('') + dash.join('') };
+}
+function waterSide(lvl) { var o = {}, f = FL();
+  G.legs.forEach(function (L) { var w = WS[L.i]; if (!w.wet) return; var col = w.sump ? 'url(#hatch2)' : f > 0.15 && w.dep > 1 ? '#98764A' : w.dep > 1.2 ? '#3F7DA5' : '#7FB0CF';
+    o[L.i] = '<rect x="-5000" y="' + f2(-w.lv) + '" width="10000" height="' + f2(Math.max(0, w.lv - L.floor + 3)) + '" fill="' + col + '" opacity=".85" clip-path="url(#sc' + lvl + '_' + L.i + ')"/>'; });
+  return o; }
+function floodMarks() { var o = '';
+  G.legs.forEach(function (L) { var p = PEAK[L.i]; if (!p.wet || L.el === 'pitch' || L.sump) return; var A = G.nodes[L.a], B = G.nodes[L.b], ua = U_(A.x, A.y), ub = U_(B.x, B.y), lv = Math.min(p.lv, L.roof - 0.1), d = '';
+    for (var u = Math.min(ua, ub) - 3; u <= Math.max(ua, ub) + 3; u += 0.7) d += (d ? 'L' : 'M') + f2(u) + ' ' + f2(-lv + 0.12 * Math.sin(u * 2.1));
+    o += '<path d="' + d + '" stroke="#98764A" stroke-width="1.4" stroke-dasharray="4 3" fill="none"' + NS + ' clip-path="url(#sc1_' + L.i + ')"/>'; });
+  return o; }
+
+function maskCircles(view) {
+  var a = '', b = '';
+  G.legs.forEach(function (L) {
+    for (var k = 0; k < L.n; k++) { if (!L.seen[k]) continue; var x = L.sx[k], y = L.sy[k], z = L.sz[k], r, c;
+      if (view === 'p') { r = L.el === 'chamber' ? Math.min(L.w / 2 + 2, 16) : L.el === 'pitch' ? 3.5 : clamp(L.w / 2 + (L.el === 'meander' ? 3 : 1.6), 1.8, 9); c = '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="' + f1(r) + '"/>'; }
+      else { var top = L.el === 'meander' ? L.roof : L.el === 'pitch' ? z + 1.5 : z + Math.max(L.h, 1.5), bot = L.el === 'meander' ? L.floor : Math.min(z, L.floor); r = clamp((top - bot) / 2 + 1.8, 1.8, 16); c = '<circle cx="' + f1(U_(x, y)) + '" cy="' + f1(-(top + bot) / 2) + '" r="' + f1(r) + '"/>'; }
+      a += c; if (L.surv[k]) b += c; } });
+  return [a, b];
+}
+var MASKDEF = function (id) { return '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="10000" height="10000"><rect x="-5000" y="-5000" width="10000" height="10000" fill="#000"/><g fill="#fff" id="' + id + 'g"></g></mask>'; };
+var BGRECT = '<rect x="-5000" y="-5000" width="10000" height="10000" fill="' + ROCKBG + '"/>';
+function buildPlan() {
+  camera(); var P = CAM.p, svg = document.getElementById('plan'), full = MODE === 'full', L1 = planLayer(1), m0 = planMarks(false), m1 = planMarks(true);
+  var defs = '<defs><pattern id="hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.2" height="1.2" fill="#24506F"/><path d="M0 0V1.2" stroke="#3E7AA3" stroke-width=".5"/></pattern>' + L1.defs + (full ? '' : MASKDEF('mSeenP') + MASKDEF('mSurvP')) + '</defs>', body;
+  if (full) body = L1.pas + m1;
+  else { var L0 = planLayer(0); body = '<g mask="url(#mSeenP)">' + L0.pas + m0 + '</g><g mask="url(#mSurvP)">' + BGRECT + L1.pas + m1 + '</g>'; }
+  svg.innerHTML = defs + '<rect width="1000" height="' + P.H + '" fill="' + (full ? PAPER : ROCKBG) + '" id="pbg"/><g id="pw">' + body + '</g><g id="po"></g>';
+  BUILT.plan = { s: P.s, mode: MODE, cls: CLS, seed: SEED, span: SPAN }; fillWater(); dirtyMask = true;
+}
+function buildSide() {
+  camera(); var svg = document.getElementById('side'), full = MODE === 'full', cl = sideClusters(), S1 = sideLayer(1, cl);
+  var defs = '<defs>' + S1.defs + '<pattern id="hatch2" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.2" height="1.2" fill="#24506F"/><path d="M0 0V1.2" stroke="#3E7AA3" stroke-width=".5"/></pattern>', body;
+  if (full) body = S1.pas + floodMarks();
+  else { var S0 = sideLayer(0, cl); defs += S0.defs + MASKDEF('mSeenS') + MASKDEF('mSurvS'); body = '<g mask="url(#mSeenS)">' + S0.pas + '</g><g mask="url(#mSurvS)">' + BGRECT + S1.pas + floodMarks() + '</g>'; }
+  svg.innerHTML = defs + '</defs><rect width="1000" height="' + CAM.q.H + '" fill="' + (full ? PAPER : ROCKBG) + '" id="sbg"/><g id="sgrid"></g><g id="sw">' + body + '</g><g id="so"></g>';
+  BUILT.side = { mode: MODE, pj: PJ, cls: CLS, seed: SEED }; fillWater(); dirtyMask = true;
+}
+function fillWater() { var wp = [waterPlan(0), waterPlan(1)], ws = [waterSide(0), waterSide(1)];
+  document.querySelectorAll('#plan .wband').forEach(function (g) { g.innerHTML = wp[+g.dataset.l][g.dataset.k] || ''; });
+  document.querySelectorAll('#side .wside').forEach(function (g) { g.innerHTML = ws[+g.dataset.l][g.dataset.i] || ''; }); }
+function FL() { return +document.getElementById('flood').value / 100; }
+
+function render(force) {
+  if (!G) return;
+  camera();
+  var b1 = BUILT.plan, b2 = BUILT.side;
+  if (force || !b1 || b1.mode !== MODE || b1.cls !== CLS || b1.seed !== SEED || b1.span !== SPAN || Math.abs(b1.s - CAM.p.s) > 1e-6) buildPlan();
+  if (force || !b2 || b2.mode !== MODE || b2.pj !== PJ || b2.cls !== CLS || b2.seed !== SEED) buildSide();
+  var P = CAM.p, Q = CAM.q;
+  document.getElementById('pw').setAttribute('transform', 'matrix(' + P.s + ',0,0,' + P.s + ',' + f1(P.tx) + ',' + f1(P.ty) + ')');
+  document.getElementById('sw').setAttribute('transform', 'matrix(' + Q.s + ',0,0,' + Q.sv + ',' + f1(Q.tx) + ',' + f1(Q.ty) + ')');
+  document.getElementById('plan').setAttribute('viewBox', '0 0 1000 ' + P.H); document.getElementById('side').setAttribute('viewBox', '0 0 1000 ' + Q.H);
+  document.getElementById('sbg').setAttribute('height', Q.H); document.getElementById('pbg').setAttribute('height', P.H);
+  if (dirtyMask && MODE !== 'full') { var mp = maskCircles('p'), ms = maskCircles('s'); document.getElementById('mSeenPg').innerHTML = mp[0]; document.getElementById('mSurvPg').innerHTML = mp[1]; document.getElementById('mSeenSg').innerHTML = ms[0]; document.getElementById('mSurvSg').innerHTML = ms[1]; }
+  dirtyMask = false;
+  overlay();
+  if (dirtyPanel) { panel(); dirtyPanel = false; }
+}
+function vis(L, k) { if (MODE === 'full') return true; return !!L.seen[clamp(k, 0, L.n - 1)]; }
+function overlay() {
+  var po = [], so = [], me = posXYZ(ST.pos), P = CAM.p, Q = CAM.q, dark = MODE !== 'full';
+  var g = '', zTop = Q.ty / Q.sv, zBot = (Q.ty - Q.H) / Q.sv, step = Q.sv > 6 ? 5 : Q.sv > 2 ? 10 : 25;
+  for (var z = Math.ceil(zBot / step) * step; z <= zTop; z += step) { var sy = wSide(0, z)[1]; g += '<path d="M0 ' + f1(sy) + 'H1000" stroke="' + (dark ? '#3A352F' : '#E2DACB') + '" stroke-width="1"/>' + T(6, sy - 3, (z === 0 ? '0' : (z > 0 ? '+' : '−') + Math.abs(z)) + ' m', { anchor: 'start', size: 9, fill: '#8A8173' }); }
+  document.getElementById('sgrid').innerHTML = g;
+  function lab(L, k, x, y, z, txt, o) { if (!vis(L, k)) return; var p = wPlan(x, y), s = wSide(U_(x, y), z); po.push(T(p[0] + (o.dx || 0), p[1] + (o.dy || 0), txt, o)); so.push(T(s[0] + (o.dx || 0), s[1] + (o.sdy || -6), txt, o)); }
+  G.legs.forEach(function (L) { var A = G.nodes[L.a], B = G.nodes[L.b], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, mid = Math.floor(L.n / 2);
+    if (L.el === 'pitch' && L.ropeOf === undefined) lab(L, 0, A.x, A.y, L.za, 'P' + Math.round(L.za - bottomOf(L).z), { dx: 14, dy: -8, size: 10, weight: 600, anchor: 'start' });
+    else if (L.el === 'meander') lab(L, mid, mx, my, L.roof, 'meander', { dy: -8, size: 9, fill: '#5A5045' });
+    else if (L.el === 'lamin' || L.el === 'crawl' || L.el === 'squeeze') lab(L, mid, mx, my, L.za + L.h, L.el === 'lamin' ? 'laminator' : L.el, { dy: -8, size: 9, fill: L.el === 'squeeze' ? SPIT : '#5A5045' });
+    else if (L.el === 'cascade') lab(L, mid, mx, my, Math.max(L.za, L.zb), 'step ' + Math.round(Math.abs(L.za - L.zb)) + ' m', { dy: -8, size: 9, fill: '#24506F' });
+    else if (L.el === 'window') lab(L, mid, mx, my, L.za + 2, L.mid ? 'passage in the hole' : L.over ? 'passage across the hole' : 'high passage', { dy: -9, size: 9, fill: '#5A5045' });
+    else if (L.el === 'pool' && !L.sump && L.depth > 1.3) lab(L, mid, mx, my, L.za, 'deep pool', { dy: -8, size: 9, fill: '#24506F' });
+    if (L.sump) lab(L, mid, mx, my, L.roof, L.upSump ? 'upstream sump' : 'sump', { dy: -9, size: 9.5, weight: 600, fill: '#24506F' });
+    if ((L.el === 'chamber' || L.el === 'sand') && !PEAK[L.i].wet && vis(L, mid)) { var p = wPlan(mx, my), s = wSide(U_(mx, my), L.floor + 0.3); [[po, p], [so, s]].forEach(function (q) { q[0].push('<path d="M' + f1(q[1][0] + 9) + ' ' + f1(q[1][1] + 1) + 'l5 -9l5 9z" fill="#4E7A3A"/>'); }); } });
+  G.feats.forEach(function (f) { if (f.leg === undefined) { var L0 = nearestLeg(f.x, f.y, f.z); if (!L0) return; f.leg = L0.i; } var L = LEG(f.leg), k = Math.floor(L.n / 2);
+    if (f.t === 'aven') { var reach = f.hgt <= 4; lab(L, k, f.x, f.y, f.z + 2, 'A' + Math.round(f.hgt) + (reach ? ' ↑ risk climb' : ' ↑ unreachable'), { dx: 8, anchor: 'start', size: 9, fill: reach ? '#3A332B' : '#8A8173' }); }
+    else if (f.t === 'lead') { if (!f.revealed) return; lab(L, k, f.x, f.y, f.z + 1, '?', { size: 13, weight: 600 }); }
+    else if (f.t === 'choke') lab(L, L.n - 1, f.x, f.y, f.z + 1, 'choke', { dy: 14, size: 9 });
+    else if (f.t === 'narrow') lab(L, L.n - 1, f.x, f.y, f.z + 1, '⟩⟨ too narrow', { size: 9 });
+    else if (f.t === 'inlet') lab(L, L.n - 1, f.x, f.y, f.z + 2, 'inlet', { size: 9, fill: '#24506F' }); });
+  G.ents.forEach(function (en) { var N = G.nodes[en.node], L = LEG(N.legs[0]), k = L.a === en.node ? 0 : L.n - 1; if (!vis(L, k)) return; var p = wPlan(N.x, N.y), s = wSide(U_(N.x, N.y), N.z);
+    [[po, p], [so, s]].forEach(function (q) { q[0].push('<path d="M' + f1(q[1][0] - 7) + ' ' + f1(q[1][1] - 4) + 'L' + f1(q[1][0]) + ' ' + f1(q[1][1] - 16) + 'L' + f1(q[1][0] + 7) + ' ' + f1(q[1][1] - 4) + 'Z" fill="' + (dark ? '#EFE8DA' : INK) + '"/>' + T(q[1][0], q[1][1] - 20, en.name + (en === G.ents[0] ? ' · rig' : ''), { size: 10, weight: 600 })); }); });
+  // ropes: rigged ones in explore; in the full survey also the ones still to rig (dashed)
+  G.obs.forEach(function (o) { var L = o.L, rg = L.rigged; if (!(MODE === 'full' || rg || L.prog)) return; if (!vis(L, 0) && !vis(L, L.n - 1)) return;
+    var A = G.nodes[L.a], B = bottomOf(L), col = rg ? ROPE : '#B9A98E', dsh = rg ? '' : ' stroke-dasharray="4 3"', idx = 0;
+    function dot(x, y) { var tp = o.types[idx++] || 'S'; if (!rg && o.kind !== 'hole') return '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="2.6" fill="#B9A98E"/>'; return tp === 'S' ? '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="3.3" fill="' + SPIT + '"/>' : '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="3" fill="' + PAPER + '" stroke="' + SLING + '" stroke-width="2"/>'; }
+    if (o.kind === 'hole') { var a1 = wSide(U_(A.x, A.y), L.za + 0.8), b1 = wSide(U_(B.x, B.y), B.z + 0.3); if (rg && rg.reach < o.len - 0.5) { var fq = rg.reach / o.len; b1 = [a1[0] + (b1[0] - a1[0]) * fq, a1[1] + (b1[1] - a1[1]) * fq]; } so.push('<path d="M' + f1(a1[0]) + ' ' + f1(a1[1]) + 'L' + f1(b1[0]) + ' ' + f1(b1[1]) + '" stroke="' + col + '" stroke-width="2.4"' + dsh + '/>' + dot(a1[0] - 7, a1[1] - 3) + dot(a1[0], a1[1] - 7) + dot(a1[0] + 7, a1[1] - 3));
+      if (rg && rg.pieces.length > 1) { var acc = 0; for (var j = 0; j < rg.pieces.length - 1; j++) { acc += rg.pieces[j]; var tt = clamp(acc / o.len, 0.1, 0.9), jx = a1[0] + (b1[0] - a1[0]) * tt, jy = a1[1] + (b1[1] - a1[1]) * tt; so.push(dot(jx - 5, jy) + dot(jx + 5, jy) + T(jx + 12, jy + 3, 'junction', { anchor: 'start', size: 8.5 })); } }
+      var pa = wPlan(A.x, A.y); idx = 0; po.push(dot(pa[0] - 6, pa[1] - 6) + dot(pa[0] + 6, pa[1] - 6) + dot(pa[0], pa[1] + 7)); }
+    else if (L.prog && L.prog.anchors.length) { var Pp = L.prog, ds = Pp.anchors.map(function (a) { return a.d; }), An = G.nodes[L.a], Bm = G.nodes[L.b];
+      var at = function (dd) { var t = tOf(L, dd); return { x: An.x + (Bm.x - An.x) * t, y: An.y + (Bm.y - An.y) * t, z: L.za + (L.zb - L.za) * t }; };
+      var d2 = function (x, y, tp) { return tp === 'S' ? '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="3.3" fill="' + SPIT + '"/>' : '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="3" fill="' + PAPER + '" stroke="' + SLING + '" stroke-width="2"/>'; };
+      var q0 = at(Math.min.apply(null, ds)), q1 = at(Math.max.apply(null, ds)), sa = wSide(U_(q0.x, q0.y), q0.z + 1.4), sb2 = wSide(U_(q1.x, q1.y), q1.z + 1.4), pa2 = wPlan(q0.x, q0.y), pb2 = wPlan(q1.x, q1.y);
+      so.push('<path d="M' + f1(sa[0]) + ' ' + f1(sa[1]) + 'L' + f1(sb2[0]) + ' ' + f1(sb2[1]) + '" stroke="' + ROPE + '" stroke-width="2.4"/>'); po.push('<path d="M' + f1(pa2[0]) + ' ' + f1(pa2[1]) + 'L' + f1(pb2[0]) + ' ' + f1(pb2[1]) + '" stroke="' + ROPE + '" stroke-width="2.4"/>');
+      Pp.anchors.forEach(function (a, ii) { var q = at(a.d), off = a.j ? (ii % 2 ? 5 : -5) : a.rope ? -7 : 0, ss = wSide(U_(q.x, q.y), q.z + 1.4), pp = wPlan(q.x, q.y); so.push(d2(ss[0] + off, ss[1], a.tp)); po.push(d2(pp[0] + off, pp[1], a.tp)); }); }
+    else { var Bn = G.nodes[L.b], s1 = wSide(U_(A.x, A.y), L.za + 1.4), s2 = wSide(U_(Bn.x, Bn.y), L.zb + 1.4), p1 = wPlan(A.x, A.y), p2 = wPlan(Bn.x, Bn.y), first = o.kind === 'midtraverse' ? 1 : 0;
+      so.push('<path d="M' + f1(s1[0]) + ' ' + f1(s1[1]) + 'L' + f1(s2[0]) + ' ' + f1(s2[1]) + '" stroke="' + col + '" stroke-width="2.4"' + dsh + '/>');
+      po.push('<path d="M' + f1(p1[0]) + ' ' + f1(p1[1]) + 'L' + f1(p2[0]) + ' ' + f1(p2[1]) + '" stroke="' + col + '" stroke-width="2.4"' + dsh + '/>');
+      if (first) { so.push(dot(s1[0] - 5, s1[1] - 6)); idx = 0; po.push(dot(p1[0] - 5, p1[1] - 5)); }
+      var nA = o.base - first, sd = '', pd = ''; idx = first; for (var a = 0; a < nA; a++) { var t = nA === 1 ? 0.5 : a / (nA - 1); sd += dot(s1[0] + (s2[0] - s1[0]) * t, s1[1] + (s2[1] - s1[1]) * t); } idx = first; for (var a3 = 0; a3 < nA; a3++) { var t3 = nA === 1 ? 0.5 : a3 / (nA - 1); pd += dot(p1[0] + (p2[0] - p1[0]) * t3, p1[1] + (p2[1] - p1[1]) * t3); } so.push(sd); po.push(pd); } });
+  ST.depots.forEach(function (d) { var q = posXYZ(d.pos), a = wPlan(q.x, q.y), b = wSide(U_(q.x, q.y), q.z + 0.5), n = d.std + d.big; [[po, a], [so, b]].forEach(function (z) { z[0].push('<rect x="' + f1(z[1][0] - 5) + '" y="' + f1(z[1][1] - 12) + '" width="10" height="12" rx="3" fill="#C9702A" stroke="#fff" stroke-width="1.2"/>' + T(z[1][0] + 8, z[1][1] - 3, n + ' bag' + (n > 1 ? 's' : ''), { anchor: 'start', size: 9 })); }); });
+  var pm = wPlan(me.x, me.y), sm = wSide(U_(me.x, me.y), me.z + 0.9), lr = lightRange();
+  if (dark) { po.push('<circle cx="' + f1(pm[0]) + '" cy="' + f1(pm[1]) + '" r="' + f1(lr * P.s) + '" fill="none" stroke="#F2C66B" stroke-opacity=".4" stroke-dasharray="2 5"/>'); so.push('<circle cx="' + f1(sm[0]) + '" cy="' + f1(sm[1]) + '" r="' + f1(lr * Q.s) + '" fill="none" stroke="#F2C66B" stroke-opacity=".4" stroke-dasharray="2 5"/>'); }
+  if (ST.target) { var tp = posXYZ(ST.target), ta = wPlan(tp.x, tp.y), tb = wSide(U_(tp.x, tp.y), tp.z + 0.5); [[po, ta], [so, tb]].forEach(function (q) { q[0].push('<path d="M' + f1(q[1][0] - 6) + ' ' + f1(q[1][1]) + 'h12M' + f1(q[1][0]) + ' ' + f1(q[1][1] - 6) + 'v12" stroke="#2F6E95" stroke-width="2.4"/>'); }); }
+  po.push('<circle cx="' + f1(pm[0]) + '" cy="' + f1(pm[1]) + '" r="7" fill="' + ME + '" stroke="#fff" stroke-width="2.2"/>');
+  so.push('<circle cx="' + f1(sm[0]) + '" cy="' + f1(sm[1]) + '" r="7" fill="' + ME + '" stroke="#fff" stroke-width="2.2"/>');
+  var sb = [5, 10, 20, 50, 100].filter(function (m) { return m * P.s < 170; }).pop() || 5, H = P.H, bc = dark ? '#EFE8DA' : INK;
+  po.push('<path d="M20 ' + (H - 16) + 'h' + f1(sb * P.s) + '" stroke="' + bc + '" stroke-width="2"/><path d="M20 ' + (H - 20) + 'v8M' + f1(20 + sb * P.s) + ' ' + (H - 20) + 'v8" stroke="' + bc + '"/>' + T(20 + sb * P.s / 2, H - 22, sb + ' m', { size: 10 }));
+  po.push('<path d="M976 34L982 16L988 34L982 29Z" fill="' + bc + '"/>' + T(982, 46, 'N', { size: 10, weight: 600 }));
+  document.getElementById('po').innerHTML = po.join(''); document.getElementById('so').innerHTML = so.join('');
+}
+function nearestLeg(x, y, z) { var best = null, bd = 1e9; G.legs.forEach(function (L) { for (var k = 0; k < L.n; k += 2) { var d = Math.hypot(L.sx[k] - x, L.sy[k] - y) + Math.abs(L.sz[k] - z) * 0.5; if (d < bd) { bd = d; best = L; } } }); return best; }
+
+// ================= panel =================
+function panel() {
+  var me = posXYZ(ST.pos), L = LEG(ST.pos.leg);
+  var h = Math.floor(ST.clock / 60), m = Math.round(ST.clock % 60); if (m === 60) { h++; m = 0; }
+  document.getElementById('status').innerHTML = '<span>here</span><b>' + EL[L.el].n + (L.sump ? ' (sump)' : '') + '</b><span>depth</span><b>' + (me.z >= 0 ? '+' : '−') + Math.abs(me.z).toFixed(0) + ' m</b><span>time in cave</span><b>' + h + ' h ' + (m < 10 ? '0' : '') + m + ' game</b><span>wet</span><b>' + ['dry', 'damp', 'wet', 'soaked'][ST.wet] + '</b><span>stress here</span><b>' + ['calm', 'low', 'tense', 'high'][Math.max(0, EL[L.el].st - skillStress())] + '</b><span>skill effect</span><b>moves ×' + skillSpeed().toFixed(2) + ' · rigging ×' + skillTime().toFixed(2) + '</b>' + (ST.busy ? '<span>doing</span><b>' + ST.busy.label + '…</b>' : ST.moving ? '<span>doing</span><b>moving…</b>' : '');
+  var cc = collectable(), bc = document.getElementById('bCol'); bc.hidden = !cc; if (cc) { bc.disabled = !!cc.blocked; bc.title = cc.blocked || ''; bc.textContent = cc.hole ? (cc.g.d === 0 ? (cc.blocked ? 'Head: lower line first' : 'Collect the head (' + cc.g.tp.length + ' anchors + rope)') : 'Collect the junction (2 anchors)') : (cc.L.prog.anchors.filter(function (a) { return Math.abs(a.d - cc.d) < 0.01; }).length > 1 ? 'Collect these anchors' : 'Collect this anchor'); }
+  var bl = document.getElementById('bLeave'), bpk = document.getElementById('bPick'), idle = !ST.busy && !ST.moving && !MZ; bl.hidden = !idle || ST.bags.std + ST.bags.big < 2; bpk.hidden = !idle || !depotHere().length;
+  var ba = document.getElementById('bAna'); ba.disabled = !!ST.busy || ST.moving; ba.textContent = 'Analyse (' + lightRange() + ' m, 10 game min)';
+  var c = document.getElementById('choice'), ch = ST.choice;
+  if (!ch) c.hidden = true; else {
+    c.hidden = false; c.className = 'card choice' + (ch.type === 'sump' || ch.type === 'below' ? ' block' : ''); var s = '', o = ch.L.ob;
+    if (ch.type === 'rope') {
+      var known = o.measured ? o.len + ' m (measured)' : '≈ ' + estOf(o) + ' m (' + (o.kind === 'hole' ? 'stone drop' : 'by eye') + ', ±' + Math.round(errOf(SKILL, o.kind) * 100) + '%)';
+      var anc = o.base + 2 * Math.max(0, ch.pieces.length - 1), tl = ''; for (var k = 0; k < anc; k++) tl += o.types[k];
+      var overW = ch.L.el === 'pitch' && G.nodes[ch.L.a].legs.some(function (li) { return LEG(li).over; });
+      s += '<h2>' + (o.kind === 'hole' ? 'Hole: anchoring at the head' : o.kind === 'midtraverse' ? 'Passage in the middle of the hole' : o.kind === 'traverse' ? (ch.L.over ? 'Passage across the hole: traverse line' : 'High passage: traverse along the wall') : 'Slippery slope: handline') + '</h2>';
+      if (o.kind === 'midtraverse') s += '<p class="mut">You hang on the hole rope: one anchor on the rope, then a traverse line (1 anchor every 2 m) into the passage.</p>';
+      if (ch.L.over) s += '<p class="mut">Horizontal move: traverse rule. Tap the bottom of the hole instead to go down (3 anchors at the head).</p>';
+      if (overW) s += '<p class="mut">Vertical move: hole rule. A passage waits on the other side: tap it instead to cross with a traverse line.</p>';
+      if (ch.prog) s += '<p>Length ' + known + '. Rigged step by step: place the first anchor, advance 2 m, then set the next one or go back' + (o.kind === 'midtraverse' ? ' (first, one anchor on the hole rope)' : '') + '. What each spot takes (spit or sling) is known only when you are there. You carry ' + ST.sp + ' spits, ' + ST.sl + ' slings.</p>';
+      else s += '<p>Length ' + known + '. Anchors: ' + anc + ' (' + tl.replace(/S/g, '<b style="color:' + SPIT + '">S</b>').replace(/L/g, '<b style="color:' + SLING + '">L</b>') + '). You carry ' + ST.sp + ' spits, ' + ST.sl + ' slings.</p>';
+      if (ch.L.el === 'window') s += '<p class="mut">The room below can be reached too: tap its floor to rope down the hole instead.</p>';
+      if (ch.pieces.length) s += '<p>On the rope so far: <b>' + ch.pieces.join(' + ') + ' m</b></p>';
+      if (ch.msg) s += '<p class="bad">' + ch.msg + '</p>';
+      var inv = ST.inv.slice().sort(function (a, b) { return a - b; });
+      s += '<div class="btns">' + (inv.length ? inv.map(function (l) { return '<button class="chip" data-rope="' + l + '" type="button">' + l + ' m</button>'; }).join('') : '<span class="bad">No rope left.</span>') + '</div>';
+      s += '<div class="btns">' + (ch.pieces.length ? '<button class="q" data-c="pull" type="button">Pull the rope back</button>' : '') + '<button class="q" data-c="cancel" type="button">Turn back</button></div>';
+    } else if (ch.type === 'continue') { var P2 = ch.L.prog, hi2 = Math.max.apply(null, P2.anchors.map(function (a) { return a.d; })); s = '<h2>Rope rigged ' + Math.round(hi2) + ' m of ' + Math.round(ch.L.len) + ' m</h2><p>Go on anchor by anchor' + (P2.ropeLen - hi2 < 2 ? ' (the rope is almost used up: a junction will be needed)' : '') + ', or tap elsewhere to change course.</p><div class="btns"><button class="p" data-c="cont" type="button">Continue rigging</button><button class="q" data-c="cancel" type="button">Stay here</button></div>'; }
+    else if (ch.type === 'anchor') { var dd = Math.round(ch.L.prog.next), what = ch.rope ? 'one anchor on the hole rope (you hang on it)' : ch.tp === 'S' ? 'a <b style="color:' + SPIT + '">spit</b>: drilled, about 15 game min' : 'a <b style="color:' + SLING + '">sling</b> around a block: about 3 game min';
+      s = '<h2>' + (ch.first ? 'Start of the line' : 'Spot at ' + dd + ' m of ' + Math.round(ch.L.len) + ' m') + '</h2><p>This spot takes ' + what + '. You carry ' + ST.sp + ' spits, ' + ST.sl + ' slings; ' + Math.round(ch.L.prog.ropeLen - dd) + ' m of rope left on this line.</p>' + (ch.msg ? '<p class="bad">' + ch.msg + '</p>' : '') + '<div class="btns"><button class="p" data-c="place" type="button">' + (ch.rope ? 'Place it' : ch.tp === 'S' ? 'Place the spit' : 'Place the sling') + '</button><button class="q" data-c="goback" type="button">' + (ch.first ? 'Turn back (rope back in the bag)' : 'Go back to the last anchor') + '</button></div>'; }
+    else if (ch.type === 'bigbag') s = '<h2>' + EL[ch.L.el].n + ': too tight for a big bag</h2><p>A big speleo bag cannot pass here. Leave it here (what you carry is repacked into the other bags if it fits), or turn back.</p><div class="btns"><button class="p" data-c="leavebig" type="button">Leave the big bag here</button><button class="q" data-c="cancel" type="button">Turn back</button></div>';
+    else if (ch.type === 'blocked') s = '<h2>' + EL[ch.L.el].n + '</h2><p>' + ch.msg + '</p><div class="btns"><button class="q" data-c="cancel" type="button">Turn back</button></div>';
+    else if (ch.type === 'below') s = '<h2>Hole, seen from below</h2><p>A rope can only be rigged from the top. From here it is out of reach.</p><div class="btns"><button class="q" data-c="cancel" type="button">Turn back</button></div>';
+    else if (ch.type === 'meander') s = '<h2>Meander</h2><p>A tall, narrow cleft: no gear, you push on the walls. Ledges at different heights, some cut. Find the way along them.</p><div class="btns"><button class="p" data-c="meander" type="button">Enter the meander</button><button class="q" data-c="cancel" type="button">Turn back</button></div>';
+    else if (ch.type === 'climb') s = '<h2>Cascade step, ' + Math.round(Math.abs(ch.L.za - ch.L.zb)) + ' m</h2><p>A short wet climb, no gear: a risk action (' + Math.round(climbRisk() * 100) + '% to slip).</p><div class="btns"><button class="p" data-c="climb" type="button">Climb it</button><button class="q" data-c="cancel" type="button">Turn back</button></div>';
+    else if (ch.type === 'swim') s = '<h2>Deep water</h2><p>Swim at the surface: bags float in their drum, you will be soaked.</p><div class="btns"><button class="p" data-c="swim" type="button">Swim</button><button class="q" data-c="cancel" type="button">Turn back</button></div>';
+    else if (ch.type === 'sump') s = '<h2>Sump</h2><p>No air: the way goes under water. No swimming under water without diving gear, and you carry none.</p><div class="btns"><button class="q" data-c="cancel" type="button">Turn back</button></div>';
+    c.innerHTML = s;
+  }
+  var inv2 = ST.inv.slice().sort(function (a, b) { return a - b; });
+  var ld = bagLoad(), cp = bagCap();
+  document.getElementById('inv').innerHTML = '<p style="font:500 12.5px var(--mono)">Bags: ' + ST.bags.std + ' standard, ' + ST.bags.big + ' big · load ' + ld.toFixed(1) + ' / ' + cp + (ld > cp + 1e-6 ? ' <b class="bad">does not fit</b>' : '') + (trips() > 1 ? ' · <b class="bad">going back and forth ×' + trips() + '</b>' : '') + (ST.depots.length ? ' · ' + ST.depots.reduce(function (a, d) { return a + d.std + d.big; }, 0) + ' bag(s) left in the cave' : '') + '</p><p class="mut" style="font-size:12px">The rig waits at the entrance.</p><div class="btns">' + (inv2.length ? inv2.map(function (l) { return '<span class="chip" style="cursor:default">' + l + ' m</span>'; }).join('') : '<span class="mut">no rope left</span>') + '</div><p class="mut" style="font:500 12px var(--mono);margin-top:6px">' + ST.sp + ' spits · ' + ST.sl + ' slings · ropes rigged: ' + G.legs.filter(function (Lg) { return Lg.rigged; }).length + '</p>';
+  document.getElementById('log').innerHTML = ST.logs.map(function (l) { return '<div class="' + l[1] + '">' + esc(l[0]) + '</div>'; }).join('');
+  document.getElementById('ropes').innerHTML = LENS.map(function (l) { return '<div class="rp' + (SET[l] ? ' on' : '') + '">' + l + ' m<div><button type="button" data-l="' + l + '" data-d="-1" aria-label="one less ' + l + ' m rope">−</button><b>' + SET[l] + '</b><button type="button" data-l="' + l + '" data-d="1" aria-label="one more ' + l + ' m rope">+</button></div></div>'; }).join('');
+  var tot = LENS.reduce(function (a, l) { return a + l * SET[l]; }, 0);
+  document.getElementById('stock').innerHTML = '<span class="rp">spits<div><button type="button" data-l="sp" data-d="-2">−</button><b>' + SET.sp + '</b><button type="button" data-l="sp" data-d="2">+</button></div></span><span class="rp">slings<div><button type="button" data-l="sl" data-d="-2">−</button><b>' + SET.sl + '</b><button type="button" data-l="sl" data-d="2">+</button></div></span><span class="mut">' + tot + ' m · ' + (tot * 0.07).toFixed(1) + ' kg</span><span class="rp">standard bags<div><button type="button" data-l="bstd" data-d="-1">−</button><b>' + SET.bstd + '</b><button type="button" data-l="bstd" data-d="1">+</button></div></span><span class="rp">big bags<div><button type="button" data-l="bbig" data-d="-1">−</button><b>' + SET.bbig + '</b><button type="button" data-l="bbig" data-d="1">+</button></div></span>';
+  var ldS = LENS.reduce(function (a, l) { return a + l * SET[l] / 10; }, 0) + SET.sp / 12 + SET.sl / 12 + 3, cpS = SET.bstd * BAGCAP.std + SET.bbig * BAGCAP.big, uS = SET.bstd + 2 * SET.bbig;
+  document.getElementById('stock').innerHTML += '<span class="mut">load ' + ldS.toFixed(1) + ' / ' + cpS + (ldS > cpS ? ' · does not fit' : '') + (uS > 2 ? ' · back and forth ×' + (2 * Math.ceil(uS / 2) - 1) : '') + '</span>';
+  document.getElementById('skillTbl').innerHTML = '<tr><th>skill</th><th>moves</th><th>rig, analyse</th><th>stress</th><th>fatigue</th><th>injury</th><th>stone drop</th><th>climb slip</th></tr>' + SKILLTABLE.map(function (sk) { var o2 = SKILL; SKILL = sk; var r = '<tr' + (sk <= o2 && (SKILLTABLE[SKILLTABLE.indexOf(sk) + 1] === undefined || SKILLTABLE[SKILLTABLE.indexOf(sk) + 1] > o2) ? ' style="font-weight:600"' : '') + '><td>' + sk + '</td><td>×' + skillSpeed().toFixed(2) + '</td><td>×' + skillTime().toFixed(2) + '</td><td>−' + skillStress() + '</td><td>×' + skillFatigue().toFixed(2) + '</td><td>×' + skillInjury().toFixed(2) + '</td><td>±' + Math.round(errOf(sk, 'hole') * 100) + '%</td><td>' + Math.round(climbRisk() * 100) + '%</td></tr>'; SKILL = o2; return r; }).join('');
+  var len = 0, deep = 0, high = 0, ropeM = 0, anc2 = 0; G.legs.forEach(function (Lg) { len += Lg.len; deep = Math.min(deep, Lg.floor); high = Math.max(high, Lg.za, Lg.zb); }); G.obs.forEach(function (o2) { ropeM += o2.len; anc2 += o2.base; });
+  var mz = G.legs.filter(function (Lg) { return Lg.el === 'meander'; }).length, name = CLASSES.filter(function (x) { return x[0] === CLS; })[0][1];
+  document.getElementById('facts').innerHTML = '<span>class</span><b>' + name + ' · seed ' + SEED + '</b><span>development</span><b>' + Math.round(len) + ' m</b><span>vertical range</span><b>' + (high > 2 ? '+' + Math.round(high) + ' m ' : '') + (deep < -0.5 ? '−' + Math.round(-deep) + ' m' : '') + '</b><span>entrances</span><b>' + G.ents.length + '</b><span>ropes needed</span><b>' + G.obs.length + ' · ' + ropeM + ' m · ' + anc2 + ' anchors</b><span>meanders</span><b>' + mz + '</b><span>water</span><b>' + waterCheck() + '</b>';
+  document.getElementById('note').textContent = NOTES[CLS];
+  var pc = planCheck(), hh = '<tr><th>#</th><th>what</th><th>real</th><th>est.</th><th>rope</th><th>S/L</th><th>result</th></tr>';
+  pc.rows.forEach(function (r) { var o3 = r.o, bad = /short|no |not reached/.test(r.status); hh += '<tr><td>' + o3.n + '</td><td>' + (o3.kind === 'hole' ? 'hole' : o3.kind === 'traverse' ? 'traverse' : o3.kind === 'midtraverse' ? 'passage in hole' : 'handline') + '</td><td>' + o3.len + '</td><td>' + r.est + '</td><td>' + (r.pieces.join('+') || '–') + '</td><td>' + (r.S + r.Lg ? r.S + '/' + r.Lg : '–') + '</td><td class="' + (bad ? 'bad' : 'ok') + '">' + r.status + '</td></tr>'; });
+  document.getElementById('sheet').innerHTML = pc.rows.length ? hh : '';
+  document.getElementById('verdict').textContent = !pc.rows.length ? 'No rope on the main way.' : pc.stop ? 'The starting set stops at rope ' + pc.stop.n + ' of the main way.' : 'The starting set rigs the whole main way.';
+  var nS = G.legs.filter(function (Lg) { return WS[Lg.i].sump; }).length;
+  document.getElementById('capPlan').textContent = MODE === 'full' ? 'Top view · full survey' : 'Top view · around the caver · ' + SPAN + ' m across';
+  document.getElementById('capPlanR').textContent = nS + ' passage' + (nS === 1 ? '' : 's') + ' sumped';
+  document.getElementById('capSide').textContent = 'Side view · from the ' + (PJ === 's' ? 'south (less compact side), same direction as the top view' : 'east (less compact side), north to the right');
+  document.getElementById('capSideR').textContent = MODE === 'full' && CAM.q.sv < CAM.q.s * 0.98 ? 'vertical ×' + (CAM.q.sv / CAM.q.s).toFixed(2) : 'true scale';
+  document.getElementById('floodTxt').textContent = FL() === 0 ? 'normal' : FL() >= 1 ? 'flood peak' : 'flood ' + Math.round(FL() * 100) + '%';
+  document.getElementById('skillTxt').textContent = SKILL + ' · stone drop ±' + Math.round(errOf(SKILL, 'hole') * 100) + '%';
+}
+
+// ================= input =================
+function svgPoint(svg, e) { var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
+function pickSample(test) { var best = null, bd = 1e9; G.legs.forEach(function (L) { if (L.sump) return; for (var k = 0; k < L.n; k++) { if (MODE !== 'full' && !L.seen[k]) continue; var d = test(L, k); if (d < bd) { bd = d; best = { leg: L.i, t: k / (L.n - 1), d: d }; } } }); return best; }
+function planTap(px, py) { var P = CAM.p, wx = (px - P.tx) / P.s, wy = (py - P.ty) / P.s, mz = posXYZ(ST.pos).z, tol = Math.max(2.5, 16 / P.s);
+  return pickSample(function (L, k) { var d = Math.hypot(L.sx[k] - wx, L.sy[k] - wy); return d > Math.max(tol, L.w / 2 + 1) ? 1e9 : d + 0.12 * Math.abs(L.sz[k] - mz); }); }
+function sideTap(px, py) { var Q = CAM.q, wu = (px - Q.tx) / Q.s, wz = -(py - Q.ty) / Q.sv, tol = Math.max(2.5, 16 / Q.s);
+  return pickSample(function (L, k) { var u = U_(L.sx[k], L.sy[k]), zz = L.sz[k], top = L.el === 'meander' ? L.roof : L.el === 'chamber' ? zz + L.h : zz + Math.max(L.h, 1.5), bot = L.el === 'meander' ? L.floor : zz - 0.5;
+    var dz = wz < bot ? bot - wz : wz > top ? wz - top : 0, du = Math.abs(u - wu); if (du > Math.max(tol, L.w / 2 + 1) || dz > tol) return 1e9; return du + dz + Math.abs(wz - zz) * 0.2; }); }
+document.getElementById('plan').addEventListener('click', function (e) { if (ST.busy || MZ) return; var p = svgPoint(this, e), b = planTap(p.x, p.y); if (b && b.d < 1e8) go(b); });
+document.getElementById('side').addEventListener('click', function (e) { if (ST.busy || MZ) return; var p = svgPoint(this, e), b = sideTap(p.x, p.y); if (b && b.d < 1e8) go(b); });
+document.getElementById('choice').addEventListener('click', function (e) {
+  var r = e.target.closest('[data-rope]'); if (r) { pickRope(+r.dataset.rope); return; }
+  var c = e.target.closest('[data-c]'); if (!c) return; var k = c.dataset.c;
+  if (k === 'cancel') cancelChoice(); else if (k === 'cont') resumeProg(); else if (k === 'place') placeAnchor(); else if (k === 'goback') goBackAnchor(); else if (k === 'leavebig') { if (leaveBag(true)) { ST.choice = null; ST.moving = true; } } else if (k === 'pull') pullBack(); else if (k === 'climb') climb(); else if (k === 'swim') swim(); else if (k === 'meander') openMeander(ST.choice.L, ST.choice.fromA);
+  dirtyPanel = true;
+});
+document.getElementById('bAna').onclick = analyse;
+document.getElementById('bStop').onclick = function () { if (ST.choice) cancelChoice(); if (ST.progLeg !== null && ST.progLeg !== undefined) { var Lq = LEG(ST.progLeg); log('Rigging paused: ' + Math.round(Math.max.apply(null, Lq.prog.anchors.map(function (a) { return a.d; }).concat([0]))) + ' m of ' + Math.round(Lq.len) + ' m rigged. Tap ahead to go on, or anywhere else to change course.'); } ST.progLeg = null; ST.onArrive = null; ST.finalTarget = null; ST.moving = false; ST.path = null; ST.target = null; dirtyPanel = true; };
+document.getElementById('bCol').onclick = collect;
+document.getElementById('bLeave').onclick = function () { leaveBag(false); };
+document.getElementById('bPick').onclick = pickBags;
+document.getElementById('bReset').onclick = function () { newState(); log('Back at the entrance with the starting kit.'); dirtyPanel = true; dirtyMask = true; render(true); };
+document.querySelector('.side').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-l]'); if (b) { var k = b.dataset.l; SET[k] = Math.max(0, (SET[k] || 0) + +b.dataset.d); dirtyPanel = true; return; }
+  var p = e.target.closest('button[data-p]'); if (p) { preset(p.dataset.p); dirtyPanel = true; }
+});
+var cb = document.getElementById('classes');
+CLASSES.forEach(function (c) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = c[1]; b.dataset.c = c[0]; b.setAttribute('aria-pressed', c[0] === CLS ? 'true' : 'false'); cb.appendChild(b); });
+cb.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || !b.dataset.c) return; CLS = b.dataset.c; cb.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); load(); });
+function pressGroup(attr, val) { document.querySelectorAll('[' + attr + ']').forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute(attr) === String(val) ? 'true' : 'false'); }); }
+document.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { MODE = b.dataset.m; pressGroup('data-m', MODE); dirtyPanel = true; render(true); }; });
+document.querySelectorAll('[data-sp]').forEach(function (b) { b.onclick = function () { MULT = +b.dataset.sp; pressGroup('data-sp', MULT); }; });
+document.getElementById('zin').onclick = function () { SPAN = Math.max(25, Math.round(SPAN / 1.5)); dirtyPanel = true; render(true); };
+document.getElementById('zout').onclick = function () { SPAN = Math.min(400, Math.round(SPAN * 1.5)); dirtyPanel = true; render(true); };
+document.getElementById('newCave').onclick = function () { SEED = (SEED * 7 + 13) % 9973 + 1; load(); };
+document.getElementById('flood').oninput = function () { WS = water(G, FL()); fillWater(); dirtyPanel = true; };
+document.getElementById('skill').oninput = function () { SKILL = +this.value; dirtyPanel = true; };
+document.getElementById('lamp').onchange = function () { light(false); dirtyPanel = true; };
+function load() { if (MZ) { clearTimeout(MZ.timer); MZ = null; document.getElementById('mz').classList.remove('on'); } G = generate(CLS, SEED); PJ = autoProjection(); PEAK = water(G, 1); WS = water(G, FL()); newState(); dirtyPanel = true; render(true); }
+load(); requestAnimationFrame(tick);
+window.__cave = { get G() { return G; }, get ST() { return ST; }, go: go, analyse: analyse, openMeander: openMeander, get MZ() { return MZ; }, setMult: function (m) { MULT = m; }, mazeFor: mazeFor, mzBfs: mzBfs, bagLoad: bagLoad, trips: trips, mzDist: mzDist, mzConnected: mzConnected, waterCheck: waterCheck, collect: collect, collectable: collectable, mzWalk: function (path) { if (MZ) { MZ.path = path; stepMaze(); } } };
+})();
+</script>

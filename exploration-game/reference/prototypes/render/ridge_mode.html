@@ -1,0 +1,403 @@
+<title>Ridge Mode</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=EB+Garamond:wght@400;500;600&display=swap">
+<style>
+/* Ridge mode (R1-R11, RM1-RM12) in the big map's layout: the crest from above on the Atlas sheet (top), its unrolled profile (bottom),
+   layers, legend, character and the step card on the right, actions under the map. Ridge found on the Atlas glacier sheet (seed 9001) by the ridge finder. */
+:root{
+  --bench:#141518; --panel:#1C1E22; --line:#34373d; --cream:#EFE6D2; --dim:#a7a090;
+  --amber:#E8A33B; --amber-dim:#8a6224; --orange:#E8632B; --blue:#2F7DF6;
+  --ui:"IBM Plex Mono",ui-monospace,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  --serif:"EB Garamond",Georgia,serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{background:var(--bench);color:var(--cream);font-family:var(--ui);font-size:13px;line-height:1.45}
+.wrap{max-width:1360px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 32px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:17px;margin:0;font-weight:600;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--dim);max-width:86ch;font-size:12.5px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
+.stage{position:relative;height:700px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#d9d2c4;display:grid;grid-template-rows:58% 42%}
+.pane{position:relative;min-height:0;cursor:pointer}
+.pane canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pane.prof{border-top:1px solid var(--line);background:#EFE6D2}
+#hud{position:absolute;left:10px;top:10px;background:rgba(28,30,34,.88);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:11.5px;white-space:pre;pointer-events:none;font-variant-numeric:tabular-nums;z-index:2}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--amber);background:#141518;z-index:5}
+#tip{position:absolute;pointer-events:none;background:rgba(28,30,34,.94);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font-size:11.5px;max-width:320px;z-index:3}
+#trav{position:fixed;inset:0;z-index:30;background:rgba(10,11,12,.94);display:flex;flex-direction:column}#trav .th{padding:8px max(16px,env(safe-area-inset-left,0px));color:var(--amber);font-size:12px;letter-spacing:.06em;text-transform:uppercase}#trav .tv{flex:1;display:flex}#trav iframe{flex:1;border:0;width:100%;background:#141518}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 24px));background:rgba(28,30,34,.97);border:1px solid var(--amber);border-radius:5px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:4}
+.modal .h{padding:6px 10px;border-bottom:1px solid var(--amber-dim);color:var(--amber);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase}
+.modal .body{padding:10px 12px}
+.modal .res{font-family:var(--serif);font-size:16.5px;line-height:1.4;margin:0 0 10px}
+.modal button,.card button.way{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:6px 10px;color:var(--cream);font-size:12.5px}
+.modal button:hover:not(:disabled),.card button.way:hover:not(:disabled){background:#2a2d33}
+.modal button:disabled,.card button.way:disabled{color:#6d6a63;cursor:default}
+.why{color:var(--orange);font-size:11px}.c{color:var(--dim);font-size:11px}
+aside{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:700px;overflow:auto}
+aside h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 4px;font-weight:600}
+.layers{display:flex;flex-direction:column;gap:2px}
+.layers label{display:grid;grid-template-columns:18px 1fr;align-items:center;gap:6px;padding:2px 4px;border-radius:3px;cursor:pointer}
+.layers label:hover{background:#25282d}
+.key{display:grid;grid-template-columns:30px 1fr;gap:4px 8px;align-items:center;font-size:12px}
+.key svg{width:30px;height:14px}
+input[type=checkbox],input[type=range]{accent-color:var(--amber)}
+.meter{display:grid;grid-template-columns:70px 1fr 28px;gap:6px;align-items:center;font-size:12px}
+.seg{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;height:9px}.seg i{background:#2c2f35;border-radius:1px}
+.meter span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.card{border:1px solid var(--amber-dim);border-radius:5px;background:#202327}
+.card .ch{padding:5px 10px;border-bottom:1px solid var(--amber-dim);color:var(--amber);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase}
+.card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 10px;font-size:12px}
+.card dt{color:var(--dim)}.card dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.card .note{margin:0 10px 8px;font-size:11.5px;color:var(--dim)}
+#log{font-size:11.5px;color:var(--dim);max-height:140px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+#log b{color:var(--cream);font-weight:500}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:var(--dim);font-size:12px}
+.bar label{display:flex;align-items:center;gap:6px}
+button,select{font:inherit;font-size:12px;color:var(--cream);background:#22252a;border:1px solid var(--line);border-radius:4px;padding:5px 10px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--amber)}button:disabled{color:#6d6a63;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#status{color:var(--amber)}
+.notes{margin:0;padding-left:18px;color:var(--dim);font-size:12px;max-width:92ch}
+.notes li{margin:2px 0}.notes b{color:var(--cream);font-weight:500}
+@media (max-width:960px){.main{grid-template-columns:1fr}.stage{height:80vh}aside{max-height:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Ridge Mode</h1>
+    <p>Render pass for Ridge mode, on a ridge found by the ridge finder on the Atlas glacier sheet. Above, the crest from above; below, its unrolled profile. You stand at A. Click the next node (on either view) to see the step; pick a way to pass it in the step card. Only what you have seen is shown and costed.</p>
+  </header>
+  <div class="main">
+    <div class="stage" id="stage">
+      <div class="pane" id="mapPane"><canvas id="cvMap"></canvas><div id="hud"></div></div>
+      <div class="pane prof" id="profPane"><canvas id="cvProf"></canvas></div>
+      <div id="tip" hidden></div>
+      <div class="modal" id="modal" hidden></div>
+      <div id="trav" hidden><div class="th" id="travH">Traverse</div><div class="tv"></div></div>
+      <div id="loading">Loading the Atlas sheet…</div>
+    </div>
+    <aside>
+      <section><h2>Next step</h2><div class="card" id="card"><div class="ch">Pick a node</div><p class="note">Click the next node on the crest or on the profile.</p></div></section>
+      <section><h2>Character</h2>
+        <div class="layers">
+          <label><span></span><span>Climbing <select id="cl"><option>0</option><option>10</option><option>20</option><option selected>30</option><option>40</option><option>50</option><option>60</option><option>70</option><option>80</option><option>90</option></select></span></label>
+          <label><span></span><span>Mountaineering <select id="mt"><option>0</option><option>10</option><option>20</option><option selected>30</option><option>40</option><option>50</option><option>60</option></select></span></label>
+        </div>
+        <div class="layers" id="gear"></div>
+        <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">
+          <div class="meter"><span>Exertion</span><div class="seg" id="mEx"></div><span id="vEx"></span></div>
+          <div class="meter"><span>Stress</span><div class="seg" id="mSt"></div><span id="vSt"></span></div>
+          <div class="meter"><span>Grip</span><div class="seg" id="mGr"></div><span id="vGr"></span></div>
+          <div class="meter"><span>Injuries</span><span id="vInj" style="grid-column:2/4;color:var(--dim)">none</span></div>
+        </div>
+      </section>
+      <section><h2>Layers</h2><div class="layers" id="layers"></div></section>
+      <section><h2>Legend</h2><div class="key" id="legend"></div></section>
+      <section><h2>Log</h2><div id="log"></div></section>
+    </aside>
+  </div>
+  <div class="bar">
+    <button id="observe">Observe (binoculars)</button><button id="analyse">Analyse</button><button id="rest">Rest</button><button id="bivy">Bivouac</button><button id="escape">Rappel off here</button><button id="reset">New start</button>
+    <label for="weather">Weather <select id="weather"><option value="clear">Clear</option><option value="wind">Wind</option><option value="rain">Rain</option><option value="verglas">Verglas (night frost)</option><option value="storm">Storm</option></select></label>
+    <label for="hour">Start hour <input id="hour" type="range" min="4" max="17" step="0.5" value="7"></label><span id="hourv">07:00</span>
+    <span id="status"></span>
+  </div>
+  <ul class="notes">
+    <li><b>The ridge (R1-R3, RJ):</b> found on the Atlas sheet where the ground falls steeply on both sides; the crest comes from the sheet, its notches and gendarmes from a seed of the place (HO1). Steps of 20-80 m (RM9) are walk, scramble, knife-edge, slab, rock step, loose band, gendarme, notch, summit.</li>
+    <li><b>What you know (RM1, R11):</b> unknown steps are dashed grey; binoculars give the kind and grade; Analyse from a node gives the next stretch exactly (exposure, time, effort, risk). The step card never shows more than that.</li>
+    <li><b>Passing a step (RM2-RM5):</b> unroped (fast, a fall is not caught) or roped (slower, the rig belays from afar); a gendarme can be climbed over, turned on a face or rappelled off; a notch is rappelled into and climbed out of. Steps 2 grades under your level resolve at once; nearer the limit they open a short climbing section (here rolled, in game the climbing mini-game). Exposure adds Stress.</li>
+    <li><b>Time (RM13):</b> each step is a blocking action: 1.5 s real per game minute, 3 to 60 s; the clock runs on at its normal pace meanwhile while fatigue and food are charged for the full game time. Knife-edges and loose bands near your limit (less than 2 grades under it) open the balance traverse (RM14) over the ridge, with the step's length and dry grade, the weather, your Mountaineering, rope choice, Exertion and Stress; it charges Exertion, Stress and injuries itself, and the clock runs on in real time while you play.</li>
+    <li><b>Abseils (user, 29 Nov):</b> rappels off a gendarme, into a notch and down an escape are either doubled and pulled down (twice the height) or on one strand with the Escaper, always carried (once the height, rope retrieved, but it can release early: a fall from part of the height, death possible, the risk in words). Rope 60 m.</li>
+    <li><b>Out (RM6-RM8, RM10-RM12):</b> B, escape nodes (rappel to the foot, rope length shown) and face routes lead off the ridge; the rig waits there. Bivouac on wide nodes or a portaledge; ledges let you rest; the summit reveals the view.</li>
+  </ul>
+</div>
+
+<script>
+"use strict";
+/* ================= Atlas sheet (units: 1 = 5 m) ================= */
+const U=5,REG={x:0,y:170,w:720,h:390};let NX,NY,G,F,WAT,IMG;
+function Fu(u,v){const x=Math.max(0,Math.min(NX-1.001,u/G)),y=Math.max(0,Math.min(NY-1.001,v/G));const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j;const a=F[j*NX+i],b=F[j*NX+i+1],c=F[(j+1)*NX+i],d=F[(j+1)*NX+i+1];return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy;}
+const zAt=(x,y)=>Fu(x/U,y/U);
+function hash2(i,j,s){let h=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(s,2246822519);h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296;}
+function vnoise(x,s){const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return hash2(i,0,s)+(hash2(i+1,0,s)-hash2(i,0,s))*u;}
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+const $=id=>document.getElementById(id);
+
+/* ================= ridge finder (as in the Ridge prototype, R10/RJ): crest cells fall steeply on both sides ================= */
+function findRidge(){const cell=G*U,N=NX*NY,hi=1.2,lo=hi*.65,dirs=[[1,0],[0,1],[1,1],[1,-1]],score=new Float32Array(N);
+  for(let j=4;j<NY-4;j++)for(let i=4;i<NX-4;i++){const k=j*NX+i;if(WAT[k])continue;const h=F[k];let best=0;
+    for(const[dx,dy]of dirs){const o=dy*NX+dx,dl=Math.hypot(dx,dy)*cell;if(h<F[k+o]||h<F[k-o])continue;for(let r=2;r<=4;r++)best=Math.max(best,Math.min((h-F[k+r*o])/(r*dl),(h-F[k-r*o])/(r*dl)));}score[k]=best;}
+  const NB=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]],mask=new Uint8Array(N),st=[];for(let k=0;k<N;k++)if(score[k]>=hi){mask[k]=1;st.push(k);}
+  while(st.length){const c=st.pop(),ci=c%NX,cj=(c/NX)|0;for(const[dx,dy]of NB){const ii=ci+dx,jj=cj+dy;if(ii<0||jj<0||ii>=NX||jj>=NY)continue;const nb=jj*NX+ii;if(!mask[nb]&&score[nb]>=lo&&!WAT[nb]){mask[nb]=1;st.push(nb);}}}
+  const comp=new Int32Array(N).fill(-1);let best=null,cid=0;
+  const far=(start,id)=>{const dist=new Map([[start,0]]),par=new Map(),q=[start];let f=start;for(let qi=0;qi<q.length;qi++){const c=q[qi],ci=c%NX,cj=(c/NX)|0;if(dist.get(c)>dist.get(f))f=c;for(const[dx,dy]of NB){const ii=ci+dx,jj=cj+dy;if(ii<0||jj<0||ii>=NX||jj>=NY)continue;const nb=jj*NX+ii;if(comp[nb]!==id||dist.has(nb))continue;dist.set(nb,dist.get(c)+Math.hypot(dx,dy));par.set(nb,c);q.push(nb);}}return{f,par,dist};};
+  for(let k=0;k<N;k++){if(!mask[k]||comp[k]>=0)continue;const s2=[k];comp[k]=cid;while(s2.length){const c=s2.pop(),ci=c%NX,cj=(c/NX)|0;for(const[dx,dy]of NB){const ii=ci+dx,jj=cj+dy;if(ii<0||jj<0||ii>=NX||jj>=NY)continue;const nb=jj*NX+ii;if(mask[nb]&&comp[nb]<0){comp[nb]=cid;s2.push(nb);}}}
+    const a=far(k,cid),b=far(a.f,cid);const path=[];let c=b.f;while(c!==undefined){path.push(c);c=b.par.get(c);}
+    const pts=path.map(c=>[(c%NX)*G*U,((c/NX)|0)*G*U]);const L=b.dist.get(b.f)*cell;
+    if(pts.every(p=>p[0]/U>30&&p[0]/U<690&&p[1]/U>200&&p[1]/U<530)&&(!best||L>best.L))best={pts,L};cid++;}
+  return best;}
+
+/* ================= the ridge model: crest, faces, steps, nodes ================= */
+let PTS=[],STEPS=[],NODES=[],ALTS=[],LEN=0,SUMMIT=-1;
+const KIND={walk:"Crest walk",scramble:"Scramble",knife:"Knife-edge",slab:"Slab",rockstep:"Rock step",loose:"Loose band",gendarme:"Gendarme",notch:"Notch",summit:"Summit"};
+const BASEG={walk:0,scramble:2,knife:3,slab:3,rockstep:4,loose:3,gendarme:5,notch:4,summit:1};
+const GRADES=["F","F+","PD","AD","4","5","6a","6b"];
+const SPD={walk:40,scramble:14,knife:8,slab:6,rockstep:3,loose:8,gendarme:3,notch:3,summit:30};   // metres per game minute
+function chaikin(p,n){for(let it=0;it<n;it++){const q=[p[0]];for(let k=0;k<p.length-1;k++)q.push([p[k][0]*.75+p[k+1][0]*.25,p[k][1]*.75+p[k+1][1]*.25],[p[k][0]*.25+p[k+1][0]*.75,p[k][1]*.25+p[k+1][1]*.75]);q.push(p[p.length-1]);p=q;}return p;}
+function build(r){const r0=rng(4207);let line=chaikin(r.pts,3);
+  // resample every 5 m
+  const pts=[{x:line[0][0],y:line[0][1],s:0}];let acc=0;for(let k=1;k<line.length;k++){const a=line[k-1],b=line[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]);let t=0;while(acc+l*(1-t)>=5){t+=(5-acc)/l;acc=0;pts.push({x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,s:pts.length*5});}acc+=l*(1-t);}
+  if(zAt(pts[0].x,pts[0].y)>zAt(pts[pts.length-1].x,pts[pts.length-1].y))pts.reverse(),pts.forEach((p,k)=>p.s=k*5);   // A is the lower end
+  LEN=pts[pts.length-1].s;
+  pts.forEach((p,k)=>{const a=pts[Math.max(0,k-2)],b=pts[Math.min(pts.length-1,k+2)],l=Math.hypot(b.x-a.x,b.y-a.y)||1;p.tx=(b.x-a.x)/l;p.ty=(b.y-a.y)/l;let z=-1e9;for(let o=-10;o<=10;o+=2)z=Math.max(z,zAt(p.x-p.ty*o,p.y+p.tx*o));p.z0=z;});
+  // local detail from the place's seed (HO1): notches and gendarmes on the crest
+  const notches=[],gend=[];for(let n=0;n<Math.round(LEN/320)+1;n++){notches.push({s:60+r0()*(LEN-120),d:8+r0()*18,sig:6+r0()*6});}for(let n=0;n<Math.round(LEN/350)+1;n++){gend.push({s:50+r0()*(LEN-100),h:10+r0()*16,sig:5+r0()*4});}
+  pts.forEach(p=>{let dz=0;notches.forEach(q=>dz-=q.d*Math.exp(-(((p.s-q.s)/q.sig)**2)));gend.forEach(g=>dz+=g.h*Math.exp(-(((p.s-g.s)/g.sig)**2)));p.z=p.z0+dz;p.w=.6+3.5*vnoise(p.s/60,7);});
+  // faces: walk down each side until the slope eases (R1: each face its own height)
+  pts.forEach(p=>{p.face=[-1,1].map(sd=>{let d=10,h0=p.z,prev=p.z;for(;d<400;d+=10){const z=zAt(p.x-p.ty*sd*d,p.y+p.tx*sd*d);if((prev-z)/10<.45&&d>20)break;prev=z;}return {d,h:Math.max(3,h0-prev),x:p.x-p.ty*sd*d,y:p.y+p.tx*sd*d};});});
+  let top=0;pts.forEach((p,k)=>{if(p.z>pts[top].z)top=k;});SUMMIT=top;
+  // classify each 5 m point, then group into steps of 20-80 m
+  // slope thresholds follow this ridge's own spread (the 20 m sheet grid steepens everything): the steepest sixth is rock steps, the next fifth slabs
+  const slAt=k=>{const a=pts[Math.max(0,k-2)],b=pts[Math.min(pts.length-1,k+2)];return Math.atan(Math.abs(b.z-a.z)/(b.s-a.s||1))*180/Math.PI;};const sls=pts.map((_,k)=>slAt(k)).sort((x,y)=>x-y),q=f=>sls[Math.floor(f*(sls.length-1))];const qRock=Math.max(30,q(.83)),qSlab=Math.max(22,q(.62)),qScr=q(.35);
+  const cls=k=>{const p=pts[k];if(Math.abs(k-top)<=1)return"summit";for(const g of gend)if(Math.abs(p.s-g.s)<g.sig*1.6)return"gendarme";for(const q of notches)if(Math.abs(p.s-q.s)<q.sig*1.2)return"notch";
+    const sl=slAt(k);if(sl>qRock)return"rockstep";if(sl>qSlab)return"slab";if(vnoise(p.s/70,71)<.2&&p.w>.8)return"loose";if(p.w<1.3)return"knife";if(sl>qScr||p.w<2.5)return"scramble";return"walk";};
+  let cur=null;const raw=[];for(let k=0;k<pts.length;k++){const c=cls(k);if(!cur||cur.c!==c||pts[k].s-pts[cur.a].s>=75){if(cur){cur.b=k;raw.push(cur);}cur={c,a:k};}}cur.b=pts.length-1;raw.push(cur);
+  const merged=[];raw.forEach(st=>{const len=pts[st.b].s-pts[st.a].s,feat=/summit|gendarme|notch/.test(st.c);if(merged.length&&len<20&&!feat){merged[merged.length-1].b=st.b;return;}merged.push(st);});
+  PTS=pts;STEPS=merged.map((st,k)=>{const a=pts[st.a],b=pts[st.b];let up=0,down=0,maxF=0,minF=1e9;for(let j=st.a+1;j<=st.b;j++){const dz=pts[j].z-pts[j-1].z;if(dz>0)up+=dz;else down-=dz;}for(let j=st.a;j<=st.b;j++){maxF=Math.max(maxF,pts[j].face[0].h,pts[j].face[1].h);minF=Math.min(minF,pts[j].face[0].h,pts[j].face[1].h);}
+    let g=BASEG[st.c];if(st.c==="rockstep"&&Math.atan(Math.max(up,down)/Math.max(b.s-a.s,1))*180/Math.PI>qRock+8)g+=1;g=Math.max(0,Math.min(7,g));
+    let expo=maxF<30?1:maxF<120?2:3;if(st.c==="walk"&&expo>2)expo=2;const len=b.s-a.s;const mins=Math.max(2,Math.round(len/SPD[st.c]+up/6+down/12));const effort=Math.round(len*.02+up*.12+down*.05+g*1.5);
+    return {k,c:st.c,a:st.a,b:st.b,len,up,down,g,expo,mins,effort,ledge:hash2(k,3,19)<.25&&!/knife|gendarme|notch/.test(st.c),know:0,walked:false,minF};});
+  // nodes between steps; wide nodes allow a bivouac; escape nodes where a face is short enough to rappel; one face route top
+  NODES=[];for(let i=0;i<=STEPS.length;i++){const pi=i<STEPS.length?STEPS[i].a:STEPS[STEPS.length-1].b;const p=pts[pi];const sd=p.face[0].h<p.face[1].h?0:1;NODES.push({i,pi,wide:p.w>2.6||i===0||i===STEPS.length||pi===SUMMIT,escape:null,faceRoute:null,summit:Math.abs(pi-SUMMIT)<=2});}
+  NODES.forEach(n=>{if(n.i===0||n.i===STEPS.length)return;const p=pts[n.pi],f=p.face[0].h<p.face[1].h?p.face[0]:p.face[1];if(f.h<55)n.escape={rope:Math.ceil(f.h/10)*10,foot:[f.x,f.y],h:Math.round(f.h)};});
+  let fr=NODES.filter(n=>!n.escape&&n.i>1&&n.i<STEPS.length-1);if(fr.length){const n=fr[Math.floor(fr.length/2)];const p=pts[n.pi],f=p.face[0].h>p.face[1].h?p.face[0]:p.face[1];n.faceRoute={grade:5,h:Math.round(f.h),foot:[f.x,f.y]};}
+  // branch: a gendarme can be turned on a face (a traverse step below the crest), joining the crest again
+  ALTS=STEPS.filter(s=>s.c==="gendarme").map(s=>({step:s,g:Math.max(2,s.g-2),expo:3,mins:Math.round(s.mins*1.7),effort:Math.round(s.effort*1.3)}));}
+
+/* ================= state ================= */
+let summitDone=false,at=0,target=null,clock=7*60,ex=10,st=8,grip=100,inj=[],ended=false,walkedPts=[],SEEN=null,mouseMap=null;
+const GEAR=[["rope","Rope 60 m",1],["slings","Slings",1],["spits","Spits",1],["binoculars","Binoculars",1],["crampons","Crampons and axe",0],["portaledge","Portaledge",0]];
+$("gear").innerHTML=GEAR.map(([k,t,on])=>`<label><input type="checkbox" id="g-${k}" ${on?"checked":""}><span>${t}</span></label>`).join("");
+const has=k=>$("g-"+k).checked,CL=()=>+$("cl").value;
+const level=()=>Math.min(7,2+Math.floor(CL()/15));                       // the climber's level on the ridge grade scale
+const wx=()=>$("weather").value;
+function effG(s){let g=s.g;if(/slab|rockstep|knife|gendarme|notch|loose|scramble/.test(s.c)){if(wx()==="rain")g+=1;if(wx()==="verglas")g+=2;}return g;}
+function fmtClock(){const m=Math.round(clock),d=Math.floor(m/1440)+1,h=Math.floor((m%1440)/60),mm=m%60;return `Day ${d}, ${String(h).padStart(2,"0")}:${String(mm).padStart(2,"0")}`;}
+function log(t){const el=document.createElement("div");el.innerHTML=`<b>${fmtClock()}</b> ${t}`;$("log").prepend(el);}
+function say(t){$("status").textContent=t;}
+function seg10(el,v,col){let s="";for(let i=0;i<10;i++)s+=`<i style="${i<Math.round(v/10)?`background:${col}`:""}"></i>`;el.innerHTML=s;}
+function meters(){const c=(v,inv)=>{const x=inv?100-v:v;return x>70?"#d0463b":x>45?"#d9b23c":"#8FC46B";};seg10($("mEx"),ex,c(ex));seg10($("mSt"),st,c(st));seg10($("mGr"),grip,c(grip,1));$("vEx").textContent=Math.round(ex);$("vSt").textContent=Math.round(st);$("vGr").textContent=Math.round(grip);$("vInj").textContent=inj.length?inj.join(", "):"none";}
+const addEx=v=>{ex=Math.max(0,Math.min(100,ex+v));},addSt=v=>{st=Math.max(0,Math.min(100,st+v));};
+const hourNow=()=>(clock/60)%24;
+
+/* knowledge (R11, RM1): 0 unknown (only the crest line seen from afar), 1 kind and grade (binoculars or close), 2 exact (Analyse or walking it) */
+function knowAround(maxKnow,range){const s0=PTS[NODES[at].pi].s;STEPS.forEach(s=>{const mid=(PTS[s.a].s+PTS[s.b].s)/2;if(Math.abs(mid-s0)<=range)s.know=Math.max(s.know,maxKnow);});}
+
+/* ================= views ================= */
+const cvM=$("cvMap"),cM=cvM.getContext("2d"),cvP=$("cvProf"),cP=cvP.getContext("2d");let dpr=1,mw=1,mh=1,pw=1,ph=1;const cam={x:0,y:0,w:1500};
+function resize(){dpr=Math.min(2,devicePixelRatio||1);let r=$("mapPane").getBoundingClientRect();mw=Math.round(r.width*dpr);mh=Math.round(r.height*dpr);cvM.width=mw;cvM.height=mh;r=$("profPane").getBoundingClientRect();pw=Math.round(r.width*dpr);ph=Math.round(r.height*dpr);cvP.width=pw;cvP.height=ph;}
+new ResizeObserver(resize).observe($("stage"));resize();
+const K=()=>mw/cam.w,SX=x=>(x-cam.x)*K()+mw/2,SY=y=>(y-cam.y)*K()+mh/2;
+const UF='"IBM Plex Mono",ui-monospace,monospace',JF='"EB Garamond",Georgia,serif';
+const LAYERS=[["steps","Steps by grade",true],["faces","Face feet and escapes",true],["walked","Walked line",true],["names","Names",true],["fog","Unknown ground",true]];
+const on={};(function(){const box=$("layers");LAYERS.forEach(([k,l,d])=>{on[k]=d;const el=document.createElement("label");el.innerHTML=`<input type="checkbox" ${d?"checked":""}><span>${l}</span>`;el.querySelector("input").onchange=e=>{on[k]=e.target.checked;};box.appendChild(el);});})();
+const GC=["#7a9a5a","#8fa24a","#b0a03e","#c59a3a","#c97a32","#c9582e","#a8401c","#7e2a14"];   // grade colours, easy green to hard red-brown
+// text queue: every label drawn after the symbols, the latest on top
+let LQ=[];function label(c,t,x,y,font,fill,halo,align){LQ.push([c,t,x,y,font,fill,halo,align]);}
+function flush(c){LQ.filter(a=>a[0]===c).forEach(([c2,t,x,y,font,fill,halo,align])=>{c2.font=font;c2.textAlign=align||"center";c2.lineJoin="round";c2.lineWidth=3.5*dpr;c2.strokeStyle=halo;c2.strokeText(t,x,y);c2.fillStyle=fill;c2.fillText(t,x,y);});LQ=LQ.filter(a=>a[0]!==c);}
+
+/* sight and the unknown on the map view, as on the big map (eye on the crest sees far) */
+const MW=REG.w,MH=REG.h;let fogCanvas=null;
+function viewshed(){const p=PTS[NODES[at].pi],R=1500,eye=p.z+1.7,i0=Math.floor(p.x/U-REG.x),j0=Math.floor(p.y/U-REG.y),Ru=R/U;
+  for(let j=Math.max(0,Math.floor(j0-Ru));j<Math.min(MH,j0+Ru);j+=3)for(let i=Math.max(0,Math.floor(i0-Ru));i<Math.min(MW,i0+Ru);i+=3){const x=(i+REG.x+.5)*U,y=(j+REG.y+.5)*U,d=Math.hypot(x-p.x,y-p.y);if(d>R)continue;const tz=zAt(x,y)+3;let ok=true;const n=Math.ceil(d/8);
+    for(let s=2;s<n;s++){const t=s/n;if(zAt(p.x+(x-p.x)*t,p.y+(y-p.y)*t)>eye+(tz-eye)*t+2){ok=false;break;}}if(ok)for(let b=0;b<3;b++)for(let a=0;a<3;a++)if(j+b<MH&&i+a<MW)SEEN[(j+b)*MW+i+a]=1;}
+  const c=document.createElement("canvas");c.width=MW;c.height=MH;const x=c.getContext("2d"),id=x.createImageData(MW,MH);let a=new Float32Array(MW*MH);for(let k=0;k<MW*MH;k++)a[k]=SEEN[k]?0:1;
+  for(let pz=0;pz<2;pz++){const b=new Float32Array(MW*MH);for(let j=0;j<MH;j++)for(let i=0;i<MW;i++){let s=0,n=0;for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=MW||jj>=MH)continue;s+=a[jj*MW+ii];n++;}b[j*MW+i]=s/n;}a=b;}
+  for(let k=0;k<MW*MH;k++){const v=Math.max(0,Math.min(1,(a[k]-.3)/.4));id.data[k*4]=88;id.data[k*4+1]=95;id.data[k*4+2]=106;id.data[k*4+3]=Math.round(v*255);}x.putImageData(id,0,0);
+  const big=document.createElement("canvas");big.width=MW*4;big.height=MH*4;const bx=big.getContext("2d");bx.drawImage(c,0,0,big.width,big.height);bx.globalCompositeOperation="source-atop";bx.fillStyle="rgba(232,99,43,.55)";for(let j=2;j<big.height;j+=6)for(let i=(j/6|0)%2?5:2;i<big.width;i+=6){bx.beginPath();bx.arc(i,j,.9,0,7);bx.fill();}fogCanvas=big;}
+
+function stepPath(c,s,X,Y){c.beginPath();for(let j=s.a;j<=s.b;j++){const p=PTS[j];j===s.a?c.moveTo(X(p),Y(p)):c.lineTo(X(p),Y(p));}}
+function drawMap(){const c=cM,k=K();c.setTransform(1,0,0,1,0,0);c.fillStyle="#d9d2c4";c.fillRect(0,0,mw,mh);c.drawImage(IMG,SX(REG.x*U),SY(REG.y*U),REG.w*U*k,REG.h*U*k);
+  const X=p=>SX(p.x),Y=p=>SY(p.y);
+  if(on.fog&&fogCanvas)c.drawImage(fogCanvas,SX(REG.x*U),SY(REG.y*U),REG.w*U*k,REG.h*U*k);
+  // the crest line: hachures down both faces (R9), steps coloured by known grade, unknown dashed grey
+  c.strokeStyle="rgba(63,58,53,.7)";c.lineWidth=1*dpr;c.beginPath();PTS.forEach((p,j)=>{if(j%3)return;[0,1].forEach(sd=>{const f=p.face[sd],l=Math.min(f.d,40)*.6;const ux=(f.x-p.x)/f.d,uy=(f.y-p.y)/f.d;c.moveTo(X(p)+ux*3*k,Y(p)+uy*3*k);c.lineTo(X(p)+ux*l*k,Y(p)+uy*l*k);});});c.stroke();
+  STEPS.forEach(s=>{stepPath(c,s,X,Y);c.lineCap="round";c.lineJoin="round";if(on.steps&&s.know>=1){c.strokeStyle=GC[Math.min(7,effG(s))];c.lineWidth=4.5*dpr;c.setLineDash([]);}else{c.strokeStyle="#6e665a";c.lineWidth=2.4*dpr;c.setLineDash([4*dpr,4*dpr]);}c.stroke();c.setLineDash([]);});
+  // gendarme branches: the face traverse drawn just below the crest
+  ALTS.forEach(al=>{const s=al.step;c.beginPath();for(let j=s.a;j<=s.b;j++){const p=PTS[j],f=p.face[0].h<p.face[1].h?p.face[0]:p.face[1],ux=(f.x-p.x)/f.d,uy=(f.y-p.y)/f.d,o=10*Math.sin(Math.PI*(j-s.a)/Math.max(1,s.b-s.a));j===s.a?c.moveTo(X(p)+ux*o*k,Y(p)+uy*o*k):c.lineTo(X(p)+ux*o*k,Y(p)+uy*o*k);}c.strokeStyle=s.know>=1?GC[al.g]:"#6e665a";c.lineWidth=2*dpr;c.setLineDash([5*dpr,3*dpr]);c.stroke();c.setLineDash([]);});
+  if(on.faces)NODES.forEach(n=>{const p=PTS[n.pi];if(n.escape){c.strokeStyle="#2F7DF6";c.lineWidth=1.6*dpr;c.setLineDash([3*dpr,3*dpr]);c.beginPath();c.moveTo(X(p),Y(p));c.lineTo(SX(n.escape.foot[0]),SY(n.escape.foot[1]));c.stroke();c.setLineDash([]);arrow(c,SX(n.escape.foot[0]),SY(n.escape.foot[1]),"#2F7DF6");}
+    if(n.faceRoute){c.strokeStyle="#5a4a3a";c.lineWidth=1.6*dpr;c.setLineDash([1.5*dpr,3*dpr]);c.beginPath();c.moveTo(X(p),Y(p));c.lineTo(SX(n.faceRoute.foot[0]),SY(n.faceRoute.foot[1]));c.stroke();c.setLineDash([]);}});
+  if(on.walked&&walkedPts.length>1){c.strokeStyle="#E8632B";c.lineWidth=2*dpr;c.beginPath();walkedPts.forEach((pi,j)=>{const p=PTS[pi];j?c.lineTo(X(p),Y(p)):c.moveTo(X(p),Y(p));});c.stroke();}
+  NODES.forEach(n=>nodeMark(c,X(PTS[n.pi]),Y(PTS[n.pi]),n));
+  const sp=PTS[SUMMIT];c.fillStyle="#2b2520";c.beginPath();c.moveTo(X(sp),Y(sp)-14*dpr);c.lineTo(X(sp)+6*dpr,Y(sp)-4*dpr);c.lineTo(X(sp)-6*dpr,Y(sp)-4*dpr);c.closePath();c.fill();
+  label(c,String(Math.round(sp.z)),X(sp)+9*dpr,Y(sp)-6*dpr,`600 ${11*dpr}px ${UF}`,"#2b2520","rgba(239,230,210,.9)","left");
+  [["A",0],["B",NODES.length-1]].forEach(([t,i])=>{const p=PTS[NODES[i].pi];label(c,t,X(p),Y(p)+20*dpr,`600 ${13*dpr}px ${UF}`,"#1d3f75","rgba(239,230,210,.9)");});
+  if(on.names)label(c,"Saw Ridge",X(PTS[Math.floor(PTS.length*.35)])+30*dpr,Y(PTS[Math.floor(PTS.length*.35)])-26*dpr,`500 ${15*dpr}px ${JF}`,"#2b2520","rgba(239,230,210,.85)");
+  const ap=PTS[NODES[at].pi];cross(c,X(ap),Y(ap));
+  flush(c);
+  $("hud").textContent=`${fmtClock()} · ${$("weather").selectedOptions[0].text.toLowerCase()}\nNode ${NODES[at].i} of ${NODES.length-1} · ${Math.round(PTS[NODES[at].pi].z)} m\nLevel on the ridge: ${GRADES[level()]}${ended?"\nOff the ridge":""}`;}
+function nodeMark(c,x,y,n){const isT=target&&target.node===n.i;c.fillStyle=n.i===at?"#E8632B":isT?"#2F7DF6":"#EFE6D2";c.strokeStyle=n.escape?"#2F7DF6":"#2b2520";c.lineWidth=(n.wide?2.2:1.4)*dpr;c.beginPath();if(n.wide)c.rect(x-4.5*dpr,y-4.5*dpr,9*dpr,9*dpr);else c.arc(x,y,4*dpr,0,7);c.fill();c.stroke();}
+function arrow(c,x,y,col){c.fillStyle=col;c.beginPath();c.moveTo(x,y+5*dpr);c.lineTo(x-4.5*dpr,y-3*dpr);c.lineTo(x+4.5*dpr,y-3*dpr);c.closePath();c.fill();}
+function cross(c,x,y){c.fillStyle="#E8632B";c.strokeStyle="rgba(0,0,0,.55)";c.lineWidth=1.5*dpr;c.beginPath();c.rect(x-2*dpr,y-10*dpr,4*dpr,20*dpr);c.rect(x-10*dpr,y-2*dpr,20*dpr,4*dpr);c.stroke();c.fill();}
+
+/* the unrolled profile (RM1 bottom): height against distance along the crest, faces as feet below */
+let PX,PY;
+function drawProf(){const c=cP;c.setTransform(1,0,0,1,0,0);c.fillStyle="#EFE6D2";c.fillRect(0,0,pw,ph);const m=[46*dpr,22*dpr,30*dpr,40*dpr];
+  let zmin=1e9,zmax=-1e9;PTS.forEach(p=>{zmin=Math.min(zmin,p.z);zmax=Math.max(zmax,p.z);});zmin-=Math.max(40,(zmax-zmin)*.25);
+  PX=s=>m[0]+s/LEN*(pw-m[0]-m[1]);PY=z=>ph-m[3]-(z-zmin)/(zmax-zmin+10)*(ph-m[2]-m[3]);
+  // contour-like height lines every 20 m
+  c.strokeStyle="rgba(154,107,60,.25)";c.lineWidth=1;for(let z=Math.ceil(zmin/50)*50;z<zmax+10;z+=50){c.beginPath();c.moveTo(m[0],PY(z));c.lineTo(pw-m[1],PY(z));c.stroke();label(c,String(z),m[0]-6*dpr,PY(z)+3*dpr,`${9*dpr}px ${UF}`,"#9a6b3c","rgba(239,230,210,.9)","right");}
+  // the rock under the crest, and the two face feet (thin lines): the lower one is where an escape lands
+  c.fillStyle="#d8cfbd";c.beginPath();c.moveTo(PX(0),ph);PTS.forEach(p=>c.lineTo(PX(p.s),PY(p.z)));c.lineTo(PX(LEN),ph);c.closePath();c.fill();
+  if(on.faces)[0,1].forEach(sd=>{c.strokeStyle=sd?"rgba(63,58,53,.45)":"rgba(63,58,53,.25)";c.setLineDash([2*dpr,3*dpr]);c.lineWidth=1*dpr;c.beginPath();PTS.forEach((p,j)=>{const y=PY(p.z-p.face[sd].h);j?c.lineTo(PX(p.s),y):c.moveTo(PX(p.s),y);});c.stroke();c.setLineDash([]);});
+  const X=p=>PX(p.s),Y=p=>PY(p.z);
+  STEPS.forEach(s=>{stepPath(c,s,X,Y);c.lineCap="round";if(on.steps&&s.know>=1){c.strokeStyle=GC[Math.min(7,effG(s))];c.lineWidth=6*dpr;}else{c.strokeStyle="#6e665a";c.lineWidth=3*dpr;c.setLineDash([5*dpr,4*dpr]);}c.stroke();c.setLineDash([]);
+    const mid=PTS[(s.a+s.b)>>1];if(s.know>=1&&(PX(PTS[s.b].s)-PX(PTS[s.a].s))>30*dpr)label(c,GRADES[Math.min(7,effG(s))],X(mid),Y(mid)-10*dpr,`600 ${10*dpr}px ${UF}`,"#2b2520","rgba(239,230,210,.9)");
+    if(s.ledge&&s.know>=2){c.strokeStyle="#5a4a3a";c.lineWidth=2*dpr;c.beginPath();c.moveTo(X(mid)-6*dpr,Y(mid)+8*dpr);c.lineTo(X(mid)+6*dpr,Y(mid)+8*dpr);c.stroke();}});
+  ALTS.forEach(al=>{const s=al.step;c.beginPath();for(let j=s.a;j<=s.b;j++){const p=PTS[j],dip=18*Math.sin(Math.PI*(j-s.a)/Math.max(1,s.b-s.a));j===s.a?c.moveTo(X(p),Y(p)):c.lineTo(X(p),PY(p.z-dip));}c.strokeStyle=s.know>=1?GC[al.g]:"#6e665a";c.lineWidth=2.4*dpr;c.setLineDash([5*dpr,3*dpr]);c.stroke();c.setLineDash([]);});
+  if(on.walked&&walkedPts.length>1){c.strokeStyle="#E8632B";c.lineWidth=2*dpr;c.beginPath();walkedPts.forEach((pi,j)=>{const p=PTS[pi];j?c.lineTo(X(p),Y(p)-5*dpr):c.moveTo(X(p),Y(p)-5*dpr);});c.stroke();}
+  NODES.forEach(n=>{const p=PTS[n.pi];nodeMark(c,X(p),Y(p),n);if(on.faces&&n.escape){arrow(c,X(p),PY(p.z-n.escape.h),"#2F7DF6");label(c,`↓ ${n.escape.rope} m`,X(p),PY(p.z-n.escape.h)+16*dpr,`${9.5*dpr}px ${UF}`,"#1d3f75","rgba(239,230,210,.9)");}
+    if(on.faces&&n.faceRoute)label(c,`face route ${GRADES[n.faceRoute.grade]}`,X(p),Y(p)+18*dpr,`${9.5*dpr}px ${UF}`,"#5a4a3a","rgba(239,230,210,.9)");});
+  const sp=PTS[SUMMIT];c.fillStyle="#2b2520";c.beginPath();c.moveTo(X(sp),Y(sp)-16*dpr);c.lineTo(X(sp)+6*dpr,Y(sp)-6*dpr);c.lineTo(X(sp)-6*dpr,Y(sp)-6*dpr);c.closePath();c.fill();label(c,`summit ${Math.round(sp.z)}`,X(sp),Y(sp)-20*dpr,`600 ${10*dpr}px ${UF}`,"#2b2520","rgba(239,230,210,.9)");
+  label(c,"A",PX(0),ph-12*dpr,`600 ${12*dpr}px ${UF}`,"#1d3f75","rgba(239,230,210,.9)");label(c,"B",PX(LEN),ph-12*dpr,`600 ${12*dpr}px ${UF}`,"#1d3f75","rgba(239,230,210,.9)");
+  for(let s=0;s<=LEN;s+=100)label(c,`${s} m`,PX(s),ph-12*dpr,`${9*dpr}px ${UF}`,"#6e665a","rgba(239,230,210,.9)");
+  const ap=PTS[NODES[at].pi];cross(c,X(ap),Y(ap));
+  flush(c);}
+
+/* ================= picking the next node and the step card (RM2-RM4) ================= */
+function stepBetween(a,b){return b===a+1?STEPS[a]:null;}
+function nearestNode(px,py,which){let best=null,bd=18*dpr;NODES.forEach(n=>{const p=PTS[n.pi];const x=which==="map"?SX(p.x):PX(p.s),y=which==="map"?SY(p.y):PY(p.z);const d=Math.hypot(x-px,y-py);if(d<bd){bd=d;best=n;}});return best;}
+function pick(n){if(ended||!n)return;if(n.i===at){target=null;card();return;}if(Math.abs(n.i-at)!==1){say("Pick a node next to where you stand: the ridge is passed one step at a time.");return;}target={node:n.i,step:STEPS[Math.min(n.i,at)],back:n.i<at};card();}
+function risk(gap,roped){const r=gap<=-2?.005:gap===-1?.02:gap===0?.05:gap===1?.15:.35;return r;}
+function waysFor(s){const L=level(),g=effG(s),gap=g-L,ws=[];const snowNeed=false;
+  const above=gap>0?`needs ${GRADES[g]} (Climbing ${Math.min(90,(g-2)*15)})`:"";
+  if(wx()==="verglas"&&/slab|rockstep/.test(s.c))return [{t:"Closed by verglas",why:"wait for the sun",v:"none"}];
+  ws.push({t:"Unroped",c:s.know>=2?`${realS(s.mins)} s · fall ${Math.round(risk(gap)*100)}%, not caught`:"fast · a fall is not caught",v:"free",why:above});
+  ws.push({t:"Roped, the rig belays",c:s.know>=2?`${realS(Math.round(s.mins*1.6))} s · a fall is caught`:"slower · a fall is caught",v:"roped",why:above||(!has("rope")?"needs a rope":"")});
+  if(s.c==="gendarme"){const al=ALTS.find(a=>a.step===s);ws.push({t:"Turn it on a face",c:s.know>=1?`grade ${GRADES[al.g]} · exposed`:"a traverse below the crest",v:"round",why:al.g-L>0?`needs ${GRADES[al.g]} (Climbing ${Math.min(90,(al.g-2)*15)})`:""});ws.push({t:"Climb over, rappel off",c:"doubled or with the Escaper",v:"overrap",why:!has("rope")?"needs a rope":above});}
+  if(s.c==="notch")ws.push({t:"Rappel in, climb out",c:"doubled or with the Escaper",v:"notch",why:!has("rope")?"needs a rope":above});
+  return ws;}
+const realS=m=>Math.max(3,Math.min(60,Math.round(m*1.5)));
+// blocking actions (decided rule, kept 29 Nov): 1.5 s real per game minute (3-60 s); the world clock runs at R = 4 meanwhile (60 s real = 4 game minutes); costs are charged for the full game time
+const spend=m=>{clock+=realS(m)/60*4;};
+function card(){const el=$("card");if(ended){el.innerHTML=`<div class="ch">Off the ridge</div><p class="note">The ridge mode has ended; the big map returns. New start to play again.</p>`;return;}
+  if(!target){const n=NODES[at];el.innerHTML=`<div class="ch">Node ${n.i}${n.i===0?" · A":n.i===NODES.length-1?" · B":""}</div><dl><dt>Height</dt><dd>${Math.round(PTS[n.pi].z)} m</dd><dt>Ground</dt><dd>${n.wide?"wide: rest and bivouac":"narrow"}</dd>${n.escape?`<dt>Escape</dt><dd>rappel ${n.escape.rope} m to the foot</dd>`:""}${n.faceRoute?`<dt>Face route</dt><dd>${GRADES[n.faceRoute.grade]}, ${n.faceRoute.h} m</dd>`:""}</dl><p class="note">Click the next node to see the step.</p>`;return;}
+  const s=target.step,k=s.know;const g=effG(s);
+  const rows=k===0?`<dt>Kind</dt><dd>unknown</dd><dt>Grade</dt><dd>unknown</dd><dt>Length</dt><dd>about ${Math.round(s.len/10)*10} m</dd>`:
+    `<dt>Kind</dt><dd>${KIND[s.c]}</dd><dt>Grade</dt><dd>${GRADES[Math.min(7,g)]}${g!==s.g?` (${GRADES[s.g]} dry)`:""}</dd><dt>Length</dt><dd>${Math.round(s.len)} m</dd>`+
+    (k>=2?`<dt>Exposure</dt><dd>${s.expo} of 3</dd><dt>Time</dt><dd>${s.mins} game min · ${realS(s.mins)} s real</dd><dt>Effort</dt><dd>Exertion +${Math.round(s.effort*.6)}</dd><dt>Fall risk</dt><dd>${Math.round(risk(g-level())*100)}% unroped</dd>${s.ledge?"<dt>Ledge</dt><dd>rest possible</dd>":""}`:`<dt>Details</dt><dd>Analyse to know</dd>`);
+  const ws=waysFor(s);
+  el.innerHTML=`<div class="ch">Step ${s.k+1}${target.back?" (back)":""} · ${k===0?"not yet seen":k===1?"seen from afar":"known"}</div><dl>${rows}</dl>${ws.map((w,i)=>`<button type="button" class="way" data-i="${i}" ${w.why||w.v==="none"?"disabled":""}><span>${w.t}</span>${w.why?`<span class="why">${w.why}</span>`:w.c?`<span class="c">${w.c}</span>`:""}</button>`).join("")}<p class="note">${k===0?"Nothing is costed: the step has not been seen. Binoculars or Analyse first.":g-level()<=-2?"Well under your level: resolves at once.":/knife|loose/.test(s.c)?"Near your limit: unroped or roped, opens the balance traverse (RM14).":"Near your limit: opens a short climbing section (30 m at most)."}</p>`;
+  el.querySelectorAll("button.way:not(:disabled)").forEach(b=>b.onclick=()=>passStep(ws[+b.dataset.i].v));}
+
+/* ================= passing a step ================= */
+function choose(title,text,opts){return new Promise(res=>{const m=$("modal");m.innerHTML=`<div class="h">${title}</div><div class="body"><p class="res">${text}</p>${opts.map((o,i)=>`<button type="button" data-i="${i}" ${o.why?"disabled":""}><span>${o.t}</span>${o.why?`<span class="why">${o.why}</span>`:o.c?`<span class="c">${o.c}</span>`:""}</button>`).join("")}</div>`;m.hidden=false;m.querySelectorAll("button:not(:disabled)").forEach(b=>b.onclick=()=>{m.hidden=true;res(opts[+b.dataset.i].v);});});}
+const tell=(t,x)=>choose(t,x,[{t:"Go on",v:1}]);const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let busy=false,TRAV_SRC=null;
+/* abseils (user, 29 Nov): either doubled and pulled down, or on one strand with the Escaper (a permanent tool, always carried); never single leaving the rope */
+const ROPE=60;
+const escR=()=>.07*(wx()==="rain"||wx()==="verglas"?1.2:1)*(1-.4*(+$("mt").value)/100);
+const riskWords=p=>p<.05?"a small risk":p<.09?"a real risk":"a high risk";
+function odds(p){return p<.04?"a small chance of dying":p<.15?"a real chance of dying":p<.4?"a high chance of dying":p<.75?"death is likely":"almost certain death";}
+async function rappelChoice(h,title,text){const hh=Math.round(h);const nr=!has("rope")?"needs a rope":"";
+  return choose(title,text+"<br><br><span style='font-size:12px;color:#a7a090'>Your rope: "+(has("rope")?ROPE+" m":"none")+". The Escaper is always carried.</span>",[
+    {t:"Abseil, rope doubled and pulled down",c:`about ${Math.round(hh/10)*10+5} game min · rope ${2*hh} m doubled · safe`,v:"dbl",why:nr||(2*hh>ROPE?`rope too short (${2*hh} m doubled)`:"")},
+    {t:"Abseil on one strand with the Escaper",c:`about ${Math.round(hh/10)*10+5} game min · rope ${hh} m, pulled down after · it may release early: ${riskWords(escR())} of a fall`,v:"esc",why:nr||(hh>ROPE?"rope too short":"")},
+    {t:"Not now",v:null}]);}
+// an early release: a fall from part of the height onto rock (same landing rule as the canyon jump)
+async function escaperFall(h){const fh=Math.round(h*(.25+.7*Math.random())),pD=Math.max(0,Math.min(.97,(fh-7)/22)),pS=Math.max(0,Math.min(.95-pD,(fh-3)/9)),u=Math.random();addSt(25);
+  if(u<pD){ended=true;inj.push("killed");log(`The Escaper released ${fh} m above the ground. The character died here (DN1).`);meters();await tell("The end of this explorer",`The rope goes slack ${fh} metres up. The fall is short and final. The rig waits at the foot of the face; the next explorer will come on the next flight (DN1-DN5).`);card();return false;}
+  if(u<pD+pS){inj.push(fh>12?"broken leg":"broken wrist");log(`The Escaper released ${fh} m up: a serious injury.`);await tell("The Escaper let go",`The rope goes slack ${fh} metres above the ledge. You land hard; something breaks.`);}
+  else{inj.push("bruised");log(`The Escaper released ${fh} m up: bruised, the rope came down with you.`);}return true;}
+
+// RM14: knife-edges and loose bands near the limit open the balance traverse (the Ridge Traverse page, run in a frame over the ridge)
+async function runTraverse(o,title){if(!TRAV_SRC)TRAV_SRC=await fetch("ridge_traverse.html").then(r=>r.text());
+  return new Promise(res=>{const ov=$("trav");$("travH").textContent=title;ov.hidden=false;const f=document.createElement("iframe");f.title="Ridge traverse";
+    f.srcdoc='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>window.__EMBED=true<\/script>'+TRAV_SRC+'</html>';
+    f.onload=()=>{const w=f.contentWindow;w.__onDone=r=>{ov.hidden=true;f.remove();res(r);};w.__bt.configure(o);f.focus();};ov.querySelector(".tv").appendChild(f);});}
+const TRAV_WX={clear:"dry",wind:"wind",rain:"rain",verglas:"verglas",storm:"wind"};
+async function passStep(way){if(busy||!target)return;busy=true;const s=target.step,toNode=target.node,back=target.back;
+  let rap=null,rapH=0;if(way==="overrap"||way==="notch"){rapH=Math.max(8,Math.round(Math.max(s.down,s.up)*(way==="notch"?.6:.5)));rap=await rappelChoice(rapH,way==="notch"?"Rappel into the notch":"Rappel off the gendarme",`The rock drops about ${rapH} m ${way==="notch"?"into the notch":"on the far side of the gendarme"}.`);if(!rap){busy=false;return;}}let g=effG(s),mins=s.mins,eff=s.effort*.6;
+  if(way==="round"){const al=ALTS.find(a=>a.step===s);g=al.g;mins=al.mins;eff=al.effort*.6;}
+  if(way==="roped"||way==="overrap"||way==="notch"){mins=Math.round(mins*1.6);}
+  s.know=2;const gap=g-level();
+  // walk along the step (animation), time and weather move on (RM6)
+  const ids=[];for(let j=s.a;j<=s.b;j++)ids.push(j);if(back)ids.reverse();
+  for(let n=0;n<ids.length;n+=2){walkedPts.push(ids[n]);await sleep(12);}walkedPts.push(ids[ids.length-1]);
+  if(/walk|scramble|summit/.test(s.c))grip=Math.min(100,grip+15);
+  const trav=/knife|loose/.test(s.c)&&(way==="free"||way==="roped")&&gap>-2;
+  if(trav){const r=await runTraverse({kind:s.c==="loose"?"loose":"knife",len:Math.max(20,Math.round(s.len)),grade:Math.max(2,Math.min(5,s.g)),rock:"granite",weather:TRAV_WX[wx()],mt:+$("mt").value,way,seed:s.k+1,ex,stress:st},`${KIND[s.c]} · step ${s.k+1} · ${GRADES[Math.min(7,s.g)]} dry · ${way==="roped"?"roped":"unroped"}`);
+    // the traverse charged Exertion, Stress and injuries itself; the clock ran on in real time at R = 4 (RM13)
+    ex=r.ex;st=r.stress;inj.push(...r.inj);clock+=r.realS/60*4;addSt([0,2,4,7][s.expo]);
+    log(`${KIND[s.c]} (${GRADES[Math.min(7,g)]}) crossed ${way==="roped"?"roped":"unroped"} in the traverse: ${r.falls?`${r.falls} fall${r.falls>1?"s":""}`:"clean"}, ${r.anchors} anchor${r.anchors>1?"s":""}.`);}
+  else{spend(mins);addEx(eff);addSt([0,2,4,7][s.expo]*(way==="round"?1.4:1)+(wx()==="wind"?2:0));}
+  let text="";if(!trav){
+  if(gap>-2&&!/walk|summit/.test(s.c)){const moves=Math.round(Math.min(30,s.len)/2.5);grip=Math.max(0,grip-moves*(1+Math.max(0,gap+1)));text=`A short climbing section, about ${Math.min(30,Math.round(s.len))} m, ${moves} moves.`;}
+  let fall=Math.random()<risk(gap)*(st>70?1.5:1)*(grip<=0?3:1);
+  if(fall){const roped=way!=="free"&&way!=="round";if(roped){addSt(15);inj.push("bruised");await tell("A fall",`${text} A hold breaks and the rope comes tight: the rig, anchored far below, holds the fall. Shaken, a bruise on the hip, but on the crest again.`);log(`Fell on step ${s.k+1}; the rope held.`);}
+    else{addSt(30);inj.push(Math.random()<.4?"broken wrist":"deep cut");await tell("A fall",`${text} No rope. The slide stops on a ledge a few metres down, by luck more than skill. It takes a long time to get back to the crest.`);spend(40);log(`Fell unroped on step ${s.k+1}.`);}}
+  else log(`${KIND[s.c]} (${GRADES[Math.min(7,g)]}) passed ${way==="free"?"unroped":way==="roped"?"roped":way==="round"?"by the face":way==="overrap"?"over the top, rappel off":"rappel in, climb out"}${text?", a short climbing section":""}.`);}
+  if(rap==="esc"&&Math.random()<escR()){const alive=await escaperFall(rapH);if(!alive){busy=false;return;}}else if(rap)log(`Rappelled ${rapH} m ${rap==="esc"?"on one strand with the Escaper":"on the doubled rope"}, rope pulled down.`);
+  if(wx()==="storm"&&Math.random()<.04*s.expo){inj.push("burns (lightning)");addSt(30);await tell("Lightning","The air hums and the rock buzzes under the hands. The strike hits the crest ahead; the shock throws you down. The storm is still on the ridge.");}
+  at=toNode;target=null;knowAround(1,30);viewshed();meters();
+  const n=NODES[at];if(n.summit&&!summitDone){summitDone=true;knowAround(1,400);addSt(-15);await tell("Summit",`The top of the ridge, ${Math.round(PTS[n.pi].z)} m. The whole massif opens out; the map fills with what you see from here. Added to the Summits collection.`);log("Summit reached: a wide view, Summits collection.");}
+  if(at===NODES.length-1){ended=true;log("Reached B: off the ridge, the rig is waiting.");say("B reached. The ridge is done; the rig is at the foot and the big map returns.");}
+  if(hourNow()>=19.5&&!ended)say("Night is coming: bivouac on a wide node, a portaledge, or leave by an escape.");
+  busy=false;card();}
+
+/* ================= actions ================= */
+$("observe").onclick=()=>{if(ended)return;if(!has("binoculars")){say("Observe without binoculars: only the next step comes clear.");knowAround(1,60);}else{knowAround(1,600);}spend(5);log("Observed the crest ahead: kinds and grades.");card();};
+$("analyse").onclick=()=>{if(ended)return;const s0=NODES[at].i;for(let i=s0;i<Math.min(STEPS.length,s0+3);i++)STEPS[i].know=2;if(s0>0)STEPS[s0-1].know=2;spend(15);log("Analysed the next stretch: exposure, time, effort and risk known.");card();};
+$("rest").onclick=()=>{if(ended)return;const n=NODES[at],prev=STEPS[Math.max(0,n.i-1)];if(!n.wide&&!(prev&&prev.ledge&&prev.walked!==null)){say("No room to rest here: a wide node or a ledge is needed (RM10).");return;}spend(30);grip=Math.min(100,grip+60);ex=Math.max(0,ex-15);st=Math.max(0,st-15);log("Rested on the crest.");meters();};
+$("bivy").onclick=async()=>{if(ended)return;const n=NODES[at];const pl=has("portaledge")&&CL()>=40;if(!n.wide&&!pl){say(has("portaledge")?"A portaledge needs Climbing 40 (RM12).":"No room for a bivouac here: a wide node, or a portaledge.");return;}
+  if(wx()==="storm"){const v=await choose("Bivouac in a storm","Lightning walks along the crest. A night up here is never safe in a storm.",[{t:"Stay anyway",v:1},{t:"Not here",v:0}]);if(!v)return;addSt(20);}
+  const h=hourNow();clock+=((24-h)+6)*60;ex=Math.max(0,ex-(n.wide?40:28));st=Math.max(0,st-15);grip=100;log(n.wide?"Bivouac on a wide node.":"Night on the portaledge, hanging from two anchors.");meters();say("");};
+$("escape").onclick=async()=>{if(ended)return;const n=NODES[at];if(n.faceRoute){const v=await choose("Face route",`A climbing way comes up the face here (${GRADES[n.faceRoute.grade]}, ${n.faceRoute.h} m). Rappel it to the foot, where the rig waits; it can be climbed back up later to this node (RM11).`,[{t:"Rappel the face route",v:1,why:!has("rope")?"needs a rope":""},{t:"Stay on the ridge",v:0}]);if(!v)return;}
+  else if(!n.escape){say("No escape here: a short face is needed (escape nodes are marked with a blue arrow).");return;}
+  else{const v=await rappelChoice(n.escape.h,"Escape",`The face below is about ${n.escape.h} m; the foot is where the rig waits.`);if(!v)return;spend(25);
+    if(v==="esc"&&Math.random()<escR()){const alive=await escaperFall(n.escape.h);if(!alive)return;}else log(`Rappelled ${n.escape.h} m ${v==="esc"?"on one strand with the Escaper":"on the doubled rope"} to the foot.`);ended=true;say("Off the ridge by rappel. The rig is waiting at the foot; the big map returns.");card();return;}
+  spend(25);ended=true;log("Left the ridge by rappel; the rig is at the foot.");say("Off the ridge by rappel. The rig is waiting at the foot; the big map returns.");card();};
+$("reset").onclick=()=>{if(busy)return;at=0;target=null;ended=false;walkedPts=[NODES[0].pi];clock=+$("hour").value*60;ex=10;st=8;grip=100;inj=[];STEPS.forEach(s=>s.know=0);summitDone=false;SEEN.fill(0);knowAround(1,60);viewshed();$("log").innerHTML="";meters();card();say("");};
+$("weather").onchange=()=>card();$("cl").onchange=()=>card();$("mt").onchange=()=>card();GEAR.forEach(([k])=>$("g-"+k).onchange=()=>card());
+$("hour").oninput=e=>{const v=+e.target.value;if(!walkedPts.length||walkedPts.length<2){clock=v*60;}$("hourv").textContent=String(Math.floor(v)).padStart(2,"0")+(v%1?":30":":00");};
+
+/* ================= input ================= */
+$("cvMap").addEventListener("click",e=>{const r=cvM.getBoundingClientRect();pick(nearestNode((e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr,"map"));});
+$("cvProf").addEventListener("click",e=>{const r=cvP.getBoundingClientRect();pick(nearestNode((e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr,"prof"));});
+let drag=null;$("cvMap").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};});window.addEventListener("pointerup",()=>{drag=null;});
+$("cvMap").addEventListener("pointermove",e=>{if(drag&&(e.buttons&1)){cam.x-=(e.clientX-drag.x)*dpr/K();cam.y-=(e.clientY-drag.y)*dpr/K();drag={x:e.clientX,y:e.clientY};}});
+$("cvMap").addEventListener("wheel",e=>{e.preventDefault();cam.w=Math.max(700,Math.min(3200,cam.w*Math.exp(e.deltaY*.0012)));},{passive:false});
+function tipFor(e,which){const cv=which==="map"?cvM:cvP,r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*dpr,py=(e.clientY-r.top)*dpr;let t="";
+  const n=nearestNode(px,py,which);if(n){t=`Node ${n.i}${n.i===0?" (A)":n.i===NODES.length-1?" (B)":""} · ${Math.round(PTS[n.pi].z)} m${n.wide?" · wide":""}${n.escape?` · escape: rappel ${n.escape.rope} m`:""}${n.faceRoute?" · face route top":""}`;}
+  else{let best=null,bd=10*dpr;STEPS.forEach(s=>{for(let j=s.a;j<=s.b;j+=2){const p=PTS[j];const x=which==="map"?SX(p.x):PX(p.s),y=which==="map"?SY(p.y):PY(p.z);const d=Math.hypot(x-px,y-py);if(d<bd){bd=d;best=s;}}});
+    if(best)t=best.know>=1?`${KIND[best.c]} · ${GRADES[Math.min(7,effG(best))]}${best.know>=2?` · exposure ${best.expo} · ${best.mins} min`:""}`:"A stretch of crest not yet seen closely";}
+  const tip=$("tip"),sr=$("stage").getBoundingClientRect();if(t){tip.textContent=t;tip.hidden=false;tip.style.left=Math.min(e.clientX-sr.left+14,sr.width-330)+"px";tip.style.top=(e.clientY-sr.top+16)+"px";}else tip.hidden=true;}
+$("cvMap").addEventListener("mousemove",e=>tipFor(e,"map"));$("cvProf").addEventListener("mousemove",e=>tipFor(e,"prof"));$("stage").addEventListener("mouseleave",()=>{$("tip").hidden=true;});
+
+/* ================= legend ================= */
+$("legend").innerHTML=[
+  [`<path d="M3 7h24" stroke="#7a9a5a" stroke-width="4.5" stroke-linecap="round"/>`,"Step, easy (F, PD)"],
+  [`<path d="M3 7h24" stroke="#c97a32" stroke-width="4.5" stroke-linecap="round"/>`,"Step, harder (AD, 4)"],
+  [`<path d="M3 7h24" stroke="#a8401c" stroke-width="4.5" stroke-linecap="round"/>`,"Step, hard (5, 6a)"],
+  [`<path d="M3 7h24" stroke="#6e665a" stroke-width="2.4" stroke-dasharray="4 4"/>`,"Step not yet seen closely"],
+  [`<path d="M3 9q12-10 24 0" stroke="#c59a3a" stroke-width="2" fill="none" stroke-dasharray="5 3"/>`,"Branch: turning a gendarme on a face"],
+  [`<rect x="11" y="3" width="8" height="8" fill="#EFE6D2" stroke="#2b2520" stroke-width="1.6"/>`,"Wide node: rest, bivouac"],
+  [`<circle cx="15" cy="7" r="3.5" fill="#EFE6D2" stroke="#2b2520"/>`,"Narrow node"],
+  [`<path d="M15 2v6" stroke="#2F7DF6" stroke-dasharray="2 2"/><path d="M15 13l-4-6h8z" fill="#2F7DF6"/>`,"Escape: rappel to the foot"],
+  [`<path d="M3 7h24" stroke="#5a4a3a" stroke-width="1.6" stroke-dasharray="1.5 3"/>`,"Face route (climbing way) to the crest"],
+  [`<path d="M15 1l6 10h-12z" fill="#2b2520"/>`,"Summit with height"],
+  [`<path d="M3 7h24" stroke="#E8632B" stroke-width="2"/>`,"Walked line"]
+].map(([s,t])=>`<svg viewBox="0 0 30 14" aria-hidden="true">${s}</svg><span>${t}</span>`).join("");
+
+/* ================= load ================= */
+(async()=>{try{const [img,d]=await Promise.all([new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src="glacier_base.webp";}),fetch("glacier_data.json").then(r=>r.json())]);
+  IMG=img;NX=d.NX;NY=d.NY;G=d.G;F=Float32Array.from(d.F);WAT=Uint8Array.from(d.wat);SEEN=new Uint8Array(MW*MH);
+  const r=findRidge();build(r);
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;PTS.forEach(p=>{x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);});cam.x=(x0+x1)/2;cam.y=(y0+y1)/2;cam.w=Math.max(900,(x1-x0)*1.9);
+  walkedPts=[NODES[0].pi];knowAround(1,60);viewshed();meters();card();$("loading").hidden=true;
+  (function frame(){drawMap();drawProf();requestAnimationFrame(frame);})();
+  window.__rm={STEPS,NODES,PTS,ALTS,LEN,pick,passStep,state:()=>({at,ended,clock})};}
+  catch(err){$("loading").textContent="The Atlas sheet could not be loaded.";console.error(err);}})();
+</script>

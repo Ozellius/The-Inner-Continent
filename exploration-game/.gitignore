@@ -1,0 +1,23 @@
+# Build output
+target/
+node_modules/
+dist/
+out/
+
+# Local Claude Code settings and personal notes
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Secrets
+.env
+.env.*
+secrets/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+*.swp
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,564 @@
+<title>Text Renders</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=Spectral:ital,wght@0,400;0,600;1,400&family=Caveat:wght@500;600&family=Courier+Prime:wght@400;700&family=Kalam:wght@400;700&family=Patrick+Hand&family=Special+Elite&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,600;1,400&family=Space+Mono:ital,wght@0,400;0,600;1,400&family=Share+Tech+Mono&family=Fira+Mono:ital,wght@0,400;0,600;1,400&family=Roboto+Mono:ital,wght@0,400;0,600;1,400&family=Source+Code+Pro:ital,wght@0,400;0,600;1,400&family=Inconsolata:ital,wght@0,400;0,600;1,400&family=Red+Hat+Mono:ital,wght@0,400;0,600;1,400&family=Azeret+Mono:wght@400;600&family=Martian+Mono:wght@400;600&family=Overpass+Mono:ital,wght@0,400;0,600;1,400&family=DM+Mono:ital,wght@0,400;0,600;1,400&family=Chivo+Mono:ital,wght@0,400;0,600;1,400&family=Sometype+Mono:wght@400;600&family=VT323&family=Oxanium:wght@400;600&family=Chakra+Petch:wght@400;600&family=Rajdhani:wght@400;600&family=Saira+Condensed:wght@400;600&family=Barlow+Condensed:wght@400;600&family=Exo+2:wght@400;600&display=swap">
+<style>
+/* Layout: a review bench. A tab strip picks one specimen; each specimen sits on its own stage at game size, with its controls under it. Single dark look: the game's graphite and amber. */
+:root{
+  --graphite:#1C1E22; --bench:#141518; --line:#34373d; --cream:#EFE6D2; --dim:#a7a090;
+  --amber:#E8A33B; --amber-dim:#8a6224; --orange:#E8632B; --blue:#2F7DF6; --good:#8FC46B;
+  --ink:#2b2a27; --ink-rust:#9c4a2a; --ink-green:#5f7f45; --ink-blue:#3d6a9a;
+  --ui:"IBM Plex Mono",ui-monospace,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  --cond:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --serif:"Spectral",Georgia,"Times New Roman",serif;
+  --jfont:"EB Garamond",Georgia,serif; --jsize:17px;
+  --hand:"Caveat","Segoe Print","Comic Sans MS",cursive;
+  --iface:#E8A33B;
+  color-scheme:dark;
+}
+html,body{min-height:100%}
+[hidden]{display:none!important}
+body{background:var(--bench);color:var(--cream);font-family:var(--cond);font-size:15px;line-height:1.45}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;display:flex;flex-direction:column;gap:16px}
+header h1{font-family:var(--ui);font-size:18px;font-weight:600;margin:0;letter-spacing:.02em;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--dim);max-width:70ch}
+nav{display:flex;flex-wrap:wrap;gap:6px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bench);padding-block:8px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bench)}
+nav a{font-family:var(--ui);font-size:13px;color:var(--dim);text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:6px 12px}
+nav a[aria-current="page"]{color:var(--amber);border-color:var(--amber)}
+nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+section.spec{display:flex;flex-direction:column;gap:12px}
+.cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 18px;align-items:baseline}
+.cap h2{font-family:var(--ui);font-size:15px;margin:0;font-weight:600;color:var(--amber)}
+.cap p{margin:0;color:var(--dim);font-size:13.5px;max-width:72ch}
+.stage{background:var(--graphite);border:1px solid var(--line);border-radius:8px;padding:18px;overflow:hidden;position:relative}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-family:var(--ui);font-size:12.5px;color:var(--dim)}
+.controls label{display:flex;align-items:center;gap:6px}
+button,select{font:inherit;font-family:var(--ui);font-size:12.5px;color:var(--cream);background:#22252a;border:1px solid var(--line);border-radius:4px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--amber)}
+input[type=range]{accent-color:var(--amber)}
+input[type=checkbox]{accent-color:var(--amber)}
+.notes{font-size:13px;color:var(--dim);margin:0;padding-left:18px;max-width:80ch}
+.notes li{margin:2px 0}
+.notes b{color:var(--cream);font-weight:500}
+
+/* fonts */
+.fontgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.fcard{background:var(--graphite);border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;color:var(--cream);font-size:13.5px;line-height:1.45}
+.fcard.on{border-color:var(--amber)}
+.fcard .fname{display:flex;justify-content:space-between;align-items:center;font-family:var(--cond);font-size:12px;color:var(--dim)}
+.fcard .fbar{display:flex;justify-content:space-between;border-bottom:1px solid var(--amber-dim);color:var(--amber);font-size:12px;letter-spacing:.06em;padding-bottom:3px}
+.fcard .fg{display:grid;grid-template-columns:8ch 1fr auto;gap:8px;align-items:center;font-size:12px}
+.fcard .fth{font-style:italic;color:color-mix(in srgb,var(--amber) 72%,#f3eee4)}
+.fcard .fnum{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px}
+/* passport */
+.spread{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-width:900px;margin:0 auto;padding:10px;border-radius:10px;background:var(--cover,#2a2c31)}
+.spread svg{width:100%;height:auto;display:block;border-radius:3px;touch-action:none}
+
+/* journal */
+.jwrap{display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:0;max-width:820px;margin:0 auto;background:#efe6d2;color:var(--ink);border-radius:3px;box-shadow:0 2px 0 #c9bea6,0 10px 30px rgba(0,0,0,.45);position:relative}
+.jpage{padding:30px 26px 26px 54px;font-family:var(--jfont);font-size:var(--jsize);line-height:1.5;min-width:0;border-left:2px solid rgba(170,70,50,.25)}
+.jbody p{margin:0 0 8px}
+.jbody p:last-child{margin:0}
+.jhead{font-size:15px;color:#5a5247;margin:0 0 6px}
+.jbody{margin:0}
+.js{position:relative;border-radius:3px}
+.draft .js:hover,.draft .js:focus-within{background:rgba(232,163,59,.16)}
+.js .ctl{position:absolute;left:-50px;top:4px;display:none;gap:2px}
+.draft .js:hover .ctl,.draft .js:focus-within .ctl{display:flex}
+.js .ctl button{font-size:13px;width:22px;padding:0;line-height:20px;background:#e2d6bd;color:#4a4238;border-color:#bdb196}
+.js.own{color:#1d2c44}
+.js.own::before{content:"";position:absolute;left:-14px;top:12px;width:6px;height:6px;border-radius:50%;background:#1d2c44}
+.k-bad{color:#8a5a46}
+.k-good{color:#64805a}
+.k-imp{font-weight:700;color:#24211d}
+.k-water{color:#4f6f8f}
+.jmargin{position:relative;padding:40px 14px 20px 6px;min-width:0}
+.ticket{position:relative;width:200px;transform:rotate(2.6deg);margin-top:30px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.18))}
+.ticket canvas{display:block;width:200px;height:auto;image-rendering:pixelated}
+.ticket .tape{position:absolute;left:58px;top:-9px;width:62px;height:20px;background:rgba(240,232,200,.55);border:1px solid rgba(180,170,140,.35);transform:rotate(-4deg)}
+.jfoot{display:flex;align-items:center;gap:10px;margin-top:14px;font-family:var(--ui);font-size:12px;color:#6b6152}
+.candle{display:inline-flex;gap:3px;align-items:flex-end}
+.jadd{display:flex;gap:6px;margin-top:10px}
+.jadd input{flex:1;min-width:0;font-family:var(--jfont);font-size:15px;background:#f6efdf;color:var(--ink);border:1px solid #c9bea6;border-radius:3px;padding:4px 8px}
+.jadd button{background:#e2d6bd;color:#4a4238;border-color:#bdb196}
+
+/* map stages (encounter, thoughts) */
+.mapstage{position:relative;height:560px;border-radius:6px;overflow:hidden;background:#0d0c0a}
+.mapstage canvas.map{position:absolute;inset:0;width:100%;height:100%}
+.cross{position:absolute;left:50%;top:52%;width:22px;height:22px;transform:translate(-50%,-50%)}
+.cross::before,.cross::after{content:"";position:absolute;background:#E8632B;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
+.cross::before{left:9px;top:0;width:4px;height:22px}.cross::after{top:9px;left:0;height:4px;width:22px}
+.eye{position:absolute;left:50%;top:calc(52% - 36px);transform:translate(-50%,-50%);opacity:0}
+.eye.on{animation:blink 1.2s ease-in-out 1}
+@keyframes blink{0%{opacity:0}15%,85%{opacity:1}30%,60%{transform:translate(-50%,-50%) scaleY(.12)}45%,75%{transform:translate(-50%,-50%) scaleY(1)}100%{opacity:0}}
+.pda{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(620px,calc(100% - 32px));max-height:calc(100% - 110px);overflow:auto;background:rgba(20,21,24,.96);border:1px solid var(--iface);border-radius:6px;font-family:var(--ui);font-size:13.5px;line-height:1.55;color:var(--cream);box-shadow:0 0 0 1px rgba(0,0,0,.6),0 18px 40px rgba(0,0,0,.6)}
+.pda[hidden]{display:none}
+.pda .bar{display:flex;justify-content:space-between;gap:10px;padding:6px 12px;border-bottom:1px solid var(--amber-dim);color:var(--iface);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.pda .body{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;padding:14px}
+.pda .pic{width:96px;height:96px}
+.pda p{margin:0 0 10px}
+.pda .say{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px}
+.pda .say .who{flex:none;width:22px;height:22px;border:1px solid var(--iface);border-radius:3px;display:grid;place-items:center;color:var(--iface);font-size:11px}
+.pda .caps{letter-spacing:.03em}
+.pda ol{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.pda ol button{width:100%;text-align:left;background:transparent;border:1px solid var(--line);color:var(--cream);font-size:13px;padding:6px 8px;display:flex;gap:8px}
+.pda ol button .n{color:var(--iface)}
+.pda ol button:disabled{color:#6d6a63;cursor:default}
+.pda ol button:disabled .n{color:#6d6a63}
+.pda ol .why{margin-left:auto;font-size:11.5px;color:var(--orange)}
+.pda .hint{font-size:11.5px;color:var(--dim);padding:0 14px 10px}
+.kb{color:#e2a283}
+.kg{color:#b4cf9e}
+.ki{color:var(--cream);font-weight:600}
+.kw{color:#8fb0ec}
+.strip{position:absolute;left:12px;right:12px;bottom:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 14px;align-items:center;font-family:var(--ui);font-size:11.5px;color:var(--cream);background:rgba(20,21,24,.86);border:1px solid var(--line);border-radius:5px;padding:6px 10px}
+.gauge{display:grid;grid-template-columns:9ch auto;align-items:center;gap:6px}
+.chips{display:flex;gap:6px;justify-content:flex-end}
+.pda p.skill{color:var(--cream)}
+.pda .tag{font-size:10.5px;letter-spacing:.08em;color:var(--amber-dim);border:1px solid var(--amber-dim);border-radius:3px;padding:0 4px;margin-right:6px}
+.segs{display:flex;gap:2px}.segs i{width:6px;height:10px;background:#3a3c41;display:block}
+.chip{border:1px solid currentColor;border-radius:3px;padding:0 5px}
+
+.thought{position:absolute;left:50%;top:calc(52% - 26px);transform:translate(-50%,0);white-space:nowrap;font-family:var(--ui);font-style:italic;font-size:15px;color:color-mix(in srgb,var(--iface) 72%,#f3eee4);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.8);pointer-events:none}
+.thought.go{animation:rise 5.2s ease-out forwards}
+@keyframes rise{0%{opacity:0;transform:translate(-50%,6px)}10%{opacity:1}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-34px)}}
+.status{position:absolute;left:50%;top:calc(52% - 26px);transform:translate(-50%,0);font-family:var(--ui);font-weight:600;font-size:14px;letter-spacing:.08em;text-shadow:0 1px 2px #000;pointer-events:none}
+.status.go{animation:pop 2s ease-out forwards}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,4px)}12%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-22px)}}
+.wait{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);width:min(420px,calc(100% - 32px));background:rgba(20,21,24,.94);border:1px solid var(--iface);border-radius:6px;padding:10px 12px;font-family:var(--ui);font-size:12.5px;display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 12px;align-items:center}
+.wait[hidden]{display:none}
+.wait .lbl{display:flex;justify-content:space-between;color:var(--cream)}
+.wait .pb{grid-column:2;height:8px;border:1px solid var(--amber-dim);border-radius:2px;overflow:hidden}
+.wait .pb i{display:block;height:100%;width:0;background:var(--iface)}
+.wait .under{grid-column:1/-1;min-height:22px;text-align:center;font-style:italic;color:color-mix(in srgb,var(--iface) 72%,#f3eee4)}
+.wait .under span{display:inline-block}
+.wait .under span.go{animation:fadein 5.2s ease-out forwards}
+@keyframes fadein{0%{opacity:0}10%,80%{opacity:1}100%{opacity:0}}
+@keyframes up{0%{opacity:0;transform:translateY(4px)}40%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+@media (max-width:760px){
+  .spread{grid-template-columns:1fr}
+  .jwrap{grid-template-columns:1fr}
+  .jmargin{padding:0 20px 20px 54px}
+  .pda .body{grid-template-columns:1fr}
+  .pda .pic{width:72px;height:72px}
+  .mapstage{height:620px}
+}
+@media (prefers-reduced-motion:reduce){.thought.go,.status.go,.eye.on,.wait .under span.go{animation-duration:.01s;animation-delay:0s}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Text Renders</h1>
+    <p>Render pass for section 12 of the render index: the passport, the journal page with a news ticket, the encounter window and passing thoughts, each at game size with the controls that change them in play.</p>
+  </header>
+  <div class="controls" id="fontset"><span>Font settings (game Settings, defaults shown first):</span>
+    <label for="f-ui">Interface <select id="f-ui"><option value="'IBM Plex Mono'">IBM Plex Mono</option><option value="'Roboto Mono'">Roboto Mono</option><option value="'JetBrains Mono'">JetBrains Mono</option><option value="'Space Mono'">Space Mono</option><option value="'Share Tech Mono'">Share Tech Mono</option><option value="'Fira Mono'">Fira Mono</option><option value="'Source Code Pro'">Source Code Pro</option><option value="'Inconsolata'">Inconsolata</option><option value="'Red Hat Mono'">Red Hat Mono</option><option value="'Azeret Mono'">Azeret Mono</option><option value="'Martian Mono'">Martian Mono</option><option value="'Overpass Mono'">Overpass Mono</option><option value="'DM Mono'">DM Mono</option><option value="'Chivo Mono'">Chivo Mono</option><option value="'Sometype Mono'">Sometype Mono</option><option value="'Courier Prime'">Courier Prime</option><option value="'VT323'">VT323</option><option value="'IBM Plex Sans Condensed'">IBM Plex Sans Condensed</option><option value="'Oxanium'">Oxanium</option><option value="'Chakra Petch'">Chakra Petch</option><option value="'Rajdhani'">Rajdhani</option><option value="'Saira Condensed'">Saira Condensed</option><option value="'Barlow Condensed'">Barlow Condensed</option><option value="'Exo 2'">Exo 2</option></select></label>
+    <label for="f-j">Journal <select id="f-j"><option value="'EB Garamond'|17px">EB Garamond (book)</option><option value="'Spectral'|16.5px">Spectral (book)</option><option value="'Kalam'|17px">Kalam (hand)</option><option value="'Patrick Hand'|18px">Patrick Hand (hand)</option><option value="'Special Elite'|15px">Special Elite (typewriter)</option></select></label>
+  </div>
+  <nav aria-label="Specimens">
+    <a href="#passport">Passport</a>
+    <a href="#journal">Journal and ticket</a>
+    <a href="#encounter">Encounter window</a>
+    <a href="#thoughts">Passing thoughts</a>
+    <a href="#fonts">Interface fonts</a>
+  </nav>
+
+  <!-- PASSPORT -->
+  <section class="spec" id="v-passport" data-view="passport">
+    <div class="cap"><h2>Passport (PP1–PP8)</h2><p>Cream paper, graphite ink, a seeded guilloche, cadmium stamps, typed fields, a photo spoiled over the face. Sign it with the mouse.</p></div>
+    <div class="stage">
+      <div class="spread" id="spread">
+        <svg id="pp-left" viewBox="0 0 420 560" role="img" aria-label="Passport identity page"></svg>
+        <svg id="pp-right" viewBox="0 0 420 560" role="img" aria-label="Passport stamp page"></svg>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="pp-new">New passport</button>
+      <label for="pp-days">Days on the continent <input id="pp-days" type="range" min="0" max="400" value="40"> <span id="pp-days-v">40</span></label>
+      <label for="pp-water"><input id="pp-water" type="checkbox"> Soaked once</label>
+      <label for="pp-burn"><input id="pp-burn" type="checkbox"> Fire accident</label>
+      <label for="pp-dead"><input id="pp-dead" type="checkbox"> Dead</label>
+      <label for="pp-cover">Cover look <select id="pp-cover"><option value="#2a2c31">Graphite</option><option value="#5b2a18">Cadmium trim</option><option value="#1f3552">Blue trim</option><option value="#3d3a2c">Field canvas</option></select></label>
+      <button id="pp-clear">Clear signature</button>
+    </div>
+    <ul class="notes">
+      <li><b>Seeded:</b> sender, seal, guilloche and name change with the seed, so no two passports match.</li>
+      <li><b>Wear</b> follows the character: creases with the days, a tide-mark after a soaking, a scorched corner after a fire accident, the cross stamp after death (PP7).</li>
+      <li><b>Photo:</b> a corrupted print over the whole photo square, drawn from the seed (PP1, changed 29 Nov).</li>
+      <li><b>Inks</b> on paper are softened (KW5); orange is kept for the stamps.</li>
+    </ul>
+  </section>
+
+  <!-- JOURNAL -->
+  <section class="spec" id="v-journal" data-view="journal" hidden>
+    <div class="cap"><h2>Journal page at dusk (JG7, JN5, KW5, MR)</h2><p>The draft assembled from the day. Hover a sentence to swap it for another variant or cut it; add your own line, kept as written. Keep the entry to set the candle mark.</p></div>
+    <div class="stage">
+      <div class="jwrap">
+        <div class="jpage draft" id="jpage">
+          <p class="jhead" id="jhead">Day 14, late autumn. Camp below the col, K11.</p>
+          <div class="jbody" id="jbody"></div>
+          <form class="jadd" id="jadd"><input id="jown" type="text" placeholder="Write your own line" aria-label="Your own line"><button type="submit">Add</button></form>
+          <div class="jfoot"><button id="jkeep">Keep entry</button><span id="jcandle" class="candle" aria-label="Ritual marks"></span><span id="jstreak"></span></div>
+        </div>
+        <div class="jmargin">
+          <div class="ticket"><span class="tape"></span><canvas id="fax" width="176" height="200" aria-label="News ticket"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div class="controls"><button id="jnew">Another day</button><button id="tnew">Another ticket</button></div>
+    <ul class="notes">
+      <li><b>Keywords on paper</b> use softened inks, never underlined: rust for bad, faded green for good, dark bold for important, faded blue for water.</li>
+      <li><b>Paragraphs:</b> the entry is grouped in three short paragraphs (the day, the body and finds, the mind and the plan).</li>
+      <li><b>The ticket</b> is printed in a fax-like font at low resolution (thermal paper, one-bit dots), taped to the margin, out of step with the day.</li>
+      <li><b>Candle mark:</b> one small candle per kept entry, filled for a week streak; no pop-up (MR).</li>
+    </ul>
+  </section>
+
+  <!-- ENCOUNTER -->
+  <section class="spec" id="v-encounter" data-view="encounter" hidden>
+    <div class="cap"><h2>Encounter window (EC9)</h2><p>The eye blinks over the character while the encounter loads, then the PDA window opens over the map. Stats stay visible. Number keys pick an option, Space continues.</p></div>
+    <div class="stage" style="padding:0">
+      <div class="mapstage" id="enc-stage">
+        <canvas class="map" id="enc-map"></canvas>
+        <div class="cross"></div>
+        <svg class="eye" id="eye" width="44" height="26" viewBox="0 0 44 26" aria-hidden="true"><path d="M2 13C10 3 34 3 42 13C34 23 10 23 2 13Z" fill="none" stroke="#E8632B" stroke-width="2.4" stroke-linejoin="round"/><circle cx="22" cy="13" r="5.5" fill="none" stroke="#E8632B" stroke-width="2.4"/><circle cx="22" cy="13" r="1.8" fill="#E8632B"/></svg>
+        <div class="pda" id="pda" hidden role="dialog" aria-label="Encounter">
+          <div class="bar"><span>Encounter · Oddity</span><span id="enc-step">1 / 3</span></div>
+          <div class="body">
+            <svg class="pic" viewBox="0 0 96 96" aria-hidden="true" id="enc-pic"></svg>
+            <div id="enc-text"></div>
+          </div>
+          <div class="hint" id="enc-hint">Space to continue</div>
+        </div>
+        <div class="strip" id="enc-strip"></div>
+      </div>
+    </div>
+    <div class="controls"><button id="enc-replay">Play again</button>
+      <label for="enc-skill"><input id="enc-skill" type="checkbox"> Repair 20 or more</label>
+      <label for="enc-mode">Mode <select id="enc-mode"><option value="dialogue">Dialogue, a line at a time</option><option value="text">Text, all at once</option></select></label></div>
+    <ul class="notes">
+      <li><b>Picture</b> is decorative and optional (EC9): here an item drawing in the AD1 flat style.</li>
+      <li><b>Keywords</b> in softened game colours, never underlined: warm orange for bad, green for good, cream bold for important, blue for water.</li>
+      <li><b>No advice in the text:</b> a line that would reveal a mechanic shows only when a skill gives that knowledge, tagged with the skill (tick Repair 20).</li>
+      <li><b>Options</b> show their condition; a refused option stays visible, greyed, with its reason.</li>
+    </ul>
+  </section>
+
+  <!-- FONTS -->
+  <section class="spec" id="v-fonts" data-view="fonts" hidden>
+    <div class="cap"><h2>Interface fonts</h2><p>The same interface lines in each candidate font, on the game's dark panel. Pick one to apply it to the whole page; the game default is whichever you choose here.</p></div>
+    <div class="fontgrid" id="fontgrid"></div>
+  </section>
+
+  <!-- THOUGHTS -->
+  <section class="spec" id="v-thoughts" data-view="thoughts" hidden>
+    <div class="cap"><h2>Passing thoughts (PT1, FW5)</h2><p>Italic, a paler interface colour, over the cross for about five seconds. A status pop-up always comes first. While a wait panel is open, the thought moves under the bar: one channel only.</p></div>
+    <div class="stage" style="padding:0">
+      <div class="mapstage" id="th-stage">
+        <canvas class="map" id="th-map"></canvas>
+        <div class="cross"></div>
+        <div id="th-layer"></div>
+        <div class="wait" id="wait" hidden>
+          <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="wait-icon" aria-hidden="true"></svg>
+          <div class="lbl"><span>Boiling water</span><span id="wait-t">0:00</span></div>
+          <div class="pb"><i id="wait-bar"></i></div>
+          <div class="under" id="wait-under"></div>
+        </div>
+        <div class="strip" id="th-strip"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="th-one">Trigger a thought</button>
+      <button id="th-status">Status, then a thought</button>
+      <button id="th-wait">Open a long wait</button>
+      <label for="th-iface">Interface colour <select id="th-iface"><option value="#E8A33B">Amber</option><option value="#7FD36E">Green</option><option value="#5CC8D6">Cyan</option><option value="#E9E4DA">White</option><option value="#E25B4A">Red</option></select></label>
+      <span id="th-queue"></span>
+    </div>
+    <ul class="notes">
+      <li><b>Debounce:</b> triggers closer than the window wait in one queue; a thought that waits too long is dropped (PT).</li>
+      <li><b>Wait panel:</b> a long wait carries up to three thoughts under the bar, a short one at most one (FW5).</li>
+      <li><b>Colour:</b> thoughts follow the interface colour, never the status colours.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+"use strict";
+/* ---------------- shared ---------------- */
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+const NS="http://www.w3.org/2000/svg";
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e;}
+function pick(r,a){return a[Math.floor(r()*a.length)];}
+
+/* views by hash */
+const views=["passport","journal","encounter","thoughts","fonts"];
+function show(){const v=views.includes(location.hash.slice(1))?location.hash.slice(1):"passport";
+  document.querySelectorAll("section.spec").forEach(s=>s.hidden=s.dataset.view!==v);
+  document.querySelectorAll("nav a").forEach(a=>a.setAttribute("aria-current",a.getAttribute("href")==="#"+v?"page":"false"));
+  if(v==="encounter")encStart();if(v==="thoughts")thSetup();if(v==="journal")drawFax();if(v==="fonts")fontCards();}
+window.addEventListener("hashchange",show);
+
+/* ---------------- passport ---------------- */
+const SENDERS=["Bureau of Continental Survey","Halvorsen Foundation for Remote Studies","Ministry of Interior Territories and Outlying Concerns","Consortium of Northern Universities","Order of the Quiet Shore","Directorate of Alternative Sentences"];
+const PURPOSE={"Bureau of Continental Survey":"Field observation","Halvorsen Foundation for Remote Studies":"Field observation","Ministry of Interior Territories and Outlying Concerns":"Unspecified","Consortium of Northern Universities":"Field observation","Order of the Quiet Shore":"Personal","Directorate of Alternative Sentences":"In lieu of sentence"};
+const FAM=["OKONJO-HALE","VASSEUR","LINDQVIST","MARČETIĆ","ABARCA","TREMBLAY","HOLLOWAY","ASKELAND","NAKAMURA-REID","FERREIRA"];
+const FIRST=["Mira","Tomas","Ines","Pavel","Ruth","Oskar","Leila","Corin","Ada","Jonah"];
+const MARKS=[["Reads small print at forty paces"],["Left knee, see medical"],["Sleeps through storms"],["Eats for two"],["Feels the cold"],["Steady in the current"],["Talks to animals, quietly"],["Does not like closed rooms"]];
+const ALIAS=["Heron Shelf, first camp","the Kettle, M14","Grey Steps","Lantern Col"];
+let pp={seed:1736};
+function guilloche(g,r,cx,cy,R){const k=3+Math.floor(r()*5);
+  for(let n=0;n<5;n++){const a=R*(.55+.45*r()),b=a/(k+n*.37+r()),d=b*(1.2+r()*1.4);let p="";
+    for(let i=0;i<=1600;i++){const t=i/1600*Math.PI*2*Math.max(3,Math.round(b?a/b:3))*2;const x=cx+(a-b)*Math.cos(t)+d*Math.cos((a-b)/b*t),y=cy+(a-b)*Math.sin(t)-d*Math.sin((a-b)/b*t);
+      const s=R/((a-b)+d);p+=(i?"L":"M")+(cx+(x-cx)*s).toFixed(1)+" "+(cy+(y-cy)*s).toFixed(1);}
+    el("path",{d:p,fill:"none",stroke:"#1C1E22","stroke-opacity":.075,"stroke-width":.5},g);}
+  for(let row=0;row<2;row++){let p="";const y0=row?548:12,ph=r()*6;for(let x=12;x<=408;x+=1.5)p+=(x===12?"M":"L")+x+" "+(y0+3*Math.sin(x/7+ph)).toFixed(1);el("path",{d:p,fill:"none",stroke:"#1C1E22","stroke-opacity":.12,"stroke-width":.5},g);}}
+function seal(g,r,x,y,name){el("circle",{cx:x,cy:y,r:31,fill:"none",stroke:"#1C1E22","stroke-width":1.2},g);el("circle",{cx:x,cy:y,r:20,fill:"none",stroke:"#1C1E22","stroke-width":.7},g);
+  const n=5+Math.floor(r()*4);let p="";for(let i=0;i<n*2;i++){const a=i/(n*2)*Math.PI*2-Math.PI/2,rr=i%2?5:13;p+=(i?"L":"M")+(x+rr*Math.cos(a)).toFixed(1)+" "+(y+rr*Math.sin(a)).toFixed(1);}
+  el("path",{d:p+"Z",fill:"#1C1E22","fill-opacity":.8},g);
+  const id="sealp"+Math.floor(r()*1e6);el("path",{id,d:`M ${x-23.5} ${y} A 23.5 23.5 0 1 1 ${x+23.5} ${y} A 23.5 23.5 0 1 1 ${x-23.5} ${y}`,fill:"none"},g);
+  const label=name.toUpperCase()+" \u00b7";const fs=Math.min(5.2,140/(label.length*.62));
+  const t=el("text",{"font-family":"IBM Plex Mono, monospace","font-size":fs.toFixed(2),fill:"#1C1E22"},g);el("textPath",{href:"#"+id,textLength:144,lengthAdjust:"spacing"},t,label);}
+function photoDamage(g,r,x,y,w,h,kind){
+  // printed photo with a damaged patch over the face (PP1, changed 29 Nov): burnt, soaked or corrupted print
+  const clipId="ph"+Math.floor(r()*1e6);const cp=el("clipPath",{id:clipId},g);el("rect",{x,y,width:w,height:h},cp);
+  const ph=el("g",{"clip-path":`url(#${clipId})`},g);
+  el("rect",{x,y,width:w,height:h,fill:"#cfc6b2"},ph);
+  el("rect",{x,y,width:w,height:h*.55,fill:"#bdb39c"},ph);
+  el("ellipse",{cx:x+w/2,cy:y+h*.42,rx:w*.2,ry:h*.17,fill:"#8f8772"},ph);el("path",{d:`M${x+w*.12} ${y+h}C${x+w*.18} ${y+h*.64} ${x+w*.82} ${y+h*.64} ${x+w*.88} ${y+h}Z`,fill:"#8f8772"},ph);
+  const cx=x+w*(.42+r()*.16),cy=y+h*(.38+r()*.12);
+  if(kind==="burnt"){
+    el("ellipse",{cx,cy,rx:w*.42,ry:h*.34,fill:"#a0703f","fill-opacity":.55,filter:"url(#ragged)"},ph);
+    el("ellipse",{cx,cy,rx:w*.33,ry:h*.27,fill:"#5a3418",filter:"url(#ragged)"},ph);
+    el("ellipse",{cx:cx+2,cy:cy+1,rx:w*.22,ry:h*.18,fill:"#1d130c",filter:"url(#ragged)"},ph);
+    for(let i=0;i<14;i++){const a=r()*Math.PI*2,d=.3+r()*.08;el("circle",{cx:cx+Math.cos(a)*w*d,cy:cy+Math.sin(a)*h*d*.8,r:.6+r()*1.2,fill:"#e0b06a","fill-opacity":.5},ph);}}
+  else if(kind==="soaked"){
+    el("ellipse",{cx,cy,rx:w*.4,ry:h*.33,fill:"#e9e1cf","fill-opacity":.85,filter:"url(#ragged)"},ph);
+    el("ellipse",{cx,cy,rx:w*.4,ry:h*.33,fill:"none",stroke:"#8f7d55","stroke-width":2,"stroke-opacity":.6,filter:"url(#ragged)"},ph);
+    el("ellipse",{cx:cx-3,cy:cy-2,rx:w*.25,ry:h*.2,fill:"none",stroke:"#a8976d","stroke-width":1.2,"stroke-opacity":.45,filter:"url(#ragged)"},ph);
+    for(let i=0;i<7;i++){const dx=x+w*(.25+r()*.5),len=h*(.2+r()*.35);el("path",{d:`M${dx} ${cy+h*.15} q${(r()-.5)*4} ${len/2} ${(r()-.5)*3} ${len}`,stroke:"#8f8772","stroke-width":2+r()*3,"stroke-opacity":.35,"stroke-linecap":"round",fill:"none"},ph);}}
+  else {
+    const top=y,bot=y+h;for(let yy=top;yy<bot;yy+=3+r()*5){const hh=2+r()*6,off=(r()-.5)*w*.5;
+      el("rect",{x:x+off,y:yy,width:w,height:hh,fill:["#8f8772","#cfc6b2","#5e5848","#bdb39c","#2d2a24"][Math.floor(r()*5)],"fill-opacity":.9},ph);
+      if(r()<.4)el("rect",{x:x+r()*w,y:yy,width:4+r()*20,height:hh,fill:r()<.5?"#E8632B":"#2F7DF6","fill-opacity":.25},ph);}
+    for(let i=0;i<60;i++)el("rect",{x:x+r()*w,y:top+r()*(bot-top),width:2,height:2,fill:r()<.5?"#1C1E22":"#efe6d2"},ph);}
+  el("rect",{x,y,width:w,height:h,fill:"none",stroke:"#1C1E22","stroke-opacity":.5,"stroke-width":.6},g);}
+function field(g,x,y,label,value,w){el("text",{x,y,"font-family":"IBM Plex Mono, monospace","font-size":6.4,"letter-spacing":.7,fill:"#6b655a"},g,label.toUpperCase());
+  el("text",{x,y:y+13,"font-family":"IBM Plex Mono, monospace","font-size":10.5,fill:"#1C1E22"},g,value);}
+function stamp(g,x,y,rot,kind,lines,r){const s=el("g",{transform:`translate(${x} ${y}) rotate(${rot})`,filter:"url(#grain)",opacity:.92,style:"mix-blend-mode:multiply"},g);
+  const c="#E8632B";
+  if(kind==="rect"){el("rect",{x:-70,y:-30,width:140,height:60,rx:4,fill:"none",stroke:c,"stroke-width":2.4},s);el("rect",{x:-65,y:-25,width:130,height:50,rx:2,fill:"none",stroke:c,"stroke-width":.9},s);}
+  if(kind==="circle"){el("circle",{r:40,fill:"none",stroke:c,"stroke-width":2.4},s);el("circle",{r:33,fill:"none",stroke:c,"stroke-width":.9},s);}
+  if(kind==="hex"){let p="";for(let i=0;i<6;i++){const a=i/6*Math.PI*2;p+=(i?"L":"M")+(38*Math.cos(a)).toFixed(1)+" "+(32*Math.sin(a)).toFixed(1);}el("path",{d:p+"Z",fill:"none",stroke:c,"stroke-width":2},s);}
+  if(kind==="pill"){el("rect",{x:-66,y:-18,width:132,height:36,rx:18,fill:"none",stroke:c,"stroke-width":2},s);}
+  if(kind==="cross"){el("path",{d:"M-8 -44H8V-14H34V2H8V44H-8V2H-34V-14H-8Z",fill:c,"fill-opacity":.9},s);}
+  lines.forEach((t,i)=>el("text",{x:0,y:(i-(lines.length-1)/2)*11+3.5,"text-anchor":"middle","font-family":"IBM Plex Mono, monospace","font-size":i===0?9.5:7.6,"font-weight":i===0?600:400,"letter-spacing":.5,fill:c},s,t));}
+function wear(g,r,days,water,burn){
+  const n=Math.min(9,Math.floor(days/45));
+  for(let i=0;i<n;i++){const x1=r()*420,y1=r()*560,a=r()*Math.PI,L=60+r()*220;el("line",{x1,y1,x2:x1+Math.cos(a)*L,y2:y1+Math.sin(a)*L,stroke:"#6b5f4a","stroke-opacity":.08+.02*r(),"stroke-width":1.2},g);}
+  if(days>20)el("rect",{x:0,y:0,width:420,height:560,fill:"url(#age)",opacity:Math.min(.85,days/400)},g);
+  if(water)el("path",{d:"M300 380c30-22 80-8 88 30s-22 66-60 62s-66-22-62-52s10-28 34-40z",fill:"#b9a983","fill-opacity":.09,stroke:"#8f7d55","stroke-opacity":.3,"stroke-width":1.4,filter:"url(#ragged)"},g);
+  if(burn){el("path",{d:"M420 560L420 470c-20 4-26 24-46 26s-30 22-38 38s-22 14-30 26Z",fill:"#3a2416",filter:"url(#ragged)"},g);
+    el("path",{d:"M420 452c-26 6-34 28-54 32s-36 26-44 44s-26 20-36 32",fill:"none",stroke:"#7a4a26","stroke-opacity":.55,"stroke-width":8,filter:"url(#ragged)"},g);}}
+function defs(svg){const d=el("defs",{},svg);
+  const f=el("filter",{id:"grain",x:"-10%",y:"-10%",width:"120%",height:"120%"},d);el("feTurbulence",{type:"fractalNoise",baseFrequency:.9,numOctaves:2,seed:3,result:"n"},f);
+  el("feColorMatrix",{in:"n",type:"matrix",values:"0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.2",result:"m"},f);el("feComposite",{in:"SourceGraphic",in2:"m",operator:"in"},f);
+  const f2=el("filter",{id:"ragged"},d);el("feTurbulence",{type:"fractalNoise",baseFrequency:.04,numOctaves:3,seed:9,result:"t"},f2);el("feDisplacementMap",{in:"SourceGraphic",in2:"t",scale:14},f2);
+  const f3=el("filter",{id:"paper"},d);el("feTurbulence",{type:"fractalNoise",baseFrequency:.7,numOctaves:3,seed:2,result:"p"},f3);el("feColorMatrix",{in:"p",type:"matrix",values:"0 0 0 0 .42 0 0 0 0 .37 0 0 0 0 .28 0 0 0 -1.4 .9"},f3);
+  const rg=el("radialGradient",{id:"age",cx:"50%",cy:"50%",r:"75%"},d);el("stop",{offset:"60%","stop-color":"#d9c9a3","stop-opacity":0},rg);el("stop",{offset:"100%","stop-color":"#b59f72","stop-opacity":.55},rg);}
+function drawPassport(){
+  const r=rng(pp.seed),L=document.getElementById("pp-left"),R=document.getElementById("pp-right");L.innerHTML="";R.innerHTML="";
+  const days=+document.getElementById("pp-days").value,water=document.getElementById("pp-water").checked,burn=document.getElementById("pp-burn").checked,dead=document.getElementById("pp-dead").checked;
+  const sender=pick(r,SENDERS),fam=pick(r,FAM),first=pick(r,FIRST),flight=1+Math.floor(r()*14),year=1+Math.floor(r()*3);
+  const grid=String.fromCharCode(65+Math.floor(r()*25))+(1+Math.floor(r()*25));
+  const marks=[pick(r,MARKS)[0],pick(r,MARKS)[0]].filter((v,i,a)=>a.indexOf(v)===i);
+  for(const svg of [L,R]){defs(svg);el("rect",{x:0,y:0,width:420,height:560,fill:"#EFE6D2"},svg);el("rect",{x:0,y:0,width:420,height:560,filter:"url(#paper)",opacity:.45},svg);}
+  const gl=el("g",{},L);guilloche(gl,r,210,330,165);
+  seal(L,r,52,54,sender);
+  el("text",{x:94,y:42,"font-family":"IBM Plex Mono, monospace","font-size":9.6,"font-weight":600,fill:"#1C1E22"},L,sender.toUpperCase().slice(0,44));
+  el("text",{x:94,y:56,"font-family":"IBM Plex Mono, monospace","font-size":7.2,"letter-spacing":1.2,fill:"#4f4a42"},L,"TRAVEL DOCUMENT · CONTINENTAL ACCESS");
+  el("text",{x:94,y:70,"font-family":"IBM Plex Mono, monospace","font-size":7.2,"letter-spacing":1.2,fill:"#4f4a42"},L,`FLIGHT Y${year}-${String(flight).padStart(2,"0")} · No. ${Math.floor(r()*9e6+1e6)}`);
+  el("line",{x1:24,y1:92,x2:396,y2:92,stroke:"#1C1E22","stroke-opacity":.5,"stroke-width":.6},L);
+  photoDamage(L,r,30,112,112,142,"corrupted");
+  el("text",{x:86,y:272,"text-anchor":"middle","font-family":"IBM Plex Mono, monospace","font-size":6.2,"letter-spacing":.8,fill:"#8a8273"},L,"PHOTO");
+  const fx=164;field(L,fx,116,"Family name",fam);field(L,fx,146,"First name",first);field(L,fx,176,"Nationality","Not required for this destination");
+  field(L,fx,206,"Date of issue",`Year ${year}, early spring`);field(L,fx,236,"Landing",`Day 1 · square ${grid}`);
+  field(L,30,300,"Sender",sender);field(L,30,330,"Purpose of stay",PURPOSE[sender]);
+  el("text",{x:30,y:360,"font-family":"IBM Plex Mono, monospace","font-size":6.4,"letter-spacing":.7,fill:"#6b655a"},L,"DISTINGUISHING MARKS");
+  marks.forEach((m,i)=>el("text",{x:30,y:374+i*14,"font-family":"IBM Plex Mono, monospace","font-size":10.5,fill:"#1C1E22"},L,m));
+  el("line",{x1:30,y1:462,x2:300,y2:462,stroke:"#1C1E22","stroke-width":.7},L);
+  el("text",{x:30,y:474,"font-family":"IBM Plex Mono, monospace","font-size":6.2,"letter-spacing":.7,fill:"#6b655a"},L,"SIGNATURE OF BEARER (OPTIONAL)");
+  pp.sigPath=el("path",{d:pp.sig||"",fill:"none",stroke:"#2d2f33","stroke-width":1.6,"stroke-linecap":"round","stroke-linejoin":"round"},L);
+  const mrz=("P<CON<"+fam.replace(/[^A-Z]/g,"<")+"<<"+first.toUpperCase()).padEnd(44,"<").slice(0,44);
+  el("text",{x:24,y:516,"font-family":"IBM Plex Mono, monospace","font-size":10.4,"letter-spacing":.3,fill:"#2d2f33"},L,mrz);
+  el("text",{x:24,y:532,"font-family":"IBM Plex Mono, monospace","font-size":10.4,"letter-spacing":.3,fill:"#2d2f33"},L,(`Y${year}${String(flight).padStart(2,"0")}${grid}<<<`).padEnd(44,"<").slice(0,44));
+  wear(L,rng(pp.seed+7),days,water,burn);
+  // right page
+  const gr=el("g",{},R);guilloche(gr,rng(pp.seed+3),210,280,150);
+  el("text",{x:210,y:42,"text-anchor":"middle","font-family":"IBM Plex Mono, monospace","font-size":8.4,"letter-spacing":2,fill:"#4f4a42"},R,"ENTRIES AND DEPARTURES");
+  el("line",{x1:24,y1:54,x2:396,y2:54,stroke:"#1C1E22","stroke-opacity":.5,"stroke-width":.6},R);
+  const r2=rng(pp.seed+11);
+  stamp(R,130,120,-6+r2()*4,"rect",["CONTINENT · ENTERED",`DAY 1 · Y${year}`,`SQUARE ${grid} · FLIGHT ${flight}`]);
+  if(days>=365)stamp(R,300,150,8,"circle",[`YEAR ${year}`,"STAYED","HELICOPTER"]);
+  if(days>=90)stamp(R,120,270,-12,"hex",["TEAM FOUND","GRIEVE PARTY","COMPLETE"]);
+  if(days>=160)stamp(R,290,300,5,"pill",["NAMED FIRST",pick(r2,ALIAS).split(",")[0].toUpperCase()]);
+  if(dead){const d=Math.max(2,days);stamp(R,220,430,-4,"cross",[]);el("text",{x:220,y:500,"text-anchor":"middle","font-family":"IBM Plex Mono, monospace","font-size":9.5,"font-weight":600,fill:"#E8632B",opacity:.86},R,`DAY ${d} · SQUARE ${String.fromCharCode(65+Math.floor(r2()*25))}${1+Math.floor(r2()*25)}`);}
+  wear(R,rng(pp.seed+13),days,water,burn);
+  document.getElementById("spread").style.setProperty("--cover",document.getElementById("pp-cover").value);
+}
+(function signature(){const L=document.getElementById("pp-left");let drawing=false;
+  function pt(e){const b=L.getBoundingClientRect();return [((e.clientX-b.left)/b.width*420).toFixed(1),((e.clientY-b.top)/b.height*560).toFixed(1)];}
+  L.addEventListener("pointerdown",e=>{const p=pt(e);if(p[1]<400||p[1]>470)return;drawing=true;L.setPointerCapture(e.pointerId);pp.sig=(pp.sig||"")+`M${p[0]} ${p[1]}`;pp.sigPath.setAttribute("d",pp.sig);});
+  L.addEventListener("pointermove",e=>{if(!drawing)return;const p=pt(e);pp.sig+=`L${p[0]} ${p[1]}`;pp.sigPath.setAttribute("d",pp.sig);});
+  L.addEventListener("pointerup",()=>drawing=false);L.addEventListener("pointercancel",()=>drawing=false);})();
+document.getElementById("pp-new").onclick=()=>{pp.seed=Math.floor(Math.random()*1e9);pp.sig="";drawPassport();};
+document.getElementById("pp-clear").onclick=()=>{pp.sig="";drawPassport();};
+for(const id of ["pp-days","pp-water","pp-burn","pp-dead","pp-cover"])document.getElementById(id).addEventListener("input",()=>{document.getElementById("pp-days-v").textContent=document.getElementById("pp-days").value;drawPassport();});
+
+/* ---------------- journal ---------------- */
+const J={
+  OPEN:["It rained in that patient, unhurried way that tells you it has nowhere else to be.","Low cloud sat on the hills all day, flat and grey, and nothing anywhere had a shadow.","Fog lay over everything this morning, so thick that the trees came out of it one at a time.","The day was bright and bitterly cold, and the frost stayed in the shadows until well after noon."],
+  MOVE:["I followed the <water>river</water> up to the col and lost the path twice in the scree, which cost me most of the afternoon.","The climb to <imp>the col</imp> went better than I feared, and from the top I could see two lakes I have no names for yet.","I crossed the <water>stream</water> at the second bend, where it spreads out over gravel, and kept my boots dry for once."],
+  BODY:["My <bad>fingers</bad> have been stiff since the morning, and the knife kept slipping out of them.","My left knee complained on every step down, quietly but without stopping.","I am more tired than the day deserved, which usually means the cold is winning."],
+  FIND:["Under a boulder I found a <good>dry patch of moss</good> big enough to sleep on, and I nearly wept at it.","There were hare tracks all over the snow by the tarn, crossing and recrossing like someone pacing a room."],
+  MIND:["I feel calm tonight, and I can't think of a better word for it.","I noticed the birds again today, and I think that's a good sign.","I laughed out loud at something today, alone, and it felt good."],
+  CLOSE:["I'm writing this with cold fingers, and now I'm getting into the bag.","I'll stop writing here, turn the lamp off and listen to the night for a while.","I'll cross <imp>the glacier</imp> early tomorrow, while the snow is still firm."]};
+const ORDER=["OPEN","MOVE","BODY","FIND","MIND","CLOSE"];
+const DAYS=[["Day 14, late autumn. Camp below the col, K11."],["Day 15, late autumn. Tarn shelf, K12."],["Day 16, late autumn. The Kettle, L12."]];
+let jd={day:0,sel:{},own:[],cut:{},kept:0,streak:5};
+function inked(t){return t.replace(/<(bad|good|imp|water)>(.*?)<\/\1>/g,(m,k,v)=>`<span class="k-${k}">${v}</span>`);}
+const PARAS=[["OPEN","MOVE"],["BODY","FIND"],["MIND","CLOSE"]];
+function sentence(part){const i=jd.sel[part]??((jd.day*7+part.length)%J[part].length);
+  const s=document.createElement("span");s.className="js";s.innerHTML=inked(J[part][i])+" ";
+  const c=document.createElement("span");c.className="ctl";
+  const sw=document.createElement("button");sw.type="button";sw.textContent="\u21bb";sw.setAttribute("aria-label","Swap this sentence");sw.onclick=()=>{jd.sel[part]=(i+1)%J[part].length;drawJournal();};
+  const del=document.createElement("button");del.type="button";del.textContent="\u00d7";del.setAttribute("aria-label","Cut this sentence");del.onclick=()=>{jd.cut[part]=true;drawJournal();};
+  c.append(sw,del);s.prepend(c);return s;}
+function drawJournal(){const body=document.getElementById("jbody");body.innerHTML="";
+  document.getElementById("jhead").textContent=DAYS[jd.day%DAYS.length][0];
+  PARAS.forEach(group=>{const parts=group.filter(p=>!jd.cut[p]);if(!parts.length)return;const pe=document.createElement("p");parts.forEach(part=>pe.appendChild(sentence(part)));body.appendChild(pe);});
+  if(jd.own.length){const pe=document.createElement("p");jd.own.forEach((t,k)=>{const s=document.createElement("span");s.className="js own";s.textContent=t+" ";
+    const c=document.createElement("span");c.className="ctl";const del=document.createElement("button");del.type="button";del.textContent="\u00d7";del.setAttribute("aria-label","Cut your line");del.onclick=()=>{jd.own.splice(k,1);drawJournal();};c.append(del);s.prepend(c);pe.appendChild(s);});body.appendChild(pe);}
+  drawCandle();}
+function candleSVG(filled){return `<svg width="10" height="22" viewBox="0 0 10 22" aria-hidden="true"><path d="M5 1c2 3 2 5 0 6c-2-1-2-3 0-6z" fill="${filled?"#c8781f":"none"}" stroke="#8a6a3a" stroke-width=".8"/><rect x="2.5" y="8" width="5" height="13" rx="1" fill="${filled?"#e9dcc0":"none"}" stroke="#8a6a3a" stroke-width=".8"/></svg>`;}
+function drawCandle(){const c=document.getElementById("jcandle");let h="";for(let i=0;i<7;i++)h+=candleSVG(i<jd.streak);c.innerHTML=h;
+  document.getElementById("jstreak").textContent=jd.streak>=7?"A week of entries: Mind drifts slower.":`${jd.streak} of 7 evenings`;}
+document.getElementById("jadd").addEventListener("submit",e=>{e.preventDefault();const v=document.getElementById("jown").value.trim();if(v){jd.own.push(v);document.getElementById("jown").value="";drawJournal();}});
+document.getElementById("jkeep").onclick=()=>{const pg=document.getElementById("jpage");const kept=pg.classList.toggle("draft");document.getElementById("jkeep").textContent=kept?"Keep entry":"Edit again";
+  document.getElementById("jadd").hidden=!kept;if(!kept){jd.streak=Math.min(7,jd.streak+1);drawCandle();}};
+document.getElementById("jnew").onclick=()=>{jd.day++;jd.sel={};jd.cut={};jd.own=[];const pg=document.getElementById("jpage");pg.classList.add("draft");document.getElementById("jadd").hidden=false;document.getElementById("jkeep").textContent="Keep entry";drawJournal();};
+const TICKETS=[["OUTSIDE","A referendum in a coastal nation has approved, by a narrow margin, the renaming of the colour blue. The result is being contested."],
+  ["OUTSIDE","A leading streaming service has announced a reality series filmed “in the spirit of the Continent” on an island off Portugal. Pre-orders open Tuesday."],
+  ["OUTSIDE","Your former employer's quarterly report mentions you by name, under “Restructuring”."]];
+let tk=0;
+function wrap(ctx,text,w){const words=text.split(" ");const out=[];let line="";for(const wd of words){const t=line?line+" "+wd:wd;if(ctx.measureText(t).width>w&&line){out.push(line);line=wd;}else line=t;}if(line)out.push(line);return out;}
+function drawFax(){const cv=document.getElementById("fax");const W=100;const lo=document.createElement("canvas");const x=lo.getContext("2d");
+  x.font='bold 8px "Courier Prime", "Courier New", monospace';const t=TICKETS[tk%TICKETS.length];const lines=wrap(x,t[1],W-10);const H=36+lines.length*9+16;
+  lo.width=W;lo.height=H;x.fillStyle="#fff";x.fillRect(0,0,W,H);x.fillStyle="#000";x.font='bold 7px "Courier Prime", "Courier New", monospace';
+  x.fillText("RX  DROP 07  P.1",5,9);x.fillRect(5,12,W-10,1);x.font='bold 8px "Courier Prime", "Courier New", monospace';x.fillText(t[0]+" —",5,23);
+  x.font='bold 8px "Courier Prime", "Courier New", monospace';lines.forEach((l,i)=>x.fillText(l,5,34+i*9));x.fillText("-- END --",5,H-6);
+  const id=x.getImageData(0,0,W,H),d=id.data,r=rng(tk+5);
+  for(let y=0;y<H;y++){const streak=r()<.04?.18:0;for(let i=0;i<W;i++){const o=(y*W+i)*4;const v=d[o]/255+(r()-.5)*.08+streak;const on=v<.66;
+    d[o]=on?52:238;d[o+1]=on?50:234;d[o+2]=on?47:224;d[o+3]=255;}}
+  x.putImageData(id,0,0);cv.width=W*2;cv.height=H*2;const c=cv.getContext("2d");c.imageSmoothingEnabled=false;c.drawImage(lo,0,0,W*2,H*2);
+  c.fillStyle="#EFE6D2";for(let i=0;i<W*2;i+=4){c.beginPath();c.moveTo(i,0);c.lineTo(i+2,3);c.lineTo(i+4,0);c.fill();}}
+document.getElementById("tnew").onclick=()=>{tk++;drawFax();};
+
+/* ---------------- map backdrop ---------------- */
+function drawMap(cv,seed){const b=cv.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);cv.width=Math.round(b.width*dpr);cv.height=Math.round(b.height*dpr);
+  const w=Math.ceil(b.width/2),h=Math.ceil(b.height/2),lo=document.createElement("canvas");lo.width=w;lo.height=h;const x=lo.getContext("2d"),id=x.createImageData(w,h),d=id.data;
+  const hs=(i,j)=>{let q=(Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(seed,982451653))|0;q=Math.imul(q^(q>>>13),1274126177);q^=q>>>16;return (q>>>0)/4294967296;};
+  const vn=(X,Y)=>{const i=Math.floor(X),j=Math.floor(Y),fx=X-i,fy=Y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);const a=hs(i,j),bb=hs(i+1,j),c=hs(i,j+1),dd=hs(i+1,j+1);return a+(bb-a)*u+(c-a)*v+(a-bb-c+dd)*u*v;};
+  const H=new Float32Array(w*h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){let s=0,a=.5,f=1/160;for(let o=0;o<5;o++){s+=a*vn(i*f+3.1,j*f+7.7);a*=.5;f*=2.03;}H[j*w+i]=(s-.36)*2600;}
+  const stops=[[0,[196,210,160]],[300,[176,196,140]],[800,[203,193,143]],[1300,[186,160,120]],[1800,[158,148,138]],[2200,[236,236,236]]];
+  const ramp=hh=>{let i=0;while(i<stops.length-2&&hh>stops[i+1][0])i++;const A=stops[i],B=stops[i+1];const t=Math.max(0,Math.min(1,(hh-A[0])/(B[0]-A[0])));return A[1].map((v,k)=>v+(B[1][k]-v)*t);};
+  for(let j=1;j<h-1;j++)for(let i=1;i<w-1;i++){const k=j*w+i,hh=H[k],o=k*4;
+    if(hh<0){const t=Math.min(1,-hh/400);d[o]=168-60*t;d[o+1]=203-45*t;d[o+2]=224-25*t;d[o+3]=255;continue;}
+    const dx=(H[k+1]-H[k-1])/16,dy=(H[k+w]-H[k-w])/16;const nl=Math.hypot(dx,dy,1);const sh=Math.max(0,(dx*.55+dy*.6+.58)/nl);
+    const c=ramp(hh),L=(.38+.8*sh)*.9;let r=c[0]*L,g=c[1]*L,bl=c[2]*L;
+    const I=100,a=Math.floor(hh/I);if(a!==Math.floor(H[k+1]/I)||a!==Math.floor(H[k+w]/I)){const wt=(a%5===0)?.7:.4;r=r*(1-wt)+110*wt;g=g*(1-wt)+72*wt;bl=bl*(1-wt)+38*wt;}
+    d[o]=r;d[o+1]=g;d[o+2]=bl;d[o+3]=255;}
+  x.putImageData(id,0,0);const ctx=cv.getContext("2d");ctx.imageSmoothingEnabled=true;ctx.drawImage(lo,0,0,cv.width,cv.height);}
+function stripHTML(){const g=(name,v,col)=>{let s="";for(let i=0;i<10;i++)s+=`<i style="background:${i<v?col:"#3a3c41"}"></i>`;return `<span class="gauge">${name}<span class="segs">${s}</span></span>`;};
+  return g("ENERGY",6,"#9bbf4a")+g("WATER",4,"#d6b23a")+g("WARMTH",3,"#e08a3a")+g("EXERTION",7,"#9bbf4a")+g("MIND",5,"#d6b23a")+`<span class="chips"><span class="chip" style="color:#7fa8e0">COLD HANDS</span><span class="chip" style="color:#9bbf4a">FED</span></span>`;}
+
+/* ---------------- encounter ---------------- */
+const ENC=[
+  {who:"",text:"The unit was half buried by a landslide at some point and dug out again by nobody, or by weather that behaves like somebody. The screen wakes when your shadow crosses the <ki>solar panel</ki>."},
+  {who:"▣",caps:true,text:"GOOD AFTERNOON EXPLORER. THIS UNIT HAS BEEN WAITING <ki>3 912 DAYS</ki>. PLEASE RATE YOUR SATISFACTION WITH THIS UNIT FROM 1 TO 5."},
+  {who:"",text:"There is no keypad. Rain has pooled in the casing, and the <kw>water</kw> around the battery hums faintly.",skill:{name:"Repair",min:20,text:"The battery terminals sit bare under that water. Wet gloves and bare terminals do not mix."},options:[
+    {t:"Rate it four, out loud, because it tried"},{t:"Pull the battery for the lantern",why:"needs Repair 30"},{t:"Dry the casing first, then look",why:""},{t:"Leave it to its waiting"}]}];
+let encI=0,encTimer=null;
+function kw(t){return t.replace(/<(kb|kg|ki|kw)>(.*?)<\/\1>/g,(m,k,v)=>`<span class="${k}">${v}</span>`);}
+function encPic(){const s=document.getElementById("enc-pic");s.innerHTML=`<rect x="10" y="30" width="76" height="52" rx="5" fill="#3d4148" stroke="#EFE6D2" stroke-width="2"/><rect x="18" y="38" width="44" height="30" rx="2" fill="#1C1E22" stroke="#EFE6D2" stroke-width="1.5"/><path d="M22 50h16M22 56h26M22 62h12" stroke="#E8A33B" stroke-width="2" stroke-linecap="round"/><circle cx="74" cy="46" r="4" fill="#8FC46B"/><path d="M14 30l10-18h48l10 18" fill="#5d636c" stroke="#EFE6D2" stroke-width="2" stroke-linejoin="round"/><path d="M30 14l-4 14M46 14v14M62 14l4 14" stroke="#2b2e33" stroke-width="1.5"/><path d="M8 82c12 6 30 8 44 4s26-2 36 2" stroke="#8a7a5a" stroke-width="3" fill="none" stroke-linecap="round"/>`;}
+function encRender(){const box=document.getElementById("enc-text"),mode=document.getElementById("enc-mode").value;box.innerHTML="";
+  const upto=mode==="text"?ENC.length-1:encI;
+  for(let i=0;i<=upto;i++){const e=ENC[i];const p=document.createElement(e.who?"div":"p");
+    if(e.who){p.className="say";p.innerHTML=`<span class="who" aria-label="Speaker">${e.who}</span><span class="caps">${kw(e.text)}</span>`;}else p.innerHTML=kw(e.text);
+    box.appendChild(p);
+    if(e.skill&&document.getElementById("enc-skill").checked){const q=document.createElement("p");q.className="skill";q.innerHTML=`<span class="tag">${e.skill.name.toUpperCase()}</span>${kw(e.skill.text)}`;box.appendChild(q);}
+    if(e.options&&i===upto){const ol=document.createElement("ol");e.options.forEach((o,k)=>{const li=document.createElement("li");const b=document.createElement("button");b.type="button";
+      b.innerHTML=`<span class="n">${k+1}.</span><span>${o.t}</span>${o.why?`<span class="why">${o.why}</span>`:""}`;if(o.why)b.disabled=true;b.onclick=()=>encChoose(k);li.appendChild(b);ol.appendChild(li);});box.appendChild(ol);}}
+  document.getElementById("enc-step").textContent=(mode==="text"?ENC.length:encI+1)+" / "+ENC.length;
+  document.getElementById("enc-hint").textContent=(mode==="text"||encI===ENC.length-1)?"Number keys pick an option":"Space to continue";}
+function encChoose(k){const box=document.getElementById("enc-text");box.innerHTML=k===0?`<p>You rate it anyway, out loud: four, because it tried.</p><div class="say"><span class="who">▣</span><span class="caps">THANK YOU. YOUR FEEDBACK HAS BEEN STORED FOR TRANSMISSION.</span></div><p class="kg">A line is written in the journal.</p>`:`<p>You leave it to its waiting. Behind you the screen dims, politely, as if it had expected nothing else.</p><p class="kg">A line is written in the journal.</p>`;
+  document.getElementById("enc-hint").textContent="Space to close";encI=99;}
+function encStart(){clearTimeout(encTimer);drawMap(document.getElementById("enc-map"),11);document.getElementById("enc-strip").innerHTML=stripHTML();encPic();
+  const pda=document.getElementById("pda"),eye=document.getElementById("eye");pda.hidden=true;encI=0;eye.classList.remove("on");void eye.offsetWidth;eye.classList.add("on");
+  encTimer=setTimeout(()=>{pda.hidden=false;encRender();},1200);}
+document.getElementById("enc-replay").onclick=encStart;document.getElementById("enc-mode").onchange=()=>{if(!document.getElementById("pda").hidden&&encI<99)encRender();};
+document.addEventListener("keydown",e=>{if(document.getElementById("v-encounter").hidden||document.getElementById("pda").hidden)return;
+  if(e.code==="Space"){e.preventDefault();if(encI===99){document.getElementById("pda").hidden=true;return;}if(encI<ENC.length-1&&document.getElementById("enc-mode").value==="dialogue"){encI++;encRender();}}
+  const n=parseInt(e.key,10);if(n>=1&&n<=4&&encI!==99){const o=ENC[ENC.length-1].options[n-1];if(o&&!o.why&&(encI===ENC.length-1||document.getElementById("enc-mode").value==="text"))encChoose(n-1);}});
+
+/* ---------------- thoughts ---------------- */
+const THOUGHTS=["I can't feel my fingers.","Wow. Wind's deadly tonight.","Frost this morning. The cold's coming.","The lake's rough today.","My stomach's growling.","The cold's getting in.","It's getting dark, I need to find a spot."];
+const WAITT=["Come on, boil.","Steam at last.","Nothing to do but watch the pot."];
+let thBusy=false,thQ=[],lastThought=0,waitOpen=false,thInit=false;
+const DEBOUNCE=6000;
+function setIface(c){document.documentElement.style.setProperty("--iface",c);const ic=document.getElementById("wait-icon");if(ic){ic.setAttribute("stroke",c);}}
+function thSetup(){drawMap(document.getElementById("th-map"),5);document.getElementById("th-strip").innerHTML=stripHTML();
+  if(!thInit){thInit=true;const ic=document.getElementById("wait-icon");ic.setAttribute("stroke",getComputedStyle(document.documentElement).getPropertyValue("--iface").trim()||"#E8A33B");
+    ic.innerHTML=`<rect x="14" y="18" width="20" height="20" rx="4"/><path d="M34 22a4 4 0 0 1 0 8"/><g fill="#8a6224" stroke="none"><circle cx="20" cy="30" r="1.5" style="animation:up 1s infinite"/><circle cx="26" cy="32" r="1.5" style="animation:up 1s .3s infinite"/><circle cx="29" cy="28" r="1.5" style="animation:up 1s .6s infinite"/></g><path d="M18 42c4-2 8-2 12 0" stroke="#8a6224"/>`;}}
+function showQueue(){document.getElementById("th-queue").textContent=thQ.length?`${thQ.length} waiting in the queue`:"";}
+function emit(text){const now=Date.now();
+  if(thBusy||now-lastThought<DEBOUNCE){thQ.push({text,t:now});if(thQ.length>2)thQ.shift();showQueue();return;}
+  lastThought=now;thBusy=true;
+  if(waitOpen){const u=document.getElementById("wait-under");u.innerHTML="";const s=document.createElement("span");s.textContent=text;s.className="go";u.appendChild(s);}
+  else{const d=document.createElement("div");d.className="thought go";d.textContent=text;document.getElementById("th-layer").appendChild(d);setTimeout(()=>d.remove(),5300);}
+  setTimeout(()=>{thBusy=false;drain();},5300);}
+function drain(){while(thQ.length){const q=thQ.shift();if(Date.now()-q.t<20000){showQueue();setTimeout(()=>emit(q.text),Math.max(0,DEBOUNCE-(Date.now()-lastThought)));return;}}showQueue();}
+function status(text,col,then){thBusy=true;const d=document.createElement("div");d.className="status go";d.textContent=text;d.style.color=col;document.getElementById("th-layer").appendChild(d);
+  setTimeout(()=>{d.remove();thBusy=false;lastThought=0;then&&then();},2100);}
+document.getElementById("th-one").onclick=()=>emit(THOUGHTS[Math.floor(Math.random()*THOUGHTS.length)]);
+document.getElementById("th-status").onclick=()=>{thQ.push({text:"I can't feel my fingers.",t:Date.now()});showQueue();status("COLD","#7fa8e0",()=>{const q=thQ.shift();showQueue();emit(q.text);});};
+document.getElementById("th-wait").onclick=()=>{if(waitOpen)return;waitOpen=true;const w=document.getElementById("wait");w.hidden=false;const bar=document.getElementById("wait-bar"),tt=document.getElementById("wait-t");
+  const dur=24000,t0=Date.now();let said=0;const times=[1500,13000];
+  const iv=setInterval(()=>{const el2=Date.now()-t0,p=Math.min(1,el2/dur);bar.style.width=(p*100)+"%";const left=Math.ceil((dur-el2)/1000);tt.textContent="0:"+String(Math.max(0,left)).padStart(2,"0");
+    if(said<times.length&&el2>times[said]){emit(WAITT[said]);said++;}
+    if(p>=1){clearInterval(iv);setTimeout(()=>{w.hidden=true;waitOpen=false;document.getElementById("wait-under").innerHTML="";bar.style.width="0";},600);}},100);};
+document.getElementById("th-iface").onchange=e=>setIface(e.target.value);
+window.addEventListener("resize",()=>{const v=location.hash.slice(1);if(v==="encounter")drawMap(document.getElementById("enc-map"),11);if(v==="thoughts")drawMap(document.getElementById("th-map"),5);});
+
+/* ---------------- font settings ---------------- */
+const UIFONTS=["IBM Plex Mono", "JetBrains Mono", "Space Mono", "Share Tech Mono", "Fira Mono", "Roboto Mono", "Source Code Pro", "Inconsolata", "Red Hat Mono", "Azeret Mono", "Martian Mono", "Overpass Mono", "DM Mono", "Chivo Mono", "Sometype Mono", "Courier Prime", "VT323", "IBM Plex Sans Condensed", "Oxanium", "Chakra Petch", "Rajdhani", "Saira Condensed", "Barlow Condensed", "Exo 2"];
+const UIKIND={"IBM Plex Mono": "mono", "JetBrains Mono": "mono", "Space Mono": "mono", "Share Tech Mono": "mono", "Fira Mono": "mono", "Roboto Mono": "mono", "Source Code Pro": "mono", "Inconsolata": "mono", "Red Hat Mono": "mono", "Azeret Mono": "mono", "Martian Mono": "mono", "Overpass Mono": "mono", "DM Mono": "mono", "Chivo Mono": "mono", "Sometype Mono": "mono", "Courier Prime": "mono", "VT323": "mono", "IBM Plex Sans Condensed": "sans", "Oxanium": "sans", "Chakra Petch": "sans", "Rajdhani": "sans", "Saira Condensed": "sans", "Barlow Condensed": "sans", "Exo 2": "sans"};
+function fontCards(){const g=document.getElementById("fontgrid");g.innerHTML="";const cur=document.getElementById("f-ui").value.replace(/'/g,"");
+  UIFONTS.forEach(f=>{const c=document.createElement("div");c.className="fcard"+(f===cur?" on":"");c.style.fontFamily=`'${f}',ui-monospace,monospace`;
+    let seg="";for(let i=0;i<10;i++)seg+=`<i style="background:${i<3?"#e08a3a":"#3a3c41"};width:6px;height:10px;display:block"></i>`;
+    c.innerHTML=`<div class="fname"><span>${f} · ${UIKIND[f]==="mono"?"monospace":"condensed sans"}</span><button type="button">Use this</button></div>
+      <div class="fbar"><span>ENCOUNTER · ODDITY</span><span>3 / 3</span></div>
+      <div class="fg"><span>WARMTH</span><span style="display:flex;gap:2px">${seg}</span><span>COLD</span></div>
+      <div>The screen wakes when your shadow crosses the <b>solar panel</b>.</div>
+      <div class="fth">I can't feel my fingers.</div>
+      <div class="fnum">Day 14 · 06:42 · 1 824 m · K11 · 0123456789</div>`;
+    c.querySelector("button").onclick=()=>{const sel=document.getElementById("f-ui");sel.value=`'${f}'`;sel.dispatchEvent(new Event("change"));fontCards();};
+    g.appendChild(c);});}
+document.getElementById("f-ui").onchange=e=>{document.documentElement.style.setProperty("--ui",e.target.value+",ui-monospace,monospace");};
+document.getElementById("f-j").onchange=e=>{const [f,z]=e.target.value.split("|");document.documentElement.style.setProperty("--jfont",f+",Georgia,serif");document.documentElement.style.setProperty("--jsize",z);};
+/* ---------------- start ---------------- */
+drawPassport();drawJournal();
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{drawPassport();drawFax();});
+show();
+</script>

@@ -1,0 +1,480 @@
+<title>Sun and Season</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: an instrument bench. The map sheet on the left, the field instruments (dial, calendar, readings) on the right; stacked on a phone. */
+:root {
+  --bg: #EEF0EC; --panel: #F8F9F6; --ink: #1F2723; --muted: #5E6A63; --line: #CBD2CC;
+  --accent: #2F6E8F; --warm: #B9672C; --chip: #E2E7E2;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #151A1D; --panel: #1C2327; --ink: #E3E8E4; --muted: #94A29A; --line: #2F393E;
+  --accent: #7FB8D6; --warm: #E19A5E; --chip: #263036; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #151A1D; --panel: #1C2327; --ink: #E3E8E4; --muted: #94A29A; --line: #2F393E;
+  --accent: #7FB8D6; --warm: #E19A5E; --chip: #263036; color-scheme: dark }
+html, body { background: var(--bg); color: var(--ink); }
+body { font-family: var(--f-body); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 28px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 14px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+h1 { font-family: var(--f-display); font-size: 26px; letter-spacing: .01em; margin: 0; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); max-width: 70ch; }
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+.sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; min-width: 0; display: grid; gap: 8px; }
+.sheet canvas { width: 100%; height: auto; display: block; border-radius: 3px; touch-action: manipulation; cursor: crosshair; image-rendering: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); font-family: var(--f-mono); }
+.legend b { color: var(--ink); font-weight: 500; }
+.side { display: grid; gap: 12px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 8px; min-width: 0; }
+.card h2 { font-family: var(--f-display); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0; color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.seg button { border: 0; background: transparent; color: var(--ink); font: 500 12px var(--f-body); padding: 6px 9px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+.btn { border: 1px solid var(--line); background: var(--chip); color: var(--ink); font: 500 12px var(--f-body); padding: 6px 10px; border-radius: 5px; cursor: pointer; }
+.btn[aria-pressed="true"] { background: var(--warm); color: var(--panel); border-color: var(--warm); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+label.sl { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+label.sl span { display: flex; justify-content: space-between; font-family: var(--f-mono); }
+label.sl b { color: var(--ink); font-weight: 500; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12.5px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.tier { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--chip); font: 500 12px var(--f-mono); }
+.dialbox { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: center; }
+@media (max-width: 380px) { .dialbox { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+.drift { width: 100%; border-collapse: collapse; font: 12px var(--f-mono); font-variant-numeric: tabular-nums; }
+.drift td { padding: 3px 4px; border-top: 1px solid var(--line); }
+.drift td:last-child { text-align: right; }
+.ph { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.note { font-size: 12px; color: var(--muted); margin: 0; }
+.inset { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: center; }
+.inset canvas { width: 150px; height: 150px; border-radius: 50%; border: 1px solid var(--line); }
+@media (max-width: 380px) { .inset { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Sun and Season</h1>
+    <p>A 6 × 4.5 km mountain valley through the year and the day. Season, snow, lake ice, sun, moon and night sight follow the rules decided on 16 Nov. Tap the map to move the character.</p>
+  </header>
+
+  <div class="bench">
+    <section class="sheet" aria-label="Map sheet">
+      <canvas id="map" width="720" height="540" aria-label="Topographic map of the valley"></canvas>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <h2>Time</h2>
+        <label class="sl" for="doy"><span>Day of the year <b id="doyv"></b></span><input id="doy" type="range" min="1" max="365" value="105"></label>
+        <label class="sl" for="hour"><span>Game hour <b id="hourv"></b></span><input id="hour" type="range" min="0" max="23.75" step="0.25" value="13"></label>
+        <div class="row">
+          <button class="btn" id="play" aria-pressed="false">Play the day</button>
+          <button class="btn" id="week">+1 week</button>
+          <button class="btn" id="lamp" aria-pressed="false">Headlamp</button>
+        </div>
+        <div class="row">
+          <div class="seg" id="lat" role="group" aria-label="Latitude">
+            <button data-v="10">Tropics</button><button data-v="45" aria-pressed="true">Mid 45°</button><button data-v="62">North 62°</button><button data-v="70">Arctic 70°</button>
+          </div>
+          <div class="seg" id="sky" role="group" aria-label="Sky">
+            <button data-v="clear" aria-pressed="true">Clear</button><button data-v="over">Overcast</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Sun and moon</h2>
+        <div class="dialbox">
+          <svg id="dial" viewBox="0 0 150 150" width="150" height="150" role="img" aria-label="Day dial"></svg>
+          <dl class="kv" id="sunkv"></dl>
+        </div>
+        <p class="note" id="tide"></p>
+      </div>
+
+      <div class="card">
+        <h2>Where the character stands</h2>
+        <div><span class="tier" id="tier"></span></div>
+        <dl class="kv" id="here"></dl>
+      </div>
+
+      <div class="card">
+        <h2>Close view around the character</h2>
+        <div class="inset">
+          <canvas id="close" width="300" height="300" aria-label="Detail view, 100 m across"></canvas>
+          <p class="note" id="closenote"></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Same real hour, next days</h2>
+        <p class="note">Sun day of 6 h 15 min real (decided drift). Playing at the same real hour each day lands this many game hours earlier, so a regular player sees every part of the day within a week.</p>
+        <table class="drift" id="drift"></table>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+// ---------- grid and noise ----------
+var NX = 240, NY = 180, CELL = 25, PX = 3, W = NX * PX, H = NY * PX, MPP = CELL / PX; // 8.33 m per pixel
+var CX = 60, CY = 45, CC = 4;                       // snow cells: 100 m
+function hash(i, j, s) { var h = (i * 374761393 + j * 668265263 + s * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function sm(t) { return t * t * (3 - 2 * t); }
+function vn(x, y, s) { var i = Math.floor(x), j = Math.floor(y), fx = sm(x - i), fy = sm(y - j);
+  var a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s);
+  return (a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy) * 2 - 1; }
+function fbm(x, y, s, o) { var v = 0, a = 0.5, f = 1; for (var k = 0; k < (o || 4); k++) { v += a * vn(x * f, y * f, s + k * 17); a *= 0.5; f *= 2.03; } return v; }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function riverY(x) { return 92 + 22 * Math.sin(x / 38) + 8 * Math.sin(x / 13 + 1); }
+var LAKE = { x: 168, rx: 19, ry: 6.5 }; LAKE.y = riverY(LAKE.x); LAKE.lvl = 690 + (240 - LAKE.x) * 0.4 - 4;
+
+// ---------- terrain (cells) ----------
+var HC = new Float32Array(NX * NY);
+for (var j = 0; j < NY; j++) for (var i = 0; i < NX; i++) {
+  var yr = riverY(i), d = Math.abs(j - yr), north = j < yr, across = clamp((d - 3) / 72, 0, 1);
+  var h = 690 + (240 - i) * 0.4 + (north ? 2050 : 1750) * Math.pow(sm(across), 1.15)
+    + 300 * fbm(i / 30, j / 30, 1, 5) * across + 110 * fbm(i / 7, j / 7, 2, 3) * across * across + 25 * fbm(i / 18, j / 18, 3, 3);
+  var ln = Math.pow((i - LAKE.x) / LAKE.rx, 2) + Math.pow((j - LAKE.y) / LAKE.ry, 2);
+  if (ln < 1) h = LAKE.lvl - 6; else if (ln < 1.8) h = Math.max(h, LAKE.lvl + 1 + (ln - 1) * 8);
+  if (d < 1.3 && ln >= 1) h -= 3;
+  HC[j * NX + i] = h;
+}
+function hAt(x, y) { x = clamp(x, 0, NX - 1.001); y = clamp(y, 0, NY - 1.001); var i = x | 0, j = y | 0, fx = x - i, fy = y - j, k = j * NX + i;
+  return HC[k] * (1 - fx) * (1 - fy) + HC[k + 1] * fx * (1 - fy) + HC[k + NX] * (1 - fx) * fy + HC[k + NX + 1] * fx * fy; }
+
+// ---------- static pixel layers ----------
+var N = W * H, PH = new Float32Array(N), NXa = new Float32Array(N), NYa = new Float32Array(N), NZa = new Float32Array(N),
+  DEL = new Float32Array(N), FOR = new Float32Array(N), WAT = new Uint8Array(N), CON = new Uint8Array(N), GLO = new Uint8Array(N), FLW = new Uint8Array(N), MIX = new Float32Array(N);
+for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
+  var k = py * W + px, x = px / PX, y = py / PX, e = hAt(x, y);
+  PH[k] = e;
+  var gx = (hAt(x + 0.5, y) - hAt(x - 0.5, y)) / CELL, gy = (hAt(x, y + 0.5) - hAt(x, y - 0.5)) / CELL, l = Math.sqrt(gx * gx + gy * gy + 1);
+  NXa[k] = -gx / l; NYa[k] = -gy / l; NZa[k] = 1 / l;
+  var hz = Math.sqrt(gx * gx + gy * gy), steep = clamp(hz / 0.35, 0, 1), sth = hz > 0 ? (-gy / hz) * steep : 0; // + = facing south (down-map)
+  DEL[k] = 4 * Math.max(0, e - 700) / 120 + 7 * Math.max(0, -sth) - 4 * Math.max(0, sth);
+  FOR[k] = fbm(px / 55, py / 55, 9, 4) + 0.25 * fbm(px / 12, py / 12, 11, 2);
+  MIX[k] = fbm(px / 30, py / 30, 13, 3);
+  var ln = Math.pow((x - LAKE.x) / LAKE.rx, 2) + Math.pow((y - LAKE.y) / LAKE.ry, 2), dr = Math.abs(y - riverY(x));
+  WAT[k] = ln < 1 ? 1 : (dr < 0.45 + x / 400) ? 2 : 0;
+  FLW[k] = hash(px, py, 77) < 0.06 ? 1 : 0;
+}
+for (py = 0; py < H - 1; py++) for (px = 0; px < W - 1; px++) {
+  k = py * W + px; if (WAT[k] === 1) continue;
+  var b0 = Math.floor(PH[k] / 100), b1 = Math.floor(PH[k + 1] / 100), b2 = Math.floor(PH[k + W] / 100);
+  if (b0 !== b1 || b0 !== b2) { var top = Math.max(b0, b1, b2) * 100; CON[k] = top % 500 === 0 ? 2 : 1; }
+}
+for (py = 1; py < H - 1; py++) for (px = 1; px < W - 1; px++) { k = py * W + px; if (!CON[k] && (CON[k - 1] || CON[k + 1] || CON[k - W] || CON[k + W])) GLO[k] = 1; }
+
+// coarse snow cells: mean height, sun and wind factors
+var SH = new Float32Array(CX * CY), SSUN = new Float32Array(CX * CY), SLEE = new Float32Array(CX * CY), SFOR = new Float32Array(CX * CY);
+for (j = 0; j < CY; j++) for (i = 0; i < CX; i++) {
+  var x0 = i * CC + 2, y0 = j * CC + 2, e0 = hAt(x0, y0), gx2 = (hAt(x0 + 2, y0) - hAt(x0 - 2, y0)) / (4 * CELL), gy2 = (hAt(x0, y0 + 2) - hAt(x0, y0 - 2)) / (4 * CELL);
+  var hz2 = Math.sqrt(gx2 * gx2 + gy2 * gy2), st2 = clamp(hz2 / 0.35, 0, 1);
+  SH[j * CX + i] = e0;
+  SSUN[j * CX + i] = hz2 > 0 ? (-gy2 / hz2) * st2 : 0;            // + south-facing
+  SLEE[j * CX + i] = 1 + 0.35 * (hz2 > 0 ? (-gx2 / hz2) * st2 : 0); // prevailing wind from the west: east-facing (lee) slopes hold more snow
+  SFOR[j * CX + i] = fbm(x0 * PX / 55, y0 * PX / 55, 9, 4) > -0.1 ? 1 : 0;
+}
+
+// ---------- climate by latitude ----------
+var LATS = {
+  10: { Tm: 25, amp: 1.5, shift: 900, G: null, F: null, name: 'tropics' },
+  45: { Tm: 9.5, amp: 9, shift: 0, G: 105, F: 300, name: 'mid-latitudes' },
+  62: { Tm: 1.5, amp: 13, shift: -550, G: 140, F: 265, name: 'north' },
+  70: { Tm: -5, amp: 15, shift: -1100, G: 160, F: 245, name: 'arctic' } };
+var S = { doy: 105, hour: 13, lat: 45, sky: 'clear', lamp: false, char: { x: 120, y: 80 }, play: false };
+S.char.y = riverY(S.char.x) - 9;
+var SNOW = null, ICE = null, ZONE = new Uint8Array(N), yearFor = null;
+function wx(d) { return 3 * vn(d / 4, 0.5, 31) + 1.5 * vn(d / 1.3, 0.5, 32); }
+function Tair(d, e, L) { return L.Tm - 6.5 * (e - 700) / 1000 + L.amp * Math.cos(2 * Math.PI * (d - 200) / 365) + wx(d); } // warmest about 19 Jul
+function simulateYear() {
+  var L = LATS[S.lat]; SNOW = new Float32Array(365 * CX * CY); ICE = new Float32Array(365);
+  var swe = new Float32Array(CX * CY), fdd = 0, th = 0;
+  for (var n = 0; n < 730; n++) {                       // two passes so the year starts with last winter's state
+    var d = (212 + n) % 365, rain = hash(d, 3, 51) < 0.42 ? 9 * (0.4 + hash(d, 4, 52)) : 0;
+    for (var c = 0; c < CX * CY; c++) {
+      var e = SH[c], T = Tair(d + 1, e, L);
+      if (T < 0.5 && rain) swe[c] += rain * (1 + 0.4 * (e - 700) / 1000) * SLEE[c];
+      if (T > 0 && swe[c] > 0) swe[c] = Math.max(0, swe[c] - 3.5 * T * (1 + 0.5 * Math.max(0, SSUN[c]) - 0.4 * Math.max(0, -SSUN[c])) * (SFOR[c] ? 0.75 : 1));
+      if (n >= 365) SNOW[d * CX * CY + c] = swe[c] / 3;   // cm of snow (density 0.3)
+    }
+    var Tl = Tair(d + 1, LAKE.lvl, L);
+    if (Tl < 0) { fdd += -Tl; th = 2.7 * Math.sqrt(fdd); } else if (th > 0) { th = Math.max(0, th - 0.6 * Tl); fdd = Math.pow(th / 2.7, 2); }
+    if (n >= 365) ICE[d] = th;
+  }
+  // zones for this latitude (treeline moves with the climate)
+  for (var k2 = 0; k2 < N; k2++) {
+    var ee = PH[k2] - L.shift, steep2 = NZa[k2] < 0.8, f = FOR[k2];
+    var z = 0;                                          // 0 meadow, 1 broadleaf, 2 conifer, 3 alpine grass, 4 rock
+    if (ee < 760 && Math.abs(k2 / W / PX - riverY((k2 % W) / PX)) < 10) z = 0;
+    else if (ee < 1450) z = f > -0.12 ? 1 : 0;
+    else if (ee < 1580) z = f > -0.12 ? (MIX[k2] > 0 ? 1 : 2) : 0;
+    else if (ee < 1950 + 80 * MIX[k2]) z = f > -0.05 ? 2 : 3;
+    else if (ee < 2250) z = steep2 ? 4 : 3;
+    else z = 4;
+    if (S.lat === 10 && z === 2) z = 1;
+    ZONE[k2] = z;
+  }
+  yearFor = S.lat;
+}
+
+// ---------- sun and moon ----------
+var R2D = 180 / Math.PI, D2R = Math.PI / 180;
+function decl(doy) { return 23.44 * Math.sin(2 * Math.PI * (doy - 81) / 365) * D2R; }
+function sunPos(doy, hour, lat) {
+  var phi = lat * D2R, dl = decl(doy), Ha = (hour - 12) * 15 * D2R;
+  var se = Math.sin(phi) * Math.sin(dl) + Math.cos(phi) * Math.cos(dl) * Math.cos(Ha), el = Math.asin(clamp(se, -1, 1));
+  var az = Math.atan2(-Math.sin(Ha), Math.tan(dl) * Math.cos(phi) - Math.sin(phi) * Math.cos(Ha));
+  if (az < 0) az += 2 * Math.PI; return { el: el * R2D, az: az };
+}
+function dayLength(doy, lat) { var x = -Math.tan(lat * D2R) * Math.tan(decl(doy)); if (x <= -1) return 24; if (x >= 1) return 0; return 2 * Math.acos(x) * R2D / 15; }
+function moonPhase(doy) { return ((doy + 3) % 29.53) / 29.53; }
+function moonPos(doy, hour, lat) {
+  var p = moonPhase(doy), transit = (12 + 24 * p) % 24, Hm = ((hour - transit + 36) % 24 - 12) * 15 * D2R;
+  var el = Math.asin(clamp(Math.cos(lat * D2R) * Math.cos(Hm), -1, 1)) * R2D, illum = (1 - Math.cos(2 * Math.PI * p)) / 2;
+  return { el: el, illum: illum, p: p, rise: (transit - 6 + 24) % 24, set: (transit + 6) % 24 };
+}
+function phaseName(p) { var n = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent']; return n[Math.round(p * 8) % 8]; }
+
+// cast shadows on cells, toward the sun
+var SHAD = new Float32Array(NX * NY), shadowKey = '';
+function shadows(sun) {
+  var key = Math.round(sun.el * 4) + ':' + Math.round(sun.az * 40) + ':' + S.sky; if (key === shadowKey) return; shadowKey = key;
+  SHAD.fill(0); if (sun.el <= 0.3 || S.sky === 'over') return;
+  var dx = Math.sin(sun.az), dy = -Math.cos(sun.az), t = Math.tan(sun.el * D2R) * CELL;
+  for (var j = 0; j < NY; j++) for (var i = 0; i < NX; i++) {
+    var h0 = HC[j * NX + i], x = i, y = j;
+    for (var s = 1; s < 160; s++) { x += dx; y += dy; if (x < 0 || y < 0 || x >= NX - 1 || y >= NY - 1) break; var hh = hAt(x, y); if (hh > h0 + s * t) { SHAD[j * NX + i] = 1; break; } if (h0 + s * t > 2900) break; }
+  }
+}
+function shadAt(x, y) { x = clamp(x, 0, NX - 1.001); y = clamp(y, 0, NY - 1.001); var i = x | 0, j = y | 0, fx = x - i, fy = y - j, k = j * NX + i;
+  return SHAD[k] * (1 - fx) * (1 - fy) + SHAD[k + 1] * fx * (1 - fy) + SHAD[k + NX] * (1 - fx) * fy + SHAD[k + NX + 1] * fx * fy; }
+function snowAt(x, y, d) { var cx = clamp(x / CC - 0.5, 0, CX - 1.001), cy = clamp(y / CC - 0.5, 0, CY - 1.001), i = cx | 0, j = cy | 0, fx = cx - i, fy = cy - j, o = d * CX * CY, k = o + j * CX + i;
+  return SNOW[k] * (1 - fx) * (1 - fy) + SNOW[k + 1] * fx * (1 - fy) + SNOW[k + CX] * (1 - fx) * fy + SNOW[k + CX + 1] * fx * fy; }
+
+// ---------- colours of the season ----------
+function lerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+var C = { bare: [128, 104, 92], fresh: [158, 204, 104], summer: [96, 143, 66], gold: [214, 168, 60], copper: [178, 98, 40],
+  conS: [62, 94, 58], conW: [52, 78, 56], mead: [182, 205, 132], meadS: [150, 186, 102], tawny: [196, 178, 120], alp: [190, 200, 150], alpW: [196, 186, 150],
+  rock: [186, 179, 168], tund: [176, 170, 140], lake: [128, 178, 214], ice: [221, 233, 240], river: [80, 150, 210], snow: [246, 248, 250], straw: [214, 196, 128], trop: [56, 112, 58] };
+function stage(doy, del, L) {   // 0 bare, 1 fresh, 2 summer, 3 autumn(t), 4 bare after fall
+  var g = L.G + del, f = L.F - 0.6 * del;
+  if (doy < g) return [0, 0]; if (doy < g + 18) return [1, (doy - g) / 18]; if (doy < f - 28) return [2, 0]; if (doy < f) return [3, (doy - f + 28) / 28]; return [0, 0];
+}
+function baseColor(k, doy, L) {
+  var z = ZONE[k], del = DEL[k];
+  if (S.lat === 10) { var dry = doy < 110 || doy > 320; if (z === 1 || z === 2) return C.trop; if (z === 0 || z === 3) return dry ? C.straw : C.meadS; return C.rock; }
+  if (z === 4) return S.lat === 70 && PH[k] < 1300 ? C.tund : C.rock;
+  if (z === 2) { var s0 = stage(doy, del, L)[0]; return s0 === 0 ? C.conW : C.conS; }
+  var st = stage(doy, del, L);
+  if (z === 1) { if (st[0] === 0) return C.bare; if (st[0] === 1) return lerp3(C.bare, C.fresh, st[1]); if (st[0] === 2) return lerp3(C.fresh, C.summer, 0.7); return st[1] < 0.5 ? lerp3(C.summer, C.gold, st[1] * 2) : lerp3(C.gold, C.copper, (st[1] - 0.5) * 2); }
+  var g = z === 3 ? C.alp : C.mead, w = z === 3 ? C.alpW : C.tawny;
+  if (st[0] === 0) return w; if (st[0] === 1) { var c = lerp3(w, g, st[1]); if (FLW[k] && st[1] > 0.3) return [236, 214, 92]; return c; }
+  if (st[0] === 2) return FLW[k] && doy < L.G + del + 40 ? [226, 196, 210] : lerp3(g, C.meadS, 0.4);
+  return lerp3(C.meadS, w, st[1]);
+}
+
+// ---------- light at the character, sight tiers ----------
+var TIERS = [
+  { name: 'Day', big: 3200, det: 40, min: 0.35 }, { name: 'Dusk', big: 1800, det: 24, min: 0.12 },
+  { name: 'Full moon, clear', big: 1000, det: 14, min: 0.085 }, { name: 'Half moon, or starlight on snow', big: 500, det: 9, min: 0.04 },
+  { name: 'Starlight', big: 250, det: 6, min: 0.015 }, { name: 'Overcast or forest, no moon', big: 80, det: 3, min: -1 } ];
+function sunLight(el) { if (el >= 6) return 1; if (el >= 0) return 0.5 + 0.5 * el / 6; if (el >= -6) return 0.12 + 0.38 * (el + 6) / 6; if (el >= -12) return 0.02 + 0.10 * (el + 12) / 6; return 0; }
+function lightAt(x, y, sun, moon, d) {
+  var k = (Math.round(y * PX) * W + Math.round(x * PX)), z = ZONE[k], L = LATS[S.lat];
+  var night = Math.max(0.02, 0.13 * moon.illum * Math.min(1, 1.5 * Math.max(0, Math.sin(moon.el * D2R))));
+  var l = Math.max(sunLight(sun.el) * (1 - 0.4 * shadAt(x, y) * (sun.el > 0 ? 1 : 0)), night);
+  if (S.sky === 'over') l *= 0.4;
+  var leafy = z === 1 && (S.lat === 10 || stage(S.doy, DEL[k], L)[0] !== 0), canopy = z === 2 || leafy ? 0.3 : z === 1 ? 0.7 : 1;
+  l *= canopy;
+  var sn = snowAt(x, y, d); if (sun.el < -6 && sn > 5) l = Math.min(1, l * 2.4);
+  return { l: l, canopy: canopy, snow: sn };
+}
+function tierOf(l) { for (var i = 0; i < TIERS.length; i++) if (l >= TIERS[i].min) return TIERS[i]; return TIERS[TIERS.length - 1]; }
+
+// ---------- render the sheet ----------
+var cv = document.getElementById('map'), cx = cv.getContext('2d'), img = cx.createImageData(W, H), buf = img.data;
+function render() {
+  if (yearFor !== S.lat) simulateYear();
+  var L = LATS[S.lat], d = S.doy - 1, sun = sunPos(S.doy, S.hour, S.lat), moon = moonPos(S.doy, S.hour, S.lat);
+  shadows(sun);
+  var sx = Math.cos(sun.el * D2R) * Math.sin(sun.az), sy = -Math.cos(sun.el * D2R) * Math.cos(sun.az), sz = Math.sin(sun.el * D2R);
+  var over = S.sky === 'over', nightMix = clamp(-sun.el / 8, 0, 1), warm = sun.el > -6 ? clamp(1 - Math.abs(sun.el - 1) / 9, 0, 1) : 0;
+  var here = lightAt(S.char.x, S.char.y, sun, moon, d), tier = tierOf(here.l), rad = tier.big / MPP;
+  var moonB = 0.18 + 0.7 * moon.illum * Math.max(0, Math.sin(moon.el * D2R));
+  var ice = ICE[d], ccx = S.char.x * PX, ccy = S.char.y * PX;
+  for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
+    var k = py * W + px, c, wt = WAT[k];
+    var sn = snowAt(px / PX, py / PX, d);
+    if (wt === 1) c = ice > 0 ? (ice < 10 && ((px + py) % 6 < 2) ? C.lake : C.ice) : C.lake;
+    else if (wt === 2) c = ice > 18 ? C.ice : C.river;
+    else {
+      c = baseColor(k, S.doy, L);
+      if (sn > 1.5) { var z = ZONE[k], cover = clamp(sn / 25, 0, 1) * (z === 2 ? 0.6 : z === 1 ? 0.85 : 1); c = lerp3(c, C.snow, cover); }
+    }
+    // relief light
+    var nd = NXa[k] * sx + NYa[k] * sy + NZa[k] * sz, lit;
+    if (over) lit = 0.82 + 0.18 * NZa[k];
+    else if (sun.el > 0) { lit = 0.62 + 0.5 * Math.max(0, nd) - 0.2 * Math.max(0, -nd); lit *= 1 - 0.32 * shadAt(px / PX, py / PX); }
+    else lit = 0.8 + 0.2 * NZa[k];
+    var zz = ZONE[k]; if (!wt && (zz === 1 || zz === 2) && FLW[k] + (hash(px, py, 91) < 0.18 ? 1 : 0)) lit *= 0.82; // tree stipple
+    var r = c[0] * lit, g = c[1] * lit, b = c[2] * lit;
+    if (warm > 0 && !over) { r = r * (1 + 0.10 * warm); g = g * (1 - 0.06 * warm); b = b * (1 - 0.22 * warm); }
+    // contours by day
+    if (wt !== 1 && CON[k]) { var a = CON[k] === 2 ? 0.55 : 0.3; r = r * (1 - a) + 120 * a; g = g * (1 - a) + 86 * a; b = b * (1 - a) + 56 * a; }
+    if (nightMix > 0) {
+      // night instrument style: graphite with glowing contours; the ground inside the sight range is drawn dimly in moonlight
+      var dd = Math.hypot(px - ccx, py - ccy), inside = clamp((rad + 8 - dd) / 16, 0, 1);
+      var nb = Math.max(0.12, 0.28 * moonB * (over ? 0.5 : 1) + 0.06);
+      var nr = 26, ng = 32, nbB = 38;
+      if (CON[k] && wt !== 1) { var ga = CON[k] === 2 ? 0.95 : 0.55; nr = nr + (95 - nr) * ga; ng = ng + (170 - ng) * ga; nbB = nbB + (245 - nbB) * ga; }
+      else if (GLO[k]) { nr += 12; ng += 26; nbB += 40; }
+      if (wt) { nr = 30; ng = 52; nbB = 78; }
+      var ir = c[0] * nb * lit * 1.4 + 8, ig = c[1] * nb * lit * 1.5 + 14, ib = c[2] * nb * lit * 1.9 + 26;
+      if (CON[k] && wt !== 1) { ir += 40; ig += 70; ib += 100; }
+      var mr = nr + (ir - nr) * inside, mg = ng + (ig - ng) * inside, mb = nbB + (ib - nbB) * inside;
+      r = r + (mr - r) * nightMix; g = g + (mg - g) * nightMix; b = b + (mb - b) * nightMix;
+    } else {
+      var dd2 = Math.hypot(px - ccx, py - ccy); if (dd2 > rad) { var v = clamp((dd2 - rad) / 30, 0, 1) * 0.28; r = r + (238 - r) * v; g = g + (236 - g) * v; b = b + (228 - b) * v; }
+    }
+    var o = k * 4; buf[o] = r; buf[o + 1] = g; buf[o + 2] = b; buf[o + 3] = 255;
+  }
+  cx.putImageData(img, 0, 0);
+  // the character and its sight range
+  cx.save(); cx.lineWidth = 1.5; cx.setLineDash([5, 4]);
+  cx.strokeStyle = nightMix > 0.5 ? 'rgba(150,200,255,.7)' : 'rgba(40,52,46,.55)';
+  if (rad < 900) { cx.beginPath(); cx.arc(ccx, ccy, rad, 0, Math.PI * 2); cx.stroke(); }
+  cx.setLineDash([]);
+  if (S.lamp && nightMix > 0.2) { var gl = cx.createRadialGradient(ccx, ccy, 0, ccx, ccy, 22); gl.addColorStop(0, 'rgba(255,214,140,.85)'); gl.addColorStop(0.35, 'rgba(255,200,120,.35)'); gl.addColorStop(1, 'rgba(255,200,120,0)'); cx.fillStyle = gl; cx.beginPath(); cx.arc(ccx, ccy, 22, 0, Math.PI * 2); cx.fill(); }
+  cx.fillStyle = '#C8452E'; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.arc(ccx, ccy, 5, 0, Math.PI * 2); cx.fill(); cx.stroke();
+  // scale bar and north arrow
+  var sb = 1000 / MPP, col = nightMix > 0.5 ? 'rgba(200,220,240,.9)' : 'rgba(30,38,34,.85)';
+  cx.fillStyle = col; cx.fillRect(14, H - 20, sb, 3); cx.font = '500 11px "IBM Plex Mono", monospace'; cx.fillText('1 km', 14 + sb + 6, H - 15);
+  cx.beginPath(); cx.moveTo(W - 22, 14); cx.lineTo(W - 28, 30); cx.lineTo(W - 16, 30); cx.closePath(); cx.fill(); cx.fillText('N', W - 26, 44);
+  cx.restore();
+  updatePanels(sun, moon, here, tier, d);
+  renderClose(sun, moon, here, tier, d, nightMix);
+}
+
+// ---------- close view (100 m around the character) ----------
+var cc2 = document.getElementById('close'), c2 = cc2.getContext('2d'), im2 = c2.createImageData(300, 300), b2 = im2.data;
+function renderClose(sun, moon, here, tier, d, nightMix) {
+  var L = LATS[S.lat], span = 100, mpx = span / 300, cxm = S.char.x * CELL, cym = S.char.y * CELL;
+  var lamp = S.lamp && here.l < 0.35, detR = tier.det / mpx, lampR = 10 / mpx;
+  for (var y = 0; y < 300; y++) for (var x = 0; x < 300; x++) {
+    var wx2 = (cxm + (x - 150) * mpx) / CELL, wy2 = (cym + (y - 150) * mpx) / CELL;
+    var px = clamp(Math.round(wx2 * PX), 0, W - 1), py = clamp(Math.round(wy2 * PX), 0, H - 1), k = py * W + px, c;
+    if (WAT[k] === 1) c = ICE[d] > 0 ? C.ice : C.lake; else if (WAT[k] === 2) c = ICE[d] > 18 ? C.ice : C.river;
+    else { c = baseColor(k, S.doy, L); var sn = snowAt(wx2, wy2, d); if (sn > 1.5) c = lerp3(c, C.snow, clamp(sn / 25, 0, 1) * (ZONE[k] === 2 ? 0.6 : 0.9)); }
+    var tex = 0.86 + 0.28 * hash(x >> 1, y >> 1, 5) * (0.6 + 0.4 * vn(x / 9, y / 9, 6));
+    var dist = Math.hypot(x - 150, y - 150), bright;
+    // never black: a floor of ambient light so the ground stays readable enough to move, even on a moonless night under trees
+    var amb = Math.max(0.24, clamp(here.l / 0.35, 0, 1)), near = Math.max(0.36, Math.min(1, amb * 1.8));
+    var tN = clamp((dist - detR) / Math.max(detR, 30), 0, 1); tN = tN * tN * (3 - 2 * tN);
+    bright = near + (amb - near) * tN;                                   // the detail range fades smoothly into the surroundings
+    var lampW = 0;
+    if (lamp) { var tl = dist <= lampR ? 0 : clamp((dist - lampR) / (1.8 * lampR), 0, 1); tl = tl * tl * (3 - 2 * tl);
+      lampW = dist <= lampR ? 1 : 1 - tl;                                // full pool to 10 m, then a slow fade to the moonlight by about 28 m
+      bright = Math.max(bright, (dist <= lampR ? 1 - 0.12 * dist / lampR : 0.88) * lampW + bright * (1 - lampW)); }
+    var r = c[0] * tex * bright, g = c[1] * tex * bright, b = c[2] * tex * bright;
+    if (lampW > 0) { r *= 1 + 0.08 * lampW; b *= 1 - 0.15 * lampW; }
+    if (nightMix > 0.3) { var cool = 1 - lampW; b = b * (1 + 0.18 * cool) + 6 * cool; r *= 1 - 0.08 * cool; }
+    var o = (y * 300 + x) * 4; b2[o] = r; b2[o + 1] = g; b2[o + 2] = b; b2[o + 3] = 255;
+  }
+  c2.putImageData(im2, 0, 0);
+  c2.save(); c2.lineWidth = 2; c2.setLineDash([6, 5]); c2.strokeStyle = nightMix > 0.4 ? 'rgba(160,205,255,.85)' : 'rgba(30,40,34,.7)';
+  c2.beginPath(); c2.arc(150, 150, Math.min(detR, 148), 0, Math.PI * 2); c2.stroke(); c2.setLineDash([]);
+  c2.fillStyle = '#C8452E'; c2.strokeStyle = '#fff'; c2.beginPath(); c2.arc(150, 150, 6, 0, Math.PI * 2); c2.fill(); c2.stroke(); c2.restore();
+  document.getElementById('closenote').textContent = '100 m across. Dashed ring: detail sight ' + tier.det + ' m (' + tier.name.toLowerCase() + ').' +
+    (lamp ? ' Headlamp on: bright to 10 m, then a slow fade into the moonlight by about 28 m.' : S.lamp ? ' Headlamp on, not needed in this light.' : here.l < 0.35 ? ' Even without a lamp the ground stays faintly readable, so the player can always move.' : '');
+}
+
+// ---------- panels ----------
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], MD = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+function dateOf(doy) { var m = 0; while (doy > MD[m]) { doy -= MD[m]; m++; } return doy + ' ' + MONTHS[m]; }
+function hm(h) { h = ((h % 24) + 24) % 24; var H2 = Math.floor(h), M = Math.round((h - H2) * 60); if (M === 60) { H2 = (H2 + 1) % 24; M = 0; } return (H2 < 10 ? '0' : '') + H2 + ':' + (M < 10 ? '0' : '') + M; }
+function seasonOf(doy, lat) {
+  if (lat === 10) return (doy < 110 || doy > 320) ? ['Dry season', ''] : ['Wet season', ''];
+  var b = [[60, 'Spring'], [152, 'Summer'], [244, 'Autumn'], [335, 'Winter']], s = 'Winter', st = 335; for (var i = 0; i < 4; i++) if (doy >= b[i][0]) { s = b[i][1]; st = b[i][0]; }
+  var into = ((doy - st) + 365) % 365, part = into < 30 ? 'early' : into < 61 ? 'mid' : 'late'; return [s, part];
+}
+function stageName(st, lat) { if (lat === 10) return 'evergreen'; return ['leafless', 'leafing out', 'in full leaf', 'autumn colours'][st[0]]; }
+function zoneName(z) { return ['meadow', 'broadleaf forest', 'conifer forest', 'alpine grass', 'rock and scree'][z]; }
+function sunTimes(doy, lat) { var dl = dayLength(doy, lat); return { rise: 12 - dl / 2, set: 12 + dl / 2, len: dl }; }
+function phaseOfDay(el) { return el >= 6 ? ['Day', '#E7C35A'] : el >= -6 ? ['Dusk', '#D98A4E'] : el >= -12 ? ['Late dusk', '#7D6EA8'] : ['Night', '#2D3E63']; }
+function updatePanels(sun, moon, here, tier, d) {
+  var L = LATS[S.lat], st = sunTimes(S.doy, S.lat), ss = seasonOf(S.doy, S.lat);
+  document.getElementById('doyv').textContent = dateOf(S.doy) + ' · ' + ss[0] + (ss[1] ? ', ' + ss[1] : '');
+  document.getElementById('hourv').textContent = hm(S.hour) + ' · ' + phaseOfDay(sun.el)[0].toLowerCase();
+  var left = st.len >= 24 ? 'midnight sun' : st.len <= 0 ? 'polar night' : (S.hour > st.rise && S.hour < st.set ? hm(st.set - S.hour).replace(':', ' h ') + ' min' : 'sun down');
+  var kv = [['Sunrise', st.len >= 24 || st.len <= 0 ? '—' : hm(st.rise)], ['Sunset', st.len >= 24 || st.len <= 0 ? '—' : hm(st.set)], ['Day length', st.len.toFixed(1) + ' h'], ['Daylight left', left],
+    ['Sun height', sun.el.toFixed(0) + '°'], ['Moon', phaseName(moon.p)], ['Moonrise / set', hm(moon.rise) + ' / ' + hm(moon.set)], ['Moon height', moon.el > 0 ? moon.el.toFixed(0) + '°' : 'below horizon']];
+  document.getElementById('sunkv').innerHTML = kv.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+  var spring = moon.p < 0.07 || moon.p > 0.93 || Math.abs(moon.p - 0.5) < 0.07;
+  document.getElementById('tide').textContent = 'Tides: no coast on this sheet. On a coast the dial would add high and low water; ' + (spring ? 'today is near spring tide (new or full moon): the largest range.' : 'spring tides come at new and full moon.');
+  dial(sun, moon, st);
+  // where the character stands
+  var k = Math.round(S.char.y * PX) * W + Math.round(S.char.x * PX), e = PH[k], z = ZONE[k], stg = stage(S.doy, DEL[k], L);
+  document.getElementById('tier').textContent = tier.name + ' · ' + (tier.big >= 1000 ? (tier.big / 1000) + ' km' : tier.big + ' m') + ' / ' + tier.det + ' m';
+  var h = [['Height', Math.round(e) + ' m'], ['Ground', WAT[k] === 1 ? 'lake' : WAT[k] === 2 ? 'river' : zoneName(z)],
+    ['Local season', S.lat === 10 ? 'no delay in the tropics' : (Math.round(DEL[k]) >= 0 ? '+' : '') + Math.round(DEL[k]) + ' days vs the valley floor'],
+    ['Trees here', (z === 1 || z === 2) ? (z === 2 ? 'evergreen' : stageName(stg, S.lat)) : '—'],
+    ['Snow depth', here.snow > 1 ? Math.round(here.snow) + ' cm' : 'none'],
+    ['Lake ice', ICE[d] > 0.5 ? Math.round(ICE[d]) + ' cm, ' + (ICE[d] >= 10 ? 'walkable' : 'too thin to walk') : 'open water'],
+    ['Air', Tair(S.doy, e, L).toFixed(0) + ' °C day mean'], ['Light level', here.l.toFixed(3)], ['Canopy', here.canopy < 1 ? '×' + here.canopy : 'open sky']];
+  document.getElementById('here').innerHTML = h.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+  // legend
+  document.getElementById('legend').innerHTML = '<span><b>Sheet</b> 6 × 4.5 km, contours 100 m</span><span><b>Latitude</b> ' + L.name + '</span><span><b>Lake</b> ' +
+    (ICE[d] > 0.5 ? 'ice ' + Math.round(ICE[d]) + ' cm' : 'open') + '</span><span><b>Dashed ring</b> sight range on this map</span>';
+  // drift
+  var rows = ''; for (var i = 0; i <= 6; i++) { var gh = ((S.hour - 3.84 * i) % 24 + 24) % 24, sp = sunPos(S.doy + Math.round(i * 3.84), gh, S.lat), ph = phaseOfDay(sp.el);
+    rows += '<tr><td>' + (i === 0 ? 'Today' : 'Day +' + i) + '</td><td><span class="ph" style="background:' + ph[1] + '"></span>' + ph[0] + '</td><td>' + hm(gh) + '</td></tr>'; }
+  document.getElementById('drift').innerHTML = rows;
+}
+function dial(sun, moon, st) {
+  var svg = document.getElementById('dial'), cxp = 75, cyp = 75, R = 58, out = '';
+  function pt(h, r) { var a = (h / 24) * 2 * Math.PI - Math.PI / 2 + Math.PI; return [cxp + r * Math.cos(a), cyp + r * Math.sin(a)]; } // midnight at top, noon at bottom
+  function arc(h0, h1, r, col, w) { if (h1 < h0) h1 += 24; var big = (h1 - h0) > 12 ? 1 : 0, a = pt(h0, r), b = pt(h1, r);
+    return '<path d="M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + ' A' + r + ' ' + r + ' 0 ' + big + ' 1 ' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + '" stroke="' + col + '" stroke-width="' + w + '" fill="none"/>'; }
+  out += '<circle cx="75" cy="75" r="' + R + '" fill="none" stroke="#2D3E63" stroke-width="12"/>';
+  if (st.len >= 24) out += '<circle cx="75" cy="75" r="' + R + '" fill="none" stroke="#E7C35A" stroke-width="12"/>';
+  else if (st.len > 0) { out += arc(st.rise - 0.7, st.set + 0.7, R, '#D98A4E', 12); out += arc(st.rise, st.set, R, '#E7C35A', 12); }
+  for (var h = 0; h < 24; h += 6) { var p = pt(h, R - 14); out += '<text x="' + p[0].toFixed(1) + '" y="' + (p[1] + 3.5).toFixed(1) + '" font-size="9" text-anchor="middle" fill="currentColor" font-family="IBM Plex Mono, monospace">' + (h < 10 ? '0' : '') + h + '</text>'; }
+  var hp = pt(S.hour, R + 2); out += '<line x1="75" y1="75" x2="' + hp[0].toFixed(1) + '" y2="' + hp[1].toFixed(1) + '" stroke="#C8452E" stroke-width="2.5" stroke-linecap="round"/>';
+  // moon disc with phase
+  var p2 = moon.p, lit = (1 - Math.cos(2 * Math.PI * p2)) / 2, wax = p2 < 0.5, rx = Math.abs(1 - 2 * lit) * 9;
+  out += '<circle cx="75" cy="75" r="10" fill="#26303A"/>';
+  out += '<path d="M75 65 A10 10 0 0 ' + (wax ? 1 : 0) + ' 75 85 A' + rx.toFixed(2) + ' 10 0 0 ' + ((lit > 0.5) === wax ? 1 : 0) + ' 75 65" fill="#EDE8D6"/>';
+  svg.style.color = 'var(--ink)'; svg.innerHTML = out;
+}
+
+// ---------- controls ----------
+var raf = 0; function req() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; render(); }); }
+var doyEl = document.getElementById('doy'), hourEl = document.getElementById('hour');
+doyEl.addEventListener('input', function () { S.doy = +doyEl.value; req(); });
+hourEl.addEventListener('input', function () { S.hour = +hourEl.value; req(); });
+function seg(id, key, conv) { var g = document.getElementById(id); g.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b) return;
+  g.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); S[key] = conv(b.dataset.v); req(); }); }
+seg('lat', 'lat', Number); seg('sky', 'sky', String);
+document.getElementById('lamp').addEventListener('click', function () { S.lamp = !S.lamp; this.setAttribute('aria-pressed', S.lamp); req(); });
+document.getElementById('week').addEventListener('click', function () { S.doy = (S.doy + 6) % 365 + 1; doyEl.value = S.doy; req(); });
+var timer = 0, playBtn = document.getElementById('play');
+playBtn.addEventListener('click', function () { S.play = !S.play; playBtn.setAttribute('aria-pressed', S.play); playBtn.textContent = S.play ? 'Pause' : 'Play the day';
+  if (S.play) timer = setInterval(function () { S.hour += 0.25; if (S.hour >= 24) { S.hour -= 24; S.doy = S.doy % 365 + 1; doyEl.value = S.doy; } hourEl.value = S.hour; req(); }, 120);
+  else clearInterval(timer); });
+cv.addEventListener('click', function (ev) { var r = cv.getBoundingClientRect(); S.char.x = clamp((ev.clientX - r.left) / r.width * W / PX, 1, NX - 2); S.char.y = clamp((ev.clientY - r.top) / r.height * H / PX, 1, NY - 2); req(); });
+render();
+})();
+</script>

@@ -1,0 +1,397 @@
+<title>Glacier Detail Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=EB+Garamond:wght@400;500;600&display=swap">
+<style>
+/* Same layout and look as the big map (Map Overlays): an Atlas sheet fills the stage, layers and legend on the right, clock and actions under the map.
+   The base is a real Atlas glacier sheet (structure sample "glacier", seed 9001, 1 px = 5 m), zoomed; the game draws its own crevasses, bridges and seracs on it. */
+:root{
+  --bench:#141518; --panel:#1C1E22; --line:#34373d; --cream:#EFE6D2; --dim:#a7a090;
+  --amber:#E8A33B; --amber-dim:#8a6224; --orange:#E8632B; --blue:#2F7DF6;
+  --ui:"IBM Plex Mono",ui-monospace,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  --serif:"EB Garamond",Georgia,serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{background:var(--bench);color:var(--cream);font-family:var(--ui);font-size:13px;line-height:1.45}
+.wrap{max-width:1360px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 32px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:17px;margin:0;font-weight:600;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--dim);max-width:86ch;font-size:12.5px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:12px}
+.stage{position:relative;height:660px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#EAF4F8;touch-action:none;cursor:crosshair}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{position:absolute;left:10px;top:10px;background:rgba(28,30,34,.88);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:11.5px;white-space:pre;pointer-events:none;font-variant-numeric:tabular-nums}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--amber);background:#141518}
+#tip{position:absolute;pointer-events:none;background:rgba(28,30,34,.94);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font-size:11.5px;max-width:300px;z-index:2}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 24px));background:rgba(28,30,34,.97);border:1px solid var(--amber);border-radius:5px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:4}
+.modal .h{padding:6px 10px;border-bottom:1px solid var(--amber-dim);color:var(--amber);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase}
+.modal .body{padding:10px 12px}
+.modal .res{font-family:var(--serif);font-size:16.5px;line-height:1.4;margin:0 0 10px}
+.modal button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:6px 10px;color:var(--cream);font-size:12.5px}
+.modal button:hover:not(:disabled){background:#2a2d33}
+.modal button:disabled{color:#6d6a63;cursor:default}
+.modal .why{color:var(--orange);font-size:11px}.modal .c{color:var(--dim);font-size:11px}
+aside{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:660px;overflow:auto}
+aside h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 4px;font-weight:600}
+.layers{display:flex;flex-direction:column;gap:2px}
+.layers label{display:grid;grid-template-columns:18px 1fr;align-items:center;gap:6px;padding:2px 4px;border-radius:3px;cursor:pointer}
+.layers label:hover{background:#25282d}
+.key{display:grid;grid-template-columns:30px 1fr;gap:4px 8px;align-items:center;font-size:12px}
+.key svg{width:30px;height:14px}
+input[type=checkbox],input[type=range]{accent-color:var(--amber)}
+.meter{display:grid;grid-template-columns:70px 1fr 28px;gap:6px;align-items:center;font-size:12px}
+.seg{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;height:9px}.seg i{background:#2c2f35;border-radius:1px}
+.meter span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.inset{width:100%;aspect-ratio:720/390;border:1px solid var(--line);border-radius:4px;display:block;background:#1a1c20}
+#log{font-size:11.5px;color:var(--dim);max-height:140px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+#log b{color:var(--cream);font-weight:500}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:var(--dim);font-size:12px}
+.bar label{display:flex;align-items:center;gap:6px}
+button,select{font:inherit;font-size:12px;color:var(--cream);background:#22252a;border:1px solid var(--line);border-radius:4px;padding:5px 10px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--amber)}button:disabled{color:#6d6a63;cursor:default}
+button.primary{border-color:var(--amber);color:var(--amber)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#status{color:var(--amber)}
+.notes{margin:0;padding-left:18px;color:var(--dim);font-size:12px;max-width:92ch}
+.notes li{margin:2px 0}.notes b{color:var(--cream);font-weight:500}
+@media (max-width:920px){.main{grid-template-columns:1fr}.stage{height:68vh}aside{max-height:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Glacier Detail Map</h1>
+    <p>Second pass, on a real Atlas glacier sheet (1 px = 5 m), shown about twice as close. You stand at a glacier snout. Click once to set the exit point (OP); further clicks add intermediate points (MS) before it; drag a point to move it, right-click a point to remove it, Stop halts the walk. Each leg shows time, effort and warnings; Go walks the route and stops at each feature with a choice. Drag to pan, wheel to zoom.</p>
+  </header>
+  <div class="main">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div id="hud"></div>
+      <div id="tip" hidden></div>
+      <div class="modal" id="modal" hidden></div>
+      <div id="loading">Loading the Atlas sheet…</div>
+    </div>
+    <aside>
+      <section><h2>Layers</h2><div class="layers" id="layers"></div></section>
+      <section><h2>Legend</h2><div class="key" id="legend"></div></section>
+      <section><h2>Character</h2>
+        <div class="layers">
+          <label><span></span><span>Mountaineering <select id="mt"><option>0</option><option>10</option><option>20</option><option selected>30</option><option>40</option><option>50</option><option>60</option><option>70</option><option>80</option><option>90</option></select></span></label>
+        </div>
+        <div class="layers" id="gear"></div>
+        <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">
+          <div class="meter"><span>Exertion</span><div class="seg" id="mEx"></div><span id="vEx"></span></div>
+          <div class="meter"><span>Stress</span><div class="seg" id="mSt"></div><span id="vSt"></span></div>
+          <div class="meter"><span>Injuries</span><span id="vInj" style="grid-column:2/4;color:var(--dim)">none</span></div>
+        </div>
+      </section>
+      <section><h2>Big map · glacier layer</h2><canvas class="inset" id="inset" width="720" height="390"></canvas></section>
+      <section><h2>Log</h2><div id="log"></div></section>
+    </aside>
+  </div>
+  <div class="bar">
+    <button class="primary" id="go" disabled>Go</button><button id="stop" disabled>Stop</button><button id="clear">Clear route</button>
+    <button id="observe">Observe</button><button id="analyse">Analyse</button><button id="camp">Make camp</button><button id="reset">New start</button>
+    <label for="season">Season <select id="season"><option value="winter">Winter</option><option value="spring">Spring</option><option value="summer" selected>Summer</option><option value="late">Late summer</option></select></label>
+    <label for="weather">Weather <select id="weather"><option value="clear">Clear</option><option value="heat">Heat</option><option value="fresh">Fresh snow</option><option value="whiteout">Whiteout</option><option value="storm">Storm</option></select></label>
+    <label for="hour">Start hour <input id="hour" type="range" min="4" max="18" step="0.5" value="7"></label><span id="hourv">07:00</span>
+    <span id="status"></span>
+  </div>
+  <ul class="notes">
+    <li><b>Same sheet as the big map:</b> ice, contours, rock, moraines come from the Atlas; the detail map zooms in and adds the playable features. Crevasses sit where the Atlas draws them (steepening ice, edges, the tongue) and use the same blue strokes; seracs use the cliff symbol and the crumbled ice field the rock-field symbol, both in ice blue.</li>
+    <li><b>Season, hour, weather (G2, G8):</b> bridges are strong in winter, spring and the morning, thin in the afternoon and late summer; a hidden crevasse shows at most as a sag until Observe, Analyse or a probe finds it. Whiteout cuts sight to a few tens of metres.</li>
+    <li><b>Stops keep the route:</b> after a crevasse rescue or a turn-back, the remaining MS and the OP stay; the route now starts where you stand. Move or add points, then Go again.</li>
+    <li><b>Leaving the ice ends the map:</b> a leg that runs off the ice stops at the edge (grey beyond it); the glacier map ends there and the big map's own rules take over for rock, cliffs and slopes, so nothing off the ice is walked here.</li>
+    <li><b>The planner knows only what you have seen:</b> warnings, times and the "leaves the ice" mark come only from ground already seen; what lies under the unknown is met on the way.</li>
+    <li><b>Text on top:</b> every label is drawn after the symbols, the latest one on top.</li>
+    <li><b>Editing the route:</b> drag any MS or the OP to move it, right-click a point to remove it (removing the OP makes the last MS the new OP), Stop halts the walk where you are and keeps the rest.</li>
+    <li><b>Zoom, noted for later:</b> the final detail map needs to be at least four times closer than this test (about 0.6 m per pixel); that needs the Atlas symbols redrawn at their own size, not this enlarged picture.</li>
+    <li><b>Exit (G5, G7):</b> an OP on ice opens the next map centred on it; an OP off the ice ends the mini-game. The walked line and the bigger crevasses seen stay on the big map's glacier layer.</li>
+  </ul>
+</div>
+
+<script>
+"use strict";
+/* ================= sheet data: Atlas units (1 unit = 5 m); this page works in metres ================= */
+const U=5,REG={x:0,y:170,w:720,h:390};            // the region of the sheet rendered as the base picture (units)
+let NX,NY,G,F,WAT,IMG;                              // height grid: NX x NY samples every G units
+let ICE,SERM,UNDER;                                 // masks on a 1-unit grid over the region
+const MW=REG.w,MH=REG.h;
+function Fu(u,v){const x=Math.max(0,Math.min(NX-1.001,u/G)),y=Math.max(0,Math.min(NY-1.001,v/G));const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j;const a=F[j*NX+i],b=F[j*NX+i+1],c=F[(j+1)*NX+i],d=F[(j+1)*NX+i+1];return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy;}
+const zAt=(x,y)=>Fu(x/U,y/U);
+const mIdx=(x,y)=>{const i=Math.floor(x/U-REG.x),j=Math.floor(y/U-REG.y);return i<0||j<0||i>=MW||j>=MH?-1:j*MW+i;};
+const iceAt=(x,y)=>{const k=mIdx(x,y);return k>=0&&ICE[k]===1;};
+const inIcefall=(x,y)=>{const k=mIdx(x,y);return k>=0&&SERM[k]===1;};
+const underSerac=(x,y)=>{const k=mIdx(x,y);return k>=0&&(SERM[k]===1||UNDER[k]===1);};
+function grad(x,y){return [zAt(x+6,y)-zAt(x-6,y),zAt(x,y+6)-zAt(x,y-6)];}
+function hash2(i,j,s){let h=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(s,2246822519);h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296;}
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+
+/* masks: the Atlas ice outline and serac blocks rasterised on a 1-unit grid */
+function rasterise(d){const c=document.createElement("canvas");c.width=MW;c.height=MH;const x=c.getContext("2d");x.translate(-REG.x,-REG.y);
+  x.fillStyle="#fff";x.fill(new Path2D(d.ice),"evenodd");const a=x.getImageData(0,0,MW,MH).data;ICE=new Uint8Array(MW*MH);for(let k=0;k<MW*MH;k++)ICE[k]=a[k*4+3]>128?1:0;
+  x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,MW,MH);x.translate(-REG.x,-REG.y);x.strokeStyle="#fff";x.fillStyle="#fff";x.lineWidth=7;x.lineJoin="round";x.stroke(new Path2D(d.ser));x.fill(new Path2D(d.ser));
+  const b=x.getImageData(0,0,MW,MH).data;SERM=new Uint8Array(MW*MH);for(let k=0;k<MW*MH;k++)SERM[k]=b[k*4+3]>100&&ICE[k]?1:0;
+  // the danger band: ice up to ~90 m below the seracs, lower than them
+  UNDER=new Uint8Array(MW*MH);const D=new Float32Array(MW*MH).fill(1e9),src=new Float32Array(MW*MH),q=[];for(let k=0;k<MW*MH;k++)if(SERM[k]){D[k]=0;src[k]=Fu(k%MW+REG.x,((k/MW)|0)+REG.y);q.push(k);}
+  for(let h=0;h<q.length;h++){const k=q[h];if(D[k]>=18)continue;const i=k%MW,j=(k/MW)|0;for(const[a2,b2]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){const ii=i+a2,jj=j+b2;if(ii<0||jj<0||ii>=MW||jj>=MH)continue;const kk=jj*MW+ii;const nd=D[k]+Math.hypot(a2,b2);if(nd<D[kk]){D[kk]=nd;src[kk]=src[k];q.push(kk);}}}
+  for(let k=0;k<MW*MH;k++)if(ICE[k]&&!SERM[k]&&D[k]<18&&Fu(k%MW+REG.x,((k/MW)|0)+REG.y)<src[k]-4)UNDER[k]=1;}
+
+/* ================= playable features (G1) ================= */
+const CREV=[],STREAMS=[],SERLINES=[],SERBLOCKS=[];let ZS=[];
+function features(d){const r=rng(9001);
+  // crevasses: one per Atlas crevasse stroke (same places as the big map), each with a width and a snow state
+  const re=/M(-?[\d.]+) (-?[\d.]+)Q(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)/g;let m;
+  while((m=re.exec(d.crev))){const[a,b,c,e,f,g]=m.slice(1).map(Number);if(a<REG.x||a>REG.x+REG.w||b<REG.y||b>REG.y+REG.h)continue;const pts=[];
+    for(let t=0;t<=1.0001;t+=.2){const x=(1-t)*(1-t)*a+2*(1-t)*t*c+t*t*f,y=(1-t)*(1-t)*b+2*(1-t)*t*e+t*t*g;pts.push([x*U,y*U]);}
+    const mx=pts[2][0],my=pts[2][1],gr=grad(mx,my),sl=Math.hypot(gr[0],gr[1])/12;pts.forEach(p=>{p[0]=mx+(p[0]-mx)*1.25;p[1]=my+(p[1]-my)*1.25;});
+    let L=0;for(let k=1;k<pts.length;k++)L+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);
+    CREV.push({pts,w:Math.min(4,.5+r()*1.6+sl*3*r()),kind:"crev",L,r:r(),r2:r(),r3:r(),bridgeAt:r()<.12?.25+r()*.5:null,revealed:false,seen:false,probed:false,analysed:false});}
+  // bergschrund: under steep rock at the top of the ice
+  for(let k=0;k<MW*MH;k+=7)if(ICE[k])ZS.push(Fu(k%MW+REG.x,((k/MW)|0)+REG.y));ZS.sort((p,q)=>p-q);const zHigh=ZS[Math.floor(ZS.length*.72)];
+  let run=[];const flush=()=>{if(run.length>=6){let L=0;for(let k=1;k<run.length;k++)L+=Math.hypot(run[k][0]-run[k-1][0],run[k][1]-run[k-1][1]);if(L<120)CREV.push({pts:run,w:2.8,kind:"berg",L,r:.5,r2:.5,r3:.5,bridgeAt:null,revealed:false,seen:false});}run=[];};
+  for(let j=2;j<MH-2;j+=2){for(let i=2;i<MW-2;i+=2){const k=j*MW+i;if(!ICE[k]){flush();continue;}const x=(i+REG.x)*U,y=(j+REG.y)*U;const gr=grad(x,y),gl=Math.hypot(gr[0],gr[1])||1;const ux=gr[0]/gl,uy=gr[1]/gl;
+      const k2=mIdx(x+ux*20,y+uy*20);if(k2>=0&&!ICE[k2]&&zAt(x,y)>zHigh&&gl/12>.75&&!SERM[k])run.push([x-ux*6,y-uy*6]);else flush();}flush();}
+  // seracs: the cliff symbol along the serac step (teeth downhill) and the rock-field symbol for the crumbled ice, both in ice blue
+  for(let j=1;j<MH-1;j++)for(let i=1;i<MW-1;i++){const k=j*MW+i;if(!SERM[k])continue;const edge=!SERM[k-1]||!SERM[k+1]||!SERM[k-MW]||!SERM[k+MW];const x=(i+REG.x+.5)*U,y=(j+REG.y+.5)*U;
+    if(edge){const gr=grad(x,y),gl=Math.hypot(gr[0],gr[1])||1;const ux=gr[0]/gl,uy=gr[1]/gl;const k2=mIdx(x-ux*8,y-uy*8);if(k2>=0&&!SERM[k2])SERLINES.push([x,y,-ux,-uy]);}
+    if(i%3===0&&j%3===0&&hash2(i,j,7)<.5){const a=hash2(i,j,8)*6.28,rr=(.8+.8*hash2(i,j,9))*U;SERBLOCKS.push([x+(hash2(i,j,10)-.5)*12,y+(hash2(i,j,11)-.5)*12,rr,a]);}}
+  // meltwater streams on the lower ice, each ending in a moulin
+  for(let n=0;n<400&&STREAMS.length<8;n++){const i=Math.floor(r()*MW),j=Math.floor(r()*MH);if(!ICE[j*MW+i]||SERM[j*MW+i])continue;let x=(i+REG.x)*U,y=(j+REG.y)*U;if(zAt(x,y)>ZS[Math.floor(ZS.length*.35)])continue;
+    const pts=[[x,y]];for(let s=0;s<40;s++){const gr=grad(x,y),gl=Math.hypot(gr[0],gr[1])||1;x+=-gr[0]/gl*6+(r()-.5)*3;y+=-gr[1]/gl*6+(r()-.5)*3;if(!iceAt(x,y)||inIcefall(x,y))break;pts.push([x,y]);}if(pts.length>10)STREAMS.push({pts});}}
+
+/* ================= conditions (G2, G8) ================= */
+const $=id=>document.getElementById(id);
+const GEAR=[["crampons","Crampons",1],["axe","Ice axe",1],["probe","Probe",1],["rope","Rope",1],["spits","Spits",1],["kit","Self-rescue kit",0]];
+$("gear").innerHTML=GEAR.map(([k,t,on])=>`<label><input type="checkbox" id="g-${k}" ${on?"checked":""}><span>${t}</span></label>`).join("");
+const has=k=>$("g-"+k).checked,MT=()=>+$("mt").value;
+let clock=7*60;const hourNow=()=>(clock/60)%24;
+function ELA(){const s=$("season").value;return s==="winter"||s==="spring"?-1:s==="summer"?ZS[Math.floor(ZS.length*.55)]:ZS[Math.floor(ZS.length*.78)];}
+function snowy(z){return $("weather").value==="fresh"||ELA()<0||z>ELA();}
+function classify(){const s=$("season").value,wx=$("weather").value,h=hourNow();const sf={winter:.92,spring:.82,summer:.5,late:.32}[s];const hf=h<10?1:h<16?1-.4*(h-10)/6:h<20?.6:.85;const wf=wx==="fresh"?.6:wx==="heat"?.7:1;
+  CREV.forEach(c=>{const m=c.pts[c.pts.length>>1];const sn=snowy(zAt(m[0],m[1]));
+    if(c.kind==="berg")c.mode="open";else if(!sn)c.mode=c.r<.1?"bridged":"open";
+    else if(c.w<1.2)c.mode=c.r<.7?"hidden":"bridged";else if(c.w<2.5)c.mode=c.r<.45?"hidden":c.r<.85?"bridged":"open";else c.mode=c.r<.2?"hidden":c.r<.6?"bridged":"open";
+    if(wx==="fresh"&&c.w<3&&c.kind!=="berg"&&!c.revealed)c.mode="hidden";
+    c.strength=Math.max(.05,Math.min(1,sf*hf*wf*(1-c.w/7)*(.8+.4*c.r2)));});}
+const strengthWord=v=>v>.6?"strong":v>.35?"thin":"rotten";
+function sightR(){const w=$("weather").value;return w==="whiteout"?40:w==="storm"?70:w==="fresh"?1200:1500;}
+const known=c=>c.mode!=="hidden"||c.revealed;
+
+/* ================= view (same controls as the big map) ================= */
+const stage=$("stage"),cv=$("cv"),ctx=cv.getContext("2d");let dpr=1,vw=1,vh=1;const cam={x:0,y:0,w:2500};
+function resize(){dpr=Math.min(2,devicePixelRatio||1);const r=stage.getBoundingClientRect();vw=Math.round(r.width*dpr);vh=Math.round(r.height*dpr);cv.width=vw;cv.height=vh;}
+new ResizeObserver(resize).observe(stage);resize();
+const K=()=>vw/cam.w,SX=x=>(x-cam.x)*K()+vw/2,SY=y=>(y-cam.y)*K()+vh/2,UX=p=>(p-vw/2)/K()+cam.x,UY=p=>(p-vh/2)/K()+cam.y;
+const JF='"EB Garamond",Georgia,serif',UF='"IBM Plex Mono",ui-monospace,monospace';
+const LAYERS=[["crev","Crevasses and bridges",true],["seracs","Seracs and crumbled ice",true],["streams","Meltwater and moulins",true],["route","Route",true],["walked","Walked line",true],["names","Names",true],["fog","Unknown ground",true]];
+const on={};(function(){const box=$("layers");LAYERS.forEach(([k,label,def])=>{on[k]=def;const l=document.createElement("label");l.innerHTML=`<input type="checkbox" ${def?"checked":""}><span>${label}</span>`;l.querySelector("input").onchange=e=>{on[k]=e.target.checked;};box.appendChild(l);});})();
+const C={crev:"#4F8FC0",crevDark:"#2E6A99",iceLine:"#7FB0D2",ice:"#EAF4F8",serac:"#4F8FC0"};
+
+/* ================= sight and the unknown (as on the big map) ================= */
+let P={x:0,y:0},START=null,SEEN=null,fogCanvas=null;
+function viewshed(){const R=sightR(),eye=zAt(P.x,P.y)+1.7,step=4;const i0=Math.floor(P.x/U-REG.x),j0=Math.floor(P.y/U-REG.y),Ru=Math.ceil(R/U);
+  for(let j=Math.max(0,j0-Ru);j<=Math.min(MH-1,j0+Ru);j+=2)for(let i=Math.max(0,i0-Ru);i<=Math.min(MW-1,i0+Ru);i+=2){const x=(i+REG.x+.5)*U,y=(j+REG.y+.5)*U,d=Math.hypot(x-P.x,y-P.y);if(d>R)continue;
+    const tz=zAt(x,y)+3;let ok=true;const n=Math.ceil(d/step);for(let s=1;s<n;s++){const t=s/n;if(zAt(P.x+(x-P.x)*t,P.y+(y-P.y)*t)>eye+(tz-eye)*t+2){ok=false;break;}}
+    if(ok)for(let b=0;b<2;b++)for(let a=0;a<2;a++){if(j+b<MH&&i+a<MW)SEEN[(j+b)*MW+i+a]=1;}}
+  buildFog();}
+function seenAt(x,y){const k=mIdx(x,y);return k>=0&&SEEN[k]===1;}
+function buildFog(){const c=document.createElement("canvas");c.width=MW;c.height=MH;const x=c.getContext("2d"),id=x.createImageData(MW,MH);let a=new Float32Array(MW*MH);for(let k=0;k<MW*MH;k++)a[k]=SEEN[k]?0:1;
+  for(let p=0;p<2;p++){const b=new Float32Array(MW*MH);for(let j=0;j<MH;j++)for(let i=0;i<MW;i++){let s=0,n=0;for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=MW||jj>=MH)continue;s+=a[jj*MW+ii];n++;}b[j*MW+i]=s/n;}a=b;}
+  for(let k=0;k<MW*MH;k++){const v=Math.max(0,Math.min(1,(a[k]-.3)/.4));id.data[k*4]=88;id.data[k*4+1]=95;id.data[k*4+2]=106;id.data[k*4+3]=Math.round(v*255);}x.putImageData(id,0,0);
+  const big=document.createElement("canvas");big.width=MW*4;big.height=MH*4;const bx=big.getContext("2d");bx.imageSmoothingEnabled=true;bx.drawImage(c,0,0,big.width,big.height);bx.globalCompositeOperation="source-atop";bx.fillStyle="rgba(232,99,43,.55)";
+  for(let j=2;j<big.height;j+=6)for(let i=(j/6|0)%2?5:2;i<big.width;i+=6){bx.beginPath();bx.arc(i,j,.9,0,7);bx.fill();}fogCanvas=big;}
+
+/* ================= route, state ================= */
+let route=[],op=null,walked=[],walking=null,ex=8,st=6,inj=[],mapsOpened=1;
+function log(t){const el=document.createElement("div");el.innerHTML=`<b>${fmtClock()}</b> ${t}`;$("log").prepend(el);}
+function fmtClock(){const m=Math.round(clock),d=Math.floor(m/1440)+1,h=Math.floor((m%1440)/60),mm=m%60;return `Day ${d}, ${String(h).padStart(2,"0")}:${String(mm).padStart(2,"0")}`;}
+function seg10(el,v,col){let s="";for(let i=0;i<10;i++)s+=`<i style="${i<Math.round(v/10)?`background:${col}`:""}"></i>`;el.innerHTML=s;}
+function meters(){seg10($("mEx"),ex,ex>70?"#d0463b":ex>45?"#d9b23c":"#8FC46B");seg10($("mSt"),st,st>70?"#d0463b":st>45?"#d9b23c":"#8FC46B");$("vEx").textContent=Math.round(ex);$("vSt").textContent=Math.round(st);$("vInj").textContent=inj.length?inj.join(", "):"none";}
+const addEx=v=>{ex=Math.max(0,Math.min(100,ex+v));},addSt=v=>{st=Math.max(0,Math.min(100,st+v));};
+function say(t){$("status").textContent=t;}
+
+/* ================= what a leg crosses (G3) ================= */
+function segX(a,b,c,d){const r1=[b[0]-a[0],b[1]-a[1]],r2=[d[0]-c[0],d[1]-c[1]];const den=r1[0]*r2[1]-r1[1]*r2[0];if(Math.abs(den)<1e-9)return null;const t=((c[0]-a[0])*r2[1]-(c[1]-a[1])*r2[0])/den,u=((c[0]-a[0])*r1[1]-(c[1]-a[1])*r1[0])/den;return t>=0&&t<=1&&u>=0&&u<=1?{t,u}:null;}
+function analyseLeg(a,b){const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;const ev=[];
+  CREV.forEach(c=>{let acc=0;for(let k=1;k<c.pts.length;k++){const h=segX(a,b,c.pts[k-1],c.pts[k]);const sl=Math.hypot(c.pts[k][0]-c.pts[k-1][0],c.pts[k][1]-c.pts[k-1][1]);
+    if(h&&h.t*L>1.5){const atL=acc+h.u*sl;ev.push({d:h.t*L,kind:"crev",c,at:[a[0]+(b[0]-a[0])*h.t,a[1]+(b[1]-a[1])*h.t],toEnd:Math.min(atL,c.L-atL),bridge:c.bridgeAt!=null&&Math.abs(atL/c.L-c.bridgeAt)*c.L<5});}acc+=sl;}});
+  let inS=false,inF=false,s0=0;for(let d=2;d<=L;d+=4){const x=a[0]+(b[0]-a[0])*d/L,y=a[1]+(b[1]-a[1])*d/L;const us=underSerac(x,y),fi=inIcefall(x,y);
+    if(us&&!inS){inS=true;s0=d;ev.push({d,kind:"serac",at:[x,y]});}if(!us&&inS){inS=false;ev.filter(e=>e.kind==="serac").pop().len=d-s0;}
+    if(fi&&!inF){inF=true;ev.push({d:d+.5,kind:"icefall",at:[x,y]});}if(!fi)inF=false;
+    if(!iceAt(x,y)){ev.push({d,kind:"leave",at:[x,y]});break;}}
+  if(inS){const e=ev.filter(e=>e.kind==="serac").pop();if(e.len==null)e.len=L-s0;}ev.sort((p,q)=>p.d-q.d);const lv=ev.find(e=>e.kind==="leave");if(lv){for(let n=ev.length-1;n>=0;n--)if(ev[n].d>lv.d)ev.splice(n,1);}
+  const lvE=ev.find(e=>e.kind==="leave");const lvSeen=lvE&&knownToPlayer(lvE);if(lvSeen){b=lvE.at;}const Lw=lvSeen?lvE.d:L;
+  const dz=zAt(b[0],b[1])-zAt(a[0],a[1]);const soft=snowy(zAt(a[0],a[1]))&&hourNow()>11&&$("season").value!=="winter";
+  let min=Lw/1000/(3*(soft?.8:1))*60+Math.max(0,dz)/400*60+Math.max(0,-dz)/900*60,eff=Lw/100*.45+Math.max(0,dz)*.07,risk=0;const vis=ev.filter(e=>knownToPlayer(e));
+  vis.forEach(e=>{if(e.kind==="crev"){risk++;if(e.c.kind==="berg"){min+=25;eff+=10;}else if(e.c.mode==="open"&&!e.bridge)min+=e.c.w<=1.5&&MT()>=50?2:Math.min(40,e.toEnd*2/50+2);else min+=3;}if(e.kind==="serac")risk+=2;if(e.kind==="icefall"){min+=40;eff+=18;risk+=2;}});
+  return {L,min,eff,ev,vis,risk,leave:lvSeen?lvE:null};}
+// the planner only knows what the character has seen: nothing under the unknown ground is warned about or costed
+function knownToPlayer(e){if(!seenAt(e.at[0],e.at[1]))return false;return e.kind!=="crev"||known(e.c);}
+
+/* ================= drawing ================= */
+function clampCam(){const hw=cam.w/2,hh=cam.w*vh/vw/2,x0=REG.x*U,x1=(REG.x+REG.w)*U,y0=REG.y*U,y1=(REG.y+REG.h)*U;cam.x=x1-x0<2*hw?(x0+x1)/2:Math.max(x0+hw,Math.min(x1-hw,cam.x));cam.y=y1-y0<2*hh?(y0+y1)/2:Math.max(y0+hh,Math.min(y1-hh,cam.y));}
+function draw(){clampCam();LQ=[];ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=C.ice;ctx.fillRect(0,0,vw,vh);const k=K();ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(IMG,SX(REG.x*U),SY(REG.y*U),REG.w*U*k,REG.h*U*k);
+  const x0=UX(0)-30,x1=UX(vw)+30,y0=UY(0)-30,y1=UY(vh)+30,inV=(x,y)=>x>x0&&x<x1&&y>y0&&y<y1;const R=sightR(),wx=$("weather").value;
+  const lw=Math.max(.8,Math.min(1.6,k*2))*dpr;   // line weights follow the zoom a little, like the sheet's strokes
+  if(on.streams)STREAMS.forEach(s=>{const m=s.pts[s.pts.length-1];if(snowy(zAt(m[0],m[1]))||!inV(m[0],m[1]))return;ctx.strokeStyle=C.iceLine;ctx.lineWidth=1.2*lw;ctx.beginPath();s.pts.forEach((p,i)=>i?ctx.lineTo(SX(p[0]),SY(p[1])):ctx.moveTo(SX(p[0]),SY(p[1])));ctx.stroke();ctx.fillStyle=C.crevDark;ctx.beginPath();ctx.arc(SX(m[0]),SY(m[1]),2.4*lw,0,7);ctx.fill();});
+  if(on.seracs){// crumbled ice: rock-field triangles in ice blue; serac step: cliff line with teeth downhill, ice blue
+    ctx.fillStyle="#dbeaf4";ctx.strokeStyle=C.serac;ctx.lineWidth=.8*lw;SERBLOCKS.forEach(([x,y,r,a])=>{if(!inV(x,y))return;ctx.beginPath();ctx.moveTo(SX(x+Math.cos(a)*r),SY(y+Math.sin(a)*r));ctx.lineTo(SX(x+Math.cos(a+2.1)*r*.9),SY(y+Math.sin(a+2.1)*r*.9));ctx.lineTo(SX(x+Math.cos(a+4)*r*.8),SY(y+Math.sin(a+4)*r*.8));ctx.closePath();ctx.fill();ctx.stroke();});
+    ctx.strokeStyle=C.crevDark;ctx.lineCap="round";ctx.lineWidth=1.5*lw;ctx.beginPath();SERLINES.forEach(([x,y,dx,dy])=>{if(!inV(x,y))return;const px=-dy,py=dx;ctx.moveTo(SX(x-px*4),SY(y-py*4));ctx.lineTo(SX(x+px*4),SY(y+py*4));});ctx.stroke();
+    ctx.lineWidth=1.05*lw;ctx.beginPath();SERLINES.forEach(([x,y,dx,dy],i)=>{if(i%3||!inV(x,y))return;ctx.moveTo(SX(x),SY(y));ctx.lineTo(SX(x+dx*15),SY(y+dy*15));});ctx.stroke();}
+  // crevasses: the sheet's blue strokes, thicker for wider ones; bridged = dashed; found hidden = dashed red; a sag = faint grey
+  if(on.crev)CREV.forEach(c=>{const m=c.pts[c.pts.length>>1];if(!inV(m[0],m[1]))return;const path=()=>{ctx.beginPath();c.pts.forEach((p,i)=>i?ctx.lineTo(SX(p[0]),SY(p[1])):ctx.moveTo(SX(p[0]),SY(p[1])));};const wpx=Math.max(.9*lw,c.w*k*.9);ctx.lineCap="round";
+    if(c.mode==="open"){path();ctx.strokeStyle=c.kind==="berg"?C.crevDark:C.crev;ctx.lineWidth=wpx;ctx.stroke();
+      if(c.bridgeAt!=null&&k>.45){const p=c.pts[Math.round(c.bridgeAt*(c.pts.length-1))];ctx.fillStyle=C.ice;ctx.strokeStyle=C.crev;ctx.lineWidth=.8*dpr;ctx.beginPath();ctx.arc(SX(p[0]),SY(p[1]),Math.max(2.5*dpr,wpx*.8),0,7);ctx.fill();ctx.stroke();}}
+    else if(c.mode==="bridged"||c.revealed){path();ctx.strokeStyle=c.revealed&&c.mode==="hidden"?"rgba(208,70,59,.8)":C.crev;ctx.setLineDash([2.5*dpr,2.5*dpr]);ctx.lineWidth=Math.max(.9*lw,wpx*.7);ctx.stroke();ctx.setLineDash([]);
+      if(c.analysed&&k>1.2)label(strengthWord(c.strength),SX(m[0])+4*dpr,SY(m[1])-4*dpr,`${9.5*dpr}px ${UF}`,C.crevDark,"rgba(234,244,248,.85)","left");}
+    else if(c.r3<.4+MT()/200&&Math.hypot(m[0]-P.x,m[1]-P.y)<R&&wx!=="whiteout"){path();ctx.strokeStyle="rgba(127,140,150,.28)";ctx.lineWidth=Math.max(2*dpr,wpx*1.3);ctx.stroke();}});
+  if(on.fog&&fogCanvas)ctx.drawImage(fogCanvas,SX(REG.x*U),SY(REG.y*U),REG.w*U*k,REG.h*U*k);
+  if(wx==="whiteout"||wx==="storm"){const g=ctx.createRadialGradient(SX(P.x),SY(P.y),R*k*.5,SX(P.x),SY(P.y),R*k*1.5);g.addColorStop(0,"rgba(240,243,245,0)");g.addColorStop(1,"rgba(240,243,245,.97)");ctx.fillStyle=g;ctx.fillRect(0,0,vw,vh);}
+  if(on.walked&&walked.length>1){ctx.strokeStyle="#E8632B";ctx.lineWidth=2*dpr;ctx.lineJoin="round";ctx.beginPath();walked.forEach((p,i)=>i?ctx.lineTo(SX(p[0]),SY(p[1])):ctx.moveTo(SX(p[0]),SY(p[1])));ctx.stroke();}
+  const rg=rigPos();ctx.fillStyle="#5b4a3a";ctx.strokeStyle="#E8632B";ctx.lineWidth=1.4*dpr;ctx.beginPath();ctx.rect(SX(rg[0])-5*dpr,SY(rg[1])-4*dpr,10*dpr,8*dpr);ctx.fill();ctx.stroke();
+  const plan=walking?[[P.x,P.y],...walking.plan.slice(walking.i)]:[[P.x,P.y],...route.map(p=>[p.x,p.y]),...(op?[[op.x,op.y]]:[])];
+  if(on.route&&plan.length>1){ctx.strokeStyle="#2F7DF6";ctx.lineWidth=2*dpr;ctx.setLineDash([7*dpr,5*dpr]);ctx.beginPath();plan.forEach((p,i)=>i?ctx.lineTo(SX(p[0]),SY(p[1])):ctx.moveTo(SX(p[0]),SY(p[1])));ctx.stroke();ctx.setLineDash([]);
+    if(!walking){let cut=false;for(let i=1;i<plan.length&&!cut;i++){const L=analyseLeg(plan[i-1],plan[i]);if(L.leave){cut=true;const e=L.leave;ctx.strokeStyle="rgba(60,60,60,.65)";ctx.lineWidth=2*dpr;ctx.setLineDash([2*dpr,4*dpr]);ctx.beginPath();ctx.moveTo(SX(e.at[0]),SY(e.at[1]));for(let q=i;q<plan.length;q++)ctx.lineTo(SX(plan[q][0]),SY(plan[q][1]));ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle="#2b2520";ctx.beginPath();ctx.arc(SX(e.at[0]),SY(e.at[1]),5*dpr,0,7);ctx.fill();label("leaves the ice: the glacier map ends here",SX(e.at[0]),SY(e.at[1])-12*dpr,`500 ${11*dpr}px ${UF}`,"#2b2520","rgba(239,230,210,.9)");}const mx=(plan[i-1][0]+plan[i][0])/2,my=(plan[i-1][1]+plan[i][1])/2;label(`${Math.round(L.min)} min · effort ${Math.round(L.eff)}${L.risk?` · ${L.risk} ⚠`:""}`,SX(mx),SY(my)+16*dpr,`500 ${11*dpr}px ${UF}`,"#1d3f75","rgba(239,230,210,.9)");L.vis.filter(e=>e.kind!=="leave").forEach(riskMark);}}
+    if(!walking){route.forEach((p,i)=>pt(p.x,p.y,"MS"+(i+1),4));if(op)pt(op.x,op.y,iceAt(op.x,op.y)?"OP · next map":"OP · off the ice",6);}}
+  if((wx==="whiteout"||wx==="storm")&&plan.length>1){const b=plan[1];const brg=(Math.atan2(b[0]-P.x,-(b[1]-P.y))*180/Math.PI+360)%360;label(`bearing ${Math.round(brg)}°`,SX(P.x)+14*dpr,SY(P.y)+24*dpr,`500 ${11*dpr}px ${UF}`,"#1d3f75","rgba(239,230,210,.9)","left");}
+  if(on.names&&(!on.fog||seenAt(NAME.x,NAME.y)))label("Grey Tongue",SX(NAME.x),SY(NAME.y),`500 ${15*dpr}px ${JF}`,"#2d4e6b","rgba(234,244,248,.85)");
+  const px=SX(P.x),py=SY(P.y);ctx.fillStyle="#E8632B";ctx.strokeStyle="rgba(0,0,0,.55)";ctx.lineWidth=1.5*dpr;ctx.beginPath();ctx.rect(px-2*dpr,py-10*dpr,4*dpr,20*dpr);ctx.rect(px-10*dpr,py-2*dpr,20*dpr,4*dpr);ctx.stroke();ctx.fill();
+  const sb=100*k;ctx.fillStyle="rgba(239,230,210,.9)";ctx.fillRect(vw-sb-40*dpr,vh-34*dpr,sb+28*dpr,24*dpr);ctx.strokeStyle="#2b2520";ctx.lineWidth=1.4*dpr;ctx.beginPath();ctx.moveTo(vw-sb-26*dpr,vh-16*dpr);ctx.lineTo(vw-26*dpr,vh-16*dpr);ctx.stroke();ctx.font=`${10*dpr}px ${UF}`;ctx.fillStyle="#2b2520";ctx.textAlign="center";ctx.fillText("100 m",vw-sb/2-26*dpr,vh-21*dpr);
+  flushLabels();
+  $("hud").textContent=`${fmtClock()} · ${{winter:"winter",spring:"spring",summer:"summer",late:"late summer"}[$("season").value]}\nHeight ${Math.round(zAt(P.x,P.y))} m · detail map ${mapsOpened}\n${(dpr/K()).toFixed(1)} m per pixel\n${ended?"Glacier map ended":walking?"Walking… (Stop to halt)":!op?"Click: exit point (OP)":"Click: add MS · drag a point to move it · right-click: remove"}`;
+  drawInset();}
+let NAME={x:0,y:0};
+let LQ=[];
+// text is queued and drawn last, over every symbol; the latest text drawn goes on top
+function label(t,x,y,font,fill,halo,align){LQ.push([t,x,y,font,fill,halo,align]);}
+function flushLabels(){LQ.forEach(a=>labelNow(...a));LQ=[];}
+function labelNow(t,x,y,font,fill,halo,align){ctx.font=font;ctx.textAlign=align||"center";ctx.lineJoin="round";ctx.lineWidth=3.5*dpr;ctx.strokeStyle=halo;ctx.strokeText(t,x,y);ctx.fillStyle=fill;ctx.fillText(t,x,y);}
+function pt(x,y,t,r){ctx.fillStyle="#EFE6D2";ctx.strokeStyle="#2F7DF6";ctx.lineWidth=2*dpr;ctx.beginPath();ctx.arc(SX(x),SY(y),r*dpr,0,7);ctx.fill();ctx.stroke();label(t,SX(x),SY(y)-10*dpr,`500 ${11*dpr}px ${UF}`,"#1d3f75","rgba(239,230,210,.9)");}
+function riskMark(e){const x=SX(e.at[0]),y=SY(e.at[1]);let col="#E8632B";if(e.kind==="serac")col="#d0463b";else if(e.kind==="icefall"||(e.c&&e.c.kind==="berg"))col="#7b4fa0";else if(e.c&&(e.c.mode!=="open"||e.bridge))col="#2F7DF6";
+  ctx.fillStyle=col;ctx.strokeStyle="#fff";ctx.lineWidth=1.2*dpr;ctx.beginPath();ctx.moveTo(x,y-7*dpr);ctx.lineTo(x+6.5*dpr,y+5*dpr);ctx.lineTo(x-6.5*dpr,y+5*dpr);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle="#fff";ctx.font=`600 ${8*dpr}px ${UF}`;ctx.textAlign="center";ctx.fillText("!",x,y+3.5*dpr);}
+function rigPos(){let need=60;for(let i=walked.length-1;i>0;i--){const a=walked[i],b=walked[i-1];const l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(l>=need){const f=need/l;return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];}need-=l;}return [START.x-25,START.y+15];}
+
+/* ================= big map glacier layer (G7): few, clear symbols ================= */
+const ins=$("inset"),ic=ins.getContext("2d");
+function drawInset(){const W=ins.width,H=ins.height,s=W/(REG.w*U);ic.drawImage(IMG,0,0,W,H);ic.fillStyle="rgba(20,21,24,.2)";ic.fillRect(0,0,W,H);
+  ic.strokeStyle="#2E6A99";ic.lineWidth=2;CREV.forEach(c=>{if(!c.seen||c.w<2||c.mode==="hidden")return;const a=c.pts[0],b=c.pts[c.pts.length-1];ic.beginPath();ic.moveTo((a[0]-REG.x*U)*s,(a[1]-REG.y*U)*s);ic.lineTo((b[0]-REG.x*U)*s,(b[1]-REG.y*U)*s);ic.stroke();});
+  ic.strokeStyle="#E8632B";ic.lineWidth=2.5;ic.beginPath();walked.forEach((p,i)=>{const x=(p[0]-REG.x*U)*s,y=(p[1]-REG.y*U)*s;i?ic.lineTo(x,y):ic.moveTo(x,y);});ic.stroke();
+  ic.strokeStyle="#2F7DF6";ic.lineWidth=1.5;ic.strokeRect((cam.x-cam.w/2-REG.x*U)*s,(cam.y-cam.w*vh/vw/2-REG.y*U)*s,cam.w*s,cam.w*vh/vw*s);
+  ic.fillStyle="rgba(28,30,34,.85)";ic.fillRect(0,H-22,W,22);ic.fillStyle="#EFE6D2";ic.font="13px IBM Plex Mono, monospace";ic.textAlign="left";ic.fillText(`seen ${fmtClock().split(",")[0]}, ${$("season").value==="late"?"late summer":$("season").value}`,8,H-7);}
+function markSeen(){const R=sightR();CREV.forEach(c=>{const m=c.pts[c.pts.length>>1];if(Math.hypot(m[0]-P.x,m[1]-P.y)<R&&known(c)&&seenAt(m[0],m[1]))c.seen=true;});}
+
+/* ================= input ================= */
+let drag=null,moved=false,stopReq=false,ended=false,dragPt=null;
+function pointAt(cx,cy){const pts=[...route,...(op?[op]:[])];let best=null,bd=12*dpr;pts.forEach(p=>{const d=Math.hypot(SX(p.x)-cx,SY(p.y)-cy);if(d<bd){bd=d;best=p;}});return best;}
+stage.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest(".modal"))return;const r=stage.getBoundingClientRect();dragPt=walking?null:pointAt((e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr);drag={x:e.clientX,y:e.clientY};moved=false;});
+stage.addEventListener("pointermove",e=>{const r=stage.getBoundingClientRect();
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!moved&&Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){if(dragPt){dragPt.x=UX((e.clientX-r.left)*dpr);dragPt.y=UY((e.clientY-r.top)*dpr);}else{cam.x-=dx*dpr/K();cam.y-=dy*dpr/K();}drag={x:e.clientX,y:e.clientY};}}hover(e.clientX-r.left,e.clientY-r.top);});
+stage.addEventListener("pointerleave",()=>{$("tip").hidden=true;drag=null;});
+stage.addEventListener("pointerup",e=>{const wasDrag=moved;drag=null;moved=false;dragPt=null;if(ended&&!wasDrag&&e.button===0&&$("modal").hidden){say("The glacier map has ended. New start to play again.");return;}if(wasDrag||e.button!==0||walking||!$("modal").hidden||!IMG)return;if(e.target.closest(".modal"))return;const r=stage.getBoundingClientRect();const x=UX((e.clientX-r.left)*dpr),y=UY((e.clientY-r.top)*dpr);
+  if(mIdx(x,y)<0)return;if(!op){op={x,y};say(iceAt(x,y)?"Exit point on the ice: reaching it opens the next detail map.":"Exit point off the ice: reaching it ends the glacier map.");}else route.push({x,y});$("go").disabled=false;});
+stage.addEventListener("contextmenu",e=>{e.preventDefault();if(walking)return;const r=stage.getBoundingClientRect();const p=pointAt((e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr);
+  if(p&&p!==op)route.splice(route.indexOf(p),1);else if(p===op){op=route.length?route.pop():null;}else if(route.length)route.pop();else op=null;$("go").disabled=!op;});
+stage.addEventListener("wheel",e=>{e.preventDefault();const r=stage.getBoundingClientRect(),mx=(e.clientX-r.left)*dpr,my=(e.clientY-r.top)*dpr,x=UX(mx),y=UY(my);cam.w=Math.max(1200,Math.min(4200,cam.w*Math.exp(e.deltaY*.0012)));cam.x=x-(mx-vw/2)/K();cam.y=y-(my-vh/2)/K();},{passive:false});
+function hover(cx,cy){if(!IMG)return;const x=UX(cx*dpr),y=UY(cy*dpr);let t="";const R=sightR();
+  if(Math.hypot(x-P.x,y-P.y)<R&&(!on.fog||seenAt(x,y))){let best=null,bd=1e9;CREV.forEach(c=>{const m=c.pts[c.pts.length>>1];if(Math.abs(m[0]-x)>60||Math.abs(m[1]-y)>60)return;c.pts.forEach(p=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<bd){bd=d;best=c;}});});
+    if(best&&bd<10*cam.w/1100){const c=best;if(c.kind==="berg")t="Bergschrund under the headwall, about 3 m wide · ice climb to cross";else if(c.mode==="open")t=`Open crevasse, about ${c.w<1?"1":c.w.toFixed(1)} m wide${c.bridgeAt!=null?" · one snow bridge across it":""}`;
+      else if(c.mode==="bridged"||c.revealed)t=`Snow bridge over a crevasse${c.analysed?`, ${strengthWord(c.strength)}`:" · strength unknown"}`;else if(c.r3<.4+MT()/200)t="A sag in the snow, a line of greyer snow";}
+    if(!t&&inIcefall(x,y))t="Icefall: seracs and crumbled ice · an ice climb";if(!t&&underSerac(x,y))t="Below the seracs: ice can fall, worse in the heat";if(!t&&!iceAt(x,y))t="Rock or moraine, off the ice";}
+  const tip=$("tip");if(t){tip.textContent=t;tip.hidden=false;tip.style.left=Math.min(cx+14,stage.clientWidth-300)+"px";tip.style.top=(cy+16)+"px";}else tip.hidden=true;}
+
+/* ================= walking, choices at each feature ================= */
+function choose(title,text,opts){return new Promise(res=>{const m=$("modal");m.innerHTML=`<div class="h">${title}</div><div class="body"><p class="res">${text}</p>${opts.map((o,i)=>`<button type="button" data-i="${i}" ${o.why?"disabled":""}><span>${o.t}</span>${o.why?`<span class="why">${o.why}</span>`:o.c?`<span class="c">${o.c}</span>`:""}</button>`).join("")}</div>`;
+  m.hidden=false;m.querySelectorAll("button:not(:disabled)").forEach(b=>b.onclick=ev=>{ev.stopPropagation();m.hidden=true;res(opts[+b.dataset.i].v);});});}
+const tell=(t,x)=>choose(t,x,[{t:"Go on",v:1}]);const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function walkTo(b,L){const a=[P.x,P.y],len=L.L,perM=L.min/len,effM=L.eff/len;let d=0,ei=0;const evs=L.ev;
+  for(;;){const next=ei<evs.length?Math.max(d,Math.min(evs[ei].d-.5,len)):len;while(d<next-1e-6){const step=Math.min(next-d,6);d+=step;P={x:a[0]+(b[0]-a[0])*d/len,y:a[1]+(b[1]-a[1])*d/len};walked.push([P.x,P.y]);clock+=step*perM;addEx(step*effM*.35);if(walked.length%6===0){viewshed();markSeen();}meters();await sleep(14);if(stopReq)break;}
+    if(stopReq){stopReq=false;viewshed();markSeen();log("Stopped by the player.");return "stop";}
+    if(ei<evs.length){if(evs[ei].kind==="leave"){viewshed();markSeen();return "leave";}const r=await resolve(evs[ei]);ei++;if(r==="stop"){viewshed();markSeen();return "stop";}}else break;}
+  viewshed();markSeen();return "ok";}
+async function resolve(e){const mt=MT(),heat=$("weather").value==="heat";
+  if(e.kind==="crev"){const c=e.c;
+    if(c.kind==="berg"){const v=await choose("Bergschrund","The crack under the headwall gapes about three metres, its upper lip a wall of blue ice.",[{t:"Ice climb across the lip",c:"25 min · effort 10",v:"climb",why:!(has("crampons")&&has("axe"))?"needs crampons and an axe":""},{t:"Turn back",v:"stop"}]);
+      if(v==="stop"){log("Turned back at the bergschrund.");return "stop";}clock+=25;addEx(10);if(Math.random()<.08-mt*.0007){addSt(15);inj.push("bruised knee");await tell("Bergschrund","A crampon point skates on the lip and the knee takes the blow. The pick holds, and the rest of the climb goes slowly.");}else log("Climbed the lip of the bergschrund.");return "ok";}
+    if(!known(c)){if(Math.random()<(1-c.strength)**2*.7*(heat?1.3:1)){c.revealed=true;c.seen=true;return await crevFall(c);}return "ok";}
+    if(c.mode==="open"&&!e.bridge){const det=Math.round(Math.min(40,e.toEnd*2/50+2));
+      const v=await choose("Open crevasse",`The crevasse cuts across the way, about ${c.w<1?"a metre":c.w.toFixed(1)+" metres"} wide, its walls going down into blue dark.`,[
+        {t:"Jump it",c:"risk on the landing",v:"jump",why:c.w>1.5?"too wide to jump":mt<50?"needs Mountaineering 50":!has("crampons")?"needs crampons":""},{t:"Go round its end",c:`${det} min`,v:"detour"},{t:"Turn back",v:"stop"}]);
+      if(v==="stop"){log("Turned back at an open crevasse.");return "stop";}if(v==="detour"){detour(c,e);clock+=det;addEx(det*.25);log(`Walked round an open crevasse (${det} min).`);return "ok";}
+      if(Math.random()<.06-mt*.0005+(c.w-1)*.08){if(Math.random()<.3)return await crevFall(c);addSt(12);inj.push("sprained ankle");await tell("Landing","The far lip crumbles under one boot. A sprawl in the snow, an ankle turned, but on the right side.");}else{addSt(4);log("Jumped an open crevasse.");}return "ok";}
+    let probed=c.probed;
+    for(;;){const det=Math.round(Math.min(40,e.toEnd*2/50+2));const v=await choose("Snow bridge",`Snow spans the crevasse here${c.mode==="hidden"?", along the sag you found":""}. ${probed||c.analysed?`It feels ${strengthWord(c.strength)}.`:"How much it holds is not known."}`,[
+        {t:"Probe the bridge",c:`${mt>=30?2:4} min`,v:"probe",why:!has("probe")?"needs a probe":probed?"already probed":""},{t:"Cross",c:probed||c.analysed?strengthWord(c.strength):"strength unknown",v:"cross"},{t:"Go round",c:`${det} min`,v:"detour"},{t:"Turn back",v:"stop"}]);
+      if(v==="stop"){log("Turned back at a snow bridge.");return "stop";}if(v==="detour"){detour(c,e);clock+=det;addEx(det*.25);log("Went round a snow bridge.");return "ok";}
+      if(v==="probe"){clock+=mt>=30?2:4;probed=c.probed=c.analysed=true;log(`Probed a snow bridge: ${strengthWord(c.strength)}.`);continue;}
+      if(Math.random()<(1-c.strength)**2*.6*(heat?1.3:1))return await crevFall(c);log("Crossed a snow bridge.");addSt(3);return "ok";}}
+  if(e.kind==="serac"){const L2=e.len||60;const v=await choose("Below the seracs",`The way passes for about ${Math.round(L2)} metres under hanging ice. ${heat?"The heat makes it worse; water runs off the blocks.":"Nothing moves for now."} Time spent here is the risk.`,[{t:"Move fast",c:"less time · more effort",v:"fast"},{t:"Move at a normal pace",v:"normal"},{t:"Turn back",v:"stop"}]);
+    if(v==="stop"){log("Turned back below the seracs.");return "stop";}const min=L2/1000/3*60*(v==="fast"?.6:1);if(v==="fast")addEx(min*1.5);addSt(8);
+    if(Math.random()<min*.012*(heat?2:1)){addSt(20);const bad=Math.random()<.3;inj.push(bad?"cracked ribs":"bruised shoulder");await tell("Ice fall",bad?"A crack like a shot from above, then the ice comes down. A block catches the side hard before the run takes you clear.":"A shower of ice from above. Most of it misses; one chunk hits the shoulder and leaves it numb.");}else log("Passed below the seracs.");return "ok";}
+  if(e.kind==="icefall"){const v=await choose("Icefall","Here the glacier breaks over a step into towers and crumbled blocks. Going on means an ice climb through it.",[{t:"Climb through the icefall",c:"about 40 min · effort 18",v:"climb",why:!(has("crampons")&&has("axe"))?"needs crampons and an axe":mt<10?"needs Mountaineering 10":""},{t:"Turn back",v:"stop"}]);
+    if(v==="stop"){log("Turned back at the icefall.");return "stop";}clock+=40;addEx(18);addSt(10);if(Math.random()<.1-mt*.0009){if(has("axe")&&mt>=10&&Math.random()<.4+mt*.006){log("Slipped in the icefall; the axe held.");addSt(12);}else{inj.push("cut forearm");addSt(18);await tell("Icefall","A front point shears off a bulge and the slide is short and hard against a block. The axe stops it. Blood on the sleeve, nothing broken.");}}else log("Climbed through the icefall.");return "ok";}
+  return "ok";}
+// going round: the walked line follows the crevasse to its nearer end and back to the way
+function detour(c,e){let best=0,bd=1e9;c.pts.forEach((p,i)=>{const d=Math.hypot(p[0]-e.at[0],p[1]-e.at[1]);if(d<bd){bd=d;best=i;}});const end=best<c.pts.length/2?c.pts[0]:c.pts[c.pts.length-1];
+  const gr=[end[0]-c.pts[best][0],end[1]-c.pts[best][1]],gl=Math.hypot(gr[0],gr[1])||1;walked.push([P.x,P.y],[end[0]+gr[0]/gl*4,end[1]+gr[1]/gl*4]);}
+async function crevFall(c){const depth=Math.round(6+Math.random()*12);addSt(35);inj.push("bruised");meters();let tries=0;
+  let text=`The snow gives way without a sound. A fall of about ${depth} metres between blue walls, then a jolt: ${has("rope")?"the trailing rope comes tight on the rig, which has anchored itself on the surface.":"the rig's line catches."}`;
+  for(;;){const p=Math.min(.95,.3+MT()*.004+(has("kit")?.15:0)+(has("rope")?.1:0)+.2+(MT()>=60?.15:0)),min=MT()>=60?10:20;
+    await choose("Crevasse fall",text,[{t:"Climb out on the rig belay",c:`${Math.round(p*100)}% · ${min} min`,v:1}]);clock+=min;addEx(15);tries++;
+    if(Math.random()<p){c.revealed=true;c.seen=true;log(`Fell into a crevasse (${depth} m) and climbed out after ${tries} tr${tries>1?"ies":"y"}.`);await tell("Out","Back on the snow on the side you came from, shaking. The crack is plain to see now. The route is still there; move the points or go on.");return "stop";}
+    addSt(10);if(tries===2)inj.push("strained shoulder");text="The ice is hard and wet and the arms are tiring. Another try.";}}
+async function go(){if(!op||walking||ended)return;stopReq=false;$("stop").disabled=false;classify();const plan=[[P.x,P.y],...route.map(p=>[p.x,p.y]),[op.x,op.y]];walking={plan,i:1};$("go").disabled=true;say("");
+  for(let i=1;i<plan.length;i++){walking.i=i;const L=analyseLeg([P.x,P.y],plan[i]);const r=await walkTo(plan[i],L);
+    if(r==="leave"){walking=null;route=[];op=null;ended=true;$("go").disabled=true;$("stop").disabled=true;log("Stepped off the ice: the glacier map ends.");say("Off the ice. The glacier map ends here and the big map returns (its own rules for rock, cliffs and slopes). New start to play again.");return;}
+    if(r==="stop"){// the route stays: the remaining points are kept and the next leg starts where the character stands
+      route=plan.slice(i,plan.length-1).map(p=>({x:p[0],y:p[1]}));walking=null;$("go").disabled=false;$("stop").disabled=true;say("Stopped. The remaining points are kept; the route now starts where you stand. Move them or press Go.");return;}}
+  walking=null;$("stop").disabled=true;const reached=op;route=[];op=null;$("go").disabled=true;
+  if(iceAt(reached.x,reached.y)){mapsOpened++;log("Reached the exit point on the ice: next detail map.");await pan(reached.x,reached.y);say("A new detail map, centred on the exit point and overlapping the last one. Place the next exit point.");}
+  else{ended=true;log("Off the ice: the big map returns.");say("Off the ice. The glacier map ends and the big map returns; the walked line and the crevasses seen stay on its glacier layer.");}}
+async function pan(x,y){const sx=cam.x,sy=cam.y;for(let f=1;f<=30;f++){cam.x=sx+(x-sx)*f/30;cam.y=sy+(y-sy)*f/30;await sleep(16);}}
+
+/* ================= actions ================= */
+$("go").onclick=go;$("stop").onclick=()=>{if(walking)stopReq=true;};$("clear").onclick=()=>{if(walking)return;route=[];op=null;$("go").disabled=true;};
+$("observe").onclick=()=>{if(walking)return;clock+=4;let n=0;const p=.45+MT()*.005;CREV.forEach(c=>{const m=c.pts[c.pts.length>>1];if(c.mode==="hidden"&&!c.revealed&&Math.hypot(m[0]-P.x,m[1]-P.y)<120&&c.r2<p){c.revealed=true;c.seen=true;n++;}});log(n?`Observe: ${n} hidden crevasse${n>1?"s":""} found as sags in the snow.`:"Observe: nothing hidden found close by.");};
+$("analyse").onclick=()=>{if(walking)return;const min=MT()>=40?8:15;clock+=min;let n=0,b=0;CREV.forEach(c=>{const m=c.pts[c.pts.length>>1];if(Math.hypot(m[0]-P.x,m[1]-P.y)<220){if(c.mode==="hidden"&&!c.revealed){c.revealed=true;n++;}if(c.mode!=="open"||c.bridgeAt!=null){c.analysed=true;b++;}c.seen=true;}});log(`Analyse (Mountaineering, ${min} min): ${n} hidden crevasse${n===1?"":"s"} found, ${b} bridge${b===1?"":"s"} judged.`);};
+$("camp").onclick=async()=>{if(walking)return;if(underSerac(P.x,P.y)){say("No camp here: below the seracs.");return;}if($("weather").value==="storm"){const v=await choose("Camp in a storm","Wind drives snow flat across the ice. A tent here is never safe.",[{t:"Pitch the tent anyway",v:1},{t:"Keep going",v:0}]);if(!v)return;addSt(15);}
+  const h=hourNow();clock+=((24-h)+6)*60;ex=Math.max(0,ex-45);st=Math.max(0,st-20);classify();log("Camped on the ice, the rig alongside. Morning: bridges firm again.");meters();};
+$("reset").onclick=()=>{if(walking)return;ended=false;P={...START};route=[];op=null;walked=[[START.x,START.y]];cam.x=START.x+CAMOFF[0];cam.y=START.y+CAMOFF[1];cam.w=2500;ex=8;st=6;inj=[];mapsOpened=1;clock=+$("hour").value*60;SEEN.fill(0);CREV.forEach(c=>{c.revealed=c.seen=c.probed=c.analysed=false;});classify();viewshed();markSeen();$("log").innerHTML="";meters();$("go").disabled=true;say("");};
+["season","weather","mt"].forEach(id=>$(id).onchange=()=>{classify();if(id==="weather")viewshed();});
+$("hour").oninput=e=>{if(walking)return;const v=+e.target.value;clock=Math.floor(clock/1440)*1440+v*60;$("hourv").textContent=String(Math.floor(v)).padStart(2,"0")+(v%1?":30":":00");classify();};
+
+/* ================= legend (same form as the big map) ================= */
+$("legend").innerHTML=[
+  [`<path d="M3 9Q15 4 27 8" stroke="#4F8FC0" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,"Open crevasse (width to scale)"],
+  [`<path d="M3 9Q15 4 27 8" stroke="#4F8FC0" stroke-width="1.8" fill="none" stroke-dasharray="3 3"/>`,"Snow bridge over a crevasse"],
+  [`<path d="M3 7h24" stroke="#4F8FC0" stroke-width="2.4" stroke-linecap="round"/><circle cx="15" cy="7" r="3" fill="#EAF4F8" stroke="#4F8FC0"/>`,"Bridge span on an open crevasse"],
+  [`<path d="M3 9Q15 4 27 8" stroke="rgba(208,70,59,.85)" stroke-width="1.8" fill="none" stroke-dasharray="3 3"/>`,"Hidden crevasse, found"],
+  [`<path d="M3 9Q15 4 27 8" stroke="rgba(127,140,150,.5)" stroke-width="4" fill="none"/>`,"A sag in the snow"],
+  [`<path d="M3 4h24" stroke="#4F8FC0" stroke-width="1.3"/><path d="M6 4v7M12 4v7M18 4v7M24 4v7" stroke="#4F8FC0" stroke-width=".9"/>`,"Seracs (cliff symbol, teeth downhill)"],
+  [`<path d="M5 4l4 1-3 4zM14 6l4-2 1 4zM22 3l4 3-4 3z" fill="#d6e8f3" stroke="#4F8FC0" stroke-width=".7"/>`,"Crumbled ice field (icefall)"],
+  [`<path d="M3 7h24" stroke="#2E6A99" stroke-width="3.5" stroke-linecap="round"/>`,"Bergschrund"],
+  [`<path d="M3 7c6-4 10 4 16 0" stroke="#7FB0D2" fill="none" stroke-width="1.4"/><circle cx="23" cy="7" r="2.6" fill="#2E6A99"/>`,"Meltwater stream and moulin"],
+  [`<path d="M3 7h24" stroke="#2F7DF6" stroke-width="2" stroke-dasharray="6 4"/>`,"Route: MS and OP"],
+  [`<path d="M15 1l6.5 11h-13z" fill="#E8632B"/>`,"Warning on a leg: orange crevasse, blue bridge, red seracs, violet ice climb"],
+  [`<path d="M3 7h24" stroke="#E8632B" stroke-width="2"/>`,"Walked line"],
+  [`<rect x="10" y="3" width="10" height="8" fill="#5b4a3a" stroke="#E8632B"/>`,"The rig, following, out of reach"]
+].map(([s,t])=>`<svg viewBox="0 0 30 14" aria-hidden="true">${s}</svg><span>${t}</span>`).join("");
+
+/* ================= load ================= */
+let CAMOFF=[0,0];
+(async()=>{try{const [img,d]=await Promise.all([new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src="glacier_base.webp";}),fetch("glacier_data.json").then(r=>r.json())]);
+  IMG=img;NX=d.NX;NY=d.NY;G=d.G;F=Float32Array.from(d.F);WAT=Uint8Array.from(d.wat);rasterise(d);features(d);SEEN=new Uint8Array(MW*MH);
+  // start: on the ice at the lowest snout of the region (well inside the ice, not below seracs)
+  // start: stepping onto the ice from its side, where the main glacier is wide and gentle (the detail map opens whatever the way in)
+  let best=-1,bk=-1;for(let j=60;j<MH-60;j+=3)for(let i=60;i<MW-60;i+=3){const k=j*MW+i;if(!ICE[k]||SERM[k]||UNDER[k])continue;const x=(i+REG.x+.5)*U,y=(j+REG.y+.5)*U;const gr=grad(x,y);if(Math.hypot(gr[0],gr[1])/12>.1)continue;
+    let edge=false;for(let a=0;a<8&&!edge;a++){if(!iceAt(x+Math.cos(a*.785)*15,y+Math.sin(a*.785)*15))edge=true;}if(!edge)continue;
+    let n=0;for(let b=-60;b<=60;b+=6)for(let a=-60;a<=60;a+=6){const kk=(j+b)*MW+i+a;if(kk>=0&&kk<MW*MH&&ICE[kk]&&!SERM[kk])n++;}if(n>best){best=n;bk=k;}}
+  START={x:(bk%MW+REG.x+.5)*U,y:(((bk/MW)|0)+REG.y+.5)*U};P={...START};walked=[[P.x,P.y]];
+  // look up-glacier from the snout: the camera sits a little uphill of the start
+  let cx=0,cy=0,cn=0;for(let a=0;a<16;a++){const x=P.x+Math.cos(a*.39)*250,y=P.y+Math.sin(a*.39)*250;if(iceAt(x,y)){cx+=x-P.x;cy+=y-P.y;cn++;}}const gr=[cx||1,cy],gl=Math.hypot(gr[0],gr[1])||1;CAMOFF=[gr[0]/gl*350,gr[1]/gl*350];cam.x=P.x+CAMOFF[0];cam.y=P.y+CAMOFF[1];NAME={x:P.x+gr[0]/gl*420+60,y:P.y+gr[1]/gl*420-40};
+  classify();viewshed();markSeen();meters();$("loading").hidden=true;(function frame(){draw();requestAnimationFrame(frame);})();
+  window.__z=zAt;window.__ice=iceAt;window.__gl={CREV,SERLINES,SERBLOCKS,STREAMS,analyseLeg,P:()=>P,START:()=>START,cam};}
+  catch(err){$("loading").textContent="The Atlas sheet could not be loaded.";console.error(err);}})();
+</script>

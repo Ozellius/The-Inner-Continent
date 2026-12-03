@@ -1,0 +1,30 @@
+<!-- Wear body view, reference render (validated by the user 27 Nov). SS5.
+Method: A-pose figure in a 120x170 viewBox. Layer 1 = IN1 body parts as separate shapes (head, torso, left/right arm, left/right hand, legs, feet),
+thin outline #5a4220 0.8 px, fill = state colour at 0.35 opacity (fine #9bbf4a, wet #2F7DF6, cold #7fa8e0, injured #E8632B).
+Layer 2 = equipment rings: one dashed outline (dash 3 2) per worn GS6 item, offset outward ~2 units per layer (base, mid, shell from inside out),
+interface colour #E8A33B, wet item in #2F7DF6. Labels in monospace 6 units, #8a6224. Data-driven: the game only changes fill colours and which rings exist. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 170">
+<g stroke-linejoin="round" stroke-linecap="round">
+<g id="parts" stroke="#5a4220" stroke-width=".8" fill-opacity=".35">
+<ellipse id="head" cx="60" cy="18" rx="10" ry="12" fill="#9bbf4a"/>
+<path id="torso" d="M48 36q12-6 24 0l2 40q-14 5-28 0z" fill="#2F7DF6"/>
+<path id="arm_l" d="M46 38q-6 2-10 12l-12 26l5 3l12-22l6-6z" fill="#E8632B"/>
+<path id="arm_r" d="M74 38q6 2 10 12l12 26l-5 3l-12-22l-6-6z" fill="#9bbf4a"/>
+<ellipse id="hand_l" cx="25" cy="83" rx="4.5" ry="5.5" transform="rotate(25 25 83)" fill="#9bbf4a"/>
+<ellipse id="hand_r" cx="95" cy="83" rx="4.5" ry="5.5" transform="rotate(-25 95 83)" fill="#9bbf4a"/>
+<path id="legs" d="M47 80q13 4 26 0l2 6l-6 60h-7l-2-48l-2 48h-7l-6-60z" fill="#9bbf4a"/>
+<path id="feet" d="M44 150h12l1 7h-15zM64 150h12l2 7H63z" fill="#2F7DF6"/>
+</g>
+<g id="rings" fill="none" stroke-dasharray="3 2" stroke-width="1">
+<path id="ring_head" d="M49 12a12 13 0 0 1 22 0" stroke="#E8A33B"/>
+<path id="ring_body_base" d="M46 34q14-7 28 0l2.5 43q-16 6-33 0z" stroke="#E8A33B" opacity=".7"/>
+<path id="ring_body_mid" d="M44 32q16-8 32 0l3 46q-19 7-38 0z" stroke="#2F7DF6"/>
+<path id="ring_body_shell" d="M42 30q18-9 36 0l3.5 49q-21 8-43 0z" stroke="#E8A33B"/>
+<path id="ring_legs" d="M44 78q16 5 32 0l2 8l-6 63h-10l-2-46l-2 46h-10l-6-63z" stroke="#E8A33B"/>
+<ellipse id="ring_hand_l" cx="25" cy="83" rx="7" ry="8" transform="rotate(25 25 83)" stroke="#E8A33B"/>
+<ellipse id="ring_hand_r" cx="95" cy="83" rx="7" ry="8" transform="rotate(-25 95 83)" stroke="#E8A33B"/>
+<path id="ring_feet" d="M41 147h18l1.5 13h-21zM61 147h18l2.5 13H60z" stroke="#2F7DF6"/>
+</g>
+</g>
+<g font-family="monospace" font-size="6" fill="#8a6224"><text x="2" y="62">L arm</text><text x="98" y="62">R arm</text><text x="84" y="14">head</text><text x="2" y="98">L hand</text><text x="96" y="98">R hand</text></g>
+</svg>

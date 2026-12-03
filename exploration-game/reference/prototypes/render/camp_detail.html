@@ -1,0 +1,1554 @@
+<title>Camp Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a field sheet — controls strip, the 80 × 32 m camp zone at 0.5 m resolution, then the rule checklist and camp quality */
+:root {
+  --bg: #EEEAE2; --panel: #F8F6F1; --ink: #27231E; --muted: #6E665B; --line: #CFC7B9;
+  --accent: #2F6E95; --warn: #A4512D; --ok: #4E7A3A;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #1C1B19; --panel: #262421; --ink: #ECE6DB; --muted: #A79E90; --line: #403B34; --accent: #7DB3D6; --warn: #E08A62; --ok: #93C27A; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #1C1B19; --panel: #262421; --ink: #ECE6DB; --muted: #A79E90; --line: #403B34; --accent: #7DB3D6; --warn: #E08A62; --ok: #93C27A; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 14px; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-block: 18px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 12px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+h1 { font: 600 20px/1.2 var(--sans); margin: 0; letter-spacing: .02em; }
+h1 span { font: 500 12px var(--mono); color: var(--muted); letter-spacing: .08em; margin-left: 6px; }
+.sub { color: var(--muted); max-width: 72ch; margin: 0; line-height: 1.45; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lbl { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-right: 4px; }
+.bar .lbl:not(:first-child) { margin-left: 10px; }
+button.t { font: 500 12px var(--mono); padding: 5px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 3px; cursor: pointer; }
+button.t[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+button.t:disabled { opacity: .4; cursor: not-allowed; }
+button.t:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sheet { background: #F4F0E6; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.map { position: relative; width: 100%; aspect-ratio: 1040 / 416; max-width: 100%; touch-action: none; }
+.map canvas, .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map.custom .asset { cursor: grab; }
+#shd { filter: blur(1.6px); }
+.map { overflow: hidden; }
+.stage { position: absolute; inset: 0; transition: transform .6s ease; }
+.stage canvas, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (prefers-reduced-motion: reduce) { .stage { transition: none; } }
+.swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
+.swatch[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--panel) inset; }
+.foot { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 7px 10px; font: 11px var(--mono); color: #6E665B; border-top: 1px solid #CFC7B9; background: #F4F0E6; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; align-content: start; }
+.card h2 { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0; }
+.card p { margin: 0; line-height: 1.45; }
+.rules { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.rules li { display: grid; grid-template-columns: 18px 92px 1fr; gap: 6px; align-items: baseline; }
+.rules .k { font: 500 11px var(--mono); color: var(--muted); }
+.rules .ok { color: var(--ok); font-weight: 600; } .rules .no { color: var(--warn); font-weight: 600; } .rules .na { color: var(--muted); }
+.rules li.sep { display: block; height: 4px; }
+.score { display: grid; grid-template-columns: 80px 1fr 34px; gap: 6px 8px; align-items: center; font: 12px var(--mono); }
+.score .b { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.score .b i { display: block; height: 100%; background: var(--accent); }
+.big { font: 600 28px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.msg { font-size: 13px; line-height: 1.45; padding: 8px 10px; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.msg[hidden] { display: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); }
+.legend svg { vertical-align: -3px; margin-right: 5px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.mono { font: 12px var(--mono); } .muted { color: var(--muted); } .small { font-size: 12.5px; }
+input[type=range] { accent-color: var(--accent); width: 140px; }
+.cart { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; padding: 7px 10px; border-bottom: 1px solid #CFC7B9; background: #F4F0E6; color: #3A332B; font: 11px var(--mono); }
+.cart b { font: 600 13px var(--sans); letter-spacing: .04em; color: #26211C; }
+.map { position: relative; }
+#nhud { position: absolute; left: 10px; top: 10px; background: rgba(28,26,22,.86); color: #F4F0E6; border-radius: 4px; padding: 6px 10px; font: 12px var(--mono); white-space: pre; pointer-events: none; z-index: 5; max-width: 60%; white-space: pre-wrap; }
+.hh { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12.5px; } .hh ul { margin: 3px 0 0; padding-left: 16px; } .hh li { margin: 1px 0; }
+.okc { color: var(--ok); font-weight: 600; } .noc { color: var(--warn); font-weight: 600; }
+.exp { font-size: 13px; border-left: 3px solid var(--accent); padding: 6px 9px; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.rules .nr { color: var(--muted); }
+.night .ngrid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 760px) { .night .ngrid, .hh { grid-template-columns: 1fr; } }
+.log { margin: 0; padding-left: 0; list-style: none; font-size: 13px; display: grid; gap: 3px; max-height: 260px; overflow: auto; }
+.log li.muted { display: block; } #nres .score { grid-template-columns: 80px 1fr 56px; }
+.log li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; } .log li .tm { font: 12px var(--mono); color: var(--muted); } .log li.bad span:last-child { color: var(--warn); } .log li.good span:last-child { color: var(--ok); } .log li.hid span:last-child { color: var(--muted); font-style: italic; }
+#nres .score { margin-top: 4px; } #nres p { margin: 6px 0 0; font-size: 13px; }
+button.go { border-color: var(--accent); }
+.grid2b { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 860px) { .grid2b { grid-template-columns: 1fr; } }
+.ck { font: 12px var(--mono); display: inline-flex; gap: 4px; align-items: center; } .tw { overflow-x: auto; }
+table.days { border-collapse: collapse; font: 12px var(--mono); width: 100%; margin-top: 6px; } table.days th, table.days td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; } table.days th { color: var(--muted); font-weight: 500; } table.days td.bad { color: var(--warn); } table.days td.good { color: var(--ok); }
+.consl { display: grid; gap: 8px; } .consi { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 2px 10px; align-items: baseline; } .consi .small:last-child { grid-column: 2; } @media (max-width: 600px) { .consi { grid-template-columns: 1fr; } .consi .small:last-child { grid-column: 1; } }
+.consp { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; } .consp .b { grid-column: 1 / -1; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; } .consp .b i { display: block; height: 100%; background: var(--accent); } .consp .small { grid-column: 1 / -1; }
+.notes { margin: 0; padding-left: 18px; } .notes li { margin: 3px 0; line-height: 1.45; } .notes b { color: var(--ink); font-weight: 500; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>CAMP MAP <span>ATLAS SHEET · 0.5 m GRID · CS1–CS10 RENDER · V2</span></h1>
+    <p class="sub">Fourteen spots, one for each kind of site in CS2, each 80 × 32 m and grown from its big-map cell. Read the spot to mark its hazards and see the four parts of camp quality as a heat map; place the camp (quick, or drag each piece on the 0.5 m grid) with every rule shown met or not; check the quality card; then spend the night and see what the wind change and the unread hazards do. Below: stay several days as a base camp, strike camp, and come back to the traces.</p>
+  </header>
+  <div class="bar" id="zones"><span class="lbl">Spot</span></div>
+  <div class="bar">
+    <span class="lbl">Fieldcraft</span><input type="range" id="skill" min="0" max="100" step="5" value="30" aria-label="Fieldcraft skill"><span id="skillv" class="mono">30</span>
+    <button class="t" type="button" id="bRead">Read the spot · 10 min</button><span id="readst" class="mono muted"></span>
+    <span class="lbl">Heat map</span><span id="heats"></span>
+  </div>
+  <div class="bar">
+    <span class="lbl">Mode</span><button class="t" type="button" id="mQuick" aria-pressed="true">quick</button><button class="t" type="button" id="mCustom" aria-pressed="false">custom (drag, 0.5 m)</button>
+    <span class="lbl">Size</span><span id="sizes"></span>
+    <span class="lbl">Shelter</span><span id="shel"></span>
+    <button class="t" type="button" id="bTempt" title="Moves the camp to the spot most people would pick at first sight">tempting spot</button>
+  </div>
+  <div class="bar">
+    <span class="lbl">Wind at dusk</span><span id="winds"></span>
+    <span class="lbl">Show</span><button class="t" type="button" id="oHaz" aria-pressed="true">hazards</button><button class="t" type="button" id="oWind" aria-pressed="false">wind shelter</button><button class="t" type="button" id="oLinks" aria-pressed="true">links</button><button class="t" type="button" id="oTopo" aria-pressed="true">contours</button><button class="t" type="button" id="oZoom" aria-pressed="false">zoom on camp</button>
+  </div>
+  <div class="bar"><span class="lbl">Light</span><span id="lights"></span><span class="lbl">Gear look</span><span id="look"></span></div>
+  <div class="sheet">
+    <div class="cart" id="cart"></div>
+    <div class="map" id="map"><div class="stage" id="stage"><canvas id="cv" width="1040" height="416"></canvas><canvas id="shd" width="3120" height="1248"></canvas><canvas id="obj" width="3120" height="1248"></canvas><canvas id="tre" width="3120" height="1248"></canvas><canvas id="fx" width="2080" height="832"></canvas><canvas id="ov" width="1040" height="416"></canvas><svg id="sv" viewBox="0 0 1040 416" aria-label="Camp map"></svg></div><div id="nhud" hidden></div></div>
+    <div class="foot" id="foot"></div>
+  </div>
+  <div class="msg" id="msg" hidden></div>
+  <div class="grid2">
+    <div class="card"><h2>Camp rules <span class="muted" id="setup"></span></h2><ul class="rules" id="rules"></ul></div>
+    <div class="card"><h2>Quality card</h2><div class="big" id="q"></div><div class="score" id="score"></div>
+      <div class="hh"><div><b class="okc">Helps</b><ul id="helps"></ul></div><div><b class="noc">Hurts</b><ul id="hurts"></ul></div></div>
+      <p id="expect" class="exp"></p><p id="znote" class="muted small"></p></div>
+  </div>
+  <div class="card night">
+    <h2>The night</h2>
+    <div class="bar"><span class="lbl">Fire level</span><span id="flv"></span><button class="t go" type="button" id="bNight">Spend the night · 20:00 → 07:00</button><button class="t" type="button" id="bSkip">Skip to morning</button><button class="t" type="button" id="bReset" disabled>Back to dusk</button></div>
+    <div class="ngrid"><ol class="log" id="nlog"><li class="muted">Set up the camp, then spend the night. The clock runs about two seconds per game hour; the wind, the light and the smoke change on the map as the night goes.</li></ol><div id="nres"></div></div>
+  </div>
+  <div class="card stay">
+    <h2>Base camp and coming back</h2>
+    <div class="grid2b">
+      <div>
+        <p class="small"><b>Stay several days (CS9).</b> The fire draws on the deadwood within 25 m (the circle on the map) and that stock runs out; a latrine missing or too close fouls the water and the smell draws raiders; field structures can be built.</p>
+        <div class="bar"><span class="lbl">Days</span><input type="range" id="days" min="2" max="10" value="5" aria-label="Days at camp"><span id="daysv" class="mono">5</span>
+          <span class="lbl">Build</span><label class="ck"><input type="checkbox" id="bRefl"> fire reflector</label><label class="ck"><input type="checkbox" id="bRack"> drying rack</label><label class="ck"><input type="checkbox" id="bSmoke"> smoking frame</label><label class="ck"><input type="checkbox" id="bCraft"> Crafting 50</label>
+          <button class="t go" type="button" id="bStay">Stay</button></div>
+        <div class="tw"><table class="days" id="stayT"></table></div>
+      </div>
+      <div>
+        <p class="small"><b>Traces and return (CS6).</b> Striking camp leaves the fire ring, the flattened ground, the wood stack, the latrine and any structures; the spot becomes a known place. Coming back, the reading is kept, the old pieces are reused if the rules still hold, and with Camping 90 the camp takes half the time and gives better rest.</p>
+        <div class="bar"><button class="t" type="button" id="bLeave">Strike camp and leave</button><span class="lbl">Come back after</span><span id="backs"></span></div>
+        <div class="bar"><span class="lbl">Camping</span><input type="range" id="camping" min="0" max="100" step="5" value="50" aria-label="Camping skill"><span id="campv" class="mono">50</span></div>
+        <p id="trst" class="small muted">No traces here yet.</p>
+      </div>
+    </div>
+  </div>
+  <div class="card cons">
+    <h2>Constructs · built over days at camp</h2>
+    <div id="consbox"></div>
+  </div>
+  <div class="legend">
+    <span><svg width="22" height="12"><rect x="2" y="2" width="18" height="8" fill="#E9E1CF" stroke="#3A332B"/><path d="M2 6H20" stroke="#3A332B" stroke-width=".8"/></svg>tent</span>
+    <span><svg width="22" height="12"><path d="M2 6H20" stroke="#3A332B"/><ellipse cx="11" cy="6" rx="6" ry="2.5" fill="#E9E1CF" stroke="#3A332B"/></svg>hammock</span>
+    <span><svg width="22" height="12"><rect x="3" y="2" width="16" height="8" rx="2" fill="#C9D3C2" stroke="#3A332B"/><circle cx="6" cy="10" r="2" fill="#3A332B"/><circle cx="16" cy="10" r="2" fill="#3A332B"/></svg>rig</span>
+    <span><svg width="16" height="14"><circle cx="8" cy="7" r="5" fill="#E8A04A" stroke="#6A5A48" stroke-width="2" stroke-dasharray="2 1.5"/></svg>fire</span>
+    <span><svg width="16" height="14"><circle cx="8" cy="7" r="4" fill="#fff" stroke="#3A332B"/><path d="M5 7h6M8 4v6" stroke="#C2552B"/></svg>stove</span>
+    <span><svg width="20" height="12"><path d="M2 4h16M2 7h16M2 10h16" stroke="#8A5A2B" stroke-width="2"/></svg>wood store</span>
+    <span><svg width="14" height="14"><path d="M7 2C9 6 11 8 11 10a4 4 0 0 1-8 0c0-2 2-4 4-8z" fill="#5F9CC4"/></svg>water bags</span>
+    <span><svg width="14" height="14"><path d="M7 1v4" stroke="#3A332B"/><rect x="3" y="5" width="8" height="7" rx="2" fill="#B46A3C"/></svg>food</span>
+    <span><svg width="22" height="14"><path d="M3 4q8 3 16 0M3 7q8 3 16 0M3 10q8 3 16 0" stroke="#7A5A3A" stroke-width="2" fill="none"/></svg>fire reflector</span>
+    <span><svg width="22" height="14"><path d="M3 4h16M3 10h16M6 2v10M11 2v10M16 2v10" stroke="#7A5A3A" stroke-width="1.3"/></svg>drying rack</span>
+    <span><svg width="18" height="16"><circle cx="9" cy="8" r="3" fill="#3A2E26"/><path d="M9 8L3 13M9 8L15 13M9 8L9 1" stroke="#7A5A3A" stroke-width="1.5"/></svg>smoking frame</span>
+    <span><svg width="22" height="12"><path d="M2 6h18" stroke="#B85A3A" stroke-dasharray="3 2"/></svg>broken link</span>
+    <span><svg width="22" height="12"><path d="M2 2l6 8M8 2l6 8M14 2l6 8" stroke="#B24A3A" stroke-width="1"/></svg>no-camp ground (read)</span>
+    <span><svg width="22" height="12"><path d="M2 6h18" stroke="#2F6E95" stroke-width="1.3" stroke-dasharray="7 3 2 3"/></svg>flood line (read)</span>
+    <span><svg width="22" height="12"><path d="M2 6h18" stroke="#8A4E2A" stroke-width="1.6" stroke-dasharray="1 3" stroke-linecap="round"/></svg>animal trail (read)</span>
+    <span><svg width="22" height="12"><path d="M2 3l4 6M8 3l4 6M14 3l4 6" stroke="#6A5EC0" stroke-width="1"/></svg>cold-air pool (read)</span>
+  </div>
+  <ul class="notes muted small">
+    <li><b>Planners mark only what has been seen.</b> On arrival the obvious things are marked (a dead tree, a gully, a cliff). Read the spot (10 game minutes) marks what your Fieldcraft can read here: the flood line from the debris, rockfall from fresh scars, animal trails, where cold air will pool. What is not read is not marked, not warned about and not counted on the quality card, but it still acts in the night.</li>
+    <li><b>Render values, not in the doc:</b> reading thresholds by hazard and spot (Fieldcraft 25–55); night feel = air − wind × (1 − shelter) × 5 − cold air × 3 + shelter (tent 7, bivouac 4, hammock 2, portaledge 3) + sleeping system for the spot (winter bag: glacier 7, ridge 3, col 2) + warm ground 4 × warmth (GT6); under a cave roof the cave's steady temperature replaces the air and the wind + fire (2.5 × level, while lit, 3–8 m); cold below 0, very cold below −4; smoke in the shelter −40% rest for that quarter hour; fire lit until 00:30 (normal), 02:30 (low) or all night as embers, 22:00 without a wood store; flood: break camp in the dark, Stress +10, −1.5 h sleep, gear +40 wetness; branch or stone hit: light injury and Stress +8 to +10.</li>
+  </ul>
+</div>
+
+<script>
+(function () {
+'use strict';
+var W = 1040, H = 416, PX = 13, ZW = 80, ZH = 32, CS = 0.5, GX = 160, GY = 64, N = GX * GY;
+function hash(i, j, s) { var h = (i * 374761393 + j * 668265263 + s * 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vn(x, y, s) { var i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  var a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s); var t = a + (b - a) * u, bt = c + (d - c) * u; return t + (bt - t) * v; }
+function fbm(x, y, s) { return (vn(x, y, s) * 0.6 + vn(x * 2.1, y * 2.1, s + 1) * 0.3 + vn(x * 4.3, y * 4.3, s + 2) * 0.1) * 2 - 1; }
+function rng(seed) { var s = seed >>> 0; return function () { s = (s + 0x6D2B79F5) >>> 0; var t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function sm(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function gauss(x, y, cx, cy, r) { var d = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (r * r); return Math.exp(-d * 1.4); }
+function cellAt(x, y) { var i = clamp(Math.floor(x / CS), 0, GX - 1), j = clamp(Math.floor(y / CS), 0, GY - 1); return j * GX + i; }
+function inPoly(x, y, P) { var c = false; for (var i = 0, j = P.length - 1; i < P.length; j = i++) { if (((P[i][1] > y) !== (P[j][1] > y)) && (x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0])) c = !c; } return c; }
+function poisson(r, minD, tries, ok) { var pts = []; for (var t = 0; t < tries; t++) { var x = r() * ZW, y = r() * ZH; if (!ok(x, y)) continue; if (pts.every(function (p) { return Math.hypot(p.x - x, p.y - y) >= minD; })) pts.push({ x: x, y: y }); } return pts; }
+
+// ground types
+var G = { grass: 0, forest: 1, gravel: 2, sand: 3, rock: 4, snow: 5, mud: 6, water: 7, scree: 8, silt: 9, wall: 10, turf: 11, flow: 12, sinter: 13, peat: 14 };
+var GCOL = [[184, 196, 140], [150, 160, 118], [196, 188, 170], [226, 210, 172], [176, 170, 160], [244, 247, 250], [140, 122, 96], [120, 166, 196], [188, 182, 172], [214, 204, 184], [118, 112, 104], [170, 182, 132], [228, 220, 200], [232, 224, 206], [118, 108, 78]];
+var MINERAL = { 2: 1, 3: 1, 4: 1, 8: 1, 9: 1, 13: 1 };
+
+function blank(key, name, kind) {
+  return { key: key, name: name, kind: kind, Z: new Float32Array(N), AF: new Float32Array(N).fill(-1), WF: new Float32Array(N).fill(-1), GT: new Uint8Array(N), WET: new Float32Array(N), ROOT: new Float32Array(N), OBS: new Float32Array(N), CAN: new Uint8Array(N), HAZ: new Uint8Array(N), OVH: new Uint8Array(N),
+    trees: [], rocks: [], logs: [], labels: [], aval: null, floodZ: null, wind: 'W', windFixed: false, flowX: 1, cfg: {} };
+}
+function eachCell(fn) { for (var j = 0; j < GY; j++) for (var i = 0; i < GX; i++) fn(j * GX + i, (i + 0.5) * CS, (j + 0.5) * CS); }
+function addRock(z, x, y, r, h, seed) {
+  var rr = rng(seed), n = 7 + ((rr() * 4) | 0), pts = [];
+  for (var k = 0; k < n; k++) { var a = k / n * 6.283 + rr() * 0.4, d = r * (0.75 + rr() * 0.35); pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d * 0.85]); }
+  z.rocks.push({ x: x, y: y, r: r, h: h, pts: pts });
+  eachCell(function (k, cx, cy) { if (inPoly(cx, cy, pts)) { z.OBS[k] = Math.max(z.OBS[k], h); z.GT[k] = G.rock; } });
+}
+function addTree(z, t) {
+  z.trees.push(t);
+  eachCell(function (k, x, y) { var d = Math.hypot(x - t.x, y - t.y);
+    if (d < t.r + 0.1) { z.OBS[k] = Math.max(z.OBS[k], t.h || 12); }
+    if (d < t.cr) z.CAN[k] = 1;
+    var rr = t.r * 3 + 1.4; if (d < rr) z.ROOT[k] = Math.max(z.ROOT[k], 1 - d / rr); });
+}
+function addLog(z, x1, y1, x2, y2) { z.logs.push([x1, y1, x2, y2]); }
+function finish(z) {
+  // flood ground: below the flood line and connected to water
+  if (z.floodZ != null) {
+    var q = [], seen = new Uint8Array(N);
+    for (var k = 0; k < N; k++) if (z.GT[k] === G.water) { seen[k] = 1; q.push(k); }
+    while (q.length) { var c = q.pop(), i = c % GX, j = (c / GX) | 0; z.HAZ[c] |= 1;
+      [i > 0 ? c - 1 : -1, i < GX - 1 ? c + 1 : -1, j > 0 ? c - GX : -1, j < GY - 1 ? c + GX : -1].forEach(function (n) { if (n >= 0 && !seen[n] && z.GT[n] !== G.wall && z.Z[n] < z.floodZ) { seen[n] = 1; q.push(n); } }); }
+  }
+  if (z.aval) eachCell(function (k, x, y) { if (inPoly(x, y, z.aval)) z.HAZ[k] |= 2; });
+  if (z.rockfall) eachCell(function (k, x, y) { if (z.rockfall(x, y)) z.HAZ[k] |= 4; });
+  z.trees.forEach(function (t) { if (t.dead) eachCell(function (k, x, y) { if (Math.hypot(x - t.x, y - t.y) < t.h) z.HAZ[k] |= 8; }); });
+  // slope (degrees) and cold-air pools
+  z.SL = new Float32Array(N); z.COLD = new Float32Array(N);
+  eachCell(function (k) { var i = k % GX, j = (k / GX) | 0, zx = (z.Z[Math.min(k + 1, j * GX + GX - 1)] - z.Z[Math.max(k - 1, j * GX)]) / (2 * CS), zy = (z.Z[Math.min(k + GX, N - GX + i)] - z.Z[Math.max(k - GX, i)]) / (2 * CS); z.SL[k] = Math.atan(Math.hypot(zx, zy)) * 57.3; });
+  if (z.kind === 'outdoor' || z.kind === 'canyon') {
+    var R = 8, tmp = new Float32Array(N), mean = new Float32Array(N);
+    for (var j = 0; j < GY; j++) for (var i = 0; i < GX; i++) { var s = 0, n = 0; for (var d = -R; d <= R; d++) { var ii = i + d; if (ii >= 0 && ii < GX) { s += z.Z[j * GX + ii]; n++; } } tmp[j * GX + i] = s / n; }
+    for (var j2 = 0; j2 < GY; j2++) for (var i2 = 0; i2 < GX; i2++) { var s2 = 0, n2 = 0; for (var d2 = -R; d2 <= R; d2++) { var jj = j2 + d2; if (jj >= 0 && jj < GY) { s2 += tmp[jj * GX + i2]; n2++; } } mean[j2 * GX + i2] = s2 / n2; }
+    for (var k2 = 0; k2 < N; k2++) z.COLD[k2] = z.GT[k2] === G.water ? 0 : clamp((mean[k2] - z.Z[k2] - 0.12) / 0.35, 0, 1);
+    if (z.coldExtra) eachCell(function (k, x, y) { if (z.GT[k] !== G.water) z.COLD[k] = Math.max(z.COLD[k], z.coldExtra(k, x, y)); });
+  }
+  z.waterCells = []; for (var k3 = 0; k3 < N; k3++) if (z.GT[k3] === G.water && z.drink !== false && !(z.HOT && z.HOT[k3])) z.waterCells.push(k3);
+  if (z.tide) z.TLO = shoreFill(z, z.tide.lo);
+  z.shelterCache = {};
+  return z;
+}
+
+/* ---------- the three sample spots (CS10). Each is grown from the big-map cell and the place seed (CS1). ----------
+   meta: place, height, night low (°C), wind strength 0-1 by hour, the night's events (scripted per spot for the render).
+   HAZ bits: 1 flood ground, 2 avalanche path, 4 rockfall, 8 dead tree reach, 16 animal trail.
+   KN: what reading needs (Fieldcraft) before the hazard is marked; 0 = seen on arrival. */
+function trailMark(z, pts, w) { z.trail = pts; eachCell(function (k, x, y) { for (var i = 0; i < pts.length - 1; i++) { var a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t0 = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / L2, 0, 1), d = Math.hypot(x - a[0] - dx * t0, y - a[1] - dy * t0); if (d < w) { z.HAZ[k] |= 16; return; } } }); }
+/* ---------- spot 1: forest clearing ---------- */
+function zoneForest() {
+  var z = blank('forest', 'Forest clearing', 'outdoor'); z.wind = 'W'; z.floodZ = 0.95;
+  z.cfg = { fire: 'fire', food: 'hang', latrine: 'dig', shelters: ['tent', 'hammock', 'bivouac'] };
+  z.meta = { place: 'Prealps, mixed forest on a stream bench', alt: 1120, seed: 9001, cell: 'F 142 · 77', low: 3, sky: 'clear, a front after midnight',
+    KN: { 1: 30, 2: 0, 4: 0, 8: 0, 16: 45, cold: 35 } };
+  z.note = 'A clearing on a stream bench in spruce and beech. The strip by the water is below the high-water line; the bench above it is dry. A dead spruce stands at the west edge of the clearing, a game trail comes down to drink in the east, and the hollow to the east collects cold air at night.';
+  var sy = function (x) { return 25.5 + 2.2 * Math.sin(x / 11) + 0.8 * Math.sin(x / 4.3); };
+  z.streamY = sy;
+  eachCell(function (k, x, y) {
+    var up = sy(x) - y, zz;
+    if (Math.abs(up) < 1.3) zz = -0.5 + 0.35 * Math.abs(up) / 1.3;
+    else if (up > 0) zz = 0.1 + 0.05 * (up - 1.3) + 0.95 * sm(5.5, 8, up) + 0.18 * Math.max(0, up - 16);
+    else zz = 0.1 + 0.16 * (-up - 1.3);
+    zz += 0.07 * fbm(x / 6, y / 6, 3) - 0.75 * gauss(x, y, 66, 18.5, 4);
+    z.Z[k] = zz; z.AF[k] = 1.25 - Math.abs(up);
+    z.GT[k] = Math.abs(up) < 1.25 ? G.water : up > 0 && up < 4 ? G.grass : G.forest;
+    z.WET[k] = Math.max(sm(3, 1.3, Math.abs(up)), 0.9 * gauss(x, y, 66, 18.5, 3.2), 0.8 * gauss(x, y, 37, 17.5, 1.6));
+    if (Math.hypot(x - 31, (y - 12) * 1.2) < 7.5 && up > 4) z.GT[k] = G.grass;
+    if (Math.hypot((x - 46) / 5, (y - (sy(46) - 1.8)) / 1.3) < 1 && z.GT[k] !== G.water) { z.GT[k] = G.gravel; z.Z[k] = 0.2 + 0.1 * fbm(x, y, 9); }
+    if (z.WET[k] > 0.7 && z.GT[k] !== G.water && z.GT[k] !== G.gravel) z.GT[k] = G.mud;
+  });
+  var r = rng(7);
+  var spots = poisson(r, 4.4, 3000, function (x, y) { var up = sy(x) - y; return up > 2.4 && Math.hypot(x - 31, (y - 12) * 1.2) > 8 && !(Math.hypot((x - 46) / 5.5, (y - 23.5) / 2) < 1); });
+  spots.forEach(function (p) { var con = r() < 0.55; addTree(z, { x: p.x, y: p.y, r: 0.22 + r() * 0.2, cr: con ? 1.5 + r() * 0.8 : 2.0 + r() * 1.0, h: con ? 16 : 18, kind: con ? 'spruce' : 'beech' }); });
+  z.trees = z.trees.filter(function (t) { return Math.hypot(t.x - 22, t.y - 8) > 2.4; });
+  addTree(z, { x: 22, y: 8, r: 0.35, cr: 0.6, h: 13, kind: 'snag', dead: true });
+  addRock(z, 40, 5.5, 1.2, 1.4, 1); addRock(z, 53, 9.5, 0.9, 1.0, 2); addRock(z, 11, 14, 1.5, 1.6, 3); addRock(z, 70, 6, 1.1, 1.2, 4);
+  for (var i = 0; i < 9; i++) { var x = 6 + r() * 70, y = 2 + r() * 16, a = r() * 3.1, L = 2 + r() * 3; if (Math.hypot(x - 31, (y - 12) * 1.2) > 6) addLog(z, x, y, x + Math.cos(a) * L, y + Math.sin(a) * L); }
+  addLog(z, 44, 21.7, 47.5, 22.3); addLog(z, 49, 22.1, 50.5, 23.4);
+  trailMark(z, [[79, 1], [70, 4.5], [60, 9], [52, 15], [47, 21], [46, 23.8]], 1.6);
+  z.labels = [[31, 3.6, 'clearing'], [63, 15.2, 'cold hollow'], [22, 5.0, 'dead spruce'], [46, 25.6, 'gravel bar'], [75, 29.8, 'stream →']];
+  z.labelsKn = { 16: [62, 6.6, 'game trail'] };
+  z.tempt = [25, 10.5]; z.temptWhy = 'Tempting spot: the open clearing, flat and dry, right by the big dead spruce.';
+  z.windH = function (t) { return t < 25.7 ? 0.25 : t < 26.6 ? 0.55 : 0.75; };
+  z.night = [
+    { t: 23.2, kind: 'animal', text: 'An animal comes down the game trail to drink.' },
+    { t: 25.7, kind: 'wind', wind: 'N', text: 'A front comes in: the wind swings from the west to the north and rises.' },
+    { t: 26.6, kind: 'gust', text: 'Strong gusts in the crowns.' },
+    { t: 28.2, kind: 'rain', text: 'Drizzle starts.' }];
+  return finish(z);
+}
+/* ---------- spot 2: river gravel bar ---------- */
+function zoneRiver() {
+  var z = blank('river', 'River gravel bar', 'outdoor'); z.wind = 'E'; z.floodZ = 1.3; z.flowX = 1;
+  z.cfg = { fire: 'fire', food: 'hang', latrine: 'dig', shelters: ['tent', 'hammock', 'bivouac'] };
+  z.meta = { place: 'Valley floor, braided river below the prealps', alt: 615, seed: 9001, cell: 'F 98 · 112', low: 2, sky: 'clear; rain upstream after midnight (not seen from here)',
+    KN: { 1: 25, 2: 0, 4: 0, 8: 0, 16: 50, cold: 30 } };
+  z.note = 'A wide gravel bar on a braided river, below a grassy terrace with alders. The bar is flat, open and close to the water, but most of it lies under the high-water line: the driftwood strung along the bar marks where the last flood stopped. Cold air drains down the valley at night and pools over the water.';
+  var yr = function (x) { return 27.6 + 1.1 * Math.sin(x / 13); }, ys = function (x) { return 17.6 + 1.4 * Math.sin(x / 9 + 1); };
+  eachCell(function (k, x, y) {
+    var dr = Math.abs(y - yr(x)), ds = Math.abs(y - ys(x)), back = x > 5 && x < 44, zz, gt;
+    var riser = 10.5 + 0.9 * Math.sin(x / 7) + 0.4 * Math.sin(x / 2.7);
+    if (y < riser - 1.6) { zz = 2.7 + 0.07 * (riser - 1.6 - y); gt = G.grass; }
+    else if (y < riser) { zz = 1.15 + 1.55 * sm(riser, riser - 1.6, y); gt = G.turf; }
+    else { zz = 0.32 + 0.78 * clamp((yr(x) - 2.4 - y) / (yr(x) - 2.4 - riser), 0, 1) + 0.55 * gauss(x, y, 60, 15.2, 4.2) + 0.12 * fbm(x / 3, y / 3, 41); gt = G.gravel;
+      if (zz < 0.5) gt = G.sand; if (fbm(x / 5, y / 4, 43) > 0.38 && zz < 1.0) gt = G.silt; }
+    if (back && ds < 0.75 && y > riser + 1) { zz = -0.25; gt = G.water; }
+    if (dr < 2.4) { zz = -0.45 + 0.1 * dr; gt = G.water; }
+    zz += 0.04 * fbm(x / 6, y / 6, 44);
+    z.Z[k] = zz; z.GT[k] = gt; z.AF[k] = Math.max(2.4 - dr, back && y > riser + 1 ? 0.75 - ds : -9);
+    z.WET[k] = Math.max(sm(3.4, 2.4, dr) * 0.8, back ? sm(1.6, 0.75, ds) * 0.85 : 0);
+    if (gt === G.silt) z.WET[k] = Math.max(z.WET[k], 0.45);
+  });
+  var r = rng(17);
+  poisson(r, 3.6, 2500, function (x, y) { var riser = 10.5 + 0.9 * Math.sin(x / 7); return y < riser - 2.4 && !(x > 26 && x < 40 && y > 3 && y < 8); }).forEach(function (p) { var big = r() < 0.3; addTree(z, { x: p.x, y: p.y, r: 0.18 + r() * 0.16, cr: big ? 2.6 + r() * 0.8 : 1.5 + r() * 0.7, h: big ? 15 : 9, kind: big ? 'cottonwood' : 'beech' }); });
+  // driftwood along the last high-water line (the debris line), and a few logs on the bar
+  for (var x = 4; x < 77; x += 2.4 + r() * 3) { var best = null; for (var y = 10; y < 25; y += 0.25) { var zc = z.Z[cellAt(x, y)]; if (Math.abs(zc - 1.24) < 0.07 && z.GT[cellAt(x, y)] !== G.water) { best = y; break; } } if (best != null) { var a = (r() - 0.5) * 0.8, L = 1.2 + r() * 2.4; addLog(z, x, best, x + Math.cos(a) * L, best + Math.sin(a) * L); } }
+  [[30, 22.4], [52, 21.5], [66, 23.2]].forEach(function (p, i) { addLog(z, p[0], p[1], p[0] + 2.6, p[1] + 0.4 * (i - 1)); });
+  addRock(z, 12, 21.5, 0.9, 0.9, 21); addRock(z, 61, 13.6, 1.3, 1.2, 22); addRock(z, 73, 19.5, 0.8, 0.7, 23);
+  trailMark(z, [[16, 0.5], [18, 5], [21, 10], [23, 15.2], [25, 20], [26, 24.6]], 1.6);
+  z.labels = [[33, 5.2, 'terrace'], [44, 20.2, 'gravel bar'], [60, 16.9, 'bar head'], [20, 15.6, 'backwater'], [58, 30.9, 'river →']];
+  z.labelsKn = { 16: [14.5, 12.6, 'game trail to the water'], 1: [9, 13.0, 'debris line (last flood)'] };
+  z.coldExtra = function (k, x, y) { var dr = Math.abs(y - yr(x)); return z.Z[k] < 1.6 ? 0.7 * sm(9, 2.4, dr) : 0; };
+  z.tempt = [44, 21]; z.temptWhy = 'Tempting spot: the open gravel bar, flat, soft and a few steps from the water and the driftwood.';
+  z.windH = function (t) { return t < 22.4 ? 0.35 : 0.45; };
+  z.night = [
+    { t: 22.4, kind: 'wind', wind: 'W', text: 'The valley wind turns: by day it blew up the valley from the east, now cold air drains down it from the west.' },
+    { t: 23.6, kind: 'animal', text: 'Something heavy crosses the bar on the trail to the water.' },
+    { t: 24.7, kind: 'info', text: 'Rain far upstream (not seen from here).' },
+    { t: 26.1, kind: 'rise', text: 'The river is rising: its voice deepens.' },
+    { t: 27.3, kind: 'flood', text: 'The water reaches the high-water line.' }];
+  return finish(z);
+}
+/* ---------- spot 3: alpine col ---------- */
+function zoneCol() {
+  var z = blank('col', 'Alpine col', 'outdoor'); z.wind = 'NW';
+  z.cfg = { fire: 'stove', food: 'cache', latrine: 'dig', shelters: ['tent', 'bivouac'] };
+  z.meta = { place: 'Pass between two ridges, above the trees', alt: 2410, seed: 9001, cell: 'F 201 · 33', low: -4, bag: 2, sky: 'clear and cold; the wind backs and strengthens after midnight',
+    KN: { 1: 0, 2: 0, 4: 40, 8: 0, 16: 55, cold: 30 } };
+  z.note = 'A grassy saddle at 2,410 m between two ridges, above the trees. No firewood: the stove replaces the fire. The wind funnels through the col; only the big boulders give shelter, and only from one side. A cliff band on the east ridge sheds stones onto the cone below it; a gully on the west side is an avalanche path in winter. A small tarn holds meltwater.';
+  eachCell(function (k, x, y) {
+    var zz = 0.0045 * (x - 38) * (x - 38) - 0.0105 * (y - 16) * (y - 16) + 0.3 * fbm(x / 7, y / 7, 51);
+    var cliff = 67 + 2.2 * Math.sin(y / 4); if (x > cliff) zz += 2.6 * (x - cliff);
+    var gx = 8 + 1.2 * Math.sin(y / 5), dg = Math.abs(x - gx); if (dg < 3) zz -= 0.6 * (1 - dg / 3);
+    var dt = Math.hypot((x - 27) / 4.2, (y - 25) / 2.6); if (dt < 1.6) zz = Math.min(zz, zz - 0.5 * (1.6 - dt));
+    z.Z[k] = zz;
+    var n = fbm(x / 5, y / 5, 52), gt = n > -0.15 ? G.turf : G.gravel;
+    if (x < 13 + 2 * fbm(0, y / 6, 53) || (x > 58 && x < cliff)) gt = G.scree; if (x > cliff) gt = G.rock;
+    if (dt < 1) { gt = G.water; } z.AF[k] = 1 - dt;
+    var rv = 27 + 0.8 * Math.sin(y / 2.5), drv = Math.abs(x - rv); if (y > 26.5 && drv < 0.3) { gt = G.water; } if (y > 26.5) z.AF[k] = Math.max(z.AF[k], 0.3 - drv);
+    z.GT[k] = gt; z.WET[k] = Math.max(sm(2.2, 1, dt), y > 26 ? sm(1.4, 0.3, drv) : 0);
+    if (x > cliff) z.OBS[k] = 6;
+  });
+  var r = rng(31);
+  addRock(z, 44, 12, 2.6, 3.2, 40); addRock(z, 33.5, 18.5, 1.6, 1.8, 41);
+  poisson(r, 4.0, 1600, function (x, y) { return x > 14 && x < 64 && Math.hypot(x - 44, y - 12) > 5 && Math.hypot((x - 27) / 4.2, (y - 25) / 2.6) > 1.6 && Math.hypot(x - 33.5, y - 18.5) > 3.2; }).forEach(function (p, i) { if (r() < 0.42) addRock(z, p.x, p.y, 0.4 + r() * 0.9, 0.4 + r() * 1.2, 50 + i); });
+  for (var i = 0; i < 14; i++) { var y = 2 + r() * 28, x = 60 + r() * 6; addRock(z, x, y, 0.3 + r() * 0.5, 0.3 + r() * 0.4, 90 + i); }
+  z.rocks.forEach(function (rk) { if (rk.h < 1) return; eachCell(function (k, x, y) { var dx = x - rk.x - rk.r * 0.9, dy = y - rk.y - rk.r * 0.9; if (dx > -0.5 && dy > -0.5 && Math.hypot(dx, dy) < rk.h * 0.9 && z.GT[k] !== G.rock && z.GT[k] !== G.water) z.GT[k] = G.snow; }); });
+  z.aval = [[3, 0], [13, 0], [13.5, 32], [2.5, 32]];
+  z.rockfall = function (x, y) { var cliff = 67 + 2.2 * Math.sin(y / 4); return x > 55 && x <= cliff + 0.5 && Math.abs(y - 15) < 15; };
+  [[18, 5], [21, 28], [16, 20]].forEach(function (p) { z.trees.push({ x: p[0], y: p[1], r: 0.15, cr: 0.9, h: 1.2, kind: 'krumm' }); });
+  trailMark(z, [[37, 0], [38, 8], [39, 16], [37.5, 24], [36, 32]], 1.4);
+  z.labels = [[44, 7.6, 'lee boulder'], [8, 2.6, 'gully'], [27, 22.0, 'tarn'], [73, 4.0, 'cliff band'], [38.5, 31.2, '↓ south side']];
+  z.labelsKn = { 4: [61.5, 29.6, 'rockfall cone'], 16: [41.5, 3.6, 'chamois path'] };
+  z.tempt = [59, 17]; z.temptWhy = 'Tempting spot: a flat shelf of fine scree under the east ridge, out of the north-west wind.';
+  z.windH = function (t) { return t < 24.6 ? 0.5 : 0.95; };
+  z.night = [
+    { t: 24.6, kind: 'wind', wind: 'SW', text: 'The wind backs from the north-west to the south-west and funnels through the col, much stronger.' },
+    { t: 26.9, kind: 'rockfall', text: 'Stones rattle down from the cliff band.' },
+    { t: 29.6, kind: 'animal', text: 'Chamois cross the col at first light.' }];
+  return finish(z);
+}
+/* ---------- zone C: canyon ledge (detail map) ---------- */
+function zoneCanyon() {
+  var z = blank('canyon', 'Canyon ledge', 'canyon'); z.wind = 'W'; z.floodZ = 4.6;
+  z.cfg = { fire: 'fire', food: 'cache', latrine: 'packout', shelters: ['tent', 'bivouac'], noFireUnder: true };
+  z.note = 'The Ledge in the slot canyon, at the camp scale. The sand bench sits above the flash-flood line; the debris line of driftwood marks the last high water and is the firewood. An overhang shelters the back of the bench. Canyon rule: waste is packed out.';
+  var fy = function (x) { return 20.5 + 1.5 * Math.sin(x / 9); };
+  eachCell(function (k, x, y) {
+    var north = 5.2 + 0.8 * Math.sin(x / 7), south = fy(x) + 4.3, zz;
+    z.WF[k] = Math.max(north - y, y - south); if (y < north || y > south) { z.GT[k] = G.wall; z.Z[k] = 30; z.OBS[k] = 40; return; }
+    var d = y - fy(x);
+    if (Math.abs(d) < 2.8) { zz = -0.04 * x * 0 + 0.25 * Math.abs(d) / 2.8; z.GT[k] = G.gravel; }
+    else if (d < 0) { var b = -d - 2.8; zz = 0.25 + 5.6 * sm(0, 2.4, b) + 0.03 * Math.max(0, b - 2.4) + 0.2 * sm(north + 1.5, north, y); z.GT[k] = b < 2.4 ? G.rock : G.sand; }
+    else { zz = 0.25 + 1.5 * (d - 2.8); z.GT[k] = G.rock; }
+    zz += 0.06 * fbm(x / 4, y / 4, 61) - 0.012 * x;
+    z.Z[k] = zz;
+    if (y < north + 4.6 && x > 18 && x < 52) z.OVH[k] = 1;
+  });
+  [[20, fy(20) + 0.3, 1.6, 0.8], [48, fy(48) - 0.4, 2.0, 1.0], [70, fy(70) + 0.2, 1.3, 0.6]].forEach(function (p) { eachCell(function (k, x, y) { if (Math.hypot((x - p[0]) / p[2], (y - p[1]) / (p[2] * 0.7)) < 1) { z.GT[k] = G.water; z.Z[k] -= p[3]; } z.AF[k] = Math.max(z.AF[k], 1 - Math.hypot((x - p[0]) / p[2], (y - p[1]) / (p[2] * 0.7))); }); });
+  var r = rng(77);
+  for (var x = 3; x < 78; x += 2.2 + r() * 2.5) { var y = fy(x) - 4.0 - r() * 0.5, a = (r() - 0.5) * 0.9, L = 1.2 + r() * 2.2; addLog(z, x, y, x + Math.cos(a) * L, y + Math.sin(a) * L); }
+  addTree(z, { x: 62, y: 11, r: 0.4, cr: 3.6, h: 14, kind: 'cottonwood' });
+  [[8, 8.5, 1.1, 1.2], [58, 7.2, 1.3, 1.5], [27, 23.5, 1.0, 1.0], [74, 24.8, 0.9, 0.8]].forEach(function (p, i) { addRock(z, p[0], p[1], p[2], p[3], 80 + i); });
+  z.rockfall = function (x, y) { var north = 5.2 + 0.8 * Math.sin(x / 7); return y < north + 2.2 && !(x > 18 && x < 52); };
+  z.drinkNote = 'pools: filter before drinking';
+  z.labels = [[35, 7.8, 'overhang (drip line dashed)'], [10, 15.6, 'driftwood debris line'], [44, 24.5, 'canyon floor'], [8, 3.2, 'cliff']];
+  return finish(z);
+}
+/* ---------- CS2: the other kinds of site (render v2) ---------- */
+function shoreFill(z, level) { var m = new Uint8Array(N), q = [], i, j; for (var k = 0; k < N; k++) if (z.GT[k] === G.water && (!z.HOT || !z.HOT[k])) { m[k] = 1; q.push(k); }
+  while (q.length) { var c = q.pop(); i = c % GX; j = (c / GX) | 0; [i > 0 ? c - 1 : -1, i < GX - 1 ? c + 1 : -1, j > 0 ? c - GX : -1, j < GY - 1 ? c + GX : -1].forEach(function (n) { if (n >= 0 && !m[n] && z.GT[n] !== G.wall && z.Z[n] < level) { m[n] = 1; q.push(n); } }); } return m; }
+function anyIn(z, A, mask) { return shelterCheck(z, A.shelter, st.wind).cells.some(function (p) { return mask[cellAt(p[0], p[1])]; }); }
+
+/* lakeshore: wind and insects (GC2) */
+function zoneLake() {
+  var z = blank('lake', 'Lakeshore', 'outdoor'); z.wind = 'S';
+  z.cfg = { fire: 'fire', food: 'hang', latrine: 'dig', shelters: ['tent', 'hammock', 'bivouac'] };
+  z.meta = { place: 'Taiga lake, summer', alt: 980, seed: 9001, cell: 'F 61 · 40', low: 10, summer: true, sky: 'clear; the lake breeze dies at dusk', KN: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 40, cold: 30 } };
+  z.note = 'A gravel beach on a taiga lake, with a marshy bay to the east and spruce and birch behind. By day the breeze off the lake keeps the midges down; when it dies they rise from the marsh. A moose path follows the shore to the bay.';
+  var ys = function (x) { return 21 + 2.2 * Math.sin(x / 12) - 6.5 * gauss(x, 0, 66, 0, 9) * 1; };
+  z.INS = new Float32Array(N);
+  eachCell(function (k, x, y) { var d = ys(x) - y, zz, gt;
+    if (d < 0) { zz = -0.5; gt = G.water; } else { zz = 0.12 + 0.11 * d + 0.9 * sm(10, 20, d) + 0.06 * fbm(x / 5, y / 5, 61); gt = d < 2.6 ? (fbm(x / 4, y / 3, 62) > 0 ? G.gravel : G.sand) : d < 8 ? G.grass : G.forest; }
+    var marsh = gauss(x, y, 68, ys(68) - 2.5, 6); if (d >= 0 && marsh > 0.35) { gt = marsh > 0.6 && fbm(x / 2, y / 2, 63) > 0.1 ? G.water : G.mud; zz = Math.min(zz, 0.15); }
+    z.Z[k] = zz; z.GT[k] = gt; z.AF[k] = gt === G.water ? 0.5 : -d; z.WET[k] = d < 0 ? 1 : Math.max(sm(1.6, 0.2, d) * 0.6, marsh * 0.95);
+    z.INS[k] = d < 0 ? 0 : clamp(0.95 * marsh + 0.55 * sm(16, 3, d) + (gt === G.forest ? 0.25 : 0) - (d < 3 ? 0.35 : 0), 0, 1);
+  });
+  var r = rng(63);
+  poisson(r, 3.8, 2500, function (x, y) { return ys(x) - y > 7.5 && gauss(x, y, 68, ys(68) - 2.5, 6) < 0.3; }).forEach(function (p) { var con = r() < 0.6; addTree(z, { x: p.x, y: p.y, r: 0.2 + r() * 0.15, cr: con ? 1.4 + r() * 0.6 : 1.6 + r() * 0.8, h: con ? 15 : 12, kind: con ? 'spruce' : 'beech' }); });
+  addTree(z, { x: 40, y: 9, r: 0.25, cr: 0.5, h: 10, kind: 'snag', dead: true });
+  for (var i = 0; i < 6; i++) { var x = 8 + r() * 60; addLog(z, x, ys(x) - 1.6, x + 1.5 + r() * 2, ys(x) - 1.2 - r()); }
+  addRock(z, 22, ys(22) - 1.0, 0.8, 0.8, 64); addRock(z, 52, ys(52) - 4, 1.0, 1.1, 65);
+  trailMark(z, [[0, ys(0) - 3], [20, ys(20) - 4], [42, ys(42) - 4.5], [58, ys(58) - 3.5], [64, ys(64) - 2]], 1.4);
+  z.labels = [[26, ys(26) + 4.5, 'lake'], [69, 17.5, 'marsh bay'], [30, 3, 'spruce and birch'], [40, 6.5, 'dead birch']];
+  z.labelsKn = { 16: [32, ys(32) - 5.8, 'moose path'] };
+  z.tempt = [64, 14.5]; z.temptWhy = 'Tempting spot: the soft grassy corner of the bay, flat, out of the lake breeze, close to the water.';
+  z.windH = function (t) { return t < 22.5 ? 0.6 : 0.15; };
+  z.night = [
+    { t: 22.5, kind: 'wind', wind: 'N', text: 'The lake breeze dies; a faint land breeze drifts out of the forest, and the midges rise from the marsh.' },
+    { t: 23.9, kind: 'animal', text: 'A moose wades along the shore toward the bay.' }];
+  return finish(z);
+}
+/* cliff foot: rock overhang (WS2) and boulder lee, rockfall (B7) */
+function zoneCliff() {
+  var z = blank('cliff', 'Cliff foot: overhang and boulders', 'outdoor'); z.wind = 'W';
+  z.cfg = { fire: 'fire', food: 'cache', latrine: 'dig', shelters: ['tent', 'bivouac'], noFireUnder: true };
+  z.meta = { place: 'Limestone cliff band above a meadow', alt: 1340, seed: 9001, cell: 'F 150 · 61', low: 4, sky: 'showers in the night', KN: { 1: 0, 2: 0, 4: 35, 8: 0, 16: 45, cold: 30 } };
+  z.note = 'A limestone cliff band with a deep overhang in its middle, a talus of big boulders below it and a meadow lower down. The overhang keeps rain off and cuts the wind on one side; the cliff sheds stones, which land on the apron below it, not at the back of the overhang.';
+  var wy = function (x) { return 4.2 + 1.3 * Math.sin(x / 6) + 0.6 * Math.sin(x / 2.3); }, ovh = function (x) { return x > 29 && x < 51; };
+  eachCell(function (k, x, y) { var w = wy(x) - (ovh(x) ? 3.6 * sm(29, 33, x) * sm(51, 47, x) : 0);
+    if (y < w) { z.GT[k] = G.wall; z.Z[k] = 22; z.OBS[k] = 25; z.WF[k] = w - y; return; } z.WF[k] = w - y;
+    var d = y - wy(x), zz = 6.5 - 0.22 * y - 1.6 * sm(0, 10, d) + 0.25 * fbm(x / 6, y / 6, 71);
+    z.Z[k] = zz; z.GT[k] = d < 9 ? (fbm(x / 4, y / 4, 72) > -0.1 ? G.scree : G.gravel) : G.grass; if (y < wy(x) && ovh(x)) { z.OVH[k] = 1; z.GT[k] = G.silt; }
+    var ds = Math.hypot((x - 12) / 1.8, (y - 26) / 1.2); if (ds < 1) { z.GT[k] = G.water; z.Z[k] -= 0.3; } z.AF[k] = 1 - ds; z.WET[k] = sm(2.2, 1, ds);
+  });
+  var r = rng(73);
+  [[20, 10, 2.2, 3.0], [58, 9, 2.6, 3.4], [37, 13.5, 1.8, 2.2], [66, 15, 1.5, 1.8]].forEach(function (p, i) { addRock(z, p[0], p[1], p[2], p[3], 74 + i); });
+  poisson(r, 3.2, 1200, function (x, y) { return y > wy(x) + 2 && y < wy(x) + 12 && !(x > 30 && x < 50 && y < 9); }).forEach(function (p, i) { if (r() < 0.5) addRock(z, p.x, p.y, 0.3 + r() * 0.6, 0.3 + r() * 0.6, 80 + i); });
+  poisson(r, 6, 600, function (x, y) { return y > 19 && Math.hypot(x - 12, y - 26) > 3; }).forEach(function (p) { if (r() < 0.45) addTree(z, { x: p.x, y: p.y, r: 0.2, cr: 1.5 + r() * 0.6, h: 12, kind: 'spruce' }); });
+  for (var i = 0; i < 6; i++) { var x = 5 + r() * 70, y = 19 + r() * 11; addLog(z, x, y, x + 1.5 + r() * 2, y + (r() - 0.5) * 2); }
+  z.rockfall = function (x, y) { var d = y - wy(x); return ovh(x) ? d > -0.6 && d < 4.5 : d >= 0 && d < 8.5; };
+  trailMark(z, [[80, 21], [62, 22.5], [40, 23], [20, 24.5], [12, 25.5]], 1.4);
+  z.labels = [[40, 1.6, 'overhang'], [12, 2.2, 'cliff band'], [58, 5.6, 'boulder'], [12, 28.6, 'spring'], [60, 28, 'meadow']];
+  z.labelsKn = { 4: [70, 10.8, 'rockfall apron'], 16: [50, 24.8, 'chamois path to the spring'] };
+  z.tempt = [21, 7.6]; z.temptWhy = 'Tempting spot: tucked into the lee of the big boulder at the foot of the cliff, out of the west wind.';
+  z.windH = function (t) { return t < 25 ? 0.45 : 0.6; };
+  z.night = [{ t: 23.1, kind: 'rain', text: 'A shower sweeps along the cliff.' }, { t: 25, kind: 'wind', wind: 'SW', text: 'The wind backs to the south-west behind the shower.' }, { t: 26.4, kind: 'rockfall', text: 'A stone breaks loose from the cliff band and bounces down.' }, { t: 29.7, kind: 'animal', text: 'Chamois come down to the spring at dawn.' }];
+  return finish(z);
+}
+/* cave entrance zone (WS3): dry, steady temperature; a river entrance floods with its stream */
+function zoneCaveMouth() {
+  var z = blank('cavemouth', 'Cave mouth', 'outdoor'); z.wind = 'W'; z.floodZ = 0.9;
+  z.cfg = { fire: 'fire', food: 'cache', latrine: 'dig', shelters: ['tent', 'bivouac'], noFireUnder: true };
+  z.meta = { place: 'Karst valley, a river cave entrance', alt: 760, seed: 9001, cell: 'F 120 · 70', low: 0, caveT: 9, sky: 'cold and clear here; rain on the plateau after dark', KN: { 1: 30, 2: 0, 4: 0, 8: 0, 16: 40, cold: 30 } };
+  z.note = 'The entrance zone of a river cave: the first twenty metres under the roof are in daylight, dry, out of the wind and at the cave\'s steady 9 °C. The stream comes out of the cave along the east wall; a line of silt and leaves on the walls shows how high it has flooded the floor.';
+  var mx0 = 26, mx1 = 54;
+  z.CAVE = new Uint8Array(N);
+  eachCell(function (k, x, y) { var back = 12 + 1.5 * Math.sin(x / 5), side = x < mx0 + 3 * sm(12, 0, y) || x > mx1 - 3 * sm(12, 0, y), cliff = 9 + 1.2 * Math.sin(x / 4);
+    if ((y < cliff && side) || y < 1.2) { z.GT[k] = G.wall; z.Z[k] = 18; z.OBS[k] = 20; z.WF[k] = 1; return; } z.WF[k] = -1;
+    var sx = 47 + 1.2 * Math.sin(y / 4) + (y > 14 ? (y - 14) * 1.3 : 0), dsx = Math.abs(x - sx), zz = 0.45 + 0.02 * (32 - y) + 0.6 * sm(1.4, 6, dsx) * (x < sx ? 1 : 0.3) + 0.08 * fbm(x / 4, y / 4, 81);
+    var gt = y < back ? G.silt : y < back + 3 ? G.gravel : G.grass; if (y < back) { z.OVH[k] = 1; z.CAVE[k] = 1; if (fbm(x / 3, y / 3, 82) > 0.25) gt = G.gravel; }
+    if (dsx < 0.9) { zz = -0.3; gt = G.water; } z.Z[k] = zz; z.GT[k] = gt; z.AF[k] = 0.9 - dsx; z.WET[k] = sm(2.5, 0.9, dsx) * 0.8;
+  });
+  var r = rng(83);
+  [[33, 6, 1.2, 1.3], [40, 3.5, 0.9, 1.1], [30, 16, 1.0, 0.9]].forEach(function (p, i) { addRock(z, p[0], p[1], p[2], p[3], 84 + i); });
+  poisson(r, 4.5, 900, function (x, y) { return y > 17 && (x < 40 || x > 62); }).forEach(function (p) { if (r() < 0.55) addTree(z, { x: p.x, y: p.y, r: 0.22, cr: 1.8 + r() * 0.8, h: 14, kind: 'beech' }); });
+  for (var i = 0; i < 7; i++) { var x = 4 + r() * 72, y = 17 + r() * 13; addLog(z, x, y, x + 1.6 + r() * 2, y + (r() - 0.5) * 2); }
+  trailMark(z, [[0, 22], [14, 18], [28, 14.5], [36, 11]], 1.3);
+  z.labels = [[40, 5.2, 'cave entrance zone'], [12, 4.4, 'cliff'], [53, 22, 'stream →'], [40, 13.6, 'drip line']];
+  z.labelsKn = { 1: [38, 9.8, 'flood silt line'], 16: [12, 21.6, 'fox path'] };
+  z.tempt = [44, 7]; z.temptWhy = 'Tempting spot: the soft, level silt floor deep under the roof, beside the stream.';
+  z.windH = function () { return 0.4; };
+  z.night = [{ t: 20.3, kind: 'info', text: 'Bats stream out of the cave at dusk.' }, { t: 22.6, kind: 'info', text: 'Rain on the plateau above (not seen from here).' }, { t: 23.8, kind: 'animal', text: 'A fox noses into the entrance.' }, { t: 25.6, kind: 'rise', text: 'The stream is rising and turning brown.' }, { t: 27.0, kind: 'flood', text: 'The stream spreads over the low floor of the entrance.' }];
+  return finish(z);
+}
+/* dune hollow: sand drift, no water, cold hollow */
+function zoneDune() {
+  var z = blank('dune', 'Dune hollow', 'outdoor'); z.wind = 'W'; z.noWater = true;
+  z.cfg = { fire: 'stove', food: 'sealed', latrine: 'dig', shelters: ['tent', 'bivouac'] };
+  z.meta = { place: 'Erg margin, between two dune ridges', alt: 410, seed: 9001, cell: 'F 230 · 120', low: 3, sky: 'clear; the wind rises and moves sand after midnight', KN: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 45, 128: 25, cold: 30 } };
+  z.note = 'A gravel hollow between two dune ridges. The west faces of the dunes are long and gentle; the east faces are steep slip faces where blown sand comes to rest. No water: the rig\'s tanks are the only water. No wood: the stove.';
+  z.HZN = { 128: 'in the sand drift under a slip face' };
+  var dune = function (x, y, cx, h) { var c = cx + 2.5 * Math.sin(y / 7), d = x - c; return d < 0 ? h * Math.exp(-d * d / 160) : h * Math.max(0, 1 - d / 7.5) * (d < 7.5 ? 1 : 0); };
+  eachCell(function (k, x, y) { var zz = Math.max(dune(x, y, 12, 6.5), dune(x, y, 66, 7.5)) + 0.15 * fbm(x / 6, y / 6, 91) + 0.012 * x;
+    z.Z[k] = zz; var hollow = zz < 0.9; z.GT[k] = hollow ? (fbm(x / 4, y / 4, 92) > -0.05 ? G.gravel : G.sand) : G.sand; z.AF[k] = -1;
+    [12, 66].forEach(function (cx) { var c = cx + 2.5 * Math.sin(y / 7), d = x - c; if (d > 4 && d < 14) z.HAZ[k] |= 128; });
+  });
+  var r = rng(93);
+  poisson(r, 5, 700, function (x, y) { return x > 24 && x < 58; }).forEach(function (p) { if (r() < 0.35) z.trees.push({ x: p.x, y: p.y, r: 0.12, cr: 0.8, h: 1, kind: 'krumm' }); });
+  addRock(z, 40, 22, 0.9, 0.7, 94); addRock(z, 33, 9, 0.7, 0.5, 95);
+  trailMark(z, [[24, 32], [32, 22], [42, 14], [50, 6], [54, 0]], 1.4);
+  z.labels = [[10, 30.5, 'dune ridge'], [66, 30.5, 'dune ridge'], [40, 3.2, 'interdune hollow']];
+  z.labelsKn = { 128: [24.5, 16.5, 'slip face: drift'], 16: [33, 24.6, 'jackal path'] };
+  z.tempt = [22, 16]; z.temptWhy = 'Tempting spot: tucked against the foot of the dune, out of the west wind.';
+  z.windH = function (t) { return t < 24.5 ? 0.5 : 0.9; };
+  z.night = [{ t: 23.2, kind: 'animal', text: 'A jackal trots through the hollow.' }, { t: 24.5, kind: 'wind', wind: 'NW', text: 'The wind rises and veers north-west; sand begins to move off the crests.' }, { t: 25.6, kind: 'drift', text: 'Sand streams over the dune crests and settles under the slip faces.' }];
+  return finish(z);
+}
+/* glacier (G5): tent on snow, snow walls, crevasse probing, seracs */
+function zoneGlacier() {
+  var z = blank('glacier', 'Glacier névé', 'outdoor'); z.wind = 'W'; z.noWater = 'snow'; z.noRig = true;
+  z.cfg = { fire: 'stove', food: 'carried', latrine: 'dig', shelters: ['tent', 'bivouac'], snowWall: true };
+  z.meta = { place: 'Upper glacier, under an icefall', alt: 3050, seed: 9001, cell: 'F 210 · 18', low: -11, bag: 7, sky: 'clear and very cold; wind and spindrift after midnight', KN: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 99, 64: 40, cold: 99 } };
+  z.note = 'A flat snow basin on the upper glacier, under an icefall. The rig cannot follow onto the ice: only carried food, water and gear count, and water comes from melting snow on the stove. A smooth band of snow crosses the basin where old crevasses are bridged over; probing finds them (reading counts as probing here). Snow walls cut the wind.';
+  z.HZN = { 64: 'over a bridged crevasse', 4: 'under the seracs' };
+  eachCell(function (k, x, y) { var zz = 0.06 * (32 - y) + 0.2 * fbm(x / 9, y / 9, 101) + (x > 68 ? 0.6 * (x - 68) : 0);
+    z.Z[k] = zz; z.GT[k] = x > 70 + 2 * Math.sin(y / 4) ? G.scree : G.snow; z.AF[k] = -1;
+    var b = (y - 6) - 0.45 * x - 2 * Math.sin(x / 6), cb = y - 0.33 * x - 3; if (Math.abs(b + 4) < 1.4 || Math.abs(cb - 8) < 1.1) z.HAZ[k] |= 64;
+    if (y < 3.5 + 1.2 * Math.sin(x / 5) && x < 66) { z.GT[k] = G.wall; z.Z[k] = 14; z.OBS[k] = 12; z.WF[k] = 1; } else z.WF[k] = -1;
+  });
+  for (var i = 0; i < 9; i++) { var x = 5 + i * 7 + (i % 2) * 2, y = 5.6 + 1.2 * Math.sin(x / 5) + (i % 3) * 0.8; addRock(z, x, y, 0.7 + (i % 3) * 0.35, 1.2, 160 + i); z.rocks[z.rocks.length - 1].ice = true; }
+  z.rockfall = function (x, y) { return x < 66 && y < 12 + 2 * Math.sin(x / 7); };
+  z.labels = [[30, 1.8, 'icefall and seracs'], [75, 18, 'moraine'], [36, 26.5, 'snow basin']];
+  z.labelsKn = { 64: [20, 23.6, 'bridged crevasses (probed)'] };
+  z.tempt = [36, 18]; z.temptWhy = 'Tempting spot: the smoothest, flattest snow in the basin, well away from the icefall.';
+  z.windH = function (t) { return t < 24.3 ? 0.5 : 0.9; };
+  z.night = [{ t: 24.3, kind: 'wind', wind: 'NW', text: 'The wind swings to the north-west and strengthens; spindrift hisses over the snow.' }, { t: 27.2, kind: 'crevasse', text: 'A dull boom runs through the ice.' }, { t: 28.6, kind: 'rockfall', text: 'A serac collapses in the icefall.' }];
+  return finish(z);
+}
+/* geothermal margin (GT6): warm ground, steam, gas pooling in a calm night */
+function zoneGeo() {
+  var z = blank('geo', 'Geothermal margin', 'outdoor'); z.wind = 'SW';
+  z.cfg = { fire: 'stove', food: 'cache', latrine: 'dig', shelters: ['tent', 'bivouac'] };
+  z.meta = { place: 'Edge of a sinter field (class 3), steppe', alt: 1180, seed: 101, cell: 'F 159 · 77', low: 1, sky: 'clear; the wind dies after midnight', KN: { 1: 0, 2: 0, 4: 30, 8: 0, 16: 40, 32: 35, cold: 30 } };
+  z.note = 'The margin of a sinter field: hot pools to the east with thin crust round them, warm ground in a halo around them, steppe to the west and a cooled runoff stream along the south that can be drunk. Class 3: camping on the margins only (GT6). Warm ground gives warmth; steam wets gear left out; in a calm night gas can pool in low hollows.';
+  z.HZN = { 4: 'on thin crust', 32: 'in a gas hollow' }; z.HOT = new Uint8Array(N); z.WARM = new Float32Array(N);
+  var pools = [[60, 12, 3.2], [70, 20, 2.4], [55, 24, 1.6], [74, 7, 1.8]];
+  eachCell(function (k, x, y) { var zz = 1.2 - 0.03 * x + 0.25 * fbm(x / 7, y / 7, 111) - 0.7 * gauss(x, y, 46, 8, 3.2), gt = x > 40 + 4 * Math.sin(y / 5) ? G.sinter : G.turf, warm = 0, crust = false;
+    pools.forEach(function (p) { var d = Math.hypot(x - p[0], (y - p[1]) * 1.1); if (d < p[2]) { gt = G.water; z.HOT[k] = 1; zz = -0.3; } else if (d < p[2] + 1.6) crust = true; warm = Math.max(warm, sm(p[2] + 12, p[2], d)); });
+    var sy = 29 - 0.06 * x + Math.sin(x / 6); if (Math.abs(y - sy) < 0.5 && x < 50) { gt = G.water; zz = -0.2; }
+    z.Z[k] = zz; z.GT[k] = gt; z.WARM[k] = warm; z.AF[k] = Math.max(-1, 0.5 - Math.abs(y - sy) * (x < 50 ? 1 : 99)); if (crust && gt !== G.water) z.HAZ[k] |= 4; if (gauss(x, y, 46, 8, 3.2) > 0.45) z.HAZ[k] |= 32;
+    z.WET[k] = Math.abs(y - sy) < 1.6 && x < 50 ? 0.6 : 0; });
+  pools.forEach(function (p) { eachCell(function (k, x, y) { var d = Math.hypot(x - p[0], (y - p[1]) * 1.1); if (d < p[2] + 0.2) z.AF[k] = Math.max(z.AF[k], p[2] - d); }); });
+  var r = rng(113);
+  [[26, 10, 1.2, 1.1], [18, 20, 0.9, 0.8], [34, 26, 1.0, 0.9]].forEach(function (p, i) { addRock(z, p[0], p[1], p[2], p[3], 114 + i); });
+  poisson(r, 5, 700, function (x, y) { return x < 36; }).forEach(function (p) { if (r() < 0.4) z.trees.push({ x: p.x, y: p.y, r: 0.12, cr: 0.8, h: 1.2, kind: 'krumm' }); });
+  z.vents = [[48, 7.5], [64, 4], [52, 17]];
+  trailMark(z, [[0, 14], [14, 16], [30, 22], [40, 27.5]], 1.4);
+  z.labels = [[62, 16.4, 'hot pools'], [16, 3, 'steppe'], [20, 30.6, 'runoff stream (cool)'], [48, 4.6, 'fumarole']];
+  z.labelsKn = { 4: [70, 27.6, 'thin crust'], 32: [44, 12, 'gas hollow'], 16: [12, 13.2, 'deer path to the stream'] };
+  z.tempt = [46, 9]; z.temptWhy = 'Tempting spot: the warm, sheltered hollow by the fumarole, the warmest ground on the margin.';
+  z.windH = function (t) { return t < 25.4 ? 0.4 : 0.05; };
+  z.night = [{ t: 23.5, kind: 'animal', text: 'Deer come down to drink at the cool stream.' }, { t: 25.4, kind: 'calm', text: 'The wind dies completely; steam hangs low over the field.' }];
+  return finish(z);
+}
+/* canyon ledge or dry bank (CN8): the V2 canyon zone with its night */
+function zoneCanyon2() {
+  var z = zoneCanyon(); z.name = 'Canyon ledge'; z.key = 'canyon';
+  z.meta = { place: 'Slot canyon, a sand bench', alt: 820, seed: 9001, cell: 'F 128 · 66', low: 6, sky: 'calm in the canyon; storm on the plateau after dark', KN: { 1: 20, 2: 0, 4: 35, 8: 0, 16: 99, cold: 99 } };
+  z.tempt = [40, 17.2]; z.temptWhy = 'Tempting spot: the flat gravel of the canyon floor, a step from the water.';
+  z.windH = function () { return 0.25; };
+  z.night = [{ t: 22.8, kind: 'info', text: 'A thunderstorm on the plateau upstream (only a flicker in the sky from here).' }, { t: 24.6, kind: 'rise', text: 'A roar upstream: the water is rising fast.' }, { t: 25.2, kind: 'flood', text: 'A flood wave fills the canyon floor.' }];
+  return z;
+}
+/* ridge wide point or portaledge (RM10, RM12) */
+function zoneRidge() {
+  var z = blank('ridge', 'Ridge wide point', 'outdoor'); z.wind = 'N'; z.noWater = 'carried'; z.noRig = true;
+  z.cfg = { fire: 'stove', food: 'carried', latrine: 'packout', shelters: ['tent', 'bivouac', 'portaledge'] };
+  z.meta = { place: 'Rock ridge, a wide point on the crest', alt: 2860, seed: 9001, cell: 'F 188 · 29', low: -3, bag: 3, sky: 'clear; wind swings south and rises; a storm far to the west', KN: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 99, cold: 99 } };
+  z.note = 'A wide point on a rock ridge, with steep faces on both sides. The rig waits at the foot: only carried food, water and gear count. A tent fits on the flat gravel of the wide point; a bivouac fits behind the gendarme; with Climbing 40 a portaledge can hang from two anchors on the south face (RM12: sleeps one, about 70% of a ground camp\'s rest, always exposed to the wind, never safe in a storm).';
+  var cy = function (x) { return 15.5 + 1.6 * Math.sin(x / 9); }, hw = function (x) { return 0.9 + 3.4 * gauss(x, 0, 40, 0, 6.5); };
+  eachCell(function (k, x, y) { var d = Math.abs(y - cy(x)) - hw(x), top = 8 + 0.04 * x + 0.4 * Math.sin(x / 3);
+    var zz = d < 0 ? top - 0.08 * (d + hw(x)) * 0 + 0.06 * fbm(x / 2, y / 2, 121) : top - 1.25 * d - 0.04 * d * d;
+    z.Z[k] = zz; z.GT[k] = d < 0 ? (hw(x) > 2 ? G.gravel : G.rock) : d < 3 ? G.rock : G.scree; z.AF[k] = -1; });
+  addRock(z, 47, cy(47) - 0.6, 1.5, 3.0, 122); addRock(z, 18, cy(18), 0.9, 1.6, 123); addRock(z, 63, cy(63) + 0.3, 1.1, 2.0, 124);
+  z.anchors = [[24, cy(24) + 3.4], [26.2, cy(26.2) + 3.5], [55, cy(55) + 3.2], [57.1, cy(57.1) + 3.3]];
+  z.labels = [[40, cy(40) - 5.6, 'wide point'], [47, cy(47) + 3.6, 'gendarme'], [12, 30.5, 'south face'], [12, 1.6, 'north face']];
+  z.tempt = [40, cy(40) + 3.6]; z.temptWhy = 'Tempting spot: the flat gravel at the south edge of the wide point, out of the north wind.';
+  z.windH = function (t) { return t < 24.8 ? 0.55 : 0.95; };
+  z.night = [{ t: 23.6, kind: 'info', text: 'Lightning far to the west; the storm tracks north, away from the ridge.' }, { t: 24.8, kind: 'wind', wind: 'S', text: 'The wind swings to the south and rises hard over the crest.' }];
+  return finish(z);
+}
+/* coast above the high-tide line (TD): wrack lines, a spring tide */
+function zoneCoast() {
+  var z = blank('coast', 'Coast: beach above the tide', 'outdoor'); z.wind = 'SW'; z.floodZ = 1.4; z.tide = { lo: 1.0, loKN: 15 };
+  z.cfg = { fire: 'fire', food: 'cache', latrine: 'dig', shelters: ['tent', 'bivouac'] };
+  z.meta = { place: 'Sandy cove, Atlantic coast', alt: 3, seed: 9001, cell: 'F 12 · 98', low: 7, sky: 'clear; full moon, spring tide at 02:40', KN: { 1: 40, 2: 0, 4: 0, 8: 0, 16: 40, cold: 99 } };
+  z.note = 'A sandy cove with dune grass and gorse behind. The fresh line of weed and driftwood marks the ordinary high tide; an older, bleached line higher up marks the spring tides. Tonight is a full moon: a spring tide.';
+  var ys = function (x) { return 24.5 + 1.8 * Math.sin(x / 11); };
+  eachCell(function (k, x, y) { var d = ys(x) - y, zz = d < 0 ? -0.6 : 0.2 + 0.095 * d + 1.6 * sm(13, 22, d) + 0.05 * fbm(x / 4, y / 4, 131);
+    if (x > 70) zz += 0.25 * (x - 70); var gt = d < 0 ? G.water : zz < 1.02 ? G.sand : zz < 2.1 ? G.sand : G.turf; if (x > 71 + Math.sin(y / 3)) gt = G.rock;
+    var sx = 12 + 1.5 * Math.sin(y / 5); if (Math.abs(x - sx) < 0.6 && d > 0) { gt = G.water; zz = Math.min(zz, 0.1); }
+    z.Z[k] = zz; z.GT[k] = gt; z.AF[k] = Math.max(-d, Math.abs(x - sx) < 0.6 && d > 0 ? 0.6 - Math.abs(x - sx) : -9); z.WET[k] = zz < 1.0 && d >= 0 ? 0.55 : 0; });
+  var r = rng(133);
+  for (var x = 15; x < 70; x += 2 + r() * 2.5) { [1.02, 1.36].forEach(function (lv, i) { for (var y = 4; y < 26; y += 0.25) { if (Math.abs(z.Z[cellAt(x, y)] - lv) < 0.05) { if (i === 0 || r() < 0.5) addLog(z, x, y, x + 0.8 + r() * (i ? 2 : 1.2), y + (r() - 0.5) * 0.6); break; } } }); }
+  poisson(r, 3.5, 900, function (x, y) { return y < 6 && x < 68; }).forEach(function (p) { if (r() < 0.5) z.trees.push({ x: p.x, y: p.y, r: 0.12, cr: 1.0, h: 1.4, kind: 'krumm' }); });
+  [[74, 12, 1.6, 1.8], [72, 20, 1.2, 1.2], [76, 26, 1.4, 1.5]].forEach(function (p, i) { addRock(z, p[0], p[1], p[2], p[3], 134 + i); });
+  trailMark(z, [[0, 6], [20, 8], [40, 8.5], [60, 7.5], [70, 5]], 1.4);
+  z.drinkNote = 'the stream, above the beach';
+  z.labels = [[40, 28.5, 'sea'], [30, 3, 'dune grass and gorse'], [76, 30.5, 'headland'], [9, 17, 'stream']];
+  z.labelsKn = { 1: [50, 14.2, 'spring-tide wrack (old)'], 16: [40, 6.9, 'fox path along the dunes'] };
+  z.tempt = [36, 17]; z.temptWhy = 'Tempting spot: firm, flat sand just above the fresh line of weed and driftwood.';
+  z.windH = function () { return 0.45; };
+  z.night = [{ t: 23.5, kind: 'animal', text: 'A fox works along the dune foot.' }, { t: 26.0, kind: 'rise', text: 'The tide is still coming in, higher than the weed line.' }, { t: 26.7, kind: 'flood', text: 'The spring tide peaks at the old wrack line.' }];
+  return finish(z);
+}
+/* tundra or bog (GC2): insects, wet ground, a dry esker */
+function zoneBog() {
+  var z = blank('bog', 'Tundra bog', 'outdoor'); z.wind = 'NW';
+  z.cfg = { fire: 'stove', food: 'cache', latrine: 'dig', shelters: ['tent', 'bivouac'] };
+  z.meta = { place: 'Tundra with bog pools and an esker', alt: 340, seed: 9001, cell: 'F 70 · 9', low: 9, summer: true, sky: 'clear; the wind drops late', KN: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 35, cold: 30 } };
+  z.note = 'Flat tundra with bog pools, moss and dwarf willow, crossed by a gravel esker two metres high. The bog is soft and wet and full of mosquitoes when the wind drops; the esker is dry and windy, and caribou walk along it. Pool water is peaty: filter it.';
+  z.INS = new Float32Array(N); z.drinkNote = 'peaty: filter';
+  var ex = function (y) { return 8 + 1.45 * y; };
+  eachCell(function (k, x, y) { var de = Math.abs(x - ex(y)) / 1.6, esk = 2.1 * Math.exp(-de * de * 0.08), zz = esk + 0.25 * fbm(x / 4, y / 4, 141), pool = fbm(x / 5, y / 4, 142);
+    var gt = esk > 1.2 ? G.gravel : esk > 0.5 ? G.turf : G.peat; if (pool > 0.32 && esk < 0.4) { gt = G.water; zz = -0.2; } z.Z[k] = zz; z.GT[k] = gt; z.AF[k] = pool > 0.32 && esk < 0.4 ? (pool - 0.32) * 10 : -1;
+    z.WET[k] = esk > 0.8 ? 0 : clamp(0.55 + pool * 0.8, 0, 1); z.INS[k] = esk > 1.2 ? 0.2 : clamp(0.65 + pool * 0.6, 0, 1); });
+  var r = rng(143);
+  poisson(r, 2.8, 2000, function () { return true; }).forEach(function (p) { if (r() < 0.35 && z.GT[cellAt(p.x, p.y)] !== G.water) z.trees.push({ x: p.x, y: p.y, r: 0.1, cr: 0.6, h: 0.8, kind: 'krumm' }); });
+  [[58, 8, 1.4, 1.6], [64, 24, 1.1, 1.2], [20, 26, 1.0, 1.1]].forEach(function (p, i) { addRock(z, p[0], p[1], p[2], p[3], 144 + i); });
+  trailMark(z, [[ex(0), 0], [ex(10), 10], [ex(20), 20], [ex(32), 32]], 1.6);
+  z.labels = [[ex(4) + 4.5, 3.4, 'esker'], [62, 15, 'bog pools'], [62, 10.4, 'erratic'], [12, 29, 'moss']];
+  z.labelsKn = { 16: [ex(14) - 5.2, 14, 'caribou path'] };
+  z.tempt = [24, 22]; z.temptWhy = 'Tempting spot: soft, level moss by a bog pool, out of the wind.';
+  z.windH = function (t) { return t < 22.8 ? 0.6 : 0.2; };
+  z.night = [{ t: 22.8, kind: 'calm', text: 'The wind drops; mosquitoes rise from the bog, and mist gathers over the pools.' }, { t: 24.4, kind: 'animal', text: 'A small band of caribou walks the esker.' }];
+  return finish(z);
+}
+/* swamp: hammock only */
+function zoneSwamp() {
+  var z = blank('swamp', 'Swamp forest', 'outdoor'); z.wind = 'E'; z.noRig = true; z.noWater = false;
+  z.cfg = { fire: 'stove', food: 'hang', latrine: 'packout', shelters: ['hammock'] };
+  z.meta = { place: 'Flooded forest, warm season', alt: 12, seed: 9001, cell: 'F 251 · 130', low: 19, summer: true, sky: 'warm and humid; a downpour after midnight', KN: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 45, cold: 99 } };
+  z.note = 'Flooded forest: shallow black water and mud between buttressed trunks, no ground dry or flat enough for a tent. Hammock only, with a tarp for the rain. The rig stays on the levee outside the map: only carried gear counts. An open channel runs through; big animals use it at night.';
+  z.INS = new Float32Array(N); z.drinkNote = 'swamp water: filter and boil';
+  var ch = function (x) { return 15 + 3 * Math.sin(x / 10); };
+  eachCell(function (k, x, y) { var dc = Math.abs(y - ch(x)), hum = fbm(x / 3, y / 3, 151) > 0.3; z.Z[k] = hum ? 0.15 : -0.15; z.GT[k] = dc < 1.6 ? G.water : hum ? G.turf : (fbm(x / 2, y / 5, 152) > 0 ? G.water : G.mud);
+    z.AF[k] = z.GT[k] === G.water ? 0.3 : -0.3; z.WET[k] = 0.95; z.INS[k] = dc < 2 ? 0.55 : 0.9; });
+  var r = rng(153);
+  poisson(r, 3.6, 3000, function (x, y) { return Math.abs(y - ch(x)) > 2; }).forEach(function (p) { addTree(z, { x: p.x, y: p.y, r: 0.35 + r() * 0.15, cr: 2.0 + r() * 0.9, h: 18, kind: 'cottonwood' }); });
+  trailMark(z, [[0, ch(0)], [20, ch(20)], [40, ch(40)], [60, ch(60)], [80, ch(80)]], 1.6);
+  z.labels = [[40, ch(40) + 0.4, 'open channel'], [12, 30.5, 'flooded forest']];
+  z.labelsKn = { 16: [62, ch(62) - 2.4, 'animal way (channel)'] };
+  z.tempt = [30, ch(30)]; z.temptWhy = 'Tempting spot: a hammock slung across the open channel, where the air moves and the midges are fewer.';
+  z.windH = function (t) { return 0.15; };
+  z.night = [{ t: 23.9, kind: 'animal', text: 'Something big moves down the channel, pushing a slow wave.' }, { t: 25.2, kind: 'rain', text: 'A warm downpour drums on the canopy.' }];
+  return finish(z);
+}
+
+var ZF = [zoneForest, zoneRiver, zoneCol, zoneLake, zoneCliff, zoneCaveMouth, zoneDune, zoneGlacier, zoneGeo, zoneCanyon2, zoneRidge, zoneCoast, zoneBog, zoneSwamp];
+var ZN = ['Forest clearing', 'River gravel bar', 'Alpine col', 'Lakeshore', 'Cliff foot: overhang and boulders', 'Cave mouth', 'Dune hollow', 'Glacier névé', 'Geothermal margin', 'Canyon ledge', 'Ridge wide point', 'Coast: beach above the tide', 'Tundra bog', 'Swamp forest'];
+var ZONES = [];
+function Z(i) { return ZONES[i] || (ZONES[i] = ZF[i]()); }
+
+
+/* ---------- wind shelter ---------- */
+var WINDS = { N: [0, 1], NE: [-0.707, 0.707], E: [-1, 0], SE: [-0.707, -0.707], S: [0, -1], SW: [0.707, -0.707], W: [1, 0], NW: [0.707, 0.707] };
+function shelterField(z, wk) {
+  if (z.shelterCache[wk]) return z.shelterCache[wk];
+  var v = WINDS[wk], S = new Float32Array(N);
+  for (var k = 0; k < N; k++) {
+    if (z.GT[k] === G.wall) { S[k] = 1; continue; }
+    var i = k % GX, j = (k / GX) | 0, x = (i + 0.5) * CS, y = (j + 0.5) * CS, ex = 1, base = z.Z[k] + 1.0;
+    for (var st = 1; st <= 28; st++) { var d = st * 0.5, sx = x - v[0] * d, sy = y - v[1] * d; if (sx < 0 || sy < 0 || sx >= ZW || sy >= ZH) break; var c = cellAt(sx, sy), hr = z.Z[c] + (z.CAN[c] ? 0 : z.OBS[c]) - base;
+      if (hr > 0) ex *= 1 - clamp(hr / (0.35 * d + 0.6), 0, 0.93); if (z.CAN[c]) ex *= 0.955; if (z.OVH[c]) ex *= 0.97; }
+    if (z.OVH[k]) ex *= 0.35;
+    S[k] = 1 - ex;
+  }
+  z.shelterCache[wk] = S; return S;
+}
+
+/* ---------- assets and rules ---------- */
+var FOOT = { wshelter: [2.8, 2.0], rshelter: [3.0, 2.6], igloo: [2.6, 2.6], tent: [2.4, 1.6], bivouac: [2.1, 0.8], rig: [2.0, 1.2], wood: [1.3, 0.8], portaledge: [2.0, 1.1] };
+function rectCells(x, y, w, h, ang) { var out = [], c = Math.cos(ang), s = Math.sin(ang); for (var u = -w / 2; u <= w / 2; u += 0.25) for (var v = -h / 2; v <= h / 2; v += 0.25) out.push([x + u * c - v * s, y + u * s + v * c]); return out; }
+function windAng(z, wk) { var v = WINDS[wk]; return Math.atan2(v[1], v[0]); }
+function nearestWater(z, x, y) { var best = 1e9, bx = 0, by = 0; z.waterCells.forEach(function (k) { var cx = (k % GX + 0.5) * CS, cy = (((k / GX) | 0) + 0.5) * CS, d = Math.hypot(cx - x, cy - y); if (d < best) { best = d; bx = cx; by = cy; } }); return { d: best, x: bx, y: by }; }
+function hazAt(z, x, y) { return z.HAZ[cellAt(x, y)]; }
+function hazName(h, z) { var o = (z && z.HZN) || {}; for (var i = 0; i < BITS.length; i++) { var b = BITS[i]; if (h & b && o[b]) return o[b]; } return h & 1 ? 'below the flood line' : h & 2 ? 'on the avalanche path' : h & 4 ? 'under rockfall' : h & 8 ? 'within reach of the dead tree' : h & 32 ? 'in a gas hollow' : h & 64 ? 'over a bridged crevasse' : h & 128 ? 'in the sand drift' : ''; }
+function treeClear(z, x, y, m) { return z.trees.every(function (t) { return t.kind === 'krumm' || Math.hypot(t.x - x, t.y - y) > t.r + m; }); }
+function wallCovers(S, W, wk) { var v = WINDS[wk], dx = W.x - S.x, dy = W.y - S.y, dl = Math.hypot(dx, dy) || 1; return dl < 3.6 && (dx * -v[0] + dy * -v[1]) / dl > 0.5; }
+function shelterCheck(z, A, wk) {
+  var S = shelterField(z, wk), out = { cells: [], ok: true, fails: [] };
+  if (A.type === 'hammock') {
+    var t1 = z.trees[A.a], t2 = z.trees[A.b]; A.x = (t1.x + t2.x) / 2; A.y = (t1.y + t2.y) / 2; var sp = Math.hypot(t1.x - t2.x, t1.y - t2.y);
+    out.spacing = sp; out.cells = [[A.x, A.y]];
+  } else out.cells = rectCells(A.x, A.y, FOOT[A.type][0], FOOT[A.type][1], A.ang || 0);
+  var sl = 0, wet = 0, root = 0, rock = false, haz = 0, cold = 0, sh = 0, water = false, wall = false;
+  out.cells.forEach(function (p) { var k = cellAt(p[0], p[1]); sl = Math.max(sl, z.SL[k]); wet = Math.max(wet, z.WET[k]); root = Math.max(root, z.ROOT[k]); if (z.OBS[k] > 0.2 && !z.CAN[k]) rock = true; if (z.OBS[k] > 0.2 && z.CAN[k] && !treeClear(z, p[0], p[1], 0)) rock = true; haz |= z.HAZ[k]; cold = Math.max(cold, z.COLD[k]); sh += S[k]; if (z.GT[k] === G.water) water = true; if (z.GT[k] === G.wall) wall = true; });
+  sh /= out.cells.length;
+  out.sl = sl; out.wet = wet; out.root = root; out.rock = rock; out.haz = haz; out.cold = cold; out.sh = sh; out.water = water || wall;
+  var kc = cellAt(A.x, A.y); out.ins = z.INS ? z.INS[kc] : 0; out.warm = z.WARM ? z.WARM[kc] : 0; out.cave = z.CAVE ? !!z.CAVE[kc] : false; out.ovh = !!z.OVH[kc];
+  out.tlo = z.TLO ? out.cells.some(function (p) { return z.TLO[cellAt(p[0], p[1])]; }) : false;
+  if (CONS[A.type]) { out.sh = Math.max(out.sh, CONS[A.type].sh); out.water = false; out.rock = false; }
+  if (A.type === 'portaledge') { out.sh = 0; out.anch = (z.anchors || []).filter(function (p) { return Math.hypot(p[0] - A.x, p[1] - A.y) < 2.2; }).length; }
+  if (z.cfg.snowWall && st.assets && st.assets.swall && A === st.assets.shelter && wallCovers(A, st.assets.swall, wk)) out.sh = Math.max(out.sh, 0.8);
+  return out;
+}
+/* ---------- knowledge: planners warn, cost and mark only what has been seen (CS3) ---------- */
+var HZN = { 1: 'flood ground', 2: 'avalanche path', 4: 'rockfall', 8: 'dead tree', 16: 'animal trail', 32: 'gas hollow', 64: 'hidden crevasses', 128: 'sand drift' };
+var BITS = [1, 2, 4, 8, 16, 32, 64, 128];
+function present(z) { var m = 0; for (var k = 0; k < N; k++) m |= z.HAZ[k]; return m; }
+function knownBit(z, b) { var KN = z.meta.KN; if (b === 'cold') return st.read[z.key] >= KN.cold; var d = KN[b] == null ? 0 : KN[b]; return d === 0 || (st.read[z.key] >= d); }
+function KH(z) { var m = 0; BITS.forEach(function (b) { if (knownBit(z, b)) m |= b; }); return m; }
+function trailDist(z, x, y) { if (!z.trail) return 1e9; var best = 1e9, P = z.trail; for (var i = 0; i < P.length - 1; i++) { var a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t0 = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / L2, 0, 1); best = Math.min(best, Math.hypot(x - a[0] - dx * t0, y - a[1] - dy * t0)); } return best; }
+function evaluate(z, st, truth) {
+  var wk = st.wind, S = shelterField(z, wk), A = st.assets, rules = [], cfg = z.cfg, v = WINDS[wk];
+  var R = function (cat, text, ok, w, kind) { rules.push({ cat: cat, text: text, ok: ok, w: w, kind: kind }); };
+  var km = truth ? 255 : KH(z), coldK = truth || knownBit(z, 'cold'), NR = null;   // NR: not read yet, shown grey and not counted
+  var sh = A.shelter, sc = shelterCheck(z, sh, wk), cave = z.kind === 'cave';
+  R('Shelter', cave ? 'Out of the draught' : 'Out of the wind', sc.sh >= 0.5, 3, 'wind');
+  if (!cave) R('Shelter', 'Off cold-air pools', coldK ? sc.cold < 0.3 : NR, 2, 'warm');
+  if (z.floodZ != null) R('Shelter', z.tide ? 'Above the spring-tide line (old wrack)' : 'Above the flood line', km & 1 ? !(sc.haz & 1) : NR, 4, 'safe');
+  if (z.tide && !(km & 1)) R('Shelter', 'Above the high-tide line (fresh wrack)', st.read[z.key] >= z.tide.loKN ? !sc.tlo : NR, 3, 'safe');
+  if (z.INS) R('Shelter', 'Out of the insects (closed tent, wind or smoke, GC2)', sh.type === 'tent' || sc.ins < 0.5 || sc.sh < 0.25, 2, 'rest');
+  if (z.WARM) R('Shelter', 'On warm ground (GT6)', sc.warm > 0.3, 1, 'warm');
+  if (z.CAVE) R('Shelter', 'Under the roof: dry, at the cave\'s steady temperature', sc.cave, 2, 'warm');
+  else if (z.key === 'cliff') R('Shelter', 'Under the overhang (rain kept off, WS2)', sc.ovh, 1, 'rest');
+  if (cfg.snowWall) R('Shelter', 'Snow wall on the windward side', !!A.swall && wallCovers(sh, A.swall, wk), 2, 'wind');
+  var hz = sc.haz & 238 & km; R('Shelter', 'Off hazard ground' + (hz ? ' (' + hazName(hz, z) + ')' : ''), !hz, 4, 'safe');
+  if (z.trail) { var td = trailDist(z, sh.x, sh.y); R('Shelter', 'Sleep spot ≥ 15 m from the animal trail' + (km & 16 ? ' (' + Math.round(td) + ' m)' : ''), km & 16 ? td >= 15 : NR, 2, 'safe'); }
+  if (sh.type === 'tent') R('Shelter', 'Tent flat, dry, no roots or rocks', sc.sl < 6 && sc.wet < 0.4 && sc.root < 0.35 && !sc.rock && !sc.water, 3, 'rest');
+  if (sh.type === 'bivouac') R('Shelter', 'Bivouac against a lee obstacle', sc.sh >= 0.6 && sc.sl < 12 && !sc.rock && !sc.water, 3, 'rest');
+  if (sh.type === 'hammock') R('Shelter', 'Hammock trees 3.5–5.5 m apart', sc.spacing >= 3.5 && sc.spacing <= 5.5, 3, 'rest');
+  if (CONS[sh.type]) R('Shelter', CONS[sh.type].name.charAt(0).toUpperCase() + CONS[sh.type].name.slice(1) + ' finished and slept in (' + CONS[sh.type].note + ')', true, 3, 'rest');
+  if (sh.type === 'portaledge') { R('Shelter', 'Portaledge hung from 2 anchors (RM12)', sc.anch >= 2, 3, 'rest'); R('Shelter', 'Portaledge: always exposed to the wind, never safe in a storm', true, 0, 'safe'); }
+  // water
+  if (z.noWater) R('Water', z.noWater === 'snow' ? 'Water from melted snow on the stove' : z.noWater === 'carried' ? 'Carried water only (the rig is out of reach)' : 'Water from the rig\'s tanks (none here)', true, 0, 'rest');
+  else { var nw = nearestWater(z, sh.x, sh.y);
+  R('Water', 'Drinkable water within 150 m (' + Math.round(nw.d) + ' m' + (z.drinkNote ? ', ' + z.drinkNote : '') + ')', nw.d <= 150, 2, 'rest'); }
+  R('Water', 'Water bags within 3 m of the sleep spot', Math.hypot(A.water.x - sh.x, A.water.y - sh.y) <= 3.2, 1, 'rest');
+  // fire or stove
+  var ftype = A.fire.type, F = A.fire, fd = Math.hypot(F.x - sh.x, F.y - sh.y), dot = fd > 0 ? ((F.x - sh.x) * v[0] + (F.y - sh.y) * v[1]) / fd : 0, fk = cellAt(F.x, F.y);
+  var fname = ftype === 'stove' ? 'Stove' : 'Fire';
+  R(fname, fname + ' downwind of the shelter' + (cave ? ' (downdraught)' : ''), dot > 0.5, 3, 'safe');
+  R(fname, ftype === 'stove' ? 'Stove 1.5–4 m from the sleep spot' : 'Fire 3–8 m from the shelter', ftype === 'stove' ? fd >= 1.5 && fd <= 4.2 : fd >= 3 && fd <= 8.2, 2, 'warm');
+  if (ftype === 'fire') {
+    var mineral = MINERAL[z.GT[fk]] || (z.ROOT[fk] < 0.15 && z.WET[fk] < 0.4 && (z.GT[fk] === G.grass || z.GT[fk] === G.forest));
+    R('Fire', 'On mineral ground' + (MINERAL[z.GT[fk]] ? '' : ' (cleared to mineral soil)'), mineral && z.GT[fk] !== G.water && z.GT[fk] !== G.snow, 2, 'safe');
+    R('Fire', 'Clear of roots and overhanging branches', z.ROOT[fk] < 0.15 && !z.CAN[fk] && treeClear(z, F.x, F.y, 2.5), 2, 'safe');
+    if (cfg.noFireUnder) R('Fire', 'Not under the overhang (soot, spalling roof)', !z.OVH[fk], 1, 'safe');
+    if (!A.wood) R('Fire', 'Wood store by the fire (none: the fire dies early)', false, 2, 'warm'); else { R('Fire', 'Wood store within 3 m of the fire', Math.hypot(A.wood.x - F.x, A.wood.y - F.y) <= 3.2, 2, 'warm');
+    var wdot = ((A.wood.x - F.x) * v[0] + (A.wood.y - F.y) * v[1]) / (Math.hypot(A.wood.x - F.x, A.wood.y - F.y) || 1);
+    R('Fire', 'Wood store not downwind of the fire (sparks)', wdot < 0.3, 1, 'safe'); }
+    var wood = z.logs.filter(function (l) { return Math.hypot((l[0] + l[2]) / 2 - F.x, (l[1] + l[3]) / 2 - F.y) < 25; }).length;
+    R('Fire', 'Deadwood within 25 m (' + wood + ' logs)', wood >= 2, 1, 'warm');
+  }
+  R(fname, fname + ' off flood and hazard ground', !(z.HAZ[fk] & km & 239), 1, 'safe');
+  // rig
+  if (A.rig.hidden) R('Rig', 'Rig out of reach: only carried food, water and gear count', true, 0, 'rest');
+  else { var rd = Math.hypot(A.rig.x - sh.x, A.rig.y - sh.y), rk = cellAt(A.rig.x, A.rig.y);
+  R('Rig', 'Rig within reach (≤ 5 m)', rd <= 5.2, 2, 'rest');
+  R('Rig', 'Rig parked on firm, level ground', z.SL[rk] < 12 && z.GT[rk] !== G.water && z.GT[rk] !== G.wall && !(z.HAZ[rk] & km & 1), 1, 'rest'); }
+  // food
+  if (cfg.food === 'sealed') R('Food', 'Food sealed in the rig', true, 2, 'safe');
+  else if (cfg.food === 'carried') R('Food', 'Food carried, sealed in the pack', true, 2, 'safe');
+  else { var fdist = Math.hypot(A.food.x - sh.x, A.food.y - sh.y);
+    R('Food', (cfg.food === 'hang' ? 'Food hung' : 'Food cached under rocks') + ' ≥ 30 m from the sleep spot (' + Math.round(fdist) + ' m)', fdist >= 30, 3, 'safe');
+    if (cfg.food === 'hang') R('Food', 'Hung from a living tree', z.trees.some(function (t) { return !t.dead && t.kind !== 'krumm' && Math.hypot(t.x - A.food.x, t.y - A.food.y) < 1.6; }), 1, 'safe');
+    else R('Food', 'Cache against a boulder', z.rocks.some(function (r) { return Math.hypot(r.x - A.food.x, r.y - A.food.y) < r.r + 1.2; }), 1, 'safe'); }
+  // latrine
+  if (cfg.latrine === 'packout') R('Latrine', 'Waste packed out (detail zone rule)', true, 1, 'safe');
+  else if (!A.latrine) R('Latrine', 'No latrine (fine for one night; over several days it fouls the water and draws animals)', true, 0, 'safe');
+  else { var L = A.latrine, lw = nearestWater(z, L.x, L.y).d, ld = Math.hypot(L.x - sh.x, L.y - sh.y), lower = z.Z[cellAt(L.x, L.y)] < z.Z[cellAt(sh.x, sh.y)] - 0.3;
+    R('Latrine', 'Latrine ≥ 20 m from water (' + Math.round(lw) + ' m)', lw >= 20, 2, 'safe');
+    R('Latrine', 'Latrine downhill and away from camp (≥ 20 m)', lower && ld >= 20, 1, 'rest'); }
+  // optional
+  if (A.line) { var lm = cellAt((A.line.x1 + A.line.x2) / 2, (A.line.y1 + A.line.y2) / 2); R('Extras', 'Drying line in the wind', S[lm] < 0.5, 1, 'rest'); if (z.WARM) R('Extras', 'Drying line out of the steam (GT6)', z.WARM[lm] < 0.3, 1, 'rest'); }
+  if (A.tarp) R('Extras', A.rig.hidden ? 'Tarp over the work area' : 'Tarp over the work area by the rig', Math.hypot(A.tarp.x - (A.rig.hidden ? A.fire.x : A.rig.x), A.tarp.y - (A.rig.hidden ? A.fire.y : A.rig.y)) < 3.5, 1, 'rest');
+  // quality
+  var cats = { wind: [0, 0], warm: [0, 0], rest: [0, 0], safe: [0, 0] };
+  rules.forEach(function (r) { if (r.ok === null) return; cats[r.kind][1] += r.w; if (r.ok) cats[r.kind][0] += r.w; });
+  var shelterVal = clamp(sc.sh * 1.2, 0, 1);
+  var q = { shelter: Math.round(100 * (0.6 * shelterVal + 0.4 * cats.wind[0] / Math.max(1, cats.wind[1]))), warmth: Math.round(100 * (cats.warm[0] / Math.max(1, cats.warm[1]) * 0.8 + 0.2 * (1 - (coldK ? sc.cold : 0)))), rest: Math.round(100 * cats.rest[0] / Math.max(1, cats.rest[1])), safety: Math.round(100 * cats.safe[0] / Math.max(1, cats.safe[1])) };
+  q.total = Math.round((q.shelter * 0.3 + q.warmth * 0.2 + q.rest * 0.2 + q.safety * 0.3));
+  return { rules: rules, q: q, sc: sc };
+}
+
+/* ---------- quick placement ---------- */
+function quickPlace(z, type, wk) {
+  var v = WINDS[wk], S = shelterField(z, wk), cfg = z.cfg, msg = [], A = {}, ang = windAng(z, wk), km = KH(z), ck = knownBit(z, 'cold');
+  function scoreShelter(c, x, y) {
+    var nw = nearestWater(z, x, y).d;
+    var bad = (c.haz & km & 239 ? 6 : 0) + (km & 16 && trailDist(z, x, y) < 15 ? 2 : 0) + (z.INS && type !== 'tent' && c.ins > 0.5 ? 2 : 0) + (x + v[0] * 5 < 1 || x + v[0] * 5 > ZW - 1 || y + v[1] * 5 < 1 || y + v[1] * 5 > ZH - 1 ? 2 : 0) + (c.water ? 9 : 0) + (c.rock ? 3 : 0) + (type === 'tent' ? (c.sl >= 6 ? 2 + c.sl / 6 : 0) + (c.wet >= 0.4 ? 2 : 0) + (c.root >= 0.35 ? 1.5 : 0) : 0) + (type === 'bivouac' && c.sh < 0.6 ? 2 : 0) + (type === 'hammock' && (c.spacing < 3.5 || c.spacing > 5.5) ? 4 : 0) + (ck && c.cold >= 0.3 ? 1.5 : 0) + (c.sh < 0.5 ? 1 : 0);
+    return { bad: bad, s: 3 * c.sh - 1.5 * (ck ? c.cold : 0) - 0.05 * c.sl - c.wet + (nw < 150 ? 0.6 - nw / 300 : -1) };
+  }
+  var w2 = st.read[z.key] >= 35 && z.night ? (z.night.filter(function (e) { return e.kind === 'wind'; })[0] || {}).wind : null;
+  if (w2) msg.push('The reading saw the wind change coming (from ' + w2 + ' in the night): quick mode looks for a spot sheltered from both winds.');
+  var best = null;
+  if (CONS[type]) { var cc = st.cons[z.key]; if (cc && cc.done && cc.type === type) best = { A: { type: type, x: cc.x, y: cc.y, ang: cc.ang }, s: { bad: 0, s: 0 } }; else type = 'tent'; }
+  if (type === 'portaledge') { var an = z.anchors || []; for (var ia = 0; ia < an.length; ia++) for (var ib = ia + 1; ib < an.length; ib++) { var dA = Math.hypot(an[ia][0] - an[ib][0], an[ia][1] - an[ib][1]); if (dA > 3.2) continue; var P = { type: 'portaledge', x: (an[ia][0] + an[ib][0]) / 2, y: (an[ia][1] + an[ib][1]) / 2 + 0.7, ang: Math.atan2(an[ib][1] - an[ia][1], an[ib][0] - an[ia][0]) }; if (!best) best = { A: P, s: { bad: 0, s: 0 } }; } }
+  if (type === 'hammock') {
+    for (var a = 0; a < z.trees.length; a++) for (var b = a + 1; b < z.trees.length; b++) { var t1 = z.trees[a], t2 = z.trees[b]; if (t1.dead || t2.dead || t1.kind === 'krumm' || t2.kind === 'krumm') continue; var d = Math.hypot(t1.x - t2.x, t1.y - t2.y); if (d < 3 || d > 6) continue;
+      var Hm = { type: 'hammock', a: a, b: b }, c = shelterCheck(z, Hm, wk), s = scoreShelter(c, Hm.x, Hm.y); if (!best || s.bad < best.s.bad || (s.bad === best.s.bad && s.s > best.s.s)) best = { A: Hm, s: s }; }
+    if (!best) { msg.push('No pair of living trees 3.5–5.5 m apart in this zone: a hammock is impossible here. Quick mode switched to a bivouac.'); type = 'bivouac'; }
+  }
+  if (!best) {
+    for (var y = 2.5; y < ZH - 2.5; y += 0.5) for (var x = 2.5; x < ZW - 2.5; x += 0.5) {
+      var T = { type: type, x: x, y: y, ang: ang }, c2 = shelterCheck(z, T, wk); if (w2) c2.sh = Math.min(c2.sh, shelterCheck(z, T, w2).sh); var s2 = scoreShelter(c2, x, y);
+      if (!best || s2.bad < best.s.bad || (s2.bad === best.s.bad && s2.s > best.s.s)) best = { A: T, s: s2 };
+    }
+  }
+  A.shelter = best.A; var sx = A.shelter.x, sy = A.shelter.y;
+  if (z.cfg.snowWall) A.swall = { type: 'swall', x: sx - v[0] * 2.0, y: sy - v[1] * 2.0, ang: ang + Math.PI / 2 };
+  if (best.s.bad > 0) msg.push('Quick mode found no spot that meets every shelter rule. It used the least bad one (degraded placement); the broken rules are listed below. Custom mode lets you look for another spot.');
+  // water bags toward the water
+  var nw = z.noWater ? { x: sx - v[1] * 2, y: sy + v[0] * 2 } : nearestWater(z, sx, sy), wa = Math.atan2(nw.y - sy, nw.x - sx);
+  A.water = { type: 'water', x: sx + Math.cos(wa) * 2, y: sy + Math.sin(wa) * 2 };
+  // fire / stove: downwind ring
+  var bestF = null, rMin = cfg.fire === 'stove' ? 1.6 : 3.5, rMax = cfg.fire === 'stove' ? 4 : 8;
+  for (var r = rMin; r <= rMax; r += 0.5) for (var da = -1.2; da <= 1.2; da += 0.1) {
+    var fa = ang + da, fx = sx + Math.cos(fa) * r, fy = sy + Math.sin(fa) * r; if (fx < 1 || fy < 1 || fx > ZW - 1 || fy > ZH - 1) continue; var k = cellAt(fx, fy);
+    var bad = (z.HAZ[k] & km ? 3 : 0) + (z.GT[k] === G.water || z.GT[k] === G.wall || z.GT[k] === G.snow ? 9 : 0) + (z.OBS[k] > 0.2 ? 5 : 0) + (z.SL[k] > 10 ? 2 : 0);
+    if (cfg.fire === 'fire') bad += (z.ROOT[k] >= 0.15 ? 2 : 0) + (z.CAN[k] || !treeClear(z, fx, fy, 2.5) ? 2 : 0) + (z.WET[k] > 0.4 ? 1 : 0) + (cfg.noFireUnder && z.OVH[k] ? 1 : 0);
+    var s = -Math.abs(da) * 2 - Math.abs(r - (rMin + 1)) * 0.3 + (MINERAL[z.GT[k]] ? 0.5 : 0) - 0.1 * z.SL[k] - z.logs.reduce(function (m, l) { return Math.min(m, Math.hypot((l[0] + l[2]) / 2 - fx, (l[1] + l[3]) / 2 - fy)); }, 99) * 0.02;
+    if (!bestF || bad < bestF.bad || (bad === bestF.bad && s > bestF.s)) bestF = { x: fx, y: fy, bad: bad, s: s };
+  }
+  A.fire = { type: cfg.fire, x: bestF.x, y: bestF.y };
+  // wood store: beside the fire, crosswind or upwind
+  if (cfg.fire === 'fire') { var bw = null; for (var wa2 = 0; wa2 < 6.28; wa2 += 0.2) { var wx = A.fire.x + Math.cos(wa2) * 2.2, wy = A.fire.y + Math.sin(wa2) * 2.2, k2 = cellAt(wx, wy), dt = Math.cos(wa2) * v[0] + Math.sin(wa2) * v[1];
+      var s3 = -dt - (z.WET[k2] > 0.4 ? 2 : 0) - (z.GT[k2] === G.water || z.GT[k2] === G.wall || z.OBS[k2] > 0.2 ? 9 : 0) - (z.HAZ[k2] & km ? 1 : 0) - 0.1 * z.SL[k2] - (Math.hypot(wx - sx, wy - sy) < 1.8 ? 3 : 0); if (!bw || s3 > bw.s) bw = { x: wx, y: wy, s: s3 }; }
+    A.wood = { type: 'wood', x: bw.x, y: bw.y, ang: ang + Math.PI / 2 }; }
+  // rig: within reach, on the side away from the fire, level
+  var br = null; for (var ra = 0; ra < 6.28; ra += 0.2) for (var rr = 2.6; rr <= 4.6; rr += 0.5) { var rx = sx + Math.cos(ra) * rr, ry = sy + Math.sin(ra) * rr; if (rx < 1 || ry < 1 || rx > ZW - 1 || ry > ZH - 1) continue; var k3 = cellAt(rx, ry);
+    var s4 = -(z.SL[k3] >= 12 ? 5 : 0) - (z.GT[k3] === G.water || z.GT[k3] === G.wall || z.OBS[k3] > 0.2 ? 9 : 0) - ((z.HAZ[k3] & km & 1) ? 4 : 0) - 0.08 * z.SL[k3] - Math.abs(Math.hypot(rx - A.fire.x, ry - A.fire.y) - 3.5) * 0.3 - (z.ROOT[k3] > 0.5 ? 0.5 : 0) + (z.CAN[k3] ? 0 : 0);
+    if (!br || s4 > br.s) br = { x: rx, y: ry, s: s4 }; }
+  A.rig = z.noRig ? { type: 'rig', hidden: true, x: -99, y: -99, ang: 0 } : { type: 'rig', x: br.x, y: br.y, ang: ang };
+  var tb = A.rig.hidden ? A.shelter : A.rig; A.tarp = { type: 'tarp', x: tb.x + (A.fire.x - tb.x) * 0.35, y: tb.y + (A.fire.y - tb.y) * 0.35, ang: ang };
+  // food
+  if (cfg.food === 'hang') { var bt = null; z.trees.forEach(function (t, i) { if (t.dead || t.kind === 'krumm') return; var d = Math.hypot(t.x - sx, t.y - sy); if (d < 30) return; var s5 = -Math.abs(d - 34) - (z.HAZ[cellAt(t.x, t.y)] & km ? 3 : 0); if (!bt || s5 > bt.s) bt = { t: t, s: s5 }; });
+    if (bt) A.food = { type: 'food', x: bt.t.x + 1.1, y: bt.t.y }; else { A.food = { type: 'food', x: sx + 10, y: sy }; msg.push('No living tree 30 m or more from the sleep spot: the food cannot be hung far enough.'); } }
+  else if (cfg.food === 'cache') { var bc = null; z.rocks.forEach(function (r) { var d = Math.hypot(r.x - sx, r.y - sy); if (d < 30 || r.h < 0.5) return; var s6 = -Math.abs(d - 33) - (z.HAZ[cellAt(r.x, r.y)] & km & 5 ? 5 : 0); if (!bc || s6 > bc.s) bc = { r: r, s: s6 }; });
+    if (bc) A.food = { type: 'food', x: bc.r.x + bc.r.r + 0.4, y: bc.r.y }; else A.food = { type: 'food', x: clamp(sx + 32, 2, ZW - 2), y: sy }; }
+  // latrine
+  if (cfg.latrine === 'dig') { var bl = null; for (var ly = 1; ly < ZH - 1; ly += 1) for (var lx = 1; lx < ZW - 1; lx += 1) { var k4 = cellAt(lx, ly); if (z.GT[k4] === G.water || z.OBS[k4] > 0.2 || (z.HAZ[k4] & km)) continue; var lw = nearestWater(z, lx, ly).d, ld = Math.hypot(lx - sx, ly - sy), lower = z.Z[k4] < z.Z[cellAt(sx, sy)] - 0.3;
+      var s7 = (lw >= 20 ? 3 : lw / 10) + (ld >= 20 ? 2 : 0) + (lower ? 1 : 0) + z.flowX * (lx - sx) * 0.01 - ld * 0.02 - (z.SL[k4] > 15 ? 1 : 0); if (!bl || s7 > bl.s) bl = { x: lx, y: ly, s: s7 }; }
+    A.latrine = { type: 'latrine', x: bl.x, y: bl.y }; }
+  // drying line: between two trees or from the rig to a tree, in the wind
+  var bln = null; var anchors = z.trees.filter(function (t) { return !t.dead && t.kind !== 'krumm'; }).map(function (t) { return [t.x, t.y]; }).concat(A.rig.hidden ? [] : [[A.rig.x, A.rig.y]]);
+  for (var p = 0; p < anchors.length; p++) for (var q2 = p + 1; q2 < anchors.length; q2++) { var a1 = anchors[p], a2 = anchors[q2], dl = Math.hypot(a1[0] - a2[0], a1[1] - a2[1]); if (dl < 2.5 || dl > 6) continue; var mx = (a1[0] + a2[0]) / 2, my = (a1[1] + a2[1]) / 2, dm = Math.hypot(mx - sx, my - sy); if (dm > 10 || dm < 2) continue;
+    var s8 = -S[cellAt(mx, my)] * 3 - dm * 0.1 - (z.HAZ[cellAt(mx, my)] & km ? 2 : 0); if (!bln || s8 > bln.s) bln = { x1: a1[0], y1: a1[1], x2: a2[0], y2: a2[1], s: s8 }; }
+  if (bln) A.line = { type: 'line', x1: bln.x1, y1: bln.y1, x2: bln.x2, y2: bln.y2 };
+  var size = st.size || 'camp';
+  if (size === 'bivouac') { if (A.fire.type === 'fire') { A.fire = { type: 'stove', x: sx + (A.fire.x - sx) * 0.4, y: sy + (A.fire.y - sy) * 0.4 }; } delete A.wood; }
+  if (size !== 'base') { delete A.latrine; delete A.tarp; delete A.line; }
+  return { assets: A, msg: msg, type: type };
+}
+
+/* ---------- rendering ---------- */
+var cv = document.getElementById('cv'), ctx = cv.getContext('2d'), ovc = document.getElementById('ov'), octx = ovc.getContext('2d'), sv = document.getElementById('sv');
+var st = { zone: 0, type: 'tent', wind: 'W', mode: 'quick', haz: true, wind_on: false, links: true, topo: true, light: 'day', assets: null, msg: [], skill: 30, read: {}, traces: {}, away: false, stay: null, build: { refl: false, rack: false, smoke: false }, craft: false, camping: 50, heat: null, size: 'camp', fireLevel: 'normal', night: null };
+function sampleF(F, x, y) { var fx = x / CS - 0.5, fy = y / CS - 0.5, i = clamp(Math.floor(fx), 0, GX - 2), j = clamp(Math.floor(fy), 0, GY - 2), u = clamp(fx - i, 0, 1), v = clamp(fy - j, 0, 1), k = j * GX + i;
+  return F[k] * (1 - u) * (1 - v) + F[k + 1] * u * (1 - v) + F[k + GX] * (1 - u) * v + F[k + GX + 1] * u * v; }
+function sampleZ(z, x, y) { var fx = x / CS - 0.5, fy = y / CS - 0.5, i = clamp(Math.floor(fx), 0, GX - 2), j = clamp(Math.floor(fy), 0, GY - 2), u = clamp(fx - i, 0, 1), v = clamp(fy - j, 0, 1), k = j * GX + i;
+  return z.Z[k] * (1 - u) * (1 - v) + z.Z[k + 1] * u * (1 - v) + z.Z[k + GX] * (1 - u) * v + z.Z[k + GX + 1] * u * v; }
+function drawGround(z) {
+  var img = ctx.createImageData(W, H), D = img.data, survey = z.kind !== 'outdoor';
+  for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
+    var x = px / PX, y = py / PX, jx = x + 0.35 * (vn(px / 5, py / 5, 4) - 0.5), jy = y + 0.35 * (vn(px / 5, py / 5, 5) - 0.5), k = cellAt(jx, jy), gt = z.GT[k], o = (py * W + px) * 4;
+    var wf = sampleF(z.WF, x, y), af = sampleF(z.AF, x, y); if (wf > 0) gt = G.wall; else if (gt === G.wall) gt = G.silt; if (af > 0) gt = G.water; else if (gt === G.water) gt = z.kind === 'cave' ? G.mud : z.kind === 'canyon' ? G.gravel : G.mud;
+    var c = GCOL[gt];
+    var r = c[0], g = c[1], b = c[2];
+    var dzx = sampleZ(z, x + 0.25, y) - sampleZ(z, x - 0.25, y), dzy = sampleZ(z, x, y + 0.25) - sampleZ(z, x, y - 0.25), shade = clamp(1 + (-dzx - dzy) * (survey ? 0.35 : 0.6), 0.75, 1.2);
+    if (gt === G.wall) { var hv = hash(px, py, 7) * 18 + vn(px / 9, py / 9, 8) * 20; r = 120 + hv; g = 114 + hv; b = 106 + hv; if (z.key === 'glacier') { r = 168 + hv * 0.6; g = 198 + hv * 0.6; b = 222; } if (((px + py) % 9) === 0) { r -= 35; g -= 35; b -= 35; } shade = 1; }
+    if (gt === G.water && z.HOT && z.HOT[k]) { r = 96; g = 178; b = 192; }
+    var n = (hash(px, py, 2) - 0.5) * 14 + vn(px / 3, py / 3, 3) * 10 - 5;
+    if (gt === G.forest) n += vn(px / 2, py / 2, 6) * 18 - 9;
+    if (gt === G.scree || gt === G.gravel) n += (hash(px >> 1, py >> 1, 6) - 0.5) * 30;
+    if (gt === G.sand) n += Math.sin((px + py * 0.3) / 2.2) * 4;
+    if (gt === G.water) { n = vn(px / 6, py / 2, 9) * 16 - 8; shade = 1; }
+    if (gt === G.snow) { n = n * 0.3; }
+    var wet = z.WET[k]; if (wet > 0.3 && gt !== G.water) { r -= 18 * wet; g -= 12 * wet; b -= 4 * wet; }
+    if (z.OVH[k]) { r *= 0.86; g *= 0.86; b *= 0.88; }
+    D[o] = clamp(r * shade + n, 0, 255); D[o + 1] = clamp(g * shade + n, 0, 255); D[o + 2] = clamp(b * shade + n, 0, 255); D[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  groundDetail(z);
+}
+function heatField(z) {
+  var S = shelterField(z, st.wind), ck = knownBit(z, 'cold'), km = KH(z), ws = z.windH(21), out = new Float32Array(N), part = st.heat;
+  for (var k = 0; k < N; k++) {
+    if (z.GT[k] === G.water || z.GT[k] === G.wall || (z.OBS[k] > 0.2 && !z.CAN[k])) { out[k] = -1; continue; }
+    var sh = S[k], wa = z.CAVE && z.CAVE[k] ? 1 : clamp(1 - 0.55 * (ck ? z.COLD[k] : 0) - 0.5 * (1 - sh) * ws + (z.WARM ? 0.5 * z.WARM[k] : 0), 0, 1), re = clamp(1 - z.SL[k] / 12, 0, 1) * (1 - 0.7 * z.WET[k]) * (1 - 0.6 * z.ROOT[k]) * (z.INS ? 1 - 0.45 * z.INS[k] : 1), h = z.HAZ[k] & km, sa = h & 239 ? 0.05 : h & 16 ? 0.45 : 1;
+    out[k] = part === 'shelter' ? sh : part === 'warmth' ? wa : part === 'rest' ? re : part === 'safety' ? sa : 0.3 * sh + 0.2 * wa + 0.2 * re + 0.3 * sa;
+  }
+  return out;
+}
+function ramp(v) { var a = [178, 74, 58], b = [226, 180, 74], c = [78, 138, 58]; var f = v < 0.5 ? v / 0.5 : (v - 0.5) / 0.5, p = v < 0.5 ? a : b, q = v < 0.5 ? b : c; return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f]; }
+function drawOverlayCanvas(z) {
+  octx.clearRect(0, 0, W, H); var img = octx.createImageData(W, H), D = img.data, S = st.wind_on ? shelterField(z, st.wind) : null, km = KH(z), ck = knownBit(z, 'cold'), HF = st.heat && st.read[z.key] != null && !st.night ? heatField(z) : null;
+  for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
+    var k = cellAt(px / PX, py / PX), o = (py * W + px) * 4;
+    if (HF && HF[k] >= 0) { var c = ramp(HF[k]); D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 82; }
+    else if (S && z.GT[k] !== G.wall) { var s = S[k]; D[o] = 230 - 170 * s; D[o + 1] = 120 + 60 * s; D[o + 2] = 80 + 120 * s; D[o + 3] = 95; }
+    if (st.haz) { var h = z.HAZ[k] & km & 239;
+      if (h && ((px - py) % (h & 1 && !(h & 238) ? 12 : 9) + 12) % (h & 1 && !(h & 238) ? 12 : 9) === 0) { if (h & 238) { D[o] = 178; D[o + 1] = 74; D[o + 2] = 58; D[o + 3] = 200; } else { D[o] = 40; D[o + 1] = 100; D[o + 2] = 170; D[o + 3] = 120; } }
+      else if (z.INS && z.INS[k] > 0.55 && ((px * 3 + py * 7) % 29) === 0) { D[o] = 60; D[o + 1] = 56; D[o + 2] = 30; D[o + 3] = 210; }
+      else if (ck && z.COLD[k] > 0.3 && ((px + py) % 7) === 0) { D[o] = 106; D[o + 1] = 94; D[o + 2] = 192; D[o + 3] = 160 * z.COLD[k]; } }
+  }
+  octx.putImageData(img, 0, 0);
+}
+function isoSegs(field, level, mask) { var d = ''; for (var j = 0; j < GY - 1; j++) for (var i = 0; i < GX - 1; i++) { var k = j * GX + i; if (mask && !(mask(k) && mask(k + 1) && mask(k + GX) && mask(k + GX + 1))) continue; var a = field[k], b = field[k + 1], c = field[k + GX + 1], dd = field[k + GX];
+  var idx = (a > level ? 8 : 0) | (b > level ? 4 : 0) | (c > level ? 2 : 0) | (dd > level ? 1 : 0); if (idx === 0 || idx === 15) continue; var x0 = (i + 0.5) * CS * PX, y0 = (j + 0.5) * CS * PX, s = CS * PX;
+  var P = { T: [x0 + s * (level - a) / (b - a), y0], R: [x0 + s, y0 + s * (level - b) / (c - b)], B: [x0 + s * (level - dd) / (c - dd), y0 + s], L: [x0, y0 + s * (level - a) / (dd - a)] };
+  var sg = { 1: 'LB', 2: 'BR', 3: 'LR', 4: 'TR', 5: 'LTBR', 6: 'TB', 7: 'LT', 8: 'LT', 9: 'TB', 10: 'TRLB', 11: 'TR', 12: 'LR', 13: 'BR', 14: 'LB' }[idx];
+  for (var q = 0; q < sg.length; q += 2) { var p1 = P[sg[q]], p2 = P[sg[q + 1]]; d += 'M' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1) + 'L' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1); } } return d; }
+function t(x, y, s, o) { o = o || {}; return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-family="IBM Plex Mono, monospace" font-size="' + (o.size || 10) + '" fill="' + (o.fill || '#3A332B') + '" text-anchor="' + (o.anchor || 'middle') + '" paint-order="stroke" stroke="' + (o.halo || '#F4F0E6') + '" stroke-width="3" stroke-linejoin="round"' + (o.weight ? ' font-weight="' + o.weight + '"' : '') + '>' + s + '</text>'; }
+function staticSvg(z) {
+  if (z.svgStatic) return z.svgStatic;
+  var s = '', P = function (v) { return (v * PX).toFixed(1); };
+  var land = function (k) { return z.GT[k] !== G.wall; };
+  var thin = '', bold = '', mn = 1e9, mx = -1e9; for (var k = 0; k < N; k++) if (z.GT[k] !== G.wall) { mn = Math.min(mn, z.Z[k]); mx = Math.max(mx, z.Z[k]); }
+  var step = mx - mn > 30 ? 2 : mx - mn > 12 ? 0.5 : 0.25;
+  for (var lv = Math.ceil(mn / step) * step; lv <= mx; lv += step) { var d = isoSegs(z.Z, lv + 0.001, land); if (Math.abs(lv / (step * 5) - Math.round(lv / (step * 5))) < 1e-6) bold += d; else thin += d; }
+  s += '<g class="topo"><path d="' + thin + '" stroke="#6E5A40" stroke-width="0.5" fill="none" opacity="0.28"/><path d="' + bold + '" stroke="#5E4A32" stroke-width="0.8" fill="none" opacity="0.4"/></g>';
+  // water edge
+  s += '<path d="' + isoSegs(z.AF, 0) + '" stroke="#3E7EA6" stroke-width="1.1" fill="none"/>';
+  // walls (cave and canyon)
+  if (z.kind !== 'outdoor') { s += '<path d="' + isoSegs(z.WF, 0) + '" stroke="#26211C" stroke-width="2" fill="none"/>';
+    s += '<path d="' + isoSegs(new Float32Array(Array.prototype.map.call(z.OVH, function (o, k) { return o || z.GT[k] === G.wall ? 1 : 0; })), 0.5, function (k) { return z.GT[k] !== G.wall; }) + '" stroke="#26211C" stroke-width="1.2" stroke-dasharray="5 3" fill="none"/>'; }
+  // flood line
+  z.labels.forEach(function (l) { s += t(l[0] * PX, l[1] * PX, l[2], { size: 10, fill: '#4A4036' }); });
+  // scale bar and north
+  s += '<g transform="translate(16 ' + (H - 12) + ')"><path d="M0 0H' + (10 * PX) + 'M0 -4V0M' + (5 * PX) + ' -3V0M' + (10 * PX) + ' -4V0" stroke="#26211C" stroke-width="1.2" fill="none"/>' + t(0, -7, '0') + t(10 * PX, -7, '10 m') + '</g>';
+  s += '<g transform="translate(1016 28)"><path d="M0 -14L5 6L0 2L-5 6Z" fill="#26211C"/>' + t(0, 18, 'N') + '</g>';
+  z.svgStatic = s; return s;
+}
+function knownSvg(z) {
+  var s = '', km = KH(z), P = function (v) { return (v * PX).toFixed(1); };
+  if (z.floodZ != null && km & 1) { z.floodPath = z.floodPath || isoSegs(z.Z, z.floodZ, function (k) { return z.GT[k] !== G.wall; }); s += '<path d="' + z.floodPath + '" stroke="#2F6E95" stroke-width="1.3" stroke-dasharray="7 3 2 3" fill="none"/>'; }
+  if (z.trail && km & 16) s += '<path d="M' + z.trail.map(function (p) { return P(p[0]) + ' ' + P(p[1]); }).join('L') + '" stroke="#8A4E2A" stroke-width="1.8" stroke-dasharray="1 4" stroke-linecap="round" fill="none" opacity=".9"/>';
+  Object.keys(z.labelsKn || {}).forEach(function (b) { if (km & +b) { var l = z.labelsKn[b]; s += t(l[0] * PX, l[1] * PX, l[2], { size: 10, fill: b === '1' ? '#2F6E95' : b === '16' ? '#7A3E1E' : '#8A2E22' }); } });
+  return s;
+}
+function assetSvg(z, A) {
+  var s = '', P = function (v) { return (v * PX).toFixed(1); }, hit = function (id, inner) { return '<g class="asset" data-id="' + id + '" fill="transparent">' + inner + '</g>'; };
+  var c = function (o, r) { return '<circle cx="' + P(o.x) + '" cy="' + P(o.y) + '" r="' + P(r) + '"/>'; };
+  s += hit('shelter', c(A.shelter, 1.4)); if (!A.rig.hidden) s += hit('rig', c(A.rig, 1.1)); if (A.swall) s += hit('swall', c(A.swall, 0.9)); s += hit('fire', c(A.fire, 0.8)); s += hit('water', c(A.water, 0.6));
+  if (A.wood) s += hit('wood', c(A.wood, 0.8)); if (A.food) s += hit('food', c(A.food, 0.7)); if (A.latrine) s += hit('latrine', c(A.latrine, 0.7)); if (A.tarp) s += hit('tarp', c(A.tarp, 0.9));
+  if (A.line) s += hit('line', '<line x1="' + P(A.line.x1) + '" y1="' + P(A.line.y1) + '" x2="' + P(A.line.x2) + '" y2="' + P(A.line.y2) + '" stroke="transparent" stroke-width="10"/>');
+  return s;
+}
+function linksSvg(z, A, ev) {
+  var s = '', P = function (v) { return (v * PX).toFixed(1); }, bad = {}, sh = A.shelter;
+  ev.rules.forEach(function (r) { if (!r.ok) bad[r.cat] = true; });
+  var ln = function (a, b, ok, lab) { s += '<line x1="' + P(a.x) + '" y1="' + P(a.y) + '" x2="' + P(b.x) + '" y2="' + P(b.y) + '" stroke="' + (ok ? '#4E7A3A' : '#B85A3A') + '" stroke-width="1.3" stroke-dasharray="3 2.5" opacity="0.9"/>'; if (lab) s += t((a.x + b.x) / 2 * PX, (a.y + b.y) / 2 * PX - 3, lab, { size: 9, fill: ok ? '#3E6A2E' : '#A4412D' }); };
+  var rule = function (txt) { var r = ev.rules.filter(function (q) { return q.text.indexOf(txt) === 0; })[0]; return !r || r.ok; };
+  ln(sh, A.water, rule('Water bags'));
+  ln(sh, A.fire, rule(A.fire.type === 'fire' ? 'Fire downwind' : 'Stove downwind') && rule(A.fire.type === 'fire' ? 'Fire 3' : 'Stove 1.5'), Math.round(Math.hypot(A.fire.x - sh.x, A.fire.y - sh.y)) + ' m');
+  if (A.wood) ln(A.fire, A.wood, rule('Wood store within'));
+  if (!A.rig.hidden) ln(sh, A.rig, rule('Rig within'));
+  if (A.food) ln(sh, A.food, rule('Food'), Math.round(Math.hypot(A.food.x - sh.x, A.food.y - sh.y)) + ' m');
+  if (A.latrine) ln(sh, A.latrine, rule('Latrine downhill'));
+  if (A.latrine && !z.noWater && z.waterCells.length) { var nw = nearestWater(z, A.latrine.x, A.latrine.y); ln(A.latrine, { x: nw.x, y: nw.y }, rule('Latrine ≥'), Math.round(nw.d) + ' m to water'); }
+  var nw2 = z.noWater || !z.waterCells.length ? { d: 1e9 } : nearestWater(z, sh.x, sh.y); if (nw2.d < 60) ln(sh, { x: nw2.x, y: nw2.y }, nw2.d <= 150, Math.round(nw2.d) + ' m to water');
+  return s;
+}
+function render() {
+  var z = Z(st.zone), A = st.assets;
+  if (st.away) { sv.innerHTML = staticSvg(z) + knownSvg(z) + windSvg(z); sv.querySelectorAll('.topo').forEach(function (g) { g.style.display = st.topo ? '' : 'none'; }); drawScene(z, A); document.getElementById('rules').innerHTML = '<li class="muted">Camp struck. Choose when to come back.</li>'; document.getElementById('q').textContent = '—'; document.getElementById('score').innerHTML = ''; document.getElementById('helps').innerHTML = ''; document.getElementById('hurts').innerHTML = ''; document.getElementById('expect').textContent = 'Only the traces are left on the map.'; return; }
+  var ev = evaluate(z, st);
+  var wc = st.stay && A.fire.type === 'fire' ? '<circle cx="' + (A.fire.x * PX).toFixed(1) + '" cy="' + (A.fire.y * PX).toFixed(1) + '" r="' + (25 * PX) + '" fill="none" stroke="#7A5A3A" stroke-width="1.2" stroke-dasharray="6 4"/>' + t(A.fire.x * PX, A.fire.y * PX - 25 * PX + 12, 'deadwood within 25 m', { size: 9.5, fill: '#7A5A3A' }) : '';
+  sv.innerHTML = staticSvg(z) + knownSvg(z) + wc + (st.links ? linksSvg(z, A, ev) : '') + assetSvg(z, A) + windSvg(z);
+  sv.querySelectorAll('.topo').forEach(function (g) { g.style.display = st.topo ? '' : 'none'; });
+  drawScene(z, A); applyZoom();
+  document.getElementById('map').classList.toggle('custom', st.mode === 'custom');
+  // rules list
+  var html = '', last = '';
+  ev.rules.forEach(function (r) { if (r.cat !== last) { if (last) html += '<li class="sep"></li>'; last = r.cat; } html += r.ok === null ? '<li><span class="nr">·</span><span class="k">' + r.cat + '</span><span class="nr">' + r.text + ': not read yet</span></li>' : '<li><span class="' + (r.ok ? 'ok' : 'no') + '">' + (r.ok ? '✓' : '✗') + '</span><span class="k">' + r.cat + '</span><span>' + r.text + '</span></li>'; });
+  document.getElementById('rules').innerHTML = html;
+  var q = ev.q; document.getElementById('q').textContent = q.total + ' / 100';
+  document.getElementById('score').innerHTML = [['shelter', q.shelter], ['warmth', q.warmth], ['rest', q.rest], ['safety', q.safety]].map(function (p) { return '<span>' + p[0] + '</span><span class="b"><i style="width:' + p[1] + '%"></i></span><span>' + p[1] + '</span>'; }).join('');
+  document.getElementById('znote').textContent = z.note;
+  var rs = ev.rules.filter(function (r) { return r.ok !== null && r.w > 0; }).sort(function (a, b) { return b.w - a.w; });
+  document.getElementById('helps').innerHTML = rs.filter(function (r) { return r.ok; }).slice(0, 4).map(function (r) { return '<li>' + r.text + '</li>'; }).join('') || '<li>nothing yet</li>';
+  document.getElementById('hurts').innerHTML = rs.filter(function (r) { return !r.ok; }).slice(0, 4).map(function (r) { return '<li>' + r.text + '</li>'; }).join('') || '<li>nothing known</li>';
+  var ex = simNight(z, A, false), unread = ev.rules.filter(function (r) { return r.ok === null; }).length;
+  document.getElementById('expect').innerHTML = '<b>Expected night</b> (' + z.meta.sky.split(';')[0] + ', low ' + z.meta.low + ' °C): ' + ex.words + (unread ? ' <span class="muted">' + unread + ' rule' + (unread > 1 ? 's' : '') + ' not read yet: the card cannot count ' + (unread > 1 ? 'them' : 'it') + '.</span>' : '');
+  var cs = campSetup(z, A); document.getElementById('setup').textContent = '· setup ' + cs.t + ' game min' + (cs.saved > 0 ? ' (known place: ' + cs.saved + ' min saved' + (cs.r.fire ? ', fire ring reused' : '') + (cs.r.pad ? ', flattened ground reused' : '') + (cs.r.wood ? ', wood stack' : '') + (st.camping >= 90 ? ', halved by Camping 90' : '') + ')' : '');
+  var m2 = z.meta; document.getElementById('cart').innerHTML = '<b>' + z.name.toUpperCase() + '</b><span>' + m2.place + '</span><span>' + m2.alt.toLocaleString('en-GB') + ' m</span><span>cell ' + m2.cell + ' · seed ' + m2.seed + '</span><span>night low ' + m2.low + ' °C</span><span>' + (st.read[z.key] != null ? 'read with Fieldcraft ' + st.read[z.key] : 'not read') + '</span>' + (st.traces[z.key] ? '<span style="color:#A4512D">known place · ' + st.traces[z.key].nights + ' night' + (st.traces[z.key].nights > 1 ? 's' : '') + '</span>' : '');
+  var m = document.getElementById('msg'), msgs = st.msg.slice(); if (st.mode === 'custom') msgs = msgs.concat(['Custom mode: drag any piece; it snaps to the 0.5 m grid and the rules update as you move it. The hammock snaps to the nearest pair of trees.']);
+  m.hidden = !msgs.length; m.textContent = msgs.join(' ');
+  var sc = ev.sc;
+  document.getElementById('foot').innerHTML = '<span>80 × 32 m · grid 0.5 m · contours ' + (z.key === 'alpine' || z.key === 'cave' || z.key === 'canyon' ? '0.5' : '0.25') + ' m</span><span>' + (z.kind === 'cave' ? 'draught' : 'wind') + ' from ' + st.wind + '</span><span>sleep spot: slope ' + sc.sl.toFixed(0) + '° · ' + (z.kind === 'cave' ? 'draught' : 'wind') + ' shelter ' + Math.round(sc.sh * 100) + '%' + (knownBit(z, 'cold') ? ' · cold air ' + Math.round(sc.cold * 100) + '%' : ' · cold air not read') + '</span>' + (z.floodZ != null && KH(z) & 1 ? '<span style="color:#2F6E95">— · — flood line +' + z.floodZ.toFixed(1) + ' m</span>' : '');
+}
+function windSvg(z) { var v = WINDS[st.wind], x = 980, y = 380, a = Math.atan2(v[1], v[0]) * 57.3;
+  return '<g transform="translate(' + x + ' ' + y + ') rotate(' + a.toFixed(0) + ')"><path d="M-22 0H14M6 -7L16 0L6 7" stroke="#2F5F84" stroke-width="2.4" fill="none"/><path d="M-22 0l-6 -6M-16 0l-6 -6" stroke="#2F5F84" stroke-width="1.6"/></g>' + t(x, y + 26, (z.kind === 'cave' ? 'draught ' : 'wind ') + 'from ' + st.wind, { size: 9.5, fill: '#2F5F84' }); }
+
+/* ---------- look: ground detail, light, trees, gear skins ---------- */
+// Gear is drawn from data: each gear kind has a draw function and a skin (model, colours, pattern).
+// Customising gear later means adding skins or models, not touching the camp rules.
+var SKINS = {
+  tent: { model: 'dome', fabric: '#6E7B4A', accent: '#D9772E', pattern: 'plain' },
+  hammock: { fabric: '#B85A3A', pattern: 'plain' },
+  bivouac: { fabric: '#3F6E8C', pattern: 'plain', cover: '#4A5A3E' },
+  tarp: { fabric: '#8A7A55' },
+  rig: { frame: '#2F3A36', body: '#8FA59A', lid: '#C9D3C2' },
+  line: { clothes: ['#B85A3A', '#D9C27A', '#5F7F9C'] }
+};
+var FABRICS = [['olive', '#6E7B4A'], ['ember', '#D9772E'], ['sand', '#C8B88A'], ['slate', '#5E6E7A'], ['rust', '#B85A3A'], ['lake', '#3F6E8C']];
+var LIGHTS = {
+  day: { toSun: [-0.34, 0.94], k: 0.55, shadowA: 0.32, dark: 0, tint: null },
+  dusk: { toSun: [-0.97, 0.24], k: 2.6, shadowA: 0.38, dark: 0.22, tint: 'rgba(255,128,48,0.13)' },
+  night: { toSun: null, k: 0, shadowA: 0, dark: 0.74, tint: null },
+  dawn: { toSun: [0.96, -0.28], k: 3.2, shadowA: 0.3, dark: 0.3, tint: 'rgba(255,176,160,0.10)' },
+  lamp: { toSun: null, k: 0, shadowA: 0, dark: 0.66, tint: null }
+};
+var shd = document.getElementById('shd'), sctx = shd.getContext('2d'), objc = document.getElementById('obj'), cx2 = objc.getContext('2d'), tre = document.getElementById('tre'), tctx = tre.getContext('2d'), fxc = document.getElementById('fx'), fctx = fxc.getContext('2d');
+var RS = 3, FXS = 2; var maskC = document.createElement('canvas'); maskC.width = W * RS; maskC.height = H * RS; var mctx = maskC.getContext('2d');
+var gridC = document.createElement('canvas'); gridC.width = GX; gridC.height = GY; var gctx = gridC.getContext('2d');
+function lightKey(z) { return z.kind === 'cave' ? 'lamp' : st.light; }
+function shadeCol(hex, f) { var n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; var m = function (v) { return Math.round(clamp(f >= 1 ? v + (255 - v) * (f - 1) : v * f, 0, 255)); }; return 'rgb(' + m(r) + ',' + m(g) + ',' + m(b) + ')'; }
+
+/* ground detail strokes, drawn once per zone over the pixel texture */
+function groundDetail(z) {
+  var r = rng(900 + st.zone), c = ctx, i, x, y, k;
+  var buckets = {};
+  function add(col, d) { (buckets[col] = buckets[col] || []).push(d); }
+  for (i = 0; i < 52000; i++) {
+    x = r() * W; y = r() * H; k = cellAt(x / PX, y / PX); var gt = z.GT[k];
+    if (sampleF(z.WF, x / PX, y / PX) > 0 || sampleF(z.AF, x / PX, y / PX) > -0.05) continue;
+    if (gt === G.grass || gt === G.turf) { var a = -1.57 + (r() - 0.5) * 1.1, L = 2 + r() * 3.5, tone = r(); add(tone < 0.33 ? (gt === G.turf ? '#7E8A52' : '#7F9450') : tone < 0.66 ? (gt === G.turf ? '#A3A86A' : '#A6B870') : '#5E7040', 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'l' + (Math.cos(a) * L).toFixed(1) + ' ' + (Math.sin(a) * L).toFixed(1)); }
+    else if (gt === G.forest && r() < 0.7) { var a2 = r() * 6.28, L2 = 1.5 + r() * 2.5; add(r() < 0.5 ? '#7A6440' : r() < 0.5 ? '#94784A' : '#5E5236', 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'l' + (Math.cos(a2) * L2).toFixed(1) + ' ' + (Math.sin(a2) * L2).toFixed(1)); }
+  }
+  c.lineCap = 'round';
+  Object.keys(buckets).forEach(function (col) { c.strokeStyle = col; c.lineWidth = 0.9; c.globalAlpha = 0.75; c.stroke(new Path2D(buckets[col].join(''))); });
+  c.globalAlpha = 1;
+  // pebbles on gravel and scree, leaf litter on forest floor
+  for (i = 0; i < 9000; i++) {
+    x = r() * W; y = r() * H; k = cellAt(x / PX, y / PX); var g2 = z.GT[k];
+    if (sampleF(z.WF, x / PX, y / PX) > 0 || sampleF(z.AF, x / PX, y / PX) > 0) continue;
+    if (g2 === G.gravel || g2 === G.scree) { var rr = 0.8 + r() * (g2 === G.scree ? 2.6 : 1.6); c.fillStyle = 'rgba(60,52,44,.35)'; c.beginPath(); c.ellipse(x + 0.6, y + 0.7, rr, rr * 0.75, 0, 0, 6.28); c.fill(); c.fillStyle = r() < 0.5 ? '#CFC6B4' : '#B4AC9C'; c.beginPath(); c.ellipse(x, y, rr, rr * 0.75, r() * 3, 0, 6.28); c.fill(); }
+    else if (g2 === G.forest && r() < 0.25) { c.fillStyle = r() < 0.5 ? 'rgba(160,110,50,.55)' : 'rgba(120,96,50,.5)'; c.beginPath(); c.ellipse(x, y, 1.6, 0.9, r() * 3, 0, 6.28); c.fill(); }
+    else if (g2 === G.snow && r() < 0.3) { c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(x, y, 1, 1); }
+    else if ((g2 === G.silt || g2 === G.mud) && r() < 0.15) { c.strokeStyle = 'rgba(90,72,52,.35)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x, y); for (var s = 0; s < 3; s++) { x += (r() - 0.5) * 9; y += (r() - 0.5) * 9; c.lineTo(x, y); } c.stroke(); }
+  }
+  // stream: lighter edges, darker channel, flow streaks
+  c.save(); c.globalAlpha = 0.5;
+  for (i = 0; i < 2600; i++) { x = r() * W; y = r() * H; var af = sampleF(z.AF, x / PX, y / PX); if (af <= 0.05) continue; c.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,.55)' : 'rgba(40,90,130,.45)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 3 + r() * 5, y + (r() - 0.5)); c.stroke(); }
+  c.restore();
+}
+
+/* terrain, rock and wall shadows by ray marching toward the sun */
+function terrainShadow(z, L) {
+  var key = lightKey(z); z.tsh = z.tsh || {}; if (z.tsh[key]) return z.tsh[key];
+  var A = new Uint8Array(N); if (!L.toSun) { z.tsh[key] = A; return A; }
+  var tanE = 1 / L.k, v = L.toSun;
+  for (var k = 0; k < N; k++) { var i = k % GX, j = (k / GX) | 0, x = (i + 0.5) * CS, y = (j + 0.5) * CS, z0 = z.Z[k] + (z.GT[k] === G.wall ? 60 : 0);
+    for (var s = 1; s <= 60; s++) { var d = s * 0.5, c = cellAt(x + v[0] * d, y + v[1] * d), hz = z.Z[c] + (z.CAN[c] ? 0 : z.OBS[c]); if (x + v[0] * d < 0 || y + v[1] * d < 0 || x + v[0] * d > ZW || y + v[1] * d > ZH) break; if (hz > z0 + d * tanE + 0.05) { A[k] = 1; break; } } }
+  z.tsh[key] = A; return A;
+}
+function drawShadows(z, A) {
+  var L = LIGHTS[lightKey(z)]; sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.clearRect(0, 0, shd.width, shd.height); if (!L.toSun) return;
+  var v = L.toSun, sd = [-v[0], -v[1]], k = L.k * PX;
+  mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.clearRect(0, 0, maskC.width, maskC.height); mctx.setTransform(RS, 0, 0, RS, 0, 0); mctx.fillStyle = '#000';
+  // terrain at grid resolution, scaled up smoothly
+  var T = terrainShadow(z, L), img = gctx.createImageData(GX, GY); for (var n = 0; n < N; n++) { img.data[n * 4 + 3] = T[n] && z.GT[n] !== G.wall ? 255 : 0; } gctx.putImageData(img, 0, 0);
+  mctx.imageSmoothingEnabled = true; mctx.drawImage(gridC, 0, 0, W, H);
+  // trees: crown shadow cast along the sun, trunk line
+  z.trees.forEach(function (t) { var h = t.h || 12, off = Math.min(h * 0.6, 14) * k / PX; mctx.beginPath(); mctx.ellipse(t.x * PX + sd[0] * off * PX, t.y * PX + sd[1] * off * PX, t.cr * PX * 1.05, t.cr * PX * 0.95, Math.atan2(sd[1], sd[0]), 0, 6.28); mctx.fill();
+    mctx.lineWidth = Math.max(2, t.r * PX * 1.6); mctx.strokeStyle = '#000'; mctx.beginPath(); mctx.moveTo(t.x * PX, t.y * PX); mctx.lineTo(t.x * PX + sd[0] * off * PX * 0.8, t.y * PX + sd[1] * off * PX * 0.8); mctx.stroke(); });
+  // gear: extruded footprints
+  function ext(poly, h) { var o = [sd[0] * h * k, sd[1] * h * k]; mctx.beginPath(); poly.concat(poly.map(function (p) { return [p[0] + o[0], p[1] + o[1]]; })).forEach(function () {});
+    for (var s = 0; s <= 6; s++) { var f = s / 6; mctx.beginPath(); poly.forEach(function (p, i) { var X = p[0] + o[0] * f, Y = p[1] + o[1] * f; if (i) mctx.lineTo(X, Y); else mctx.moveTo(X, Y); }); mctx.closePath(); mctx.fill(); } }
+  if (st.away) { sctx.globalAlpha = L.shadowA; sctx.drawImage(maskC, 0, 0); sctx.globalAlpha = 1; return; }
+  var S = A.shelter;
+  if (S.type === 'portaledge') ext(rectPoly(S.x, S.y, 2.0, 1.1, S.ang || 0), 0.4);
+  else if (CONS[S.type]) ext(rectPoly(S.x, S.y, CONS[S.type].foot[0], CONS[S.type].foot[1], S.ang || 0), 1.4);
+  else if (S.type === 'tent') ext(rectPoly(S.x, S.y, 2.3, 1.7, S.ang || 0), 1.1);
+  else if (S.type === 'bivouac') ext(rectPoly(S.x, S.y, 2.0, 0.7, S.ang || 0), 0.25);
+  else if (S.type === 'hammock') { var t1 = z.trees[S.a], t2 = z.trees[S.b], an = Math.atan2(t2.y - t1.y, t2.x - t1.x); ext(rectPoly(S.x, S.y, Math.hypot(t2.x - t1.x, t2.y - t1.y) * 0.55, 0.8, an), 0.9); }
+  if (!A.rig.hidden) ext(rectPoly(A.rig.x, A.rig.y, 2.0, 1.2, A.rig.ang || 0), 0.9);
+  if (A.tarp) ext(rectPoly(A.tarp.x, A.tarp.y, 3.4, 2.9, A.tarp.ang || 0), 1.6);
+  if (A.wood) ext(rectPoly(A.wood.x, A.wood.y, 1.3, 0.8, A.wood.ang || 0), 0.5);
+  sctx.globalAlpha = L.shadowA; sctx.drawImage(maskC, 0, 0); sctx.globalAlpha = 1;
+}
+function rectPoly(x, y, w, h, a) { var c = Math.cos(a), s = Math.sin(a); return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(function (p) { return [(x + p[0] * c - p[1] * s) * PX, (y + p[0] * s + p[1] * c) * PX]; }); }
+
+/* rocks, logs */
+function sunVec(z) { var L = LIGHTS[lightKey(z)]; return L.toSun || [-0.5, 0.5]; }
+function drawRock(c, r, sv) { var pts = r.pts.map(function (p) { return [p[0] * PX, p[1] * PX]; }), cx = r.x * PX, cy = r.y * PX, R = r.r * PX;
+  var g = c.createRadialGradient(cx + sv[0] * R * 0.45, cy + sv[1] * R * 0.45, R * 0.1, cx, cy, R * 1.15); if (r.ice) { g.addColorStop(0, '#F4FAFF'); g.addColorStop(0.6, '#BCD6EA'); g.addColorStop(1, '#7FA6C6'); } else { g.addColorStop(0, '#D9D3C6'); g.addColorStop(0.6, '#ADA698'); g.addColorStop(1, '#7E776B'); }
+  c.beginPath(); pts.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }); c.closePath(); c.fillStyle = g; c.fill(); c.strokeStyle = 'rgba(58,50,42,.75)'; c.lineWidth = 0.9; c.stroke();
+  var rr = rng(Math.round(r.x * 100 + r.y)); c.strokeStyle = 'rgba(70,62,52,.45)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(cx - R * 0.3, cy - R * 0.1); c.lineTo(cx + R * (0.1 + rr() * 0.3), cy + R * (rr() * 0.4)); c.stroke();
+  if (r.h > 0.8 && !r.ice && rr() < 0.7) { c.fillStyle = 'rgba(110,130,70,.45)'; c.beginPath(); c.ellipse(cx - sv[0] * R * 0.35, cy - sv[1] * R * 0.35, R * 0.35, R * 0.22, rr() * 3, 0, 6.28); c.fill(); } }
+function drawLog(c, l, sv) { var x1 = l[0] * PX, y1 = l[1] * PX, x2 = l[2] * PX, y2 = l[3] * PX, w = 5;
+  c.lineCap = 'round'; c.strokeStyle = '#5A3E24'; c.lineWidth = w; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+  var nx = -(y2 - y1), ny = x2 - x1, nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; var side = (nx * sv[0] + ny * sv[1]) > 0 ? 1 : -1;
+  c.strokeStyle = '#9C7650'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(x1 + nx * side * 1.1, y1 + ny * side * 1.1); c.lineTo(x2 + nx * side * 1.1, y2 + ny * side * 1.1); c.stroke();
+  c.fillStyle = '#D2B48A'; c.beginPath(); c.arc(x2, y2, w / 2 - 0.4, 0, 6.28); c.fill(); c.strokeStyle = 'rgba(110,80,50,.7)'; c.lineWidth = 0.5; c.beginPath(); c.arc(x2, y2, 1, 0, 6.28); c.stroke(); }
+
+/* trees */
+function drawTree(c, t, sv, z) {
+  var x = t.x * PX, y = t.y * PX, R = t.cr * PX, rr = rng(Math.round(t.x * 131 + t.y * 7));
+  if (t.dead) { c.strokeStyle = '#6B5D4E'; c.lineCap = 'round'; for (var b = 0; b < 7; b++) { var a = rr() * 6.28, L = 6 + rr() * 12; c.lineWidth = 1.3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); c.stroke(); }
+    c.fillStyle = '#8A7C6C'; c.beginPath(); c.arc(x, y, Math.max(2.5, t.r * PX), 0, 6.28); c.fill(); return; }
+  if (t.kind === 'krumm') { for (var q = 0; q < 6; q++) { var ox = (rr() - 0.5) * R, oy = (rr() - 0.5) * R; c.fillStyle = q % 2 ? '#3E5530' : '#56703F'; c.beginPath(); c.arc(x + ox, y + oy, R * 0.45, 0, 6.28); c.fill(); } return; }
+  if (t.kind === 'spruce') {
+    for (var lay = 0; lay < 3; lay++) { var Rl = R * (1 - lay * 0.28), n = 22 - lay * 4, rot = rr() * 0.5;
+      var g = c.createRadialGradient(x + sv[0] * Rl * 0.35, y + sv[1] * Rl * 0.35, Rl * 0.05, x, y, Rl); g.addColorStop(0, lay === 2 ? '#7E9C68' : '#5E7D52'); g.addColorStop(1, lay === 0 ? '#22351F' : '#2F4729');
+      c.beginPath(); for (var p = 0; p < n * 2; p++) { var ang = rot + p / (n * 2) * 6.283, rad = p % 2 ? Rl * (0.62 + rr() * 0.12) : Rl * (0.95 + rr() * 0.08); var X = x + Math.cos(ang) * rad, Y = y + Math.sin(ang) * rad; if (p) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.fillStyle = g; c.fill(); }
+    c.fillStyle = '#5A4030'; c.beginPath(); c.arc(x, y, 1.6, 0, 6.28); c.fill(); return;
+  }
+  var base = t.kind === 'cottonwood' ? ['#B4BC6A', '#7A8A3E', '#4E5E28'] : ['#9DBA6A', '#5E8240', '#36522A'];
+  var blobs = []; for (var bq = 0; bq < 9; bq++) { var a3 = rr() * 6.28, d3 = rr() * R * 0.55; blobs.push([x + Math.cos(a3) * d3, y + Math.sin(a3) * d3, R * (0.38 + rr() * 0.2)]); }
+  blobs.sort(function (a, b) { return (a[0] * sv[0] + a[1] * sv[1]) - (b[0] * sv[0] + b[1] * sv[1]); });
+  blobs.forEach(function (bl) { var g2 = c.createRadialGradient(bl[0] + sv[0] * bl[2] * 0.4, bl[1] + sv[1] * bl[2] * 0.4, bl[2] * 0.1, bl[0], bl[1], bl[2]); g2.addColorStop(0, base[0]); g2.addColorStop(0.65, base[1]); g2.addColorStop(1, base[2]); c.fillStyle = g2; c.beginPath(); c.arc(bl[0], bl[1], bl[2], 0, 6.28); c.fill(); });
+}
+function drawTrees(z, A) {
+  tctx.setTransform(1, 0, 0, 1, 0, 0); tctx.clearRect(0, 0, tre.width, tre.height); tctx.setTransform(RS, 0, 0, RS, 0, 0); var sv = sunVec(z);
+  z.trees.forEach(function (t) { drawTree(tctx, t, sv, z); });
+  if (st.away) return;
+  // see-through crowns over the camp gear, so nothing important hides under a tree
+  tctx.save(); tctx.globalCompositeOperation = 'destination-out';
+  var pts = assetPoints(A); if (A.fire.type === 'fire' && (st.stay && st.stay.built || st.build.refl || st.build.rack || st.build.smoke)) { var SP = st.stay && st.stay.built ? st.stay.pos : structPos(A), BB = st.stay && st.stay.built ? st.stay.b : st.build; ['refl', 'rack', 'smoke'].forEach(function (k) { if (BB[k]) pts.push([SP[k].x, SP[k].y, 2.2]); }); }
+  pts.forEach(function (p) { var g = tctx.createRadialGradient(p[0] * PX, p[1] * PX, 0, p[0] * PX, p[1] * PX, p[2] * PX); g.addColorStop(0, 'rgba(0,0,0,.72)'); g.addColorStop(0.7, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); tctx.fillStyle = g; tctx.beginPath(); tctx.arc(p[0] * PX, p[1] * PX, p[2] * PX, 0, 6.28); tctx.fill(); });
+  tctx.restore();
+}
+function assetPoints(A) { var p = [[A.shelter.x, A.shelter.y, 3], [A.rig.hidden ? A.shelter.x : A.rig.x, A.rig.hidden ? A.shelter.y : A.rig.y, 2.2], [A.fire.x, A.fire.y, 1.8], [A.water.x, A.water.y, 1.2]]; if (A.wood) p.push([A.wood.x, A.wood.y, 1.5]); if (A.food) p.push([A.food.x, A.food.y, 1.2]); if (A.latrine) p.push([A.latrine.x, A.latrine.y, 1.2]); if (A.tarp) p.push([A.tarp.x, A.tarp.y, 2.4]); return p; }
+
+/* gear */
+function fabricPattern(c, skin, path, bx, by, bw, bh) {
+  if (!skin.pattern || skin.pattern === 'plain') return; c.save(); c.clip(path);
+  if (skin.pattern === 'ripstop') { c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 0.5; for (var i = -bw - bh; i < bw + bh; i += 3) { c.beginPath(); c.moveTo(bx + i, by - bh); c.lineTo(bx + i, by + bh * 2); c.stroke(); c.beginPath(); c.moveTo(bx - bw, by + i); c.lineTo(bx + bw * 2, by + i); c.stroke(); } }
+  else if (skin.pattern === 'camo') { var r = rng(7); for (var j = 0; j < 14; j++) { c.fillStyle = j % 2 ? 'rgba(40,50,30,.35)' : 'rgba(150,140,100,.3)'; c.beginPath(); c.ellipse(bx + r() * bw, by + r() * bh, 3 + r() * 6, 2 + r() * 4, r() * 3, 0, 6.28); c.fill(); } }
+  c.restore();
+}
+function lit(skinCol, sv, nx, ny) { var d = nx * sv[0] + ny * sv[1]; return shadeCol(skinCol, 1 + d * 0.22); }
+var GEAR = {
+  wshelter: function (c, S) { drawConstruct(c, { type: 'wshelter', x: S.x, y: S.y, ang: S.ang, prog: 100, done: true }, 1); },
+  rshelter: function (c, S) { drawConstruct(c, { type: 'rshelter', x: S.x, y: S.y, ang: S.ang, prog: 100, done: true }, 1); },
+  igloo: function (c, S) { drawConstruct(c, { type: 'igloo', x: S.x, y: S.y, ang: S.ang, prog: 100, done: true }, 1); },
+  portaledge: function (c, P, sv, z) { var x = P.x * PX, y = P.y * PX; c.save(); c.translate(x, y); c.rotate(P.ang || 0); var w = 1.0 * PX, h = 0.55 * PX;
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-w + 3, -h + 4, 2 * w, 2 * h);
+    c.fillStyle = '#3A4A56'; c.fillRect(-w, -h, 2 * w, 2 * h); c.fillStyle = shadeCol(SKINS.tent.fabric, 1.05); c.beginPath(); c.moveTo(-w, -h); c.lineTo(w, -h); c.lineTo(w * 0.8, h * 0.2); c.lineTo(-w * 0.8, h * 0.2); c.closePath(); c.fill();
+    c.strokeStyle = '#26211C'; c.lineWidth = 1; c.strokeRect(-w, -h, 2 * w, 2 * h); c.restore();
+    c.strokeStyle = 'rgba(194,85,43,.9)'; c.lineWidth = 0.9; (z.anchors || []).forEach(function (a) { if (Math.hypot(a[0] - P.x, a[1] - P.y) < 2.2) { c.beginPath(); c.moveTo(a[0] * PX, a[1] * PX); c.lineTo(x, y - 2); c.stroke(); } }); },
+  swall: function (c, W, sv) { c.save(); c.translate(W.x * PX, W.y * PX); c.rotate(W.ang || 0); for (var i = -3; i <= 3; i++) { var bx = i * 6.5, by = Math.abs(i) * Math.abs(i) * 0.9; c.fillStyle = 'rgba(80,100,130,.25)'; c.fillRect(bx - 3 + 2, by - 4 + 3, 6.5, 8); c.fillStyle = '#F4F7FA'; c.fillRect(bx - 3, by - 4, 6.5, 8); c.strokeStyle = '#9FB2C6'; c.lineWidth = 0.7; c.strokeRect(bx - 3, by - 4, 6.5, 8); } c.restore(); },
+  tent: function (c, S, sv) { var sk = SKINS.tent, x = S.x * PX, y = S.y * PX, a = S.ang || 0;
+    c.save(); c.translate(x, y); c.rotate(a); var lsv = [sv[0] * Math.cos(-a) - sv[1] * Math.sin(-a), sv[0] * Math.sin(-a) + sv[1] * Math.cos(-a)];
+    // guy lines and pegs
+    c.strokeStyle = 'rgba(40,36,30,.55)'; c.lineWidth = 0.6; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) { c.beginPath(); c.moveTo(q[0] * 13, q[1] * 9); c.lineTo(q[0] * 22, q[1] * 16); c.stroke(); c.fillStyle = '#9A9A9A'; c.fillRect(q[0] * 22 - 1, q[1] * 16 - 1, 2, 2); });
+    var path = new Path2D(), w = 2.3 * PX / 2, h = 1.7 * PX / 2;
+    if (sk.model === 'dome') { path.ellipse(0, 0, w * 0.88, h, 0, 0, 6.28); var vest = new Path2D(); vest.ellipse(w * 0.75, 0, w * 0.45, h * 0.6, 0, -1.57, 1.57); vest.closePath();
+      var g = c.createRadialGradient(lsv[0] * w * 0.4, lsv[1] * h * 0.4, 2, 0, 0, w); g.addColorStop(0, shadeCol(sk.fabric, 1.25)); g.addColorStop(1, shadeCol(sk.fabric, 0.72));
+      c.fillStyle = shadeCol(sk.fabric, 0.85); c.fill(vest); c.fillStyle = g; c.fill(path); fabricPattern(c, sk, path, -w, -h, 2 * w, 2 * h);
+      c.strokeStyle = shadeCol(sk.accent, 0.9); c.lineWidth = 1.1; c.beginPath(); c.moveTo(-w * 0.75, -h * 0.75); c.quadraticCurveTo(0, 0, w * 0.75, h * 0.75); c.moveTo(-w * 0.75, h * 0.75); c.quadraticCurveTo(0, 0, w * 0.75, -h * 0.75); c.stroke();
+      c.strokeStyle = 'rgba(30,26,20,.7)'; c.lineWidth = 0.9; c.stroke(path); c.stroke(vest); }
+    else if (sk.model === 'ridge') { path.rect(-w, -h, 2 * w, 2 * h);
+      c.fillStyle = lit(sk.fabric, lsv, 0, -1); c.fillRect(-w, -h, 2 * w, h); c.fillStyle = lit(sk.fabric, lsv, 0, 1); c.fillRect(-w, 0, 2 * w, h); fabricPattern(c, sk, path, -w, -h, 2 * w, 2 * h);
+      c.strokeStyle = shadeCol(sk.accent, 0.9); c.lineWidth = 1.2; c.beginPath(); c.moveTo(-w, 0); c.lineTo(w, 0); c.stroke();
+      c.fillStyle = shadeCol(sk.fabric, 0.8); c.beginPath(); c.moveTo(w, -h); c.lineTo(w + 8, 0); c.lineTo(w, h); c.closePath(); c.fill(); c.strokeStyle = 'rgba(30,26,20,.7)'; c.lineWidth = 0.9; c.stroke(path); c.stroke(); }
+    else { path.roundRect ? path.roundRect(-w * 1.15, -h * 0.8, 2.3 * w, 1.6 * h, h * 0.8) : path.rect(-w * 1.15, -h * 0.8, 2.3 * w, 1.6 * h);
+      var g3 = c.createLinearGradient(0, -h, 0, h); g3.addColorStop(0, lit(sk.fabric, lsv, 0, -1)); g3.addColorStop(0.5, shadeCol(sk.fabric, 1.15)); g3.addColorStop(1, lit(sk.fabric, lsv, 0, 1)); c.fillStyle = g3; c.fill(path); fabricPattern(c, sk, path, -w * 1.2, -h, 2.4 * w, 2 * h);
+      c.strokeStyle = shadeCol(sk.accent, 0.9); c.lineWidth = 1; [-0.6, 0, 0.6].forEach(function (f) { c.beginPath(); c.moveTo(f * w, -h * 0.8); c.lineTo(f * w, h * 0.8); c.stroke(); }); c.strokeStyle = 'rgba(30,26,20,.7)'; c.lineWidth = 0.9; c.stroke(path); }
+    c.restore(); },
+  hammock: function (c, S, sv, z) { var sk = SKINS.hammock, t1 = z.trees[S.a], t2 = z.trees[S.b], x1 = t1.x * PX, y1 = t1.y * PX, x2 = t2.x * PX, y2 = t2.y * PX, an = Math.atan2(y2 - y1, x2 - x1), L = Math.hypot(x2 - x1, y2 - y1);
+    c.save(); c.translate((x1 + x2) / 2, (y1 + y2) / 2); c.rotate(an); var fl = Math.min(L * 0.36, 1.5 * PX);
+    c.strokeStyle = '#3A332B'; c.lineWidth = 1; c.beginPath(); c.moveTo(-L / 2, 0); c.lineTo(-fl, 0); c.moveTo(fl, 0); c.lineTo(L / 2, 0); c.stroke();
+    var p = new Path2D(); p.moveTo(-fl, 0); p.quadraticCurveTo(0, -0.95 * PX, fl, 0); p.quadraticCurveTo(0, 0.95 * PX, -fl, 0);
+    var g = c.createLinearGradient(0, -0.6 * PX, 0, 0.6 * PX); g.addColorStop(0, shadeCol(sk.fabric, 1.2)); g.addColorStop(0.5, shadeCol(sk.fabric, 0.95)); g.addColorStop(1, shadeCol(sk.fabric, 0.7)); c.fillStyle = g; c.fill(p); fabricPattern(c, sk, p, -fl, -PX, 2 * fl, 2 * PX);
+    c.strokeStyle = 'rgba(30,26,20,.75)'; c.lineWidth = 0.9; c.stroke(p); c.restore(); },
+  bivouac: function (c, S, sv) { var sk = SKINS.bivouac, x = S.x * PX, y = S.y * PX; c.save(); c.translate(x, y); c.rotate(S.ang || 0);
+    var cov = new Path2D(); cov.ellipse(0, 0, 1.15 * PX, 0.5 * PX, 0, 0, 6.28); c.fillStyle = shadeCol(sk.cover, 0.95); c.fill(cov);
+    var p = new Path2D(); p.moveTo(-1.0 * PX, 0); p.bezierCurveTo(-1.0 * PX, -0.42 * PX, 0.4 * PX, -0.38 * PX, 0.95 * PX, -0.22 * PX); p.quadraticCurveTo(1.12 * PX, 0, 0.95 * PX, 0.22 * PX); p.bezierCurveTo(0.4 * PX, 0.38 * PX, -1.0 * PX, 0.42 * PX, -1.0 * PX, 0);
+    var g = c.createLinearGradient(0, -0.4 * PX, 0, 0.4 * PX); g.addColorStop(0, shadeCol(sk.fabric, 1.2)); g.addColorStop(1, shadeCol(sk.fabric, 0.7)); c.fillStyle = g; c.fill(p); fabricPattern(c, sk, p, -PX, -PX / 2, 2 * PX, PX);
+    c.strokeStyle = 'rgba(20,20,20,.35)'; c.lineWidth = 0.6; for (var q = -0.6; q < 0.8; q += 0.3) { c.beginPath(); c.moveTo(q * PX, -0.33 * PX); c.lineTo(q * PX, 0.33 * PX); c.stroke(); }
+    c.fillStyle = '#2A2622'; c.beginPath(); c.ellipse(-0.72 * PX, 0, 0.17 * PX, 0.13 * PX, 0, 0, 6.28); c.fill(); c.strokeStyle = 'rgba(30,26,20,.75)'; c.lineWidth = 0.9; c.stroke(p); c.restore(); },
+  tarp: function (c, T, sv) { var sk = SKINS.tarp; c.save(); c.translate(T.x * PX, T.y * PX); c.rotate(T.ang || 0); var w = 1.7 * PX, h = 1.45 * PX;
+    c.strokeStyle = 'rgba(40,36,30,.5)'; c.lineWidth = 0.6; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) { c.beginPath(); c.moveTo(q[0] * w, q[1] * h); c.lineTo(q[0] * (w + 9), q[1] * (h + 7)); c.stroke(); });
+    c.globalAlpha = 0.5; c.fillStyle = shadeCol(sk.fabric, 1.08); c.fillRect(-w, -h, 2 * w, h); c.fillStyle = shadeCol(sk.fabric, 0.85); c.fillRect(-w, 0, 2 * w, h); c.globalAlpha = 1;
+    c.strokeStyle = 'rgba(30,26,20,.6)'; c.lineWidth = 0.8; c.strokeRect(-w, -h, 2 * w, 2 * h); c.beginPath(); c.moveTo(-w, 0); c.lineTo(w, 0); c.stroke(); c.restore(); },
+  rig: function (c, R, sv) { var sk = SKINS.rig; c.save(); c.translate(R.x * PX, R.y * PX); c.rotate(R.ang || 0); var w = PX, h = 0.6 * PX;
+    c.fillStyle = sk.frame; [[-0.62, -1], [0.62, -1], [-0.62, 1], [0.62, 1]].forEach(function (q) { c.beginPath(); c.roundRect ? c.roundRect(q[0] * w - 4, q[1] * (h + 2) - 2.5, 8, 5, 2) : c.rect(q[0] * w - 4, q[1] * (h + 2) - 2.5, 8, 5); c.fill(); });
+    var g = c.createLinearGradient(0, -h, 0, h); g.addColorStop(0, shadeCol(sk.body, 1.15)); g.addColorStop(1, shadeCol(sk.body, 0.8)); c.fillStyle = g; c.beginPath(); c.roundRect ? c.roundRect(-w, -h, 2 * w, 2 * h, 3) : c.rect(-w, -h, 2 * w, 2 * h); c.fill();
+    c.fillStyle = sk.lid; c.fillRect(-w * 0.8, -h * 0.65, w * 1.2, h * 1.3); c.strokeStyle = sk.frame; c.lineWidth = 1.2; c.strokeRect(-w, -h, 2 * w, 2 * h); c.beginPath(); c.moveTo(w * 0.55, -h); c.lineTo(w * 0.55, h); c.moveTo(w, -h * 0.4); c.lineTo(w + 5, -h * 0.4); c.lineTo(w + 5, h * 0.4); c.lineTo(w, h * 0.4); c.stroke(); c.restore(); },
+  fire: function (c, F, sv) { var x = F.x * PX, y = F.y * PX, r = rng(Math.round(F.x * 97)); var ash = c.createRadialGradient(x, y, 1, x, y, 0.62 * PX); ash.addColorStop(0, '#3A2C22'); ash.addColorStop(0.5, '#6A625A'); ash.addColorStop(1, 'rgba(120,112,100,.0)'); c.fillStyle = ash; c.beginPath(); c.arc(x, y, 0.62 * PX, 0, 6.28); c.fill();
+    for (var s = 0; s < 11; s++) { var a = s / 11 * 6.28 + r() * 0.2, R = 0.72 * PX, sx = x + Math.cos(a) * R, sy = y + Math.sin(a) * R, sr = 2.4 + r() * 1.6; var g = c.createRadialGradient(sx + sv[0] * sr * 0.5, sy + sv[1] * sr * 0.5, 0.3, sx, sy, sr); g.addColorStop(0, '#D6D0C4'); g.addColorStop(1, '#6E675C'); c.fillStyle = g; c.beginPath(); c.ellipse(sx, sy, sr, sr * 0.8, a, 0, 6.28); c.fill(); }
+    c.lineCap = 'round'; for (var l = 0; l < 5; l++) { var a2 = l / 5 * 6.28 + 0.3; c.strokeStyle = '#4A3424'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + Math.cos(a2) * 1.5, y + Math.sin(a2) * 1.5); c.lineTo(x + Math.cos(a2) * 0.55 * PX, y + Math.sin(a2) * 0.55 * PX); c.stroke(); c.strokeStyle = '#1E1612'; c.lineWidth = 3.2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a2) * 3, y + Math.sin(a2) * 3); c.stroke(); } },
+  stove: function (c, F) { var x = F.x * PX, y = F.y * PX; c.fillStyle = '#5C625E'; c.beginPath(); c.arc(x, y, 3.6, 0, 6.28); c.fill(); c.strokeStyle = '#2A2E2C'; c.lineWidth = 1; c.stroke(); c.fillStyle = '#9AA09A'; c.beginPath(); c.arc(x, y, 1.4, 0, 6.28); c.fill(); c.strokeStyle = '#3A3E3C'; c.lineWidth = 0.8; [0, 2.1, 4.2].forEach(function (a) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 5.5, y + Math.sin(a) * 5.5); c.stroke(); }); },
+  wood: function (c, Wd, sv) { c.save(); c.translate(Wd.x * PX, Wd.y * PX); c.rotate(Wd.ang || 0); for (var i = 0; i < 6; i++) { var yy = -4 + (i % 3) * 4 + (i > 2 ? -1.5 : 0), xx = i > 2 ? 1 : 0; c.strokeStyle = i > 2 ? '#8A6440' : '#6E4E30'; c.lineWidth = 3.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-8 + xx, yy); c.lineTo(8 + xx, yy); c.stroke(); c.fillStyle = '#D2B48A'; c.beginPath(); c.arc(8 + xx, yy, 1.6, 0, 6.28); c.fill(); } c.restore(); },
+  water: function (c, Wt) { var x = Wt.x * PX, y = Wt.y * PX; [[-3, 0], [3, 1]].forEach(function (o) { var g = c.createRadialGradient(x + o[0] - 1, y + o[1] - 2, 0.5, x + o[0], y + o[1], 5); g.addColorStop(0, '#CFE6F4'); g.addColorStop(1, '#3E7EA6'); c.fillStyle = g; c.beginPath(); c.roundRect ? c.roundRect(x + o[0] - 3, y + o[1] - 4.5, 6, 9, 2.5) : c.rect(x + o[0] - 3, y + o[1] - 4.5, 6, 9); c.fill(); c.strokeStyle = '#2F5F84'; c.lineWidth = 0.6; c.stroke(); }); },
+  food: function (c, Fd, sv, z) { var x = Fd.x * PX, y = Fd.y * PX; if (z.cfg.food === 'hang') { c.strokeStyle = 'rgba(40,36,30,.8)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x - 1.1 * PX, y - 2); c.lineTo(x, y - 4); c.stroke(); }
+    var g = c.createRadialGradient(x - 1, y - 1, 0.5, x, y, 4.5); g.addColorStop(0, '#D9925C'); g.addColorStop(1, '#8A4E2A'); c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 3.6, 4.4, 0, 0, 6.28); c.fill(); c.strokeStyle = '#3A2A1E'; c.lineWidth = 0.7; c.stroke(); c.beginPath(); c.moveTo(x - 1.5, y - 3.6); c.lineTo(x + 1.5, y - 3.6); c.stroke(); },
+  latrine: function (c, Lt) { var x = Lt.x * PX, y = Lt.y * PX; c.fillStyle = '#6A5038'; c.beginPath(); c.ellipse(x + 4, y + 1, 4, 3, 0, 0, 6.28); c.fill(); c.fillStyle = '#2E241C'; c.beginPath(); c.ellipse(x - 2, y, 3, 2.4, 0, 0, 6.28); c.fill(); c.strokeStyle = '#8A8A8A'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x + 3, y - 4); c.lineTo(x + 8, y - 8); c.stroke(); },
+  line: function (c, Ln) { var x1 = Ln.x1 * PX, y1 = Ln.y1 * PX, x2 = Ln.x2 * PX, y2 = Ln.y2 * PX; c.strokeStyle = 'rgba(40,36,30,.8)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + 3, x2, y2); c.stroke();
+    SKINS.line.clothes.forEach(function (col, i) { var f = 0.3 + i * 0.2, x = x1 + (x2 - x1) * f, y = y1 + (y2 - y1) * f + 2; c.fillStyle = col; c.fillRect(x - 3, y - 1, 6, 6); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x - 3, y + 3, 6, 2); }); }
+};
+function drawObjects(z, A) {
+  cx2.setTransform(1, 0, 0, 1, 0, 0); cx2.clearRect(0, 0, objc.width, objc.height); cx2.setTransform(RS, 0, 0, RS, 0, 0); var sv = sunVec(z);
+  var T = st.traces[z.key], gone = {}; (T && T.cut || []).forEach(function (i) { gone[i] = 1; });
+  if (st.stay && !st.away) { var acc = 0; st.stay.logs.forEach(function (o) { if (acc + o.b <= st.stay.used + 1e-6) { acc += o.b; gone[o.i] = 1; } }); }
+  z.logs.forEach(function (l, i) { if (!gone[i]) drawLog(cx2, l, sv); });
+  z.rocks.forEach(function (r) { drawRock(cx2, r, sv); });
+  drawTraces(cx2, z);
+  var cn = st.cons[z.key]; if (cn && (st.away || !A || !CONS[A.shelter.type])) drawConstruct(cx2, cn, cn.done ? 1 : 0.95);
+  (z.anchors || []).forEach(function (p) { var x = p[0] * PX, y = p[1] * PX; cx2.strokeStyle = '#C2552B'; cx2.lineWidth = 1.6; cx2.beginPath(); cx2.moveTo(x - 3, y - 3); cx2.lineTo(x + 3, y + 3); cx2.moveTo(x + 3, y - 3); cx2.lineTo(x - 3, y + 3); cx2.stroke(); });
+  if (st.away) return;
+  if (st.stay && st.stay.built) drawStructs(cx2, st.stay.b, st.stay.pos, 1, false);
+  else if ((st.build.refl || st.build.rack || st.build.smoke) && A.fire.type === 'fire') drawStructs(cx2, st.build, structPos(A), 0.5, false);
+  if (A.latrine) GEAR.latrine(cx2, A.latrine);
+  if (A.line) GEAR.line(cx2, A.line);
+  (z.vents || []).forEach(function (p) { var x = p[0] * PX, y = p[1] * PX; cx2.fillStyle = '#B9A88A'; cx2.beginPath(); cx2.arc(x, y, 4, 0, 6.28); cx2.fill(); cx2.fillStyle = '#5A4A38'; cx2.beginPath(); cx2.arc(x, y, 1.8, 0, 6.28); cx2.fill(); for (var q = 0; q < 4; q++) { cx2.fillStyle = 'rgba(255,255,255,' + (0.5 - q * 0.1) + ')'; cx2.beginPath(); cx2.arc(x + q * 4, y - q * 5, 4 + q * 2.5, 0, 6.28); cx2.fill(); } });
+  if (!A.rig.hidden) GEAR.rig(cx2, A.rig, sv);
+  if (A.swall) GEAR.swall(cx2, A.swall, sv);
+  GEAR[A.fire.type](cx2, A.fire, sv);
+  if (A.wood) GEAR.wood(cx2, A.wood, sv);
+  GEAR[A.shelter.type](cx2, A.shelter, sv, z);
+  GEAR.water(cx2, A.water);
+  if (A.food && z.cfg.food !== 'sealed') GEAR.food(cx2, A.food, sv, z);
+  if (A.tarp) GEAR.tarp(cx2, A.tarp, sv);
+}
+
+/* animated layer: flames, smoke, and the night and dusk light */
+var parts = [], animOn = false, lastFx = 0;
+function fxFrame(ts) {
+  var z = Z(st.zone), A = st.assets; if (!A) return; if (st.away) { fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.clearRect(0, 0, fxc.width, fxc.height); animOn = false; return; }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduce && ts - lastFx < 33) { requestAnimationFrame(fxFrame); return; } lastFx = ts;
+  var c = fctx, L = LIGHTS[lightKey(z)], F = A.fire, fx = F.x * PX, fy = F.y * PX, v = WINDS[st.wind], t = ts / 1000, burning = st.fireLit !== false, ember = !burning && st.ember, isFire = F.type === 'fire' && burning;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, fxc.width, fxc.height); c.setTransform(FXS, 0, 0, FXS, 0, 0);
+  // smoke particles drift downwind and spread
+  if ((burning || ember) && !reduce && Math.random() < (isFire ? 0.7 : ember ? 0.2 : 0.25)) parts.push({ x: fx, y: fy, r: isFire ? 3 : 1.5, a: isFire ? 0.32 : 0.18, vx: v[0] * (0.6 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.25, vy: v[1] * (0.6 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.25 });
+  parts = parts.filter(function (p) { p.x += p.vx; p.y += p.vy; p.r += 0.07; p.a *= 0.985; return p.a > 0.02 && p.x > -20 && p.y > -20 && p.x < W + 20 && p.y < H + 20; });
+  if (reduce && !parts.length) for (var q = 0; q < 30; q++) parts.push({ x: fx + v[0] * q * 5, y: fy + v[1] * q * 5, r: 3 + q * 0.5, a: 0.3 * Math.pow(0.95, q), vx: 0, vy: 0 });
+  parts.forEach(function (p) { var g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r); g.addColorStop(0, 'rgba(150,146,140,' + p.a + ')'); g.addColorStop(1, 'rgba(150,146,140,0)'); c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, p.r, 0, 6.28); c.fill(); });
+  // darkness with light pools
+  var flick = 1 + (reduce ? 0 : 0.06 * Math.sin(t * 13) + 0.04 * Math.sin(t * 29 + 1));
+  if (L.dark > 0) {
+    c.save(); c.fillStyle = 'rgba(10,14,28,' + L.dark + ')'; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'destination-out';
+    var lights = [[fx, fy, (isFire ? 8 : ember ? 1.6 : burning ? 2.2 : 0.01) * PX * flick, 0.95]]; if (lightKey(z) !== 'dusk') { var S = A.shelter; lights.push([S.x * PX + 1.8 * PX * Math.cos(S.ang || 0), S.y * PX + 1.8 * PX * Math.sin(S.ang || 0), 3.4 * PX, 0.8]); lights.push([A.rig.x * PX, A.rig.y * PX, 2.2 * PX, 0.5]); }
+    lights.forEach(function (l) { var g = c.createRadialGradient(l[0], l[1], 0, l[0], l[1], l[2]); g.addColorStop(0, 'rgba(0,0,0,' + l[3] + ')'); g.addColorStop(0.55, 'rgba(0,0,0,' + (l[3] * 0.55) + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(l[0], l[1], l[2], 0, 6.28); c.fill(); });
+    c.restore();
+    c.save(); c.globalCompositeOperation = 'lighter'; lights.forEach(function (l, i) { var g = c.createRadialGradient(l[0], l[1], 0, l[0], l[1], l[2] * 0.8); g.addColorStop(0, i === 0 && isFire ? 'rgba(255,150,60,.28)' : 'rgba(255,210,140,.16)'); g.addColorStop(1, 'rgba(255,150,60,0)'); c.fillStyle = g; c.beginPath(); c.arc(l[0], l[1], l[2], 0, 6.28); c.fill(); }); c.restore();
+  }
+  if (L.tint) { c.fillStyle = L.tint; c.fillRect(0, 0, W, H); }
+  // flames
+  if (isFire) { for (var f = 0; f < 4; f++) { var ox = (reduce ? 0 : Math.sin(t * (7 + f * 3) + f) * 1.6) + v[0] * f * 0.8, oy = (reduce ? 0 : Math.cos(t * (9 + f * 2) + f) * 1.6) + v[1] * f * 0.8, rr = (5.5 - f) * flick;
+      var g = c.createRadialGradient(fx + ox, fy + oy, 0, fx + ox, fy + oy, rr); g.addColorStop(0, 'rgba(255,248,210,.95)'); g.addColorStop(0.35, 'rgba(255,190,70,.85)'); g.addColorStop(0.75, 'rgba(225,95,30,.55)'); g.addColorStop(1, 'rgba(200,60,20,0)'); c.fillStyle = g; c.beginPath(); c.arc(fx + ox, fy + oy, rr, 0, 6.28); c.fill(); }
+    if (!reduce && Math.random() < 0.3) { c.fillStyle = 'rgba(255,200,90,.9)'; c.fillRect(fx + v[0] * 8 + (Math.random() - 0.5) * 10, fy + v[1] * 8 + (Math.random() - 0.5) * 10, 1.2, 1.2); } }
+  else if (ember) { var ge = c.createRadialGradient(fx, fy, 0, fx, fy, 4); ge.addColorStop(0, 'rgba(255,120,50,.85)'); ge.addColorStop(1, 'rgba(160,40,20,0)'); c.fillStyle = ge; c.beginPath(); c.arc(fx, fy, 4, 0, 6.28); c.fill(); }
+  else if (burning) { var gb = c.createRadialGradient(fx, fy, 0, fx, fy, 4 * flick); gb.addColorStop(0, 'rgba(200,230,255,.9)'); gb.addColorStop(0.5, 'rgba(80,140,255,.6)'); gb.addColorStop(1, 'rgba(60,100,255,0)'); c.fillStyle = gb; c.beginPath(); c.arc(fx, fy, 4 * flick, 0, 6.28); c.fill(); }
+  if (!reduce) requestAnimationFrame(fxFrame);
+}
+function startFx() { if (st.away) { fxFrame(0); return; } if (!animOn) { animOn = true; parts = []; requestAnimationFrame(fxFrame); } }
+function drawScene(z, A) { drawShadows(z, A); drawObjects(z, A); drawTrees(z, A); if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { parts = []; fxFrame(performance.now()); } else startFx(); }
+
+/* ---------- setup time (camp sizes) ---------- */
+var SETUP = { portaledge: 25, swall: 25, tent: 20, hammock: 15, bivouac: 8, fire: 15, stove: 3, wood: 10, water: 5, food: 10, latrine: 10, tarp: 12, line: 4, rig: 2 };
+function setupTime(A) { var t = SETUP[A.shelter.type] + SETUP[A.fire.type] + SETUP.water + (A.rig.hidden ? 0 : SETUP.rig); ['wood', 'food', 'latrine', 'tarp', 'line', 'swall'].forEach(function (k) { if (A[k]) t += SETUP[k]; }); return t; }
+
+/* ---------- the night (CS7, CS8): a quarter-hour simulation from 20:00 to 07:00 ----------
+   truth = true: the real spot (every hazard, every event). truth = false: what the planner can expect from what is known
+   (the wind change only if the reading saw it coming). */
+var FIRE_END = { normal: 24.5, low: 26.5, embers: 31 }, FIRE_F = { normal: 1, low: 0.6, embers: 0.25 }, SHB = { tent: 7, bivouac: 4, hammock: 2, portaledge: 3, wshelter: 8, rshelter: 7, igloo: 6 };
+function hm(t) { var h = Math.floor(t) % 24, m = Math.round((t - Math.floor(t)) * 60); if (m === 60) { h = (h + 1) % 24; m = 0; } return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
+function airT(z, t) { var lo = z.meta.low; return t < 24 ? lo + (24 - t) * 1.1 : t > 29.5 ? lo + (t - 29.5) * 1.2 : lo; }
+function inHaz(z, A, bit) { return shelterCheck(z, A.shelter, st.wind).cells.some(function (p) { return z.HAZ[cellAt(p[0], p[1])] & bit; }); }
+function simNight(z, A, truth, quiet) {
+  var wind = st.wind, kk = KH(z), km = truth ? 255 : kk, insSaid = false, ck = truth || knownBit(z, 'cold'), foresee = truth || (st.read[z.key] && st.read[z.key] >= 35);
+  var fireType = A.fire.type, fd = Math.hypot(A.fire.x - A.shelter.x, A.fire.y - A.shelter.y), fireEnd = fireType !== 'fire' ? 21.5 : (A.wood ? FIRE_END[st.fireLevel] : 22);
+  var out = { frames: [], log: [], sleep: 0, cold: 0, vcold: 0, stress: 0, inj: [], foodLost: false, wet: 0, moved: false, unseen: [] };
+  var smokeSaid = false, tarpSaid = false, coldSaid = false, rained = false, lost = 0, shOff = null, evs = quiet ? [] : (z.night || []).slice(), kp = knownPlace(z) && st.camping >= 90 ? 1.1 : 1;
+  function L(t, text, cls) { out.log.push({ t: t, text: text, cls: cls || '' }); }
+  if (truth && fireType === 'fire') L(20, 'The fire is lit' + (A.wood ? '; the wood store is beside it.' : ', with no wood store: it will not last.'));
+  for (var t = 20; t < 31.001; t += 0.25) {
+    // events at this quarter hour
+    while (evs.length && evs[0].t <= t + 1e-6) { var e = evs.shift();
+      if (e.kind === 'wind') { if (!foresee) continue; wind = e.wind; L(t, e.text, 'bad'); var c2 = shelterCheck(z, A.shelter, wind); if (truth) L(t, c2.sh < 0.4 ? 'The sleep spot is now open to the wind (shelter ' + Math.round(c2.sh * 100) + '%).' : 'The sleep spot stays sheltered (' + Math.round(c2.sh * 100) + '%).', c2.sh < 0.4 ? 'bad' : 'good'); continue; }
+      if (!truth) continue;
+      if (e.kind === 'info') { L(t, e.text, 'hid'); out.unseen.push(e.text); continue; }
+      if (e.kind === 'calm') { L(t, e.text); if (inHaz(z, A, 32)) { L(t, 'Headache and dizziness: gas has pooled in the hollow. The character wakes and crawls out into the air.', 'bad'); out.stress += 8; lost += 1; out.moveAt = t; out.gas = true; if (!(kk & 32)) out.unseen.push('the gas hollow'); } continue; }
+      if (e.kind === 'drift') { if (inHaz(z, A, 128)) { L(t, e.text + ' It piles against the tent; the character digs it clear twice, and the gear left outside is buried.', 'bad'); out.stress += 4; lost += 0.75; if (!(kk & 128)) out.unseen.push('the sand drift'); } else L(t, e.text + ' Sand hisses against the tent; nothing piles up here.', 'good'); continue; }
+      if (e.kind === 'crevasse') { if (inHaz(z, A, 64)) { L(t, e.text + ' The snow under the tent sags: it stands on a bridged crevasse. The character gets out and moves the tent in the dark.', 'bad'); out.stress += 12; lost += 1.5; out.moveAt = t; if (!(kk & 64)) out.unseen.push('the bridged crevasses'); } else L(t, e.text + ' It comes from across the basin.'); continue; }
+      if (e.kind === 'rain') { rained = true; L(t, e.text); var scR = shelterCheck(z, A.shelter, wind); if (scR.cave || scR.ovh) L(t, 'Under the roof the camp stays dry.', 'good'); if (A.line) L(t, A.tarp ? 'The character takes the line in; the gear goes under the tarp and keeps drying (about 40%).' : 'The character takes the line in; with no tarp the gear goes into the shelter, which gets damp inside.', A.tarp ? '' : 'bad'); if (!A.tarp && A.wood) L(t, 'The wood store is getting wet: less heat and more smoke tomorrow.', 'bad'); if (!A.line && !A.tarp) out.wet += 5; else if (!A.tarp) out.wet += 15; continue; }
+      if (e.kind === 'gust') { L(t, e.text); var dt = z.trees.filter(function (q) { return q.dead; })[0]; if (dt) { var dd = Math.hypot(dt.x - A.shelter.x, dt.y - A.shelter.y); if (dd < dt.h) { if (dd < dt.h * 0.5) { L(t, 'A dead branch from the spruce crashes onto the tent: bruised shoulder (light injury).', 'bad'); out.inj.push('bruised shoulder (branch)'); out.stress += 8; lost += 0.5; } else { L(t, 'A dead branch crashes down a few metres from the tent.', 'bad'); out.stress += 5; lost += 0.25; } if (!(kk & 8)) out.unseen.push('the dead spruce'); } }
+        if (A.tarp && shelterField(z, wind)[cellAt(A.tarp.x, A.tarp.y)] < 0.5) { L(t, 'The tarp tears loose at one corner.', 'bad'); lost += 0.25; } continue; }
+      if (e.kind === 'animal') { var td = trailDist(z, A.shelter.x, A.shelter.y), fdT = A.food ? trailDist(z, A.food.x, A.food.y) : 99, fds = A.food ? Math.hypot(A.food.x - A.shelter.x, A.food.y - A.shelter.y) : 99;
+        var ev0 = evaluate(z, st, true), foodOk = ev0.rules.filter(function (r) { return r.cat === 'Food'; }).every(function (r) { return r.ok; });
+        if (z.cfg.food !== 'sealed' && (!foodOk || fdT < 6)) { L(t, e.text + ' It finds the food ' + (fds < 30 ? 'near the camp' : 'by the trail') + ' and tears into it: about a day of food lost.', 'bad'); out.foodLost = true; out.stress += 4; if (!(kk & 16)) out.unseen.push('the animal trail'); }
+        else if (td < 15) { L(t, e.text + ' It comes close to the ' + A.shelter.type + ' and wakes the character.', 'bad'); lost += 0.5; out.stress += 3; if (!(kk & 16)) out.unseen.push('the animal trail'); }
+        else L(t, e.text + ' It passes at a distance (tracks found at dawn).', 'good');
+        continue; }
+      if (e.kind === 'rise') { L(t, e.text, inHaz(z, A, 1) ? 'bad' : ''); if (inHaz(z, A, 1)) { lost += 0.25; out.stress += 2; } continue; }
+      if (e.kind === 'flood') { var wetA = ['shelter', 'rig', 'fire', 'wood', 'food'].filter(function (k) { var a = A[k]; return a && z.HAZ[cellAt(a.x, a.y)] & 1; });
+        if (inHaz(z, A, 1)) { L(t, 'Water at the door. The character breaks camp in the dark and drags everything up to the terrace.', 'bad'); out.moved = true; out.moveAt = t; out.stress += 10; lost += 1.5; out.wet += 40; if (!(kk & 1)) out.unseen.push('the flood line'); shOff = t + 1.5; }
+        else if (wetA.length) L(t, 'The water takes the low part of the camp: ' + wetA.join(', ') + ' in the flood.', 'bad');
+        else L(t, e.text + ' The camp is above it.', 'good');
+        if (wetA.indexOf('food') >= 0) out.foodLost = true; continue; }
+      if (e.kind === 'rockfall') { var inR = inHaz(z, A, 4), near = !inR && z.rockfall && (function () { for (var a = 0; a < 6.28; a += 0.5) for (var r = 1; r <= 6; r += 1) if (z.rockfall(A.shelter.x + Math.cos(a) * r, A.shelter.y + Math.sin(a) * r)) return true; return false; })();
+        if (inR) { L(t, e.text + (z.key === 'glacier' ? ' Ice blocks sweep across the camp: bruised ribs (light injury).' : ' A stone tears through the tent wall: cut forearm (light injury).'), 'bad'); out.inj.push(z.key === 'glacier' ? 'bruised ribs (ice)' : 'cut forearm (stone)'); out.stress += 10; lost += 0.75; if (!(kk & 4)) out.unseen.push('the rockfall cone'); }
+        else if (near) { L(t, e.text + ' Stones stop a few metres from the tent.', 'bad'); out.stress += 4; lost += 0.25; }
+        else L(t, e.text + ' Far off, below the cliff.'); continue; }
+    }
+    // this quarter hour
+    var lit = t < fireEnd, sc = shelterCheck(z, A.shelter, wind), ws = z.windH ? z.windH(truth || foresee ? t : 20) : 0.3, v = WINDS[wind];
+    var feel = (sc.cave ? z.meta.caveT : A.shelter.type === 'igloo' ? Math.max(airT(z, t), CONS.igloo.floor) : airT(z, t) - (1 - sc.sh) * ws * 5 - (ck ? sc.cold : 0) * 3) + (z.WARM ? 4 * sc.warm : 0) + (z.meta.bag || 0) + SHB[A.shelter.type] + (lit && fireType === 'fire' && fd >= 3 && fd <= 8.2 ? 2.5 * FIRE_F[st.fireLevel] * (st.build.refl && !z.noRefl ? 1.6 : 1) : 0) + (out.moved && t > (shOff || 99) ? -1 : 0);
+    var rest = 1, asleep = t >= 21.5 && t < 30.5;
+    if (feel < 0) { rest -= 0.3; if (asleep) out.cold += 0.25; if (feel < -4) { rest -= 0.3; if (asleep) out.vcold += 0.25; } if (truth && asleep && !coldSaid) { L(t, feel < -4 ? 'Very cold in the ' + A.shelter.type + '.' : 'The cold creeps in; the character sleeps badly.', 'bad'); coldSaid = true; } }
+    if (lit || (fireType === 'fire' && t < fireEnd + 1.5)) { var dx = A.shelter.x - A.fire.x, dy = A.shelter.y - A.fire.y, dl = Math.hypot(dx, dy) || 1; if ((dx * v[0] + dy * v[1]) / dl > 0.55 && dl < 10 && fireType === 'fire') { rest -= 0.4; if (truth && !smokeSaid) { L(t, 'Smoke from the fire blows into the shelter.', 'bad'); smokeSaid = true; } } }
+    if (A.tarp && ws > 0.6 && shelterField(z, wind)[cellAt(A.tarp.x, A.tarp.y)] < 0.5) { rest -= 0.15; if (truth && !tarpSaid) { L(t, 'The tarp flaps in the gusts: it is pitched too high for this wind.', 'bad'); tarpSaid = true; } }
+    if (A.shelter.type === 'tent' && (sc.sl >= 6 || sc.root >= 0.35 || sc.rock)) rest -= 0.15;
+    if (A.shelter.type === 'bivouac' && sc.sh < 0.6) rest -= 0.1;
+    if (ws > 0.55 && sc.sh < 0.5) { rest -= (ws - 0.45) * (1 - sc.sh) * 1.0; if (truth && asleep && !out.windSaid) { L(t, 'The ' + A.shelter.type + ' shakes and roars in the wind; the character barely sleeps.', 'bad'); out.windSaid = true; } }
+    if (z.INS && z.meta.summer && airT(z, t) > 8 && ws < 0.5 && t < 30 && A.shelter.type !== 'tent' && sc.ins > 0.5 && sc.sh >= 0.25) { rest -= 0.25; if (truth && !insSaid) { L(t, (z.key === 'swamp' || z.key === 'lake' ? 'Mosquitoes and midges' : 'Mosquitoes') + ' find the ' + A.shelter.type + ': the character sleeps badly and wakes itching.', 'bad'); insSaid = true; out.itch = true; } }
+    if (A.shelter.type === 'portaledge') rest *= 0.7;
+    if (truth && Math.abs(t - fireEnd) < 0.01 && fireType === 'fire' && fireEnd < 31) L(t, A.wood ? 'Nobody feeds the fire: it dies down to embers.' : 'The fire burns out: there was no wood store.');
+    if (asleep) out.sleep += 0.25 * clamp(rest * kp, 0, 1);
+    out.frames.push({ t: t, wind: wind, lit: lit, ember: fireType === 'fire' && !lit && t < fireEnd + 2, feel: feel, sh: sc.sh, rain: rained });
+  }
+  out.sleep = Math.max(0, out.sleep - lost);
+  out.stress += out.sleep >= 7 ? -6 : out.sleep >= 5.5 ? -2 : 5; if (out.vcold >= 2) out.stress += 3;
+  var sw = out.sleep >= 7 ? 'good sleep' : out.sleep >= 5.5 ? 'fair sleep' : 'poor sleep', cw = out.vcold >= 1 ? 'very cold for ' + out.vcold.toFixed(1) + ' h' : out.cold >= 1 ? 'chilly for ' + out.cold.toFixed(1) + ' h' : 'warm enough';
+  out.words = sw + ' (about ' + out.sleep.toFixed(1) + ' h of 9), ' + cw + ', Stress ' + (out.stress > 0 ? '+' : '') + out.stress + '.';
+  return out;
+}
+/* playback */
+var NP = { timer: null };
+function stopNight() { if (NP.timer) clearInterval(NP.timer); NP.timer = null; }
+function nightLight(t) { return t < 20.75 ? 'dusk' : t < 30.25 ? 'night' : 'dawn'; }
+function playNight(skip) {
+  var z = Z(st.zone), A = st.assets; stopNight();
+  if (!st.night) { st.night = { duskWind: st.wind, duskLight: st.light, res: simNight(z, A, true), expect: simNight(z, A, false), i: 0, assets0: JSON.parse(JSON.stringify(A)) }; }
+  var N0 = st.night, R = N0.res, logEl = document.getElementById('nlog'), hud = document.getElementById('nhud'), shown = 0;
+  document.getElementById('bReset').disabled = false; document.getElementById('bNight').disabled = true; document.getElementById('nres').innerHTML = ''; logEl.innerHTML = '';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function step() {
+    var f = R.frames[N0.i]; if (!f) { stopNight(); finishNight(); return; }
+    var lk = nightLight(f.t), redraw = f.wind !== st.wind || lk !== st.light || f.lit !== st.fireLit || f.ember !== st.ember;
+    st.wind = f.wind; st.light = lk; st.fireLit = f.lit; st.ember = f.ember;
+    while (shown < R.log.length && R.log[shown].t <= f.t + 1e-6) { var l = R.log[shown++]; var li = document.createElement('li'); li.className = l.cls; li.innerHTML = '<span class="tm">' + hm(l.t) + '</span><span>' + l.text + '</span>'; logEl.appendChild(li); logEl.scrollTop = logEl.scrollHeight; hud.dataset.last = l.text; }
+    hud.hidden = false; hud.textContent = hm(f.t) + ' · air ' + airT(z, f.t).toFixed(0) + ' °C · feels ' + f.feel.toFixed(0) + ' °C in the shelter\nwind from ' + f.wind + ' · shelter ' + Math.round(f.sh * 100) + '% · fire ' + (f.lit ? 'lit' : f.ember ? 'embers' : 'out') + (hud.dataset.last ? '\n' + hud.dataset.last : '');
+    if (R.moveAt != null && f.t >= R.moveAt && !N0.movedDone) { N0.movedDone = true; var keep = st.read[z.key]; st.read[z.key] = 100; var mv = quickPlace(z, A.shelter.type === 'hammock' ? 'tent' : A.shelter.type, st.wind).assets; if (keep == null) delete st.read[z.key]; else st.read[z.key] = keep; ['shelter', 'fire', 'wood', 'water', 'rig', 'tarp'].forEach(function (k) { if (A[k] && mv[k]) st.assets[k] = mv[k]; }); redraw = true; }
+    if (redraw) { drawOverlayCanvas(z); render(); }
+    N0.i++;
+  }
+  if (skip || reduce) { while (N0.i < R.frames.length) step(); stopNight(); finishNight(); return; }
+  NP.timer = setInterval(step, 125);
+}
+function finishNight() {
+  var z = Z(st.zone), R = st.night.res, ex = st.night.expect, el = document.getElementById('nres');
+  var b = function (lab, v, max, txt) { return '<span>' + lab + '</span><span class="b"><i style="width:' + clamp(v / max * 100, 0, 100) + '%"></i></span><span>' + txt + '</span>'; };
+  var miss = R.unseen.filter(function (u, i, a) { return a.indexOf(u) === i; });
+  el.innerHTML = '<div class="big">' + R.sleep.toFixed(1) + ' h</div><div class="muted small">of 9 h of sleep</div><div class="score">' + b('sleep', R.sleep, 9, R.sleep.toFixed(1)) + b('cold', R.cold, 9, R.cold.toFixed(1) + ' h') + b('very cold', R.vcold, 9, R.vcold.toFixed(1) + ' h') + '</div>' +
+    '<p><b>Stress</b> ' + (R.stress > 0 ? '+' : '') + R.stress + (R.inj.length ? ' · <b class="noc">injury</b>: ' + R.inj.join(', ') : '') + (R.foodLost ? ' · <b class="noc">food lost</b>' : '') + (R.wet ? ' · gear wetness +' + R.wet + '%' : '') + (R.moved ? ' · camp moved in the dark' : '') + '</p>' +
+    '<p class="muted">The quality card expected: ' + ex.words + '</p>' + (miss.length ? '<p><b class="noc">Not read before the night:</b> ' + miss.join(', ') + '.</p>' : '<p class="okc">Nothing struck that the reading had missed.</p>');
+  document.getElementById('nhud').textContent = '07:00 · morning\n' + (R.sleep >= 7 ? 'A good night.' : R.sleep >= 5.5 ? 'A fair night.' : 'A poor night.');
+}
+function resetNight() { stopNight(); if (st.night) { st.wind = st.night.duskWind; st.light = st.night.duskLight; if (st.night.assets0) st.assets = st.night.assets0; } st.night = null; st.fireLit = undefined; st.ember = undefined; document.getElementById('nhud').hidden = true; document.getElementById('nhud').dataset.last = ''; document.getElementById('bReset').disabled = true; document.getElementById('bNight').disabled = false; document.getElementById('nres').innerHTML = ''; document.getElementById('nlog').innerHTML = '<li class="muted">Back at dusk. Change the camp and spend the night again.</li>'; buildWindButtons(); buildLight(); drawOverlayCanvas(Z(st.zone)); render(); }
+
+/* ---------- CS9: several days at a base camp; CS6: traces and return ---------- */
+var DW = { forest: 3, river: 2.5, lake: 2, cliff: 1.2, cavemouth: 1.5, coast: 2.5, canyon: 2 }, USE = { normal: 1, low: 0.5, embers: 0.25 }, BUILD = { refl: 40, rack: 40, smoke: 50 };
+function woodLogs(z, F) { return z.logs.map(function (l, i) { var mx = (l[0] + l[2]) / 2, my = (l[1] + l[3]) / 2; return { i: i, d: Math.hypot(mx - F.x, my - F.y), b: Math.hypot(l[2] - l[0], l[3] - l[1]) * 0.12 }; }).filter(function (o) { return o.d < 25; }).sort(function (a, b) { return a.d - b.d; }); }
+function structPos(A) { var z = Z(st.zone), v = WINDS[st.wind], F = A.fire, used = [[A.shelter.x, A.shelter.y, 2.2], [A.rig.x, A.rig.y, 1.8], [F.x, F.y, 1.6]].concat(A.wood ? [[A.wood.x, A.wood.y, 1.2]] : []).concat(A.tarp ? [[A.tarp.x, A.tarp.y, 2]] : []), out = {};
+  function free(x, y, r) { if (x < 1.5 || y < 1.5 || x > ZW - 1.5 || y > ZH - 1.5) return false; for (var a = 0; a < 6.28; a += 0.8) for (var d = 0; d <= r; d += 0.5) { var k = cellAt(x + Math.cos(a) * d, y + Math.sin(a) * d); if (z.GT[k] === G.water || z.GT[k] === G.wall || (z.OBS[k] > 0.2 && !z.CAN[k]) || z.SL[k] > 15) return false; } return used.every(function (u) { return Math.hypot(u[0] - x, u[1] - y) > u[2] + r; }); }
+  var away = Math.atan2(F.y - A.shelter.y, F.x - A.shelter.x);
+  [['refl', null, 0.7], ['rack', -Math.PI / 2, 1.0], ['smoke', 0, 0.8]].forEach(function (p) { var base = p[1] == null ? away : Math.atan2(v[1], v[0]) + p[1], best = null;
+    for (var d = p[1] == null ? 1.1 : 2.6; d <= 7 && !best; d += 0.5) for (var da = 0; da <= 3.2 && !best; da += 0.35) [1, -1].forEach(function (sg) { if (best) return; var an = base + sg * da, x = F.x + Math.cos(an) * d, y = F.y + Math.sin(an) * d; if (free(x, y, p[2])) best = { x: x, y: y, ang: an + Math.PI / 2 }; });
+    out[p[0]] = best || { x: F.x, y: F.y + 3, ang: 0, bad: true }; used.push([out[p[0]].x, out[p[0]].y, p[2]]); });
+  return out; }
+function snapTraces(z, r) { var T = st.traces[z.key]; if (!T || st.away) return; var A = r.assets, v = WINDS[st.wind], used = [];
+  if (T.pad && T.pad.type === A.shelter.type && T.age < 30) { A.shelter.x = T.pad.x; A.shelter.y = T.pad.y; A.shelter.ang = T.pad.ang; used.push('the flattened ground'); }
+  if (T.fire && A.fire.type === 'fire') { var dx = T.fire.x - A.shelter.x, dy = T.fire.y - A.shelter.y, d = Math.hypot(dx, dy); if (d >= 3 && d <= 8.2 && (dx * v[0] + dy * v[1]) / d > 0.5) { var ox = T.fire.x - A.fire.x, oy = T.fire.y - A.fire.y; A.fire.x = T.fire.x; A.fire.y = T.fire.y; if (A.wood) { A.wood.x += ox; A.wood.y += oy; } used.push('the old fire ring'); } else r.msg.push('The old fire ring is upwind of the shelter in this wind: quick mode lights a new fire.'); }
+  if (T.wood && A.wood && T.age < 60) { A.wood.x = T.wood.x; A.wood.y = T.wood.y; used.push('the wood stack'); }
+  if (used.length) r.msg.push('Known place: quick mode reuses ' + used.join(', ') + '.'); }
+function knownPlace(z) { return !!(st.traces[z.key] && !st.away); }
+function reuseOf(z, A) { var T = st.traces[z.key], r = { fire: false, pad: false, wood: false, struct: false, min: 0 }; if (!T || st.away || !A) return r;
+  if (T.fire && A.fire.type === 'fire' && Math.hypot(T.fire.x - A.fire.x, T.fire.y - A.fire.y) < 0.6) { r.fire = true; r.min += 10; }
+  if (T.pad && Math.hypot(T.pad.x - A.shelter.x, T.pad.y - A.shelter.y) < 0.8 && T.age < 30) { r.pad = true; r.min += 5; }
+  if (T.wood && T.age < 60 && T.wood.left > 0.2 && A.wood) { r.wood = true; r.min += SETUP.wood; }
+  if (T.struct && T.age < 365) { r.struct = true; } return r; }
+function campSetup(z, A) { var t = setupTime(A), r = reuseOf(z, A); t -= r.min; if (knownPlace(z) && st.camping >= 90) t = Math.round(t / 2); return { t: Math.max(5, t), saved: setupTime(A) - Math.max(5, t), r: r }; }
+function runStay() {
+  var z = Z(st.zone), A = st.assets, days = +document.getElementById('days').value, isFire = A.fire.type === 'fire', logs = isFire ? woodLogs(z, A.fire) : [];
+  var start = isFire ? logs.reduce(function (s, o) { return s + o.b; }, 0) + (DW[z.key] || 0) : 0, stock = start, rig = A.rig.hidden ? 0 : 1, prevT = st.traces[z.key];
+  if (prevT && prevT.used) { stock = Math.max(0, stock - prevT.used); start = stock; }
+  var cw = st.cons[z.key]; if (cw && cw.type === 'wshelter') { stock = Math.max(0, stock - CONS.wshelter.uses * cw.prog / 100); start = stock; }
+  var ev = evaluate(z, st, true), latOK = !!A.latrine && ev.rules.filter(function (r) { return r.cat === 'Latrine'; }).every(function (r) { return r.ok; }), pack = z.cfg.latrine === 'packout', foodOK = ev.rules.filter(function (r) { return r.cat === 'Food'; }).every(function (r) { return r.ok; });
+  var first = simNight(z, A, true), quiet = simNight(z, A, true, true), woodHere = isFire || z.trees.some(function (t) { return t.kind !== 'krumm' && !t.dead; }), b = woodHere ? st.build : { refl: false, rack: false, smoke: false }, k = st.craft ? 0.5 : 1, rows = [];
+  for (var d = 1; d <= days; d++) {
+    var need = isFire ? USE[st.fireLevel] : 0, fs = Math.min(stock, need); stock -= fs; var fr = Math.min(rig, need - fs); rig -= fr; var far = Math.max(0, need - fs - fr);
+    var fouled = !pack && !latOK && d >= 3 && !z.noWater, smell = !pack && !latOK && d >= 2, raid = Math.min(90, (foodOK ? 5 : 40) * (smell ? 2 : 1));
+    var notes = [];
+    if (d === 1 && !woodHere && (st.build.refl || st.build.rack || st.build.smoke)) notes.push('no wood here to build with: no field structures');
+    if (d === 1) { var bt = 0; if (b.refl) bt += BUILD.refl * k; if (b.rack) bt += BUILD.rack * k; if (b.smoke) bt += BUILD.smoke * k; if (bt) notes.push('builds ' + [b.refl ? 'a fire reflector' : '', b.rack ? 'a drying rack' : '', b.smoke ? 'a smoking frame' : ''].filter(Boolean).join(', ') + ': ' + Math.round(bt) + ' game min' + (st.craft ? ' (halved, Crafting 50)' : '')); }
+    if (d === 1 && b.refl) notes.push('fire reflector: the fire\'s heat thrown back at the sleep spot');
+    if (b.rack && d >= 2) notes.push('drying rack: meat, fish and plants dried to keep longer (CO 30); food on it loses a share each hour nobody is at camp (GC5); gear dries on the line');
+    if (b.smoke && d >= 2) notes.push('smoking frame: meat and fish smoked to keep longer (CO 50); its smoke keeps insects off the work area (GC2); food on it raided while nobody is at camp (GC5)');
+    if (d === 3) notes.push('the ground round the camp is worn bare');
+    if (fouled && d === 3) notes.push(A.latrine ? 'the latrine is too close: the water is fouled' : 'no latrine: the water is fouled');
+    var sl = d === 1 ? first.sleep : quiet.sleep;
+    rows.push({ d: d, stock: stock, far: far, water: z.noWater ? '—' : fouled ? 'fouled' : 'clean', raid: raid, sleep: sl, notes: notes.join('; ') });
+  }
+  st.stay = { days: days, used: start - stock, start: start, logs: logs, built: b.refl || b.rack || b.smoke, b: JSON.parse(JSON.stringify(b)), rows: rows, pos: structPos(A) };
+  var h = '<tr><th>Day</th><th>Deadwood left ≤ 25 m</th><th>Gathered farther</th><th>Water</th><th>Raid risk</th><th>Sleep</th><th>Notes</th></tr>';
+  rows.forEach(function (r) { h += '<tr><td>' + r.d + '</td><td class="' + (isFire && r.stock < 0.05 ? 'bad' : '') + '">' + (isFire ? r.stock.toFixed(1) + ' bundles' : 'stove') + '</td><td class="' + (r.far ? 'bad' : '') + '">' + (r.far ? r.far.toFixed(1) + ' bundle · ' + Math.round(r.far * 60) + ' min' : '—') + '</td><td class="' + (r.water === 'fouled' ? 'bad' : '') + '">' + r.water + '</td><td class="' + (r.raid >= 40 ? 'bad' : '') + '">' + r.raid + '%/night</td><td>' + r.sleep.toFixed(1) + ' h</td><td>' + r.notes + '</td></tr>'; });
+  document.getElementById('stayT').innerHTML = h + '<tr><td colspan="7" class="muted">Render values: deadwood = 0.12 bundle per metre of log within 25 m plus the scattered wood of the place; the rig\'s bundle is used last; gathering farther 1 h per bundle; fouled water about 10% illness a day if drunk unfiltered; raid risk 5% a night with the food rules met, 40% without, doubled by latrine smell; quiet nights after the first; fire reflector: the warmth of the fire x1.6 at the sleep spot while it burns (built from 1 bundle of deadwood).</td></tr>';
+  render();
+}
+function leaveCamp() {
+  var z = Z(st.zone), A = st.assets, prev = st.traces[z.key], S = A.shelter, isFire = A.fire.type === 'fire', nights = (st.stay ? st.stay.days : 1) + (prev ? prev.nights : 0);
+  var used = (prev ? prev.used || 0 : 0) + (st.stay ? st.stay.used : isFire ? USE[st.fireLevel] : 0);
+  var woodLeft = A.wood ? Math.max(0, (st.stay ? st.stay.rows[st.stay.rows.length - 1].stock : 0.5)) : 0;
+  st.traces[z.key] = { nights: nights, age: 0, used: used, fire: isFire ? { x: A.fire.x, y: A.fire.y } : prev && prev.fire, pad: S.type === 'tent' || S.type === 'bivouac' ? { x: S.x, y: S.y, ang: S.ang || 0, type: S.type } : prev && prev.pad, wood: A.wood && woodLeft > 0.05 ? { x: A.wood.x, y: A.wood.y, ang: A.wood.ang || 0, left: Math.min(1.5, woodLeft) } : null,
+    latrine: A.latrine ? { x: A.latrine.x, y: A.latrine.y } : null, struct: st.stay && st.stay.built ? { b: st.stay.b, pos: st.stay.pos } : prev && prev.struct, cut: cutLogs(z, used, isFire ? A.fire : prev && prev.fire), trample: Math.min(8, 3 + nights) };
+  resetNightQuiet(); st.stay = null; st.away = true; document.getElementById('stayT').innerHTML = ''; buildBacks(); drawOverlayCanvas(z); render();
+}
+function cutLogs(z, used, F) { if (!F || !used) return []; var L = woodLogs(z, F), out = [], acc = (DW[z.key] || 0) * 0; L.forEach(function (o) { if (acc + o.b <= used + 1e-6) { acc += o.b; out.push(o.i); } }); return out; }
+function comeBack(days) { var z = Z(st.zone), T = st.traces[z.key]; if (!T) return; T.age = days; st.away = false; var cc = st.cons[z.key]; if (cc) { if (cc.type === 'igloo' && days >= 30) delete st.cons[z.key]; else if (cc.type === 'wshelter' && days >= 365) { cc.prog = 40; cc.done = false; } saveCons(); } doQuick(); buildBacks(); }
+function buildBacks() { var z = Z(st.zone), T = st.traces[z.key], el = document.getElementById('backs'); el.innerHTML = '';
+  [[3, '3 days'], [14, '2 weeks'], [60, '2 months'], [365, 'a year']].forEach(function (p) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = p[1]; b.disabled = !T; b.setAttribute('aria-pressed', T && !st.away && T.age === p[0] ? 'true' : 'false'); b.onclick = function () { comeBack(p[0]); }; el.appendChild(b); el.appendChild(document.createTextNode(' ')); });
+  document.getElementById('bLeave').disabled = !!st.away;
+  var t = document.getElementById('trst'); if (!T) { t.textContent = 'No traces here yet.'; return; }
+  var list = [T.fire ? 'a fire ring' : '', T.pad ? 'flattened ground where the ' + T.pad.type + ' stood' : '', T.wood ? 'a wood stack (' + T.wood.left.toFixed(1) + ' bundle)' : '', T.latrine ? 'a covered latrine' : '', T.struct ? [T.struct.b.refl ? 'a fire reflector' : '', T.struct.b.rack ? 'a drying rack' : '', T.struct.b.smoke ? 'a smoking frame' : ''].filter(Boolean).join(', ') : '', T.cut.length ? T.cut.length + ' logs burned' : ''].filter(Boolean);
+  var cc = st.cons[z.key]; if (cc) list.push((cc.done ? 'a ' : 'a half-built ') + CONS[cc.type].name);
+  t.innerHTML = st.away ? '<b>Camp struck.</b> Known place, ' + T.nights + ' night' + (T.nights > 1 ? 's' : '') + '. Left behind: ' + list.join(', ') + '. Choose when to come back.' : '<b>Known place</b> (' + T.nights + ' night' + (T.nights > 1 ? 's' : '') + ', back after ' + T.age + ' days). Traces: ' + list.join(', ') + '.'; }
+/* trace drawing, faded by age */
+function drawTraces(c, z) { var T = st.traces[z.key]; if (!T) return; var age = st.away ? 0 : T.age, a;
+  if (T.pad) { a = clamp(1 - age / 14, 0, 1) * 0.55; if (a > 0.02) { c.save(); c.translate(T.pad.x * PX, T.pad.y * PX); c.rotate(T.pad.ang); c.fillStyle = 'rgba(214,200,150,' + a + ')'; c.fillRect(-1.3 * PX, -0.9 * PX, 2.6 * PX, 1.8 * PX); c.restore(); } }
+  if (T.fire && T.trample) { a = clamp(1 - age / 30, 0, 1) * 0.28; if (a > 0.02) { c.fillStyle = 'rgba(190,170,120,' + a + ')'; c.beginPath(); c.arc(T.fire.x * PX, T.fire.y * PX, T.trample * PX, 0, 6.28); c.fill(); } }
+  if (T.fire) { var x = T.fire.x * PX, y = T.fire.y * PX, r = rng(Math.round(T.fire.x * 31)); c.fillStyle = age < 30 ? '#3A2E26' : 'rgba(80,70,60,.55)'; c.beginPath(); c.arc(x, y, 0.45 * PX, 0, 6.28); c.fill(); for (var i = 0; i < 9; i++) { var an = i / 9 * 6.28; c.fillStyle = '#8E877C'; c.beginPath(); c.ellipse(x + Math.cos(an) * 0.62 * PX, y + Math.sin(an) * 0.62 * PX, 2.6 + r(), 2 + r(), an, 0, 6.28); c.fill(); c.strokeStyle = 'rgba(40,36,30,.6)'; c.lineWidth = 0.5; c.stroke(); } }
+  if (T.wood && T.wood.left > 0.05) { a = age < 60 ? 1 : age < 365 ? 0.5 : 0.25; c.save(); c.globalAlpha = a; c.translate(T.wood.x * PX, T.wood.y * PX); c.rotate(T.wood.ang); for (var j = 0; j < 4; j++) { c.fillStyle = age < 60 ? '#7A5A3A' : '#8A8278'; c.fillRect(-8, -4 + j * 2.6, 16, 2); } c.restore(); }
+  if (T.latrine) { a = clamp(1 - age / 30, 0, 1); if (a > 0.05) { c.fillStyle = 'rgba(110,84,58,' + a + ')'; c.beginPath(); c.ellipse(T.latrine.x * PX, T.latrine.y * PX, 4, 3, 0, 0, 6.28); c.fill(); } }
+  if (T.struct) drawStructs(c, T.struct.b, T.struct.pos, clamp(1 - age / 400, 0.25, 1), age > 180);
+  (T.cut || []).forEach(function (i) { var l = z.logs[i]; if (!l) return; var mx = (l[0] + l[2]) / 2 * PX, my = (l[1] + l[3]) / 2 * PX; c.fillStyle = 'rgba(200,170,120,.8)'; c.beginPath(); c.arc(mx, my, 1.4, 0, 6.28); c.arc(mx + 3, my + 1, 1.1, 0, 6.28); c.fill(); }); }
+function drawStructs(c, b, P, alpha, worn) { c.save(); c.globalAlpha = alpha; var wood = worn ? '#8A8278' : '#7A5A3A';
+  if (b.refl) { c.save(); c.translate(P.refl.x * PX, P.refl.y * PX); c.rotate(P.refl.ang); c.strokeStyle = wood; c.lineCap = 'round'; for (var i = 0; i < 3; i++) { c.lineWidth = 3.4; c.beginPath(); c.moveTo(-0.9 * PX, i * 2.6 - 2.6); c.quadraticCurveTo(0, i * 2.6 - 2.6 + 0.35 * PX, 0.9 * PX, i * 2.6 - 2.6); c.stroke(); } c.fillStyle = '#5A3E24'; c.fillRect(-0.95 * PX, -5, 2.5, 10); c.fillRect(0.95 * PX - 2.5, -5, 2.5, 10); c.restore(); }
+  if (b.rack) { c.save(); c.translate(P.rack.x * PX, P.rack.y * PX); c.rotate(P.rack.ang); c.strokeStyle = wood; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-0.9 * PX, -0.4 * PX); c.lineTo(0.9 * PX, -0.4 * PX); c.moveTo(-0.9 * PX, 0.4 * PX); c.lineTo(0.9 * PX, 0.4 * PX); c.stroke(); c.lineWidth = 1; for (var j = -2; j <= 2; j++) { c.beginPath(); c.moveTo(j * 0.4 * PX, -0.5 * PX); c.lineTo(j * 0.4 * PX, 0.5 * PX); c.stroke(); } c.restore(); }
+  if (b.smoke) { c.save(); c.translate(P.smoke.x * PX, P.smoke.y * PX); c.rotate(P.smoke.ang); var R = 0.75 * PX; c.fillStyle = worn ? 'rgba(80,70,60,.5)' : '#3A2E26'; c.beginPath(); c.arc(0, 0, R * 0.45, 0, 6.28); c.fill();
+    c.strokeStyle = wood; c.lineWidth = 1.8; c.lineCap = 'round'; for (var q = 0; q < 3; q++) { var an = q / 3 * 6.28 + 0.5; c.beginPath(); c.moveTo(Math.cos(an) * R, Math.sin(an) * R); c.lineTo(0, 0); c.stroke(); }
+    c.lineWidth = 1; c.beginPath(); c.moveTo(-R * 0.7, -R * 0.2); c.lineTo(R * 0.7, -R * 0.2); c.moveTo(-R * 0.7, R * 0.25); c.lineTo(R * 0.7, R * 0.25); c.stroke();
+    if (!worn) { c.fillStyle = '#9A4A2E'; for (var m = -2; m <= 2; m++) { c.fillRect(m * R * 0.25 - 1, -R * 0.2, 2, 4); c.fillRect(m * R * 0.25 - 1, R * 0.25, 2, 4); } c.fillStyle = 'rgba(170,166,160,.45)'; for (var sm2 = 0; sm2 < 3; sm2++) { c.beginPath(); c.arc(R * 0.3 + sm2 * 5, -R * 0.3 - sm2 * 4, 3 + sm2 * 2, 0, 6.28); c.fill(); } }
+    c.restore(); }
+  c.restore(); }
+
+/* ---------- constructs: wood shelter, rock shelter, igloo (user, 30 Nov) ----------
+   Built at camp over 1-2 game days in sessions: each "Continue building" adds 10%, costs game hours and Exertion, and the next
+   session opens 1 hour of real time later. Material-dependent: deadwood, loose stone or snow at the site. When finished the
+   construct is a shelter that stays in the world (a trace) and can be slept in again. Values are render values. */
+var CONS = {
+  wshelter: { name: 'wood shelter', mat: 'wood', hours: 10, ex: 8, foot: [2.8, 2.0], sh: 0.85, shb: 8, uses: 4, note: 'poles and a thick roof of branches and litter; open on one side to a fire' },
+  rshelter: { name: 'rock shelter', mat: 'rock', hours: 16, ex: 12, foot: [3.0, 2.6], sh: 0.95, shb: 7, note: 'dry-stone walls to chest height, roofed with flat stones and the tarp' },
+  igloo: { name: 'igloo', mat: 'snow', hours: 8, ex: 10, foot: [2.6, 2.6], sh: 1.0, shb: 6, floor: -2, note: 'snow blocks in a spiral dome; inside it stays near freezing whatever the night' }
+};
+var COOL = 3600e3;
+try { var _c = JSON.parse(localStorage.getItem('campCons') || 'null'); if (_c) st.cons = _c; } catch (e) { }
+st.cons = st.cons || {}; st.skipWait = false;
+function saveCons() { try { localStorage.setItem('campCons', JSON.stringify(st.cons)); } catch (e) { } }
+function material(z, x, y, type) {
+  var m = CONS[type].mat, flat = true, okGround = true;
+  rectCells(x, y, CONS[type].foot[0], CONS[type].foot[1], 0).forEach(function (p) { var k = cellAt(p[0], p[1]); if (z.SL[k] > 10) flat = false; if (z.GT[k] === G.water || z.GT[k] === G.wall || z.HAZ[k] & KH(z) & 239) okGround = false; });
+  if (!flat || !okGround) return { ok: false, why: !okGround ? 'the site is on water, rock wall or known hazard ground' : 'the site is not level enough' };
+  if (m === 'wood') { var st0 = woodLogs(z, { x: x, y: y }).reduce(function (s, o) { return s + o.b; }, 0) + (DW[z.key] || 0) - ((st.traces[z.key] && st.traces[z.key].used) || 0);
+    return { ok: st0 >= CONS[type].uses, why: 'deadwood within 25 m: ' + Math.max(0, st0).toFixed(1) + ' bundles (needs ' + CONS[type].uses + ', taken from the firewood)' }; }
+  if (m === 'rock') { var n = z.rocks.filter(function (r) { return !r.ice && r.h <= 1.6 && Math.hypot(r.x - x, r.y - y) < 20; }).length, c = 0, t = 0;
+    for (var a = 0; a < 6.28; a += 0.4) for (var d = 1; d <= 12; d += 1) { var k = cellAt(x + Math.cos(a) * d, y + Math.sin(a) * d); t++; if (z.GT[k] === G.scree || z.GT[k] === G.gravel || z.GT[k] === G.rock) c++; }
+    var f = c / t; return { ok: n >= 6 || f >= 0.35, why: 'loose stone: ' + n + ' movable blocks within 20 m, ' + Math.round(f * 100) + '% stony ground within 12 m (needs 6 blocks or 35%)' }; }
+  var sn = 0, tt = 0; for (var a2 = 0; a2 < 6.28; a2 += 0.4) for (var d2 = 1; d2 <= 10; d2 += 1) { var k2 = cellAt(x + Math.cos(a2) * d2, y + Math.sin(a2) * d2); tt++; if (z.GT[k2] === G.snow) sn++; }
+  var fs = sn / tt; return { ok: fs >= 0.7 && z.meta.low <= 0, why: 'snow within 10 m: ' + Math.round(fs * 100) + '% (needs 70% and a freezing night)' };
+}
+function consHere() { return st.cons[Z(st.zone).key]; }
+function startCons(type) { var z = Z(st.zone), A = st.assets, S = A.shelter; if (S.type === 'hammock' || S.type === 'portaledge') return;
+  var m = material(z, S.x, S.y, type); if (!m.ok) return; st.cons[z.key] = { type: type, x: S.x, y: S.y, ang: S.ang || 0, prog: 0, next: 0, hours: 0, ex: 0, done: false }; saveCons(); buildCons(); render(); }
+function stepCons() { var c = consHere(); if (!c || c.done) return; var now = Date.now(); if (now < c.next && !st.skipWait) return; var D = CONS[c.type];
+  c.prog = Math.min(100, c.prog + 10); c.hours += D.hours / 10; c.ex += D.ex; c.next = now + COOL; if (c.prog >= 100) c.done = true; saveCons(); buildCons(); render(); }
+function useCons() { var c = consHere(); if (!c || !c.done) return; st.type = c.type; st.assets.shelter = { type: c.type, x: c.x, y: c.y, ang: c.ang }; resetNightQuiet(); buildShelterButtons(); render(); }
+function dropCons() { delete st.cons[Z(st.zone).key]; saveCons(); if (CONS[st.type]) { st.type = 'tent'; doQuick(); } buildCons(); render(); }
+function fmtWait(ms) { var m = Math.ceil(ms / 60000); return m >= 60 ? '1 h' : m + ' min'; }
+function buildCons() { var z = Z(st.zone), el = document.getElementById('consbox'); if (!el) return; var c = consHere(), A = st.assets, h = '';
+  if (!c) { var S = A && A.shelter, canSite = S && S.type !== 'hammock' && S.type !== 'portaledge';
+    h += '<p class="small muted">Started where the sleep spot stands now' + (canSite ? '' : ' (not from a hammock or portaledge)') + '. Each session adds 10%; the next session opens 1 hour of real time later.</p><div class="consl">';
+    Object.keys(CONS).forEach(function (k) { var D = CONS[k], m = canSite ? material(z, S.x, S.y, k) : { ok: false, why: 'needs a ground site' };
+      h += '<div class="consi"><button class="t" type="button" data-cs="' + k + '"' + (m.ok ? '' : ' disabled') + '>Build ' + (/^[aeiou]/.test(D.name) ? 'an ' : 'a ') + D.name + '</button><span class="small">' + D.hours + ' game h of work in 10 sessions · Exertion +' + D.ex + ' a session · ' + D.note + '</span><span class="small ' + (m.ok ? 'okc' : 'noc') + '">' + m.why + '</span></div>'; });
+    h += '</div>'; el.innerHTML = h; el.querySelectorAll('[data-cs]').forEach(function (b) { b.onclick = function () { startCons(b.dataset.cs); }; }); return; }
+  var D = CONS[c.type], wait = Math.max(0, c.next - Date.now()), can = !c.done && (wait === 0 || st.skipWait);
+  h += '<div class="consp"><b>' + D.name.charAt(0).toUpperCase() + D.name.slice(1) + '</b> · ' + (c.done ? 'finished' : c.prog + '%') + '<span class="b"><i style="width:' + c.prog + '%"></i></span><span class="small muted">' + c.hours.toFixed(1) + ' game h worked · Exertion spent ' + c.ex + '</span></div>';
+  if (!c.done) h += '<div class="bar"><button class="t go" type="button" id="csStep"' + (can ? '' : ' disabled') + '>Continue building · +10% (' + (D.hours / 10).toFixed(1) + ' game h, Exertion +' + D.ex + ')</button><span class="mono muted" id="csWait">' + (wait && !st.skipWait ? 'next session in ' + fmtWait(wait) : 'ready') + '</span></div>';
+  else h += '<div class="bar"><button class="t go" type="button" id="csUse">Sleep in the ' + D.name + '</button><span class="small muted">' + D.note + '</span></div>';
+  h += '<div class="bar"><label class="ck"><input type="checkbox" id="csSkip"' + (st.skipWait ? ' checked' : '') + '> skip the 1 h wait (render review only)</label><button class="t" type="button" id="csDrop">Abandon it</button></div>';
+  el.innerHTML = h; var b1 = document.getElementById('csStep'); if (b1) b1.onclick = stepCons; var b2 = document.getElementById('csUse'); if (b2) b2.onclick = useCons;
+  document.getElementById('csSkip').onchange = function () { st.skipWait = this.checked; buildCons(); }; document.getElementById('csDrop').onclick = dropCons; }
+setInterval(function () { var c = consHere(), w = document.getElementById('csWait'); if (!c || c.done || !w) return; var wait = Math.max(0, c.next - Date.now()); if (wait === 0 || st.skipWait) { if (w.textContent !== 'ready') buildCons(); } else w.textContent = 'next session in ' + fmtWait(wait); }, 5000);
+/* drawing: the construct at its stage */
+function drawConstruct(cx, c, alpha) { var D = CONS[c.type], f = c.prog / 100, x = c.x * PX, y = c.y * PX, w = D.foot[0] * PX / 2, h = D.foot[1] * PX / 2; cx.save(); cx.globalAlpha = alpha; cx.translate(x, y); cx.rotate(c.ang || 0);
+  if (c.type === 'igloo') { var R = w, rings = Math.max(1, Math.round(f * 5)); for (var r = 0; r < rings; r++) { var rr = R * (1 - r * 0.18); cx.strokeStyle = '#9FB2C6'; cx.lineWidth = 1; cx.fillStyle = r === rings - 1 && c.done ? '#F7FAFD' : '#EEF3F8'; cx.beginPath(); cx.arc(0, 0, rr, 0, 6.28); cx.fill(); cx.stroke(); for (var q = 0; q < 10 - r; q++) { var an = q / (10 - r) * 6.28 + r * 0.3; cx.beginPath(); cx.moveTo(Math.cos(an) * rr * 0.82, Math.sin(an) * rr * 0.82); cx.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); cx.stroke(); } }
+    cx.fillStyle = '#E4ECF4'; cx.fillRect(R * 0.8, -4, 9, 8); cx.strokeRect(R * 0.8, -4, 9, 8); }
+  else if (c.type === 'rshelter') { var n = 26, show = Math.round(n * Math.min(1, f / 0.8)), rnd = rng(Math.round(c.x * 37)); for (var i = 0; i < show; i++) { var a = i / n * 6.28; if (Math.abs(a - 0.2) < 0.35) continue; var sx = Math.cos(a) * w * 0.85, sy = Math.sin(a) * h * 0.85; cx.fillStyle = rnd() < 0.5 ? '#A8A296' : '#8E877C'; cx.beginPath(); cx.ellipse(sx, sy, 4 + rnd() * 2, 3 + rnd() * 1.5, a, 0, 6.28); cx.fill(); cx.strokeStyle = 'rgba(40,36,30,.6)'; cx.lineWidth = 0.6; cx.stroke(); }
+    if (f > 0.8) { cx.globalAlpha = alpha * Math.min(1, (f - 0.8) / 0.2); cx.fillStyle = 'rgba(122,116,104,.85)'; cx.beginPath(); cx.ellipse(0, 0, w * 0.75, h * 0.72, 0, 0, 6.28); cx.fill(); cx.strokeStyle = 'rgba(60,54,46,.7)'; for (var j = -2; j <= 2; j++) { cx.beginPath(); cx.moveTo(-w * 0.6, j * h * 0.25); cx.lineTo(w * 0.6, j * h * 0.25); cx.stroke(); } } }
+  else { var poles = Math.max(2, Math.round(f * 11)); cx.strokeStyle = '#6E4E30'; cx.lineWidth = 2; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(-w, 0); cx.lineTo(w, 0); cx.stroke(); for (var p = 0; p < poles; p++) { var px2 = -w + (p + 0.5) * (2 * w / 11); cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(px2, 0); cx.lineTo(px2, h); cx.stroke(); }
+    if (f > 0.5) { cx.globalAlpha = alpha * Math.min(1, (f - 0.5) / 0.5); cx.fillStyle = 'rgba(92,102,58,.9)'; cx.fillRect(-w, 0, 2 * w, h); cx.fillStyle = 'rgba(140,110,60,.6)'; for (var l = 0; l < 30; l++) { cx.fillRect(-w + (l * 7.3) % (2 * w), (l * 3.1) % h, 3, 1.5); } } }
+  cx.restore(); }
+
+/* ---------- controls ---------- */
+function setZone(i) {
+  if (st.night) { stopNight(); st.night = null; st.fireLit = undefined; st.ember = undefined; document.getElementById('nhud').hidden = true; document.getElementById('nhud').dataset.last = ''; document.getElementById('bReset').disabled = true; document.getElementById('bNight').disabled = false; document.getElementById('nres').innerHTML = ''; }
+  st.stay = null; st.away = false; document.getElementById('stayT').innerHTML = '';
+  st.zone = i; var z = Z(i); st.wind = z.wind; st.light = 'day'; if (z.cfg.shelters.indexOf(st.type) < 0) st.type = z.cfg.shelters[0];
+  document.querySelectorAll('#zones button').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.z === i ? 'true' : 'false'); });
+  drawGround(z); drawOverlayCanvas(z); buildShelterButtons(); buildWindButtons(); buildLight(); buildRead(); doQuick(); buildLook(); buildBacks(); buildCons();
+}
+function doQuickC() { buildCons(); }
+function doQuick() { var z = Z(st.zone), r = quickPlace(z, st.type, st.wind); snapTraces(z, r); st.assets = r.assets; st.msg = r.msg; if (r.type !== st.type) { st.type = r.type; buildShelterButtons(); } render(); }
+function buildShelterButtons() { var z = Z(st.zone), el = document.getElementById('shel'); el.innerHTML = '';
+  var cc = st.cons[z.key]; ['tent', 'hammock', 'bivouac', 'portaledge'].concat(cc && cc.done ? [cc.type] : []).forEach(function (ty) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = CONS[ty] ? CONS[ty].name : ty; b.setAttribute('aria-pressed', st.type === ty ? 'true' : 'false'); b.disabled = !CONS[ty] && z.cfg.shelters.indexOf(ty) < 0; if (b.disabled) b.title = ty + ': not possible on this spot'; if (ty === 'portaledge') b.hidden = b.disabled;
+    b.onclick = function () { resetNightQuiet(); st.type = ty; buildShelterButtons(); if (st.mode === 'quick') doQuick(); else { var q = quickPlace(z, ty, st.wind); st.assets.shelter = q.assets.shelter; render(); } buildLook(); }; el.appendChild(b); el.appendChild(document.createTextNode(' ')); }); }
+function buildWindButtons() { var z = Z(st.zone), el = document.getElementById('winds'); el.innerHTML = '';
+  Object.keys(WINDS).forEach(function (w) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = w; b.setAttribute('aria-pressed', st.wind === w ? 'true' : 'false'); b.disabled = z.windFixed && w !== z.wind; if (z.windFixed) b.title = 'The cave draught does not change with the weather';
+    b.onclick = function () { resetNightQuiet(); st.wind = w; buildWindButtons(); drawOverlayCanvas(z); if (st.mode === 'quick') doQuick(); else render(); }; el.appendChild(b); el.appendChild(document.createTextNode(' ')); }); }
+var zb = document.getElementById('zones'); ZN.forEach(function (nm, i) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.dataset.z = i; b.textContent = nm; b.onclick = function () { setZone(i); }; zb.appendChild(b); });
+function toggle(id, key, after) { var b = document.getElementById(id); b.onclick = function () { st[key] = !st[key]; b.setAttribute('aria-pressed', st[key] ? 'true' : 'false'); after(); }; }
+toggle('oHaz', 'haz', function () { drawOverlayCanvas(Z(st.zone)); });
+toggle('oWind', 'wind_on', function () { drawOverlayCanvas(Z(st.zone)); });
+toggle('oLinks', 'links', render);
+toggle('oTopo', 'topo', render);
+toggle('oZoom', 'zoom', applyZoom);
+function applyZoom() { var stg = document.getElementById('stage'), A = st.assets; if (!st.zoom || !A) { stg.style.transform = ''; return; } var cxp = 0, cyp = 0, n = 0; assetPoints(A).slice(0, 4).forEach(function (p) { cxp += p[0]; cyp += p[1]; n++; }); stg.style.transformOrigin = (cxp / n / ZW * 100).toFixed(2) + '% ' + (cyp / n / ZH * 100).toFixed(2) + '%'; stg.style.transform = 'scale(2.6)'; }
+function buildLight() { var z = Z(st.zone), el = document.getElementById('lights'); el.innerHTML = '';
+  if (z.kind === 'cave') { el.innerHTML = '<span style="font:12px var(--mono);color:var(--muted)">underground: lamp light only</span>'; return; }
+  ['day', 'dusk', 'night'].forEach(function (k) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = k; b.setAttribute('aria-pressed', st.light === k ? 'true' : 'false'); b.onclick = function () { resetNightQuiet(); st.light = k; buildLight(); render(); }; el.appendChild(b); el.appendChild(document.createTextNode(' ')); }); }
+function buildLook() { var el = document.getElementById('look'); el.innerHTML = ''; var kind = st.assets ? st.assets.shelter.type : st.type, sk = SKINS[kind] || SKINS.tent; if (kind === 'portaledge') kind = 'tent';
+  var add = function (n) { el.appendChild(n); el.appendChild(document.createTextNode(' ')); };
+  if (kind === 'tent') ['dome', 'ridge', 'tunnel'].forEach(function (m) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = m; b.setAttribute('aria-pressed', sk.model === m ? 'true' : 'false'); b.onclick = function () { sk.model = m; buildLook(); render(); }; add(b); });
+  FABRICS.forEach(function (f) { var b = document.createElement('button'); b.className = 'swatch'; b.type = 'button'; b.title = kind + ' fabric: ' + f[0]; b.setAttribute('aria-label', kind + ' fabric ' + f[0]); b.style.background = f[1]; b.setAttribute('aria-pressed', sk.fabric === f[1] ? 'true' : 'false'); b.onclick = function () { sk.fabric = f[1]; buildLook(); render(); }; add(b); });
+  ['plain', 'ripstop', 'camo'].forEach(function (p) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = p; b.setAttribute('aria-pressed', (sk.pattern || 'plain') === p ? 'true' : 'false'); b.onclick = function () { sk.pattern = p; buildLook(); render(); }; add(b); }); }
+document.getElementById('mQuick').onclick = function () { st.mode = 'quick'; this.setAttribute('aria-pressed', 'true'); document.getElementById('mCustom').setAttribute('aria-pressed', 'false'); doQuick(); };
+document.getElementById('mCustom').onclick = function () { st.mode = 'custom'; this.setAttribute('aria-pressed', 'true'); document.getElementById('mQuick').setAttribute('aria-pressed', 'false'); render(); };
+// dragging in custom mode
+var drag = null;
+function toZone(ev) { var r = sv.getBoundingClientRect(); return { x: clamp((ev.clientX - r.left) / r.width * ZW, 0.5, ZW - 0.5), y: clamp((ev.clientY - r.top) / r.height * ZH, 0.5, ZH - 0.5) }; }
+sv.addEventListener('pointerdown', function (ev) { if (st.mode !== 'custom') return; var g = ev.target.closest('.asset'); if (!g) return; resetNightQuiet(); drag = g.dataset.id; sv.setPointerCapture(ev.pointerId); ev.preventDefault(); });
+sv.addEventListener('pointermove', function (ev) { if (!drag) return; var p = toZone(ev), A = st.assets, z = Z(st.zone);
+  if (drag === 'shelter' && A.shelter.type === 'hammock') { var best = null; for (var a = 0; a < z.trees.length; a++) for (var b = a + 1; b < z.trees.length; b++) { var t1 = z.trees[a], t2 = z.trees[b]; if (t1.dead || t2.dead || t1.kind === 'krumm' || t2.kind === 'krumm') continue; var d = Math.hypot(t1.x - t2.x, t1.y - t2.y); if (d < 2.5 || d > 7) continue; var dm = Math.hypot((t1.x + t2.x) / 2 - p.x, (t1.y + t2.y) / 2 - p.y); if (!best || dm < best.d) best = { a: a, b: b, d: dm }; } if (best) { A.shelter.a = best.a; A.shelter.b = best.b; } }
+  else if (drag === 'line') { var dx = p.x - (A.line.x1 + A.line.x2) / 2, dy = p.y - (A.line.y1 + A.line.y2) / 2; A.line.x1 += dx; A.line.x2 += dx; A.line.y1 += dy; A.line.y2 += dy; }
+  else { A[drag].x = Math.round(p.x * 2) / 2; A[drag].y = Math.round(p.y * 2) / 2; }
+  render(); });
+['pointerup', 'pointercancel'].forEach(function (e) { sv.addEventListener(e, function () { drag = null; }); });
+document.getElementById('bTempt').onclick = function () { var z = Z(st.zone), tp = z.tempt; resetNightQuiet(); var r = quickPlace(z, st.type === 'hammock' ? 'tent' : st.type, st.wind); if (r.type !== st.type) { st.type = r.type; buildShelterButtons(); } var A = r.assets, dx = tp[0] - A.shelter.x, dy = tp[1] - A.shelter.y;
+  ['shelter', 'fire', 'wood', 'water', 'rig', 'tarp', 'latrine', 'swall'].forEach(function (k) { if (A[k] && !A[k].hidden) { A[k].x = Math.round((A[k].x + dx) * 2) / 2; A[k].y = Math.round((A[k].y + dy) * 2) / 2; } }); if (A.line) { A.line.x1 += dx; A.line.x2 += dx; A.line.y1 += dy; A.line.y2 += dy; }
+  st.assets = A; st.msg = [z.temptWhy]; st.mode = 'custom'; document.getElementById('mCustom').setAttribute('aria-pressed', 'true'); document.getElementById('mQuick').setAttribute('aria-pressed', 'false'); render(); };
+document.getElementById('days').oninput = function () { document.getElementById('daysv').textContent = this.value; };
+[['bRefl', 'refl'], ['bRack', 'rack'], ['bSmoke', 'smoke']].forEach(function (p) { document.getElementById(p[0]).onchange = function () { st.build[p[1]] = this.checked; if (!st.away) render(); }; });
+document.getElementById('bCraft').onchange = function () { st.craft = this.checked; };
+document.getElementById('bStay').onclick = function () { if (st.away) return; resetNightQuiet(); runStay(); };
+document.getElementById('bLeave').onclick = leaveCamp;
+document.getElementById('camping').oninput = function () { st.camping = +this.value; document.getElementById('campv').textContent = this.value; render(); };
+var skEl = document.getElementById('skill'); skEl.oninput = function () { st.skill = +skEl.value; document.getElementById('skillv').textContent = skEl.value; };
+function buildRead() { var z = Z(st.zone), r = st.read[z.key], el = document.getElementById('readst'), pres = present(z), km = KH(z), names = [];
+  [1, 2, 4, 8, 16].forEach(function (b) { if (pres & b && km & b) names.push(HZN[b]); }); if (knownBit(z, 'cold')) names.push('cold-air pool');
+  el.textContent = (r == null ? 'not read · marked on arrival: ' : 'read at Fieldcraft ' + r + ' · marked: ') + (names.join(', ') || 'nothing');
+  var hb = document.getElementById('heats'); hb.innerHTML = ''; ['off', 'total', 'shelter', 'warmth', 'rest', 'safety'].forEach(function (p) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = p; var on = p === 'off' ? (!st.heat || r == null) : (st.heat === p && r != null); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.disabled = r == null && p !== 'off'; if (b.disabled) b.title = 'Read the spot first';
+    b.onclick = function () { st.heat = p === 'off' ? null : p; buildRead(); drawOverlayCanvas(z); }; hb.appendChild(b); hb.appendChild(document.createTextNode(' ')); }); }
+document.getElementById('bRead').onclick = function () { var z = Z(st.zone); st.read[z.key] = Math.max(st.read[z.key] == null ? -1 : st.read[z.key], st.skill); if (!st.heat) st.heat = 'total'; resetNightQuiet(); buildRead(); drawOverlayCanvas(z); if (st.mode === 'quick') doQuick(); else render(); };
+function buildSizes() { var el = document.getElementById('sizes'); el.innerHTML = ''; [['bivouac', 'bivouac'], ['camp', 'camp'], ['base', 'base camp']].forEach(function (p) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = p[1]; b.setAttribute('aria-pressed', st.size === p[0] ? 'true' : 'false'); b.title = p[0] === 'bivouac' ? 'shelter, water, stove' : p[0] === 'camp' ? 'adds the fire and the wood store' : 'everything: latrine, tarp, drying line';
+  b.onclick = function () { st.size = p[0]; buildSizes(); resetNightQuiet(); doQuick(); }; el.appendChild(b); el.appendChild(document.createTextNode(' ')); }); }
+function buildFire() { var el = document.getElementById('flv'); el.innerHTML = ''; [['normal', 'normal'], ['low', 'low'], ['embers', 'very low']].forEach(function (p) { var b = document.createElement('button'); b.className = 't'; b.type = 'button'; b.textContent = p[1]; b.setAttribute('aria-pressed', st.fireLevel === p[0] ? 'true' : 'false');
+  b.onclick = function () { st.fireLevel = p[0]; buildFire(); resetNightQuiet(); render(); }; el.appendChild(b); el.appendChild(document.createTextNode(' ')); }); }
+function resetNightQuiet() { if (st.night) resetNight(); }
+document.getElementById('bNight').onclick = function () { if (!st.away) playNight(false); };
+document.getElementById('bSkip').onclick = function () { if (!st.away) playNight(true); };
+document.getElementById('bReset').onclick = resetNight;
+window.__camp = { ZONES: ZONES, st: st, evaluate: evaluate, setZone: setZone, simNight: simNight, KH: KH };
+buildSizes(); buildFire(); setZone(0);
+})();
+</script>

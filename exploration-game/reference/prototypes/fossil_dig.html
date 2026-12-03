@@ -1,0 +1,446 @@
+<title>Fossil Dig</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap">
+<style>
+/* Layout: PDA field unit — dig zone on the left, instrument panel on the right; stacks on phones. Single dark look (game UI). */
+:root{
+  --bg:#17191c; --panel:#202328; --line:#3a3f46; --ink:#efe6d2; --dim:#a39b8a;
+  --amber:#e8b04b; --orange:#e8632b; --blue:#2f7df6; --good:#7fbf6a; --bad:#e2554a;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 32px}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 20px;border-bottom:1px solid var(--line);padding-bottom:10px}
+h1{font-family:var(--mono);font-size:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--amber);margin:0}
+.sub{font-family:var(--mono);font-size:12px;color:var(--dim);letter-spacing:.04em}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+@media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.zone{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px;min-width:0}
+#dig{display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation;border-radius:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.lbl{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+button{font-family:var(--mono);font-size:13px;color:var(--ink);background:#2a2e34;border:1px solid var(--line);border-radius:3px;padding:8px 6px;cursor:pointer}
+button:hover{border-color:var(--amber)}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+button[aria-pressed="true"]{background:var(--amber);color:#1c1e22;border-color:var(--amber)}
+button .k{opacity:.6;font-size:11px;margin-left:4px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.sq{display:flex;gap:12px;align-items:stretch}
+#gauge{width:46px;height:170px;flex:none;border:1px solid var(--line);background:#111}
+.sqinfo{font-family:var(--mono);font-size:12.5px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.sqinfo b{color:var(--amber);font-weight:600}
+.hint{padding:6px 8px;border-left:3px solid var(--line);background:#1a1c20}
+.hint.cold{border-color:#5a7ea8}.hint.warm{border-color:var(--amber)}.hint.hot{border-color:var(--orange)}
+.hint .w{font-weight:600}
+.cold .w{color:#8fb3e0}.warm .w{color:var(--amber)}.hot .w{color:var(--orange)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums}
+.stats span:nth-child(odd){color:var(--dim)}
+#log{font-family:var(--mono);font-size:12px;color:var(--dim);max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:3px;border-top:1px solid var(--line);padding-top:8px}
+#log .bad{color:var(--bad)}#log .good{color:var(--good)}#log .key{color:var(--amber)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+select{font-family:var(--mono);font-size:13px;background:#2a2e34;color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:7px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+.legend i{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:4px;border:1px solid #0006}
+.overlay{position:fixed;inset:0;background:#0b0c0eD9;display:flex;align-items:center;justify-content:center;z-index:20;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.modal{background:var(--panel);border:1px solid var(--amber);border-radius:4px;padding:14px;width:min(460px,100%);display:flex;flex-direction:column;gap:10px;max-height:94vh;overflow:auto}
+.modal h2{font-family:var(--mono);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0}
+.modal p{margin:0;font-size:14px;color:var(--dim)}
+#cv{width:100%;aspect-ratio:1/1;max-width:100%;background:#000;touch-action:none;cursor:crosshair;display:block}
+table{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:500}
+.band{font-family:var(--mono);font-size:22px;font-weight:600;color:var(--amber)}
+.note{font-size:13px;color:var(--dim);max-width:70ch}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Fossil dig · field unit</h1>
+    <div class="sub" id="sitebar">Site —</div>
+  </header>
+
+  <div class="main">
+    <div class="zone">
+      <canvas id="dig" width="640" height="640" aria-label="Dig zone with grid"></canvas>
+    </div>
+
+    <div class="panel">
+      <div>
+        <div class="lbl">Tool</div>
+        <div class="tools" style="margin-top:6px">
+          <button id="tTrowel" aria-pressed="true">Trowel<span class="k">T</span></button>
+          <button id="tBrush" aria-pressed="false">Brush<span class="k">B</span></button>
+          <button id="tAnalyse" aria-pressed="false">Analyse<span class="k">A</span></button>
+        </div>
+      </div>
+
+      <div>
+        <div class="lbl">Square</div>
+        <div class="sq" style="margin-top:6px">
+          <canvas id="gauge" width="46" height="170" aria-label="Layers gone through"></canvas>
+          <div class="sqinfo" id="sqinfo"><span>Pick a square on the grid.</span></div>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="row">
+        <button id="closeDig">Close the dig</button>
+        <select id="lvl" aria-label="Fossil level">
+          <option value="1">Level 1</option><option value="2" selected>Level 2</option><option value="3">Level 3</option><option value="4">Level 4</option><option value="5">Level 5</option>
+        </select>
+        <button id="newDig">New site</button>
+      </div>
+
+      <div class="legend" id="legend"></div>
+      <div id="log" aria-live="polite"></div>
+    </div>
+  </div>
+  <p class="note">Prototype of the fossil excavation mini-game (user design, 23 Nov, with proposal FX1–FX9). Trowel = one layer at full speed; using it on the layer just above a part chips that part. Brush = a third of the speed, never damages. Analyse names the next layer and says cold, warm or hot. When a part shows, draw a closed line around it inside the square without touching it. Test hook: <code>window.__dig</code>.</p>
+</div>
+
+<div class="overlay" id="contourBox" hidden>
+  <div class="modal" role="dialog" aria-labelledby="ctTitle">
+    <h2 id="ctTitle">Draw the contour</h2>
+    <p id="ctText">Drag one closed line around the part, inside the square. Touching the part damages it.</p>
+    <canvas id="cv" width="480" height="480"></canvas>
+    <div class="row">
+      <button id="ctOk" disabled>Confirm</button>
+      <button id="ctRedo">Redraw</button>
+      <button id="ctLater">Later</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="endBox" hidden>
+  <div class="modal" role="dialog" aria-labelledby="endTitle">
+    <h2 id="endTitle">Excavation record</h2>
+    <div id="endBody"></div>
+    <div class="row"><button id="endNew">New site</button><button id="endBack">Back to the dig</button></div>
+  </div>
+</div>
+
+<script>
+(()=>{
+// ---------- RNG ----------
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let R=Math.random;
+const pick=a=>a[Math.floor(R()*a.length)];
+
+// ---------- data ----------
+const LAYERS={
+  topsoil:{name:"topsoil",col:"#4e3b2a",hard:1,txt:"dark loam, roots"},
+  sand:{name:"sand",col:"#c4a066",hard:1,txt:"loose yellow sand"},
+  silt:{name:"silt",col:"#a38c6c",hard:2,txt:"fine silt, laminated"},
+  clay:{name:"clay",col:"#7f7464",hard:3,txt:"grey clay, sticky"},
+  gravel:{name:"gravel",col:"#6f675e",hard:2,txt:"rounded gravel"},
+  marl:{name:"marl",col:"#b5a68a",hard:4,txt:"pale marl, hard"},
+  ash:{name:"ash",col:"#9c9b93",hard:2,txt:"white-grey ash, soft"},
+  bed:{name:"fossil bed",col:"#6b5641",hard:3,txt:"brown sandy matrix"}
+};
+const LV=[ // parts, layers, grid
+  null,{P:2,K:3,N:4,base:20},{P:3,K:4,N:5,base:40},{P:5,K:5,N:6,base:80},{P:8,K:6,N:8,base:150},{P:12,K:8,N:10,base:300}
+];
+const HINTS={
+  cold:["sterile {l}, nothing in it","clean {l}, no grit","{l} without a trace"],
+  warm:["bone grit in the {l}","a few shell flakes in the {l}","stained {l}, something near"],
+  hot:["dark stain in the {l}, a bone is close","hard nodule under the {l}","{l} rings hollow, a part is right below"]
+};
+const NAMES1=["Ridged","Hollow","Long","Shield","Twin","Hook","Fan","Stone","Comb","Pale"];
+const NAMES2=["trackbone","finjaw","coilshell","spinewalker","toothback","plateskull","reedfoot","ribcrawler"];
+const LAT1=["Costo","Cavo","Longi","Scuto","Gemi","Unci","Flabel","Litho","Pecti","Pallo"];
+const LAT2=["saurus","gnathus","conchus","spondylus","odon","cephalus","pes","pleuron"];
+
+// ---------- part shapes (SDF in part units) ----------
+function sdCircle(x,y,cx,cy,r){return Math.hypot(x-cx,y-cy)-r}
+function sdCaps(x,y,ax,ay,bx,by,r){const px=x-ax,py=y-ay,dx=bx-ax,dy=by-ay;let h=(px*dx+py*dy)/(dx*dx+dy*dy);h=Math.max(0,Math.min(1,h));return Math.hypot(px-dx*h,py-dy*h)-r}
+const SHAPES={
+  bone:(u,v)=>Math.min(sdCaps(u,v,-.34,0,.34,0,.075),sdCircle(u,v,-.38,-.07,.085),sdCircle(u,v,-.38,.07,.085),sdCircle(u,v,.38,-.07,.085),sdCircle(u,v,.38,.07,.085)),
+  shell:(u,v)=>{const d=Math.hypot(u/1.08,v)-.3;return d},
+  vertebra:(u,v)=>Math.min(sdCaps(u,v,-.1,0,.1,0,.13),sdCaps(u,v,0,0,0,-.36,.045),sdCaps(u,v,-.33,.03,.33,.03,.04)),
+  tooth:(u,v)=>{let d=1;for(let i=0;i<9;i++){const t=i/8;d=Math.min(d,sdCircle(u,v,-.3+.6*t,.12*Math.sin(t*2.4)-.06,.13*(1-t)+.015))}return d},
+  claw:(u,v)=>{let d=1;for(let i=0;i<11;i++){const t=i/10,a=-1.3+2.3*t;d=Math.min(d,sdCircle(u,v,.3*Math.cos(a)-.05,.3*Math.sin(a),.09*(1-t)+.02))}return d}
+};
+const SHAPE_KEYS=Object.keys(SHAPES);
+function makePart(sq){
+  const type=pick(SHAPE_KEYS),rot=R()*Math.PI*2,size=.72+R()*.16;
+  const cx=.5+(R()-.5)*.06,cy=.5+(R()-.5)*.06;
+  const c=Math.cos(rot),s=Math.sin(rot);
+  const sdf=(x,y)=>{const dx=(x-cx)/size,dy=(y-cy)/size;return SHAPES[type](dx*c+dy*s,-dx*s+dy*c)*size};
+  return {sq,type,rot,size,cx,cy,sdf,state:1,chips:0,found:false,contoured:false,tight:0,touched:0,img:null,cracks:[]};
+}
+function partImage(p,px){
+  const cv=document.createElement("canvas");cv.width=cv.height=px;const g=cv.getContext("2d");const im=g.createImageData(px,px);
+  const e=1/px;
+  for(let j=0;j<px;j++)for(let i=0;i<px;i++){
+    const x=(i+.5)/px,y=(j+.5)/px,d=p.sdf(x,y);const k=(j*px+i)*4;
+    if(d<0){
+      const gx=p.sdf(x+e,y)-p.sdf(x-e,y),gy=p.sdf(x,y+e)-p.sdf(x,y-e);const gl=Math.hypot(gx,gy)||1;
+      const lit=Math.max(0,(-gx*-.6+-gy*-.8)/gl); const rim=Math.min(1,-d*px/5);
+      const n=(Math.sin(i*1.7+j*.9)*Math.sin(j*2.3-i*.4))*8;
+      let r=200+lit*35*(1-rim)+n,gg=187+lit*30*(1-rim)+n,b=152+lit*20*(1-rim)+n;
+      if(p.type==="shell"){const a=Math.atan2(y-p.cy,x-p.cx),rr=Math.hypot(x-p.cx,y-p.cy)/p.size;const rib=Math.sin(a*14+rr*40);r-=rib*14;gg-=rib*14;b-=rib*12}
+      const edge=-d*px<1.6;if(edge){r*=.55;gg*=.5;b*=.42}
+      im.data[k]=r;im.data[k+1]=gg;im.data[k+2]=b;im.data[k+3]=255;
+    } else if(d*px<2.5){im.data[k]=30;im.data[k+1]=22;im.data[k+2]=14;im.data[k+3]=90*(1-d*px/2.5)}
+  }
+  g.putImageData(im,0,0);return cv;
+}
+
+// ---------- soil textures ----------
+const PAT={};
+function buildPatterns(ctx){
+  for(const key in LAYERS){
+    const L=LAYERS[key],c=document.createElement("canvas");c.width=c.height=96;const g=c.getContext("2d");
+    g.fillStyle=L.col;g.fillRect(0,0,96,96);
+    const n=key==="gravel"?140:key==="sand"?520:300;
+    for(let i=0;i<n;i++){
+      const x=Math.random()*96,y=Math.random()*96;
+      const lt=Math.random()<.5;g.fillStyle=lt?"rgba(255,245,220,"+(.05+Math.random()*.12)+")":"rgba(0,0,0,"+(.06+Math.random()*.16)+")";
+      const r=key==="gravel"?1.5+Math.random()*3:key==="clay"||key==="marl"?.6+Math.random()*1.2:.5+Math.random()*.9;
+      g.beginPath();g.ellipse(x,y,r,r*(.6+Math.random()*.5),Math.random()*3,0,7);g.fill();
+    }
+    if(key==="silt"||key==="marl"){g.strokeStyle="rgba(0,0,0,.09)";for(let y=4;y<96;y+=7){g.beginPath();g.moveTo(0,y);g.bezierCurveTo(30,y+2,60,y-2,96,y+1);g.stroke()}}
+    if(key==="topsoil"){g.strokeStyle="rgba(150,110,60,.35)";for(let i=0;i<12;i++){g.beginPath();let x=Math.random()*96,y=Math.random()*96;g.moveTo(x,y);g.quadraticCurveTo(x+10,y+5,x+20*Math.random(),y+18);g.stroke()}}
+    PAT[key]=ctx.createPattern(c,"repeat");
+  }
+}
+
+// ---------- state ----------
+let S;
+function newSite(level,seed){
+  seed=seed??Math.floor(Math.random()*1e9);R=mulberry(seed);
+  const L=LV[level],N=L.N,K=L.K;
+  const pool=["sand","silt","clay","gravel","marl","ash"].sort(()=>R()-.5);
+  const seq=["topsoil",...pool.slice(0,K-2),"bed"];
+  const tilt=K>=4?(R()<.5?1:-1):0;
+  const sqs=[];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    // bed top index: K-1, or K-2 on the raised side of a tilted bed
+    let p=K-1; if(tilt){const f=tilt>0?x/(N-1):1-x/(N-1); if(f+((R()-.5)*.3)>.55)p=K-2;}
+    const layers=seq.slice(0,p).concat(Array(K-p+1).fill("bed"));
+    sqs.push({x,y,layers,p,dug:0,part:null,analysed:null,brushHist:[]});
+  }
+  // parts clustered
+  const cx=1+R()*(N-2),cy=1+R()*(N-2),parts=[];
+  let guard=0;
+  while(parts.length<L.P&&guard++<500){
+    const x=Math.round(cx+(R()+R()+R()-1.5)*N*.45),y=Math.round(cy+(R()+R()+R()-1.5)*N*.45);
+    if(x<0||y<0||x>=N||y>=N)continue;const q=sqs[y*N+x];if(q.part)continue;
+    q.part=makePart(q);parts.push(q.part);
+  }
+  const name=pick(NAMES1)+" "+pick(NAMES2),lat=pick(LAT1)+pick(LAT2)+" "+["alpestris","antiquus","ignotus","rupestris","primus","obscurus"][Math.floor(R()*6)];
+  S={seed,level,N,K,seq,sqs,parts,name,lat,tool:"trowel",sel:null,minutes:0,analysedAny:false,pending:null,closed:false,log:[],soil:Math.floor(R()*1e6)};
+  document.getElementById("lvl").value=String(level);
+  log(`Site opened · ${N}×${N} grid on fossil ground. A bone fragment showed at the surface.`,"key");
+  render();renderPanel();
+}
+
+// ---------- drawing ----------
+const dig=document.getElementById("dig"),g=dig.getContext("2d");
+buildPatterns(g);
+function shade(hex,f){const n=parseInt(hex.slice(1),16);let r=n>>16,gg=n>>8&255,b=n&255;return`rgb(${r*f|0},${gg*f|0},${b*f|0})`}
+function render(){
+  const W=dig.width,N=S.N,m=18,cs=(W-2*m)/N;
+  g.fillStyle="#2a241d";g.fillRect(0,0,W,W);
+  // surrounding ground
+  g.fillStyle=PAT.topsoil;g.fillRect(0,0,W,W);g.fillStyle="rgba(0,0,0,.35)";g.fillRect(0,0,W,W);
+  for(const q of S.sqs){
+    const x=m+q.x*cs,y=m+q.y*cs,key=q.layers[Math.min(q.dug,q.layers.length-1)];
+    g.save();g.beginPath();g.rect(x,y,cs,cs);g.clip();
+    g.fillStyle=PAT[key];g.fillRect(x,y,cs,cs);
+    // depth shading: darker and inner shadow with depth
+    if(q.dug>0){const d=q.dug/S.K;g.fillStyle=`rgba(0,0,0,${.08+d*.25})`;g.fillRect(x,y,cs,cs);
+      const sh=Math.min(cs*.18,4+q.dug*3);const gr=g.createLinearGradient(x,y,x,y+sh);gr.addColorStop(0,"rgba(0,0,0,.55)");gr.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gr;g.fillRect(x,y,cs,sh);
+      const gl=g.createLinearGradient(x,y,x+sh,y);gl.addColorStop(0,"rgba(0,0,0,.4)");gl.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gl;g.fillRect(x,y,sh,cs);}
+    // part
+    const p=q.part;
+    if(p&&p.found){
+      if(!p.img)p.img=partImage(p,160);
+      g.drawImage(p.img,x,y,cs,cs);
+      if(p.state<1){g.strokeStyle="rgba(40,20,10,.85)";g.lineWidth=Math.max(1,cs/90);for(const c of p.cracks){g.beginPath();g.moveTo(x+c[0]*cs,y+c[1]*cs);for(let i=2;i<c.length;i+=2)g.lineTo(x+c[i]*cs,y+c[i+1]*cs);g.stroke()}}
+      if(p.contour){g.strokeStyle="rgba(47,125,246,.9)";g.lineWidth=Math.max(1,cs/80);g.beginPath();p.contour.forEach((pt,i)=>i?g.lineTo(x+pt[0]*cs,y+pt[1]*cs):g.moveTo(x+pt[0]*cs,y+pt[1]*cs));g.closePath();g.stroke()}
+    }
+    // mini gauge (layers gone through)
+    if(q.dug>0){const gw=Math.max(4,cs*.07),gh=cs*.6,seg=gh/S.K;
+      g.fillStyle="rgba(0,0,0,.5)";g.fillRect(x+cs-gw-4,y+4,gw+2,gh+2);
+      for(let i=0;i<q.dug&&i<q.layers.length;i++){g.fillStyle=LAYERS[q.layers[i]].col;g.fillRect(x+cs-gw-3,y+5+i*seg,gw,seg-1)}}
+    g.restore();
+    if(p&&p.found&&!p.contoured){g.strokeStyle="#e8632b";g.lineWidth=3;g.setLineDash([6,4]);g.strokeRect(x+3,y+3,cs-6,cs-6);g.setLineDash([])}
+    if(q.analysed&&q.analysed.dug===q.dug){const col=q.analysed.heat==="hot"?"#e8632b":q.analysed.heat==="warm"?"#e8b04b":"#8fb3e0";g.fillStyle=col;g.beginPath();g.arc(x+9,y+9,4.5,0,7);g.fill();g.strokeStyle="#111";g.lineWidth=1;g.stroke()}
+  }
+  // grid
+  g.strokeStyle="rgba(239,230,210,.55)";g.lineWidth=1;
+  for(let i=0;i<=N;i++){g.beginPath();g.moveTo(m+i*cs,m);g.lineTo(m+i*cs,m+N*cs);g.stroke();g.beginPath();g.moveTo(m,m+i*cs);g.lineTo(m+N*cs,m+i*cs);g.stroke()}
+  // pegs and string
+  g.fillStyle="#d7c9a8";for(const [a,b] of [[0,0],[N,0],[0,N],[N,N]]){g.fillRect(m+a*cs-3,m+b*cs-3,6,6)}
+  // labels
+  g.fillStyle="#efe6d2";g.font="11px IBM Plex Mono, monospace";g.textAlign="center";
+  for(let i=0;i<N;i++){g.fillText(String.fromCharCode(65+i),m+(i+.5)*cs,12);g.save();g.translate(9,m+(i+.5)*cs+4);g.fillText(String(i+1),0,0);g.restore()}
+  if(S.sel){const x=m+S.sel.x*cs,y=m+S.sel.y*cs;g.strokeStyle="#2f7df6";g.lineWidth=2.5;g.strokeRect(x+1,y+1,cs-2,cs-2)}
+}
+const sqName=q=>String.fromCharCode(65+q.x)+(q.y+1);
+
+function renderGauge(q){
+  const c=document.getElementById("gauge"),x=c.getContext("2d");x.fillStyle="#111";x.fillRect(0,0,46,170);
+  if(!q)return;const seg=160/S.K;
+  for(let i=0;i<q.dug&&i<q.layers.length;i++){x.fillStyle=LAYERS[q.layers[i]].col;x.fillRect(6,5+i*seg,34,seg-2);}
+  // unknown below
+  x.strokeStyle="#555";x.setLineDash([3,3]);const top=5+q.dug*seg;if(q.dug<q.layers.length){x.strokeRect(6.5,top+.5,33,Math.min(seg,165-top)-2)}x.setLineDash([]);
+  x.fillStyle="#a39b8a";x.font="10px IBM Plex Mono";x.textAlign="center";if(q.dug<q.layers.length)x.fillText("?",23,top+seg/2+3);
+}
+function renderPanel(){
+  const q=S.sel;
+  const el=document.getElementById("sqinfo");
+  if(!q){el.innerHTML="<span>Pick a square on the grid.</span>";renderGauge(null)}
+  else{
+    renderGauge(q);
+    let h=`<span><b>${sqName(q)}</b> · ${q.dug} layer${q.dug===1?"":"s"} gone through</span>`;
+    if(q.dug>0)h+=`<span>Now on: ${LAYERS[q.layers[Math.min(q.dug,q.layers.length-1)]].txt}</span>`;
+    if(q.part&&q.part.found)h+=`<span>Part found${q.part.contoured?` · state ${Math.round(q.part.state*100)}% · contour ${Math.round(q.part.tight*100)}%`:" · <b>contour to draw</b>"}</span>`;
+    else if(q.dug>=q.layers.length)h+=`<span>Bottom reached: nothing here.</span>`;
+    if(q.analysed&&q.analysed.dug===q.dug)h+=`<div class="hint ${q.analysed.heat}"><span class="w">${q.analysed.heat.toUpperCase()}</span> · next: ${q.analysed.next}<br>${q.analysed.text}</div>`;
+    el.innerHTML=h;
+  }
+  const found=S.parts.filter(p=>p.found).length;
+  const lvlTxt=S.analysedAny?`Level ${S.level} · ${S.parts.length} parts · ${S.K} layers · ${S.N}×${S.N}`:"Level shown after the first Analyse";
+  document.getElementById("sitebar").textContent=`Site ${S.seed} · ${lvlTxt}`;
+  const hh=Math.floor(S.minutes/60),mm=S.minutes%60;
+  document.getElementById("stats").innerHTML=`<span>Game time</span><span>${hh} h ${String(mm).padStart(2,"0")} min</span><span>Parts found</span><span>${found}${S.analysedAny?" / "+S.parts.length:""}</span><span>Contours</span><span>${S.parts.filter(p=>p.contoured).length}</span><span>Squares dug</span><span>${S.sqs.filter(q=>q.dug>0).length} / ${S.N*S.N}</span>`;
+  document.getElementById("legend").innerHTML=S.seq.map(k=>`<span><i style="background:${LAYERS[k].col}"></i>${LAYERS[k].name}</span>`).join("");
+  const lg=document.getElementById("log");lg.innerHTML=S.log.slice(-40).map(l=>`<div class="${l.c||""}">${l.t}</div>`).join("");lg.scrollTop=1e6;
+}
+function log(t,c){S.log.push({t,c})}
+function stamp(){const hh=Math.floor(S.minutes/60),mm=S.minutes%60;return`[${hh}:${String(mm).padStart(2,"0")}]`}
+
+// ---------- actions ----------
+function neighbours(q){const r=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const x=q.x+dx,y=q.y+dy;if(x>=0&&y>=0&&x<S.N&&y<S.N)r.push(S.sqs[y*S.N+x])}return r}
+function analyse(q){
+  S.minutes+=3;S.analysedAny=true;
+  const nextKey=q.dug<q.layers.length?q.layers[q.dug]:null;
+  let heat="cold";
+  if(q.part&&!q.part.found){heat=(q.p-q.dug)<=2?"hot":"warm"}
+  else if(neighbours(q).some(n=>n.part&&!n.part.found))heat="warm";
+  const lname=nextKey?LAYERS[nextKey].name:"bedrock";
+  const text=pick(HINTS[heat]).replace("{l}",lname);
+  q.analysed={dug:q.dug,heat,next:nextKey?LAYERS[nextKey].txt:"bedrock, end of the dig",text};
+  log(`${stamp()} Analyse ${sqName(q)}: ${heat} — ${text}.`,heat==="hot"?"key":"");
+}
+function crackLines(p){const c=[];const n=2+Math.floor(R()*2);for(let k=0;k<n;k++){let a=R()*6.3,x=p.cx+Math.cos(a)*p.size*.15,y=p.cy+Math.sin(a)*p.size*.15;const pts=[x,y];for(let i=0;i<4;i++){a+=R()-.5;x+=Math.cos(a)*.05;y+=Math.sin(a)*.05;pts.push(x,y)}c.push(pts)}return c}
+function dig1(q,tool){
+  if(q.part&&q.part.found&&!q.part.contoured){openContour(q);return}
+  if(q.part&&q.part.found){log(`${sqName(q)}: the part is recorded; the square stays as it is.`);return}
+  if(q.dug>=q.layers.length){log(`${sqName(q)}: bottom reached, nothing to remove.`);return}
+  const key=q.layers[q.dug],hard=LAYERS[key].hard;
+  const t=Math.round(hard*2*(tool==="brush"?3:1));S.minutes+=t;
+  if(q.part&&q.dug===q.p-1&&tool==="trowel"){
+    const dmg=hard>=3?.3:.2;q.part.state=Math.max(0,q.part.state-dmg);q.part.chips++;q.part.cracks.push(...crackLines(q.part));
+    log(`${stamp()} ${sqName(q)}: the trowel scrapes something hard. Chip (−${Math.round(dmg*100)}%).`,"bad");
+  }
+  q.dug++;
+  log(`${stamp()} ${sqName(q)}: ${LAYERS[key].name} removed with the ${tool} (${t} min).`);
+  if(q.part&&q.dug===q.p){q.part.found=true;log(`${stamp()} ${sqName(q)}: a fossil part shows (${q.part.type}). Draw its contour.`,"good");render();renderPanel();openContour(q);return}
+}
+function click(x,y){
+  if(S.closed)return;
+  const W=dig.width,m=18,cs=(W-2*m)/S.N;const r=dig.getBoundingClientRect();const px=(x-r.left)*W/r.width,py=(y-r.top)*W/r.height;
+  const gx=Math.floor((px-m)/cs),gy=Math.floor((py-m)/cs);if(gx<0||gy<0||gx>=S.N||gy>=S.N)return;
+  const q=S.sqs[gy*S.N+gx];
+  if(S.sel===q){ if(S.tool==="analyse")analyse(q);else dig1(q,S.tool); }
+  else { S.sel=q; if(q.part&&q.part.found&&!q.part.contoured){openContour(q)} }
+  render();renderPanel();
+}
+dig.addEventListener("click",e=>click(e.clientX,e.clientY));
+
+function setTool(t){S.tool=t;for(const [id,k] of [["tTrowel","trowel"],["tBrush","brush"],["tAnalyse","analyse"]])document.getElementById(id).setAttribute("aria-pressed",String(k===t))}
+document.getElementById("tTrowel").onclick=()=>setTool("trowel");
+document.getElementById("tBrush").onclick=()=>setTool("brush");
+document.getElementById("tAnalyse").onclick=()=>setTool("analyse");
+document.addEventListener("keydown",e=>{if(!document.getElementById("contourBox").hidden||!document.getElementById("endBox").hidden)return;const k=e.key.toLowerCase();if(k==="t")setTool("trowel");if(k==="b")setTool("brush");if(k==="a")setTool("analyse")});
+
+// ---------- contour ----------
+const box=document.getElementById("contourBox"),cv=document.getElementById("cv"),cg=cv.getContext("2d");
+let C=null;
+function openContour(q){
+  const p=q.part;C={q,p,pts:[],drawing:false,done:false,redos:p.redos||0};
+  document.getElementById("ctText").textContent=`${sqName(q)} · ${p.type}. Drag one closed line around the part, inside the square. Touching the part damages it.${C.redos?" Last redraw used.":""}`;
+  document.getElementById("ctOk").disabled=true;document.getElementById("ctRedo").disabled=C.redos>=1;
+  box.hidden=false;drawContour();
+}
+function drawContour(eval_){
+  const W=cv.width,q=C.q,p=C.p,key=q.layers[Math.min(q.dug,q.layers.length-1)];
+  cg.fillStyle=PAT[key];cg.save();cg.scale(W/160,W/160);cg.fillRect(0,0,160,160);cg.restore();
+  cg.fillStyle="rgba(0,0,0,.2)";cg.fillRect(0,0,W,W);
+  if(!p.img)p.img=partImage(p,160);const big=partImage(p,240);cg.drawImage(big,0,0,W,W);
+  if(p.state<1){cg.strokeStyle="rgba(40,20,10,.9)";cg.lineWidth=2;for(const c of p.cracks){cg.beginPath();cg.moveTo(c[0]*W,c[1]*W);for(let i=2;i<c.length;i+=2)cg.lineTo(c[i]*W,c[i+1]*W);cg.stroke()}}
+  cg.strokeStyle="rgba(239,230,210,.6)";cg.lineWidth=2;cg.strokeRect(1,1,W-2,W-2);
+  if(C.pts.length>1){
+    cg.lineWidth=3;cg.lineJoin="round";cg.lineCap="round";
+    for(let i=1;i<C.pts.length;i++){const a=C.pts[i-1],b=C.pts[i];cg.strokeStyle=(eval_&&(p.sdf(a[0],a[1])<0||p.sdf(b[0],b[1])<0))?"#e8632b":"#2f7df6";cg.beginPath();cg.moveTo(a[0]*W,a[1]*W);cg.lineTo(b[0]*W,b[1]*W);cg.stroke()}
+    if(C.done){const a=C.pts[C.pts.length-1],b=C.pts[0];cg.strokeStyle=(eval_&&(p.sdf(a[0],a[1])<0||p.sdf(b[0],b[1])<0))?"#e8632b":"#2f7df6";cg.beginPath();cg.moveTo(a[0]*W,a[1]*W);cg.lineTo(b[0]*W,b[1]*W);cg.stroke()}
+  }
+}
+function cvPt(e){const r=cv.getBoundingClientRect();return[Math.min(.995,Math.max(.005,(e.clientX-r.left)/r.width)),Math.min(.995,Math.max(.005,(e.clientY-r.top)/r.height))]}
+cv.addEventListener("pointerdown",e=>{if(!C||C.done)return;cv.setPointerCapture(e.pointerId);C.drawing=true;C.pts=[cvPt(e)];drawContour()});
+cv.addEventListener("pointermove",e=>{if(!C||!C.drawing)return;const pt=cvPt(e),l=C.pts[C.pts.length-1];if(Math.hypot(pt[0]-l[0],pt[1]-l[1])>.006){C.pts.push(pt);drawContour()}});
+cv.addEventListener("pointerup",()=>{if(!C||!C.drawing)return;C.drawing=false;if(C.pts.length<8){C.pts=[];drawContour();return}C.done=true;drawContour(true);document.getElementById("ctOk").disabled=false;
+  const r=evalContour(C.p,C.pts);document.getElementById("ctText").textContent=r.enclosed<.95?`The line does not go round the whole part (${Math.round(r.enclosed*100)}% inside). Redraw, or confirm as it is.`:`Touched: ${Math.round(r.touch*100)}% of the line · tightness ${Math.round(r.tight*100)}%. Confirm or redraw.`});
+function inPoly(x,y,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function evalContour(p,pts){
+  const Rz=110;let part=0,inside=0,partIn=0;
+  for(let j=0;j<Rz;j++)for(let i=0;i<Rz;i++){const x=(i+.5)/Rz,y=(j+.5)/Rz;const isP=p.sdf(x,y)<0,isI=inPoly(x,y,pts);if(isP)part++;if(isI)inside++;if(isP&&isI)partIn++}
+  // touched length
+  let total=0,touched=0;const all=pts.concat([pts[0]]);
+  for(let i=1;i<all.length;i++){const a=all[i-1],b=all[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(L/.004));for(let k=0;k<n;k++){const t=(k+.5)/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;total+=L/n;if(p.sdf(x,y)<0)touched+=L/n}}
+  const enclosed=part?partIn/part:0;const ratio=inside?partIn/inside:0;
+  const tight=Math.max(0,Math.min(1,(ratio-.12)/.5))*(enclosed>=.9?1:enclosed*.5);
+  return{touch:total?touched/total:0,enclosed,tight,ratio};
+}
+document.getElementById("ctOk").onclick=()=>{
+  const r=evalContour(C.p,C.pts),p=C.p;
+  const dmg=Math.min(.6,r.touch*2.2);if(dmg>0){p.state=Math.max(0,p.state-dmg);p.cracks.push(...crackLines(p))}
+  p.tight=r.tight;p.touched=r.touch;p.contoured=true;p.contour=C.pts;S.minutes+=10;
+  log(`${stamp()} ${sqName(C.q)}: contour drawn · tightness ${Math.round(r.tight*100)}%${dmg>0?` · touched, −${Math.round(dmg*100)}%`:" · clean"}.`,dmg>0?"bad":"good");
+  box.hidden=true;C=null;render();renderPanel();
+};
+document.getElementById("ctRedo").onclick=()=>{if(!C||C.redos>=1)return;C.redos++;C.p.redos=C.redos;S.minutes+=5;C.pts=[];C.done=false;document.getElementById("ctOk").disabled=true;document.getElementById("ctRedo").disabled=true;document.getElementById("ctText").textContent="Redraw (last one). Drag one closed line around the part.";drawContour()};
+document.getElementById("ctLater").onclick=()=>{box.hidden=true;C=null;render();renderPanel()};
+
+// ---------- close & score ----------
+function score(){
+  const rows=S.parts.map(p=>{const v=p.found?40+p.state*30+(p.contoured?p.tight*30:0):0;return{p,v}});
+  const avg=rows.reduce((a,r)=>a+r.v,0)/rows.length;
+  const band=avg>=85?"Excellent":avg>=65?"Good":avg>=40?"Fair":avg>=15?"Poor":"Damaged";
+  return{rows,avg,band};
+}
+function closeDig(){
+  const {rows,avg,band}=score();const any=S.parts.some(p=>p.found);
+  const base=LV[S.level].base,ep=any?Math.max(Math.round(base*.1),Math.round(base*avg/100)):0;
+  const facts=!any?"none":avg>=85?"name, layer, shape, age guess, full drawing, links, a rare remark":avg>=65?"name, layer, shape, age guess, full drawing and links":avg>=40?"name, layer, shape and age guess":"name and layer";
+  let h=`<div class="band">${any?band:"Nothing found"} · ${Math.round(avg)}</div>`;
+  h+=`<p><b style="color:var(--ink)">${S.name}</b> <i>(${S.lat})</i> · level ${S.level}</p>`;
+  h+=`<div style="overflow-x:auto"><table><tr><th>Part</th><th>Square</th><th>Found</th><th>State</th><th>Contour</th><th>Score</th></tr>${rows.map(r=>`<tr><td>${r.p.type}</td><td>${sqName(r.p.sq)}</td><td>${r.p.found?"yes":"no"}</td><td>${r.p.found?Math.round(r.p.state*100)+"%":"–"}</td><td>${r.p.contoured?Math.round(r.p.tight*100)+"%":"–"}</td><td>${Math.round(r.v)}</td></tr>`).join("")}</table></div>`;
+  h+=`<p>Collection: ${any?"ticked (Fossils › "+LAYERS.bed.name+")":"not ticked (no part found)"} · Encyclopedia facts: ${facts} · EP: ${ep}</p>`;
+  h+=`<p>Record made (photo, drawing, notes). The hole is filled; the fossil stays in the ground. Game time spent: ${Math.floor(S.minutes/60)} h ${S.minutes%60} min.</p>`;
+  document.getElementById("endBody").innerHTML=h;document.getElementById("endBox").hidden=false;
+}
+document.getElementById("closeDig").onclick=closeDig;
+document.getElementById("endBack").onclick=()=>{document.getElementById("endBox").hidden=true};
+document.getElementById("endNew").onclick=()=>{document.getElementById("endBox").hidden=true;newSite(+document.getElementById("lvl").value)};
+document.getElementById("newDig").onclick=()=>newSite(+document.getElementById("lvl").value);
+
+window.__dig={get S(){return S},newSite,analyse:(x,y)=>{const q=S.sqs[y*S.N+x];S.sel=q;analyse(q);render();renderPanel()},dig:(x,y,t)=>{const q=S.sqs[y*S.N+x];S.sel=q;dig1(q,t||"brush");render();renderPanel()},evalContour,score,closeDig};
+newSite(2,20261123);
+// sample state: one square analysed and dug a little
+(()=>{const q=S.parts[0].sq;S.sel=q;analyse(q);dig1(q,"trowel");setTool("analyse");render();renderPanel()})();
+})();
+</script>

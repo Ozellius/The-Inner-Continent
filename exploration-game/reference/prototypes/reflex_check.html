@@ -1,0 +1,432 @@
+<title>Reflex Checks</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap">
+<style>
+/* Layout: PDA field unit — situation panel left, map stage with the check popup right; stacks on phones. Single dark look (game UI). */
+:root{
+  --bg:#17191c; --panel:#202328; --line:#3a3f46; --ink:#efe6d2; --dim:#a39b8a;
+  --amber:#e8b04b; --orange:#e8632b; --blue:#2f7df6;
+  --perfect:#5fb35a; --good:#d8c64a; --poor:#e08a3a; --miss:#c9483f;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 32px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px;border-bottom:1px solid var(--line);padding-bottom:10px}
+h1{font-family:var(--mono);font-size:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--amber);margin:0}
+.sub{font-family:var(--mono);font-size:12px;color:var(--dim)}
+.main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:880px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.lbl{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.grp{display:flex;flex-direction:column;gap:6px}
+.r{display:grid;grid-template-columns:118px 1fr 34px;align-items:center;gap:8px;font-size:14px}
+.r output{font-family:var(--mono);font-size:13px;text-align:right;color:var(--amber)}
+input[type=range]{width:100%;accent-color:var(--amber)}
+select,button{font-family:var(--mono);font-size:13px;color:var(--ink);background:#2a2e34;border:1px solid var(--line);border-radius:3px;padding:7px 8px}
+button{cursor:pointer}button:hover{border-color:var(--amber)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.go{background:var(--amber);color:#1c1e22;border-color:var(--amber);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips label{font-size:13px;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;cursor:pointer;user-select:none}
+.chips input{accent-color:var(--amber);margin:0}
+.chips label:has(input:checked){border-color:var(--amber);color:var(--amber)}
+.stage{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:4px;min-height:560px;overflow:hidden;min-width:0}
+#map{position:absolute;inset:0;width:100%;height:100%}
+.pop{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));background:#1b1d21ee;border:1px solid var(--amber);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:0 6px 24px #0008}
+.pop h2{margin:0;font-family:var(--mono);font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--amber)}
+.pop .what{font-size:14px;color:var(--dim)}
+#bar{width:100%;height:64px;display:block}
+#qte{display:flex;align-items:center;justify-content:center;gap:16px;min-height:120px}
+#ring{width:120px;height:120px}
+.keys{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.keys button{min-width:52px;font-size:18px;padding:8px}
+.res{font-family:var(--mono);font-size:14px;min-height:1.4em}
+.res b{font-weight:600}
+.P{color:var(--perfect)}.G{color:var(--good)}.O{color:var(--poor)}.M{color:var(--miss)}
+.readout{font-family:var(--mono);font-size:12px;color:var(--dim);display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-variant-numeric:tabular-nums}
+.readout span:nth-child(even){color:var(--ink);text-align:right}
+#mods{font-family:var(--mono);font-size:12px;color:var(--dim);display:flex;flex-direction:column;gap:2px}
+#log{font-family:var(--mono);font-size:12px;color:var(--dim);max-height:180px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+.status{position:absolute;z-index:3;left:calc(50% + 18px);top:calc(88% - 40px);font-family:var(--mono);font-size:13px;font-weight:600;color:#1c1e22;background:var(--orange);border-radius:3px;padding:3px 8px;display:flex;gap:6px;white-space:nowrap;animation:rise .4s ease-out}
+.status i{font-style:normal;background:#1c1e2233;border-radius:2px;padding:0 4px}
+@keyframes rise{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+.keymap{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.keymap button{display:flex;justify-content:space-between;gap:6px;text-align:left}
+.keymap button b{color:var(--amber)}
+.keymap button.wait{border-color:var(--amber);color:var(--amber)}
+.note{font-size:13px;color:var(--dim);max-width:75ch}
+@media (prefers-reduced-motion:reduce){.pop{box-shadow:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Reflex checks · field unit</h1>
+    <div class="sub">Bar and QTE prototype · RX1–RX16</div>
+  </header>
+
+  <div class="main">
+    <div class="panel">
+      <div class="grp">
+        <div class="lbl">Check</div>
+        <select id="use" aria-label="Check type">
+          <option value="hunt">Active hunting · approach + shot</option>
+          <option value="fish">Active fishing · bite + fight</option>
+          <option value="arrest">Snow slip · self-arrest</option>
+          <option value="swept">Swept away in a river</option>
+          <option value="mud">Stuck in mud</option>
+          <option value="rock">Rockfall under a ledge band</option>
+          <option value="bar">Plain bar (best of 3)</option>
+        </select>
+      </div>
+      <div class="grp">
+        <div class="lbl">Numbers</div>
+        <div class="r"><label for="diff">Task difficulty</label><input id="diff" type="range" min="0" max="10" value="5"><output id="diffO">5</output></div>
+        <div class="r"><label for="skill">Skill step</label><input id="skill" type="range" min="0" max="10" value="4"><output id="skillO">4</output></div>
+        <div class="r"><label for="agi">Agility</label><input id="agi" type="range" min="1" max="5" value="3"><output id="agiO">3</output></div>
+        <div class="r"><label for="per">Perception</label><input id="per" type="range" min="1" max="5" value="3"><output id="perO">3</output></div>
+        <div class="r"><label for="arrows">Arrows ready</label><input id="arrows" type="range" min="1" max="3" value="2"><output id="arrowsO">2</output></div>
+        <div class="r"><label for="fsize">Fish size (bars)</label><input id="fsize" type="range" min="1" max="4" value="2"><output id="fsizeO">2</output></div>
+      </div>
+      <div class="grp">
+        <div class="lbl">State</div>
+        <select id="fat" aria-label="Fatigue"><option value="1">Fresh</option><option value="1.1">Tired</option><option value="1.2">Worn</option><option value="1.35">Spent</option></select>
+        <div class="chips">
+          <label><input type="checkbox" id="cold">Numb hands</label>
+          <label><input type="checkbox" id="gloves">Gloves</label>
+          <label><input type="checkbox" id="dark">Dark</label>
+          <label><input type="checkbox" id="lamp">Lamp</label>
+          <label><input type="checkbox" id="moon">Moonlight</label>
+          <label><input type="checkbox" id="stress">High Stress</label>
+          <label><input type="checkbox" id="hand">Injured hand</label>
+          <label><input type="checkbox" id="pk">Painkiller</label>
+          <label><input type="checkbox" id="mind">Low Mind</label>
+          <label><input type="checkbox" id="axe" checked>Ice axe</label>
+        </div>
+      </div>
+      <div class="grp">
+        <div class="lbl">Traits</div>
+        <div class="chips" id="traits">
+          <label><input type="checkbox" value="keen">Keen eye</label>
+          <label><input type="checkbox" value="short">Short-sighted</label>
+          <label><input type="checkbox" value="calm">Calm in water</label>
+          <label><input type="checkbox" value="fearW">Fear of water</label>
+          <label><input type="checkbox" value="steady">Steady in the current</label>
+          <label><input type="checkbox" value="fearH">Fear of heights</label>
+          <label><input type="checkbox" value="fearD">Fear of the dark</label>
+          <label><input type="checkbox" value="owl">Night owl</label>
+          <label><input type="checkbox" value="grip">Strong grip</label>
+          <label><input type="checkbox" value="patient">Patient</label>
+          <label><input type="checkbox" value="impatient">Impatient</label>
+        </div>
+      </div>
+      <div class="grp">
+        <div class="lbl">Settings (RX9)</div>
+        <select id="assist" aria-label="Reflex difficulty"><option value="normal">Normal</option><option value="assist">Assisted (×1.5 slower, wider)</option><option value="auto">Auto-resolve (roll)</option></select>
+        <div class="r"><label for="warn">Warning delay</label><input id="warn" type="range" min="0" max="1.5" step="0.1" value="0.5"><output id="warnO">0.5</output></div>
+        <div class="lbl" style="margin-top:4px">Keys (click, then press a key)</div>
+        <div class="keymap" id="keymap"></div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <canvas id="map" aria-hidden="true"></canvas>
+      <div class="status" id="status" hidden aria-live="assertive"></div>
+      <div class="pop" role="region" aria-label="Reflex check">
+        <h2 id="title">Active hunting</h2>
+        <div class="what" id="what">Press Start.</div>
+        <canvas id="bar" width="1000" height="128" aria-label="Bar check"></canvas>
+        <div id="qte" hidden>
+          <canvas id="ring" width="240" height="240" aria-label="QTE ring"></canvas>
+          <div class="keys" id="keypad">
+            <button data-a="left" aria-label="Left">←</button><button data-a="up" aria-label="Up">↑</button><button data-a="down" aria-label="Down">↓</button><button data-a="right" aria-label="Right">→</button>
+          </div>
+        </div>
+        <div class="res" id="res"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="go" id="start">Start</button>
+          <button id="stop">Stop</button>
+        </div>
+        <div class="readout" id="readout"></div>
+        <div id="mods"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="lbl">Log</div>
+    <div id="log" aria-live="polite"></div>
+  </div>
+  <p class="note">Bars: press the bar key (Space by default), click the bar, or tap Stop. QTE: a status pops beside the character for the warning delay, then press the key shown before the ring closes; the faster, the better. Mud: alternate the left and right keys until the gauge fills. Keys are set in Settings. Zones carry letters P, G, p (Perfect, Good, Poor) besides colour. Test hook: <code>window.__rx</code>.</p>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const COL={P:"#5fb35a",G:"#d8c64a",O:"#e08a3a",M:"#c9483f"};
+const GR={P:{n:"Perfect",v:1,c:"P"},G:{n:"Good",v:.7,c:"G"},O:{n:"Poor",v:.35,c:"O"},M:{n:"Miss",v:0,c:"M"}};
+const ORDER=["M","O","G","P"];
+const worst=(a,b)=>ORDER.indexOf(a)<ORDER.indexOf(b)?a:b, best=(a,b)=>ORDER.indexOf(a)>ORDER.indexOf(b)?a:b;
+
+const USES={
+  hunt:{t:"Active hunting",what:"A roe-like grazer at 60 m, head down. Get closer, then shoot.",steps:[
+      {kind:"bar",tag:"approach",label:"Approach",tries:1,hands:false,exposed:false,approach:true},
+      {kind:"bar",tag:"shot",label:"Shot",tries:"arrows",hands:true,shot:true}],
+    out:{P:"Clean kill. The animal drops where it stood.",G:"Hit. A short blood trail to follow on the map.",O:"Wounded; it flees. Followed only from Tracking and hunting 70. Arrow may be lost.",M:"Missed; it flees. Arrow lost, or found later by Look."},
+    approachMiss:"The animal raises its head and bolts. No shot."},
+  fish:{t:"Active fishing",what:"Hand line in a slow pool. Strike when the line twitches, then tire the fish.",steps:[
+      {kind:"qte",tag:"bite",label:"Bite (strike)",n:1,water:false,wait:true},
+      {kind:"chain",tag:"fight",label:"Fight",n:"fsize",drift:true,hands:true}],
+    out:{P:"Landed fast.",G:"Landed.",O:"Landed, but a second Poor costs the hook or line.",M:"The fish is gone. Hook lost on a bad pull."},
+    biteMiss:"Struck too late. Bait stolen."},
+  arrest:{t:"Snow slip · self-arrest",what:"Your foot skates on firm snow at 38°. Plant the axe!",steps:[{kind:"qte",tag:"arrest",label:"Self-arrest",n:1,arrest:true,exposed:true,hands:true}],
+    out:{P:"Stopped at once.",G:"Stopped after a short slide.",O:"Slid halfway down to the run-out before stopping.",M:"Slid all the way to the run-out."}},
+  swept:{t:"Swept away",what:"The current takes your legs mid-ford. Fight for an eddy.",steps:[{kind:"qte",tag:"swept",label:"Reach the eddy",n:3,water:true,swept:true}],
+    out:{P:"Reached an eddy at once, only wet.",G:"Reached the bank 40 m down, wet, gear safe.",O:"Rolled 150 m, knocks, one item lost to the current.",M:"Carried far down; rescue roll by distance and rocks."}},
+  mud:{t:"Stuck in mud",what:"Your boot sinks to the knee in a bog hole. Work it free.",steps:[{kind:"mud",tag:"mud",label:"Work free",presses:14}],
+    out:{P:"Free, boot and all.",G:"Free, wet to the thigh.",O:"Free, but the boot is soaked and slow for an hour.",M:"Sunk one stage deeper. Try again or call the rig."}},
+  rock:{t:"Rockfall",what:"Stones rattle down from the ledge band above. Dodge!",steps:[{kind:"qte",tag:"rock",label:"Dodge",n:1,exposed:true}],
+    out:{P:"Pressed against the wall, untouched.",G:"A stone glances off the helmet.",O:"A knock on the shoulder: bruise, Stress up.",M:"Hit: injury (arm or leg)."}},
+  bar:{t:"Plain bar",what:"Best of 3. Stop the cursor in the centre.",steps:[{kind:"bar",tag:"plain",label:"Bar",tries:3}],
+    out:{P:"Perfect.",G:"Good.",O:"Poor.",M:"Miss."}}
+};
+
+// ---------- inputs ----------
+const ids=["diff","skill","agi","per","arrows","fsize","warn"];
+ids.forEach(i=>{$(i).addEventListener("input",()=>{$(i+"O").textContent=$(i).value;updateReadout()})});
+document.querySelectorAll("input[type=checkbox],select").forEach(e=>e.addEventListener("change",()=>{if(e.id==="use")resetRun();updateReadout()}));
+const traits=()=>new Set([...document.querySelectorAll("#traits input:checked")].map(i=>i.value));
+const on=id=>$(id).checked;
+
+// ---------- parameters (RX2, RX4, RX11–RX16) ----------
+function params(step){
+  const T=traits(),mods=[];const gap=+$("diff").value-+$("skill").value;
+  const assist=$("assist").value==="assist";
+  const wm=gap>0?Math.pow(.85,gap):Math.pow(1.15,-gap);
+  let P=6*wm,G=16*wm,O=30*wm;
+  if(step.shot&&T.has("keen")){P*=1.1;mods.push("Keen eye: Perfect zone +10%")}
+  if(step.shot&&T.has("short")){P*=.9;mods.push("Short-sighted: Perfect zone −10%")}
+  let sp=Math.pow(1.1,gap);
+  const add=(f,txt)=>{if(f!==1){sp*=f;mods.push(txt+" ×"+f.toFixed(2))}};
+  add(+$("fat").value,"Fatigue: cursor");
+  if(on("cold")&&!on("gloves"))add(1.2,"Numb hands: cursor");
+  if(on("dark")&&!on("lamp")&&!(T.has("owl")&&on("moon")))add(T.has("fearD")?1.3:1.15,(T.has("fearD")?"Dark + Fear of the dark":"Dark")+": cursor");
+  if(on("stress"))add(1.15,"High Stress: cursor");
+  if(on("hand")&&!on("pk")&&step.hands)add(1.2,"Injured hand: cursor");
+  if(on("mind"))add(1.1,"Low Mind: cursor");
+  if(step.exposed&&T.has("fearH"))add(1.1,"Fear of heights: cursor");
+  if(step.approach&&T.has("patient"))add(.9,"Patient: cursor");
+  if(step.approach&&T.has("impatient"))add(1.1,"Impatient: cursor");
+  const agi=+$("agi").value;if(agi!==3)add(Math.pow(.95,agi-3),"Agility "+agi+": cursor");
+  let drift=step.drift?1:0;if(step.drift&&T.has("grip")){drift=.9;mods.push("Strong grip: drift ×0.90")}
+  if(assist){sp/=1.5;P*=1.5;G*=1.5;O*=1.5;mods.push("Assisted: slower ×1.5, zones ×1.5")}
+  O=Math.min(O,92);G=Math.min(G,O*.8);P=Math.min(P,G*.7);
+  const sweep=1.2/sp;
+  // ring
+  let ring=Math.max(.6,Math.min(1.5,1.05-.09*gap));const rm=[];
+  const per=+$("per").value;let rf=Math.pow(1.05,per-3);if(per!==3)rm.push("Perception "+per+": ring ×"+rf.toFixed(2));
+  if(on("stress")){rf*=.9;rm.push("High Stress: ring ×0.90")}
+  if(step.water){
+    if(T.has("steady")){rf*=1.2;rm.push("Steady in the current: ring ×1.20")}
+    else if(T.has("fearW")&&!T.has("calm")){rf*=.7;rm.push("Fear of water (panic): ring ×0.70")}
+    if(step.swept&&+$("skill").value>=5){rf*=2;rm.push("Water 50 Swept away: ring ×2")}
+  }
+  if(step.arrest&&T.has("grip")){rf*=1.1;rm.push("Strong grip: ring ×1.10")}
+  if(assist){rf*=1.5;rm.push("Assisted: ring ×1.5")}
+  ring*=rf;
+  return{gap,P,G,O,sweep,drift,ring,mods:mods.concat(rm),sp};
+}
+function updateReadout(){
+  const u=USES[$("use").value];const step=cur&&cur.step?cur.step:u.steps[0];const p=params(step);
+  $("readout").innerHTML=`<span>Gap (difficulty − skill)</span><span>${p.gap>0?"+":""}${p.gap}</span><span>Zones P / G / p</span><span>${p.P.toFixed(1)} / ${p.G.toFixed(1)} / ${p.O.toFixed(1)} %</span><span>One sweep</span><span>${p.sweep.toFixed(2)} s</span><span>QTE ring</span><span>${p.ring.toFixed(2)} s</span>`;
+  $("mods").innerHTML=p.mods.length?p.mods.map(m=>"· "+m).join("<br>"):"· no modifiers";
+  if(!running)drawBar(p,.5,null);
+}
+
+// ---------- bar ----------
+const bar=$("bar"),bg=bar.getContext("2d");
+function drawBar(p,pos,center,stopped){
+  const W=bar.width,H=bar.height,y=26,h=60;center=center??.5;
+  bg.clearRect(0,0,W,H);
+  bg.fillStyle=COL.M;bg.fillRect(0,y,W,h);
+  const seg=(w,c,l)=>{const x=(center-w/200)*W;bg.fillStyle=c;bg.fillRect(x,y,w/100*W,h);return x};
+  seg(p.O,COL.O);seg(p.G,COL.G);seg(p.P,COL.P);
+  // pattern stripes for colour-blind: hatch on Miss and Poor
+  bg.save();bg.globalAlpha=.18;bg.strokeStyle="#000";bg.lineWidth=3;
+  for(let x=-h;x<W;x+=14){bg.beginPath();bg.moveTo(x,y+h);bg.lineTo(x+h,y);bg.stroke()}
+  bg.restore();
+  bg.fillStyle=COL.G;bg.fillRect((center-p.G/200)*W,y,p.G/100*W,h);bg.fillStyle=COL.P;bg.fillRect((center-p.P/200)*W,y,p.P/100*W,h);
+  bg.fillStyle="#1c1e22";bg.font="bold 22px IBM Plex Mono, monospace";bg.textAlign="center";bg.textBaseline="middle";
+  const lab=(off,t)=>{const x=center*W+off*W;if(x>10&&x<W-10)bg.fillText(t,x,y+h/2)};
+  lab(0,"P");lab((p.P/2+(p.G-p.P)/4)/100,"G");lab(-(p.P/2+(p.G-p.P)/4)/100,"G");lab((p.G/2+(p.O-p.G)/4)/100,"p");lab(-(p.G/2+(p.O-p.G)/4)/100,"p");
+  bg.strokeStyle="#0008";bg.lineWidth=2;bg.strokeRect(1,y,W-2,h);
+  // cursor
+  const cx=pos*W;bg.fillStyle=stopped?"#2f7df6":"#efe6d2";bg.fillRect(cx-4,y-18,8,h+30);
+  bg.beginPath();bg.moveTo(cx-12,y-20);bg.lineTo(cx+12,y-20);bg.lineTo(cx,y-4);bg.closePath();bg.fill();
+}
+function gradeBar(p,pos,center){const d=Math.abs(pos-center)*100;return d<=p.P/2?"P":d<=p.G/2?"G":d<=p.O/2?"O":"M"}
+
+// ---------- QTE ring ----------
+const ringC=$("ring"),rg=ringC.getContext("2d");
+const KEYS={left:"ArrowLeft",up:"ArrowUp",down:"ArrowDown",right:"ArrowRight",bar:" "};
+const KNAME={left:"Left",up:"Up",down:"Down",right:"Right",bar:"Bar / stop"};
+const GLYPH={ArrowLeft:"←",ArrowUp:"↑",ArrowDown:"↓",ArrowRight:"→"," ":"␣"};
+const kl=k=>GLYPH[k]||(k.length===1?k.toUpperCase():k);
+const ACTS=["left","up","down","right"];
+let rebinding=null;
+function renderKeymap(){
+  $("keymap").innerHTML=Object.keys(KEYS).map(a=>`<button data-bind="${a}" class="${rebinding===a?"wait":""}"><span>${KNAME[a]}</span><b>${rebinding===a?"press…":kl(KEYS[a])}</b></button>`).join("");
+  document.querySelectorAll("#keymap button").forEach(b=>b.onclick=()=>{rebinding=b.dataset.bind;renderKeymap()});
+  document.querySelectorAll("#keypad button").forEach(b=>b.textContent=kl(KEYS[b.dataset.a]));
+  $("stop").textContent="Stop · "+(KEYS.bar===" "?"Space":kl(KEYS.bar));
+}
+try{const sv=JSON.parse(localStorage.getItem("rxKeys")||"null");if(sv)Object.assign(KEYS,sv)}catch(e){}
+renderKeymap();
+function drawRing(frac,key,flash){
+  const W=240;rg.clearRect(0,0,W,W);const c=W/2;
+  rg.lineWidth=14;rg.strokeStyle="#2a2e34";rg.beginPath();rg.arc(c,c,96,0,7);rg.stroke();
+  const col=frac<1/3?COL.P:frac<2/3?COL.G:COL.O;
+  rg.strokeStyle=flash||col;rg.beginPath();rg.arc(c,c,96,-Math.PI/2,-Math.PI/2+Math.PI*2*(1-frac));rg.stroke();
+  // grade marks
+  rg.strokeStyle="#0009";rg.lineWidth=3;for(const f of[1/3,2/3]){const a=-Math.PI/2+Math.PI*2*(1-f);rg.beginPath();rg.moveTo(c+86*Math.cos(a),c+86*Math.sin(a));rg.lineTo(c+106*Math.cos(a),c+106*Math.sin(a));rg.stroke()}
+  rg.fillStyle="#efe6d2";rg.font="bold 72px IBM Plex Mono, monospace";rg.textAlign="center";rg.textBaseline="middle";rg.fillText(key||"",c,c+4);
+}
+
+// ---------- run ----------
+let running=false,cur=null,raf=0,results=[];
+function log(t,c){const d=document.createElement("div");d.innerHTML=t;if(c)d.className=c;$("log").appendChild(d);$("log").scrollTop=1e6}
+function resetRun(){cancelAnimationFrame(raf);running=false;cur=null;results=[];const u=USES[$("use").value];$("title").textContent=u.t;$("what").textContent=u.what;$("res").innerHTML="";$("qte").hidden=true;bar.hidden=false;updateReadout()}
+function start(){
+  resetRun();const u=USES[$("use").value];
+  if(u===USES.arrest&&!on("axe")){finish("M","No ice axe: no self-arrest check (MM5).");return}
+  cur={u,si:0};nextStep();
+}
+function nextStep(){
+  const u=cur.u;if(cur.si>=u.steps.length){return finishAll()}
+  const step=u.steps[cur.si];cur.step=step;const p=params(step);cur.p=p;updateReadout();
+  if($("assist").value==="auto"){return autoStep(step,p)}
+  if(step.kind==="bar"||step.kind==="chain"){
+    $("qte").hidden=true;bar.hidden=false;
+    const n=step.kind==="chain"?(step.n==="fsize"?+$("fsize").value:step.n):1;
+    const tries=step.tries==="arrows"?+$("arrows").value:(step.tries||1);
+    cur.bar={n,i:0,tries,t:0,res:[],t0:performance.now(),phase:Math.random(),dseed:Math.random()*6};
+    $("what").textContent=`${step.label}: ${step.kind==="chain"?`chain of ${n} bar${n>1?"s":""}, the lowest counts`:tries>1?`best of ${tries}`:"one try"}. Press Space.`;
+    running=true;loopBar();
+  } else if(step.kind==="qte"){
+    $("qte").hidden=false;bar.hidden=true;$("keypad").hidden=false;
+    cur.q={n:step.n,i:0,res:[]};$("what").textContent=`${step.label}: ${step.n>1?step.n+" prompts, the lowest counts":"one prompt"}. Press the key shown.`;
+    running=true;
+    if(step.wait){drawRing(0,"…");cur.q.waitUntil=performance.now()+800+Math.random()*1800;loopWait()} else {drawRing(0,"!","#4a4f57");warn(step,newPrompt)}
+  } else if(step.kind==="mud"){
+    $("qte").hidden=false;bar.hidden=true;$("keypad").hidden=false;
+    cur.m={need:step.presses,got:0,last:null,t0:0,dur:p.ring*4.5};
+    $("what").textContent=`Alternate ${kl(KEYS.left)} and ${kl(KEYS.right)} ${step.presses} times before the ring closes.`;running=true;drawRing(0,"!","#4a4f57");
+    warn(step,()=>{cur.m.t0=performance.now();loopMud()});
+  }
+}
+function loopWait(){if(!running)return;if(performance.now()>=cur.q.waitUntil){drawRing(0,"!","#4a4f57");warn(cur.step,newPrompt);return}raf=requestAnimationFrame(loopWait)}
+const POP={bite:"Bite!",arrest:"Slipping!",swept:"Swept away!",rock:"Rockfall!",mud:"Stuck in mud"};
+function warn(step,cb){
+  const ctx=[];const T=traits();
+  if(step.exposed)ctx.push("Exposed");if(step.water&&T.has("fearW")&&!T.has("calm")&&!T.has("steady"))ctx.push("Panic");
+  if(on("stress"))ctx.push("Stressed");if(on("hand")&&!on("pk"))ctx.push("Hurt hand");if(on("cold")&&!on("gloves"))ctx.push("Numb");
+  const st=$("status");st.innerHTML=`<span>${POP[step.tag]||step.label}</span>`+ctx.map(c=>`<i>${c}</i>`).join("");
+  st.hidden=false;st.style.animation="none";void st.offsetWidth;st.style.animation="";
+  cur.warning=true;const d=+$("warn").value*1000;
+  setTimeout(()=>{if(!cur)return;cur.warning=false;cb()},d);
+  setTimeout(()=>{st.hidden=true},d+900);
+}
+function barCenter(b,t){if(!cur.p.drift)return .5;return .5+.28*Math.sin(t*1.6*cur.p.drift+b.dseed)*Math.min(1,t/1.2)}
+function barPos(b,t){const ph=(t/cur.p.sweep+b.phase)%2;return ph<1?ph:2-ph}
+function loopBar(){if(!running||!cur.bar)return;const b=cur.bar;const t=(performance.now()-b.t0)/1000;b.pos=barPos(b,t);b.center=barCenter(b,t);drawBar(cur.p,b.pos,b.center);raf=requestAnimationFrame(loopBar)}
+function stopBar(){
+  if(!running||!cur||!cur.bar)return;const b=cur.bar;const g=gradeBar(cur.p,b.pos,b.center);b.res.push(g);drawBar(cur.p,b.pos,b.center,true);
+  const step=cur.step;
+  $("res").innerHTML=`${step.label}: <b class="${GR[g].c}">${GR[g].n}</b>`;
+  running=false;cancelAnimationFrame(raf);
+  setTimeout(()=>{
+    if(step.kind==="chain"){
+      if(g==="M"||b.res.length>=b.n){return stepDone(b.res.reduce(worst))}
+      $("what").textContent=`${step.label}: bar ${b.res.length+1} of ${b.n}. The fish pulls.`;b.t0=performance.now();b.phase=Math.random();b.dseed=Math.random()*6;running=true;loopBar();
+    } else {
+      if(g==="P"||b.res.length>=b.tries){return stepDone(b.res.reduce(best))}
+      $("what").textContent=`${step.label}: try ${b.res.length+1} of ${b.tries}. Best counts.`;b.t0=performance.now();b.phase=Math.random();running=true;loopBar();
+    }
+  },650);
+}
+function newPrompt(){cur.q.key=ACTS[Math.floor(Math.random()*4)];cur.q.t0=performance.now();loopQ()}
+function loopQ(){if(!running||!cur.q)return;const f=(performance.now()-cur.q.t0)/1000/cur.p.ring;if(f>=1){answerQ(null);return}drawRing(f,kl(KEYS[cur.q.key]));raf=requestAnimationFrame(loopQ)}
+function answerQ(k){
+  if(!running||!cur||!cur.q||cur.warning)return;
+  if(!cur.q.key){ // pressed during the wait
+    if(cur.step.wait&&k){running=false;cancelAnimationFrame(raf);$("res").innerHTML=`<b class="M">Too early</b>`;return stepDone("M")}return}
+  const f=(performance.now()-cur.q.t0)/1000/cur.p.ring;cancelAnimationFrame(raf);
+  const g=k===null?"M":k!==cur.q.key?"M":f<1/3?"P":f<2/3?"G":f<1?"O":"M";
+  cur.q.res.push(g);drawRing(Math.min(f,1),kl(KEYS[cur.q.key]),COL[g]);
+  $("res").innerHTML=`${cur.step.label} ${cur.q.res.length}/${cur.q.n}: <b class="${GR[g].c}">${k===null?"Too late":k!==cur.q.key?"Wrong key":GR[g].n}</b>`;
+  cur.q.key=null;running=false;
+  setTimeout(()=>{if(g==="M"||cur.q.res.length>=cur.q.n)return stepDone(cur.q.res.reduce(worst));running=true;newPrompt()},500);
+}
+function loopMud(){if(!running||!cur.m||!cur.m.t0)return;const m=cur.m,f=(performance.now()-m.t0)/1000/m.dur;
+  if(f>=1){return mudEnd()}
+  drawRing(f,kl(KEYS[m.last==="left"?"right":"left"]));rg.fillStyle="#efe6d2";rg.font="14px IBM Plex Mono";rg.fillText(`${m.got}/${m.need}`,120,190);
+  raf=requestAnimationFrame(loopMud)}
+function mudKey(k){const m=cur.m;if(!m.t0)return;if(k!=="left"&&k!=="right")return;if(k===m.last)return;m.last=k;m.got++;if(m.got>=m.need)mudEnd()}
+function mudEnd(){cancelAnimationFrame(raf);running=false;const m=cur.m,f=(performance.now()-m.t0)/1000/m.dur;
+  const g=m.got<m.need?"M":f<1/3?"P":f<2/3?"G":"O";drawRing(Math.min(1,f),"",COL[g]);$("res").innerHTML=`Work free: <b class="${GR[g].c}">${GR[g].n}</b>`;setTimeout(()=>stepDone(g),400)}
+function autoStep(step,p){
+  // average player: stop error ~ normal, sd grows with cursor speed
+  const sd=.07*p.sp*(p.drift?1.3:1);const n=step.kind==="chain"?(step.n==="fsize"?+$("fsize").value:step.n):(step.n||1);
+  const tries=step.tries==="arrows"?+$("arrows").value:(step.tries||1);
+  const one=()=>{if(step.kind==="qte"||step.kind==="mud"){const t=Math.abs(.45+.25*gauss())/ (p.ring/1.05);return t<1/3?"P":t<2/3?"G":t<1?"O":"M"}return gradeBar(p,.5+sd*gauss(),.5)};
+  let g;if(step.kind==="chain"||step.kind==="qte"){g="P";for(let i=0;i<n;i++){g=worst(g,one());if(g==="M")break}}else{g="M";for(let i=0;i<tries;i++){g=best(g,one());if(g==="P")break}}
+  $("res").innerHTML=`${step.label} (auto-resolve roll): <b class="${GR[g].c}">${GR[g].n}</b>`;setTimeout(()=>stepDone(g),300);
+}
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function stepDone(g){
+  const u=cur.u,step=cur.step;results.push({tag:step.tag,g});cur.bar=null;cur.q=null;cur.m=null;
+  log(`${u.t} · ${step.label}: <span class="${GR[g].c}">${GR[g].n}</span>`);
+  if(step.tag==="approach"&&g==="M")return finish("M",u.approachMiss);
+  if(step.tag==="bite"&&g==="M")return finish("M",u.biteMiss);
+  cur.si++;setTimeout(nextStep,step.tag==="approach"||step.tag==="bite"?500:0);
+}
+function finishAll(){const last=results[results.length-1].g;finish(last,cur.u.out[last])}
+function finish(g,text){
+  running=false;cancelAnimationFrame(raf);
+  $("res").innerHTML=`Result: <b class="${GR[g].c}">${GR[g].n}</b> · ${text}${g==="P"?" <span class='P'>(+ small extra skill gain)</span>":""}`;
+  $("what").textContent=(USES[$("use").value].t)+" resolved. Press Start to run it again.";
+  log(`→ <span class="${GR[g].c}">${GR[g].n}</span>: ${text}`);
+}
+$("start").onclick=start;
+$("stop").onclick=()=>{if(cur&&cur.bar)stopBar()};
+bar.addEventListener("pointerdown",()=>{if(cur&&cur.bar)stopBar()});
+document.querySelectorAll("#keypad button").forEach(b=>b.addEventListener("click",()=>key(b.dataset.a)));
+function key(k){if(!cur)return;if(cur.m)return mudKey(k);if(cur.q)return answerQ(k)}
+document.addEventListener("keydown",e=>{
+  if(rebinding){e.preventDefault();if(e.key!=="Escape"){for(const a in KEYS)if(KEYS[a]===e.key&&a!==rebinding)KEYS[a]=KEYS[rebinding];KEYS[rebinding]=e.key;try{localStorage.setItem("rxKeys",JSON.stringify(KEYS))}catch(_){}}rebinding=null;renderKeymap();return}
+  if(e.target.tagName==="SELECT"||e.target.type==="range")return;
+  const k=e.key.length===1?e.key.toLowerCase():e.key;const match=a=>(KEYS[a].length===1?KEYS[a].toLowerCase():KEYS[a])===k;
+  if(match("bar")){e.preventDefault();if(cur&&cur.bar)stopBar();else if(!running)start();return}
+  const a=ACTS.find(match);if(a){e.preventDefault();key(a)}
+});
+
+// ---------- map backdrop ----------
+const mc=$("map"),mg=mc.getContext("2d");
+function drawMap(){
+  const r=mc.getBoundingClientRect();mc.width=r.width*devicePixelRatio;mc.height=r.height*devicePixelRatio;
+  mg.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);const W=r.width,H=r.height;
+  mg.fillStyle="#1e2126";mg.fillRect(0,0,W,H);
+  for(let i=0;i<34;i++){mg.strokeStyle=i%5===0?"rgba(232,176,75,.22)":"rgba(232,176,75,.10)";mg.lineWidth=i%5===0?1.4:1;mg.beginPath();
+    for(let x=-10;x<=W+10;x+=8){const y=H*.08+i*H/26+Math.sin(x/90+i*.4)*18+Math.sin(x/37-i)*6;x<0?mg.moveTo(x,y):mg.lineTo(x,y)}mg.stroke()}
+  const cx=W*.5,cy=H*.88;mg.strokeStyle="#e8632b";mg.lineWidth=3;mg.beginPath();mg.moveTo(cx-9,cy-9);mg.lineTo(cx+9,cy+9);mg.moveTo(cx+9,cy-9);mg.lineTo(cx-9,cy+9);mg.stroke();
+}
+new ResizeObserver(drawMap).observe(mc);
+
+window.__rx={params,USES,start,stopBar,answerQ,KEYS,get cur(){return cur},get results(){return results}};
+resetRun();
+})();
+</script>

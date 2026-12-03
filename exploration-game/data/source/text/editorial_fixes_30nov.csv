@@ -1,0 +1,36 @@
+ID,Before,After,Why
+PT-0060,Taking my time to look properly.,Slowly now. What am I really looking at?,flat
+PT-0114,I'm on the summit.,The top. Nothing above me but sky.,flat
+PT-0144,A cave entrance.,"A cave mouth, breathing cold.",flat
+PT-0248,A rainbow. That's nice.,"A rainbow, the whole arch of it.",flat
+PT-0305,"Chalk, breathe, first hold.","Deep breath, first hold.",chalk is not an item
+PT-0315,I'll survey this part before going on.,Better map this bit before going deeper.,stiff
+PT-0412,The first flowers. Spring's here.,"The first flowers, pushing up through the old grass.","repeated ""Spring's here"" with PT-0411"
+PT-0513,"Daylight, and the rig. It's perfect.","Daylight, and the rig. Best sight there is.","""It's perfect"" used 4 times"
+PT-0979 (Situation or trait),Biome 16,Biome 14,"sea fog belongs to the cold coast, not volcanic"
+JN-0063,Sand all day: each dune climbed twice for every time I came down it.,"Sand all day, and every dune took twice as long to climb as to come down.",logic unclear
+JN-0116,"Most of the afternoon went on the old camp, where I moved slowly and touched very little.","I spent most of the afternoon at the old camp, moving slowly and touching very little.",awkward
+JN-0228,"I built a cairn on the summit today, my first on this land, for whoever comes next.","I built a cairn on the summit today, for whoever comes next.","""my first"" wrong when reused"
+JN-0237,"The evening went on mending things, which is its own kind of rest.","I spent the evening mending things, which is its own kind of rest.",awkward
+JN-0355,"It's a blue morning, and coffee would make it perfect, but there is still no coffee.","It's a blue morning, the kind that makes the first hour easy.",coffee joke used twice
+JN-0428,"The rock shelter is done, dry-stone walls and a roof of flat stones, like the old shepherds made.","The rock shelter is done, dry-stone walls and a roof of flat stones, built to last.","""old shepherds"" also in PT-0607"
+JN-0491,"A fine drizzle hung in the air all day, too light to see and heavy enough to soak.","A fine drizzle hung about all day, never quite rain and never quite dry.",near-duplicate of JN-0007
+JN-0499,The fog was thick enough today that the trees came out of it one at a time.,The fog was so thick today that I walked by the sound of the stream.,image repeated from JN-0018
+JN-0508,Lightning walked along the far ridge this evening while I sat low and waited.,Lightning flickered over the far ridge this evening while I sat low and counted.,repeated from JN-0033
+JN-0512,"The weather changed its mind every hour today, and so did my plans.","The weather could not settle today, and neither could my plans.",repeated from JN-0037
+JN-0523,"Loose scree all morning, two steps up and one sliding back each time.","Loose scree all morning, the whole slope sliding a little with every step.",repeated from JN-0059
+JN-0530,"Somewhere in the fog I drifted off line, and it took an hour to find my way back.","The fog turned me round today, and the compass had to talk me back onto the line.",repeated from JN-0068
+JN-0590,"Big hunting insects worked the marsh all afternoon, flashing green and blue.","Big dragonflies worked the marsh all afternoon, flashing green and blue.","""hunting insects"" unclear"
+EN-034,...eleven years ago... / eleven years after...,...years ago... / years after...,fixed number clashed with team years 0-10
+LT-14-1,"...since nineteen sixty-one, when I first saw...",...since I was nine years old and first saw...,a real year pins the timeline
+PT-0765,(reverted),"Binoculars up. A slow sweep, left to right.",user: binoculars are item GM-020; original line restored
+PT-0581 to PT-0585 (Situation or trait),Fieldcraft 25+ ... 40+,Camping 25+ ... 40+,Fieldcraft is an old skill name; spot reading belongs to Camping
+EN-076 (Conditions),Observation 3+,Observation 30+,skills run 0-100
+"EN-094, EN-116",Odds check (Navigation),Odds check (Hiking),Navigation is an old skill name
+EN-101,Survival 30,Camping 30,no Survival skill
+EN-135,Stealth check,Tracking and hunting 40,no Stealth skill
+EN-097 (journal),A bearded vulture,A bonebreaker vulture,"real species name, not the game one"
+EN-127,pour vinegar or sea water,pour sea water,vinegar is not an item
+LT-02-2,the doctor's wife is the cleverest person,Dr. Varga is the cleverest person,Ilse is the doctor; her husband is the photographer
+LT-04-2,The ice serac,The serac,redundant
+NA9-OP-02,"...which surprised me, after everything the land had done all year.",...which felt strange after a year of keeping the land's own time.,awkward clause

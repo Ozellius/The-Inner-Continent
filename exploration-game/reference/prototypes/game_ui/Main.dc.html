@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>In-game screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans+Condensed:wght@500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0e1214}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:2px solid #E8C15A;outline-offset:2px}
+@keyframes rise{0%{opacity:0;transform:translate(-50%,6px)}12%{opacity:1;transform:translate(-50%,0)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-34px)}}
+.pop{animation:rise 2.6s ease-out forwards}
+@media (prefers-reduced-motion: reduce){.pop{animation:none}}
+.hb:hover{filter:brightness(1.35)}
+</style>
+</helmet>
+<div style="position: relative; width: 1440px; height: 900px; overflow: hidden; font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 11px; color: {{P.text}}; background: #0e1214">
+
+  <!-- the map -->
+  <div onContextMenu="{{onMapMenu}}" onClick="{{onMapClick}}" onMouseMove="{{onMapMove}}" onMouseLeave="{{onMapLeave}}" style="position: absolute; inset: 0; cursor: crosshair">
+    <img src="/_blob/2ce8699894ee1fa528001c75d39317a3" alt="Topographic map of the area around the character" style="position: absolute; inset: 0; width: 1440px; height: 900px; display: block; pointer-events: none">
+  </div>
+
+  <!-- planned move -->
+  <sc-if value="{{moveOn}}" hint-placeholder-val="{{ false }}">
+    <svg width="1440" height="900" style="position: absolute; inset: 0; pointer-events: none" aria-hidden="true">
+      <path d="M720 470 C 760 430, 800 420, 846 380 S 930 330, 980 318" fill="none" stroke="#C8452E" stroke-width="2.2" stroke-dasharray="7 5"></path>
+      <path d="M974 312 l12 12 M986 312 l-12 12" stroke="#C8452E" stroke-width="2.2"></path>
+    </svg>
+    <div style="position: absolute; left: 996px; top: 296px; padding: 3px 7px; background: {{P.pop}}; border: 1px solid {{P.line}}; white-space: nowrap; pointer-events: none">1 h 10 · exertion −12 · arrive 14:50 · Move again to confirm</div>
+  </sc-if>
+
+  <!-- rig, drawn on the map because it is in view -->
+  <div style="position: absolute; left: 1002px; top: 606px; display: flex; align-items: center; gap: 4px; pointer-events: none; text-shadow: 0 0 2px #fff, 0 0 3px #fff; color: #1E1B16">
+    <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><path d="M2 3h13l4 4v5H2zM6 15.5a1.6 1.6 0 1 0 0-3.2M15 15.5a1.6 1.6 0 1 0 0-3.2" fill="#F6F1E4" stroke="#1E1B16" stroke-width="1.4"></path></svg>
+    <span style="font-size: 10px; font-weight: 600">RIG · camp</span>
+  </div>
+
+  <!-- the character: a cross -->
+  <svg width="26" height="26" viewBox="0 0 26 26" style="position: absolute; left: 707px; top: 457px; pointer-events: none" role="img" aria-label="You">
+    <path d="M5 5l16 16M21 5L5 21" stroke="#ffffff" stroke-width="6" stroke-linecap="square"></path>
+    <path d="M5 5l16 16M21 5L5 21" stroke="#C8452E" stroke-width="3" stroke-linecap="square"></path>
+  </svg>
+  <sc-for list="{{pops}}" as="p" hint-placeholder-count="0">
+    <div class="pop" style="position: absolute; left: 720px; top: {{p.top}}; transform: translate(-50%,0); font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 600; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: {{p.color}}; text-shadow: 0 0 2px #000, 0 0 4px #000, 0 1px 2px #000; white-space: nowrap; pointer-events: none">{{p.text}}</div>
+  </sc-for>
+
+  <!-- TOP LEFT: environment, square and compact -->
+  <div style="position: absolute; left: 12px; top: 12px; width: 232px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: {{P.panel}}; border: 1px solid {{P.line}}; font-size: 10px">
+    <div style="grid-column: span 2; display: flex; justify-content: space-between; padding: 3px 7px; border-bottom: 1px solid {{P.line}}; font-family: 'IBM Plex Sans Condensed', sans-serif; letter-spacing: .14em; color: {{P.muted}}"><span>ENV</span><span>46°12′N 6°48′E</span></div>
+    <!-- clock -->
+    <div style="display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-right: 1px solid {{P.line}}; border-bottom: 1px solid {{P.line}}">
+      <svg width="32" height="32" viewBox="0 0 60 60" role="img" aria-label="Day dial">
+        <circle cx="30" cy="30" r="26" fill="none" stroke="{{P.muted}}" stroke-width="1.2" stroke-dasharray="1.6 5.2"></circle>
+        <circle cx="30" cy="30" r="21" fill="none" stroke="{{P.night}}" stroke-width="6"></circle>
+        <path d="M 11.8 38.9 A 21 21 0 0 1 48.2 38.9" fill="none" stroke="{{P.accent}}" stroke-width="6"></path>
+        <line x1="30" y1="30" x2="34.5" y2="10" stroke="#FF6A55" stroke-width="3"></line>
+      </svg>
+      <span style="display: flex; flex-direction: column"><b style="font-size: 15px; font-weight: 500">13:40</b><span style="color: {{P.muted}}">d105 spring</span></span>
+    </div>
+    <!-- temperature -->
+    <div style="display: flex; flex-direction: column; justify-content: center; padding: 5px 7px; border-bottom: 1px solid {{P.line}}">
+      <b style="font-size: 15px; font-weight: 500">11 °C</b><span style="color: {{P.muted}}">feels 7 · <span style="color: {{P.warn}}">cloud ↘</span></span>
+    </div>
+    <!-- north + wind -->
+    <div style="display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-right: 1px solid {{P.line}}; border-bottom: 1px solid {{P.line}}">
+      <svg width="18" height="24" viewBox="0 0 24 30" role="img" aria-label="North arrow"><path d="M12 2 L19 26 L12 20 L5 26 Z" fill="none" stroke="{{P.text}}" stroke-width="1.6"></path><path d="M12 2 L12 20 L5 26 Z" fill="{{P.text}}"></path></svg>
+      <button onMouseEnter="{{tipWind}}" onMouseLeave="{{tipOff}}" aria-label="Wind" style="display: flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: default; text-align: left">
+        <svg width="20" height="20" viewBox="0 0 24 24" style="transform: rotate(90deg)" aria-hidden="true"><path d="M12 2v18M6 14l6 7 6-7M9 5h6" fill="none" stroke="{{windColor}}" stroke-width="2.2" stroke-linecap="square"></path></svg>
+        <span style="display: flex; flex-direction: column"><b style="font-weight: 600; color: {{windColor}}">{{windWord}}</b><span style="color: {{P.muted}}">W 18 g30</span></span>
+      </button>
+    </div>
+    <!-- wind forecast -->
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 4px; align-content: center; padding: 4px 7px; border-bottom: 1px solid {{P.line}}">
+      <sc-for list="{{windTimes}}" as="w" hint-placeholder-count="4">
+        <span style="display: flex; align-items: center; gap: 2px"><svg width="10" height="10" viewBox="0 0 24 24" style="transform: rotate({{w.rot}})" aria-hidden="true"><path d="M12 2v18M6 14l6 7 6-7" fill="none" stroke="{{P.text}}" stroke-width="3"></path></svg><span style="color: {{P.muted}}">{{w.t}}</span></span>
+      </sc-for>
+    </div>
+    <!-- sight -->
+    <div style="display: flex; flex-direction: column; padding: 4px 7px; border-right: 1px solid {{P.line}}; border-bottom: 1px solid {{P.line}}">
+      <span style="color: {{P.muted}}">sight · day</span><span>3.2 km / 40 m</span><span style="color: {{P.muted}}">set 19:12 ◐</span>
+    </div>
+    <!-- sounds -->
+    <div style="display: flex; flex-direction: column; padding: 4px 7px; border-bottom: 1px solid {{P.line}}">
+      <span style="color: {{P.muted}}">sounds</span><span>stream · E</span><span>raven · far N</span>
+    </div>
+    <!-- scale + cursor -->
+    <div style="grid-column: span 2; display: flex; align-items: center; justify-content: space-between; padding: 4px 7px">
+      <span style="display: inline-flex; align-items: center; gap: 5px"><span style="display: inline-flex; width: 60px; height: 4px; border: 1px solid {{P.text}}"><span style="flex: 1; background: {{P.text}}"></span><span style="flex: 1"></span><span style="flex: 1; background: {{P.text}}"></span><span style="flex: 1"></span></span>500 m</span>
+      <span style="color: {{P.muted}}">{{cursorRead}}</span>
+    </div>
+  </div>
+
+  <!-- TOP CENTRE: statuses on a semi-opaque strip -->
+  <div style="position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: stretch; background: {{P.panel}}; border: 1px solid {{P.line}}">
+    <sc-for list="{{rowGroups}}" as="g" hint-placeholder-count="3">
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 8px 3px; border-right: 1px solid {{P.line}}">
+        <div style="display: flex; gap: 4px">
+          <sc-for list="{{g.items}}" as="b" hint-placeholder-count="2">
+            <button onMouseEnter="{{b.tip}}" onMouseLeave="{{tipOff}}" aria-label="{{b.label}}" style="width: 26px; height: 26px; background: none; border: 0; padding: 0; cursor: default; display: flex; align-items: center; justify-content: center">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="{{b.d}}" fill="none" stroke="{{b.color}}" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"></path></svg>
+            </button>
+          </sc-for>
+        </div>
+        <span style="font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 9px; letter-spacing: .14em; color: {{P.muted}}">{{g.name}}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- BOTTOM CENTRE: actions -->
+  <div style="position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; background: {{P.panel}}; border: 1px solid {{P.line}}">
+    <sc-for list="{{actBtns}}" as="c" hint-placeholder-count="5">
+      <button class="hb" onClick="{{c.press}}" title="{{c.title}}" aria-pressed="{{c.pressed}}" style="width: 66px; height: 46px; background: {{c.bg}}; border: 0; border-right: 1px solid {{P.line}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.d}}" fill="none" stroke="{{P.text}}" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter"></path></svg>
+        <span style="font-size: 9px; letter-spacing: .08em; text-transform: uppercase"><span style="color: {{P.accent}}">{{c.key}}</span> {{c.label}}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <!-- BOTTOM RIGHT: condition gauges + character buttons, same width -->
+  <div style="position: absolute; right: 12px; bottom: 12px; width: 220px; display: flex; flex-direction: column; background: {{P.panel}}; border: 1px solid {{P.line}}">
+    <div style="display: flex; justify-content: space-between; padding: 3px 8px; border-bottom: 1px solid {{P.line}}; font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 10px; letter-spacing: .14em; color: {{P.muted}}"><span>CONDITION</span><span>/100</span></div>
+    <div style="display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-bottom: 1px solid {{P.line}}">
+      <sc-for list="{{gauges}}" as="n" hint-placeholder-count="6">
+        <button onMouseEnter="{{n.tip}}" onMouseLeave="{{tipOff}}" aria-label="{{n.label}}" style="display: grid; grid-template-columns: 70px minmax(0, 1fr) 20px; gap: 6px; align-items: center; background: none; border: 0; padding: 0; cursor: default; text-align: left">
+          <span style="display: flex; flex-direction: column; line-height: 1.15"><span>{{n.label}}</span><span style="font-size: 9px; color: {{n.color}}">{{n.state}}</span></span>
+          <span style="display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; height: 8px">
+            <sc-for list="{{n.segs}}" as="s" hint-placeholder-count="10"><span style="background: {{s.c}}; border: 1px solid {{s.b}}"></span></sc-for>
+          </span>
+          <span style="text-align: right; font-variant-numeric: tabular-nums">{{n.v}}</span>
+        </button>
+      </sc-for>
+    </div>
+    <sc-for list="{{charGroups}}" as="g" hint-placeholder-count="2">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: {{g.sep}}">
+        <sc-for list="{{g.items}}" as="c" hint-placeholder-count="5">
+          <button class="hb" onClick="{{c.press}}" title="{{c.title}}" aria-pressed="{{c.pressed}}" style="grid-column: {{c.span}}; height: 30px; padding: 0 8px; background: {{c.bg}}; border: 0; border-top: {{c.topLine}}; border-right: {{c.rightLine}}; display: flex; align-items: center; gap: 7px; cursor: pointer; text-align: left">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.d}}" fill="none" stroke="{{P.text}}" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter"></path></svg>
+            <span style="flex: 1; font-size: 10px; letter-spacing: .06em; text-transform: uppercase">{{c.label}}</span>
+            <span style="font-size: 10px; color: {{P.accent}}">{{c.key}}</span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- legend button, corner -->
+  <button onClick="{{toggleLegend}}" aria-label="Legend" style="position: absolute; left: 12px; bottom: 12px; width: 28px; height: 28px; background: {{P.panel}}; border: 1px solid {{P.line}}; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 600; font-size: 12px; color: {{P.accent}}">L</button>
+
+  <!-- tooltip -->
+  <sc-if value="{{tipOn}}" hint-placeholder-val="{{ false }}">
+    <div role="tooltip" style="position: absolute; left: {{tipX}}; top: {{tipY}}; width: 236px; padding: 7px 9px; background: {{P.pop}}; border: 1px solid {{P.line}}; display: flex; flex-direction: column; gap: 2px; pointer-events: none">
+      <b style="font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase">{{tip.title}}</b>
+      <span style="color: {{tip.color}}">{{tip.state}}</span>
+      <span style="color: {{P.muted}}">{{tip.detail}}</span>
+    </div>
+  </sc-if>
+
+  <!-- popovers -->
+  <sc-if value="{{actionsOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 600px; bottom: 66px; width: 240px; padding: 5px; background: {{P.pop}}; border: 1px solid {{P.line}}; display: flex; flex-direction: column; gap: 1px">
+      <span style="padding: 2px 6px 4px; font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 10px; letter-spacing: .14em; color: {{P.muted}}">ACTIONS HERE</span>
+      <sc-for list="{{actions}}" as="a" hint-placeholder-count="6">
+        <button class="hb" style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px; background: transparent; border: 0; cursor: pointer; text-align: left; color: {{a.color}}"><span>{{a.name}}</span><span style="color: {{P.muted}}">{{a.cost}}</span></button>
+      </sc-for>
+    </div>
+  </sc-if>
+  <sc-if value="{{logOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; right: 244px; bottom: 12px; width: 230px; padding: 6px 8px; background: {{P.pop}}; border: 1px solid {{P.line}}; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 10px; letter-spacing: .14em; color: {{P.muted}}">LOG · full list in the journal</span>
+      <sc-for list="{{log}}" as="l" hint-placeholder-count="4">
+        <span style="display: flex; gap: 8px"><span style="color: {{P.muted}}">{{l.t}}</span><span style="color: {{l.color}}">{{l.text}}</span></span>
+      </sc-for>
+    </div>
+  </sc-if>
+  <sc-if value="{{settingsOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; right: 244px; bottom: 12px; width: 290px; padding: 9px; background: {{P.pop}}; border: 1px solid {{P.line}}; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 10px; letter-spacing: .14em; color: {{P.muted}}">SETTINGS</span>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="color: {{P.muted}}">interface colour</span>
+        <div style="display: flex; gap: 6px">
+          <sc-for list="{{hues}}" as="h" hint-placeholder-count="5">
+            <button onClick="{{h.press}}" aria-pressed="{{h.on}}" title="{{h.name}}" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; background: {{h.bg}}; border: 1px solid {{h.border}}; cursor: pointer">
+              <span style="width: 14px; height: 14px; background: {{h.swatch}}"></span><span style="font-size: 9px">{{h.name}}</span>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="color: {{P.muted}}">observe with</span>
+        <div style="display: flex; border: 1px solid {{P.line}}">
+          <button onClick="{{setObsRight}}" aria-pressed="{{obsRight}}" style="flex: 1; padding: 5px; border: 0; cursor: pointer; background: {{obsRightBg}}">right-click (default)</button>
+          <button onClick="{{setObsHover}}" aria-pressed="{{obsHover}}" style="flex: 1; padding: 5px; border: 0; cursor: pointer; background: {{obsHoverBg}}">hover</button>
+        </div>
+      </div>
+      <label style="display: flex; align-items: center; gap: 8px; cursor: pointer"><input type="checkbox" checked="{{popsOn}}" onChange="{{togglePops}}"> status pop-ups by the character</label>
+    </div>
+  </sc-if>
+
+  <!-- legend: only symbols of discovered terrain in view -->
+  <sc-if value="{{legendOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 12px; bottom: 48px; width: 250px; padding: 8px 10px; background: rgba(246,241,228,.97); color: #1E1B16; border: 1px solid #1E1B16; display: flex; flex-direction: column; gap: 5px">
+      <span style="font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 10px; letter-spacing: .14em; color: #4E473C">LEGEND · {{legendCount}} SYMBOLS IN VIEW</span>
+      <sc-for list="{{legend}}" as="g" hint-placeholder-count="10">
+        <span style="display: flex; align-items: center; gap: 8px"><svg width="30" height="14" viewBox="0 0 30 14" aria-hidden="true"><path d="{{g.d}}" fill="{{g.fill}}" stroke="{{g.stroke}}" stroke-width="{{g.w}}" stroke-linecap="round"></path></svg><span>{{g.t}}</span></span>
+      </sc-for>
+      <span style="font-size: 10px; color: #4E473C">other symbols appear once their terrain is discovered</span>
+    </div>
+  </sc-if>
+
+  <!-- hover observe -->
+  <sc-if value="{{hoverObs}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: {{hoverX}}; top: {{hoverY}}; width: 210px; padding: 6px 8px; background: {{P.pop}}; border: 1px solid {{P.accent}}; display: flex; flex-direction: column; gap: 2px; pointer-events: none">
+      <b style="color: {{P.accent}}; font-weight: 600">OBSERVED</b><span>{{hoverText}}</span><span style="color: {{P.muted}}">{{hoverDist}}</span>
+    </div>
+  </sc-if>
+
+  <!-- right-click menu -->
+  <sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}">
+    <div role="menu" style="position: absolute; left: {{menuX}}; top: {{menuY}}; width: 270px; padding: 5px; background: {{P.pop}}; border: 1px solid {{P.line}}; display: flex; flex-direction: column; gap: 1px">
+      <span style="padding: 2px 6px; font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase">{{menuTitle}}</span>
+      <span style="padding: 0 6px 4px; color: {{P.muted}}">{{menuSub}}</span>
+      <sc-for list="{{menuItems}}" as="m" hint-placeholder-count="5">
+        <button role="menuitem" class="hb" onClick="{{m.press}}" aria-disabled="{{m.off}}" style="display: flex; flex-direction: column; gap: 1px; padding: 4px 6px; background: transparent; border: 0; text-align: left; cursor: {{m.cursor}}; color: {{m.color}}">
+          <span style="display: flex; justify-content: space-between; width: 100%"><span>{{m.name}}</span><span style="color: {{P.muted}}">{{m.cost}}</span></span>
+          <sc-if value="{{m.off}}" hint-placeholder-val="{{ false }}"><span style="color: {{P.warn}}; font-size: 10px">{{m.why}}</span></sc-if>
+        </button>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <!-- mockup-only controls -->
+  <div style="position: absolute; left: 12px; top: 262px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 3px 6px; background: rgba(60,40,10,.8); border: 1px dashed rgba(255,210,122,.6); color: #FFE7B0; font-size: 10px">
+    <span>mockup · try</span>
+    <button class="hb" onClick="{{tryExposed}}" style="padding: 2px 0; border: 0; background: transparent; cursor: pointer">exposed/sheltered</button>
+    <button class="hb" onClick="{{tryPoison}}" style="padding: 2px 0; border: 0; background: transparent; cursor: pointer">poisoned</button>
+    <button class="hb" onClick="{{tryHot}}" style="padding: 2px 0; border: 0; background: transparent; cursor: pointer">hot</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"hue":{"editor":"enum","options":["amber","green","cyan","white","red"],"default":"amber","section":"Style"},"$preview":{"width":1440,"height":900}}'>
+var HUES = {
+  amber: { name: 'Amber', text: '#EDE3C2', muted: '#B9AE8A', accent: '#E8C15A', rgb: '214,190,120', panel: 'rgba(30,33,20,.76)', pop: 'rgba(24,27,16,.95)', night: '#3A3F2A' },
+  green: { name: 'Green', text: '#D8F0C8', muted: '#9DB98E', accent: '#8EE07A', rgb: '142,224,122', panel: 'rgba(18,30,18,.76)', pop: 'rgba(14,24,14,.95)', night: '#2A3F2A' },
+  cyan:  { name: 'Cyan',  text: '#D7F3F5', muted: '#86AEB3', accent: '#7FE3EC', rgb: '127,227,236', panel: 'rgba(10,24,28,.76)', pop: 'rgba(8,18,22,.95)', night: '#22414A' },
+  white: { name: 'White', text: '#F1F1EC', muted: '#AEB0A8', accent: '#FFFFFF', rgb: '230,230,222', panel: 'rgba(26,27,26,.76)', pop: 'rgba(20,21,20,.95)', night: '#3C3E3C' },
+  red:   { name: 'Red',   text: '#F4D9CF', muted: '#BF9A8C', accent: '#FF8A6A', rgb: '255,138,106', panel: 'rgba(32,18,16,.76)', pop: 'rgba(26,14,12,.95)', night: '#47302A' }
+};
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { hue: null, exposed: true, tip: null, tipX: '0px', tipY: '0px', pops: [], n: 0, logOpen: false, legendOpen: false, settingsOpen: false,
+      actionsOpen: false, moveOn: false, obs: 'right', popsOn: true, menu: null, hover: null, cursor: '1642 m · 18°',
+      log: [{ t: '13:32', text: 'Exposed', color: '#FFA048' }, { t: '13:05', text: 'Path found', color: '#9BE07A' }, { t: '12:40', text: 'Thirsty', color: '#F4D35E' }] };
+    this.hoverTimer = null;
+  }
+  componentWillUnmount() { clearTimeout(this.hoverTimer); }
+  pal() {
+    var key = this.state.hue || this.props.hue || 'amber', h = HUES[key] || HUES.amber;
+    return { key: key, panel: h.panel, pop: h.pop, line: 'rgba(' + h.rgb + ',.5)', text: h.text, muted: h.muted, accent: h.accent, warn: '#F09A4A', night: h.night,
+      R: '#FF6A55', O: '#FFA048', Y: '#F4D35E', G: '#9BE07A', segOff: 'rgba(' + h.rgb + ',.07)', segLine: 'rgba(' + h.rgb + ',.35)', btnOn: 'rgba(' + h.rgb + ',.2)' };
+  }
+  pop(text, color) {
+    this.addLog(text, color);
+    if (!this.state.popsOn) return;
+    var id = this.state.n + 1, top = (430 - (this.state.pops.length % 3) * 18) + 'px', self = this;
+    this.setState({ n: id, pops: this.state.pops.concat([{ id: id, text: text, color: color, top: top }]) });
+    setTimeout(function () { self.setState({ pops: self.state.pops.filter(function (p) { return p.id !== id; }) }); }, 2700);
+  }
+  addLog(text, color) { this.setState({ log: [{ t: '13:40', text: text, color: color }].concat(this.state.log).slice(0, 5) }); }
+  renderVals() {
+    var self = this, s = this.state, P = this.pal();
+    function tipAt(t, x, y) { return function () { self.setState({ tip: t, tipX: x + 'px', tipY: y + 'px' }); }; }
+    function ic(label, d, color, state, detail) { return { label: label, d: d, color: color, tip: tipAt({ title: label, state: state, detail: detail, color: color }, 602, 64) }; }
+    var rowGroups = [
+      { name: 'AFFLICTIONS', items: [
+        ic('Wet ground', 'M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 10c2-2 4-2 6 0s4 2 6 0 4-2 6 0', P.O, 'Slower', 'thawing soil · speed −15%, slip risk'),
+        ic('Chilled', 'M12 2v20M4 6l16 12M20 6L4 18', s.exposed ? P.O : P.Y, s.exposed ? 'Wind chill' : 'Fading', 'exposed ridge · heat loss ×1.6') ] },
+      { name: 'BOOSTS', items: [
+        ic('On a path', 'M7 3l2 6-2 6 2 6M15 3l2 6-2 6 2 6', P.G, 'Faster', 'level 2 path · speed +20%') ] },
+      { name: 'GEAR', items: [
+        ic('Headlamp', 'M3 12h5l3-4h5v8h-5l-3-4M18 9l3-2M18 12h3M18 15l3 2', P.G, 'Charged 82%', 'backpack solar panel · half a night per battery'),
+        ic('Shell jacket', 'M8 3l4 3 4-3 5 4-2 5h-2v9H7v-9H5L3 7z', P.G, 'Wind and rain cut', 'body gear · wind chill −60%'),
+        ic('Rope 60 m', 'M5 19c6 0 6-14 12-14M7 19c4 0 4-10 10-10M3 19h4M17 5h4', P.Y, 'Damp', 'climbing rope · dries at camp') ] } ];
+    function g(label, v, state, detail, i) {
+      var c = v >= 70 ? P.G : v >= 45 ? P.Y : v >= 25 ? P.O : P.R, segs = [];
+      for (var k = 0; k < 10; k++) segs.push({ c: k < Math.round(v / 10) ? c : P.segOff, b: k < Math.round(v / 10) ? c : P.segLine });
+      return { label: label, v: v, state: state, color: c, segs: segs, tip: tipAt({ title: label, state: state + ' · ' + v + ' / 100', detail: detail, color: c }, 958, 470 + i * 28) };
+    }
+    var gauges = [g('Food', 62, 'peckish', '−2.1 per hour (cold ×1.2)', 0), g('Water', 41, 'thirsty', '−3.2 per hour (effort ×1.3)', 1),
+      g('Heat', s.exposed ? 38 : 72, s.exposed ? 'chilled' : 'comfortable', s.exposed ? 'core 36.4 °C · wind chill' : 'core 36.9 °C · sheltered', 2),
+      g('Exertion', 84, 'fresh', 'recovers with short pauses', 3), g('Exhaustion', 55, 'tired', 'sleep debt 6 h · only sleep recovers it', 4),
+      g('Mind', 78, 'clear', 'a view and a new species today', 5)];
+    function close() { return { actionsOpen: false, logOpen: false, settingsOpen: false }; }
+    function btn(key, label, d, title, press, pressed, wide) { return { key: key, label: label, d: d, title: title, press: press, pressed: !!pressed, bg: pressed ? P.btnOn : 'transparent', span: wide ? 'span 2' : 'auto', wide: !!wide }; }
+    var actBtns = [
+      btn('M', 'Move', 'M4 20L20 4M11 4h9v9', 'Move: plan a route, Move again to confirm', function () { self.setState(Object.assign(close(), { moveOn: !s.moveOn })); }, s.moveOn),
+      btn('O', 'Observe', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9v6M9 12h6', 'Observe what is in sight', function () { self.pop('Observing', P.accent); }),
+      btn('A', 'Actions', 'M4 6h16M4 12h16M4 18h10', 'Actions available here', function () { self.setState(Object.assign(close(), { actionsOpen: !s.actionsOpen })); }, s.actionsOpen),
+      btn('N', 'Note', 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', 'Draw a note on the map', function () {}),
+      btn('Tab', 'Map', 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', 'The whole discovered map', function () {}) ];
+    // two columns; wide items take both; rows: [a b] [c d] [wide]
+    function lay(items) {
+      var col = 0, row = 0;
+      return items.map(function (c) {
+        var first = row === 0;
+        c.topLine = first ? '0' : '1px solid ' + P.line;
+        if (c.wide) { c.rightLine = '0'; row++; col = 0; return c; }
+        c.rightLine = col === 0 ? '1px solid ' + P.line : '0';
+        col++; if (col === 2) { col = 0; row++; }
+        return c;
+      });
+    }
+    var charGroups = [
+      { sep: '1px solid ' + P.line, items: lay([
+        btn('C', 'Stats', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6', 'Character: needs, skills, knowledge', function () {}),
+        btn('R', 'Rig', 'M2 6h14l5 5v5H2zM6 20a2 2 0 1 0 0-4M16 20a2 2 0 1 0 0-4', 'Rig: at the camp, in view', function () {}),
+        btn('W', 'Wear', 'M8 3l4 3 4-3 5 4-2 5h-2v9H7v-9H5L3 7z', 'Worn equipment', function () {}),
+        btn('H', 'Hands', 'M14 3l7 7-3 3-7-7zM11 6L3 21', 'Handheld items', function () {}),
+        btn('B', 'Bags · 18.4 / 22 kg', 'M6 8h12l-1 12H7zM9 8V5h6v3', 'Bags and their load', function () {}, false, true) ]) },
+      { sep: '0', items: lay([
+        btn('J', 'Book · journal, species', 'M4 5h7v15H4zM13 5h7v15h-7z', 'Journal, encyclopedia, collections', function () {}, false, true),
+        btn('L', 'Log', 'M5 5h14M5 10h14M5 15h9M5 20h6', 'Recent events', function () { self.setState(Object.assign(close(), { logOpen: !s.logOpen })); }, s.logOpen),
+        btn('Esc', 'Setup', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2', 'Settings', function () { self.setState(Object.assign(close(), { settingsOpen: !s.settingsOpen })); }, s.settingsOpen),
+        btn('Spc', 'Centre', 'M12 2v6M12 16v6M2 12h6M16 12h6', 'Centre on the character', function () {}),
+        btn('±', 'Zoom', 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5M8 11h6M11 8v6', 'Zoom', function () {}) ]) } ];
+    var hues = Object.keys(HUES).map(function (k) { var on = P.key === k; return { name: HUES[k].name, swatch: HUES[k].accent, on: on, bg: on ? P.btnOn : 'transparent', border: on ? P.accent : P.line, press: function () { self.setState({ hue: k }); } }; });
+    var actions = [{ name: 'Drink from the stream', cost: '5 min', color: P.text }, { name: 'Forage around', cost: '30 min', color: P.text },
+      { name: 'Rest', cost: '10 min', color: P.text }, { name: 'Analyse the ground', cost: '15 min', color: P.text },
+      { name: 'Set camp', cost: 'slope 34°: too steep', color: P.muted }, { name: 'Build a cairn', cost: '20 min', color: P.text }];
+    var legend = [
+      { t: 'contour, 20 m', d: 'M1 9 C8 3 16 13 29 6', fill: 'none', stroke: '#B07A4A', w: 1 },
+      { t: 'index contour, 100 m', d: 'M1 9 C8 3 16 13 29 6', fill: 'none', stroke: '#8E5A30', w: 2 },
+      { t: 'cliff', d: 'M2 4h26M4 4l2 7M9 4l2 7M14 4l2 7M19 4l2 7M24 4l2 7', fill: 'none', stroke: '#3E3833', w: 1.3 },
+      { t: 'scree', d: 'M4 7h.1M9 4h.1M13 9h.1M18 5h.1M23 8h.1M27 4h.1', fill: 'none', stroke: '#6B645C', w: 2.4 },
+      { t: 'forest', d: 'M1 2h28v10H1z', fill: '#9DC48A', stroke: '#6F9A5E', w: 0.8 },
+      { t: 'meadow', d: 'M1 2h28v10H1z', fill: '#DCE6AE', stroke: '#B8C486', w: 0.8 },
+      { t: 'lake', d: 'M1 2h28v10H1z', fill: '#A7CBE6', stroke: '#5A8FB8', w: 1 },
+      { t: 'stream', d: 'M1 9 C8 5 16 12 29 5', fill: 'none', stroke: '#3F7FC0', w: 1.6 },
+      { t: 'summit, height in m', d: 'M15 2l5 9H10z', fill: '#1E1B16', stroke: '#1E1B16', w: 1 },
+      { t: 'rig', d: 'M7 3h12l4 4v4H7z', fill: '#F6F1E4', stroke: '#1E1B16', w: 1.3 },
+      { t: 'you', d: 'M10 2l10 10M20 2L10 12', fill: 'none', stroke: '#C8452E', w: 2.6 } ];
+    var menu = s.menu, menuItems = [];
+    if (menu) {
+      var far = menu.dist > 20;
+      var item = function (name, cost, ok, why, act) { return { name: name, cost: cost, off: !ok, why: why, color: ok ? P.text : P.muted, cursor: ok ? 'pointer' : 'not-allowed',
+        press: function () { if (!ok) return; self.setState({ menu: null }); if (act) act(); } }; };
+      menuItems = [
+        item('Observe', '2 min', true, '', function () { self.pop('Observing', P.accent); }),
+        item('Move here', menu.time, true, '', function () { self.setState({ moveOn: true }); }),
+        item('Climb', 'grade 5', !far, 'get to the foot of the rock first · ' + menu.dist + ' m'),
+        item('Collect a rock sample', '10 min', !far, 'too far · come within 20 m (' + menu.dist + ' m)'),
+        item('Set camp here', '45 min', false, 'slope 34° · too steep for a tent'),
+        item('Add a note', '', true, '') ];
+    }
+    return {
+      P: P,
+      windColor: s.exposed ? P.R : P.G, windWord: s.exposed ? 'EXPOSED' : 'SHELTERED',
+      windTimes: [{ t: 'now', rot: '90deg' }, { t: '+1h', rot: '110deg' }, { t: '+3h', rot: '150deg' }, { t: '+6h', rot: '180deg' }],
+      tipWind: tipAt({ title: 'Wind', state: s.exposed ? 'Exposed' : 'Sheltered', detail: 'from the west 18 km/h, gusts 30 · veering north-west', color: s.exposed ? P.R : P.G }, 252, 70),
+      tipOff: function () { self.setState({ tip: null }); },
+      tipOn: !!s.tip, tip: s.tip || {}, tipX: s.tipX, tipY: s.tipY,
+      rowGroups: rowGroups, gauges: gauges, actBtns: actBtns, charGroups: charGroups, hues: hues, actions: actions, legend: legend, legendCount: legend.length,
+      pops: s.pops, popsOn: s.popsOn, togglePops: function () { self.setState({ popsOn: !s.popsOn }); },
+      log: s.log, logOpen: s.logOpen, legendOpen: s.legendOpen, toggleLegend: function () { self.setState({ legendOpen: !s.legendOpen }); },
+      settingsOpen: s.settingsOpen, actionsOpen: s.actionsOpen, moveOn: s.moveOn,
+      obsRight: s.obs === 'right', obsHover: s.obs === 'hover', obsRightBg: s.obs === 'right' ? P.btnOn : 'transparent', obsHoverBg: s.obs === 'hover' ? P.btnOn : 'transparent',
+      setObsRight: function () { self.setState({ obs: 'right', hover: null }); }, setObsHover: function () { self.setState({ obs: 'hover' }); },
+      cursorRead: s.cursor,
+      menuOpen: !!menu, menuX: menu ? menu.x + 'px' : '0px', menuY: menu ? menu.y + 'px' : '0px', menuTitle: menu ? menu.title : '', menuSub: menu ? menu.sub : '', menuItems: menuItems,
+      onMapMenu: function (e) {
+        e.preventDefault(); var r = e.currentTarget.getBoundingClientRect(), sc = r.width / 1440, x = (e.clientX - r.left) / sc, y = (e.clientY - r.top) / sc;
+        var dist = Math.round(Math.hypot(x - 720, y - 470) * 2.4), mins = Math.max(1, Math.round(dist / 55));
+        var kinds = ['Rocky outcrop', 'Dusk spruce stand', 'Stream bank', 'Alpine meadow'], k = kinds[Math.floor(x / 37 + y / 53) % 4];
+        self.setState({ menu: { x: Math.min(x + 6, 1440 - 290), y: Math.min(y + 6, 900 - 270), dist: dist, time: mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + (mins % 60), title: k, sub: dist + ' m away · ' + (1500 + Math.round((900 - y) / 3)) + ' m' }, hover: null, actionsOpen: false });
+      },
+      onMapClick: function () { if (s.menu) self.setState({ menu: null }); },
+      onMapMove: function (e) {
+        var r = e.currentTarget.getBoundingClientRect(), sc = r.width / 1440, x = (e.clientX - r.left) / sc, y = (e.clientY - r.top) / sc;
+        var read = (1500 + Math.round((900 - y) / 3)) + ' m · ' + (8 + Math.round((x % 97) / 4)) + '°';
+        if (read !== s.cursor) self.setState({ cursor: read });
+        if (s.obs !== 'hover' || s.menu) return;
+        clearTimeout(self.hoverTimer); if (s.hover) self.setState({ hover: null });
+        self.hoverTimer = setTimeout(function () {
+          var dist = Math.round(Math.hypot(x - 720, y - 470) * 2.4), things = ['Dusk spruce stand, dense', 'Scree under a cliff band', 'Stream, knee deep, clear', 'Alpine meadow, Whistle marmot burrows'];
+          self.setState({ hover: { x: Math.min(x + 14, 1220), y: Math.min(y + 14, 840), text: things[Math.floor(x / 41 + y / 67) % 4], dist: dist + ' m away' } });
+        }, 600);
+      },
+      onMapLeave: function () { clearTimeout(self.hoverTimer); self.setState({ hover: null }); },
+      hoverObs: !!s.hover, hoverX: s.hover ? s.hover.x + 'px' : '0px', hoverY: s.hover ? s.hover.y + 'px' : '0px', hoverText: s.hover ? s.hover.text : '', hoverDist: s.hover ? s.hover.dist : '',
+      tryExposed: function () { var ex = !s.exposed; self.setState({ exposed: ex }); self.pop(ex ? 'Exposed' : 'Sheltered', ex ? '#FF8A4C' : '#7BE08F'); },
+      tryPoison: function () { self.pop('Poisoned', '#D18CFF'); },
+      tryHot: function () { self.pop('Hot', '#FFD24C'); }
+    };
+  }
+}
+</script>
+</body>
+</html>

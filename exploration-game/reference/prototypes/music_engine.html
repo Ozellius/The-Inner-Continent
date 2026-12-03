@@ -1,0 +1,377 @@
+<title>Music Engine</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap">
+<style>
+/* Layout: PDA field unit — controls left, live readout and spectrum right; stacks on phones. Single dark look (game UI). */
+:root{
+  --bg:#17191c; --panel:#202328; --line:#3a3f46; --ink:#efe6d2; --dim:#a39b8a;
+  --amber:#e8b04b; --orange:#e8632b; --blue:#2f7df6; --calm:#7fa6b8; --wrong:#c9483f;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 32px}
+.wrap{max-width:1150px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px;border-bottom:1px solid var(--line);padding-bottom:10px}
+h1{font-family:var(--mono);font-size:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--amber);margin:0}
+.sub{font-family:var(--mono);font-size:12px;color:var(--dim)}
+.main{display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:880px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.lbl{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.grp{display:flex;flex-direction:column;gap:6px}
+.r{display:grid;grid-template-columns:110px 1fr 40px;align-items:center;gap:8px;font-size:14px}
+.r output{font-family:var(--mono);font-size:13px;text-align:right;color:var(--amber)}
+input[type=range]{width:100%;accent-color:var(--amber)}
+#mood{accent-color:var(--orange)}
+.poles{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:11.5px}
+.poles span:first-child{color:var(--calm)}.poles span:last-child{color:var(--wrong);text-align:right}
+select,button{font-family:var(--mono);font-size:13px;color:var(--ink);background:#2a2e34;border:1px solid var(--line);border-radius:3px;padding:7px 9px;cursor:pointer}
+button:hover{border-color:var(--amber)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.go{background:var(--amber);color:#1c1e22;border-color:var(--amber);font-weight:600;font-size:15px;padding:10px 14px}
+.go[aria-pressed="true"]{background:#2a2e34;color:var(--amber)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips label{font-size:13px;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.chips input{accent-color:var(--amber);margin:0}
+.chips label:has(input:checked){border-color:var(--amber);color:var(--amber)}
+#scope{width:100%;height:180px;display:block;background:#111;border-radius:3px}
+.read{font-family:var(--mono);font-size:12.5px;display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-variant-numeric:tabular-nums}
+.read span:nth-child(odd){color:var(--dim)}
+#log{font-family:var(--mono);font-size:12px;color:var(--dim);max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+#log .cue{color:var(--amber)}#log .src{color:var(--wrong)}#log .sec{color:var(--calm)}
+.note{font-size:13px;color:var(--dim);max-width:78ch}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Music engine · field unit</h1>
+    <div class="sub">MU1–MU10 · v5 · validated · everything synthesised live, nothing recorded</div>
+  </header>
+  <div class="main">
+    <div class="panel">
+      <button class="go" id="play" aria-pressed="false">Start listening</button>
+      <div class="grp">
+        <div class="lbl">Global mood</div>
+        <input id="mood" type="range" min="0" max="100" value="10" aria-label="Global mood">
+        <div class="poles"><span>Contemplation · bowls, overtone voice, consonant</span><span>Unease · clusters, detune, drifts, metal</span></div>
+      </div>
+      <div class="grp">
+        <div class="r"><label for="deso">Desolation</label><input id="deso" type="range" min="0" max="100" value="0"><output id="desoO">0</output></div>
+        <div class="note" style="font-size:12px">Fallout-like ambience: distant struck metal, wind in pipes, low machine groans, dark low pads.</div>
+      </div>
+      <div class="grp">
+        <div class="lbl">Place</div>
+        <select id="biome" aria-label="Biome palette">
+          <option value="forest">Forest · Dorian, guitar, soft pad</option>
+          <option value="alpine">Alpine · Lydian, bells, high strings</option>
+          <option value="steppe">Steppe · open fifths, flute</option>
+          <option value="desert">Desert · plucked strings over a drone</option>
+          <option value="tundra">Tundra · Aeolian, glass pads</option>
+          <option value="coast">Coast · Mixolydian, slow arpeggios</option>
+          <option value="volcanic">Volcanic · drones, metal</option>
+          <option value="cave">Cave · no melody, drones and drips</option>
+          <option value="ruins">Lost team site · ruins, rust, silence</option>
+        </select>
+      </div>
+      <div class="grp">
+        <div class="lbl">Character</div>
+        <div class="r"><label for="mind">Mind</label><input id="mind" type="range" min="0" max="100" value="70"><output id="mindO">70</output></div>
+        <div class="chips"><label><input type="checkbox" id="stress">High Stress (heartbeat)</label><label><input type="checkbox" id="night">Night</label><label><input type="checkbox" id="storm">Storm (music stops)</label></div>
+      </div>
+      <div class="grp">
+        <div class="lbl">Soundscape</div>
+        <div class="r"><label for="wind">Wind</label><input id="wind" type="range" min="0" max="100" value="40"><output id="windO">40</output></div>
+        <div class="r"><label for="water">Stream</label><input id="water" type="range" min="0" max="100" value="30"><output id="waterO">30</output></div>
+        <div class="r"><label for="rain">Rain</label><input id="rain" type="range" min="0" max="100" value="0"><output id="rainO">0</output></div>
+        <div class="r"><label for="fauna">Animals</label><input id="fauna" type="range" min="0" max="100" value="45"><output id="faunaO">45</output></div>
+      </div>
+      <div class="grp">
+        <div class="lbl">Music</div>
+        <select id="freq" aria-label="Music frequency"><option value="cont">Continuous (long listening)</option><option value="game">Game-like: moments only</option><option value="off">Off: soundscape only</option></select>
+        <div class="lbl" style="margin-top:4px">Moments (MU6)</div>
+        <div class="row">
+          <button data-cue="dawn">First light</button><button data-cue="summit">Summit</button><button data-cue="place">Special place</button><button data-cue="flawless">Flawless</button><button data-cue="death">Death</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <canvas id="scope" width="900" height="180" aria-label="Spectrum"></canvas>
+      <div class="read" id="read"></div>
+      <div class="lbl">Events</div>
+      <div id="log" aria-live="polite"></div>
+    </div>
+  </div>
+  <p class="note">v2. Long listening: the music moves through sections of 1.5–3.5 minutes (key moves by fourths and fifths, instruments come and go, a motif is stated and varied) with quiet breathing sections where only the place is heard. Contemplation: bowls, the overtone voice, consonant notes, warm reverb. Unease: cluster chords, strong detune, out-of-scale notes, pitch drifts, sub rumble, metallic ring on the melody, swells that cut off. Heartbeat, wind gusts and whistles, stream bubbles and rain drops are separate sound events, not a noise bed. Headphones recommended. Test hook: <code>window.__mu</code>.</p>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+["mind","wind","water","rain","fauna","deso"].forEach(i=>$(i).addEventListener("input",()=>{$(i+"O").textContent=$(i).value;applyScape()}));
+const MODES={dorian:[0,2,3,5,7,9,10],lydian:[0,2,4,6,7,9,11],mixo:[0,2,4,5,7,9,10],aeolian:[0,2,3,5,7,8,10],phrygian:[0,1,3,5,7,8,10],fifths:[0,7,12,14,19],locrian:[0,1,3,5,6,8,10]};
+const PAL={
+ forest:{root:146.83,mode:"dorian",lead:"pluck",pad:"warm",tempo:66,bowls:.35,birds:"song"},
+ alpine:{root:164.81,mode:"lydian",lead:"bell",pad:"high",tempo:54,bowls:.5,birds:"sparse"},
+ steppe:{root:110,mode:"fifths",lead:"flute",pad:"warm",tempo:50,bowls:.3,birds:"lark"},
+ desert:{root:146.83,mode:"phrygian",lead:"lowpluck",pad:"none",tempo:58,bowls:.3,birds:"none"},
+ tundra:{root:130.81,mode:"aeolian",lead:"glass",pad:"glass",tempo:40,bowls:.45,birds:"sparse"},
+ coast:{root:123.47,mode:"mixo",lead:"kalimba",pad:"warm",tempo:72,bowls:.25,birds:"gull"},
+ volcanic:{root:98,mode:"locrian",lead:"none",pad:"dark",tempo:40,bowls:.8,birds:"none",deso:.3},
+ cave:{root:82.41,mode:"aeolian",lead:"none",pad:"none",tempo:40,bowls:.3,birds:"none",cave:true},
+ ruins:{root:103.83,mode:"aeolian",lead:"glass",pad:"dark",tempo:44,bowls:.2,birds:"sparse",deso:.75}};
+let AC=null,master,musicBus,scapeBus,bodyBus,rev,analyser,noiseBuf,drone=null,scape=null,timer=null,on=false;
+const R=Math.random,rr=(a,b)=>a+R()*(b-a),pick=a=>a[Math.floor(R()*a.length)];
+function log(t,c){const d=document.createElement("div");d.textContent=t;if(c)d.className=c;$("log").prepend(d);while($("log").children.length>60)$("log").lastChild.remove()}
+
+function impulse(sec,dec){const n=AC.sampleRate*sec,b=AC.createBuffer(2,n,AC.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=(R()*2-1)*Math.pow(1-i/n,dec)}return b}
+function init(){
+  AC=new (window.AudioContext||window.webkitAudioContext)();
+  master=AC.createGain();master.gain.value=0;
+  const soft=AC.createBiquadFilter();soft.type="lowpass";soft.frequency.value=9000; // never harsh, for hours of listening
+  const comp=AC.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=3;comp.attack.value=.02;comp.release.value=.4;
+  analyser=AC.createAnalyser();analyser.fftSize=2048;
+  rev=AC.createConvolver();rev.buffer=impulse(5.5,2.3);const rg=AC.createGain();rg.gain.value=.5;
+  musicBus=AC.createGain();musicBus.gain.value=1.4;scapeBus=AC.createGain();scapeBus.gain.value=1.2;bodyBus=AC.createGain();bodyBus.gain.value=1;
+  musicBus.connect(master);musicBus.connect(rev);scapeBus.connect(master);const sr=AC.createGain();sr.gain.value=.18;scapeBus.connect(sr);sr.connect(rev);
+  rev.connect(rg);rg.connect(master);master.connect(soft);soft.connect(comp);comp.connect(analyser);analyser.connect(AC.destination);
+  bodyBus.connect(analyser); // heartbeat bypasses the compressor so it stays clear
+  noiseBuf=AC.createBuffer(1,AC.sampleRate*3,AC.sampleRate);const nd=noiseBuf.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=R()*2-1;
+}
+const panner=(p)=>{const s=AC.createStereoPanner();s.pan.value=Math.max(-1,Math.min(1,p));return s};
+function out(node,bus,pan){const p=panner(pan??0);node.connect(p);p.connect(bus||musicBus);return p}
+function noiseSrc(t,dur){const s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;s.loopStart=R()*2;s.start(t||0,R()*2);if(dur)s.stop((t||AC.currentTime)+dur);return s}
+function filt(type,f,q){const b=AC.createBiquadFilter();b.type=type;b.frequency.value=f;if(q!=null)b.Q.value=q;return b}
+
+// ---------- state ----------
+function st(){
+  const mood=+$("mood").value/100,mind=+$("mind").value/100,P=PAL[$("biome").value];
+  const raw=Math.min(1,mood+Math.max(0,.35-mind)*1.3);
+  const u=Math.pow(raw,.8); // pushed curve: the two poles sound clearly apart
+  const d=Math.min(1,+$("deso").value/100+(P.deso||0));
+  return{u,raw,d,mind,P,night:$("night").checked,stress:$("stress").checked,storm:$("storm").checked,freq:$("freq").value,biome:$("biome").value};
+}
+// ---------- voices ----------
+function envGain(t,a,peak,d){const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);return g}
+function osc(type,f,t,dur,det){const o=AC.createOscillator();o.type=type;o.frequency.value=f;if(det)o.detune.value=det;o.start(t);o.stop(t+dur+.1);return o}
+function bowl(f,t,vel,u){ // calm: near-harmonic warm bowl; uneasy: inharmonic, clashing beats
+  const parts=u<.5?[[1,1],[2.76,.45],[5.4,.2],[8.9,.08]]:[[1,1],[2.41,.5],[3.93,.35],[5.73,.25],[7.9,.12]];const pan=rr(-.6,.6),d=rr(7,11);
+  for(const [r,a] of parts){for(const b of [0,u<.5?rr(.6,1.6):rr(3,9)]){const o=osc("sine",f*r+b,t,d+1);const g=envGain(t,.01,vel*a*.11,d*(1.25-r/14));o.connect(g);out(g,musicBus,pan)}}
+}
+function leadOut(g,t,dur,f,u,pan){ // metallic ring on the melody when uneasy
+  if(u>.55){const am=AC.createGain();am.gain.value=1-(u-.55);const m=osc("sine",f*1.414,t,dur);const mg=AC.createGain();mg.gain.value=(u-.55)*1.6;m.connect(mg);mg.connect(am.gain);g.connect(am);out(am,musicBus,pan)}else out(g,musicBus,pan)}
+function pluck(f,t,vel,dark,u){const o=osc("triangle",f,t,2.6,rr(-1,1)*u*30),o2=osc("sawtooth",f,t,2.6,rr(-4,4)+u*20);const lp=filt("lowpass",dark?1800:3000);lp.frequency.setValueAtTime(dark?1800:3000,t);lp.frequency.exponentialRampToValueAtTime(dark?280:450,t+1.2);
+  const g=envGain(t,.004,vel*.16,2.2);const g2=AC.createGain();g2.gain.value=.25;o.connect(lp);o2.connect(g2);g2.connect(lp);lp.connect(g);leadOut(g,t,2.6,f,u,rr(-.4,.4))}
+function bell(f,t,vel,u){for(const [r,a,d] of [[1,1,3.5],[2,.3,2.2],[3.01+u*.4,.12,1.3],[4.2,.06,.9]]){const o=osc("sine",f*r,t,d);const g=envGain(t,.012,vel*a*.055,d);o.connect(g);leadOut(g,t,d,f,u,rr(-.5,.5))}}
+function kalimba(f,t,vel,u){for(const [r,a,d] of [[1,1,1.6],[5.4,.18,.3]]){const o=osc("sine",f*r,t,d,u*rr(-25,25));const g=envGain(t,.002,vel*a*.14,d);o.connect(g);leadOut(g,t,d,f,u,rr(-.3,.3))}}
+function flute(f,t,dur,vel,u){const o=osc("sine",f,t,dur+.6);const lfo=osc("sine",5.2-u*2,t,dur+.6);const lg=AC.createGain();lg.gain.value=f*(.006+u*.02);lfo.connect(lg);lg.connect(o.frequency);
+  if(u>.5)o.frequency.linearRampToValueAtTime(f*Math.pow(2,rr(-.8,.8)/12),t+dur);
+  const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vel*.11,t+.35);g.gain.setValueAtTime(vel*.11,t+dur);g.gain.linearRampToValueAtTime(0,t+dur+.5);o.connect(g);
+  const n=noiseSrc(t,dur+.6);const bp=filt("bandpass",f*2,4);const ng=AC.createGain();ng.gain.setValueAtTime(0,t);ng.gain.linearRampToValueAtTime(vel*.02,t+.2);ng.gain.linearRampToValueAtTime(0,t+dur+.4);n.connect(bp);bp.connect(ng);out(ng,musicBus,0);leadOut(g,t,dur+.6,f,u,rr(-.2,.2))}
+function glass(f,t,dur,vel,u){for(const [r,a,ty] of [[1,1,"sine"],[2,.25,"triangle"],[3,.08,"sine"]]){const o=osc(ty,f*r,t,dur+2,u*rr(-30,30));const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vel*a*.08,t+1.2);g.gain.linearRampToValueAtTime(0,t+dur+1.8);o.connect(g);leadOut(g,t,dur+2,f,u,rr(-.6,.6))}}
+function pad(freqs,t,dur,kind,u){
+  for(const f of freqs){for(const det of [-1,1]){const o=osc(kind==="glass"?"triangle":"sawtooth",f,t,dur+4,det*(4+u*45));const lp=filt("lowpass",kind==="high"?2200:kind==="glass"?3000:kind==="dark"?420:900);
+    const g=AC.createGain();const lvl=kind==="dark"?.03:.022;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lvl,t+2.5);g.gain.setValueAtTime(lvl,t+dur);g.gain.linearRampToValueAtTime(0,t+dur+3.5);o.connect(lp);lp.connect(g);out(g,musicBus,det*.35)}}}
+function wrongSwell(f,t){const o=osc("sine",f,t,3.2),o2=osc("sine",f*1.059,t,3.2);const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.exponentialRampToValueAtTime(.09,t+2.8);g.gain.linearRampToValueAtTime(0,t+2.86);o.connect(g);o2.connect(g);out(g,musicBus,rr(-.8,.8))}
+// desolation (Fallout-like) textures
+function metal(t,f){const ratios=[1,1.59,2.14,2.92,3.5,4.83];const lp=filt("lowpass",1800);const pan=rr(-.9,.9);const d=rr(4,8);
+  for(const r of ratios){const o=osc("sine",f*r*rr(.995,1.005),t,d);const g=envGain(t,.004,.05/Math.sqrt(r),d*(1.1-r/8));o.connect(g);g.connect(lp)}const p=panner(pan);lp.connect(p);p.connect(rev);const dg=AC.createGain();dg.gain.value=.35;p.connect(dg);dg.connect(musicBus)}
+function groan(t){const o=osc("sawtooth",rr(38,48),t,6);o.frequency.linearRampToValueAtTime(rr(50,62),t+rr(2,5));const lp=filt("lowpass",160,9);lp.frequency.setValueAtTime(120,t);lp.frequency.linearRampToValueAtTime(rr(260,420),t+3);lp.frequency.linearRampToValueAtTime(140,t+5.5);
+  const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.06,t+1.5);g.gain.linearRampToValueAtTime(0,t+5.8);o.connect(lp);lp.connect(g);out(g,musicBus,rr(-.7,.7))}
+
+// ---------- drone ----------
+function makeDrone(){
+  const root=PAL.forest.root/2,D={},t=AC.currentTime;
+  D.g=AC.createGain();D.g.gain.value=0;D.lp=filt("lowpass",380,.7);
+  D.o1=osc("sawtooth",root,t,1e5);D.o2=osc("triangle",root*1.5,t,1e5);D.o3=osc("sine",root*Math.SQRT2,t,1e5);D.o4=osc("sawtooth",root*1.059,t,1e5);
+  D.g3=AC.createGain();D.g3.gain.value=0;D.o3.connect(D.g3);D.g3.connect(D.lp);D.g4=AC.createGain();D.g4.gain.value=0;D.o4.connect(D.g4);D.g4.connect(D.lp);
+  D.o1.connect(D.lp);const g2=AC.createGain();g2.gain.value=.5;D.o2.connect(g2);g2.connect(D.lp);
+  D.lfo=osc("sine",.05,t,1e5);D.lg=AC.createGain();D.lg.gain.value=220;D.lfo.connect(D.lg);D.lg.connect(D.lp.frequency);
+  D.lp.connect(D.g);out(D.g,musicBus,0);
+  D.tg=AC.createGain();D.tg.gain.value=0;out(D.tg,musicBus,0);
+  D.voices=[[1,-.35,4.6,.9],[1.5,.35,5.3,.55]].map(([ratio,pan,trem,lvl])=>{ // two singers: root and a fifth above
+    const v={ratio,f0:root/2*ratio};v.o=osc("sawtooth",v.f0,t,1e5);
+    v.vib=osc("sine",rr(4.6,5.6),t,1e5);v.vg=AC.createGain();v.vg.gain.value=0;v.vib.connect(v.vg);v.vg.connect(v.o.detune);
+    v.vowel=filt("bandpass",650,6);v.whistle=filt("bandpass",v.f0*8,32);v.body=filt("lowpass",1200,.5);
+    v.g=AC.createGain();v.g.gain.value=lvl;v.trem=osc("sine",trem,t,1e5);v.tremg=AC.createGain();v.tremg.gain.value=0;v.trem.connect(v.tremg);v.tremg.connect(v.g.gain);
+    const wg=AC.createGain();wg.gain.value=1.6;v.o.connect(v.vowel);v.o.connect(v.whistle);v.whistle.connect(wg);v.vowel.connect(v.body);wg.connect(v.body);v.body.connect(v.g);
+    const p=panner(pan);v.g.connect(p);p.connect(D.tg);v.next=0;return v});
+  D.sub=osc("sine",34,t,1e5);D.subg=AC.createGain();D.subg.gain.value=0;const trem=osc("sine",.3,t,1e5),tg=AC.createGain();tg.gain.value=0;trem.connect(tg);tg.connect(D.subg.gain);D.trem=tg;D.sub.connect(D.subg);D.subg.connect(musicBus);
+  D.pipe=noiseSrc();D.pf=filt("bandpass",300,30);D.pg=AC.createGain();D.pg.gain.value=0;D.pipe.connect(D.pf);D.pf.connect(D.pg);out(D.pg,musicBus,-.4);
+  return D;
+}
+let SEC=null;
+function updateDrone(){
+  if(!drone)return;const s=st(),t=AC.currentTime,root=s.P.root/2*Math.pow(2,(SEC?SEC.shift:0)/12);
+  const musicOn=s.freq!=="off"&&!s.storm&&!(SEC&&SEC.breath&&s.freq==="cont");
+  const D=drone;D.o1.frequency.setTargetAtTime(root,t,2.5);D.o2.frequency.setTargetAtTime(root*1.5,t,2.5);D.o3.frequency.setTargetAtTime(root*Math.SQRT2,t,2.5);D.o4.frequency.setTargetAtTime(root*1.059,t,2.5);D.voices.forEach(v=>{v.f0=root/2*v.ratio;v.o.frequency.setTargetAtTime(v.f0,t,2.5)});
+  D.o1.detune.setTargetAtTime(s.u*45,t,2);D.o2.detune.setTargetAtTime(-s.u*35,t,2);
+  D.g.gain.setTargetAtTime(musicOn?(s.P.cave?.009:.03)*(s.night?.8:1)*(.7+s.u*.6):s.storm?0:.01,t,1.5);
+  D.g3.gain.setTargetAtTime(musicOn?Math.max(0,s.u-.3)*.6:0,t,2);D.g4.gain.setTargetAtTime(musicOn?Math.max(0,s.u-.55)*.7:0,t,2);
+  D.lfo.frequency.setTargetAtTime(.04+s.u*.9,t,2);D.lg.gain.setTargetAtTime(90+s.u*420,t,2);
+  D.tg.gain.setTargetAtTime(musicOn?Math.pow(1-s.raw,2)*.13*(s.P.bowls+.35):0,t,1.5);
+  // overtone melody: the whistle filter walks the harmonic series (6..12) of each singer; vowels drift; vibrato and tremolo breathe
+  const now=performance.now()/1000;
+  D.voices.forEach((v,i)=>{v.vg.gain.setTargetAtTime(6+s.u*25,t,2);v.tremg.gain.setTargetAtTime(.12+s.u*.25,t,2);
+    if(now>v.next){const H=s.u<.4?[6,8,9,10,12]:[6,7,9,11,13];const h=H[Math.floor(R()*H.length)]*(s.u>.6&&R()<.3?1.06:1);
+      v.whistle.frequency.setTargetAtTime(v.f0*h,t,rr(.12,.5));v.vowel.frequency.setTargetAtTime(rr(450,900),t,rr(.5,1.5));v.vowel.Q.setTargetAtTime(rr(4,9),t,1);
+      v.next=now+rr(1.2,3.6)*(i?1.4:1)}});
+  D.subg.gain.setTargetAtTime(musicOn?Math.max(0,s.u-.45)*.18:0,t,2);D.trem.gain.setTargetAtTime(Math.max(0,s.u-.45)*.12,t,2);
+  D.pg.gain.setTargetAtTime(s.d*.05*(1+(+$("wind").value/100)),t,2);D.pf.frequency.setTargetAtTime(rr(180,420),t,4);
+}
+// ---------- soundscape ----------
+function makeScape(){
+  const S={};
+  // wind: low rumble + body + whistle, each with its own gust envelope and pan
+  S.wr=noiseSrc();S.wrf=filt("lowpass",220);S.wrg=AC.createGain();S.wrg.gain.value=0;S.wr.connect(S.wrf);S.wrf.connect(S.wrg);out(S.wrg,scapeBus,0);
+  S.wb=noiseSrc();S.wbf=filt("bandpass",500,.8);S.wbg=AC.createGain();S.wbg.gain.value=0;S.wbp=panner(0);S.wb.connect(S.wbf);S.wbf.connect(S.wbg);S.wbg.connect(S.wbp);S.wbp.connect(scapeBus);
+  S.ww=noiseSrc();S.wwf=filt("bandpass",900,28);S.wwg=AC.createGain();S.wwg.gain.value=0;S.wwp=panner(0);S.ww.connect(S.wwf);S.wwf.connect(S.wwg);S.wwg.connect(S.wwp);S.wwp.connect(scapeBus);
+  // stream: soft rush + three babbling resonances (bubbles are separate events)
+  S.ar=noiseSrc();S.arf=filt("lowpass",420);S.arh=filt("highpass",120);S.arg=AC.createGain();S.arg.gain.value=0;S.ar.connect(S.arf);S.arf.connect(S.arh);S.arh.connect(S.arg);out(S.arg,scapeBus,-.2);
+  S.bab=[0,1,2].map(i=>{const n=noiseSrc(),f=filt("bandpass",600,7),g=AC.createGain();g.gain.value=0;n.connect(f);f.connect(g);out(g,scapeBus,-.5+i*.5);return{f,g}});
+  // rain bed: very soft, the drops are events
+  S.rn=noiseSrc();S.rbp=filt("highpass",450,.5);S.rlp=filt("lowpass",2800);S.rg=AC.createGain();S.rg.gain.value=0;S.rn.connect(S.rbp);S.rbp.connect(S.rlp);S.rlp.connect(S.rg);out(S.rg,scapeBus,.2);
+  // night insects
+  S.in=noiseSrc();S.ibp=filt("bandpass",5200,22);S.ig=AC.createGain();S.ig.gain.value=0;S.iam=AC.createGain();S.iam.gain.value=0;
+  S.ilfo=osc("square",28,AC.currentTime,1e5);const ld=AC.createGain();ld.gain.value=.5;S.ilfo.connect(ld);ld.connect(S.iam.gain);S.in.connect(S.ibp);S.ibp.connect(S.iam);S.iam.connect(S.ig);out(S.ig,scapeBus,.4);
+  S.gust=1;return S;
+}
+function levels(){return{w:+$("wind").value/100,wa:+$("water").value/100,ra:+$("rain").value/100,fa:+$("fauna").value/100}}
+function applyScape(){
+  if(!scape)return;const s=st(),t=AC.currentTime,{w,wa,ra,fa}=levels(),storm=s.storm?1:0,cave=s.P.cave,S=scape;
+  const wl=cave?w*.2:Math.min(1.4,w+storm*.6);
+  S.wrg.gain.setTargetAtTime(wl*.12*S.gust,t,.9);S.wbg.gain.setTargetAtTime(wl*.16*S.gust,t,.7);S.wwg.gain.setTargetAtTime(wl>.45?(wl-.45)*.25*Math.max(0,S.gust-.9):0,t,.9);
+  S.arg.gain.setTargetAtTime(wa*.1,t,.8);S.bab.forEach(b=>b.g.gain.setTargetAtTime(wa*.07,t,.3));
+  S.rg.gain.setTargetAtTime(cave?0:(ra+storm*.7)*.06,t,.8);
+  S.ig.gain.setTargetAtTime(s.night&&!cave&&s.biome!=="alpine"?fa*.05:0,t,1.5);
+}
+function gust(){ // strong variation: lulls, rises, whistles, moving pan
+  if(!scape)return;const t=AC.currentTime,{w}=levels(),S=scape;
+  const kind=R();S.gust=kind<.18?rr(.1,.35):kind<.7?rr(.7,1.2):rr(1.3,1.9);
+  const tc=rr(.4,2.2);
+  S.wbf.frequency.setTargetAtTime(rr(250,700)*(.8+S.gust*.6),t,tc);S.wbf.Q.setTargetAtTime(rr(.5,1.6),t,tc);
+  S.wbp.pan.setTargetAtTime(rr(-.8,.8),t,rr(1,3));S.wwp.pan.setTargetAtTime(rr(-.9,.9),t,rr(1,3));
+  S.wwf.frequency.setTargetAtTime(rr(500,1700)*(1+w*.3),t,rr(.3,1.5));S.wrf.frequency.setTargetAtTime(rr(120,320),t,tc);
+  applyScape();return rr(1.2,6)*(1.4-w*.6);
+}
+function babble(){if(!scape)return;const t=AC.currentTime;scape.bab.forEach(b=>{b.f.frequency.setTargetAtTime(rr(220,850),t,.06);b.f.Q.setTargetAtTime(rr(2,5),t,.1)})}
+function floosh(t,lvl){ // a muffled swell of moving water: noise through a falling low-pass, soft attack
+  const d=rr(.5,1.2),n=noiseSrc(t,d+.3);const lp=filt("lowpass",rr(500,900),rr(1,3));lp.frequency.setValueAtTime(rr(600,950),t);lp.frequency.exponentialRampToValueAtTime(rr(180,320),t+d);
+  const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lvl*rr(.06,.12),t+rr(.1,.25));g.gain.exponentialRampToValueAtTime(.0001,t+d);n.connect(lp);lp.connect(g);out(g,scapeBus,rr(-.7,.7))}
+function bubble(t,big){const f=big?rr(180,500):rr(450,1500);const o=osc("sine",f,t,.12);o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*rr(1.4,2.2),t+rr(.02,.06));
+  const g=envGain(t,.003,rr(.005,.014),rr(.03,.07));o.connect(g);out(g,scapeBus,rr(-.8,.8))}
+function drop(t){const k=R();
+  if(k<.55){const n=noiseSrc(t,.04);const bp=filt("bandpass",rr(700,2400),rr(1,3));const g=envGain(t,.001,rr(.02,.06),rr(.008,.025));n.connect(bp);bp.connect(g);out(g,scapeBus,rr(-1,1));return} // soft patter
+  if(k<.85){const n=noiseSrc(t,.03);const bp=filt("bandpass",rr(2500,6000),rr(2,6));const g=envGain(t,.0005,rr(.02,.07),rr(.006,.02));n.connect(bp);bp.connect(g);out(g,scapeBus,rr(-1,1))} // leaf tick
+  else if(k<.93){const f=rr(2200,5200);const o=osc("sine",f,t,.08);o.frequency.exponentialRampToValueAtTime(f*.85,t+.05);const g=envGain(t,.001,rr(.01,.03),rr(.02,.05));o.connect(g);out(g,scapeBus,rr(-1,1))} // ping
+  else if(k<.98){const f=rr(280,720);const o=osc("sine",f,t,.15);o.frequency.setValueAtTime(f*1.2,t);o.frequency.exponentialRampToValueAtTime(f*.8,t+.015);o.frequency.exponentialRampToValueAtTime(f*1.5,t+.07);const g=envGain(t,.001,rr(.012,.03),rr(.05,.09));o.connect(g);out(g,scapeBus,rr(-1,1))} // plock in a puddle (rare, soft)
+  else{const n=noiseSrc(t,.2);const lp=filt("lowpass",rr(250,500));const g=envGain(t,.002,.08,.12);n.connect(lp);lp.connect(g);out(g,scapeBus,rr(-.5,.5))}} // fat drop on the hood
+function birdCall(kind){const t=AC.currentTime+rr(0,.3),pan=rr(-.9,.9),n=kind==="lark"?8:kind==="gull"?2:Math.floor(rr(2,6));const base=kind==="gull"?900:kind==="lark"?3200:rr(2200,3600);
+  for(let i=0;i<n;i++){const ts=t+i*(kind==="gull"?.45:rr(.07,.16));const o=osc("sine",base,ts,.2);o.frequency.setValueAtTime(base*(kind==="gull"?1.3:1),ts);o.frequency.exponentialRampToValueAtTime(base*(kind==="gull"?.8:rr(1.1,1.5)),ts+(kind==="gull"?.35:.07));
+    const g=envGain(ts,.005,.04,kind==="gull"?.35:.08);o.connect(g);out(g,scapeBus,pan)}}
+function drip(){const t=AC.currentTime,f=rr(900,2000);const o=osc("sine",f,t,.3);o.frequency.exponentialRampToValueAtTime(f*1.5,t+.05);const g=envGain(t,.002,rr(.025,.06),.16);o.connect(g);const p=panner(rr(-.8,.8));const wet=AC.createGain();wet.gain.value=.5;g.connect(p);p.connect(wet);wet.connect(rev);p.connect(scapeBus)}
+function sourceless(){
+  const t=AC.currentTime+rr(0,1);if(R()<.5){for(let i=0;i<Math.floor(rr(1,4));i++){const n=noiseSrc(t+i*.5,.2);const lp=filt("lowpass",260);const g=envGain(t+i*.5,.002,.5,.12);n.connect(lp);lp.connect(g);const p=panner(R()<.5?-1:1);g.connect(p);p.connect(rev);p.connect(scapeBus)}log("a knock, somewhere","src")}
+  else{const n=noiseSrc(t,1.8);const bp=filt("bandpass",1000,6);bp.frequency.setValueAtTime(rr(800,1500),t);bp.frequency.linearRampToValueAtTime(rr(2000,3000),t+.6);bp.frequency.linearRampToValueAtTime(rr(700,1200),t+1.4);
+    const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.3);g.gain.linearRampToValueAtTime(0,t+1.6);n.connect(bp);bp.connect(g);const p=panner(rr(-1,1));g.connect(p);p.connect(rev);log("a whisper? (no source)","src")}}
+function heartbeat(t){ // body sound: thump + body + click, straight to the output, clearly heard
+  for(const [dt,a] of [[0,1],[.26,.65]]){const ts=t+dt;
+    const o=osc("sine",62,ts,.35);o.frequency.exponentialRampToValueAtTime(40,ts+.2);const g=envGain(ts,.004,.55*a,.24);o.connect(g);g.connect(bodyBus);
+    const o2=osc("triangle",118,ts,.2);o2.frequency.exponentialRampToValueAtTime(70,ts+.1);const g2=envGain(ts,.003,.18*a,.11);o2.connect(g2);g2.connect(bodyBus);
+    const n=noiseSrc(ts,.05);const lp=filt("lowpass",420);const g3=envGain(ts,.001,.25*a,.03);n.connect(lp);lp.connect(g3);g3.connect(bodyBus)}}
+
+// ---------- long-form sections ----------
+function newSection(s){
+  const P=s.P;const breath=s.freq==="cont"&&R()<.22;
+  const shifts=[0,0,5,7,-5,3,-2];const m=MODES[P.mode];
+  const motif=[];let i=Math.floor(rr(5,9));for(let k=0;k<Math.floor(rr(4,7));k++){motif.push(i);i+=pick([-2,-1,1,1,2,0,3])}
+  SEC={breath,shift:breath&&SEC?SEC.shift:pick(shifts),lead:!breath&&R()<.85,pad:!breath&&R()<.75,bowls:breath?.3:rr(.5,1.2),density:breath?0:rr(.45,1),motif,rep:0,
+    rhythm:pick([[1,1,2,1,3],[2,1,1,2],[1,2,3],[1,1,1,2,2,4]]),until:performance.now()/1000+(breath?rr(25,45):rr(90,210))};
+  log(breath?"section: breathing (place only)":`section: key ${SEC.shift>=0?"+":""}${SEC.shift}, ${SEC.lead?"melody":"no melody"}, ${SEC.pad?"pad":"no pad"}, density ${Math.round(SEC.density*100)}%`,"sec");
+}
+let mel={pos:0,restUntil:0,next:0,nextBowl:0,nextBird:0,nextGust:0,nextBabble:0,nextDrip:0,nextSrc:0,nextBeat:0,nextPad:0,nextMetal:0,nextGroan:0,cueUntil:0};
+function noteFreq(P,deg,u,shift){const m=MODES[P.mode];const L=m.length;let oct=Math.floor(deg/L),d=((deg%L)+L)%L;let semi=m[d]+12*oct+shift;let wrong=false;
+  if(u<.3&&P.mode!=="fifths"&&(d===1||d===5))semi=m[(d+1)%L]+12*(oct+(d+1>=L?1:0))+shift; // calm: pentatonic-like
+  if(u>.2&&R()<u*.5){semi+=pick([1,-1,1,6]);wrong=true}
+  return{f:P.root*Math.pow(2,semi/12),wrong}}
+function step(){
+  if(!on)return;const s=st(),t=AC.currentTime,now=performance.now()/1000;
+  if(!SEC||now>SEC.until)newSection(s);
+  const playing=s.freq!=="off"&&!s.storm&&(s.freq==="cont"||now<mel.cueUntil);
+  const musicOn=playing&&!SEC.breath;
+  updateDrone();
+  const {w,wa,ra,fa}=levels();
+  if(now>mel.nextGust)mel.nextGust=now+gust();
+  if(wa>0&&now>mel.nextBabble){babble();mel.nextBabble=now+rr(.08,.2)}
+  if(wa>0&&now>(mel.nextFloosh||0)){floosh(t+.02,wa);if(R()<wa*.5)floosh(t+rr(.15,.4),wa*.7);mel.nextFloosh=now+rr(.35,1.3)*(1.4-wa*.6)}
+  const nb=R()<wa*wa*1.6?1:0;for(let i=0;i<nb;i++)bubble(t+R()*.12,R()<.25);
+  const nr=s.P.cave?0:Math.round((ra+(s.storm?.6:0))*5+(R()<ra?1:0));for(let i=0;i<nr;i++)drop(t+R()*.12);
+  if(now>mel.nextBird&&!s.night&&!s.storm&&s.P.birds!=="none"&&fa>0){if(R()<fa)birdCall(s.P.birds==="sparse"?"song":s.P.birds);mel.nextBird=now+rr(3,9)/(fa+.2)*(s.P.birds==="sparse"?2:1)}
+  if(s.P.cave&&now>mel.nextDrip){drip();mel.nextDrip=now+rr(1.4,5.5)}
+  if(s.mind<.35&&now>mel.nextSrc){if(R()<(.35-s.mind)*2.2)sourceless();mel.nextSrc=now+rr(8,20)}
+  if(s.stress&&now>mel.nextBeat){heartbeat(t+.05);mel.nextBeat=now+60/84}
+  // desolation textures play even in breathing sections (they belong to the place)
+  if(s.d>0&&!s.storm&&s.freq!=="off"){
+    if(now>mel.nextMetal){if(R()<s.d)metal(t+.05,pick([55,65,73,82,98,110])*(R()<.3?2:1));mel.nextMetal=now+rr(12,35)*(1.3-s.d)}
+    if(now>mel.nextGroan){if(R()<s.d*.8)groan(t+.05);mel.nextGroan=now+rr(20,50)}}
+  if(playing&&now>mel.nextPad&&(SEC.pad||SEC.breath&&s.d>.3)&&(s.P.pad!=="none"||s.d>.3)){
+    const kind=s.d>.5?"dark":s.P.pad==="none"?"dark":s.P.pad;const m=MODES[s.P.mode];const base=s.P.root/2*Math.pow(2,SEC.shift/12);
+    let semis=s.u<.3?[0,7,m[2%m.length]+12,m[1%m.length]+12]:[0,m[2%m.length],7];if(s.u>.55)semis=semis.concat([1,6]);
+    pad(semis.map(x=>base*Math.pow(2,x/12)),t+.1,rr(9,15),kind,s.u);mel.nextPad=now+rr(13,22)}
+  if(musicOn){
+    const P=s.P;const sparse=s.night?1.6:1;
+    if(now>mel.nextBowl&&R()<(P.bowls+(1-s.raw)*.3)*SEC.bowls){const f=P.root*Math.pow(2,SEC.shift/12)*(R()<.5?1:2);bowl(f,t+.05,rr(.6,1),s.u);if(s.u>.6&&R()<.6)bowl(f*Math.pow(2,1/12),t+.1,rr(.5,.8),s.u);mel.nextBowl=now+rr(7,16)*sparse}
+    if(s.u>.45&&R()<s.u*.03)wrongSwell(P.root*Math.pow(2,rr(-1,12)/12),t+.05);
+    if(P.lead!=="none"&&SEC.lead&&now>mel.next&&now>mel.restUntil&&R()<.4+SEC.density*.6){
+      const variant=SEC.rep%4;const base=SEC.motif[mel.pos%SEC.motif.length];
+      let deg=variant===1?base+2:variant===2?2*SEC.motif[0]-base:variant===3?base+(mel.pos%2?1:-1):base; // statement, up a step, mirrored, ornamented
+      const {f,wrong}=noteFreq(P,deg,s.u,SEC.shift);const ff=s.night?f/2:f,vel=rr(.55,.9)*(.6+s.mind*.5);
+      if(P.lead==="pluck")pluck(ff,t+.05,vel,false,s.u);if(P.lead==="lowpluck")pluck(ff/2,t+.05,vel,true,s.u);if(P.lead==="bell")bell(ff*2,t+.05,vel,s.u);if(P.lead==="kalimba"){kalimba(ff*2,t+.05,vel,s.u);kalimba(ff*3,t+.25,vel*.6,s.u)}
+      if(P.lead==="flute")flute(ff*2,t+.05,rr(.8,2.2),vel,s.u);if(P.lead==="glass")glass(ff*2,t+.05,rr(2,4),vel,s.u);
+      if(wrong)log("out-of-scale note","src");
+      const beat=60/P.tempo,rv=SEC.rhythm[mel.pos%SEC.rhythm.length];mel.pos++;
+      mel.next=now+beat*rv*(s.u>.6?rr(.7,2.2):1)*sparse/(.55+SEC.density*.6);
+      if(mel.pos%SEC.motif.length===0){SEC.rep++;mel.restUntil=now+rr(3,9)*sparse*(1+s.u*.6)}
+    }
+  }
+  renderRead(s,musicOn);
+}
+function cue(kind){
+  if(!on)return;const s=st(),t=AC.currentTime+.1,P=s.P,r=P.root;mel.cueUntil=performance.now()/1000+40;if(SEC&&SEC.breath)SEC.until=0;
+  if(s.storm){log("storm: the moment passes in silence","cue");return}
+  const ch=(base,semis)=>semis.map(x=>base*Math.pow(2,x/12));
+  if(kind==="dawn"){pad(ch(r/2,[0,7,16]),t,10,"high",s.u*.5);[0,4,7,12,16].forEach((x,i)=>bell(r*2*Math.pow(2,x/12),t+1.5+i*.6,.6,s.u*.5))}
+  if(kind==="summit"){pad(ch(r/2,[0,7,14,19]),t,12,"warm",s.u*.5);bowl(r,t,1,s.u);bowl(r*1.5,t+2,.8,s.u);[12,14,19,24].forEach((x,i)=>flute(r*Math.pow(2,x/12),t+3+i*1.2,1.1,.8,s.u*.5))}
+  if(kind==="place"){bowl(r*.5,t,1,.2);bowl(r*.5*Math.pow(2,1/12),t+.04,.6,.9);glass(r*Math.SQRT2,t+2,6,.8,.4);glass(r*2,t+4,6,.6,.2);if(s.d>.2)metal(t+1,73);log("place theme (unlocks a camp track)","cue")}
+  if(kind==="flawless"){[[5,9,12],[7,11,14],[0,4,7,12]].forEach((c,i)=>c.forEach(x=>pluck(r*Math.pow(2,x/12),t+i*1.1,.9,false,0)));bell(r*4,t+3.4,.8,0)}
+  if(kind==="death"){mel.cueUntil=0;pad(ch(r/2,[0,3,7]),t,10,"warm",.2);[12,10,8,7,5,3,0].forEach((x,i)=>glass(r*Math.pow(2,x/12),t+1+i*1.4,2.5,.6,.1))}
+  log(`moment: ${kind}`,"cue");
+}
+function renderRead(s,musicOn){
+  const left=SEC?Math.max(0,Math.round(SEC.until-performance.now()/1000)):0;
+  $("read").innerHTML=`<span>Unease</span><span>${Math.round(s.u*100)}% ${s.u<.3?"· contemplation":s.u<.6?"· in between":"· wrong, discordant"}${s.mind<.35?" (low Mind adds)":""}</span><span>Desolation</span><span>${Math.round(s.d*100)}%${s.d>0?" · metal, pipes, groans":""}</span><span>Palette</span><span>${s.P.mode} on ${s.P.root.toFixed(1)} Hz · lead ${s.P.lead} · tempo ${s.P.tempo}</span><span>Section</span><span>${SEC?(SEC.breath?"breathing":`key ${SEC.shift>=0?"+":""}${SEC.shift}, motif ×${SEC.rep+1}`)+` · ${left} s left`:"—"}</span><span>Music</span><span>${s.storm?"stopped by the storm":musicOn?"playing":SEC&&SEC.breath&&s.freq==="cont"?"breathing: only the place":"silent (waiting for a moment)"}</span>`;
+}
+// ---------- scope ----------
+const sc=$("scope"),sg=sc.getContext("2d");
+function draw(){if(!on||!analyser)return;const W=sc.width,H=sc.height,a=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(a);
+  sg.fillStyle="#111";sg.fillRect(0,0,W,H);const u=st().u;sg.fillStyle=`rgb(${Math.round(127+u*74)},${Math.round(166-u*94)},${Math.round(184-u*121)})`;
+  const n=200;for(let i=0;i<n;i++){const k=Math.floor(Math.pow(i/n,2)*a.length*.6);const v=a[k]/255;sg.fillRect(i*W/n,H-v*H,W/n-1,v*H)}
+  sg.fillStyle="#a39b8a";sg.font="12px IBM Plex Mono";sg.fillText("spectrum · low → high",8,16);requestAnimationFrame(draw)}
+function idle(){sg.fillStyle="#111";sg.fillRect(0,0,sc.width,sc.height);sg.fillStyle="#a39b8a";sg.font="14px IBM Plex Mono";sg.fillText("Press Start listening (sound starts only after a click).",16,90)}
+idle();renderRead(st(),false);
+
+$("play").onclick=async()=>{
+  if(!AC){init();drone=makeDrone();scape=makeScape()}
+  if(!on){await AC.resume();on=true;SEC=null;$("play").textContent="Stop";$("play").setAttribute("aria-pressed","true");master.gain.setTargetAtTime(.75,AC.currentTime,.5);timer=setInterval(step,120);draw();log("listening","cue")}
+  else{on=false;clearInterval(timer);master.gain.setTargetAtTime(0,AC.currentTime,.3);$("play").textContent="Start listening";$("play").setAttribute("aria-pressed","false");setTimeout(()=>{if(!on)AC.suspend()},700);idle()}
+};
+document.querySelectorAll("[data-cue]").forEach(b=>b.onclick=()=>cue(b.dataset.cue));
+["mood","biome","night","stress","storm","freq","deso"].forEach(i=>$(i).addEventListener("change",()=>{if(on){if(i==="biome")SEC=null;updateDrone();applyScape()}renderRead(st(),on)}));
+$("mood").addEventListener("input",()=>{if(on)updateDrone();renderRead(st(),on)});
+window.__mu={st,cue,get on(){return on},get ctx(){return AC},get analyser(){return analyser},get sec(){return SEC}};
+})();
+</script>

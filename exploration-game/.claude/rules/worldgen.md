@@ -1,0 +1,16 @@
+---
+paths:
+  - "core/src/worldgen/**"
+  - "core/tests/worldgen/**"
+  - "reference/prototypes/biomes.html"
+---
+
+# World generation rules
+
+- The reference is the Biome Atlas prototype, `reference/prototypes/biomes.html` (v71). Its guide is `docs/DEV_GUIDE_prototype.md`. Read the relevant part of the guide before porting a step.
+- M1 ports first, improves after. Steps 1 to 4 must match the prototype on fixed seeds (heights, masks, placements within tolerance, same picture). Generator v2 comes only after parity, behind a version bump.
+- Never add a draw to an existing random stream: it shifts every later value and changes all existing worlds. In the prototype this means no new `rnd()` calls in `genWorld` (use `rnd2()` or `fbm` with a new seed offset). In Rust, give each subsystem its own seeded stream.
+- Sheet codes (`S_R_B_T_P_C_W_A_D_X_Y`) and world codes are the debug currency. Every test failure prints the code that reproduces it.
+- Pristine world: no human elements.
+- Known issue to fix in v2 (user, 3 Dec): relief has a strong directivity. Break it with variation, random or following the regional tectonics and slope direction.
+- Prototype regression (parity work): `syn.js` must print 28, `climbe.js` must end with `[]`, `ph.js` must print 400. Scripts are in `reference/scripts/`.

@@ -1,0 +1,378 @@
+<title>Climbing Way Face</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* layout: a tall scrolling face view of the wall beside an instrument panel; stacks on phones. Single dark instrument look (the game's night map palette). */
+:root {
+  --bg: #16181c; --panel: #1f2228; --line: #343843; --fg: #efe6d2; --muted: #9ba1ab;
+  --accent: #e8632b; --route: #2f7df6; --good: #5fb36b; --warn: #e0a23a; --bad: #e0464e; --rope: #e9d27a;
+  --f-head: "Space Grotesk", "Segoe UI", system-ui, sans-serif; --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --f-data: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 14px; padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); box-sizing: border-box; }
+* { box-sizing: border-box; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 12px; }
+h1 { font-family: var(--f-head); font-size: 22px; letter-spacing: 0.02em; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 760px) { .app { grid-template-columns: minmax(0, 1fr); } }
+.wallbox { background: #0f1013; border: 1px solid var(--line); border-radius: 6px; height: min(78vh, 900px); overflow-y: auto; overflow-x: hidden; position: relative; min-width: 0; }
+@media (max-width: 760px) { .wallbox { height: 62vh; } }
+#wall { display: block; width: 100%; touch-action: manipulation; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--f-data); font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; color: var(--fg); }
+.chip.g { border-color: var(--accent); color: var(--accent); }
+.meter { display: grid; grid-template-columns: 74px 1fr 46px; align-items: center; gap: 8px; font-family: var(--f-data); font-size: 12px; }
+.bar { height: 10px; background: #2a2e36; border-radius: 5px; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 50%; background: var(--good); transition: width .25s, background .25s; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.stat { background: #191c21; border: 1px solid var(--line); border-radius: 5px; padding: 6px; text-align: center; }
+.stat b { display: block; font-family: var(--f-data); font-size: 15px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 11px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.card { border: 1px solid var(--line); border-left: 3px solid var(--route); border-radius: 5px; padding: 9px 10px; font-size: 13px; min-height: 86px; }
+.card .t { font-family: var(--f-data); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+.card .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-family: var(--f-data); font-size: 12.5px; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button { font-family: var(--f-body); font-size: 14px; font-weight: 600; color: var(--fg); background: #2a2e36; border: 1px solid var(--line); border-radius: 6px; padding: 9px 8px; cursor: pointer; }
+button.primary { background: var(--route); border-color: var(--route); color: #fff; }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.log { font-family: var(--f-data); font-size: 12px; color: var(--muted); max-height: 140px; overflow-y: auto; border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.log .w { color: var(--warn); } .log .b { color: var(--bad); } .log .o { color: var(--good); }
+details { border-top: 1px solid var(--line); padding-top: 10px; }
+summary { cursor: pointer; font-family: var(--f-head); font-weight: 500; }
+.form { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; margin-top: 10px; font-size: 13px; }
+select, input[type=range] { width: 100%; }
+select { background: #2a2e36; color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 5px; font-family: var(--f-body); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.banner { position: sticky; top: 0; z-index: 2; background: rgba(22,24,28,.92); border-bottom: 1px solid var(--line); padding: 8px 12px; font-size: 13px; }
+.banner[hidden] { display: none !important; }
+.end { display: grid; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+</style>
+
+<header>
+  <h1>Climbing Way Face</h1>
+  <span class="sub">Prototype of the climbing detail zone: the face of one part, rock by rock.</span>
+</header>
+<div class="app">
+  <div class="wallbox" id="wallbox">
+    <div class="banner" id="banner" hidden></div>
+    <svg id="wall" role="img" aria-label="Rock face of the climbing way"></svg>
+  </div>
+  <div class="panel">
+    <div class="chips" id="chips"></div>
+    <div>
+      <div class="meter"><span>Grip</span><div class="bar"><i id="gripBar"></i></div><span id="gripTxt">100%</span></div>
+      <div class="meter" style="margin-top:6px"><span>Exertion</span><div class="bar"><i id="exBar"></i></div><span id="exTxt">0%</span></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sTime">0:00</b><span>time</span></div>
+      <div class="stat"><b id="sH">0 m</b><span>height</span></div>
+      <div class="stat"><b id="sBolts">0</b><span>bolts</span></div>
+      <div class="stat"><b id="sFall">0</b><span>fall now</span></div>
+    </div>
+    <div class="card" id="card"><div class="t">Next move</div><div>Tap a rock outlined in blue.</div></div>
+    <div class="btns">
+      <button class="primary" id="bMove" disabled>Move</button>
+      <button id="bRest" disabled>Rest</button>
+      <button id="bBolt" disabled>Place bolt</button>
+      <button id="bAuto">Auto-climb</button>
+    </div>
+    <div class="end" id="end" hidden></div>
+    <div class="legend">
+      <span><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" fill="none" stroke="#2f7df6" stroke-width="2"/></svg>reachable</span>
+      <span><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="3" fill="#5fb36b"/></svg>rest (RD ≥ +3)</span>
+      <span><svg width="14" height="14"><path d="M2 2l10 10M12 2L2 12" stroke="#e0464e" stroke-width="2"/></svg>impossible (RD ≤ −5)</span>
+      <span><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="none" stroke="#cfd5de" stroke-width="2"/></svg>bolt</span>
+      <span><svg width="14" height="14"><path d="M1 7h12" stroke="#e9d27a" stroke-width="2"/></svg>rope</span>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <details>
+      <summary>Way and climber</summary>
+      <div class="form">
+        <label for="fGrade">Grade</label><select id="fGrade"></select>
+        <label for="fH">Height</label><select id="fH"><option>20</option><option selected>40</option><option>70</option><option>100</option></select>
+        <label for="fRock">Rock</label><select id="fRock"><option value="lime">Limestone</option><option value="gran">Granite</option><option value="sand">Sandstone</option><option value="basa">Basalt</option></select>
+        <label for="fCond">Conditions</label><select id="fCond"><option value="dry">Dry</option><option value="wet">Wet rock</option><option value="cold">Below 0 °C</option><option value="dark">Dusk, no lamp</option></select>
+        <label for="fMode">Mode</label><select id="fMode"><option value="rig">Belayed by the rig</option><option value="solo">Free solo</option></select>
+        <label for="fSkill">Skill <span id="skTxt"></span></label><input type="range" id="fSkill" min="0" max="99" value="45">
+        <label for="fBolts">Bolts carried</label><select id="fBolts"><option>0</option><option>4</option><option selected>8</option><option>12</option></select>
+        <span></span><button id="bNew">New wall</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  // ---------- rules (design doc: climbing ways and the climbing detail zone) ----------
+  var CLIMB_LV = [3, 4, 5, 6, 6, 6, 6, 7, 8, 9], CLIMB_LONG = [0, 0, 0, 0, 3, 6, 1e9, 1e9, 1e9, 1e9];
+  function skillGrade(s) { return CLIMB_LV[Math.max(0, Math.min(9, Math.floor(s / 10)))]; }
+  var HOLD = { jug: { n: "jug", c: 0.6 }, crack: { n: "crack", c: 0.9 }, pocket: { n: "pocket", c: 1.0 }, edge: { n: "edge", c: 1.0 }, sloper: { n: "sloper", c: 1.35 }, crimp: { n: "crimp", c: 1.5 } };
+  var TILT = { 3: 2.5, 4: 2, 5: 1.5, 6: 1, 7: 0.5, 8: 0, 9: -0.5 }; // the wall's lean from its grade (the grade comes from the cliff and its height; terrain slope does not count)
+  var COND = { dry: { g: 1, r: 1, n: "dry" }, wet: { g: 1.3, r: 2, n: "wet rock" }, cold: { g: 1.2, r: 1.5, n: "below 0 °C" }, dark: { g: 1.1, r: 1.5, n: "dusk, no lamp" } };
+  function baseRisk(rd) { var t = { 3: 0.001, 2: 0.002, 1: 0.005, 0: 0.01, "-1": 0.02, "-2": 0.04, "-3": 0.07, "-4": 0.12 }; return rd >= 3 ? 0.001 : rd <= -4 ? 0.12 : t[rd]; }
+
+  // ---------- random ----------
+  function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function hash2(i, j, s) { var h = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return h - Math.floor(h); }
+  function vnoise(x, y, s) { var i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); var a = hash2(i, j, s), b = hash2(i + 1, j, s), c = hash2(i, j + 1, s), d = hash2(i + 1, j + 1, s); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; }
+  function fbm(x, y, s) { return 0.6 * vnoise(x, y, s) + 0.3 * vnoise(x * 2.1, y * 2.1, s + 7) + 0.1 * vnoise(x * 4.3, y * 4.3, s + 13); }
+
+  // ---------- state ----------
+  var W = 14, S = {};
+  var $ = function (id) { return document.getElementById(id); };
+  for (var g = 3; g <= 9; g++) { var o = document.createElement("option"); o.value = g; o.textContent = "Grade " + g; if (g === 5) o.selected = true; $("fGrade").appendChild(o); }
+
+  function build(seed) {
+    var R = rng(seed), H = +$("fH").value, grade = +$("fGrade").value, rock = $("fRock").value, t = (grade - 3) / 6;
+    // rocks: dart throwing with varied sizes (1.4 to 5 m across), then a Voronoi mosaic clipped to the wall
+    var sites = [], tries = 0;
+    while (tries++ < 9000) { var r = 0.7 + Math.pow(R(), 2.2) * 1.8, x = R() * W, y = R() * H, ok = true;
+      for (var k = 0; k < sites.length; k++) { var q = sites[k], dx = q.x - x, dy = q.y - y; if (dx * dx + dy * dy < Math.pow((r + q.r) * 0.62, 2)) { ok = false; break; } }
+      if (ok) sites.push({ x: x, y: y, r: r }); }
+    var rocks = sites.map(function (s, i) {
+      var poly = [[0, 0], [W, 0], [W, H], [0, H]];
+      sites.forEach(function (o, j) { if (j === i) return; var dx = o.x - s.x, dy = o.y - s.y; if (dx * dx + dy * dy > 64) return; poly = clip(poly, s, o); });
+      return { i: i, x: s.x, y: s.y, poly: poly };
+    }).filter(function (r) { return r.poly.length >= 3; });
+    rocks.forEach(function (r, i) { r.i = i; var c = centroid(r.poly); r.cx = c[0]; r.cy = c[1]; r.top = Math.max.apply(null, r.poly.map(function (p) { return p[1]; })); r.bot = Math.min.apply(null, r.poly.map(function (p) { return p[1]; })); });
+    // neighbours: rocks sharing an edge
+    rocks.forEach(function (a) { a.nb = []; });
+    for (var a = 0; a < rocks.length; a++) for (var b = a + 1; b < rocks.length; b++) if (shareEdge(rocks[a].poly, rocks[b].poly)) { rocks[a].nb.push(b); rocks[b].nb.push(a); }
+    // depth layers Z -4..+4 from a slow relief plus a little scatter per rock; harder walls carry bigger steps
+    var amp = 2.6 + 1.2 * t;
+    rocks.forEach(function (r) { var z = amp * (fbm(r.cx / 5.5, r.cy / 5.5, seed % 997) - 0.5) * 2.2 + (R() - 0.5) * 1.6; r.z = Math.max(-4, Math.min(4, Math.round(z))); });
+    // holds by rock type and grade
+    var wts = HOLDW[rock](t);
+    rocks.forEach(function (r) { var u = R() * Object.keys(wts).reduce(function (s, k) { return s + wts[k]; }, 0), acc = 0; for (var k in wts) { acc += wts[k]; if (u <= acc) { r.hold = k; break; } } r.loose = R() < 0.07; r.err = Math.round((R() - 0.5) * 2 * 1.4); });
+    // start: the rock on the floor nearest the middle; the rig's anchor there is the first bolt
+    var floor = rocks.filter(function (r) { return r.bot < 0.01; }).sort(function (p, q) { return Math.abs(p.cx - W / 2) - Math.abs(q.cx - W / 2); });
+    var st = floor[0];
+    S = { seed: seed, H: H, grade: grade, rock: rock, rocks: rocks, cur: st.i, anchor: st.i, bolts: [st.i], sinceBolt: 0, path: [st.i], grip: 100, ex: 0, min: 0, falls: 0, injuries: 0, moves: 0, onRest: false, sel: null, done: false, dead: false, carried: +$("fBolts").value, placed: 0, maxH: 0 };
+    log("Foot of the way. Grade " + grade + ", " + H + " m, " + ROCK[rock].n + ", " + COND[$("fCond").value].n + ".", "");
+    makeDeco(rng(seed ^ 0x5eed));
+    render(true);
+  }
+  // half-plane clip of polygon to the side of s (closer to s than to o)
+  function clip(poly, s, o) { var mx = (s.x + o.x) / 2, my = (s.y + o.y) / 2, nx = o.x - s.x, ny = o.y - s.y, out = [];
+    function side(p) { return (p[0] - mx) * nx + (p[1] - my) * ny; }
+    for (var i = 0; i < poly.length; i++) { var p = poly[i], q = poly[(i + 1) % poly.length], sp = side(p), sq = side(q);
+      if (sp <= 0) out.push(p); if ((sp < 0 && sq > 0) || (sp > 0 && sq < 0)) { var t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } }
+    return out; }
+  function centroid(p) { var a = 0, x = 0, y = 0; for (var i = 0; i < p.length; i++) { var q = p[i], r = p[(i + 1) % p.length], c = q[0] * r[1] - r[0] * q[1]; a += c; x += (q[0] + r[0]) * c; y += (q[1] + r[1]) * c; } a *= 0.5; return [x / (6 * a), y / (6 * a)]; }
+  function shareEdge(A, B) { var n = 0; for (var i = 0; i < A.length; i++) for (var j = 0; j < B.length; j++) if (Math.abs(A[i][0] - B[j][0]) < 1e-6 && Math.abs(A[i][1] - B[j][1]) < 1e-6) { if (++n >= 2) return true; } return false; }
+
+  // ---------- move rules ----------
+  function rdOf(a, b) { // rock difference of the move a -> b: Z of the lower rock minus Z of the upper one, plus the wall's lean for the height gained
+    var A = S.rocks[a], B = S.rocks[b], dy = B.cy - A.cy, tilt = TILT[S.grade];
+    if (Math.abs(dy) < 0.4) return -Math.abs(A.z - B.z); // traversing across a step
+    var lo = dy > 0 ? A : B, hi = dy > 0 ? B : A; return Math.round(lo.z - hi.z + tilt * Math.min(1.5, Math.abs(dy) / 1.5)); }
+  function moveInfo(b) { var a = S.cur, rd = rdOf(a, b), B = S.rocks[b], h = HOLD[B.hold].c, cond = COND[$("fCond").value], sg = skillGrade(+$("fSkill").value), gap = S.grade - sg;
+    var sk = gap <= -2 ? 0.5 : gap === -1 ? 0.75 : 1, gripF = 1 + 2 * Math.pow(1 - S.grip / 100, 2);
+    var risk = Math.min(0.95, baseRisk(Math.max(-4, Math.min(3, rd))) * h * cond.r * sk * gripF * (B.loose ? 1.5 : 1));
+    var cost = 3.6 * h * (1 + 0.35 * Math.max(0, -rd)) * (1 - 0.08 * Math.max(0, rd)) * cond.g * (gap <= -2 ? 0.7 : gap === -1 ? 0.85 : 1);
+    var min = 0.6 + 0.5 * h + 0.3 * Math.max(0, -rd);
+    return { rd: rd, risk: risk, cost: cost, min: min, imp: rd <= -5, rest: rd >= 3, hold: B.hold }; }
+
+  function doMove(b, silent) { var m = moveInfo(b); if (m.imp || S.done) return;
+    S.moves++; S.min += m.min; S.ex = Math.min(100, S.ex + 0.35 * HOLD[S.rocks[b].hold].c * (S.H / 40));
+    if (Math.random() < m.risk) { fall("slipped off the " + HOLD[S.rocks[b].hold].n); return; }
+    S.grip = Math.max(0, S.grip - m.cost); S.cur = b; S.path.push(b); S.sinceBolt++; S.onRest = m.rest; S.sel = null;
+    S.maxH = Math.max(S.maxH, S.rocks[b].cy);
+    if (!silent) log((m.rest ? "Rest reached" : "Move") + " · RD " + sgn(m.rd) + " · " + HOLD[S.rocks[b].hold].n + (m.risk >= 0.05 ? " · risky" : ""), m.rest ? "o" : "");
+    if (S.grip <= 0) { fall("grip gone"); return; }
+    if (S.rocks[b].top >= S.H - 0.01) topOut(); }
+  function fall(why) { S.falls++; S.min += 5;
+    if ($("fMode").value === "solo") { S.done = true; S.dead = true; log("Fell (" + why + "): free solo, a ground fall from " + Math.round(S.rocks[S.cur].cy) + " m.", "b"); endCard(); render(); return; }
+    var n = S.sinceBolt + 1, inj = Math.random() < Math.min(0.6, 0.04 * n); // lightest rule: the fall is the rocks between the climber and the last bolt
+    if (inj) S.injuries++;
+    log("Fell (" + why + "), " + n + " rock" + (n > 1 ? "s" : "") + " on the rope" + (inj ? ": light injury" : ": caught") + ". Back at the last bolt.", inj ? "b" : "w");
+    var lb = S.bolts[S.bolts.length - 1]; var k = S.path.lastIndexOf(lb); S.path = S.path.slice(0, k + 1); S.cur = lb; S.sinceBolt = 0; S.grip = Math.max(15, S.grip - 10); S.onRest = false; S.sel = null; render(); }
+  function topOut() { S.done = true; log("Topped out after " + S.moves + " moves.", "o"); endCard(); }
+  function sgn(v) { return v > 0 ? "+" + v : v < 0 ? "−" + (-v) : "0"; }
+
+  // ---------- auto-climb: cheapest-risk route, played out with the same rolls ----------
+  function autoClimb() { var sg = skillGrade(+$("fSkill").value); if (S.grade > sg - 2) { log("Auto-climb needs a way at least 2 grades under your grade (" + sg + ").", "w"); return; }
+    var guard = 0; while (!S.done && guard++ < 400) { var route = plan(); if (!route || route.length < 2) { log("No route found.", "w"); break; } var nx = route[1];
+      if (S.grip < 30 && S.onRest) { rest(true); continue; } if (S.sinceBolt >= 6 && S.carried > 0 && !S.rocks[S.cur].loose) { bolt(true); } doMove(nx, true); }
+    log("Auto-climb: " + S.moves + " moves, " + S.falls + " fall" + (S.falls === 1 ? "" : "s") + ".", "o"); render(); }
+  function plan() { var n = S.rocks.length, d = new Float64Array(n).fill(1e9), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n); d[S.cur] = 0;
+    for (;;) { var u = -1, best = 1e9; for (var i = 0; i < n; i++) if (!done[i] && d[i] < best) { best = d[i]; u = i; } if (u < 0) break; done[u] = 1; if (S.rocks[u].top >= S.H - 0.01) { var r = [u]; while (prev[r[0]] >= 0) r.unshift(prev[r[0]]); return r; }
+      S.rocks[u].nb.forEach(function (v) { var rd = rdOf(u, v); if (rd <= -5) return; var c = baseRisk(Math.max(-4, Math.min(3, rd))) * HOLD[S.rocks[v].hold].c * 100 + 0.2 - (S.rocks[v].cy - S.rocks[u].cy) * 0.1; c = Math.max(0.05, c); if (d[u] + c < d[v]) { d[v] = d[u] + c; prev[v] = u; } }); }
+    return null; }
+  function rest(silent) { if (!S.onRest || S.done) return; S.grip = Math.min(100, S.grip + 35); S.min += 3; if (!silent) log("Rest: grip back to " + Math.round(S.grip) + "%.", "o"); render(); }
+  function bolt(silent) { var r = S.rocks[S.cur]; if (S.done || S.carried <= 0 || S.bolts.indexOf(S.cur) >= 0) return; if (r.loose) { log("Loose rock: no bolt here.", "w"); return; }
+    S.carried--; S.placed++; S.bolts.push(S.cur); S.sinceBolt = 0; S.min += 4; S.grip = Math.max(0, S.grip - 6); if (!silent) log("Bolt placed (" + S.carried + " left).", ""); render(); }
+
+  // ---------- end of the part ----------
+  function endCard() { var e = $("end"); e.hidden = false;
+    if (S.dead) { e.innerHTML = '<div class="card" style="border-left-color:var(--bad)"><div class="t">Ground fall</div>A free solo fall reaches the ground. In the game this is a serious injury or death, by height.</div>'; return; }
+    e.innerHTML = '<div class="card" style="border-left-color:var(--good)"><div class="t">Top of the part</div><div class="kv"><span>time</span><b>' + clock(S.min) + '</b><span>moves</span><b>' + S.moves + '</b><span>falls</span><b>' + S.falls + (S.injuries ? " (" + S.injuries + " injured)" : "") + '</b><span>bolts placed</span><b>' + S.placed + '</b></div></div>'
+      + '<div class="btns"><button id="bCollect">Collect bolts and rope</button><button id="bLeave">Leave the way equipped</button></div>';
+    $("bCollect").onclick = function () { log("Bolts and rope collected: " + S.placed + " bolts back in the bag.", "o"); e.lastChild.remove(); };
+    $("bLeave").onclick = function () { log("Way left equipped: its " + S.placed + " bolts stay on the wall for the next climb.", "o"); e.lastChild.remove(); }; }
+
+  // ---------- rock look (by the cliff's terrain: karst limestone, shield/alpine granite, desert sandstone, volcanic basalt) ----------
+  var ROCK = {
+    lime: { n: "limestone", h: 40, s: 13, L: 58, glyph: "rgba(24,22,20,.72)", joint: "#141210", lich: ["#d98a2b", "#cfd08f", "#e6e2d3", "#e8b03a"], lichP: 0.2, mossP: 0.12 },
+    gran: { n: "granite", h: 16, s: 10, L: 54, glyph: "rgba(24,20,20,.72)", joint: "#121011", lich: ["#b6c46a", "#d98a2b", "#a3b98d", "#dcd9c4"], lichP: 0.26, mossP: 0.14 },
+    sand: { n: "sandstone", h: 19, s: 44, L: 47, glyph: "rgba(36,16,8,.72)", joint: "#1c0f09", lich: ["#cfcb92", "#e2a63a", "#b8c08c"], lichP: 0.08, mossP: 0.04 },
+    basa: { n: "basalt", h: 215, s: 7, L: 31, glyph: "rgba(236,234,226,.62)", joint: "#07080a", lich: ["#cfd06a", "#e08a2b", "#b7c3a8", "#e8e6dc"], lichP: 0.24, mossP: 0.2 } };
+  var HOLDW = {
+    lime: function (t) { return { jug: 0.05 + 0.35 * (1 - t), pocket: 0.2, edge: 0.3, crimp: 0.05 + 0.3 * t, sloper: 0.05 + 0.1 * t, crack: 0.05 }; },
+    gran: function (t) { return { jug: 0.05 + 0.25 * (1 - t), crack: 0.25, edge: 0.25, crimp: 0.05 + 0.25 * t, sloper: 0.1 + 0.15 * t, pocket: 0.02 }; },
+    sand: function (t) { return { jug: 0.05 + 0.3 * (1 - t), edge: 0.2, sloper: 0.2 + 0.15 * t, pocket: 0.15, crimp: 0.05 + 0.2 * t, crack: 0.05 }; },
+    basa: function (t) { return { crack: 0.35, edge: 0.3, jug: 0.05 + 0.2 * (1 - t), crimp: 0.05 + 0.25 * t, sloper: 0.05, pocket: 0.05 }; } };
+  function inside(r, R, low) { // a point inside a (convex) rock; low pulls it toward the rock's bottom
+    var v = r.poly[Math.floor(R() * r.poly.length)]; if (low) { v = r.poly.reduce(function (a, b) { return a[1] < b[1] ? a : b; }); }
+    var u = Math.sqrt(R()) * 0.75; return [r.cx + (v[0] - r.cx) * u, r.cy + (v[1] - r.cy) * u]; }
+  function makeDeco(R) { var P = ROCK[S.rock], H = S.H, d = { streaks: [], lines: [], pat: "" };
+    S.rocks.forEach(function (r) { r.dl = (R() - 0.5) * 8; r.dh = (R() - 0.5) * 7; r.lich = []; r.moss = [];
+      var pl = P.lichP * (0.45 + 0.55 * r.cy / H) * (r.z >= 1 ? 1.4 : r.z <= -1 ? 0.5 : 1);
+      if (R() < pl) { var p = inside(r, R), col = P.lich[Math.floor(R() * P.lich.length)], rad = 0.16 + R() * 0.38, n = 10 + Math.floor(rad * 60);
+        for (var k = 0; k < n; k++) { var a = R() * 6.28, q = rad * Math.sqrt(R()) * (0.75 + 0.25 * Math.sin(a * 3 + rad * 9)); r.lich.push([p[0] + Math.cos(a) * q, p[1] + Math.sin(a) * q, 0.018 + R() * (q > rad * 0.6 ? 0.05 : 0.03), col]); } }
+      var pm = P.mossP * (1.4 - r.cy / H) * (r.z <= -1 ? 1.8 : r.z >= 2 ? 0.3 : 0.8);
+      if (R() < pm) { var lo = r.poly.reduce(function (a, b) { return a[1] < b[1] ? a : b; }), vi = r.poly.indexOf(lo), nb2 = r.poly[(vi + (R() < 0.5 ? 1 : r.poly.length - 1)) % r.poly.length], cols = ["#4d6a2a", "#66833a", "#7f9447", "#3f5a26"], n2 = 18 + Math.floor(R() * 26);
+        for (var k2 = 0; k2 < n2; k2++) { var u2 = R(), bx = lo[0] + (nb2[0] - lo[0]) * u2, by = lo[1] + (nb2[1] - lo[1]) * u2, up = Math.pow(R(), 2) * 0.45 * (1 - Math.abs(u2 - 0.4)); r.moss.push([bx + (r.cx - bx) * 0.05, by + 0.04 + up, 0.035 + R() * 0.07, cols[Math.floor(R() * 4)]]); } } });
+    // water streaks: from the bottom of standing-out rocks, down the wall
+    var ns = { lime: 0.55, gran: 0.18, sand: 0.35, basa: 0.12 }[S.rock] * H, outs = S.rocks.filter(function (r) { return r.z >= 1 && r.bot > 2; });
+    for (var i = 0; i < ns && outs.length; i++) { var r0 = outs[Math.floor(R() * outs.length)], w = 0.08 + R() * 0.3, len = 2 + R() * 9,
+      kind = S.rock === "lime" ? (R() < 0.68 ? "D" : "O") : S.rock === "sand" ? "V" : S.rock === "basa" ? "W" : "D";
+      var sx = r0.cx + (R() - 0.5) * 1.5, ns2 = 1 + Math.floor(R() * 4); for (var m2 = 0; m2 < ns2; m2++) d.streaks.push([sx + (R() - 0.5) * 0.7, r0.bot + 0.1, w * (0.5 + R()), Math.min(len * (0.5 + R() * 0.6), r0.bot), kind, R()]); }
+    if (S.rock === "sand") for (var y = 0.4 + R(); y < H; y += 0.6 + R() * 1.1) d.lines.push(["h", y, R() * 9, 0.6 + R() * 0.5]);
+    if (S.rock === "basa") for (var x = 0.5 + R() * 0.6; x < W; x += 0.9 + R() * 0.6) d.lines.push(["v", x, R() * 9, 0.5 + R() * 0.4]);
+    if (S.rock === "gran") for (var g2 = 0; g2 < Math.max(1, Math.round(H / 45)); g2++) d.lines.push(["k", R() * H, (R() - 0.5) * 1.6, 0.35 + R() * 0.5]);
+    // fine texture tile (crystals, pits, grains, vesicles)
+    var T = 34, s = "";
+    for (var j = 0; j < { gran: 26, lime: 9, sand: 30, basa: 10 }[S.rock]; j++) { var px = R() * T, py = R() * T;
+      if (S.rock === "gran") s += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (0.5 + R() * 1.1).toFixed(1) + '" fill="' + ["#1a1717", "#f4efe6", "#d9a99a", "#2b2626"][Math.floor(R() * 4)] + '" opacity=".55"/>';
+      else if (S.rock === "lime") s += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (0.6 + R() * 1.6).toFixed(1) + '" fill="#2a2724" opacity="' + (0.15 + R() * 0.25).toFixed(2) + '"/>';
+      else if (S.rock === "sand") s += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r=".6" fill="' + (R() < 0.5 ? "#f5d7b8" : "#4a2412") + '" opacity=".4"/>';
+      else s += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (0.8 + R() * 1.2).toFixed(1) + '" fill="none" stroke="#000" stroke-width=".8" opacity=".45"/>'; }
+    d.pat = '<pattern id="tex" width="' + T + '" height="' + T + '" patternUnits="userSpaceOnUse">' + s + '</pattern>';
+    d.seedN = Math.floor(R() * 900); S.deco = d; S.statKey = null; }
+
+  var statCache = "";
+  function statLayer(cur, sk, readErr, wpx, Hpx, X, Y) {
+    var cond = $("fCond").value, key = [S.seed, S.rock, wpx.toFixed(0), S.cur, sk >= 60, sk >= 40, readErr, cond].join("|");
+    if (key === S.statKey) return statCache;
+    var P = ROCK[S.rock], D = S.deco, o = [], fs = function (v) { return (v * SC).toFixed(1); };
+    o.push('<defs>' + D.pat
+      + '<linearGradient id="stD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1f22" stop-opacity=".4"/><stop offset="1" stop-color="#1d1f22" stop-opacity="0"/></linearGradient>'
+      + '<linearGradient id="stO" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8702a" stop-opacity=".5"/><stop offset="1" stop-color="#c8702a" stop-opacity="0"/></linearGradient>'
+      + '<linearGradient id="stV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a140b" stop-opacity=".6"/><stop offset="1" stop-color="#2a140b" stop-opacity="0"/></linearGradient>'
+      + '<linearGradient id="stW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9e6da" stop-opacity=".35"/><stop offset="1" stop-color="#e9e6da" stop-opacity="0"/></linearGradient>'
+      + '<filter id="mot" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + (0.9 / SC).toFixed(4) + ' ' + (1.6 / SC).toFixed(4) + '" numOctaves="3" seed="' + D.seedN + '"/><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.6 0 0 0 -0.62"/></filter>'
+      + '<filter id="grn" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="1" seed="' + (D.seedN + 3) + '"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -1.4 0.75"/></filter>'
+      + '<clipPath id="rk"><path d="' + S.rocks.map(function (r) { return "M" + r.poly.map(function (p) { return X(p[0]) + " " + Y(p[1]); }).join("L") + "Z"; }).join("") + '"/></clipPath></defs>');
+    o.push('<rect width="' + wpx.toFixed(1) + '" height="' + Hpx.toFixed(1) + '" fill="' + P.joint + '"/>');
+    var wet = cond === "wet" ? -9 : 0;
+    // rock fills: base colour by type, depth layer by lightness, a little per-rock variation
+    S.rocks.forEach(function (r) { var far = r.cy - cur.cy > 6, zs = far ? Math.max(-4, Math.min(4, r.z + Math.round(r.err * readErr))) : r.z;
+      var L = P.L + zs * 4.4 + r.dl + wet; r.d = "M" + r.poly.map(function (p) { return X(p[0]) + " " + Y(p[1]); }).join("L") + "Z";
+      o.push('<path d="' + r.d + '" fill="hsl(' + (P.h + r.dh).toFixed(0) + ' ' + P.s + '% ' + Math.max(8, Math.min(88, L)).toFixed(0) + '%)"/>'); });
+    o.push('<g clip-path="url(#rk)">');
+    o.push('<rect width="' + wpx.toFixed(1) + '" height="' + Hpx.toFixed(1) + '" fill="url(#tex)"/>');
+    o.push('<rect width="' + wpx.toFixed(1) + '" height="' + Hpx.toFixed(1) + '" filter="url(#mot)" opacity=".42"/>');
+    o.push('<rect width="' + wpx.toFixed(1) + '" height="' + Hpx.toFixed(1) + '" filter="url(#grn)" opacity=".5"/>');
+    // bedding (sandstone), columns (basalt), dykes (granite)
+    D.lines.forEach(function (l) { var p = [];
+      if (l[0] === "h") { for (var x = 0; x <= W + 0.5; x += 0.5) p.push(X(x) + " " + Y(l[1] + 0.12 * Math.sin(x * 0.7 + l[2]) + 0.05 * Math.sin(x * 2.3 + l[2]))); o.push('<path d="M' + p.join("L") + '" fill="none" stroke="#3a1a0c" stroke-width="' + (l[3] * 1.8).toFixed(1) + '" opacity=".35"/>'); }
+      else if (l[0] === "v") { for (var y = 0; y <= S.H + 0.5; y += 0.6) p.push(X(l[1] + 0.12 * Math.sin(y * 0.9 + l[2]) + ((Math.floor(y / 1.3) % 2) ? 0.08 : -0.08)) + " " + Y(y)); o.push('<path d="M' + p.join("L") + '" fill="none" stroke="#000" stroke-width="' + (l[3] * 2.4).toFixed(1) + '" opacity=".45"/>'); }
+      else { var y0 = l[1], sl = l[2]; o.push('<path d="M' + X(0) + ' ' + Y(y0) + 'L' + X(W) + ' ' + Y(y0 + sl * W / 2) + '" stroke="#efe8dc" stroke-width="' + fs(l[3]) + '" opacity=".28"/>'); } });
+    // water streaks
+    D.streaks.forEach(function (s) { var x = s[0], y = s[1], w = s[2], L = s[3], k = s[5];
+      o.push('<path d="M' + X(x - w / 2) + ' ' + Y(y) + 'C' + X(x - w / 2 + 0.35 * (k - 0.5)) + ' ' + Y(y - L * 0.4) + ' ' + X(x - w * 0.15 - 0.3 * (k - 0.5)) + ' ' + Y(y - L * 0.8) + ' ' + X(x) + ' ' + Y(y - L) + 'C' + X(x + w * 0.2 - 0.3 * (k - 0.5)) + ' ' + Y(y - L * 0.7) + ' ' + X(x + w / 2 + 0.35 * (k - 0.5)) + ' ' + Y(y - L * 0.3) + ' ' + X(x + w / 2) + ' ' + Y(y) + 'Z" fill="url(#st' + s[4] + ')"/>'); });
+    // relief: light on upward faces, shade under standing-out rocks (cast on the rock below)
+    S.rocks.forEach(function (r) { var n = r.poly.length;
+      for (var i = 0; i < n; i++) { var p = r.poly[i], q = r.poly[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey); if (len < 0.25) continue;
+        var nx = ey / len, ny = -ex / len, mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if (nx * (mx - r.cx) + ny * (my - r.cy) < 0) { nx = -nx; ny = -ny; }
+        if (my < 0.05 || my > S.H - 0.05 || mx < 0.05 || mx > W - 0.05) continue;
+        var ins = 2.2 / SC, ax = p[0] + (r.cx - p[0]) * 0.04 - nx * ins, ay = p[1] + (r.cy - p[1]) * 0.04 - ny * ins, bx = q[0] + (r.cx - q[0]) * 0.04 - nx * ins, by = q[1] + (r.cy - q[1]) * 0.04 - ny * ins;
+        if (ny > 0.35) o.push('<path d="M' + X(ax) + ' ' + Y(ay) + 'L' + X(bx) + ' ' + Y(by) + '" stroke="' + (cond === "cold" ? "#f4f8ff" : "#fff6e2") + '" stroke-width="' + (cond === "cold" ? 3.2 : 2) + '" stroke-linecap="round" opacity="' + (cond === "cold" ? 0.75 : 0.22 + 0.04 * Math.max(0, r.z)) + '"/>');
+        else if (ny < -0.35 && r.z > -3) { var sw = 3 + 2.2 * Math.max(0, r.z + 2), off = sw / 2 / SC + 0.5 / SC; o.push('<path d="M' + X(p[0]) + ' ' + Y(p[1] - off) + 'L' + X(q[0]) + ' ' + Y(q[1] - off) + '" stroke="#000" stroke-width="' + sw.toFixed(1) + '" opacity="' + (0.14 + 0.03 * Math.max(0, r.z)) + '"/>'); } } });
+    // moss and lichen
+    S.rocks.forEach(function (r) { r.moss.forEach(function (m) { o.push('<circle cx="' + X(m[0]) + '" cy="' + Y(m[1]) + '" r="' + fs(m[2]) + '" fill="' + m[3] + '" opacity="' + (cond === "wet" ? 0.95 : 0.8) + '"/>'); });
+      r.lich.forEach(function (m) { o.push('<circle cx="' + X(m[0]) + '" cy="' + Y(m[1]) + '" r="' + fs(m[2]) + '" fill="' + m[3] + '" opacity=".85"/>'); }); });
+    if (cond === "wet") o.push('<rect width="' + wpx.toFixed(1) + '" height="' + Hpx.toFixed(1) + '" fill="#0d1a24" opacity=".18"/>');
+    o.push('</g>');
+    // joints between rocks
+    o.push('<path d="' + S.rocks.map(function (r) { return r.d; }).join("") + '" fill="none" stroke="' + P.joint + '" stroke-width="2.4" stroke-linejoin="round"/>');
+    S.rocks.forEach(function (r) { var far = r.cy - cur.cy > 6;
+      if (r.loose && sk >= 40) o.push('<path d="' + r.d + '" fill="none" stroke="#e0a23a" stroke-width="1.3" stroke-dasharray="3 3" opacity=".85"/>');
+      if (!far || sk >= 60) o.push(holdGlyph(r, +X(r.cx), +Y(r.cy), far)); });
+    if (cond === "dark") o.push('<rect width="' + wpx.toFixed(1) + '" height="' + Hpx.toFixed(1) + '" fill="#0b1440" opacity=".38" pointer-events="none"/>');
+    S.statKey = key; statCache = o.join(""); return statCache; }
+
+  // ---------- drawing ----------
+  var SC = 30;
+  function render(scroll) {
+    var box = $("wallbox"), wpx = Math.max(280, box.clientWidth - 2); SC = wpx / W; var Hpx = S.H * SC, svg = $("wall");
+    svg.setAttribute("viewBox", "0 0 " + wpx.toFixed(1) + " " + Hpx.toFixed(1)); svg.style.height = Hpx + "px";
+    function X(x) { return (x * SC).toFixed(1); } function Y(y) { return ((S.H - y) * SC).toFixed(1); }
+    var sk = +$("fSkill").value, readErr = sk < 30 ? 1 : sk < 60 ? 0.7 : 0.35, cur = S.rocks[S.cur], out = [];
+    var reach = {}; if (!S.done) cur.nb.forEach(function (v) { reach[v] = moveInfo(v); });
+    out.push(statLayer(cur, sk, readErr, wpx, Hpx, X, Y));
+    // rope: from the rig's anchor through each bolt to the climber
+    var pts = S.bolts.concat([S.cur]).map(function (i) { var r = S.rocks[i]; return X(r.cx) + " " + Y(r.cy); });
+    if ($("fMode").value === "rig") out.push('<path d="M' + pts.join("L") + '" fill="none" stroke="#e9d27a" stroke-width="2" stroke-linejoin="round" opacity=".9"/>');
+    // reachable rocks with their RD
+    Object.keys(reach).forEach(function (k) { var m = reach[k], r = S.rocks[k], d = "M" + r.poly.map(function (p) { return X(p[0]) + " " + Y(p[1]); }).join("L") + "Z", x = +X(r.cx), y = +Y(r.cy) + 15, sel = S.sel === +k;
+      if (m.imp) { out.push('<path d="' + d + '" fill="none" stroke="#e0464e" stroke-width="1.6" stroke-dasharray="4 3"/>'); out.push('<path d="M' + (x - 6) + ' ' + (y - 6) + 'l12 12m0 -12l-12 12" stroke="#e0464e" stroke-width="2.2"/>'); return; }
+      out.push('<path d="' + d + '" fill="' + (sel ? "rgba(47,125,246,.28)" : "rgba(47,125,246,.08)") + '" stroke="#2f7df6" stroke-width="' + (sel ? 3.2 : 2) + '" data-r="' + k + '" style="cursor:pointer"/>');
+      var bg = m.rest ? "#5fb36b" : m.rd < 0 ? "#3a2226" : "#1e2a3d", fg = m.rest ? "#10210f" : "#efe6d2";
+      out.push('<g pointer-events="none"><rect x="' + (x - 15) + '" y="' + (y - 9) + '" width="30" height="17" rx="4" fill="' + bg + '" stroke="#2f7df6" stroke-width="1"/><text x="' + x + '" y="' + (y + 4) + '" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11.5" font-weight="600" fill="' + fg + '">' + (m.rest ? "R" + sgn(m.rd) : sgn(m.rd)) + '</text></g>'); });
+    // bolts
+    S.bolts.forEach(function (i, n) { var r = S.rocks[i], x = +X(r.cx) + 9, y = +Y(r.cy) - 9; out.push(n === 0 ? '<g><rect x="' + (x - 7) + '" y="' + (y - 5) + '" width="14" height="10" rx="2" fill="#2a2e36" stroke="#cfd5de" stroke-width="1.4"/><text x="' + x + '" y="' + (y + 3.5) + '" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="8" fill="#cfd5de">RIG</text></g>' : '<circle cx="' + x + '" cy="' + y + '" r="4.5" fill="#16181c" stroke="#cfd5de" stroke-width="2"/>'); });
+    // climber
+    out.push('<circle cx="' + X(cur.cx) + '" cy="' + Y(cur.cy) + '" r="9" fill="#e8632b" stroke="#fff3e6" stroke-width="2.5"/>');
+    // height scale every 10 m
+    for (var m = 10; m < S.H; m += 10) out.push('<path d="M0 ' + Y(m) + 'h10" stroke="#9ba1ab" stroke-width="1"/><text x="13" y="' + (+Y(m) + 4) + '" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9ba1ab">' + m + ' m</text>');
+    svg.innerHTML = out.join("");
+    // panel
+    var gp = S.grip; $("gripBar").style.width = gp + "%"; $("gripBar").style.background = gp > 50 ? "var(--good)" : gp > 25 ? "var(--warn)" : "var(--bad)"; $("gripTxt").textContent = Math.round(gp) + "%";
+    $("exBar").style.width = S.ex + "%"; $("exBar").style.background = "var(--accent)"; $("exTxt").textContent = Math.round(S.ex) + "%";
+    $("sTime").textContent = clock(S.min); $("sH").textContent = Math.round(Math.max(0, cur.cy)) + " m"; $("sBolts").textContent = S.carried; $("sFall").textContent = $("fMode").value === "solo" ? "ground" : (S.sinceBolt + 1) + " r";
+    var sg = skillGrade(+$("fSkill").value), lp = CLIMB_LONG[Math.floor(+$("fSkill").value / 10)], kind = S.H >= 100 ? "long climb part" : "classic";
+    $("skTxt").textContent = "· " + $("fSkill").value + " → grade " + sg;
+    $("chips").innerHTML = '<span class="chip g">Grade ' + S.grade + '</span><span class="chip">' + S.H + ' m · ' + kind + '</span><span class="chip">' + ROCK[S.rock].n + '</span><span class="chip">' + COND[$("fCond").value].n + '</span><span class="chip">' + ($("fMode").value === "rig" ? "belayed by the rig" : "free solo") + '</span><span class="chip">your grade ' + sg + '</span>';
+    var closed = S.grade > sg; $("banner").hidden = !closed; if (closed) $("banner").textContent = "Grade " + S.grade + " is above your grade (" + sg + "): this way is closed to you. Lower the grade or raise the skill below.";
+    $("bMove").disabled = closed || S.done || S.sel === null || (reach[S.sel] && reach[S.sel].imp);
+    $("bRest").disabled = closed || S.done || !S.onRest; $("bBolt").disabled = closed || S.done || S.carried <= 0 || $("fMode").value === "solo";
+    $("bAuto").disabled = closed || S.done || S.grade > sg - 2;
+    var c = $("card");
+    if (S.sel !== null && reach[S.sel]) { var m2 = reach[S.sel]; c.innerHTML = '<div class="t">Next move</div><div class="kv"><span>RD</span><b>' + sgn(m2.rd) + (m2.rest ? " · rest" : m2.imp ? " · impossible" : m2.rd < 0 ? " · leaning out" : " · leaning back") + '</b><span>hold</span><b>' + HOLD[m2.hold].n + '</b><span>grip cost</span><b>' + m2.cost.toFixed(1) + '%</b><span>time</span><b>' + m2.min.toFixed(1) + ' min</b><span>fall risk</span><b style="color:' + (m2.risk >= 0.08 ? "var(--bad)" : m2.risk >= 0.03 ? "var(--warn)" : "var(--good)") + '">' + (m2.risk * 100).toFixed(1) + '%</b></div>'; }
+    else c.innerHTML = '<div class="t">Next move</div><div>' + (S.done ? "Part finished." : S.onRest ? "On a rest: Rest recovers grip. Or tap a rock outlined in blue." : "Tap a rock outlined in blue.") + '</div>';
+    if (scroll) { box.scrollTop = Math.max(0, +Y(cur.cy) - box.clientHeight * 0.6); }
+  }
+  function holdGlyph(r, x, y, far) { var s = '<g pointer-events="none" opacity="' + (far ? 0.45 : 0.85) + '" stroke="' + ROCK[S.rock].glyph + '" fill="none" stroke-width="1.6" stroke-linecap="round">';
+    switch (r.hold) {
+      case "jug": s += '<path d="M' + (x - 5) + ' ' + (y - 3) + 'q5 8 10 0"/>'; break;
+      case "edge": s += '<path d="M' + (x - 6) + ' ' + y + 'h12"/>'; break;
+      case "crimp": s += '<path d="M' + (x - 4) + ' ' + (y - 1.5) + 'h8M' + (x - 4) + ' ' + (y + 1.5) + 'h8" stroke-width="1.1"/>'; break;
+      case "sloper": s += '<path d="M' + (x - 6) + ' ' + (y + 2) + 'q6 -7 12 0"/>'; break;
+      case "pocket": s += '<circle cx="' + x + '" cy="' + y + '" r="2.6"/>'; break;
+      case "crack": s += '<path d="M' + x + ' ' + (y - 7) + 'l-2 4l3 3l-2 4"/>'; break; }
+    return s + '</g>'; }
+  function clock(m) { var h = Math.floor(m / 60), mm = Math.round(m % 60); if (mm === 60) { h++; mm = 0; } return h + ":" + (mm < 10 ? "0" : "") + mm; }
+  function log(t, cls) { var d = document.createElement("div"); d.textContent = t; if (cls) d.className = cls; var l = $("log"); l.prepend(d); }
+
+  // ---------- input ----------
+  $("wall").addEventListener("click", function (e) { var k = e.target.getAttribute && e.target.getAttribute("data-r"); if (k === null || S.done) return; k = +k; if (S.sel === k) { doMove(k); render(true); } else { S.sel = k; render(); } });
+  $("bMove").onclick = function () { if (S.sel !== null) { doMove(S.sel); render(true); } };
+  $("bRest").onclick = function () { rest(); };
+  $("bBolt").onclick = function () { bolt(); };
+  $("bAuto").onclick = function () { autoClimb(); render(true); };
+  $("bNew").onclick = function () { $("log").innerHTML = ""; $("end").hidden = true; build((Math.random() * 1e9) | 0); };
+  ["fGrade", "fH", "fRock", "fBolts"].forEach(function (id) { $(id).onchange = function () { $("log").innerHTML = ""; $("end").hidden = true; build(S.seed); }; });
+  ["fCond", "fMode", "fSkill"].forEach(function (id) { $(id).oninput = function () { render(); }; });
+  window.addEventListener("resize", function () { render(); });
+  build(20261114);
+})();
+</script>

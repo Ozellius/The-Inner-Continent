@@ -1,0 +1,343 @@
+<title>Map Overlays</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=EB+Garamond:wght@400;500;600&display=swap">
+<style>
+/* Layout: an Atlas sheet (35, ria coast) fills the stage with the overlays on top; the legend panel sits right; clock, skills and actions under the map. Single dark interface look. */
+:root{
+  --bench:#141518; --panel:#1C1E22; --line:#34373d; --cream:#EFE6D2; --dim:#a7a090;
+  --amber:#E8A33B; --amber-dim:#8a6224; --orange:#E8632B; --blue:#2F7DF6;
+  --ui:"IBM Plex Mono",ui-monospace,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  color-scheme:dark;
+}
+html,body{min-height:100%}
+[hidden]{display:none!important}
+body{background:var(--bench);color:var(--cream);font-family:var(--ui);font-size:13px;line-height:1.45}
+.wrap{max-width:1360px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 32px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:17px;margin:0;font-weight:600;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--dim);max-width:86ch;font-size:12.5px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:12px}
+.stage{position:relative;height:660px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#a9cfe4;touch-action:none;cursor:grab}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{position:absolute;left:10px;top:10px;background:rgba(28,30,34,.88);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:11.5px;white-space:pre;pointer-events:none;font-variant-numeric:tabular-nums}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--amber);background:#141518}
+.menu{position:absolute;min-width:210px;background:rgba(28,30,34,.97);border:1px solid var(--amber);border-radius:5px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:3}
+.menu .h{padding:6px 10px;border-bottom:1px solid var(--amber-dim);color:var(--amber);font-size:11.5px;letter-spacing:.04em}
+.menu button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:6px 10px;color:var(--cream)}
+.menu button:hover:not(:disabled){background:#2a2d33}
+.menu button:disabled{color:#6d6a63;cursor:default}
+.menu .why{color:var(--orange);font-size:11px}
+aside{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:660px;overflow:auto}
+aside h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 4px;font-weight:600}
+.layers{display:flex;flex-direction:column;gap:2px}
+.layers label{display:grid;grid-template-columns:18px 1fr;align-items:center;gap:6px;padding:2px 4px;border-radius:3px;cursor:pointer}
+.layers label:hover{background:#25282d}
+.key{display:grid;grid-template-columns:22px 1fr;gap:3px 8px;align-items:center;font-size:12px;margin:2px 0 6px 24px}
+.key canvas{width:16px;height:16px}
+.key span.sw{width:14px;height:10px;border-radius:2px;display:block}
+input[type=checkbox],input[type=range]{accent-color:var(--amber)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;color:var(--dim);font-size:12px}
+.bar label{display:flex;align-items:center;gap:6px}
+button,select{font:inherit;font-size:12px;color:var(--cream);background:#22252a;border:1px solid var(--line);border-radius:4px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--amber)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#status{color:var(--amber)}
+.notes{margin:0;padding-left:18px;color:var(--dim);font-size:12px;max-width:92ch}
+.notes li{margin:2px 0}.notes b{color:var(--cream);font-weight:500}
+@media (max-width:920px){.main{grid-template-columns:1fr}.stage{height:68vh}aside{max-height:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Map Overlays</h1>
+    <p>Third pass, on a real Atlas sheet (35, ria coast, 1 px = 8 m, about 8 by 4.5 km). Click to walk the character somewhere: sight is worked out from the terrain, so herds and marks behind a ridge stay hidden. Right-click a herd group for its actions.</p>
+  </header>
+  <div class="main">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div id="hud"></div>
+      <div id="loading">Loading the Atlas sheet…</div>
+      <div class="menu" id="menu" hidden></div>
+    </div>
+    <aside>
+      <section><h2>Layers</h2><div class="layers" id="layers"></div></section>
+      <section><h2>Marks</h2><div id="legend"></div></section>
+      <section><h2>Character</h2>
+        <div class="layers">
+          <label><input type="checkbox" id="sk-track"><span>Tracking 40 (sees herds farther)</span></label>
+          <label><input type="checkbox" id="sk-we" checked><span>Weather 70</span></label>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <div class="bar">
+    <button id="play">Play</button>
+    <label for="time">Game time <input id="time" type="range" min="0" max="48" step="0.05" value="8"></label><span id="tval"></span>
+    <label for="moon">Moon <select id="moon"><option value="spring">Full moon (spring tides)</option><option value="neap">Quarter (neap tides)</option></select></label>
+    <button id="sky">Analyse the sky</button>
+    <span id="status"></span>
+  </div>
+  <ul class="notes">
+    <li><b>Marks:</b> four kinds only, each with one icon: plants, animal signs, camps, my marks. Colour gives the sub-kind (see the legend). Details on hover.</li>
+    <li><b>Herds:</b> the herd's own zone is never drawn. Its groups are dot-matrix shapes, bigger in the middle and smaller at the edge, slowly changing shape, the whole herd stretched toward where it is going. Land herds walk by terrain (slope costs, water closed) between grazing and resting spots, and prefer the animal trails. Trails are fixed when the world is made; a stretch shows once found: within 150 m without Tracking, as far as the eye sees with it. Trails are drawn like paths (rounded corners, a small wobble), and found pieces join across short gaps of seen ground. Each group is discovered by sight on its own; Tracking 40 sees farther, never through a ridge or the unknown.</li>
+    <li><b>Front:</b> the weather front is a line with triangles pointing where it moves, drawn only after Analyse the sky with Weather 70, and it ages like any other information.</li>
+  </ul>
+</div>
+
+<script>
+"use strict";
+/* ---------------- sheet data ---------------- */
+const SW=1040,SH=560,MPP=8,NX=261,NY=141,G=4;   // sheet units, metres per unit, height grid
+let IMG=null,F=null,WAT=null;
+function Fat(u,v){if(!F)return 0;const x=Math.max(0,Math.min(NX-1.001,u/G)),y=Math.max(0,Math.min(NY-1.001,v/G));const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j;
+  const a=F[j*NX+i],b=F[j*NX+i+1],c=F[(j+1)*NX+i],d=F[(j+1)*NX+i+1];return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy;}
+function wet(u,v){const i=Math.max(0,Math.min(NX-1,Math.round(u/G))),j=Math.max(0,Math.min(NY-1,Math.round(v/G)));return WAT[j*NX+i]>0||F[j*NX+i]<0;}
+
+/* ---------------- view ---------------- */
+const stage=document.getElementById("stage"),cv=document.getElementById("cv"),ctx=cv.getContext("2d");
+let dpr=1,vw=1,vh=1;const cam={u:520,v:280,z:1.6};   // z = screen px per sheet unit
+function resize(){dpr=Math.min(2,devicePixelRatio||1);const r=stage.getBoundingClientRect();vw=Math.round(r.width*dpr);vh=Math.round(r.height*dpr);cv.width=vw;cv.height=vh;}
+window.addEventListener("resize",resize);resize();
+const SX=u=>(u-cam.u)*cam.z*dpr+vw/2,SY=v=>(v-cam.v)*cam.z*dpr+vh/2;
+const UX=x=>(x-vw/2)/(cam.z*dpr)+cam.u,UY=y=>(y-vh/2)/(cam.z*dpr)+cam.v;
+const JF='"EB Garamond",Georgia,serif',UF='"IBM Plex Mono",ui-monospace,monospace';
+
+/* ---------------- layers ---------------- */
+const LAYERS=[["tide","Tide band",true],["herds","Herds",true],["marks","Marks",true],["route","Route",true],["front","Weather front",true],["grid","Grid",true],["names","Names",true],["fog","Unknown ground",true]];
+const on={};
+(function(){const box=document.getElementById("layers");LAYERS.forEach(([k,label,def])=>{on[k]=def;const l=document.createElement("label");l.innerHTML=`<input type="checkbox" ${def?"checked":""}><span>${label}</span>`;
+  l.querySelector("input").onchange=e=>{on[k]=e.target.checked;};box.appendChild(l);});})();
+
+/* ---------------- icons: four kinds, colour = sub-kind ---------------- */
+const ICON={plant:new Path2D("M8 15V8M8 9C8 5 5 3 2 3C2 7 5 9 8 9ZM8 8C8 4 11 2 14 2C14 6 11 8 8 8Z"),
+  sign:new Path2D("M5 9a2.2 2.6 0 1 0 0 .1M11 9a2.2 2.6 0 1 0 0 .1M8 5a1.6 1.8 0 1 0 0 .1M8 14a3 2.2 0 1 0 0 .1"),
+  camp:new Path2D("M8 1.5L0.5 14.5H15.5ZM8 6.5L5.2 14.5H10.8Z"),
+  mine:new Path2D("M4 15V2H12L10 5L12 8H4")};
+const SUB={plant:{berries:["#7d4652","Berries"],greens:["#55703f","Greens and leaves"],fungi:["#7a5c3e","Mushrooms"],roots:["#86592f","Roots and tubers"],nuts:["#5f4a2c","Nuts and seeds"],shore:["#3f5f5a","Shore food"],unknown:["#5a5852","Not identified"]},
+  sign:{tracks:["#5e4a30","Tracks"],droppings:["#6b5a3e","Droppings"],other:["#4e4a44","Other signs"]},
+  camp:{mine:["#E8632B","My camps"],old:["#a8502a","Old or lost team camps"]},
+  mine:{note:["#c4552a","My marks and notes"]}};
+function drawIcon(kind,x,y,size,col,alpha){ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.translate(x-size/2,y-size/2);ctx.scale(size/16,size/16);ctx.fillStyle=col;ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.lineCap="round";ctx.lineJoin="round";
+  if(kind==="plant"){ctx.fill(ICON.plant);ctx.stroke(ICON.plant);}else if(kind==="camp"){ctx.fill(ICON.camp,"evenodd");ctx.fillRect(1,14.2,14,1.3);}else if(kind==="mine"){ctx.stroke(ICON.mine);ctx.fill(new Path2D("M4 2H12L10 5L12 8H4Z"));}else ctx.fill(ICON[kind]);ctx.restore();}
+(function legend(){const box=document.getElementById("legend");const names={plant:"Plants",sign:"Animal signs",camp:"Camps",mine:"My marks"};
+  for(const k in SUB){const h=document.createElement("div");h.style.cssText="display:flex;gap:8px;align-items:center;margin-top:4px";const c=document.createElement("canvas");c.width=32;c.height=32;c.style.cssText="width:16px;height:16px";
+    h.appendChild(c);h.appendChild(document.createTextNode(names[k]));box.appendChild(h);const x=c.getContext("2d");const save=ctx;
+    const k2=document.createElement("div");k2.className="key";for(const s in SUB[k]){const [col,label]=SUB[k][s];k2.innerHTML+=`<span class="sw" style="background:${col}"></span><span>${label}</span>`;}box.appendChild(k2);
+    // draw icon into legend canvas
+    const tmp=ctx;window.__lc=x;x.save();x.scale(2,2);x.fillStyle="#cfc6b2";x.strokeStyle="#cfc6b2";x.lineWidth=1.8;x.lineCap="round";if(k==="plant"){x.fill(ICON.plant);x.stroke(ICON.plant);}else if(k==="mine"){x.stroke(ICON.mine);x.fill(new Path2D("M4 2H12L10 5L12 8H4Z"));}else x.fill(ICON[k]);x.restore();}})();
+
+/* ---------------- world content (sheet units) ---------------- */
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+let marks=[];
+function makeMarks(){const r=rng(5);marks=[];const plantSubs=["berries","greens","fungi","roots","nuts"];
+  for(let i=0;i<46;i++){let u,v,tries=0;do{u=360+r()*660;v=20+r()*520;tries++;}while(wet(u,v)&&tries<50);if(wet(u,v))continue;
+    const sub=r()<.15?"unknown":plantSubs[Math.floor(r()*5)];marks.push({k:"plant",sub,u,v,age:r()*80,t:sub==="unknown"?"Something here, not identified":{berries:"Raven berry",greens:"Horn angelica",fungi:"Ash morel",roots:"Sweet root",nuts:"Pine nuts"}[sub]});}
+  for(let i=0;i<10;i++){let u,v,tries=0;do{u=330+r()*120;v=60+r()*480;tries++;}while(!(Fat(u,v)>-1.5&&Fat(u,v)<1.5)&&tries<200);marks.push({k:"plant",sub:"shore",u,v,age:r()*30,t:r()<.5?"Blue mussels":"Oar kelp"});}
+  for(let i=0;i<10;i++){let u,v,tries=0;do{u=450+r()*560;v=40+r()*480;tries++;}while(wet(u,v)&&tries<50);marks.push({k:"sign",sub:r()<.6?"tracks":"droppings",u,v,age:r()*40,t:r()<.6?"Moss deer tracks":"Fox droppings"});}
+  marks.push({k:"camp",sub:"mine",u:640,v:300,age:0,t:"Camp, night 13"});marks.push({k:"camp",sub:"old",u:880,v:150,age:0,t:"Old camp, Grieve party"});
+  marks.push({k:"mine",sub:"note",u:560,v:250,age:0,t:"good water, cold"});marks.push({k:"mine",sub:"note",u:760,v:420,age:0,t:"ford at low water?"});}
+const ROUTE=[[500,330],[560,300],[640,300],[720,260],[800,220],[880,150]];
+const NAMES=[{u:600,v:322,t:"Aber Long",water:true,alias:"the Long Inlet"},{u:140,v:300,t:"The Sounding Sea",water:true},{u:930,v:70,t:"Heath of the Granites",alias:null,team:"Grieve's Heath"},{u:833,v:110,t:"Still Tarn",water:true}];
+
+/* ---------------- herds: hidden zone, dotted groups, terrain-aware movement ---------------- */
+const SPEC={deer:{name:"Moss deer",col:"#6a5236",land:true,R:52,groups:[6,9],per:[4,14],speed:75,range:230,rest:[2,4]},
+  wolf:{name:"Grey wolves",col:"#5b4652",land:true,R:16,groups:[1,2],per:[2,4],speed:300,range:380,rest:[1,3]},
+  geese:{name:"Tundra geese",col:"#6f6236",land:false,R:32,groups:[8,12],per:[5,20]},seal:{name:"Harbour seals",col:"#525760",land:false,R:18,groups:[2,4],per:[3,9]}};
+let herds=[];
+// the same idea as the player's movement, simplified: cost grows with slope, water is closed to land animals
+let TRAILCELL=null;
+function stepCost(i0,j0,i1,j1){const k1=j1*NX+i1;if(WAT[k1]>0||F[k1]<0)return Infinity;const d=Math.hypot(i1-i0,j1-j0)*(TRAILCELL&&TRAILCELL[k1]?.45:1);const slope=Math.abs(F[k1]-F[j0*NX+i0])/(d*G*MPP);return d*(1+40*slope*slope+(slope>.45?50:0));}
+function astar(a,b){const N=NX*NY,gS=new Float32Array(N).fill(Infinity),from=new Int32Array(N).fill(-1),open=[[0,a]],closed=new Uint8Array(N);gS[a]=0;const bi=b%NX,bj=(b/NX)|0;
+  while(open.length){let bestI=0;for(let k=1;k<open.length;k++)if(open[k][0]<open[bestI][0])bestI=k;const [,c]=open.splice(bestI,1)[0];if(c===b)break;if(closed[c])continue;closed[c]=1;const ci=c%NX,cj=(c/NX)|0;
+    for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){if(!di&&!dj)continue;const ni=ci+di,nj=cj+dj;if(ni<0||nj<0||ni>=NX||nj>=NY)continue;const n=nj*NX+ni;if(closed[n])continue;const g=gS[c]+stepCost(ci,cj,ni,nj);if(g<gS[n]){gS[n]=g;from[n]=c;open.push([g+Math.hypot(ni-bi,nj-bj),n]);}}
+    if(open.length>4000)open.sort((x,y)=>x[0]-y[0]).length=2000;}
+  if(from[b]<0)return null;const path=[];for(let c=b;c>=0;c=from[c]){path.push([(c%NX)*G,((c/NX)|0)*G]);if(c===a)break;}return path.reverse();}
+function smooth(path){if(path.length<3)return path;let p=path;for(let it=0;it<2;it++){const q=[p[0]];for(let k=0;k<p.length-1;k++){q.push([p[k][0]*.75+p[k+1][0]*.25,p[k][1]*.75+p[k+1][1]*.25],[p[k][0]*.25+p[k+1][0]*.75,p[k][1]*.25+p[k+1][1]*.75]);}q.push(p[p.length-1]);p=q;}return p;}
+function makeSchedule(h){const S=SPEC[h.sp],r=rng(h.seed*31);const legs=[];let t=-18,cur=[h.hu,h.hv];
+  const pickGoal=()=>{for(let k=0;k<60;k++){const a=r()*Math.PI*2,d=S.range*(.3+.7*r());const u=h.hu+Math.cos(a)*d,v=h.hv+Math.sin(a)*d;const i=Math.round(u/G),j=Math.round(v/G);
+    if(i<2||j<2||i>NX-3||j>NY-3)continue;if(WAT[j*NX+i]>0||F[j*NX+i]<1)continue;return [i*G,j*G];}return null;};
+  while(t<60){const goal=pickGoal();if(!goal)break;const a=Math.round(cur[1]/G)*NX+Math.round(cur[0]/G),b=Math.round(goal[1]/G)*NX+Math.round(goal[0]/G);const path=astar(a,b);
+    if(!path||path.length<2){continue;}const sp=smooth(path);let L=0;const cum=[0];for(let k=1;k<sp.length;k++){L+=Math.hypot(sp[k][0]-sp[k-1][0],sp[k][1]-sp[k-1][1]);cum.push(L);}
+    const dur=L/S.speed;legs.push({t0:t,t1:t+dur,pts:sp,cum,L});t+=dur;const rest=S.rest[0]+r()*(S.rest[1]-S.rest[0]);legs.push({t0:t,t1:t+rest,pts:[goal],cum:[0],L:0});t+=rest;cur=goal;}
+  h.legs=legs;}
+function posAt(h,t){const S=SPEC[h.sp];
+  if(!S.land){const w=t/24*Math.PI*2+h.seed;const u=h.hu+Math.sin(w)*S.R*1.4,v=h.hv+Math.sin(w*2)*S.R*.6;const u2=h.hu+Math.sin(w+.05)*S.R*1.4,v2=h.hv+Math.sin(w*2+.1)*S.R*.6;const l=Math.hypot(u2-u,v2-v)||1;return {u,v,dir:[(u2-u)/l,(v2-v)/l],moving:true};}
+  const leg=h.legs.find(l=>t>=l.t0&&t<l.t1)||h.legs[h.legs.length-1];if(!leg)return {u:h.hu,v:h.hv,dir:[1,0],moving:false};
+  if(leg.L===0){const prev=h.legs[h.legs.indexOf(leg)-1];const d=prev?prev.lastDir||[1,0]:[1,0];return {u:leg.pts[0][0],v:leg.pts[0][1],dir:d,moving:false};}
+  const dist=(t-leg.t0)/(leg.t1-leg.t0)*leg.L;let k=1;while(k<leg.cum.length-1&&leg.cum[k]<dist)k++;const a=leg.pts[k-1],b=leg.pts[k],f=(dist-leg.cum[k-1])/Math.max(1e-6,leg.cum[k]-leg.cum[k-1]);
+  const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;const dir=[(b[0]-a[0])/l,(b[1]-a[1])/l];leg.lastDir=dir;return {u:a[0]+(b[0]-a[0])*f,v:a[1]+(b[1]-a[1])*f,dir,moving:true};}
+function makeHerds(){const defs=[["deer",720,360,1],["deer",900,300,2],["wolf",820,200,3],["geese",470,360,4],["seal",300,180,5]];
+  herds=defs.map(([sp,u,v,seed])=>{const r=rng(seed*17),S=SPEC[sp];const n=S.groups[0]+Math.floor(r()*(S.groups[1]-S.groups[0]+1));const groups=[];
+    for(let i=0;i<n;i++){const a=r()*Math.PI*2,d=i===0?0:Math.sqrt(r())*.85;const size=1-.7*d;groups.push({a,d,size,seed:r()*100,count:Math.round(S.per[0]+(S.per[1]-S.per[0])*size*r()),seen:-1,lastU:0,lastV:0});}
+    const h={sp,hu:u,hv:v,u,v,dir:[1,0],groups,seed,active:false};if(S.land)makeSchedule(h);return h;});}
+function noise1(x){const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);const h=n=>{let q=Math.imul(n,374761393)^0x5bd1e995;q=Math.imul(q^(q>>>13),1274126177);return ((q^(q>>>16))>>>0)/4294967296;};return h(i)+(h(i+1)-h(i))*u;}
+function groupPos(h,g){const S=SPEC[h.sp];let x=Math.cos(g.a)*g.d*S.R,y=Math.sin(g.a)*g.d*S.R;
+  // deform toward the way of moving (no rotation): points ahead are pushed further, points behind pulled in
+  const dot=(x*h.dir[0]+y*h.dir[1])/(S.R||1);const k=(h.moving?.35:.1)*dot;x+=h.dir[0]*k*S.R;y+=h.dir[1]*k*S.R;return [h.u+x,h.v+y];}
+// the herd's centre is always simulated (cheap); its groups are only worked out when a player could see them
+let sightRange=1500;
+/* animal trails: fixed at world generation from the terrain (biome sets how dense: here a temperate coast), revealed by skill */
+let TRAILS=[];
+function makeTrails(){const r=rng(77);const nodes=[];let tries=0;
+  // few nodes, well apart: long trails rather than many short links
+  while(nodes.length<16&&tries<6000){tries++;const i=3+Math.floor(r()*(NX-6)),j=3+Math.floor(r()*(NY-6)),k=j*NX+i;if(WAT[k]>0||F[k]<2)continue;
+    const nearWater=[[-3,0],[3,0],[0,-3],[0,3]].some(([a,b])=>WAT[(j+b)*NX+(i+a)]>0);const slope=Math.abs(F[k+1]-F[k-1])+Math.abs(F[k+NX]-F[k-NX]);
+    if(!nearWater&&slope>6&&r()<.8)continue;if(nodes.some(n=>Math.hypot(n[0]-i,n[1]-j)<22))continue;nodes.push([i,j]);}
+  const edges=[];const has=new Set();nodes.forEach((n,a)=>{const near=nodes.map((m,b)=>[Math.hypot(m[0]-n[0],m[1]-n[1]),b]).filter(x=>x[1]!==a).sort((x,y)=>x[0]-y[0]).slice(0,2);
+    near.forEach(([d,b])=>{if(d>85)return;const key=a<b?a+"-"+b:b+"-"+a;if(!has.has(key)){has.add(key);edges.push([a,b]);}});});
+  TRAILCELL=new Uint8Array(NX*NY);const segs=[];
+  edges.forEach(([a,b])=>{const path=astar(nodes[a][1]*NX+nodes[a][0],nodes[b][1]*NX+nodes[b][0]);if(!path||path.length<4)return;segs.push({a,b,path});path.forEach(([u,v])=>{TRAILCELL[Math.round(v/G)*NX+Math.round(u/G)]=1;});});
+  // chain links through nodes with exactly two links, so one trail runs on instead of stopping at every node
+  const deg=new Map();segs.forEach(sg=>{deg.set(sg.a,(deg.get(sg.a)||0)+1);deg.set(sg.b,(deg.get(sg.b)||0)+1);});const used=new Set();
+  const chains=[];const take=(start,i0)=>{let pts=[],node=start,i=i0;while(i>=0&&!used.has(i)){used.add(i);const sg=segs[i];const fwd=sg.a===node;const pp=fwd?sg.path:sg.path.slice().reverse();pts=pts.length?pts.concat(pp.slice(1)):pp.slice();node=fwd?sg.b:sg.a;
+      if(deg.get(node)!==2)break;i=segs.findIndex((s2,k)=>!used.has(k)&&(s2.a===node||s2.b===node));}return pts;};
+  [...deg.keys()].filter(n=>deg.get(n)!==2).forEach(n=>segs.forEach((sg,i)=>{if(!used.has(i)&&(sg.a===n||sg.b===n))chains.push(take(n,i));}));
+  segs.forEach((sg,i)=>{if(!used.has(i))chains.push(take(sg.a,i));});
+  chains.forEach((c,ci)=>{const pts=wobble(smooth3(resample(c,3)),ci);TRAILS.push({pts,seen:new Uint8Array(pts.length),show:new Uint8Array(pts.length)});});}
+// trail drawing rule shared with the player's paths: rounded corners and a small sub-grid wobble (visual only)
+function resample(p,step){const out=[p[0]];let acc=0;for(let k=1;k<p.length;k++){const d=Math.hypot(p[k][0]-p[k-1][0],p[k][1]-p[k-1][1]);acc+=d;if(acc>=step){out.push(p[k]);acc=0;}}if(out[out.length-1]!==p[p.length-1])out.push(p[p.length-1]);return out;}
+function smooth3(p){let q=p;for(let it=0;it<3;it++)q=smooth1(q);return q;}
+function smooth1(p){if(p.length<3)return p;const q=[p[0]];for(let k=0;k<p.length-1;k++){q.push([p[k][0]*.75+p[k+1][0]*.25,p[k][1]*.75+p[k+1][1]*.25],[p[k][0]*.25+p[k+1][0]*.75,p[k][1]*.25+p[k+1][1]*.75]);}q.push(p[p.length-1]);return q;}
+function wobble(p,seed){let L=0;return p.map((pt,k)=>{if(k){L+=Math.hypot(pt[0]-p[k-1][0],pt[1]-p[k-1][1]);}const a=p[Math.max(0,k-1)],b=p[Math.min(p.length-1,k+1)];const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
+  const w=(noise1(L*.09+seed*13.7)-.5)*2.2+(noise1(L*.31+seed*5.1)-.5)*.8;const ok=!wet(pt[0]-dy/l*w,pt[1]+dx/l*w);return ok?[pt[0]-dy/l*w,pt[1]+dx/l*w]:pt;});}
+function revealTrails(){const rad=(document.getElementById("sk-track").checked?sightRange:150)/MPP;
+  TRAILS.forEach(t=>{t.pts.forEach((p,k)=>{if(!t.seen[k]&&Math.hypot(p[0]-player.u,p[1]-player.v)<rad&&visibleAt(p[0],p[1]))t.seen[k]=1;});
+    // shown stretches: short gaps over ground already seen are joined (the trail plainly runs on), pieces under ~60 m are not drawn
+    const n=t.pts.length,show=t.show;show.set(t.seen);let k=0;while(k<n){if(show[k]){k++;continue;}let e=k;while(e<n&&!show[e])e++;const gap=(e-k)*1.0;
+      if(k>0&&e<n&&gap<=40&&t.pts.slice(k,e).every(p=>seenAt(p[0],p[1])))for(let q=k;q<e;q++)show[q]=1;k=e;}
+    k=0;while(k<n){if(!show[k]){k++;continue;}let e=k;let L=0;while(e<n&&show[e]){if(e>k)L+=Math.hypot(t.pts[e][0]-t.pts[e-1][0],t.pts[e][1]-t.pts[e-1][1]);e++;}if(L*MPP<60)for(let q=k;q<e;q++)show[q]=0;k=e;}});}
+function moveHerds(t){herds.forEach(h=>{const p=posAt(h,t);h.u=p.u;h.v=p.v;h.moving=p.moving;h.dir=[h.dir[0]*.85+p.dir[0]*.15,h.dir[1]*.85+p.dir[1]*.15];const n=Math.hypot(...h.dir)||1;h.dir=[h.dir[0]/n,h.dir[1]/n];
+  h.active=Math.hypot(h.u-player.u,h.v-player.v)*MPP<sightRange+SPEC[h.sp].R*MPP*1.5;});}
+function groupPath(h,g,t){const S=SPEC[h.sp];const [cu,cv]=groupPos(h,g);const rad=Math.max(2.2,S.R*.28*g.size+1.5);const p=new Path2D();
+  for(let i=0;i<=40;i++){const a=i/40*Math.PI*2;const n=noise1(a*1.6+g.seed+t*.35)*.5+noise1(a*3.1+g.seed*2-t*.25)*.25;const rr=rad*(.72+n*.6);const x=SX(cu+Math.cos(a)*rr),y=SY(cv+Math.sin(a)*rr);i?p.lineTo(x,y):p.moveTo(x,y);}
+  p.closePath();return {p,cu,cv,rad};}
+function dotFill(path,col,alpha){ctx.save();ctx.globalAlpha=alpha;ctx.clip(path);ctx.fillStyle=col;const sp=4.5*dpr,r=1.15*dpr;const ox=((SX(0)%sp)+sp)%sp,oy=((SY(0)%sp)+sp)%sp;
+  const bb=[0,0,vw,vh];for(let y=oy;y<bb[3];y+=sp){const row=Math.round((y-oy)/sp);for(let x=ox+(row%2?sp/2:0);x<bb[2];x+=sp){ctx.fillRect(x-r,y-r,2*r,2*r);}}ctx.restore();}
+
+/* ---------------- sight: viewshed on the height grid ---------------- */
+let player={u:520,v:330};const seenGrid=new Float32Array(NX*NY);let vis=new Uint8Array(NX*NY);
+function viewshed(range){vis.fill(0);const pu=player.u/G,pv=player.v/G;const eye=Fat(player.u,player.v)+1.7;const R=range/(G*MPP);
+  for(let j=Math.max(0,Math.floor(pv-R));j<=Math.min(NY-1,Math.ceil(pv+R));j++)for(let i=Math.max(0,Math.floor(pu-R));i<=Math.min(NX-1,Math.ceil(pu+R));i++){
+    const dx=i-pu,dy=j-pv,dist=Math.hypot(dx,dy);if(dist>R)continue;const target=F[j*NX+i];let ok=true;const steps=Math.ceil(dist*1.5);
+    for(let s=1;s<steps;s++){const t=s/steps;const h=Fat((pu+dx*t)*G,(pv+dy*t)*G);const line=eye+(Math.max(target,0)+1-eye)*t;if(h>line){ok=false;break;}}
+    if(ok){vis[j*NX+i]=1;seenGrid[j*NX+i]=1;}}}
+function visibleAt(u,v){const i=Math.round(u/G),j=Math.round(v/G);return i>=0&&j>=0&&i<NX&&j<NY&&vis[j*NX+i]===1;}
+function seenAt(u,v){const i=Math.round(u/G),j=Math.round(v/G);return i>=0&&j>=0&&i<NX&&j<NY&&seenGrid[j*NX+i]>0;}
+let fogCanvas=null;
+function buildFog(){fogCanvas=document.createElement("canvas");fogCanvas.width=NX;fogCanvas.height=NY;const x=fogCanvas.getContext("2d"),id=x.createImageData(NX,NY);
+  let a=new Float32Array(NX*NY);for(let k=0;k<NX*NY;k++)a[k]=seenGrid[k]?0:1;
+  for(let pass=0;pass<3;pass++){const b=new Float32Array(NX*NY);for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){let s=0,n=0;for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=NX||jj>=NY)continue;s+=a[jj*NX+ii];n++;}b[j*NX+i]=s/n;}a=b;}
+  for(let k=0;k<NX*NY;k++){const v=Math.max(0,Math.min(1,(a[k]-.3)/.4));id.data[k*4]=88;id.data[k*4+1]=95;id.data[k*4+2]=106;id.data[k*4+3]=Math.round(v*255);}x.putImageData(id,0,0);}
+
+/* ---------------- tide ---------------- */
+let T=8,playing=false;
+function tideAt(t){const spring=document.getElementById("moon").value==="spring"?1.4:.6;const range=3*spring;return {h:Math.sin((t-3)/12.42*Math.PI*2)*range/2,range,rising:Math.cos((t-3)/12.42*Math.PI*2)>0};}
+let tideCanvas=null,tideKey="";
+function buildTide(td){const key=td.h.toFixed(2)+td.range;if(key===tideKey)return;tideKey=key;const W2=SW,H2=SH;tideCanvas=document.createElement("canvas");tideCanvas.width=W2;tideCanvas.height=H2;
+  const x=tideCanvas.getContext("2d"),id=x.createImageData(W2,H2),d=id.data;const lo=-td.range/2,hi=td.range/2;
+  for(let v=0;v<H2;v++)for(let u=0;u<W2;u++){const h=Fat(u,v),o=(v*W2+u)*4;if(h>=hi||h<lo-0.01)continue;
+    if(h<td.h){d[o]=110;d[o+1]=160;d[o+2]=195;d[o+3]=150;}            // covered: sea water over the flats
+    else{const dot=((u+(v%4<2?0:2))%4===0&&v%4===0);if(dot){d[o]=70;d[o+1]=95;d[o+2]=118;d[o+3]=200;}}}   // uncovered: stipple
+  x.putImageData(id,0,0);}
+
+/* ---------------- front (after Analyse the sky, Weather 70) ---------------- */
+let front=null;
+function frontLine(t){const dir=[.82,.57];const speed=.42*1000/MPP; const off=-900+speed*(t-front.t0)+front.off0; // units
+  return {dir,off};}
+
+/* ---------------- drawing ---------------- */
+let hits=[],mouse=null,hoverHit=null,herdInfo="";
+function draw(){LQ=[];ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="#a9cfe4";ctx.fillRect(0,0,vw,vh);hits=[];
+  const s=cam.z*dpr;ctx.imageSmoothingEnabled=true;ctx.drawImage(IMG,SX(0),SY(0),SW*s,SH*s);
+  const td=tideAt(T);
+  if(on.tide){buildTide(td);ctx.drawImage(tideCanvas,SX(0),SY(0),SW*s,SH*s);}
+  if(on.grid){const Gu=4000/MPP;ctx.strokeStyle="rgba(40,36,30,.45)";ctx.lineWidth=1;ctx.beginPath();for(let u=Gu*.37;u<SW;u+=Gu){ctx.moveTo(SX(u),SY(0));ctx.lineTo(SX(u),SY(SH));}for(let v=Gu*.21;v<SH;v+=Gu){ctx.moveTo(SX(0),SY(v));ctx.lineTo(SX(SW),SY(v));}ctx.stroke();
+    let gi=0;for(let u=Gu*.37-Gu;u<SW;u+=Gu,gi++){let gj=0;for(let v=Gu*.21-Gu;v<SH;v+=Gu,gj++){const x=Math.max(SX(0)+4*dpr,SX(u)+4*dpr),y=Math.max(SY(0)+4*dpr,SY(v)+4*dpr);label(String.fromCharCode(75+gi)+(11+gj),x,y+10*dpr,`600 ${10.5*dpr}px ${UF}`,"#3a342c","rgba(239,230,210,.75)","left");}}}
+  if(on.route){ctx.strokeStyle="#2F7DF6";ctx.lineWidth=2*dpr;ctx.setLineDash([7*dpr,5*dpr]);ctx.beginPath();ROUTE.forEach((p,i)=>i?ctx.lineTo(SX(p[0]),SY(p[1])):ctx.moveTo(SX(p[0]),SY(p[1])));ctx.stroke();ctx.setLineDash([]);}
+  // animal trails: fixed network, only the stretches the character has found
+  if(on.herds){ctx.strokeStyle="#5e4a30";ctx.lineWidth=1.5*dpr;ctx.setLineDash([2*dpr,3.5*dpr]);ctx.globalAlpha=.85;
+    TRAILS.forEach(t=>{ctx.beginPath();let pen=false;t.pts.forEach((p,k)=>{if(t.show[k]){const x=SX(p[0]),y=SY(p[1]);pen?ctx.lineTo(x,y):ctx.moveTo(x,y);pen=true;if(k%40===20)hits.push({x,y,r:6*dpr,t:"Animal trail · right-click: Follow the trail"});}else pen=false;});ctx.stroke();});
+    ctx.setLineDash([]);ctx.globalAlpha=1;}
+  // herds: the herd zone is never drawn; its seen groups are a dot matrix, merged so groups never overlap visually
+  let active=0;
+  if(on.herds){herds.forEach(h=>{const S=SPEC[h.sp];if(!h.active&&h.groups.every(g=>g.seen<0||T-g.seen>12))return;if(h.active)active++;
+      const now=new Path2D(),ghost=new Path2D();let nNow=0,nGhost=0;
+      h.groups.forEach(g=>{let gp=null,vNow=false;if(h.active){gp=groupPath(h,g,T);vNow=visibleAt(gp.cu,gp.cv)&&!(on.fog&&!seenAt(gp.cu,gp.cv));if(vNow){g.seen=T;g.lastU=gp.cu;g.lastV=gp.cv;}}
+        if(g.seen<0)return;const age=T-g.seen;if(!vNow&&age>12)return;
+        let path,cx,cy,rad;if(vNow){path=gp.p;cx=SX(gp.cu);cy=SY(gp.cv);rad=gp.rad;}else{const gg=groupPath({...h,u:g.lastU-(groupPos(h,g)[0]-h.u),v:g.lastV-(groupPos(h,g)[1]-h.v)},g,g.seen);path=gg.p;cx=SX(g.lastU);cy=SY(g.lastV);rad=gg.rad;}
+        (vNow?now:ghost).addPath(path);vNow?nNow++:nGhost++;
+        hits.push({x:cx,y:cy,r:Math.max(8*dpr,rad*cam.z*dpr),t:`${S.name}, a group of about ${g.count}${vNow?"":` · seen ${age<1?Math.round(age*60)+" min":Math.round(age)+" h"} ago`}`,herd:h,group:g});});
+      if(nGhost)dotFill(ghost,S.col,.35);if(nNow)dotFill(now,S.col,1);});}
+  herdInfo=`herds worked out near the player: ${herds.filter(h=>h.active).length} of ${herds.length}`;
+  // marks: four kinds, colour by sub-kind, name on hover; hidden where never seen
+  if(on.marks){marks.forEach(m=>{if(on.fog&&!seenAt(m.u,m.v))return;const x=SX(m.u),y=SY(m.v);if(x<-10||y<-10||x>vw+10||y>vh+10)return;const col=SUB[m.k][m.sub][0];
+    drawIcon(m.k,x,y,(m.k==="camp"?18:12)*dpr,col,m.age>60?.6:1);hits.push({x,y,r:9*dpr,t:m.t+(m.k==="plant"&&m.sub!=="unknown"?` · ${SUB.plant[m.sub][1].toLowerCase()}`:"")+(m.age>1&&m.k!=="mine"&&m.k!=="camp"?` · seen ${m.age>24?Math.round(m.age/24)+" d":Math.round(m.age)+" h"} ago`:""),own:m.k==="mine"});});}
+  // weather front: line with triangles pointing where it moves
+  if(on.front&&front){const f=frontLine(T);const nx=f.dir[0],ny=f.dir[1];const px=-ny,py=nx;const c0=[player.u+nx*f.off,player.v+ny*f.off];
+    ctx.strokeStyle="#3d4f6b";ctx.fillStyle="#3d4f6b";ctx.lineWidth=2.4*dpr;ctx.beginPath();const L=1400;ctx.moveTo(SX(c0[0]-px*L),SY(c0[1]-py*L));ctx.lineTo(SX(c0[0]+px*L),SY(c0[1]+py*L));ctx.stroke();
+    const step=46/cam.z;for(let k=-L;k<L;k+=step){const bx=c0[0]+px*k,by=c0[1]+py*k,tri=11/cam.z;ctx.beginPath();ctx.moveTo(SX(bx-px*tri*.6),SY(by-py*tri*.6));ctx.lineTo(SX(bx+px*tri*.6),SY(by+py*tri*.6));ctx.lineTo(SX(bx+nx*tri),SY(by+ny*tri));ctx.closePath();ctx.fill();}
+    const dist=-f.off*MPP;const eta=dist>0?dist/1000/.42:0;const age=T-front.t0;
+    const lx=Math.min(vw-170*dpr,Math.max(170*dpr,SX(c0[0]))),ly=Math.min(vh-40*dpr,Math.max(110*dpr,SY(c0[1])));
+    label(dist>0?`Cold front · rain from about ${clock(T+eta)}`:"Cold front passing",lx,ly-12*dpr,`600 ${11.5*dpr}px ${UF}`,"#e9eef7","rgba(42,55,78,.92)");
+    if(age>3)label(`forecast ${Math.round(age)} h old`,lx,ly+4*dpr,`${10.5*dpr}px ${UF}`,"#cfd6e3","rgba(42,55,78,.85)");}
+  // names: journal font, upright
+  if(on.names){NAMES.forEach(n=>{if(on.fog&&!seenAt(n.u,n.v))return;const x=SX(n.u),y=SY(n.v);label(n.t,x,y,`500 ${14*dpr}px ${JF}`,n.water?"#2d4e6b":"#2b2520","rgba(239,230,210,.85)");
+    let yy=y+15*dpr;if(n.alias){label(n.alias,x,yy,`500 ${13.5*dpr}px ${JF}`,"#c4552a","rgba(239,230,210,.75)");yy+=14*dpr;}if(n.team)label(n.team,x,yy,`${12.5*dpr}px ${JF}`,"rgba(110,96,74,.85)","rgba(239,230,210,.6)");});}
+  // fog of the unknown: slate with a cadmium dot matrix
+  if(on.fog&&fogCanvas){ctx.save();ctx.imageSmoothingEnabled=true;ctx.globalAlpha=1;ctx.drawImage(fogCanvas,SX(-G/2),SY(-G/2),NX*G*s,NY*G*s);ctx.restore();
+    ctx.save();ctx.globalCompositeOperation="source-atop";ctx.restore();}
+  // player
+  const px=SX(player.u),py=SY(player.v);ctx.fillStyle="#E8632B";ctx.strokeStyle="rgba(0,0,0,.55)";ctx.lineWidth=1.5*dpr;ctx.beginPath();ctx.rect(px-2*dpr,py-10*dpr,4*dpr,20*dpr);ctx.rect(px-10*dpr,py-2*dpr,20*dpr,4*dpr);ctx.stroke();ctx.fill();
+  // hover
+  flushLabels();
+  hoverHit=null;if(mouse){let best=1e9;hits.forEach(h=>{const dd=Math.hypot(h.x-mouse.x,h.y-mouse.y);if(dd<h.r&&dd<best){best=dd;hoverHit=h;}});}
+  if(hoverHit){ctx.font=`500 ${11.5*dpr}px ${UF}`;const w=ctx.measureText(hoverHit.t).width+14*dpr;let x=mouse.x+12*dpr,y=mouse.y+14*dpr;if(x+w>vw)x=mouse.x-w-8*dpr;
+    ctx.fillStyle="rgba(28,30,34,.94)";ctx.fillRect(x,y,w,22*dpr);ctx.fillStyle=hoverHit.own?"#E8A33B":"#efe6d2";ctx.textAlign="left";ctx.fillText(hoverHit.t,x+7*dpr,y+15*dpr);}
+  hud.textContent=`${dayclock(T)}\nTide ${td.h>=0?"+":""}${td.h.toFixed(1)} m, ${td.rising?"rising":"falling"} (range ${td.range.toFixed(1)} m)\n${(MPP/cam.z).toFixed(1)} m per pixel\n${herdInfo}`;}
+// fog dot matrix drawn into the fog canvas texture once per change
+function fogDots(){if(!fogCanvas)return;const big=document.createElement("canvas");big.width=NX*8;big.height=NY*8;const x=big.getContext("2d");x.imageSmoothingEnabled=true;x.drawImage(fogCanvas,0,0,big.width,big.height);
+  x.globalCompositeOperation="source-atop";x.fillStyle="rgba(232,99,43,.55)";for(let j=2;j<big.height;j+=8)for(let i=(j/8|0)%2?6:2;i<big.width;i+=8){x.beginPath();x.arc(i,j,1.1,0,7);x.fill();}fogCanvas=big;fogCanvas.scaleK=8;}
+const hud=document.getElementById("hud");
+let LQ=[];
+// text is queued and drawn last, over every symbol; the latest text drawn goes on top
+function label(t,x,y,font,fill,halo,align){LQ.push([t,x,y,font,fill,halo,align]);}
+function flushLabels(){LQ.forEach(a=>labelNow(...a));LQ=[];}
+function labelNow(t,x,y,font,fill,halo,align){ctx.font=font;ctx.textAlign=align||"center";ctx.lineJoin="round";ctx.lineWidth=3.5*dpr;ctx.strokeStyle=halo;ctx.strokeText(t,x,y);ctx.fillStyle=fill;ctx.fillText(t,x,y);}
+function clock(t){const hh=Math.floor(((t%24)+24)%24),mm=Math.round((t%1)*6)*10%60;return `${String(hh).padStart(2,"0")}:${String(mm).padStart(2,"0")}`;}
+function dayclock(t){return `Day ${14+Math.floor(t/24)}, ${clock(t)}`;}
+
+/* ---------------- input ---------------- */
+let drag=null,moved=false;
+stage.addEventListener("pointerdown",e=>{if(e.button!==0)return;closeMenu();stage.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY};moved=false;});
+stage.addEventListener("pointermove",e=>{const r=stage.getBoundingClientRect();mouse={x:(e.clientX-r.left)*dpr,y:(e.clientY-r.top)*dpr};
+  if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;cam.u-=dx/cam.z;cam.v-=dy/cam.z;drag={x:e.clientX,y:e.clientY};});
+stage.addEventListener("pointerleave",()=>{mouse=null;});
+stage.addEventListener("pointerup",e=>{if(drag&&!moved&&e.button===0){const u=UX(mouse.x),v=UY(mouse.y);if(!wet(u,v)){player={u,v};sight();document.getElementById("status").textContent="";}else document.getElementById("status").textContent="Water: the character cannot walk there.";}drag=null;});
+stage.addEventListener("wheel",e=>{e.preventDefault();const r=stage.getBoundingClientRect();const mx=(e.clientX-r.left)*dpr,my=(e.clientY-r.top)*dpr;const u=UX(mx),v=UY(my);
+  cam.z=Math.max(.8,Math.min(3.2,cam.z*Math.exp(-e.deltaY*.0015)));cam.u=u-(mx-vw/2)/(cam.z*dpr);cam.v=v-(my-vh/2)/(cam.z*dpr);},{passive:false});
+const menu=document.getElementById("menu");
+function closeMenu(){menu.hidden=true;}
+stage.addEventListener("contextmenu",e=>{e.preventDefault();const r=stage.getBoundingClientRect();const mx=(e.clientX-r.left)*dpr,my=(e.clientY-r.top)*dpr;
+  const hit=hits.find(h=>h.herd&&Math.hypot(h.x-mx,h.y-my)<h.r);if(!hit){closeMenu();return;}
+  const S=SPEC[hit.herd.sp];const items=[["Look",""],["Observe",""],["Follow the trail",""],["Stalk",""],["Hunt","needs a bow or a spear"],["Set a snare",S.R>40?"":"needs snare wire"]];
+  menu.innerHTML=`<div class="h">${S.name.toUpperCase()} · ABOUT ${hit.group.count}</div>`+items.map(([t,why])=>`<button type="button" ${why?"disabled":""}><span>${t}</span>${why?`<span class="why">${why}</span>`:""}</button>`).join("");
+  menu.querySelectorAll("button:not(:disabled)").forEach(b=>b.onclick=()=>{document.getElementById("status").textContent=`${b.textContent} on ${S.name.toLowerCase()} (game action).`;closeMenu();});
+  menu.style.left=Math.min(e.clientX-r.left,r.width-230)+"px";menu.style.top=Math.min(e.clientY-r.top,r.height-200)+"px";menu.hidden=false;});
+document.getElementById("time").oninput=e=>{T=+e.target.value;};
+document.getElementById("play").onclick=()=>{playing=!playing;if(T>=48)T=0;document.getElementById("play").textContent=playing?"Pause":"Play";};
+document.getElementById("sky").onclick=()=>{if(!document.getElementById("sk-we").checked){front=null;document.getElementById("status").textContent="Analyse the sky: clouds thickening from the north-west, rain likely later (no front shown below Weather 70).";return;}
+  front={t0:T,off0:720};document.getElementById("status").textContent="Analyse the sky: a cold front is coming; it is now drawn on the map.";};
+document.getElementById("sk-track").onchange=()=>sight();
+function sight(){sightRange=document.getElementById("sk-track").checked?2500:1500;viewshed(sightRange);revealTrails();buildFog();fogDots();}
+
+/* ---------------- loop ---------------- */
+let last=0;
+function frame(t){const dt=last?(t-last)/1000:0;last=t;if(playing){T=Math.min(48,T+dt*1.2);document.getElementById("time").value=T;if(T>=48){playing=false;document.getElementById("play").textContent="Play";}}
+  moveHerds(T);draw();document.getElementById("tval").textContent=dayclock(T);requestAnimationFrame(frame);}
+(async()=>{try{const [img,f,w]=await Promise.all([new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src="riaCoast.png";}),fetch("riaCoast_F.json").then(r=>r.json()),fetch("riaCoast_water.json").then(r=>r.json())]);
+  IMG=img;F=Float32Array.from(f);WAT=Uint8Array.from(w);
+  // already seen before today: the way in from the north-east
+  makeTrails();[[880,150],[800,220],[720,260],[640,300],[560,300]].forEach(p=>{player={u:p[0],v:p[1]};viewshed(1500);revealTrails();});player={u:520,v:330};
+  makeMarks();makeHerds();sight();document.getElementById("loading").hidden=true;requestAnimationFrame(frame);}
+  catch(err){document.getElementById("loading").textContent="The Atlas sheet could not be loaded.";}})();
+</script>
