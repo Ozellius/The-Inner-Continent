@@ -1,6 +1,6 @@
-# Exploration Game
+# The Inner Continent
 
-A map-centred exploration game: one explorer on foot, a procedural ~100 km pristine continent drawn as a hiking topo map, one in-game year until the helicopter. PC first (Windows and Linux), solo offline, multiplayer later (player-hosted server), open source and moddable.
+The Inner Continent, a map-centred exploration game: one explorer on foot, a procedural ~100 km pristine continent drawn as a hiking topo map, one in-game year until the helicopter. PC first (Windows and Linux), solo offline, multiplayer later (player-hosted server), open source and moddable.
 
 Claude writes all the code. The user directs, reviews and tests. The user reads Python, reads C and C++, and has basic knowledge of other languages, so explain Rust and TypeScript changes in plain terms.
 

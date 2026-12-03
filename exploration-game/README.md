@@ -1,4 +1,4 @@
-# Exploration Game
+# The Inner Continent
 
 One explorer on foot, a procedural pristine continent drawn as a hiking topo map, and one year before the helicopter comes back.
 

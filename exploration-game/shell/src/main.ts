@@ -15,7 +15,7 @@ function createWindow(): BrowserWindow {
     width: 1280,
     height: 800,
     backgroundColor: "#f3eedf",
-    title: "Exploration Game",
+    title: "The Inner Continent",
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.removeMenu();
