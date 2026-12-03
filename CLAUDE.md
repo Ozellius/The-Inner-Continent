@@ -12,6 +12,7 @@ Claude writes all the code. The user directs, reviews and tests. The user reads 
 | Build plan | Claude Doc "Build Roadmap": https://claude.ai/artifact/JsMhxvPuHgYwRXMpM6mird | Snapshot in `docs/design/build_roadmap.md`. |
 | Game texts | Sheet "Text Library": https://claude.ai/artifact/CX8yS49Zo5w8CaqpHQKPY2 | Source of truth. Snapshot `data/source/text_library.xlsx`. The CSVs in `data/source/text/` are older working copies: the sheet wins. |
 | Items | Sheet "Game Item Database": https://claude.ai/artifact/VQkx5j3Wbt2YanB2bzBjs4 | Source of truth. Snapshot `data/source/item_db.xlsx` (not exported yet). `data/source/items_v1.csv` is an old copy (142 rows, before rev 20). |
+| Live doc edits | `docs/LIVE_DOC_SYNC.md` | Fixes made to snapshots or decided here, waiting to be carried into the live Docs and Sheets. |
 | Decision log | `docs/TRANSMISSION.md` | Every decision gets a dated, numbered entry. |
 | Developer guide | `docs/DEV_GUIDE.md` | Layout, commands, data export and checks, CI. |
 | Prototype guide | `docs/DEV_GUIDE_prototype.md` | How the Biome Atlas prototype works (for the M1 port). |
@@ -28,7 +29,8 @@ If a snapshot and the live doc disagree, the live doc wins: say so and ask the u
 
 ## Current state
 
-- Phase: **M0 Setup**, branch `m0/skeleton`. Done: licence, core/client/shell, window smoke test, CI (Windows and Linux), data export and checks, DEV_GUIDE. Gate left: the export passes on the current Sheets (8 Look rows say "Tracking", see TRANSMISSION 225) and the Item DB is exported. Next: M1 step 1 (world sheet), checked against the Atlas.
+- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. Next: **M1 step 1** (world sheet), checked against the Atlas.
+- Live docs: edits waiting for the claude.ai Docs and Sheets are listed in `docs/LIVE_DOC_SYNC.md` (no Claude Docs connector in Claude Code).
 - Decided (TRANSMISSION 221, 222): licence MIT; public repository `Ozellius/The-Inner-Continent` on GitHub; CI on GitHub Actions (Windows and Linux).
 - Update this section at the end of every milestone.
 
@@ -76,7 +78,7 @@ For each feature: design entry exists → data rows and schema → core → clie
 
 ## Git
 
-- Work on a branch per task. Small commits with clear messages.
+- Work on a branch per task. Small commits with clear messages. Merge to `main` through a pull request (`gh pr create`, `gh pr merge` once CI is green); `main` is protected.
 - Commit when a step passes its tests. Claude may push its branches to GitHub (user, TRANSMISSION 223). Never force-push, never push to `main` directly.
 - Line endings are LF everywhere (`.gitattributes`).
 
