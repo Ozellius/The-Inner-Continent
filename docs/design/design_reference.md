@@ -278,6 +278,8 @@ All water on a map is one routed system: every drop flows over the terrain to a 
 
 **Rivers from off the map:** big rivers enter at the map edge with their whole upstream drainage area, as on any real sheet.
 
+**Flow only grows downstream (user, 4 Dec).** Along every stream and at every junction the flow never drops: no water is lost to the bed on the way, and a stream that runs all year never turns into a seasonal brook or dry wash further down. Only headwaters can be intermittent, until they gather enough water to run all year (more is needed in dry country and on limestone). Checked by a test on every generated world.
+
 | Class | French term | Channel width | Drawn as |
 | --- | --- | --- | --- |
 | Seasonal brook | ruisseau temporaire | any, dry part of the year | thin dashed |
@@ -743,6 +745,8 @@ Two systems built on what is already decided: the world clock at R = 4 (1 real d
 **NL8 · The night as a world.** Nights are colder (the night-day gap of the climate), with cold air pooling in valleys (decided wind rule) and frost hollows. Some animals are active at dawn, dusk and night; predators come closer to an unlit camp. Some places change at night (beautiful by day, weird at night, decided). Sleep is best taken at night: rest at night recovers fully, rest by day a little less (to tune). Decided.
 
 **NL9 · How the map shows it.** Dawn and dusk: a warm tint and long shadows. Night: the map darkens toward the night instrument style already proposed (glowing contours on graphite), while the part inside the sight range and lamp light is drawn normally; remembered ground fades as it already does. The season shows in the map's colours (already decided) and a small sun-and-moon dial gives the hour, the day length left and the moon phase. Decided.
+
+**Map shadow style (user, 4 Dec, for the later dynamic shadow engine).** Shadows are smoothed, and their darkness never hides features: contours, lines, symbols and texture stay readable inside them. Shadow edges are drawn as a line, with no gradient (flat tones, like cel shading), to recall the relief shading of paper maps without copying it.
 
 ## Animals on the map (16 Nov, decided)
 

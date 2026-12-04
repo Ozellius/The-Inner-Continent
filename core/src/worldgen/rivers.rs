@@ -283,19 +283,6 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         if pts.len() < 2 {
             continue;
         }
-        // a stream that ran all year and dries out stays intermittent down to the next junction
-        // (only a tributary brings the water back; user review, 4 Dec)
-        let mut wet = false;
-        let mut dried = false;
-        for q in pts.iter_mut() {
-            if dried {
-                q.f = q.f.min(0.99);
-            } else if q.f >= 1.0 {
-                wet = true;
-            } else if wet {
-                dried = true;
-            }
-        }
         let mut pts = resample(&smooth(&smooth(&pts)), 0.02);
         ease(&mut pts, 6);
         reaches.push((Reach { pts }, sd + start as f64 * 0.001));
@@ -465,29 +452,36 @@ mod tests {
     }
 
     #[test]
-    fn a_dried_stream_stays_dry_to_the_next_junction() {
-        // a dry world, where many streams lose their water to the bed
+    fn flow_only_grows_downstream() {
+        // user rule (4 Dec): along every stream and across every junction, flow never drops,
+        // so a stream that runs all year never turns intermittent further down
         let code = "G2_S30_R3_T14_P400_C1_W2_Acollision_D0.6_Y0.5";
         let ws = world::WorldSettings::parse(code).unwrap();
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         let sd = ws.seed * 101.0;
         let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+        for k in 0..g.n * g.n {
+            let d = g.down[k];
+            if g.sea[k] == 0 && d >= 0 && g.sea[d as usize] == 0 {
+                assert!(
+                    g.flow[d as usize] >= g.flow[k] && g.q[d as usize] >= g.q[k],
+                    "{code}: flow drops from cell {k} to cell {d}"
+                );
+            }
+        }
         let net = trace(&g, sd);
         let mut dry = 0;
         for (ri, r) in net.reaches.iter().enumerate() {
-            let (mut wet, mut dried) = (false, false);
-            for (i, p) in r.pts.iter().enumerate() {
-                if p.intermittent() {
+            for (i, s) in r.pts.windows(2).enumerate() {
+                if s[0].intermittent() {
                     dry += 1;
-                    dried |= wet;
-                } else {
-                    wet = true;
-                    assert!(
-                        !dried,
-                        "{code}: reach {ri} runs all year again at point {i} ({:.3}, {:.3}) km",
-                        p.x, p.y
-                    );
                 }
+                assert!(
+                    s[1].f >= s[0].f - 1e-9,
+                    "{code}: reach {ri} loses flow at point {i} ({:.3}, {:.3}) km",
+                    s[1].x,
+                    s[1].y
+                );
             }
         }
         assert!(dry > 0, "{code}: no intermittent stream to test");
