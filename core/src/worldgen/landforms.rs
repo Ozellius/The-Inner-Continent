@@ -72,6 +72,8 @@ pub struct Landforms {
     pub items: Vec<Landform>,
     /// Lone boulders: erratics, and the blocks around tors and inselbergs: (x, y, size m).
     pub boulders: Vec<[f64; 3]>,
+    /// Valley styles, oxbows, braid threads and fans (2c-3).
+    pub valleys: super::valleys::Valleys,
     nt: usize,
     index: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
@@ -94,6 +96,7 @@ impl Landforms {
         Landforms {
             items: Vec::new(),
             boulders: Vec::new(),
+            valleys: super::valleys::Valleys::none(nt),
             nt,
             index: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
@@ -441,6 +444,7 @@ pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
     let mut lfs = Landforms {
         items,
         boulders,
+        valleys: super::valleys::build(g, net, sd),
         nt,
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],

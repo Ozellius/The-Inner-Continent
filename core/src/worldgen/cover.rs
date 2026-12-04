@@ -26,11 +26,13 @@ pub const G_SOIL: u8 = 0;
 pub const G_ROCK: u8 = 1;
 pub const G_SCREE: u8 = 2;
 pub const G_BOULDERS: u8 = 3;
+pub const G_GRAVEL: u8 = 4;
 pub const G_MARSH: u8 = 5;
 pub const G_SAND: u8 = 6;
 pub const G_WATER: u8 = 13;
 pub const G_BEACH: u8 = 18;
 pub const G_BOG: u8 = 20;
+pub const G_FAN: u8 = 22;
 
 /// Vegetation codes (rows of vegetation_types.csv).
 pub const V_NONE: u8 = 0;
@@ -151,6 +153,9 @@ pub struct Site {
     /// Bare rock of a landform (2c-2), 0 to 1, and a lone boulder in the cell.
     pub lf_rock: f64,
     pub boulder: bool,
+    /// On a braided gravel bed, on an alluvial fan (2c-3).
+    pub bed: bool,
+    pub fan: bool,
 }
 
 /// The cover of one cell.
@@ -234,6 +239,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // ground, in the prototype's order
     let ground = if rock_m > 0.0 {
         G_ROCK
+    } else if s.bed {
+        G_GRAVEL
     } else if marsh_m > 0.0 {
         if t0 < 4.0 { G_BOG } else { G_MARSH }
     } else if beach_m > 0.0 {
@@ -242,12 +249,14 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_SAND
     } else if scree_m > 0.0 {
         G_SCREE
+    } else if s.fan {
+        G_FAN
     } else if s.boulder {
         G_BOULDERS
     } else {
         G_SOIL
     };
-    if matches!(ground, G_ROCK | G_BEACH | G_SAND) || s.wet_cell {
+    if matches!(ground, G_ROCK | G_BEACH | G_SAND | G_GRAVEL) || s.wet_cell {
         return Cover::bare(ground);
     }
     // tree form (prototype kindFn): tropical in hot wet lands, conifers in the cold and in warm
@@ -383,6 +392,8 @@ mod tests {
             (G_ROCK, "rock"),
             (G_SCREE, "scree"),
             (G_BOULDERS, "boulders"),
+            (G_GRAVEL, "gravel"),
+            (G_FAN, "fan"),
             (G_MARSH, "marsh"),
             (G_SAND, "sand"),
             (G_WATER, "water"),

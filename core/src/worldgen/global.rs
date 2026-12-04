@@ -126,7 +126,7 @@ fn runoff_m(p_mm: f64, t: f64) -> f64 {
 
 /// Samples an N × N grid of cell values (cell centres at (i + 0.5) × size) at fractional cell
 /// coordinates with a Catmull-Rom cubic: smooth, and exact at the centres.
-pub(super) fn cubic(g: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
+pub fn cubic(g: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
     let (x0, y0) = (fx.floor(), fy.floor());
     let (tx, ty) = (fx - x0, fy - y0);
     let at = |i: i64, j: i64| -> f64 {

@@ -19,6 +19,7 @@ use super::landforms::{self, Landforms};
 use super::noise::{fbm, rid};
 use super::rivers::{BANK, Network};
 use super::v2;
+use super::valleys;
 
 /// Cells per tile side.
 pub const CELLS: usize = 50;
@@ -35,6 +36,8 @@ pub const LAKE: u8 = 3;
 pub const SEA: u8 = 4;
 /// The bed of an intermittent stream (seasonal brook or dry wash): dry most of the year.
 pub const SEASONAL: u8 = 5;
+/// An oxbow lake on a floodplain (2c-3): flat at its own level, which no global lake holds.
+pub const OXBOW: u8 = 6;
 
 /// A block of cells: a tile, or any window of whole cells.
 pub struct Cells {
@@ -92,12 +95,15 @@ pub fn window(
     };
     for b in 0..ny {
         for a in 0..nx {
-            let (e, w, r) = cell(g, net, lf, cx0 + a, cy0 + b, sd);
+            let o = cell_full(g, net, lf, cx0 + a, cy0 + b, sd);
+            let (e, w, r) = (o.e, o.water, o.rock);
             let k = b * nx + a;
             c.e[k] = e;
             c.water[k] = w;
             c.rock[k] = r;
-            let s = site(g, net, lf, cx0 + a, cy0 + b, e, w, r, sd);
+            let mut s = site(g, net, lf, cx0 + a, cy0 + b, e, w, r, sd);
+            s.bed = o.bed;
+            s.fan = o.fan;
             let cv = cover::cover(g, &s, sd);
             c.ground[k] = cv.ground;
             c.veg[k] = cv.veg;
@@ -133,7 +139,7 @@ pub fn site(
     let ey = (cubic(&g.e, n, fx, (y + h) / gk - 0.5) - cubic(&g.e, n, fx, (y - h) / gk - 0.5))
         / (2.0 * h);
     let (stream_d, stream_w) = match nearest_river(net, cx / CELLS, cy / CELLS, x, y) {
-        Some((d, _, w, _)) => ((d - w / 2000.0).max(0.0), w),
+        Some((d, _, w, _, _)) => ((d - w / 2000.0).max(0.0), w),
         None => (1.0, 0.0),
     };
     let lfa = landforms::at(lf, g, net, x, y, sd);
@@ -161,6 +167,8 @@ pub fn site(
         near_sea: near(0.04, &|k| g.sea[k] != 0),
         lf_rock: lfa.rock,
         boulder: lfa.boulder,
+        bed: false,
+        fan: false,
     }
 }
 
@@ -243,14 +251,16 @@ fn streams_near(net: &Network, ti: usize, tj: usize, x: f64, y: f64, r: f64) -> 
     (pd, pw, ad)
 }
 
+/// The nearest channel within its banks' reach: (distance km, water level km, width m, flow,
+/// reach).
 fn nearest_river(
     net: &Network,
     ti: usize,
     tj: usize,
     x: f64,
     y: f64,
-) -> Option<(f64, f64, f64, f64)> {
-    let mut best: Option<(f64, f64, f64, f64)> = None;
+) -> Option<(f64, f64, f64, f64, u32)> {
+    let mut best: Option<(f64, f64, f64, f64, u32)> = None;
     for &ri in net.near(ti, tj) {
         for s in net.reaches[ri as usize].pts.windows(2) {
             let (p, q) = (s[0], s[1]);
@@ -271,10 +281,10 @@ fn nearest_river(
             // the closest channel wins; at equal distance the lower water
             let better = match best {
                 None => true,
-                Some((bd, bz, _, _)) => d < bd || (d == bd && z < bz),
+                Some((bd, bz, _, _, _)) => d < bd || (d == bd && z < bz),
             };
             if better {
-                best = Some((d, z, w, p.f + (q.f - p.f) * t));
+                best = Some((d, z, w, p.f + (q.f - p.f) * t, ri));
             }
         }
     }
@@ -290,6 +300,36 @@ pub fn cell(
     cy: usize,
     sd: f64,
 ) -> (f32, u8, u8) {
+    let o = cell_full(g, net, lf, cx, cy, sd);
+    (o.e, o.water, o.rock)
+}
+
+/// A cell and what the cover needs to know of its valley.
+pub struct CellOut {
+    pub e: f32,
+    pub water: u8,
+    pub rock: u8,
+    /// On a braided gravel bed, on an alluvial fan (2c-3).
+    pub bed: bool,
+    pub fan: bool,
+}
+
+/// One cell, at world cell (cx, cy), with its valley flags.
+pub fn cell_full(
+    g: &Global,
+    net: &Network,
+    lf: &Landforms,
+    cx: usize,
+    cy: usize,
+    sd: f64,
+) -> CellOut {
+    let plain = |e: f64, water: u8, rock: u8| CellOut {
+        e: e as f32,
+        water,
+        rock,
+        bed: false,
+        fan: false,
+    };
     let n = g.n;
     let gk = g.m / 1000.0;
     let x = (cx as f64 + 0.5) * CELL_KM;
@@ -311,7 +351,7 @@ pub fn cell(
     let sy = fy + 0.12 / gk * 4.0 * (fbm(x / 0.35 + 9.0, y / 0.35, sd + 501.0, 3) - 0.5);
     let sea_f = mask(g, |k| g.sea[k] != 0, sx, sy);
     if sea_f > 0.5 {
-        return (base.min(-0.001) as f32, SEA, rock);
+        return plain(base.min(-0.001), SEA, rock);
     }
     // lakes: flat at the level of their lake, with a ragged shore. A cell belongs to the lake
     // that dominates around it; where two lakes nearly meet, a strip of land stays between them.
@@ -349,7 +389,7 @@ pub fn cell(
                 }
             }
             if mine > 0.5 && other < 0.3 {
-                return (own, LAKE, rock);
+                return plain(f64::from(own), LAKE, rock);
             }
         }
     }
@@ -415,34 +455,60 @@ pub fn cell(
     // landforms that break the slope (2c-2), with their water gaps
     let (ti, tj) = (cx / CELLS, cy / CELLS);
     let mut e = base + landforms::at(lf, g, net, x, y, sd).add;
+    // valley styles (2c-3): floors and walls cut, gorge sides and fans raised; the texture calms
+    // on valley floors
+    let va = valleys::at(&lf.valleys, g, net, x, y, e);
+    let tex = tex * (1.0 - va.flat);
+    let riv = nearest_river(net, ti, tj, x, y);
+    let calm = riv.map_or(1.0, |(d, _, w, _, _)| {
+        let hw = w / 2000.0;
+        smoothc(hw, hw + BANK, d)
+    });
+    e = (e + 2.0 * amp * tex * calm).max(va.lo).min(va.hi);
     let mut water = DRY;
-    match nearest_river(net, ti, tj, x, y) {
-        Some((d, z, w, f)) => {
-            let hw = w / 2000.0;
-            let calm = smoothc(hw, hw + BANK, d);
-            e += 2.0 * amp * tex * calm;
-            // any cell the line passes through holds the stream (half a cell diagonal)
-            if d <= hw.max(0.0145) {
-                let depth = (0.3 + 0.05 * w) / 1000.0;
-                e = z - depth;
-                water = if f < 1.0 {
-                    SEASONAL
-                } else if w >= 20.0 {
-                    RIVER
-                } else {
-                    STREAM
-                };
+    if let Some((d, z, w, f, ri)) = riv {
+        let hw = w / 2000.0;
+        // a fan's feeder crosses it in a shallow channel, at the fan's surface
+        let z = match va.feeder {
+            Some((fr, cone)) if fr == ri => z.max(cone - 0.0015),
+            _ => z,
+        };
+        // any cell the line passes through holds the stream (half a cell diagonal)
+        if d <= hw.max(0.0145) {
+            let depth = (0.3 + 0.05 * w) / 1000.0;
+            e = z - depth;
+            water = if f < 1.0 {
+                SEASONAL
+            } else if w >= 20.0 {
+                RIVER
             } else {
-                e = e.min(z + (d - hw) * 0.3);
-            }
+                STREAM
+            };
+        } else {
+            e = e.min(z + (d - hw) * (0.3 + 3.7 * va.gorge));
         }
-        None => e += 2.0 * amp * tex,
+    }
+    // oxbow lakes and braid threads, where no channel runs
+    if water == DRY {
+        if let Some(level) = va.oxbow {
+            e = level;
+            water = OXBOW;
+        } else if let Some((z, w, dry)) = va.thread {
+            e = z - (0.3 + 0.05 * w) / 1000.0;
+            water = if dry { SEASONAL } else { STREAM };
+        }
     }
     // the shore of a lake never dips below its water
     if lake_level < f64::MAX && water == DRY {
         e = e.max(lake_level + 0.0005);
     }
-    (e as f32, water, rock)
+    CellOut {
+        e: e as f32,
+        water,
+        rock,
+        bed: va.bed && water == DRY,
+        fan: va.fan && water == DRY,
+    }
 }
 
 #[cfg(test)]
@@ -644,6 +710,64 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn valley_features_hold_water() {
+        let (g, net, lf, sd) = setup();
+        let v = &lf.valleys;
+        let styled: f64 = v.lengths()[1..].iter().sum();
+        assert!(styled > 0.0, "{CODE}: no valley styles");
+        let at = |x: f64, y: f64| {
+            let (cx, cy) = ((x / CELL_KM) as usize, (y / CELL_KM) as usize);
+            cell_full(&g, &net, &lf, cx, cy, sd)
+        };
+        // an oxbow holds flat water at its level along its middle (unless a channel crosses it)
+        for o in &v.oxbows {
+            for q in 1..8 {
+                let ang = o.a0 + o.span * (0.3 + 0.4 * q as f64 / 8.0);
+                let c = at(o.x + o.r * ang.cos(), o.y + o.r * ang.sin());
+                assert!(
+                    (c.water == OXBOW && f64::from(c.e) == f64::from(o.level as f32))
+                        || matches!(c.water, STREAM | RIVER | SEASONAL),
+                    "{CODE}: oxbow at ({:.2}, {:.2}) has a dry or uneven cell",
+                    o.x,
+                    o.y
+                );
+            }
+        }
+        // a braid thread is water along its whole line
+        for t in &v.threads {
+            for p in &t.pts {
+                let c = at(p[0], p[1]);
+                assert!(
+                    c.water != DRY,
+                    "{CODE}: braid thread dry at ({:.3}, {:.3})",
+                    p[0],
+                    p[1]
+                );
+            }
+        }
+        // a fan never stands above its apex, and its feeder stays water across it
+        for f in &v.fans {
+            for q in 1..10 {
+                let d = f.r * q as f64 / 10.0;
+                let c = at(f.x + f.dx * d, f.y + f.dy * d);
+                assert!(
+                    f64::from(c.e) <= f.z + 0.002,
+                    "{CODE}: fan at ({:.2}, {:.2}) rises above its apex",
+                    f.x,
+                    f.y
+                );
+            }
+        }
+        println!(
+            "{CODE}: valley km {:?}, {} oxbows, {} threads, {} fans",
+            v.lengths(),
+            v.oxbows.len(),
+            v.threads.len(),
+            v.fans.len()
+        );
     }
 
     #[test]

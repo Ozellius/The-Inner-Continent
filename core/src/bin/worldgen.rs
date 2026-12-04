@@ -4,7 +4,7 @@
 //!     cargo run --release --bin worldgen -- tiles <world settings> <folder> <x0 km> <y0 km> <count>
 //!         (count × count tiles of 1 km at 20 m, each built on its own)
 //!     cargo run --release --bin worldgen -- global <world settings> <folder> [contour]   (the 100 m pass)
-//!     cargo run --release --bin worldgen -- landforms <world settings>   (list the landforms: kind, x km, y km)
+//!     cargo run --release --bin worldgen -- landforms <world settings>   (list the landforms: kind, x km, y km; then valley styles, oxbows, fans)
 //!
 //! World settings use the Atlas notation, for example S100_R3_T10_P900_C1_W1_Acollision_D0.85.
 
@@ -62,6 +62,61 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("boulders {}", lf.boulders.len());
+                // valley styles: km of river in each, then oxbows and fans (x y km)
+                let v = &lf.valleys;
+                for (s, l) in v.lengths().iter().enumerate() {
+                    println!(
+                        "valley {}: {l:.1} km",
+                        game_core::worldgen::valleys::NAMES[s]
+                    );
+                }
+                for o in &v.oxbows {
+                    println!("oxbow {:.2} {:.2}", o.x, o.y);
+                }
+                for f in &v.fans {
+                    // the most the fan raises the ground along its axis, m
+                    let gk = g.m / 1000.0;
+                    let raise = (1..10)
+                        .map(|q| {
+                            let d = f.r * q as f64 / 10.0;
+                            let (x, y) = (f.x + f.dx * d, f.y + f.dy * d);
+                            let e = global::cubic(&g.e, g.n, x / gk - 0.5, y / gk - 0.5);
+                            game_core::worldgen::valleys::at(v, &g, &net, x, y, e).lo - e
+                        })
+                        .fold(f64::MIN, f64::max);
+                    print!("raise {:.0} m ", raise * 1000.0);
+                    println!(
+                        "fan {:.2} {:.2} radius {:.2} km slope {:.2} apex {:.0} m",
+                        f.x,
+                        f.y,
+                        f.r,
+                        f.slope,
+                        f.z * 1000.0
+                    );
+                }
+                println!("braid threads {}", v.threads.len());
+                // stretches of one style over 1 km: style, middle x y km, length km
+                for (ri, vp) in v.at.iter().enumerate() {
+                    let mut i = 0;
+                    while i < vp.len() {
+                        let s0 = vp[i].style;
+                        let mut j = i;
+                        while j < vp.len() && vp[j].style == s0 && vp[j].k > 0.5 {
+                            j += 1;
+                        }
+                        if s0 != 0 && j - i >= 50 {
+                            let m = net.reaches[ri].pts[(i + j) / 2];
+                            println!(
+                                "stretch {} {:.2} {:.2} {:.1}",
+                                game_core::worldgen::valleys::NAMES[s0 as usize],
+                                m.x,
+                                m.y,
+                                (j - i) as f64 * 0.02
+                            );
+                        }
+                        i = j.max(i + 1);
+                    }
+                }
                 Ok(())
             };
             match run() {
@@ -82,11 +137,15 @@ fn main() -> ExitCode {
                 let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
                 let net = rivers::trace(&g, sd);
                 // NO_LANDFORMS=1: the tiles without landforms, for before/after pictures
-                let lf = if std::env::var("NO_LANDFORMS").is_ok_and(|v| v == "1") {
+                let mut lf = if std::env::var("NO_LANDFORMS").is_ok_and(|v| v == "1") {
                     landforms::Landforms::none(net.nt)
                 } else {
                     landforms::place(&g, &net, sd)
                 };
+                // NO_VALLEYS=1: the tiles without valley styles (2c-3), for before/after pictures
+                if std::env::var("NO_VALLEYS").is_ok_and(|v| v == "1") {
+                    lf.valleys = game_core::worldgen::valleys::Valleys::none(net.nt);
+                }
                 dump::write_tiles(
                     &g,
                     &net,

@@ -1,19 +1,19 @@
 // Draws the 20 m cover the way the Biome Atlas prototype draws its sheets (palette `C`, the
 // cover layers of the climate sheet, `forest`, `treeDots`, `marsh` and the tussocks), for review:
-// pale cover tints with slow tone patches, forest tints by density with a drawn edge, tree
+// pale cover tints with slow, soft tone patches (toned down for readability under markers), forest tints by density with a drawn edge, tree
 // symbols by form (broadleaf rings, conifer triangles, tropical dots), scattered trees, shrubs,
 // tussocks ("v"), marsh marks, scree dots, gentle shading and brown contours. Symbols sit on
 // grids fixed to world positions, so neighbouring pictures agree.
 
 const C = {
-  paper: [242, 238, 227], meadow: [226, 237, 201], steppe: [233, 226, 192], steppeDark: [226, 215, 172], steppeLight: [239, 235, 211],
+  paper: [242, 238, 227], meadow: [226, 237, 201], steppe: [233, 226, 192], steppeDark: [230, 222, 185], steppeLight: [236, 230, 201],
   tundra: [227, 230, 218], sand: [243, 228, 190], marsh: [220, 230, 210], bog: [230, 228, 204], heath: [210, 216, 182], scrub: [214, 226, 178],
-  forest: [198, 222, 170], forestDense: [173, 208, 143], forestOpen: [223, 237, 203], forestEdge: [141, 178, 122],
-  rain: [156, 198, 126], rainDeep: [141, 188, 110], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
-  tree: [79, 126, 64], tropic: [63, 110, 54], shrub: [124, 140, 85], savTree: [110, 127, 69], tussock: [143, 132, 87], marshSym: [126, 154, 110],
-  scree: [133, 126, 116], contour: [196, 154, 112], contourIdx: [165, 118, 74],
+  forest: [205, 225, 182], forestDense: [193, 217, 167], forestOpen: [218, 233, 199], forestEdge: [165, 194, 147],
+  rain: [176, 209, 152], rainDeep: [168, 204, 143], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
+  tree: [112, 150, 98], tropic: [100, 140, 90], shrub: [150, 162, 116], savTree: [134, 148, 100], tussock: [170, 160, 122], marshSym: [140, 166, 128],
+  scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourIdx: [165, 118, 74],
 };
-const G_ROCK = 1, G_SCREE = 2, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20;
+const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
 const F_CONIFER = 1, F_TROPICAL = 2;
 
@@ -61,7 +61,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const landOf = new Int32Array(N * N);
   for (let k = 0; k < N * N; k++) {
     landOf[k] = k;
-    if (W[k] !== 1 && W[k] !== 5) continue;
+    if (W[k] !== 1 && W[k] !== 5 && W[k] !== 6) continue; // streams, seasonal beds, oxbows: drawn as lines
     const i = k % N, j = (k / N) | 0;
     search: for (let r = 1; r <= 4; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       const a = i + di, b = j + dj;
@@ -85,6 +85,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (v === V_GRASS) return C.meadow;
     if (g === G_SAND || g === G_BEACH) return C.sand;
     if (g === G_ROCK || g === G_SCREE) return C.rock;
+    if (g === G_GRAVEL) return C.gravel;
+    if (g === G_FAN) return C.fan;
     return C.paper;
   }
   // cover borders frayed by a small noise (half a cell), so 20 m cells do not show as steps
@@ -114,9 +116,9 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // drawing helpers (picture pixels)
   const put = (x, y, col, a = 1) => { const X = Math.round(x), Y = Math.round(y); if (X < 0 || Y < 0 || X >= PX || Y >= PX) return; const q = (Y * PX + X) * 3; for (let t = 0; t < 3; t++) rgb[q + t] = rgb[q + t] + (col[t] - rgb[q + t]) * a; };
   const line = (ax, ay, bx, by, col, a = 1) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s = 0; s <= n; s++) put(ax + (bx - ax) * s / n, ay + (by - ay) * s / n, col, a); };
-  const disc = (x, y, r, col) => { for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) { const d = Math.hypot(dx + (x - Math.round(x)), dy + (y - Math.round(y))); if (d <= r + 0.3) put(Math.round(x) + dx, Math.round(y) + dy, col, d <= r - 0.3 ? 1 : 0.6); } };
-  const ring = (x, y, r, col) => { for (let a = 0; a < 16; a++) put(x + r * Math.cos(a / 16 * 6.283), y + r * Math.sin(a / 16 * 6.283), col, 0.9); };
-  const tri = (x, y, s, col) => { for (let t = 0; t <= 1; t += 0.2) line(x - 1.7 * s * t, y - 2.2 * s + 3.5 * s * t, x + 1.7 * s * t, y - 2.2 * s + 3.5 * s * t, col); };
+  const disc = (x, y, r, col, a0 = 1) => { for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) { const d = Math.hypot(dx + (x - Math.round(x)), dy + (y - Math.round(y))); if (d <= r + 0.3) put(Math.round(x) + dx, Math.round(y) + dy, col, (d <= r - 0.3 ? 1 : 0.6) * a0); } };
+  const ring = (x, y, r, col, a0 = 0.9) => { for (let a = 0; a < 16; a++) put(x + r * Math.cos(a / 16 * 6.283), y + r * Math.sin(a / 16 * 6.283), col, a0); };
+  const tri = (x, y, s, col, a = 1) => { for (let t = 0; t <= 1; t += 0.2) line(x - 1.7 * s * t, y - 2.2 * s + 3.5 * s * t, x + 1.7 * s * t, y - 2.2 * s + 3.5 * s * t, col, a); };
   // symbols on a grid fixed to the world: step in m, seed; fn(k, r, wx, wy) decides and draws
   function grid(stepM, seed, fn) {
     const st = stepM * stepK / 1000, i0 = Math.floor(cv.x0 / st) - 1, j0 = Math.floor(cv.y0 / st) - 1, i1 = Math.ceil((cv.x0 + count) / st) + 1, j1 = Math.ceil((cv.y0 + count) / st) + 1;
@@ -130,23 +132,26 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   const treeSym = (px, py, form, scattered) => {
-    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree);
-    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic);
-    else if (scattered) disc(px, py, sc * 1.1, C.savTree);
-    else ring(px, py, sc * 1.25, C.tree);
+    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree, 0.75);
+    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic, 0.75);
+    else if (scattered) disc(px, py, sc * 1.1, C.savTree, 0.8);
+    else ring(px, py, sc * 1.25, C.tree, 0.7);
   };
   // forest trees: density sets how many of the 25 m squares hold a symbol
-  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.05 + 0.6 * Math.pow(d, 1.6) + 0.15) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.04 + 0.4 * Math.pow(d, 1.6) + 0.1) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
   // scattered trees (lone trees, savanna, gallery)
-  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > T[k] / 255) return; treeSym(px, py, F[k], true); });
+  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.75 * T[k] / 255) return; treeSym(px, py, F[k], true); });
   // shrubs on scrub
-  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.04 + 0.4 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub); });
+  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.03 + 0.3 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub, 0.8); });
   // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser
-  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.15 + 0.55 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
+  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.1 + 0.4 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
   // marsh marks: a base line with three stalks
   grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
   // scree dots
   grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.35) put(px, py, C.scree); });
+  // gravel beds: fine grey dots; fans: sparse tan dots (2c-3)
+  grid(12, 81, (k, r, px, py) => { if (G[k] === G_GRAVEL && r < 0.5) put(px, py, C.gravelDot, 0.8); });
+  grid(20, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.4) put(px, py, C.fanDot, 0.8); });
   // landforms (2c-2, prototype landformLayers): a crest line with teeth (a dike's on both sides,
   // a hogback's down its scarp), tor stacks outlined, boulders as small dark blocks
   if (cv.lf) {
