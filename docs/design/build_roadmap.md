@@ -42,6 +42,8 @@ M1 moves the Atlas generator into the Rust core and proves it makes the same wor
 
 **Gate:** 20 fixed seeds match the Atlas, a 100 km world bakes and pans smoothly, and you review a set of sample worlds.
 
+**Review at the end of M1:** every item of `docs/design/M1_REVIEW_LIST.md` is fixed, dropped, or moved to a later milestone with a reason (user, TRANSMISSION 246 and 247).
+
 ## M2 Game menu and sandbox
 
 M2 is the first key development (GM6a): a working menu, and a sandbox that is identical at every launch and shows what the game is doing underneath.
@@ -60,8 +62,6 @@ M2 is the first key development (GM6a): a working menu, and a sandbox that is id
 - **Scenarios.** A saved sandbox state with a name can be replayed by the automated tests with no window, so each feature gets a scenario that guards it from then on.
 
 **Gate:** two sandbox launches hash the same, the debug layer names every object it shows, and one scenario runs in CI.
-
-**Review at the end of M2:** every item of `docs/design/M2_REVIEW_LIST.md` is fixed, dropped, or moved to a later milestone with a reason (user, TRANSMISSION 246).
 
 ## M3 The big map
 
