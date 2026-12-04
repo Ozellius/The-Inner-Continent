@@ -12,6 +12,7 @@
 //! 3. with the rivers cut in: each channel at its water level less its depth, with banks;
 //! 4. lakes keep their flat water level; the sea stays below 0.
 
+use super::cover;
 use super::global::{Global, cubic};
 use super::js::{hypot, smoothc};
 use super::noise::{fbm, rid};
@@ -46,6 +47,11 @@ pub struct Cells {
     pub water: Vec<u8>,
     /// Rock: 0 crystalline, 1 limestone, 2 soft, 3 volcanic.
     pub rock: Vec<u8>,
+    /// Ground and vegetation codes (rows of ground_types.csv and vegetation_types.csv) and the
+    /// vegetation density, 0 to 255 for 0 to 1 (`cover`).
+    pub ground: Vec<u8>,
+    pub veg: Vec<u8>,
+    pub vden: Vec<u8>,
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
@@ -71,6 +77,9 @@ pub fn window(
         e: vec![0.0; nx * ny],
         water: vec![DRY; nx * ny],
         rock: vec![0; nx * ny],
+        ground: vec![0; nx * ny],
+        veg: vec![0; nx * ny],
+        vden: vec![0; nx * ny],
     };
     for b in 0..ny {
         for a in 0..nx {
@@ -79,9 +88,59 @@ pub fn window(
             c.e[k] = e;
             c.water[k] = w;
             c.rock[k] = r;
+            let s = site(g, net, cx0 + a, cy0 + b, e, w, r);
+            let (gt, vt, vd) = cover::cover(g, &s, sd);
+            c.ground[k] = gt;
+            c.veg[k] = vt;
+            c.vden[k] = (vd.clamp(0.0, 1.0) * 255.0).round() as u8;
         }
     }
     c
+}
+
+/// What the cover of a cell needs from its terrain: slope, water near, rock.
+pub fn site(
+    g: &Global,
+    net: &Network,
+    cx: usize,
+    cy: usize,
+    e: f32,
+    water: u8,
+    rock: u8,
+) -> cover::Site {
+    let n = g.n;
+    let gk = g.m / 1000.0;
+    let x = (cx as f64 + 0.5) * CELL_KM;
+    let y = (cy as f64 + 0.5) * CELL_KM;
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let h = 0.05;
+    let ex = (cubic(&g.e, n, (x + h) / gk - 0.5, fy) - cubic(&g.e, n, (x - h) / gk - 0.5, fy))
+        / (2.0 * h);
+    let ey = (cubic(&g.e, n, fx, (y + h) / gk - 0.5) - cubic(&g.e, n, fx, (y - h) / gk - 0.5))
+        / (2.0 * h);
+    let (stream_d, stream_w) = match nearest_river(net, cx / CELLS, cy / CELLS, x, y) {
+        Some((d, _, w, _)) => ((d - w / 2000.0).max(0.0), w),
+        None => (1.0, 0.0),
+    };
+    let near = |r: f64, f: &dyn Fn(usize) -> bool| {
+        [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
+            .iter()
+            .any(|&(dx, dy)| mask(g, f, fx + dx / gk, fy + dy / gk) > 0.5)
+    };
+    cover::Site {
+        x,
+        y,
+        e: f64::from(e),
+        slope: hypot(ex, ey),
+        ey,
+        rock,
+        wet_cell: water != DRY,
+        water: water != DRY && water != SEASONAL,
+        stream_d,
+        stream_w,
+        near_still: near(0.06, &|k| g.sea[k] != 0 || g.lake[k] != 0),
+        near_sea: near(0.04, &|k| g.sea[k] != 0),
+    }
 }
 
 /// Bilinear read of a grid of the global pass.
@@ -353,7 +412,10 @@ mod tests {
                     assert!(
                         t.e[kt].to_bits() == block.e[kb].to_bits()
                             && t.water[kt] == block.water[kb]
-                            && t.rock[kt] == block.rock[kb],
+                            && t.rock[kt] == block.rock[kb]
+                            && t.ground[kt] == block.ground[kb]
+                            && t.veg[kt] == block.veg[kb]
+                            && t.vden[kt] == block.vden[kb],
                         "{CODE}: tile ({ti}, {tj}) cell ({a}, {b}) differs from the same cell in a larger window"
                     );
                 }
@@ -383,6 +445,54 @@ mod tests {
             across < 2.5 * inside + 1e-4,
             "{CODE}: height steps at tile edges ({across} km) against {inside} km inside"
         );
+    }
+
+    #[test]
+    fn cover_follows_its_rules() {
+        let (g, net, sd) = setup();
+        let (ti0, tj0) = busy_block(&net);
+        let c = window(&g, &net, ti0 * CELLS, tj0 * CELLS, 3 * CELLS, 3 * CELLS, sd);
+        let vt = cover::veg_types();
+        let mut kinds = std::collections::BTreeSet::new();
+        for k in 0..c.e.len() {
+            let (gr, v, d) = (c.ground[k], c.veg[k], f64::from(c.vden[k]) / 255.0);
+            kinds.insert(v);
+            // nothing grows in a bed; running and standing water is water ground (a seasonal
+            // bed keeps the ground it crosses)
+            if c.water[k] != DRY {
+                assert!(
+                    v == cover::V_NONE && (gr == cover::G_WATER) == (c.water[k] != SEASONAL),
+                    "{CODE}: cell {k} is water but has ground {gr}, vegetation {v}"
+                );
+                continue;
+            }
+            assert!(
+                gr != cover::G_WATER,
+                "{CODE}: dry cell {k} has water ground"
+            );
+            // nothing grows on bare rock, beach or sand
+            if matches!(gr, cover::G_ROCK | cover::G_BEACH | cover::G_SAND) {
+                assert!(
+                    v == cover::V_NONE,
+                    "{CODE}: vegetation {v} on bare ground {gr}"
+                );
+            }
+            // density within the table's range for that vegetation
+            if v != cover::V_NONE {
+                let t = &vt[v as usize];
+                assert!(
+                    d >= t.density_min - 0.003 && d <= t.density_max + 0.003,
+                    "{CODE}: {} density {d:.3} outside {}..{}",
+                    t.id,
+                    t.density_min,
+                    t.density_max
+                );
+            } else {
+                assert!(c.vden[k] == 0, "{CODE}: density without vegetation at {k}");
+            }
+        }
+        // a temperate world grows more than one kind of cover
+        assert!(kinds.len() >= 3, "{CODE}: cover kinds {kinds:?}");
     }
 
     #[test]

@@ -1,0 +1,121 @@
+[
+ {
+  "id": "soil",
+  "name": "firm soil and turf",
+  "mobility_weight": 1
+ },
+ {
+  "id": "rock",
+  "name": "bare rock slabs",
+  "mobility_weight": 0.85
+ },
+ {
+  "id": "scree",
+  "name": "scree",
+  "mobility_weight": 0.55
+ },
+ {
+  "id": "boulders",
+  "name": "boulder chaos",
+  "mobility_weight": 0.38,
+  "obstacle_height": 3,
+  "sight_dimming": 0.025
+ },
+ {
+  "id": "gravel",
+  "name": "river gravel",
+  "mobility_weight": 0.75
+ },
+ {
+  "id": "marsh",
+  "name": "marsh",
+  "mobility_weight": 0.5
+ },
+ {
+  "id": "sand",
+  "name": "loose sand",
+  "mobility_weight": 0.5
+ },
+ {
+  "id": "snow",
+  "name": "snow and ice",
+  "mobility_weight": 0.6
+ },
+ {
+  "id": "lava",
+  "name": "rough young lava",
+  "mobility_weight": 0.35
+ },
+ {
+  "id": "badlands",
+  "name": "badland clay",
+  "mobility_weight": 0.75
+ },
+ {
+  "id": "salt",
+  "name": "salt crust",
+  "mobility_weight": 0.95
+ },
+ {
+  "id": "ash",
+  "name": "volcanic sand and ash",
+  "mobility_weight": 0.65
+ },
+ {
+  "id": "crust",
+  "name": "geothermal crust and altered ground",
+  "mobility_weight": 0.85
+ },
+ {
+  "id": "water",
+  "name": "water",
+  "mobility_weight": 0
+ },
+ {
+  "id": "ice",
+  "name": "glacier ice and firn",
+  "mobility_weight": 0.55
+ },
+ {
+  "id": "icefall",
+  "name": "icefall, seracs and crevasses",
+  "mobility_weight": 0.15,
+  "obstacle_height": 10,
+  "sight_dimming": 0.05
+ },
+ {
+  "id": "moraine",
+  "name": "moraine rubble",
+  "mobility_weight": 0.5
+ },
+ {
+  "id": "pavement",
+  "name": "desert pavement (reg, hamada)",
+  "mobility_weight": 0.95
+ },
+ {
+  "id": "beach",
+  "name": "beach sand (firm near the water)",
+  "mobility_weight": 0.8
+ },
+ {
+  "id": "clayflat",
+  "name": "dry lake bed and seasonal flat",
+  "mobility_weight": 0.85
+ },
+ {
+  "id": "bog",
+  "name": "peat bog",
+  "mobility_weight": 0.45
+ },
+ {
+  "id": "polygons",
+  "name": "ice-wedge polygons (troughs and rims)",
+  "mobility_weight": 0.75
+ },
+ {
+  "id": "fan",
+  "name": "alluvial fan (coarse gravel)",
+  "mobility_weight": 0.85
+ }
+]

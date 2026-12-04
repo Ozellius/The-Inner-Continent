@@ -1,0 +1,101 @@
+[
+ {
+  "id": "none",
+  "name": "no vegetation",
+  "density_min": 0,
+  "density_max": 0,
+  "movement": 0,
+  "canopy": 0,
+  "sight_dimming": 0
+ },
+ {
+  "id": "grass",
+  "name": "grass and meadow",
+  "density_min": 0.1,
+  "density_max": 0.35,
+  "movement": 0.25,
+  "canopy": 0.4,
+  "sight_dimming": 0
+ },
+ {
+  "id": "steppe",
+  "name": "dry grass",
+  "density_min": 0.05,
+  "density_max": 0.3,
+  "movement": 0.2,
+  "canopy": 0.4,
+  "sight_dimming": 0
+ },
+ {
+  "id": "tundra",
+  "name": "tundra tussocks",
+  "density_min": 0.2,
+  "density_max": 0.6,
+  "movement": 0.5,
+  "canopy": 0.3,
+  "sight_dimming": 0
+ },
+ {
+  "id": "scrub",
+  "name": "scrub and heath",
+  "density_min": 0.3,
+  "density_max": 0.95,
+  "movement": 1.4,
+  "canopy": 1.8,
+  "sight_dimming": 0.0143
+ },
+ {
+  "id": "forest",
+  "name": "forest",
+  "density_min": 0.15,
+  "density_max": 1,
+  "movement": 1.1,
+  "canopy": 20,
+  "sight_dimming": 0.0455
+ },
+ {
+  "id": "rainforest",
+  "name": "rainforest",
+  "density_min": 0.7,
+  "density_max": 1,
+  "movement": 1.8,
+  "canopy": 32,
+  "sight_dimming": 0.0833
+ },
+ {
+  "id": "reeds",
+  "name": "reeds and sedge",
+  "density_min": 0.4,
+  "density_max": 0.95,
+  "movement": 0.9,
+  "canopy": 2.2,
+  "sight_dimming": 0.0333
+ },
+ {
+  "id": "heath",
+  "name": "heath and bog shrubs",
+  "density_min": 0.3,
+  "density_max": 0.8,
+  "movement": 0.8,
+  "canopy": 0.5,
+  "sight_dimming": 0
+ },
+ {
+  "id": "krummholz",
+  "name": "treeline thicket (dwarf pine, green alder)",
+  "density_min": 0.6,
+  "density_max": 1,
+  "movement": 2.2,
+  "canopy": 2.5,
+  "sight_dimming": 0.04
+ },
+ {
+  "id": "swampforest",
+  "name": "swamp forest",
+  "density_min": 0.5,
+  "density_max": 0.95,
+  "movement": 1.6,
+  "canopy": 20,
+  "sight_dimming": 0.0556
+ }
+]

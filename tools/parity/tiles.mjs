@@ -5,7 +5,9 @@
 //
 //   node tools/parity/tiles.mjs <world settings> <x0 km> <y0 km> <count> [--grid] [--compare]
 //
-// --grid draws the tile edges (1 km) in red, to look for seams. --compare puts the 100 m global
+// The ground is coloured by its cover (ground and vegetation, step 2c-1): forest darker with its
+// density and dotted with trees, marsh with blue dashes, bare rock grey; --relief colours by
+// height instead. --grid draws the tile edges (1 km) in red, to look for seams. --compare puts the 100 m global
 // pass of the same square on the left. Writes target/parity/tiles_<settings>_<x0>_<y0>_<count>.png.
 // Build first: cargo build --release --bin worldgen.
 
@@ -34,7 +36,7 @@ const PX = 750; // picture side
 
 // draws a height grid (km) of N × N cells of `km` km each, with water classes, into a PX picture.
 // Heights are read bilinearly per pixel, so shading and contour lines are smooth.
-function drawTerrain(E, water, N, km, contours) {
+function drawTerrain(E, water, N, km, contours, colourOf) {
   const scale = PX / N, rgb = new Uint8Array(PX * PX * 3);
   const at = (i, j) => E[Math.min(N - 1, Math.max(0, j)) * N + Math.min(N - 1, Math.max(0, i))];
   const H = new Float32Array(PX * PX);
@@ -52,7 +54,7 @@ function drawTerrain(E, water, N, km, contours) {
     else if (w === 3) c = [110, 165, 215];
     else if (w === 2) c = [90, 150, 220];
     else {
-      c = tint(h);
+      c = colourOf ? colourOf(k, h) : tint(h);
       const d = Math.max(1, Math.round(scale / 2));
       const gx = (hp(px + d, py) - hp(px - d, py)) / (2 * d * pxKm), gy = (hp(px, py + d) - hp(px, py - d)) / (2 * d * pxKm), L = [-0.5, -0.5, 0.7071];
       const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
@@ -91,7 +93,33 @@ const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
 const fb = readFileSync(join(dir, "e.f32")), E = new Float32Array(fb.buffer, fb.byteOffset, fb.length / 4);
 const W = new Uint8Array(readFileSync(join(dir, "water.u8")));
 const N = meta.n, kmPx = count / PX;
-const right = drawTerrain(E, (k) => W[k], N, 0.02, true);
+// cover colours: ground first (bare kinds), then vegetation
+const G = new Uint8Array(readFileSync(join(dir, "ground.u8"))), V = new Uint8Array(readFileSync(join(dir, "veg.u8"))), VD = new Uint8Array(readFileSync(join(dir, "vden.u8")));
+const GC = { 1: [200, 195, 188], 2: [216, 210, 200], 6: [238, 222, 170], 18: [240, 228, 182] };
+const VC = { 1: [228, 236, 200], 2: [236, 228, 182], 3: [214, 220, 204], 4: [212, 226, 178], 7: [205, 226, 212], 8: [226, 222, 200], 9: [150, 182, 132], 10: [150, 192, 160] };
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+function coverColour(k, h) {
+  if (flags.includes("--relief")) return tint(h);
+  const v = V[k], d = VD[k] / 255;
+  if (v === 5 || v === 6) return mix([214, 232, 192], v === 6 ? [110, 165, 110] : [128, 178, 116], Math.min(1, d));
+  if (VC[v]) return VC[v];
+  if (GC[G[k]]) return GC[G[k]];
+  return [232, 234, 214];
+}
+const right = drawTerrain(E, (k) => W[k], N, 0.02, true, coverColour);
+// trees and marsh marks: a few pixels per cell, their number following the density
+if (!flags.includes("--relief")) {
+  let r = 12345;
+  const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const cpx = PX / N;
+  const dot = (x, y, col) => { for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const X = Math.round(x + dx), Y = Math.round(y + dy); if (X >= 0 && Y >= 0 && X < PX && Y < PX) { const q = (Y * PX + X) * 3; right[q] = col[0]; right[q + 1] = col[1]; right[q + 2] = col[2]; } } };
+  for (let k = 0; k < N * N; k++) {
+    const i = k % N, j = Math.floor(k / N), v = V[k], d = VD[k] / 255, x = (i + rnd()) * cpx, y = (j + rnd()) * cpx;
+    if ((v === 5 || v === 6 || v === 9 || v === 10) && rnd() < 0.15 + 0.35 * d) dot(x, y, v === 9 ? [70, 100, 60] : [80, 120, 72]);
+    else if (v === 4 && rnd() < 0.25 * d) dot(x, y, [120, 140, 85]);
+    else if ((G[k] === 5 || G[k] === 20) && rnd() < 0.25) for (let t = 0; t < 4; t++) { const X = Math.round(x + t), Y = Math.round(y); if (X < PX && Y < PX) { const q = (Y * PX + X) * 3; right[q] = 70; right[q + 1] = 130; right[q + 2] = 200; } }
+  }
+}
 // river lines over the land (in lakes and the sea the water fill shows them)
 const rivers = JSON.parse(readFileSync(join(dir, "rivers.json"), "utf8"));
 const DRYC = [127, 167, 196];
