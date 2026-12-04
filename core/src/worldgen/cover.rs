@@ -25,6 +25,7 @@ use super::noise::fbm;
 pub const G_SOIL: u8 = 0;
 pub const G_ROCK: u8 = 1;
 pub const G_SCREE: u8 = 2;
+pub const G_BOULDERS: u8 = 3;
 pub const G_MARSH: u8 = 5;
 pub const G_SAND: u8 = 6;
 pub const G_WATER: u8 = 13;
@@ -147,6 +148,9 @@ pub struct Site {
     /// Lake or sea within about 60 m, and sea within about 40 m.
     pub near_still: bool,
     pub near_sea: bool,
+    /// Bare rock of a landform (2c-2), 0 to 1, and a lone boulder in the cell.
+    pub lf_rock: f64,
+    pub boulder: bool,
 }
 
 /// The cover of one cell.
@@ -185,7 +189,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let flat = smoothc(0.15, 0.03, s.slope);
     let frost =
         -6.0 - 4.0 * flat - 10.0 * pf_low + 2.0 * (fbm(x / 0.3, y / 0.3, sd + 702.0, 2) - 0.5);
-    let rock_m = ((s.slope - s85 * (1.0 + 0.6 * warm_wet)) / (0.12 * s85)).max((frost - t) / 0.6);
+    // landforms show bare rock on their highest parts (design: bare rock is mapped)
+    let rock_m = ((s.slope - s85 * (1.0 + 0.6 * warm_wet)) / (0.12 * s85))
+        .max((frost - t) / 0.6)
+        .max((s.lf_rock - 0.5) / 0.1);
     let s50 = 0.3;
     let scree_m = (rock_m + 0.8)
         .min((s.slope - s50) / 0.05)
@@ -235,6 +242,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_SAND
     } else if scree_m > 0.0 {
         G_SCREE
+    } else if s.boulder {
+        G_BOULDERS
     } else {
         G_SOIL
     };
@@ -373,6 +382,7 @@ mod tests {
             (G_SOIL, "soil"),
             (G_ROCK, "rock"),
             (G_SCREE, "scree"),
+            (G_BOULDERS, "boulders"),
             (G_MARSH, "marsh"),
             (G_SAND, "sand"),
             (G_WATER, "water"),

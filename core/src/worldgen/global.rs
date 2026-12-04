@@ -58,6 +58,9 @@ pub struct Global {
     /// Land height range within about 3 km on the world sheet, km (prototype: the sheet's
     /// relief, which tells cold lowlands from cold mountains).
     pub relief: Vec<f32>,
+    /// Ice of the last cold age, 0 to 1 (the world sheet's `ice`): where glaciers shaped the
+    /// land (roches moutonnées, erratics).
+    pub ice: Vec<f32>,
     /// The cell each cell drains to, or -1 (sea, map edge).
     pub down: Vec<i32>,
     /// Drainage area upstream of the cell, including it, km².
@@ -226,6 +229,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let e_w: Vec<f64> = w.e.iter().map(|&v| f64::from(v).max(0.0)).collect();
     let mut t_at = vec![0f32; n * n];
     let mut relief3 = vec![0f32; n * n];
+    let mut ice = vec![0f32; n * n];
+    let ice_w = to_f64(&w.ice);
     // the 20 m texture of each sheet cell, from its biome weights
     let nc = w.cand.len();
     let styles = &w.cand_tex;
@@ -333,6 +338,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             t[k] = linear(&t_w, nw, fx, fy) as f32;
             t_at[k] = linear(&e_w, nw, fx, fy) as f32;
             relief3[k] = linear(&rel3_w, nw, fx, fy) as f32;
+            ice[k] = linear(&ice_w, nw, fx, fy) as f32;
             age[k] = ag as f32;
             tex_none[k] = linear(&tn_w, nw, fx, fy) as f32;
             tex_bal[k] = linear(&tb_w, nw, fx, fy) as f32;
@@ -536,6 +542,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         t,
         t_at,
         relief: relief3,
+        ice,
         down,
         area,
         q,

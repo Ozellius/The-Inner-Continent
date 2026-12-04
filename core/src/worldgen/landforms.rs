@@ -1,0 +1,748 @@
+//! Landforms that break the slope (M1 step 2c-2), ported from the Biome Atlas prototype
+//! (`landforms`, `landformLayers` and the sheet's step 5): hard rock that erosion left standing,
+//! or that ice shaped.
+//!
+//! Design, "Landforms that break the slope": dike (a wall of hard rock along a line, in
+//! segments, cut by every stream), hogback (a tilted hard bed, gentle dip slope and a scarp),
+//! tor (a cluster of rock stacks on a granite upland), inselberg (a bare dome rising alone from
+//! a plain), roche moutonnée (a knob smoothed up-ice, steep down-ice) and erratic (a lone
+//! boulder left by ice). They rise out of the slope on a broad swell with a narrower crest,
+//! vary along their length, and show bare rock only on their highest parts.
+//!
+//! Water first: rivers are traced once on the 100 m pass and every tile cuts them in, so a
+//! landform can never move a stream. Its height fades to nothing along every stream line and
+//! every 100 m drainage line it crosses (water gaps), and over lakes and the sea, so no
+//! drainage is blocked; a test checks it.
+//!
+//! Placement is decided once for the whole world, from the 100 m pass, on hashed grids (one per
+//! kind, each with its own seed), with the prototype's conditions: rock, relief, rain, cold.
+//! Tiles only read the list, so they stay seamless.
+
+use super::global::Global;
+use super::js::{atan2, cos, exp, hypot, pow, sin, smoothc, sqrt};
+use super::noise::{fbm, h2};
+use super::rivers::Network;
+
+pub const DIKE: u8 = 0;
+pub const HOGBACK: u8 = 1;
+pub const TOR: u8 = 2;
+pub const INSELBERG: u8 = 3;
+pub const ROCHE: u8 = 4;
+
+/// Kind names, for the drawings and the logs.
+pub const NAMES: [&str; 5] = ["dike", "hogback", "tor", "inselberg", "roche moutonnee"];
+
+/// Drainage lines of the 100 m pass that get a gap: from this area up, km².
+pub const GAP_AREA: f64 = 0.3;
+/// A gap is fully open within this distance of a stream or drainage line (beyond the stream's
+/// half-width), km, and closes by `GAP_OUT`.
+pub const GAP_IN: f64 = 0.015;
+pub const GAP_OUT: f64 = 0.045;
+
+#[derive(Clone, Debug)]
+pub struct Landform {
+    pub kind: u8,
+    /// Centre, km.
+    pub x: f64,
+    pub y: f64,
+    /// Height, km.
+    pub h: f64,
+    /// Radius (tor, inselberg, roche), km.
+    pub r: f64,
+    /// Width scale of a wall (dike, hogback), km.
+    pub w: f64,
+    /// Direction: a wall's strike, or the old ice flow over a roche, radians.
+    pub ang: f64,
+    /// Hogback: which side the scarp faces (+1 or -1).
+    pub side: f64,
+    /// Wall: length scale of its segments, km.
+    pub seg: f64,
+    /// Wall: the line, as (x, y, distance along) in km, every 10 m.
+    pub line: Vec<[f64; 3]>,
+    /// Tor: its stacks, as (x, y, radius, height) in km.
+    pub knobs: Vec<[f64; 4]>,
+    /// Bounding box of its reach: x0, y0, x1, y1, km.
+    pub bbox: [f64; 4],
+    /// Its own number, for its noise.
+    pub id: f64,
+}
+
+/// Every landform of a world, with an index by 1 km tile.
+pub struct Landforms {
+    pub items: Vec<Landform>,
+    /// Lone boulders: erratics, and the blocks around tors and inselbergs: (x, y, size m).
+    pub boulders: Vec<[f64; 3]>,
+    nt: usize,
+    index: Vec<Vec<u32>>,
+    bindex: Vec<Vec<u32>>,
+}
+
+/// What the landforms give one point.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct At {
+    /// Height added, km.
+    pub add: f64,
+    /// Bare rock, 0 to 1 (bare above 0.5).
+    pub rock: f64,
+    /// A boulder stands in the 20 m cell around the point.
+    pub boulder: bool,
+}
+
+impl Landforms {
+    /// No landforms (for tests of the terrain without them).
+    pub fn none(nt: usize) -> Landforms {
+        Landforms {
+            items: Vec::new(),
+            boulders: Vec::new(),
+            nt,
+            index: vec![Vec::new(); nt * nt],
+            bindex: vec![Vec::new(); nt * nt],
+        }
+    }
+
+    /// The landforms reaching into tile (ti, tj).
+    pub fn near(&self, ti: usize, tj: usize) -> &[u32] {
+        &self.index[tj.min(self.nt - 1) * self.nt + ti.min(self.nt - 1)]
+    }
+
+    fn tile_of(&self, x: f64, y: f64) -> usize {
+        let ti = (x.max(0.0) as usize).min(self.nt - 1);
+        let tj = (y.max(0.0) as usize).min(self.nt - 1);
+        tj * self.nt + ti
+    }
+}
+
+/// Bilinear read of a 100 m field at a point in km.
+fn field(g: &Global, v: &[f32], x: f64, y: f64) -> f64 {
+    let n = g.n;
+    let gk = g.m / 1000.0;
+    let fx = (x / gk - 0.5).clamp(0.0, n as f64 - 1.0);
+    let fy = (y / gk - 0.5).clamp(0.0, n as f64 - 1.0);
+    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
+    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
+    let a = f64::from(v[y0 * n + x0]) * (1.0 - tx) + f64::from(v[y0 * n + x1]) * tx;
+    let b = f64::from(v[y1 * n + x0]) * (1.0 - tx) + f64::from(v[y1 * n + x1]) * tx;
+    a * (1.0 - ty) + b * ty
+}
+
+/// The 100 m cell under a point.
+fn cell_of(g: &Global, x: f64, y: f64) -> usize {
+    let gk = g.m / 1000.0;
+    let i = ((x / gk).max(0.0) as usize).min(g.n - 1);
+    let j = ((y / gk).max(0.0) as usize).min(g.n - 1);
+    j * g.n + i
+}
+
+/// Water (sea or lake) within `r` km of a point, at the 100 m cells.
+fn water_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
+    [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
+        .iter()
+        .any(|&(dx, dy)| {
+            let k = cell_of(g, x + dx, y + dy);
+            g.sea[k] != 0 || g.lake[k] != 0
+        })
+}
+
+/// Distance from a point to the nearest stream line, beyond its half-width, km (searched over
+/// the 3 × 3 tiles around, so up to about 1 km).
+pub fn stream_distance(net: &Network, x: f64, y: f64, r: f64) -> f64 {
+    let (ti, tj) = (x.max(0.0) as i64, y.max(0.0) as i64);
+    let mut best = f64::MAX;
+    let mut seen: Vec<u32> = Vec::new();
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            let (a, b) = (ti + di, tj + dj);
+            if a < 0 || b < 0 || a >= net.nt as i64 || b >= net.nt as i64 {
+                continue;
+            }
+            for &ri in net.near(a as usize, b as usize) {
+                if seen.contains(&ri) {
+                    continue;
+                }
+                seen.push(ri);
+                for s in net.reaches[ri as usize].pts.windows(2) {
+                    let (p, q) = (s[0], s[1]);
+                    if p.x.min(q.x) - x > r
+                        || x - p.x.max(q.x) > r
+                        || p.y.min(q.y) - y > r
+                        || y - p.y.max(q.y) > r
+                    {
+                        continue;
+                    }
+                    let (dx, dy) = (q.x - p.x, q.y - p.y);
+                    let l2 = dx * dx + dy * dy;
+                    let t = if l2 > 0.0 {
+                        (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let w = p.w + (q.w - p.w) * t;
+                    let d = hypot(x - (p.x + dx * t), y - (p.y + dy * t)) - w / 2000.0;
+                    best = best.min(d.max(0.0));
+                }
+            }
+        }
+    }
+    best
+}
+
+/// Distance from a point to the nearest drainage line of the 100 m pass (a cell of at least
+/// `GAP_AREA` km² to the cell it drains to), km, searched over 2 cells around.
+pub fn drainage_distance(g: &Global, x: f64, y: f64) -> f64 {
+    let n = g.n as i64;
+    let gk = g.m / 1000.0;
+    let (ci, cj) = ((x / gk) as i64, (y / gk) as i64);
+    let mut best = f64::MAX;
+    for dj in -2..=2 {
+        for di in -2..=2 {
+            let (i, j) = (ci + di, cj + dj);
+            if i < 0 || j < 0 || i >= n || j >= n {
+                continue;
+            }
+            let k = (j * n + i) as usize;
+            let d = g.down[k];
+            if d < 0 || f64::from(g.area[k]) < GAP_AREA {
+                continue;
+            }
+            let d = d as usize;
+            let (px, py) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+            let (qx, qy) = (((d % g.n) as f64 + 0.5) * gk, ((d / g.n) as f64 + 0.5) * gk);
+            let (dx, dy) = (qx - px, qy - py);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 {
+                (((x - px) * dx + (y - py) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            best = best.min(hypot(x - (px + dx * t), y - (py + dy * t)));
+        }
+    }
+    best
+}
+
+/// How open the water gap is at a point, 0 to 1: 1 on streams, drainage lines, lakes and sea.
+/// `h` is the landform's height there, km: a gap opens like a small valley, its sides no
+/// steeper than about 1 in 3, so a high wall gets a wider gap.
+pub fn gap(g: &Global, net: &Network, x: f64, y: f64, h: f64) -> f64 {
+    if water_near(g, x, y, 0.03) {
+        return 1.0;
+    }
+    let out = GAP_IN + (GAP_OUT - GAP_IN).max(3.0 * h);
+    let d = stream_distance(net, x, y, out).min(drainage_distance(g, x, y));
+    1.0 - smoothc(GAP_IN, out, d)
+}
+
+/// Places the landforms of a world (`sd`: the world's stream base, as for the global pass).
+pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
+    let size = g.n as f64 * g.m / 1000.0;
+    let nt = size.ceil() as usize;
+    let mut items: Vec<Landform> = Vec::new();
+    let mut boulders: Vec<[f64; 3]> = Vec::new();
+    let land = |x: f64, y: f64| {
+        x > 0.3 && y > 0.3 && x < size - 0.3 && y < size - 0.3 && !water_near(g, x, y, 0.15)
+    };
+    let slope = |x: f64, y: f64| {
+        let h = 0.1;
+        let ex = (field(g, &g.e, x + h, y) - field(g, &g.e, x - h, y)) / (2.0 * h);
+        let ey = (field(g, &g.e, x, y + h) - field(g, &g.e, x, y - h)) / (2.0 * h);
+        hypot(ex, ey)
+    };
+    let strike = |x: f64, y: f64| 0.5 * atan2(field(g, &g.fab_s, x, y), field(g, &g.fab_c, x, y));
+    let lith = |x: f64, y: f64| g.lith[cell_of(g, x, y)];
+    // cold country, now or in the last cold age (prototype: cold sheets and cirques)
+    let cold = |x: f64, y: f64| {
+        smoothc(7.0, 2.0, field(g, &g.t, x, y)) * smoothc(0.25, 0.6, field(g, &g.relief, x, y))
+            + 0.5 * field(g, &g.ice, x, y)
+    };
+    // a hashed grid: cell size km, seed; yields (i, j, x, y) at a jittered point of each cell
+    let grid = |l: f64, s: f64| {
+        let m = (size / l).ceil() as i64;
+        (0..m * m).map(move |q| {
+            let (i, j) = ((q % m) as f64, (q / m) as f64);
+            (i, j, (i + h2(i, j, s)) * l, (j + h2(i, j, s + 1.0)) * l)
+        })
+    };
+    fn push(items: &mut Vec<Landform>, mut lf: Landform) {
+        lf.id = items.len() as f64;
+        items.push(lf);
+    }
+    let blank = |kind: u8, x: f64, y: f64| Landform {
+        kind,
+        x,
+        y,
+        h: 0.0,
+        r: 0.0,
+        w: 0.0,
+        ang: 0.0,
+        side: 1.0,
+        seg: 0.0,
+        line: Vec::new(),
+        knobs: Vec::new(),
+        bbox: [0.0; 4],
+        id: 0.0,
+    };
+
+    // tors: crystalline uplands of modest relief, away from the valleys
+    let s = sd + 800.0;
+    for (i, j, x, y) in grid(1.5, s) {
+        if h2(i, j, s + 2.0) > 0.25 || !land(x, y) || lith(x, y) != 0 {
+            continue;
+        }
+        if field(g, &g.relief, x, y) > 0.45 || slope(x, y) > 0.25 {
+            continue;
+        }
+        if stream_distance(net, x, y, 0.3) < 0.3 || drainage_distance(g, x, y) < 0.15 {
+            continue;
+        }
+        let mut lf = blank(TOR, x, y);
+        lf.r = 0.07 + 0.05 * h2(i, j, s + 3.0);
+        lf.h = 0.010 + 0.008 * h2(i, j, s + 4.0);
+        let nk = 3 + (h2(i, j, s + 5.0) * 4.0) as usize;
+        for q in 0..nk {
+            let qf = q as f64;
+            let a = h2(i * 7.0 + qf, j, s + 6.0) * 6.283;
+            let rr = lf.r * sqrt(h2(i * 7.0 + qf, j, s + 7.0)) * 0.8;
+            lf.knobs.push([
+                x + cos(a) * rr,
+                y + sin(a) * rr,
+                lf.r * (0.22 + 0.2 * h2(i * 7.0 + qf, j, s + 8.0)),
+                lf.h * (0.55 + 0.45 * h2(i * 7.0 + qf, j, s + 9.0)),
+            ]);
+        }
+        for b in 0..10 {
+            let bf = b as f64;
+            let a = h2(i * 11.0 + bf, j, s + 10.0) * 6.283;
+            let rr = lf.r * (0.6 + 0.9 * h2(i * 11.0 + bf, j, s + 11.0));
+            boulders.push([
+                x + cos(a) * rr,
+                y + sin(a) * rr,
+                1.5 + 3.0 * h2(i * 11.0 + bf, j, s + 12.0),
+            ]);
+        }
+        let reach = lf.r * 3.0;
+        lf.bbox = [x - reach, y - reach, x + reach, y + reach];
+        push(&mut items, lf);
+    }
+
+    // inselbergs: a bare dome alone on a low crystalline plain, not too wet
+    let s = sd + 820.0;
+    for (i, j, x, y) in grid(6.0, s) {
+        if h2(i, j, s + 2.0) > 0.5 || !land(x, y) || lith(x, y) != 0 {
+            continue;
+        }
+        if field(g, &g.relief, x, y) > 0.25 || field(g, &g.p, x, y) > 1000.0 {
+            continue;
+        }
+        if stream_distance(net, x, y, 0.4) < 0.4 {
+            continue;
+        }
+        let mut lf = blank(INSELBERG, x, y);
+        lf.r = 0.13 + 0.07 * h2(i, j, s + 3.0);
+        lf.h = 0.07 + 0.06 * h2(i, j, s + 4.0);
+        lf.ang = strike(x, y);
+        for b in 0..14 {
+            let bf = b as f64;
+            let a = h2(i * 17.0 + bf, j, s + 10.0) * 6.283;
+            let rr = lf.r * (1.0 + 0.6 * h2(i * 17.0 + bf, j, s + 11.0));
+            boulders.push([
+                x + cos(a) * rr,
+                y + sin(a) * rr,
+                2.0 + 4.0 * h2(i * 17.0 + bf, j, s + 12.0),
+            ]);
+        }
+        let reach = lf.r * 3.0;
+        lf.bbox = [x - reach, y - reach, x + reach, y + reach];
+        push(&mut items, lf);
+    }
+
+    // walls: dikes anywhere, hogbacks in folded soft rock and limestone; both along the strike
+    for (kind, s, p_keep) in [(DIKE, sd + 840.0, 0.3), (HOGBACK, sd + 860.0, 0.45)] {
+        for (i, j, x, y) in grid(5.0, s) {
+            if h2(i, j, s + 2.0) > p_keep || !land(x, y) {
+                continue;
+            }
+            let rel = field(g, &g.relief, x, y);
+            if kind == HOGBACK && (!matches!(lith(x, y), 1 | 2) || !(0.08..=0.6).contains(&rel)) {
+                continue;
+            }
+            let mut lf = blank(kind, x, y);
+            lf.ang = strike(x, y) + (h2(i, j, s + 3.0) - 0.5) * 0.3;
+            let len = 1.9 + 1.5 * h2(i, j, s + 4.0);
+            if kind == DIKE {
+                lf.w = 0.020 + 0.010 * h2(i, j, s + 5.0);
+                lf.h = 0.010 + 0.010 * h2(i, j, s + 6.0);
+                lf.seg = 0.225;
+            } else {
+                lf.w = 0.040 + 0.030 * h2(i, j, s + 5.0);
+                lf.h = 0.025 + 0.030 * h2(i, j, s + 6.0);
+                lf.seg = 0.3;
+                lf.side = if h2(i, j, s + 7.0) < 0.5 { 1.0 } else { -1.0 };
+            }
+            let wob = if kind == DIKE { 0.07 } else { 0.09 };
+            let (c, sn) = (cos(lf.ang), sin(lf.ang));
+            let id = items.len() as f64;
+            let steps = (len / 0.01).round() as usize;
+            let mut line: Vec<[f64; 3]> = Vec::with_capacity(steps + 1);
+            for q in 0..=steps {
+                let along = q as f64 * 0.01;
+                let u = along - len / 2.0;
+                // sinuous: a slow wave and a quicker one, across the line
+                let o = wob * (2.0 * fbm(along / 0.35, id, sd + 805.0, 2) - 1.0)
+                    + 0.35 * wob * (2.0 * fbm(along / 0.11, id + 0.5, sd + 806.0, 2) - 1.0);
+                line.push([x + u * c - o * sn, y + u * sn + o * c, along]);
+            }
+            let reach = lf.w * 14.0 + 0.02;
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for p in &line {
+                x0 = x0.min(p[0]);
+                y0 = y0.min(p[1]);
+                x1 = x1.max(p[0]);
+                y1 = y1.max(p[1]);
+            }
+            lf.bbox = [x0 - reach, y0 - reach, x1 + reach, y1 + reach];
+            lf.line = line;
+            push(&mut items, lf);
+        }
+    }
+
+    // ice-shaped ground: roches moutonnees and erratics where it is cold or was glaciated
+    let s = sd + 880.0;
+    for (i, j, x, y) in grid(0.8, s) {
+        let ck = smoothc(0.35, 0.5, cold(x, y));
+        if ck <= 0.0 || h2(i, j, s + 2.0) > 0.13 * ck || !land(x, y) || slope(x, y) > 0.35 {
+            continue;
+        }
+        if stream_distance(net, x, y, 0.1) < 0.1 {
+            continue;
+        }
+        let mut lf = blank(ROCHE, x, y);
+        lf.r = 0.07 + 0.04 * h2(i, j, s + 3.0);
+        lf.h = 0.008 + 0.006 * h2(i, j, s + 4.0);
+        // the old ice flowed down the land (the 100 m surface, smoothed over 0.5 km)
+        let hh = 0.5;
+        let gx = field(g, &g.e, x + hh, y) - field(g, &g.e, x - hh, y);
+        let gy = field(g, &g.e, x, y + hh) - field(g, &g.e, x, y - hh);
+        lf.ang = atan2(-gy, -gx) + (h2(i, j, s + 5.0) - 0.5) * 0.6;
+        let reach = lf.r * 3.0;
+        lf.bbox = [x - reach, y - reach, x + reach, y + reach];
+        push(&mut items, lf);
+    }
+    let s = sd + 900.0;
+    for (i, j, x, y) in grid(0.35, s) {
+        let ck = smoothc(0.35, 0.5, cold(x, y));
+        if ck <= 0.0 || h2(i, j, s + 2.0) > 0.12 * ck || !land(x, y) || slope(x, y) > 0.3 {
+            continue;
+        }
+        boulders.push([x, y, 2.0 + 4.0 * h2(i, j, s + 3.0)]);
+    }
+
+    // the index by tile
+    let mut lfs = Landforms {
+        items,
+        boulders,
+        nt,
+        index: vec![Vec::new(); nt * nt],
+        bindex: vec![Vec::new(); nt * nt],
+    };
+    for (q, lf) in lfs.items.iter().enumerate() {
+        let [x0, y0, x1, y1] = lf.bbox;
+        let (i0, j0) = (x0.max(0.0) as usize, y0.max(0.0) as usize);
+        let (i1, j1) = (
+            (x1.max(0.0) as usize).min(nt - 1),
+            (y1.max(0.0) as usize).min(nt - 1),
+        );
+        for tj in j0..=j1.max(j0) {
+            for ti in i0..=i1.max(i0) {
+                if ti < nt && tj < nt {
+                    lfs.index[tj * nt + ti].push(q as u32);
+                }
+            }
+        }
+    }
+    // boulders on water or on streams are dropped
+    let keep: Vec<[f64; 3]> = lfs
+        .boulders
+        .iter()
+        .copied()
+        .filter(|b| {
+            !water_near(g, b[0], b[1], 0.02) && stream_distance(net, b[0], b[1], 0.03) > 0.02
+        })
+        .collect();
+    lfs.boulders = keep;
+    for (q, b) in lfs.boulders.iter().enumerate() {
+        let t = lfs.tile_of(b[0], b[1]);
+        lfs.bindex[t].push(q as u32);
+    }
+    lfs
+}
+
+/// The shape of one landform at a point, before the water gaps: (height km, bare rock 0 to 1).
+fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
+    let [x0, y0, x1, y1] = lf.bbox;
+    if x < x0 || x > x1 || y < y0 || y > y1 {
+        return (0.0, 0.0);
+    }
+    let si = lf.id;
+    match lf.kind {
+        DIKE | HOGBACK => {
+            // nearest point of the line, and the signed distance across it
+            let (mut bi, mut bd) = (0, f64::MAX);
+            for (q, p) in lf.line.iter().enumerate() {
+                let d = (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y);
+                if d < bd {
+                    (bi, bd) = (q, d);
+                }
+            }
+            let last = lf.line.len() - 1;
+            let (p, pr, nx) = (
+                lf.line[bi],
+                lf.line[bi.saturating_sub(1)],
+                lf.line[(bi + 1).min(last)],
+            );
+            let (tx, ty) = (nx[0] - pr[0], nx[1] - pr[1]);
+            let tl = hypot(tx, ty).max(1e-9);
+            let sdist = ((x - p[0]) * -ty + (y - p[1]) * tx) / tl;
+            let (along, total) = (p[2], lf.line[last][2]);
+            // fading in and out along its length, in segments
+            let strength = smoothc(0.0, 0.225, along)
+                * smoothc(0.0, 0.225, total - along)
+                * smoothc(0.22, 0.48, fbm(along / lf.seg, si * 3.1, sd + 801.0, 2))
+                * (0.6 + 0.7 * fbm(along / 0.09, si, sd + 803.0, 2));
+            let wv = lf.w * (0.6 + 0.8 * fbm(along / 0.25, si, sd + 807.0, 2));
+            let hh = lf.h * strength * (0.85 + 0.3 * fbm(x / 0.05, y / 0.05, sd + 809.0, 2));
+            let ad = sdist.abs();
+            // a narrow crest on a broad swell, so the ridge rises out of the slope
+            let v = if lf.kind == DIKE {
+                hh * (0.62 * exp(-pow(ad / wv, 2.0)) + 0.38 * exp(-pow(ad / (wv * 3.5), 2.0)))
+            } else if sdist * lf.side >= 0.0 {
+                hh * exp(-pow(ad / (wv * 3.2), 1.6))
+            } else {
+                hh * (0.7 * exp(-pow(ad / (wv * 0.6), 2.5)) + 0.3 * exp(-pow(ad / (wv * 2.2), 2.0)))
+            };
+            let core = if lf.kind == DIKE { 0.8 } else { 0.5 } * wv;
+            let rock = smoothc(0.4, 0.6, hh / lf.h)
+                * (1.0 - smoothc(core * 0.8, core * 1.1, ad))
+                * smoothc(0.33, 0.43, fbm(x / 0.06, y / 0.06, sd + 811.0, 2));
+            (v, rock)
+        }
+        TOR => {
+            let nd = 0.12 * (fbm(x / 0.045, y / 0.045, sd + 820.0 + si, 2) - 0.5);
+            let (mut v, mut rock) = (0.0f64, 0.0f64);
+            for kb in &lf.knobs {
+                let d = hypot(x - kb[0], y - kb[1]) / kb[2] + nd * 2.0;
+                v = v.max(kb[3] * exp(-pow(d.max(0.0), 4.0)));
+                rock = rock.max(1.0 - smoothc(0.8, 1.0, d));
+            }
+            (v, rock)
+        }
+        INSELBERG => {
+            let nd = 0.12 * (fbm(x / 0.045, y / 0.045, sd + 820.0 + si, 2) - 0.5);
+            let (ca, sa) = (cos(lf.ang), sin(lf.ang));
+            let (dx, dy) = (x - lf.x, y - lf.y);
+            let d = hypot(dx * (1.0 + 0.25 * ca), dy * (1.0 + 0.25 * sa)) / lf.r + nd;
+            (
+                lf.h * exp(-pow(d.max(0.0), 3.0)),
+                1.0 - smoothc(0.85, 1.05, d),
+            )
+        }
+        _ => {
+            // roche moutonnee: gentle up-ice (u < 0), plucked and steep down-ice
+            let (ca, sa) = (cos(lf.ang), sin(lf.ang));
+            let (dx, dy) = (x - lf.x, y - lf.y);
+            let (u, w) = (dx * ca + dy * sa, -dx * sa + dy * ca);
+            let pu = if u < 0.0 {
+                exp(-pow(u / (lf.r * 1.5), 2.0))
+            } else {
+                exp(-pow(u / (lf.r * 0.45), 4.0))
+            };
+            let pw = exp(-pow(w / (lf.r * 0.75), 2.0));
+            (lf.h * pu * pw, smoothc(0.35, 0.55, pu * pw))
+        }
+    }
+}
+
+/// What the landforms give a point: height, bare rock and boulders, with the water gaps.
+pub fn at(lfs: &Landforms, g: &Global, net: &Network, x: f64, y: f64, sd: f64) -> At {
+    let (ti, tj) = (x.max(0.0) as usize, y.max(0.0) as usize);
+    let (mut add, mut rock) = (0.0f64, 0.0f64);
+    for &q in lfs.near(ti, tj) {
+        let (v, r) = shape(&lfs.items[q as usize], x, y, sd);
+        add = add.max(v);
+        rock = rock.max(r);
+    }
+    if add > 0.0 || rock > 0.0 {
+        let open = gap(g, net, x, y, add);
+        add *= 1.0 - open;
+        rock *= 1.0 - open;
+    }
+    let half = 0.01;
+    let boulder = lfs.bindex[lfs.tile_of(x, y)].iter().any(|&q| {
+        let b = lfs.boulders[q as usize];
+        (b[0] - x).abs() <= half && (b[1] - y).abs() <= half
+    });
+    At { add, rock, boulder }
+}
+
+/// The crest lines to draw: runs of a wall's line that stand at least half its height after the
+/// gaps, as (kind, scarp side, points).
+pub fn crests(
+    lfs: &Landforms,
+    g: &Global,
+    net: &Network,
+    sd: f64,
+    bbox: [f64; 4],
+) -> Vec<(u8, f64, Vec<[f64; 2]>)> {
+    let mut out = Vec::new();
+    for lf in &lfs.items {
+        if !matches!(lf.kind, DIKE | HOGBACK) {
+            continue;
+        }
+        let [a0, b0, a1, b1] = lf.bbox;
+        if a1 < bbox[0] || a0 > bbox[2] || b1 < bbox[1] || b0 > bbox[3] {
+            continue;
+        }
+        let mut run: Vec<[f64; 2]> = Vec::new();
+        for p in &lf.line {
+            let (v, _) = shape(lf, p[0], p[1], sd);
+            let open = gap(g, net, p[0], p[1], v);
+            if v * (1.0 - open) > lf.h * 0.5 {
+                run.push([p[0], p[1]]);
+            } else {
+                if run.len() > 4 {
+                    out.push((lf.kind, lf.side, std::mem::take(&mut run)));
+                }
+                run.clear();
+            }
+        }
+        if run.len() > 4 {
+            out.push((lf.kind, lf.side, run));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::global::{self, Fabric};
+    use crate::worldgen::{biomes, rivers, world};
+
+    // a cold, varied world: walls, knobs and ice-shaped ground
+    const CODE: &str = "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5";
+
+    /// Water first (design, "Landforms that break the slope"): no stream and no drainage line
+    /// is blocked. Every stream line point and every 100 m drainage line of `GAP_AREA` or more,
+    /// sampled every 5 m inside a landform's reach, carries no landform height at all.
+    #[test]
+    fn landforms_block_no_water() {
+        let ws = world::WorldSettings::parse(CODE).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let sd = ws.seed * 101.0;
+        let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+        let net = rivers::trace(&g, sd);
+        let lf = place(&g, &net, sd);
+        assert!(
+            lf.items.iter().any(|it| matches!(it.kind, DIKE | HOGBACK)),
+            "{CODE}: no walls placed"
+        );
+        let inside = |x: f64, y: f64| {
+            lf.items.iter().any(|it| {
+                let b = it.bbox;
+                x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
+            })
+        };
+        let (mut blocked, mut crossings) = (0, 0);
+        let mut check = |ax: f64, ay: f64, bx: f64, by: f64| {
+            let steps = (hypot(bx - ax, by - ay) / 0.005).ceil().max(1.0) as usize;
+            for q in 0..=steps {
+                let t = q as f64 / steps as f64;
+                let (x, y) = (ax + (bx - ax) * t, ay + (by - ay) * t);
+                if !inside(x, y) {
+                    continue;
+                }
+                // the raw shape there: does a landform stand on this line before its gap?
+                let raw = lf
+                    .items
+                    .iter()
+                    .map(|it| shape(it, x, y, sd).0)
+                    .fold(0.0, f64::max);
+                if raw > 0.001 {
+                    crossings += 1;
+                }
+                if at(&lf, &g, &net, x, y, sd).add > 0.0 {
+                    blocked += 1;
+                    eprintln!("{CODE}: water blocked at ({x:.3}, {y:.3}) km");
+                }
+            }
+        };
+        for r in &net.reaches {
+            for s in r.pts.windows(2) {
+                check(s[0].x, s[0].y, s[1].x, s[1].y);
+            }
+        }
+        let gk = g.m / 1000.0;
+        for k in 0..g.n * g.n {
+            let d = g.down[k];
+            if d < 0 || f64::from(g.area[k]) < GAP_AREA || g.sea[k] != 0 {
+                continue;
+            }
+            let d = d as usize;
+            let c = |q: usize| (((q % g.n) as f64 + 0.5) * gk, ((q / g.n) as f64 + 0.5) * gk);
+            let ((ax, ay), (bx, by)) = (c(k), c(d));
+            check(ax, ay, bx, by);
+        }
+        assert!(
+            crossings > 0,
+            "{CODE}: no landform crosses any water: the check checks nothing"
+        );
+        assert_eq!(
+            blocked, 0,
+            "{CODE}: {blocked} water points blocked by landforms"
+        );
+    }
+
+    /// Landforms stand: every wall keeps crests, every knob rises, and placement repeats.
+    #[test]
+    fn landforms_stand_and_repeat() {
+        let ws = world::WorldSettings::parse(CODE).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let sd = ws.seed * 101.0;
+        let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+        let net = rivers::trace(&g, sd);
+        let a = place(&g, &net, sd);
+        let b = place(&g, &net, sd);
+        assert_eq!(a.items.len(), b.items.len(), "{CODE}: placement differs");
+        assert_eq!(a.boulders, b.boulders, "{CODE}: boulders differ");
+        let size = g.n as f64 * gk(&g);
+        assert!(
+            !crests(&a, &g, &net, sd, [0.0, 0.0, size, size]).is_empty(),
+            "{CODE}: no wall keeps a crest"
+        );
+        for it in a
+            .items
+            .iter()
+            .filter(|it| !matches!(it.kind, DIKE | HOGBACK))
+        {
+            let top = if it.kind == TOR {
+                it.knobs
+                    .iter()
+                    .map(|k| shape(it, k[0], k[1], sd).0)
+                    .fold(0.0, f64::max)
+            } else {
+                shape(it, it.x, it.y, sd).0
+            };
+            assert!(
+                top > 0.4 * it.h,
+                "{CODE}: {} at ({:.2}, {:.2}) does not rise ({top} km)",
+                NAMES[it.kind as usize],
+                it.x,
+                it.y
+            );
+        }
+    }
+
+    fn gk(g: &Global) -> f64 {
+        g.m / 1000.0
+    }
+}

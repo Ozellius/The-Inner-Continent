@@ -4,13 +4,14 @@
 //!     cargo run --release --bin worldgen -- tiles <world settings> <folder> <x0 km> <y0 km> <count>
 //!         (count × count tiles of 1 km at 20 m, each built on its own)
 //!     cargo run --release --bin worldgen -- global <world settings> <folder> [contour]   (the 100 m pass)
+//!     cargo run --release --bin worldgen -- landforms <world settings>   (list the landforms: kind, x km, y km)
 //!
 //! World settings use the Atlas notation, for example S100_R3_T10_P900_C1_W1_Acollision_D0.85.
 
 use std::path::Path;
 use std::process::ExitCode;
 
-use game_core::worldgen::{biomes, dump, global, rivers, world};
+use game_core::worldgen::{biomes, dump, global, landforms, rivers, world};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -43,6 +44,34 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code] if cmd == "landforms" => {
+            let run = || -> Result<(), String> {
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let sd = settings.seed * 101.0;
+                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                let net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &net, sd);
+                for it in &lf.items {
+                    println!(
+                        "{} {:.2} {:.2}",
+                        landforms::NAMES[it.kind as usize],
+                        it.x,
+                        it.y
+                    );
+                }
+                println!("boulders {}", lf.boulders.len());
+                Ok(())
+            };
+            match run() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code, dir, x0, y0, count] if cmd == "tiles" => {
             let run = || -> Result<(), String> {
                 let num = |v: &str| v.parse::<usize>().map_err(|_| format!("not a number: {v}"));
@@ -52,9 +81,16 @@ fn main() -> ExitCode {
                 let sd = settings.seed * 101.0;
                 let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
                 let net = rivers::trace(&g, sd);
+                // NO_LANDFORMS=1: the tiles without landforms, for before/after pictures
+                let lf = if std::env::var("NO_LANDFORMS").is_ok_and(|v| v == "1") {
+                    landforms::Landforms::none(net.nt)
+                } else {
+                    landforms::place(&g, &net, sd)
+                };
                 dump::write_tiles(
                     &g,
                     &net,
+                    &lf,
                     num(x0)?,
                     num(y0)?,
                     num(count)?,

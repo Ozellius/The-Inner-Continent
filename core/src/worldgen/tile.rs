@@ -15,6 +15,7 @@
 use super::cover;
 use super::global::{Global, cubic};
 use super::js::{hypot, smoothc};
+use super::landforms::{self, Landforms};
 use super::noise::{fbm, rid};
 use super::rivers::{BANK, Network};
 use super::v2;
@@ -59,14 +60,16 @@ pub struct Cells {
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
-pub fn tile(g: &Global, net: &Network, ti: usize, tj: usize, sd: f64) -> Cells {
-    window(g, net, ti * CELLS, tj * CELLS, CELLS, CELLS, sd)
+pub fn tile(g: &Global, net: &Network, lf: &Landforms, ti: usize, tj: usize, sd: f64) -> Cells {
+    window(g, net, lf, ti * CELLS, tj * CELLS, CELLS, CELLS, sd)
 }
 
 /// Any window of whole cells, from world cell (cx0, cy0).
+#[allow(clippy::too_many_arguments)]
 pub fn window(
     g: &Global,
     net: &Network,
+    lf: &Landforms,
     cx0: usize,
     cy0: usize,
     nx: usize,
@@ -89,12 +92,12 @@ pub fn window(
     };
     for b in 0..ny {
         for a in 0..nx {
-            let (e, w, r) = cell(g, net, cx0 + a, cy0 + b, sd);
+            let (e, w, r) = cell(g, net, lf, cx0 + a, cy0 + b, sd);
             let k = b * nx + a;
             c.e[k] = e;
             c.water[k] = w;
             c.rock[k] = r;
-            let s = site(g, net, cx0 + a, cy0 + b, e, w, r);
+            let s = site(g, net, lf, cx0 + a, cy0 + b, e, w, r, sd);
             let cv = cover::cover(g, &s, sd);
             c.ground[k] = cv.ground;
             c.veg[k] = cv.veg;
@@ -107,14 +110,17 @@ pub fn window(
 }
 
 /// What the cover of a cell needs from its terrain: slope, water near, rock.
+#[allow(clippy::too_many_arguments)]
 pub fn site(
     g: &Global,
     net: &Network,
+    lf: &Landforms,
     cx: usize,
     cy: usize,
     e: f32,
     water: u8,
     rock: u8,
+    sd: f64,
 ) -> cover::Site {
     let n = g.n;
     let gk = g.m / 1000.0;
@@ -130,6 +136,7 @@ pub fn site(
         Some((d, _, w, _)) => ((d - w / 2000.0).max(0.0), w),
         None => (1.0, 0.0),
     };
+    let lfa = landforms::at(lf, g, net, x, y, sd);
     let (perm_d, perm_w, any_d) = streams_near(net, cx / CELLS, cy / CELLS, x, y, 0.25);
     let near = |r: f64, f: &dyn Fn(usize) -> bool| {
         [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
@@ -152,6 +159,8 @@ pub fn site(
         any_d,
         near_still: near(0.06, &|k| g.sea[k] != 0 || g.lake[k] != 0),
         near_sea: near(0.04, &|k| g.sea[k] != 0),
+        lf_rock: lfa.rock,
+        boulder: lfa.boulder,
     }
 }
 
@@ -273,7 +282,14 @@ fn nearest_river(
 }
 
 /// One cell, at world cell (cx, cy): (height km, water, rock).
-pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u8, u8) {
+pub fn cell(
+    g: &Global,
+    net: &Network,
+    lf: &Landforms,
+    cx: usize,
+    cy: usize,
+    sd: f64,
+) -> (f32, u8, u8) {
     let n = g.n;
     let gk = g.m / 1000.0;
     let x = (cx as f64 + 0.5) * CELL_KM;
@@ -396,8 +412,9 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
     let tex = m_bal * (0.7 * large + 0.3 * small) + m_slope * (lw * large + (1.0 - lw) * small);
 
     // rivers: the channel at its water level, banks down to it, detail fading near it
+    // landforms that break the slope (2c-2), with their water gaps
     let (ti, tj) = (cx / CELLS, cy / CELLS);
-    let mut e = base;
+    let mut e = base + landforms::at(lf, g, net, x, y, sd).add;
     let mut water = DRY;
     match nearest_river(net, ti, tj, x, y) {
         Some((d, z, w, f)) => {
@@ -436,13 +453,14 @@ mod tests {
 
     const CODE: &str = "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5";
 
-    fn setup() -> (Global, Network, f64) {
+    fn setup() -> (Global, Network, Landforms, f64) {
         let ws = world::WorldSettings::parse(CODE).unwrap();
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         let sd = ws.seed * 101.0;
         let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
         let net = rivers::trace(&g, sd);
-        (g, net, sd)
+        let lf = landforms::place(&g, &net, sd);
+        (g, net, lf, sd)
     }
 
     /// The busiest 3 × 3 tiles: the block crossed by the most reaches.
@@ -461,12 +479,21 @@ mod tests {
 
     #[test]
     fn tiles_are_windows_of_one_terrain() {
-        let (g, net, sd) = setup();
+        let (g, net, lf, sd) = setup();
         let (ti0, tj0) = busy_block(&net);
-        let block = window(&g, &net, ti0 * CELLS, tj0 * CELLS, 3 * CELLS, 3 * CELLS, sd);
+        let block = window(
+            &g,
+            &net,
+            &lf,
+            ti0 * CELLS,
+            tj0 * CELLS,
+            3 * CELLS,
+            3 * CELLS,
+            sd,
+        );
         for q in 0..9 {
             let (ti, tj) = (ti0 + q % 3, tj0 + q / 3);
-            let t = tile(&g, &net, ti, tj, sd);
+            let t = tile(&g, &net, &lf, ti, tj, sd);
             for b in 0..CELLS {
                 for a in 0..CELLS {
                     let kb = ((tj - tj0) * CELLS + b) * 3 * CELLS + (ti - ti0) * CELLS + a;
@@ -513,9 +540,18 @@ mod tests {
 
     #[test]
     fn cover_follows_its_rules() {
-        let (g, net, sd) = setup();
+        let (g, net, lf, sd) = setup();
         let (ti0, tj0) = busy_block(&net);
-        let c = window(&g, &net, ti0 * CELLS, tj0 * CELLS, 3 * CELLS, 3 * CELLS, sd);
+        let c = window(
+            &g,
+            &net,
+            &lf,
+            ti0 * CELLS,
+            tj0 * CELLS,
+            3 * CELLS,
+            3 * CELLS,
+            sd,
+        );
         let vt = cover::veg_types();
         let mut kinds = std::collections::BTreeSet::new();
         for k in 0..c.e.len() {
@@ -576,7 +612,7 @@ mod tests {
 
     #[test]
     fn rivers_are_continuous_and_run_downhill() {
-        let (g, net, sd) = setup();
+        let (g, net, lf, sd) = setup();
         assert!(!net.reaches.is_empty(), "{CODE}: no rivers");
         let n_cells = (net.nt * CELLS) as f64;
         for (ri, r) in net.reaches.iter().enumerate() {
@@ -600,7 +636,7 @@ mod tests {
                     if cx < 0.0 || cy < 0.0 || cx >= n_cells || cy >= n_cells {
                         continue;
                     }
-                    let (_, w, _) = cell(&g, &net, cx as usize, cy as usize, sd);
+                    let (_, w, _) = cell(&g, &net, &lf, cx as usize, cy as usize, sd);
                     assert!(
                         w != DRY,
                         "{CODE}: reach {ri} crosses a dry cell at ({x:.3}, {y:.3}) km"
@@ -612,10 +648,28 @@ mod tests {
 
     #[test]
     fn lakes_are_flat_and_tiles_repeat() {
-        let (g, net, sd) = setup();
+        let (g, net, lf, sd) = setup();
         let (ti0, tj0) = busy_block(&net);
-        let a = window(&g, &net, ti0 * CELLS, tj0 * CELLS, 2 * CELLS, 2 * CELLS, sd);
-        let b = window(&g, &net, ti0 * CELLS, tj0 * CELLS, 2 * CELLS, 2 * CELLS, sd);
+        let a = window(
+            &g,
+            &net,
+            &lf,
+            ti0 * CELLS,
+            tj0 * CELLS,
+            2 * CELLS,
+            2 * CELLS,
+            sd,
+        );
+        let b = window(
+            &g,
+            &net,
+            &lf,
+            ti0 * CELLS,
+            tj0 * CELLS,
+            2 * CELLS,
+            2 * CELLS,
+            sd,
+        );
         assert!(
             a.e == b.e && a.water == b.water,
             "{CODE}: same code, different tiles"
@@ -627,7 +681,7 @@ mod tests {
             .map(|k| g.lake_level[k].to_bits())
             .collect();
         let m = net.nt * CELLS;
-        let all = window(&g, &net, 0, 0, m, m, sd);
+        let all = window(&g, &net, &lf, 0, 0, m, m, sd);
         let mut lake_cells = 0;
         for cy in 0..m {
             for cx in 0..m {
