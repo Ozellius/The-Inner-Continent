@@ -188,8 +188,16 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
         let sx = (height(g, q.x + h, q.y) - height(g, q.x - h, q.y)) / (2.0 * h);
         let sy = (height(g, q.x, q.y + h) - height(g, q.x, q.y - h)) / (2.0 * h);
         let open = smoothc(0.08, 0.015, hypot(sx, sy));
-        // streams that run all year meander; intermittent beds only sway
-        let year = smoothc(0.6, 1.0, q.f);
+        // streams that run all year meander; intermittent beds only sway; braided beds do not
+        // wander (design: braided rivers, 2c-3)
+        let (ia, ib) = (i.saturating_sub(10), (i + 10).min(n - 1));
+        let grad = (base[ia].z - base[ib].z) / (s_at[ib] - s_at[ia]).max(0.02);
+        let braid = smoothc(
+            0.2,
+            0.5,
+            super::valleys::braid_score(g, q.x, q.y, q.w, grad),
+        );
+        let year = smoothc(0.6, 1.0, q.f) * (1.0 - braid);
         // round loops: on open floors, along some stretches, about every other bend there
         let stretch = smoothc(0.4, 0.6, fbm(s / (10.0 * lam), seed, 47.0, 2));
         let loopy = smoothc(0.3, 0.6, open * year * stretch)
@@ -202,7 +210,8 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
         let plain = (0.25 * lam).min(0.15) * size * (0.4 + 0.6 * year);
         // loops too draw their own size, from a shallow horseshoe to a near-closed ring
         let round = ((0.28 + 0.22 * h2(bend, seed, 51.0)) * lam_e).min(0.2);
-        let amp = open * (plain + (round - plain) * loopy) + 0.008 * (1.0 - open);
+        let amp = (open * (plain + (round - plain) * loopy) + 0.008 * (1.0 - open))
+            * (1.0 - 0.85 * braid);
         let ends = smoothc(0.0, 1.5 * lam, s.min(total - s));
         let mut off = amp
             * ends

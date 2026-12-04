@@ -16,6 +16,7 @@ pub mod noise;
 pub mod rivers;
 pub mod tile;
 pub mod v2;
+pub mod valleys;
 pub mod world;
 
 /// Version of the world generator. Part of every world code (GM3): any change to what the

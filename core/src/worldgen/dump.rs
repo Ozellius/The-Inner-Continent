@@ -158,7 +158,7 @@ pub fn write_tiles(
             seen.extend(net.near(ti, tj).iter().copied());
         }
     }
-    let lines: Vec<String> = seen
+    let mut lines: Vec<String> = seen
         .iter()
         .map(|&ri| {
             let pts: Vec<String> = net.reaches[ri as usize]
@@ -177,6 +177,56 @@ pub fn write_tiles(
             format!("[{}]", pts.join(","))
         })
         .collect();
+    // oxbow lakes (2c-3) are drawn as crescents of still water, like channels
+    for o in &lf.valleys.oxbows {
+        if o.x < ti0 as f64 - 0.3
+            || o.y < tj0 as f64 - 0.3
+            || o.x > (ti0 + count) as f64 + 0.3
+            || o.y > (tj0 + count) as f64 + 0.3
+        {
+            continue;
+        }
+        let pts: Vec<String> = (0..=24)
+            .map(|a| {
+                let u = a as f64 / 24.0;
+                let ang = o.a0 + o.span * u;
+                // the crescent tapers to its tips
+                let w = 2000.0 * o.hw * (std::f64::consts::PI * u).sin().sqrt();
+                format!(
+                    "[{:.4},{:.4},{:.1},0]",
+                    o.x + o.r * ang.cos() - ti0 as f64,
+                    o.y + o.r * ang.sin() - tj0 as f64,
+                    w.max(4.0)
+                )
+            })
+            .collect();
+        lines.push(format!("[{}]", pts.join(",")));
+    }
+    // braid threads (2c-3) are drawn as streams too
+    for th in &lf.valleys.threads {
+        let near = th.pts.iter().any(|p| {
+            p[0] > ti0 as f64 - 0.1
+                && p[1] > tj0 as f64 - 0.1
+                && p[0] < (ti0 + count) as f64 + 0.1
+                && p[1] < (tj0 + count) as f64 + 0.1
+        });
+        if near {
+            let pts: Vec<String> = th
+                .pts
+                .iter()
+                .map(|p| {
+                    format!(
+                        "[{:.4},{:.4},{:.1},{}]",
+                        p[0] - ti0 as f64,
+                        p[1] - tj0 as f64,
+                        th.w,
+                        u8::from(th.dry)
+                    )
+                })
+                .collect();
+            lines.push(format!("[{}]", pts.join(",")));
+        }
+    }
     fs::write(
         dir.join("rivers.json"),
         format!("[{}]\n", lines.join(",\n")),

@@ -1,0 +1,979 @@
+//! Valley styles (M1 step 2c-3): the shape of the ground across a river, decided once per world
+//! along every river line, and the small features of valley floors: oxbow lakes, braid threads
+//! and alluvial fans.
+//!
+//! Design (detail sheet table): valley style from main river size, relief, temperature, rain
+//! and river gradient: gorge, glacial trough, braided gravel floor, meanders with floodplain and
+//! oxbows, plain valley floor; alluvial fans where steep side streams reach a flat floor.
+//! Rules kept from the Atlas: oxbows only on the flat floor beside a river that runs all year,
+//! clear of the river, streams, lakes and sea; braid side channels are lenses that leave and
+//! rejoin the main channel tangentially and stay inside the bed; a fan forms where a stream
+//! comes down a steep feeder onto much flatter ground, its apex up in the gully at the height of
+//! the fan's top, nothing behind the apex, the feeder crossing it in a shallow channel.
+//!
+//! On the continent the style is not one per sheet: each river point has its own, from its
+//! surroundings, held over about a kilometre so it changes slowly along the river.
+//!
+//! Water first: the river lines never move. Every style only cuts the ground down to a floor
+//! just above the water, except gorge walls and fans, which raise it; the raise fades on every
+//! side drainage line, and channels are cut after it (in `tile::cell`), so no water is blocked.
+
+use super::global::{Global, cubic};
+use super::js::{atan2, cos, hypot, sin, smoothc};
+use super::noise::{fbm, h2};
+use super::rivers::Network;
+use super::v2;
+
+pub const PLAIN: u8 = 0;
+pub const GORGE: u8 = 1;
+pub const TROUGH: u8 = 2;
+pub const BRAIDED: u8 = 3;
+pub const FLOODPLAIN: u8 = 4;
+pub const NAMES: [&str; 5] = [
+    "plain valley floor",
+    "gorge",
+    "glacial trough",
+    "braided gravel floor",
+    "floodplain",
+];
+
+/// The valley at one river point.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VPoint {
+    pub style: u8,
+    /// How clearly the style holds there, 0 to 1.
+    pub k: f32,
+    /// Floor width beyond the channel on the left and right of the flow, km.
+    pub fl: f32,
+    pub fr: f32,
+    /// Gorges: the rim height on the left and right, km, and the rim distance from the line.
+    pub rl: f32,
+    pub rr: f32,
+    pub wv: f32,
+}
+
+/// An oxbow lake: a crescent, part of a ring around (x, y) of radius r, from angle a0 over span.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Oxbow {
+    pub x: f64,
+    pub y: f64,
+    pub r: f64,
+    pub a0: f64,
+    pub span: f64,
+    /// Half-width of the water, km, and its level, km.
+    pub hw: f64,
+    pub level: f64,
+}
+
+/// An alluvial fan: a cone from its apex (x, y, z) opening along (dx, dy).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fan {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub dx: f64,
+    pub dy: f64,
+    pub r: f64,
+    pub slope: f64,
+    /// The feeder: its reach, which crosses the fan in a shallow channel.
+    pub reach: u32,
+}
+
+/// A side channel of a braided bed: points (x, y, water level km), width m, runs part of the year.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thread {
+    pub pts: Vec<[f64; 3]>,
+    pub w: f64,
+    pub dry: bool,
+}
+
+pub struct Valleys {
+    /// Per reach, one point per river point; empty where the whole reach is a plain valley.
+    pub at: Vec<Vec<VPoint>>,
+    pub oxbows: Vec<Oxbow>,
+    pub fans: Vec<Fan>,
+    pub threads: Vec<Thread>,
+    nt: usize,
+    rindex: Vec<Vec<u32>>,
+    oindex: Vec<Vec<u32>>,
+    findex: Vec<Vec<u32>>,
+    tindex: Vec<Vec<u32>>,
+}
+
+/// What the valleys give one cell.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VAt {
+    /// The height after the valley shapes, km, and the bounds that set it: the ground is
+    /// raised to `lo` (gorge sides, fans) and cut down to `hi` (floors and walls).
+    pub e: f64,
+    pub lo: f64,
+    pub hi: f64,
+    /// How much of a valley floor the cell is, 0 to 1 (the ground texture calms there).
+    pub flat: f64,
+    /// In a gorge, 0 to 1: the river banks there are as steep as the walls.
+    pub gorge: f64,
+    /// On a braided gravel bed.
+    pub bed: bool,
+    /// On an alluvial fan (raised by more than half a metre).
+    pub fan: bool,
+    /// The fan's feeder and the fan surface there: the feeder's water follows the fan.
+    pub feeder: Option<(u32, f64)>,
+    /// In an oxbow lake: its level.
+    pub oxbow: Option<f64>,
+    /// In a braid thread: (water level km, width m, runs part of the year).
+    pub thread: Option<(f64, f64, bool)>,
+}
+
+impl Valleys {
+    pub fn none(nt: usize) -> Valleys {
+        Valleys {
+            at: Vec::new(),
+            oxbows: Vec::new(),
+            fans: Vec::new(),
+            threads: Vec::new(),
+            nt,
+            rindex: vec![Vec::new(); nt * nt],
+            oindex: vec![Vec::new(); nt * nt],
+            findex: vec![Vec::new(); nt * nt],
+            tindex: vec![Vec::new(); nt * nt],
+        }
+    }
+
+    fn tile(&self, x: f64, y: f64) -> usize {
+        let ti = (x.max(0.0) as usize).min(self.nt - 1);
+        let tj = (y.max(0.0) as usize).min(self.nt - 1);
+        tj * self.nt + ti
+    }
+
+    /// Lists item q in every tile its box [x0, y0, x1, y1] touches.
+    fn mark(index: &mut [Vec<u32>], nt: usize, q: u32, b: [f64; 4]) {
+        let c = |v: f64| (v.max(0.0) as usize).min(nt - 1);
+        for tj in c(b[1])..=c(b[3]) {
+            for ti in c(b[0])..=c(b[2]) {
+                let l = &mut index[tj * nt + ti];
+                if l.last() != Some(&q) {
+                    l.push(q);
+                }
+            }
+        }
+    }
+
+    /// Length of river (km) in each style, for the command line and tests.
+    pub fn lengths(&self) -> [f64; 5] {
+        let mut l = [0.0; 5];
+        for r in &self.at {
+            for p in r {
+                if p.k > 0.5 {
+                    l[p.style as usize] += 0.02;
+                }
+            }
+        }
+        l
+    }
+
+    /// The style at a point of a reach (plain where the reach has none).
+    pub fn style(&self, ri: usize, i: usize) -> VPoint {
+        self.at
+            .get(ri)
+            .and_then(|r| r.get(i))
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
+/// Bilinear read of a 100 m field at a point in km.
+fn field(g: &Global, v: &[f32], x: f64, y: f64) -> f64 {
+    let n = g.n;
+    let gk = g.m / 1000.0;
+    let fx = (x / gk - 0.5).clamp(0.0, n as f64 - 1.0);
+    let fy = (y / gk - 0.5).clamp(0.0, n as f64 - 1.0);
+    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
+    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
+    let a = f64::from(v[y0 * n + x0]) * (1.0 - tx) + f64::from(v[y0 * n + x1]) * tx;
+    let b = f64::from(v[y1 * n + x0]) * (1.0 - tx) + f64::from(v[y1 * n + x1]) * tx;
+    a * (1.0 - ty) + b * ty
+}
+
+fn height(g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    cubic(&g.e, g.n, x / gk - 0.5, y / gk - 0.5)
+}
+
+fn slope100(g: &Global, x: f64, y: f64) -> f64 {
+    let h = 0.15;
+    let sx = (height(g, x + h, y) - height(g, x - h, y)) / (2.0 * h);
+    let sy = (height(g, x, y + h) - height(g, x, y - h)) / (2.0 * h);
+    hypot(sx, sy)
+}
+
+fn cell_of(g: &Global, x: f64, y: f64) -> usize {
+    let gk = g.m / 1000.0;
+    let i = ((x / gk).max(0.0) as usize).min(g.n - 1);
+    let j = ((y / gk).max(0.0) as usize).min(g.n - 1);
+    j * g.n + i
+}
+
+fn water_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
+    [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
+        .iter()
+        .any(|&(dx, dy)| {
+            let k = cell_of(g, x + dx, y + dy);
+            g.sea[k] != 0 || g.lake[k] != 0
+        })
+}
+
+/// Box average along a line, over ±r points.
+fn smooth_along(v: &[f64], r: usize) -> Vec<f64> {
+    let n = v.len();
+    let mut pre = vec![0.0; n + 1];
+    for i in 0..n {
+        pre[i + 1] = pre[i] + v[i];
+    }
+    (0..n)
+        .map(|i| {
+            let (a, b) = (i.saturating_sub(r), (i + r + 1).min(n));
+            (pre[b] - pre[a]) / (b - a) as f64
+        })
+        .collect()
+}
+
+/// Unit normal to the left of the flow at point i.
+fn normal(p: &[super::rivers::RPoint], i: usize) -> (f64, f64) {
+    let (a, b) = (p[i.saturating_sub(2)], p[(i + 2).min(p.len() - 1)]);
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let l = hypot(dx, dy).max(1e-9);
+    (-dy / l, dx / l)
+}
+
+/// How much a river point (width m, gradient) suits a braided gravel floor, 0 to 1: a big river
+/// on a steady gradient in an open valley, fed by cold or ice, or in dry country. Also read by
+/// the river tracing, which switches the wander off on braided beds (design: braided rivers).
+pub fn braid_score(g: &Global, x: f64, y: f64, w: f64, grad: f64) -> f64 {
+    let feed = smoothc(5.0, 1.0, field(g, &g.t, x, y))
+        .max(smoothc(0.1, 0.3, field(g, &g.ice, x, y)))
+        .max(smoothc(500.0, 300.0, field(g, &g.p, x, y)));
+    smoothc(6.0, 15.0, w)
+        * smoothc(0.0015, 0.004, grad)
+        * smoothc(0.03, 0.012, grad)
+        * feed
+        * smoothc(0.06, 0.02, slope100(g, x, y))
+}
+
+/// Decides the valleys of a world (`sd`: the world's stream base).
+pub fn build(g: &Global, net: &Network, sd: f64) -> Valleys {
+    let nt = net.nt;
+    let mut v = Valleys::none(nt);
+    v.at = vec![Vec::new(); net.reaches.len()];
+    for (ri, r) in net.reaches.iter().enumerate() {
+        let p = &r.pts;
+        let n = p.len();
+        if n < 6 || p.iter().all(|q| q.w < 3.0) {
+            continue;
+        }
+        let rs = sd + 960.0 + ri as f64 * 0.37;
+        let mut s_at = vec![0.0; n];
+        for i in 1..n {
+            s_at[i] = s_at[i - 1] + hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+        }
+        // raw scores per point: gorge, trough, braided, floodplain
+        let mut sc = vec![vec![0.0; n]; 4];
+        for i in 0..n {
+            let q = p[i];
+            let (a, b) = (i.saturating_sub(10), (i + 10).min(n - 1));
+            let grad = (p[a].z - p[b].z) / (s_at[b] - s_at[a]).max(0.02);
+            let relief = field(g, &g.relief, q.x, q.y);
+            let ice = field(g, &g.ice, q.x, q.y);
+            let open = smoothc(0.06, 0.02, slope100(g, q.x, q.y));
+            let rock = match g.lith[cell_of(g, q.x, q.y)] {
+                v2::LIMESTONE => 1.0,
+                v2::SOFT => 0.8,
+                v2::VOLCANIC => 0.9,
+                _ => 0.5,
+            };
+            // gorges come in stretches along a river, not everywhere the ground allows
+            let patch = smoothc(0.35, 0.5, fbm(s_at[i] / 2.5, rs, 3.0, 2));
+            // troughs: the main valleys the old glaciers filled, not every side stream
+            let trough = smoothc(0.35, 0.6, ice)
+                * smoothc(0.4, 0.8, relief)
+                * smoothc(5.0, 10.0, q.w)
+                * smoothc(0.1, 0.05, grad);
+            let gorge = smoothc(0.3, 0.6, relief)
+                * smoothc(0.005, 0.015, grad)
+                * smoothc(3.0, 6.0, q.w)
+                * rock
+                * patch
+                * (1.0 - trough);
+            let braided = braid_score(g, q.x, q.y, q.w, grad) * (1.0 - trough);
+            // floodplain: a river that runs all year on a gentle gradient in an open valley
+            let flood = smoothc(6.0, 12.0, q.w)
+                * smoothc(0.004, 0.0015, grad)
+                * smoothc(0.6, 1.0, q.f)
+                * open
+                * (1.0 - braided);
+            let dry_land = if water_near(g, q.x, q.y, 0.04) {
+                0.0
+            } else {
+                1.0
+            };
+            let (gorge, trough, braided, flood) = (
+                gorge * dry_land,
+                trough * dry_land,
+                braided * dry_land,
+                flood * dry_land,
+            );
+            sc[0][i] = gorge;
+            sc[1][i] = trough;
+            sc[2][i] = braided;
+            sc[3][i] = flood;
+        }
+        let sc: Vec<Vec<f64>> = sc.iter().map(|s| smooth_along(s, 25)).collect();
+        let mut out = vec![VPoint::default(); n];
+        let mut any = false;
+        for i in 0..n {
+            let (mut best, mut bs) = (PLAIN, 0.3);
+            for (j, s) in sc.iter().enumerate() {
+                if s[i] > bs {
+                    (best, bs) = (j as u8 + 1, s[i]);
+                }
+            }
+            if best != PLAIN {
+                out[i].style = best;
+                out[i].k = smoothc(0.3, 0.6, bs) as f32;
+                any = true;
+            }
+        }
+        if !any {
+            continue;
+        }
+        // floor widths: as far as the 100 m ground stays near the water
+        let gw = 0.006 + 0.014 * h2(ri as f64, rs, 5.0);
+        let wv0 = 0.08 + 0.12 * h2(ri as f64, rs, 6.0);
+        let (mut fl, mut fr) = (vec![0.0; n], vec![0.0; n]);
+        for i in 0..n {
+            let q = p[i];
+            let hw = q.w / 2000.0;
+            let (lim, max) = match out[i].style {
+                FLOODPLAIN => (0.006, (0.1 + 10.0 * q.w / 1000.0).min(0.6)),
+                BRAIDED => (0.004, (0.05 + 6.0 * q.w / 1000.0).min(0.5)),
+                TROUGH => (0.03, 0.35),
+                _ => continue,
+            };
+            let (nx, ny) = normal(p, i);
+            for (side, f) in [(1.0, &mut fl), (-1.0, &mut fr)] {
+                let mut d = hw + 0.02;
+                while d < hw + max
+                    && height(g, q.x + nx * side * d, q.y + ny * side * d) - q.z < lim
+                {
+                    d += 0.02;
+                }
+                f[i] = d - 0.02 - hw;
+            }
+        }
+        let (fl, fr) = (smooth_along(&fl, 10), smooth_along(&fr, 10));
+        // gorge rims: the ground's height over the water at the rim distance, smoothed along the
+        // river so the walls run even
+        let wv_at = |i: usize| p[i].w / 2000.0 + gw + wv0;
+        let (mut rl, mut rr) = (vec![0.0; n], vec![0.0; n]);
+        for i in 0..n {
+            let q = p[i];
+            let (nx, ny) = normal(p, i);
+            let wv = wv_at(i);
+            rl[i] = height(g, q.x + nx * wv, q.y + ny * wv) - q.z;
+            rr[i] = height(g, q.x - nx * wv, q.y - ny * wv) - q.z;
+        }
+        let (rl, rr) = (smooth_along(&rl, 15), smooth_along(&rr, 15));
+        for i in 0..n {
+            let q = p[i];
+            let o = &mut out[i];
+            match o.style {
+                GORGE => {
+                    o.fl = gw as f32;
+                    o.fr = gw as f32;
+                    o.wv = wv_at(i) as f32;
+                    o.rl = (q.z + rl[i]) as f32;
+                    o.rr = (q.z + rr[i]) as f32;
+                    // no gorge where the rims stand less than 15 m over the water
+                    let wall = f64::from(o.rl.min(o.rr)) - q.z;
+                    o.k *= smoothc(0.015, 0.03, wall) as f32;
+                }
+                TROUGH => {
+                    o.fl = fl[i].max(0.06) as f32;
+                    o.fr = fr[i].max(0.06) as f32;
+                }
+                _ => {
+                    o.fl = fl[i] as f32;
+                    o.fr = fr[i] as f32;
+                    // no floor to speak of: a plain valley
+                    o.k *= smoothc(0.01, 0.03, fl[i].max(fr[i])) as f32;
+                }
+            }
+        }
+        v.at[ri] = out;
+    }
+
+    // a style fades in and out over 800 m at the ends of its reach, unless the reach upstream
+    // (or downstream) carries it on
+    {
+        let key = |p: &super::rivers::RPoint| (p.x.to_bits(), p.y.to_bits());
+        let mut starts = std::collections::HashMap::new();
+        let mut ends: std::collections::HashMap<(u64, u64), Vec<usize>> =
+            std::collections::HashMap::new();
+        for (ri, r) in net.reaches.iter().enumerate() {
+            starts.insert(key(&r.pts[0]), ri);
+            ends.entry(key(&r.pts[r.pts.len() - 1]))
+                .or_default()
+                .push(ri);
+        }
+        let style_at = |ri: usize, first: bool| {
+            let vp = &v.at[ri];
+            let o = if first { vp.first() } else { vp.last() };
+            o.filter(|o| o.k > 0.5).map(|o| o.style)
+        };
+        let mut ramps = Vec::new();
+        for (ri, r) in net.reaches.iter().enumerate() {
+            if v.at[ri].is_empty() {
+                continue;
+            }
+            let p = &r.pts;
+            let (s0, s1) = (v.at[ri][0].style, v.at[ri][p.len() - 1].style);
+            let up = ends
+                .get(&key(&p[0]))
+                .is_some_and(|l| l.iter().any(|&u| style_at(u, false) == Some(s0)));
+            let down = starts
+                .get(&key(&p[p.len() - 1]))
+                .is_some_and(|&d| style_at(d, true) == Some(s1));
+            ramps.push((ri, up, down));
+        }
+        for (ri, up, down) in ramps {
+            let n = v.at[ri].len();
+            for (i, o) in v.at[ri].iter_mut().enumerate() {
+                let mut f = 1.0;
+                if !up {
+                    f *= smoothc(0.0, 40.0, i as f64);
+                }
+                if !down {
+                    f *= smoothc(0.0, 40.0, (n - 1 - i) as f64);
+                }
+                o.k *= f as f32;
+            }
+        }
+    }
+
+    // oxbow lakes, on floodplains: old loops cut off beside the river
+    for (ri, r) in net.reaches.iter().enumerate() {
+        let vp = &v.at[ri];
+        if vp.is_empty() {
+            continue;
+        }
+        let p = &r.pts;
+        let mut i = 10;
+        while i + 10 < p.len() {
+            let q = p[i];
+            let lam = (11.0 * q.w / 1000.0).max(0.15);
+            let step = ((lam / 0.02) as usize).max(8);
+            let o = vp[i];
+            let hh = |s: f64| h2(ri as f64 * 7.0 + i as f64, sd, 970.0 + s);
+            if o.style == FLOODPLAIN && o.k > 0.7 && q.f >= 1.0 && hh(0.0) < 0.7 {
+                let side = if hh(1.0) < 0.5 { 1.0 } else { -1.0 };
+                let room = f64::from(if side > 0.0 { o.fl } else { o.fr });
+                let hw = q.w / 2000.0;
+                // never narrower than a cell, so the crescent holds together at 20 m
+                let ow = (0.4 * q.w / 1000.0).clamp(0.0145, 0.03);
+                let rr = ((0.2 + 0.15 * hh(2.0)) * lam).clamp(0.03, 0.2);
+                let off = hw + 0.03 + ow + rr;
+                if off + rr + ow <= 0.9 * room {
+                    let (nx, ny) = normal(p, i);
+                    let (cx, cy) = (q.x + nx * side * off, q.y + ny * side * off);
+                    let ox = Oxbow {
+                        x: cx,
+                        y: cy,
+                        r: rr,
+                        a0: 6.2832 * hh(3.0),
+                        span: 3.6 + 1.2 * hh(4.0),
+                        hw: ow,
+                        level: q.z + 0.0008,
+                    };
+                    let clear = (0..24).all(|a| {
+                        let ang = ox.a0 + ox.span * a as f64 / 23.0;
+                        let (x, y) = (cx + rr * cos(ang), cy + rr * sin(ang));
+                        !water_near(g, x, y, 0.03)
+                            && super::landforms::stream_distance(net, x, y, 0.2) > 0.03 + ow
+                            && height(g, x, y) - q.z < 0.005
+                    }) && v
+                        .oxbows
+                        .iter()
+                        .all(|b| hypot(b.x - cx, b.y - cy) > b.r + rr + b.hw + ow + 0.05);
+                    if clear {
+                        v.oxbows.push(ox);
+                    }
+                }
+            }
+            i += step;
+        }
+    }
+
+    // braid threads: lenses off the main channel, inside the bed
+    for (ri, r) in net.reaches.iter().enumerate() {
+        let vp = &v.at[ri];
+        if vp.is_empty() {
+            continue;
+        }
+        let p = &r.pts;
+        let n = p.len();
+        let mut i = 3;
+        let mut lens = 0.0;
+        while i + 3 < n {
+            let o = vp[i];
+            if o.style != BRAIDED || o.k < 0.6 {
+                i += 1;
+                continue;
+            }
+            lens += 1.0;
+            let hh = |s: f64| h2(ri as f64 * 3.0 + lens, sd, 980.0 + s);
+            let side = if hh(0.0) < 0.5 { 1.0 } else { -1.0 };
+            let room = f64::from(if side > 0.0 { o.fl } else { o.fr });
+            let len = (room * (2.0 + 3.5 * hh(1.0))).clamp(0.25, 1.8);
+            let m = ((len / 0.02) as usize).min(n - 1 - i);
+            let q0 = p[i];
+            let tw = (0.2 * q0.w).clamp(2.5, 15.0);
+            for (level, amp_k) in [(0, 0.8), (1, 0.4)] {
+                if level == 1 && hh(2.0) < 0.5 {
+                    continue;
+                }
+                let mut pts = Vec::with_capacity(m + 1);
+                let mut ok = true;
+                for j in 0..=m {
+                    let q = p[i + j];
+                    let u = j as f64 / m.max(1) as f64;
+                    let o2 = vp[i + j];
+                    if o2.style != BRAIDED {
+                        ok = false;
+                        break;
+                    }
+                    let room2 = f64::from(if side > 0.0 { o2.fl } else { o2.fr });
+                    let hw = q.w / 2000.0;
+                    let amp = (amp_k * room2 - tw / 2000.0).max(0.0);
+                    // a lens: leaves and rejoins the main channel tangentially, slightly skewed
+                    let bell = sin(std::f64::consts::PI * u).powi(2)
+                        * (1.0 + 0.3 * (hh(3.0) - 0.5) * (u - 0.5));
+                    let off = (hw * 0.5 + amp) * bell;
+                    let (nx, ny) = normal(p, i + j);
+                    pts.push([q.x + nx * side * off, q.y + ny * side * off, q.z]);
+                }
+                if ok && m >= 12 {
+                    v.threads.push(Thread {
+                        pts,
+                        w: if level == 0 { tw } else { tw * 0.7 },
+                        dry: q0.f < 1.0,
+                    });
+                }
+            }
+            i += ((m as f64 * (0.5 + 0.6 * hh(5.0))) as usize).max(10);
+        }
+    }
+
+    // alluvial fans: a steep feeder opening onto much flatter ground
+    for (ri, r) in net.reaches.iter().enumerate() {
+        let p = &r.pts;
+        let n = p.len();
+        if n < 25 || p[n - 1].w > 15.0 {
+            continue;
+        }
+        let mut s_at = vec![0.0; n];
+        for i in 1..n {
+            s_at[i] = s_at[i - 1] + hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+        }
+        for i in 12..n.saturating_sub(10) {
+            let (up, dn) = (i - 10, i + 10);
+            let g_up = (p[up].z - p[i].z) / (s_at[i] - s_at[up]).max(0.02);
+            let g_dn = (p[i].z - p[dn].z) / (s_at[dn] - s_at[i]).max(0.02);
+            let top = i.saturating_sub(50);
+            let drop = p[top].z - p[i].z;
+            if g_up < 0.12 || g_dn > 0.04 || g_dn > g_up / 4.0 || drop < 0.04 {
+                continue;
+            }
+            let q = p[dn];
+            if slope100(g, q.x, q.y) > 0.06 || water_near(g, q.x, q.y, 0.1) {
+                continue;
+            }
+            // never on a braided bed
+            if v.at[ri].get(i).is_some_and(|o| o.style == BRAIDED) {
+                break;
+            }
+            let a = p[i - 8];
+            let (dx, dy) = (p[i + 3].x - a.x, p[i + 3].y - a.y);
+            let l = hypot(dx, dy).max(1e-9);
+            let area = f64::from(g.area[cell_of(g, p[i].x, p[i].y)]);
+            v.fans.push(Fan {
+                x: a.x,
+                y: a.y,
+                z: a.z,
+                dx: dx / l,
+                dy: dy / l,
+                r: (1.2 * drop + 0.12 * area.sqrt()).clamp(0.08, 0.6),
+                slope: (0.4 * g_up).clamp(0.05, 0.16),
+                reach: ri as u32,
+            });
+            break;
+        }
+    }
+
+    // the index by tile
+    for (ri, vp) in v.at.iter().enumerate() {
+        for (i, o) in vp.iter().enumerate() {
+            if o.style == PLAIN || o.k <= 0.0 {
+                continue;
+            }
+            let q = net.reaches[ri].pts[i];
+            let ext =
+                q.w / 2000.0 + f64::from(o.fl.max(o.fr)) + reach_out(o.style) + f64::from(o.wv);
+            Valleys::mark(
+                &mut v.rindex,
+                nt,
+                ri as u32,
+                [q.x - ext, q.y - ext, q.x + ext, q.y + ext],
+            );
+        }
+    }
+    for (q, o) in v.oxbows.iter().enumerate() {
+        let e = o.r + o.hw + 0.02;
+        Valleys::mark(
+            &mut v.oindex,
+            nt,
+            q as u32,
+            [o.x - e, o.y - e, o.x + e, o.y + e],
+        );
+    }
+    for (q, f) in v.fans.iter().enumerate() {
+        let e = f.r + 0.02;
+        Valleys::mark(
+            &mut v.findex,
+            nt,
+            q as u32,
+            [f.x - e, f.y - e, f.x + e, f.y + e],
+        );
+    }
+    for (q, t) in v.threads.iter().enumerate() {
+        let e = 0.03;
+        let (mut b0, mut b1) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for p in &t.pts {
+            b0 = [b0[0].min(p[0]), b0[1].min(p[1])];
+            b1 = [b1[0].max(p[0]), b1[1].max(p[1])];
+        }
+        Valleys::mark(
+            &mut v.tindex,
+            nt,
+            q as u32,
+            [b0[0] - e, b0[1] - e, b1[0] + e, b1[1] + e],
+        );
+    }
+    v
+}
+
+/// How far beyond its floor a style's walls can reach, km.
+fn reach_out(style: u8) -> f64 {
+    match style {
+        GORGE => 0.08,
+        TROUGH => 0.35,
+        _ => 0.1,
+    }
+}
+
+/// Distance from (x, y) to the nearest side drainage line (100 m cells draining between 1 km²,
+/// where streams begin, and a third of `own`, km²), searched over 2 cells around.
+fn side_drainage(g: &Global, x: f64, y: f64, own: f64) -> f64 {
+    let n = g.n as i64;
+    let gk = g.m / 1000.0;
+    let (ci, cj) = ((x / gk) as i64, (y / gk) as i64);
+    let mut best = 1.0f64;
+    for j in cj - 2..=cj + 2 {
+        for i in ci - 2..=ci + 2 {
+            if i < 0 || j < 0 || i >= n || j >= n {
+                continue;
+            }
+            let k = (j * n + i) as usize;
+            let a = f64::from(g.area[k]);
+            let d = g.down[k];
+            if d < 0 || a < 1.0 || a > own / 3.0 {
+                continue;
+            }
+            let d = d as usize;
+            let (ax, ay) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+            let (bx, by) = (((d % g.n) as f64 + 0.5) * gk, ((d / g.n) as f64 + 0.5) * gk);
+            let (dx, dy) = (bx - ax, by - ay);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 {
+                (((x - ax) * dx + (y - ay) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            best = best.min(hypot(x - ax - dx * t, y - ay - dy * t));
+        }
+    }
+    best
+}
+
+/// Distance from (x, y) to the nearest stream other than reach `own`, km (at most 0.1).
+fn other_stream(net: &Network, own: u32, x: f64, y: f64) -> f64 {
+    let mut best = 0.1f64;
+    let (ti, tj) = (x.max(0.0) as i64, y.max(0.0) as i64);
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            let (a, b) = (ti + di, tj + dj);
+            if a < 0 || b < 0 || a >= net.nt as i64 || b >= net.nt as i64 {
+                continue;
+            }
+            for &ri in net.near(a as usize, b as usize) {
+                if ri == own {
+                    continue;
+                }
+                for s in net.reaches[ri as usize].pts.windows(2) {
+                    let (p, q) = (s[0], s[1]);
+                    if x < p.x.min(q.x) - best
+                        || x > p.x.max(q.x) + best
+                        || y < p.y.min(q.y) - best
+                        || y > p.y.max(q.y) + best
+                    {
+                        continue;
+                    }
+                    let (dx, dy) = (q.x - p.x, q.y - p.y);
+                    let l2 = dx * dx + dy * dy;
+                    let t = if l2 > 0.0 {
+                        (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    best = best
+                        .min((hypot(x - p.x - dx * t, y - p.y - dy * t) - p.w / 2000.0).max(0.0));
+                }
+            }
+        }
+    }
+    best
+}
+
+/// The valleys at a point (x, y) km whose ground (before rivers are cut) is `e` km.
+pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt {
+    let mut out = VAt {
+        e,
+        lo: f64::MIN,
+        hi: f64::MAX,
+        ..VAt::default()
+    };
+    if v.at.is_empty() {
+        return out;
+    }
+    let tk = v.tile(x, y);
+    // lower bound (raises: gorge rims, fans) and upper bound (cuts: floors and walls)
+    let (mut lo, mut hi) = (f64::MIN, f64::MAX);
+    let mut drain: Option<f64> = None;
+    for &ri in &v.rindex[tk] {
+        let vp = &v.at[ri as usize];
+        let p = &net.reaches[ri as usize].pts;
+        // how far the point lies beyond either end of the reach, km
+        let beyond = |a: usize, b: usize| {
+            let (dx, dy) = (p[a].x - p[b].x, p[a].y - p[b].y);
+            let l = hypot(dx, dy).max(1e-9);
+            ((x - p[a].x) * dx + (y - p[a].y) * dy) / l
+        };
+        let m = p.len() - 1;
+        let ov = beyond(0, 3.min(m))
+            .max(beyond(m, m.saturating_sub(3)))
+            .max(0.0);
+        for i in 0..p.len() - 1 {
+            let (o, o2) = (vp[i], vp[i + 1]);
+            if (o.style == PLAIN || o.k <= 0.0) && (o2.style == PLAIN || o2.k <= 0.0) {
+                continue;
+            }
+            let o = if o.style == PLAIN || o.k <= 0.0 {
+                o2
+            } else {
+                o
+            };
+            let (a, b) = (p[i], p[i + 1]);
+            let ext =
+                a.w / 2000.0 + f64::from(o.fl.max(o.fr)) + reach_out(o.style) + f64::from(o.wv);
+            if x < a.x.min(b.x) - ext
+                || x > a.x.max(b.x) + ext
+                || y < a.y.min(b.y) - ext
+                || y > a.y.max(b.y) + ext
+            {
+                continue;
+            }
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 {
+                (((x - a.x) * dx + (y - a.y) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let d = hypot(x - a.x - dx * t, y - a.y - dy * t);
+            if d > ext {
+                continue;
+            }
+            let left = dx * (y - a.y) - dy * (x - a.x) > 0.0;
+            let z = a.z + (b.z - a.z) * t;
+            let hw = (a.w + (b.w - a.w) * t) / 2000.0;
+            let k = f64::from(o.k);
+            // past a reach end the floor narrows and rises: a rounded valley head
+            let fw = f64::from(if left { o.fl } else { o.fr }) * (1.0 - smoothc(0.0, 0.25, ov));
+            let soft = 0.4 * ov;
+            // a cut of strength k moves the ground k of the way down to its profile
+            let cut = |prof: f64| if e > prof { e - k * (e - prof) } else { prof };
+            match o.style {
+                GORGE => {
+                    let wg = hw + fw;
+                    let wv = f64::from(o.wv);
+                    let rim = f64::from(if left { o.rl } else { o.rr });
+                    // the walls: straight down to a narrow floor
+                    hi = hi.min(cut(z + 0.001 + 4.0 * (d - wg).max(0.0) + soft));
+                    // the sides up to the rim, rounding over towards the brink, faded where a
+                    // side stream comes down
+                    let rim = rim - 0.1 * (wv - d).max(0.0);
+                    if d < wv && rim > e && ov < 0.05 {
+                        let dr = *drain.get_or_insert_with(|| {
+                            side_drainage(g, x, y, f64::from(g.area[cell_of(g, a.x, a.y)]))
+                                .min(other_stream(net, ri, x, y))
+                        });
+                        let keep = smoothc(0.015, 0.045, dr)
+                            * k
+                            * (1.0 - smoothc(0.7 * wv, wv, d))
+                            * (1.0 - smoothc(0.0, 0.05, ov));
+                        lo = lo.max(e + (rim - e) * keep);
+                    }
+                    if d < wg {
+                        out.flat = out.flat.max(k);
+                    }
+                    out.gorge = out.gorge.max(k);
+                }
+                TROUGH => {
+                    let x2 = (d - hw - fw).max(0.0);
+                    // a U: the wall curves up from the floor
+                    hi = hi.min(cut(z + 0.002 + 3.0 * x2 * x2 + 0.1 * x2 + soft));
+                    out.flat = out
+                        .flat
+                        .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.05, d)));
+                }
+                BRAIDED => {
+                    let x2 = (d - hw - fw).max(0.0);
+                    hi = hi.min(cut(z + 0.0006 + 0.5 * x2 + soft));
+                    if d < hw + fw && k > 0.5 {
+                        out.bed = true;
+                    }
+                    out.flat = out
+                        .flat
+                        .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
+                }
+                FLOODPLAIN => {
+                    let x2 = (d - hw - fw).max(0.0);
+                    let rise = 0.002 * ((d - hw).max(0.0) / fw.max(0.02)).min(1.0);
+                    hi = hi.min(cut(z + 0.0015 + rise + 0.4 * x2 + soft));
+                    out.flat = out
+                        .flat
+                        .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
+                }
+                _ => {}
+            }
+        }
+    }
+    // fans: a cone over the lower ground in front of the apex
+    for &q in &v.findex[tk] {
+        let f = &v.fans[q as usize];
+        let (rx, ry) = (x - f.x, y - f.y);
+        let dist = hypot(rx, ry);
+        if dist > f.r {
+            continue;
+        }
+        let ca = if dist > 1e-9 {
+            (rx * f.dx + ry * f.dy) / dist
+        } else {
+            1.0
+        };
+        let taper = (1.0 - smoothc(0.75 * f.r, f.r, dist)) * smoothc(0.17, 0.45, ca);
+        if taper <= 0.0 {
+            continue;
+        }
+        let cone = f.z - f.slope * dist;
+        if cone > e {
+            let raised = e + (cone - e) * taper;
+            if raised > lo {
+                lo = raised;
+            }
+            if raised - e > 0.0005 {
+                out.fan = true;
+            }
+            out.feeder = Some((f.reach, cone));
+        }
+    }
+    let e2 = e.max(lo).min(hi);
+    (out.e, out.lo, out.hi) = (e2, lo, hi);
+    if out.fan && hi < e.max(lo) - 0.0005 {
+        out.fan = false;
+    }
+    // oxbow lakes
+    for &q in &v.oindex[tk] {
+        let o = &v.oxbows[q as usize];
+        let (rx, ry) = (x - o.x, y - o.y);
+        let dc = hypot(rx, ry);
+        if (dc - o.r).abs() > o.hw {
+            continue;
+        }
+        let mut ang = atan2(ry, rx) - o.a0;
+        while ang < 0.0 {
+            ang += std::f64::consts::TAU;
+        }
+        while ang >= std::f64::consts::TAU {
+            ang -= std::f64::consts::TAU;
+        }
+        let u = ang / o.span;
+        // a low bank holds the water: the ground around the crescent stays just above it
+        let past = if u > 1.0 {
+            ((u - 1.0) * o.span).min(std::f64::consts::TAU - ang) * o.r
+        } else {
+            0.0
+        };
+        if past < 0.03 && (dc - o.r).abs() <= o.hw + 0.03 {
+            let bank = o.level + 0.0005;
+            out.lo = out.lo.max(bank);
+            out.hi = out.hi.max(bank);
+            out.e = out.e.max(bank);
+        }
+        if u > 1.0 {
+            continue;
+        }
+        let w = o.hw * sin(std::f64::consts::PI * u).sqrt();
+        if (dc - o.r).abs() <= w.max(0.0145) {
+            out.oxbow = Some(o.level);
+        }
+    }
+    // braid threads
+    for &q in &v.tindex[tk] {
+        let th = &v.threads[q as usize];
+        let hw = (th.w / 2000.0).max(0.0145);
+        for s in th.pts.windows(2) {
+            let (a, b) = (s[0], s[1]);
+            if x < a[0].min(b[0]) - hw
+                || x > a[0].max(b[0]) + hw
+                || y < a[1].min(b[1]) - hw
+                || y > a[1].max(b[1]) + hw
+            {
+                continue;
+            }
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 {
+                (((x - a[0]) * dx + (y - a[1]) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            if hypot(x - a[0] - dx * t, y - a[1] - dy * t) <= hw {
+                let z = a[2] + (b[2] - a[2]) * t;
+                if out.thread.is_none_or(|(z0, _, _)| z < z0) {
+                    out.thread = Some((z, th.w, th.dry));
+                }
+            }
+        }
+    }
+    out
+}
