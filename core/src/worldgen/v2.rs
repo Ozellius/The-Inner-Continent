@@ -1,0 +1,476 @@
+//! Steps of generator v2 that v1 (the Atlas port) does not have, in the order v2 runs them
+//! (see docs/design/worldgen_architecture.md):
+//!
+//! 1. `geology`: the rock map, from the tectonic structures, before any erosion.
+//! 2. `moisture_row`: rain carried by the west wind (first pass for erosion, final pass after).
+//! 3. `erode`: rivers cut by water × rain × rock softness, flow directions spread so valleys
+//!    branch instead of running in parallel 45° gullies; old ranges wear rounder.
+//! 4. `carve_hollows`: rift lakes, glacial overdeepening, foreland ponds.
+//! 5. `find_lakes`: water fills the hollows that remain; closed basins in dry climates are salt.
+//!
+//! Every function here is deterministic: noise only, or the stream it is given.
+
+use super::js::{Stream, exp, pow, round, smoothc, sqrt};
+use super::noise::{fbm, h2};
+use super::world::{Setting, priority_flood};
+
+/// Rock codes, shared with v1: what the biomes and the map read.
+pub const CRYSTALLINE: u8 = 0;
+pub const LIMESTONE: u8 = 1;
+pub const SOFT: u8 = 2;
+pub const VOLCANIC: u8 = 3;
+
+/// How fast a rock wears away, relative to an average rock (1).
+pub fn erodibility(rock: u8) -> f64 {
+    match rock {
+        CRYSTALLINE => 0.55,
+        LIMESTONE => 0.8,
+        SOFT => 1.7,
+        _ => 1.0,
+    }
+}
+
+/// What the geology is built from, per cell (all grids N × N).
+pub struct Structures<'a> {
+    /// Strength of mountain structures (massifs and belts), 0 to about 1.2.
+    pub core: &'a [f32],
+    /// Age of the structure that dominates the cell: 0 young, 1 old.
+    pub age: &'a [f32],
+    /// Ground that sank: foreland basin, rift floor, back of a subduction range (0..1).
+    pub sink: &'a [f32],
+    /// Plateau (0..1).
+    pub plateau: &'a [f32],
+    /// Fold belt (0..1).
+    pub fold: &'a [f32],
+    /// Volcano cover (> 0 on a volcano).
+    pub volcano: &'a [f32],
+}
+
+/// The rock map. Structures decide first: deep roots of ranges are crystalline (old ranges show
+/// them widely, young ones keep their sedimentary flanks), sunken ground is soft fill, plateaus
+/// are tabular beds (volcanic behind a subduction range), fold belts are limestone, volcanoes
+/// volcanic. Elsewhere the cover is a set of ragged provinces drawn from `rng`.
+#[allow(clippy::too_many_arguments)]
+pub fn geology(
+    st: &Structures,
+    n: usize,
+    kmpp: f64,
+    s: f64,
+    sd: f64,
+    setting: Setting,
+    dv: f64,
+    rng: &mut Stream,
+) -> Vec<u8> {
+    let weights = if setting == Setting::Stable {
+        [0.45, 0.3, 0.25] // an old shield: much granite and gneiss at the surface
+    } else {
+        [0.2, 0.4, 0.4]
+    };
+    let n_p = round((2.0 + 4.0 * dv) * pow(s / 100.0, 0.55)).max(2.0) as usize;
+    let mut prov = Vec::with_capacity(n_p);
+    for _ in 0..n_p {
+        let px = rng.next() * s;
+        let py = rng.next() * s;
+        let u = rng.next();
+        let rock = if u < weights[0] {
+            CRYSTALLINE
+        } else if u < weights[0] + weights[1] {
+            LIMESTONE
+        } else {
+            SOFT
+        };
+        prov.push((px, py, rock));
+    }
+    let mut lith = vec![SOFT; n * n];
+    for k in 0..n * n {
+        let x = ((k % n) as f64 + 0.5) * kmpp;
+        let y = ((k / n) as f64 + 0.5) * kmpp;
+        let (f1, f2) = (0.3 * s, 0.07 * s);
+        let wx = x
+            + 0.15 * s * (fbm(x / f1, y / f1, sd + 70.0, 3) - 0.5)
+            + 0.3 * s * (fbm(x / f2, y / f2, sd + 72.0, 3) - 0.5);
+        let wy = y
+            + 0.15 * s * (fbm(x / f1 + 5.0, y / f1, sd + 71.0, 3) - 0.5)
+            + 0.3 * s * (fbm(x / f2 + 9.0, y / f2, sd + 73.0, 3) - 0.5);
+        let mut best = (f64::MAX, SOFT);
+        for &(px, py, rock) in &prov {
+            let d = (wx - px) * (wx - px) + (wy - py) * (wy - py);
+            if d < best.0 {
+                best = (d, rock);
+            }
+        }
+        let cover = best.1;
+        let core = f64::from(st.core[k]);
+        let age = f64::from(st.age[k]);
+        let rag = 0.15 * (fbm(x / 6.0, y / 6.0, sd + 74.0, 2) - 0.5);
+        lith[k] = if core * (0.6 + 0.8 * age) + rag > 0.55 {
+            CRYSTALLINE
+        } else if f64::from(st.sink[k]) + rag > 0.4 {
+            SOFT
+        } else if f64::from(st.plateau[k]) + rag > 0.5 {
+            match (setting, cover) {
+                (Setting::Subduction, _) => VOLCANIC,
+                (_, SOFT) => SOFT,
+                _ => LIMESTONE,
+            }
+        } else {
+            cover
+        };
+        if st.fold[k] > 0.35 {
+            lith[k] = LIMESTONE;
+        }
+        if st.volcano[k] > 0.0 {
+            lith[k] = VOLCANIC;
+        }
+    }
+    lith
+}
+
+/// Rain factor along one row, wind from the west (index 0). 1 on flat land far from any range;
+/// more on windward slopes; less behind ranges, for longer behind higher ones.
+/// `e` heights in km, `sea` true for sea cells, `kmpp` km per cell.
+pub fn moisture_row(e: &[f64], sea: &[bool], kmpp: f64) -> Vec<f64> {
+    let rec_land = 1.0 - exp(-kmpp / 150.0);
+    let rec_sea = 1.0 - exp(-kmpp / 40.0);
+    let mut out = vec![0.0; e.len()];
+    let mut q = 1.0f64; // moisture the air carries, 1 = full
+    let mut air = e.first().map_or(0.0, |v| v.max(0.0)); // height the air was lifted to
+    let mut prev = air;
+    for i in 0..e.len() {
+        let e2 = e[i].max(0.0);
+        if e2 > air {
+            q *= exp(-0.38 * (e2 - air)); // rising air rains out
+            air = e2;
+        } else {
+            air = e2.max(air - 0.012 * kmpp); // the air settles slowly behind a crest
+        }
+        let windward = (1.0 + 4.0 * ((e2 - prev) / kmpp).max(0.0)).min(2.5);
+        out[i] = q * windward / (1.0 + 0.7 * (air - e2));
+        q += (1.0 - q) * if sea[i] { rec_sea } else { rec_land };
+        prev = e2;
+    }
+    out
+}
+
+/// Rain factor over the whole grid: `moisture_row` on every row, smoothed across rows (about
+/// 8 km) so the wind's single direction leaves no streaks.
+pub fn moisture(e: &[f32], sea: &[u8], n: usize, kmpp: f64) -> Vec<f64> {
+    let mut raw = vec![0f64; n * n];
+    for j in 0..n {
+        let row: Vec<f64> = (0..n).map(|i| f64::from(e[j * n + i])).collect();
+        let wet: Vec<bool> = (0..n).map(|i| sea[j * n + i] != 0).collect();
+        raw[j * n..(j + 1) * n].copy_from_slice(&moisture_row(&row, &wet, kmpp));
+    }
+    let rad = ((4.0 / kmpp).round() as usize).max(1);
+    let out = blur_axis(&raw, n, rad, false);
+    blur_axis(&out, n, rad, false)
+}
+
+/// Large-scale erosion, v2. Like v1 (fill hollows, route water, cut by stream power, relax
+/// slopes), with four changes: the water is the rain that falls (`rain`, relative, 1 = normal);
+/// the cut is scaled by the rock's erodibility (`soft`); each cell drains to a downhill
+/// neighbour chosen by slope with a fixed per-cell spread, so channels branch and meander
+/// instead of running as parallel 45° gullies; old ground (`age`) relaxes more, so old ranges
+/// come out rounded. Soft rock also wears down a little everywhere (basins sink, hard rock
+/// stands out).
+#[allow(clippy::too_many_arguments)]
+pub fn erode(
+    e: &mut [f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    r: f64,
+    rain: &[f64],
+    soft: &[f64],
+    age: &[f32],
+    sd: f64,
+) {
+    let nn = n * n;
+    let iters = if n > 250 { 10 } else { 16 };
+    let kc = 0.16 * (r / 3.0).clamp(0.4, 1.5) / sqrt(kmpp);
+    let mut down = vec![-1i64; nn];
+    let mut dist = vec![kmpp; nn];
+    let mut acc = vec![0f64; nn];
+    for _ in 0..iters {
+        let fz = priority_flood(e, sea, n);
+        let mut order: Vec<usize> = (0..nn).collect();
+        order.sort_by(|&a, &b| fz[a].total_cmp(&fz[b]).then(a.cmp(&b)));
+        // receivers
+        for k in 0..nn {
+            down[k] = -1;
+            let (i, j) = ((k % n) as i64, (k / n) as i64);
+            if sea[k] != 0 || i == 0 || j == 0 || i == n as i64 - 1 || j == n as i64 - 1 {
+                continue;
+            }
+            (down[k], dist[k]) = receiver(&fz, n, k, kmpp, sd);
+        }
+        // water: rain over each cell's area, added up from the top down
+        for k in 0..nn {
+            acc[k] = kmpp * kmpp * rain[k].max(0.05);
+        }
+        for &k in order.iter().rev() {
+            if down[k] >= 0 {
+                let d = down[k] as usize;
+                acc[d] += acc[k];
+            }
+        }
+        // cut, from the outlets upstream
+        for &k in &order {
+            if down[k] < 0 {
+                continue;
+            }
+            let d = down[k] as usize;
+            let h = f64::from(fz[k]);
+            let fall = h - f64::from(fz[d]);
+            let slope = fall / dist[k];
+            let cut = (0.85 * fall).min(
+                kc * sqrt(acc[k])
+                    * slope
+                    * soft[k]
+                    * (0.6 + 0.8 * h2((k % n) as f64, (k / n) as f64, 77.0)),
+            );
+            // a river keeps a gentle slope (at least 0.3 m a km): cutting never planes
+            // lowlands flat, where drainage would only find straight 45° lines
+            let floor = f64::from(e[d]) + (0.0003 * dist[k]).max(1e-5);
+            e[k] = floor.max(f64::from(e[k]).min(h - cut)) as f32;
+        }
+        // slopes relax (more on old ground and soft rock); soft rock wears down a little
+        let e2 = e.to_vec();
+        for k in 0..nn {
+            let (i, j) = (k % n, k / n);
+            if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
+                continue;
+            }
+            let a = f64::from(age[k]);
+            let c = (0.06 * (1.0 + 1.5 * a) * (0.7 + 0.3 * soft[k])).min(0.2);
+            let lap = f64::from(e2[k - 1])
+                + f64::from(e2[k + 1])
+                + f64::from(e2[k - n])
+                + f64::from(e2[k + n])
+                - 4.0 * f64::from(e2[k]);
+            let ek = f64::from(e2[k]);
+            e[k] = (ek + c * lap - 0.003 * soft[k] * (1.0 + a) * ek.max(0.0)) as f32;
+        }
+    }
+}
+
+/// The downhill neighbour cell k drains to (-1 if none) and the distance to it, km. Chosen by
+/// slope with a fixed per-cell spread, so water does not always take the single steepest
+/// direction: on an even slope, streams wander and join instead of running as parallel
+/// straight lines.
+pub fn receiver(fz: &[f32], n: usize, k: usize, kmpp: f64, sd: f64) -> (i64, f64) {
+    let (i, j) = ((k % n) as i64, (k / n) as i64);
+    let (mut best, mut out) = (0.0, (-1i64, kmpp));
+    for (d, (di, dj)) in NEIGH.iter().enumerate() {
+        let (i2, j2) = (i + di, j + dj);
+        if i2 < 0 || j2 < 0 || i2 >= n as i64 || j2 >= n as i64 {
+            continue;
+        }
+        let k2 = (j2 * n as i64 + i2) as usize;
+        let drop = f64::from(fz[k]) - f64::from(fz[k2]);
+        if drop <= 0.0 {
+            continue;
+        }
+        let len = if *di != 0 && *dj != 0 { 1.414 } else { 1.0 } * kmpp;
+        let w = drop / len * (0.35 + h2(k as f64, d as f64, sd + 380.0));
+        if w > best {
+            best = w;
+            out = (k2 as i64, len);
+        }
+    }
+    out
+}
+
+const NEIGH: [(i64, i64); 8] = [
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+];
+
+/// Hollows that erosion does not make on its own: rift lakes along the trench floor
+/// (`rift_lake` > 0.5), basins dug by glaciers in cold valleys, ponds in a foreland basin.
+/// They are cut after erosion; `find_lakes` then fills them.
+#[allow(clippy::too_many_arguments)]
+pub fn carve_hollows(
+    e: &mut [f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    s: f64,
+    sd: f64,
+    t0: f64,
+    lat: f64,
+    rift_lake: &[f32],
+    sink: &[f32],
+    setting: Setting,
+) {
+    let g: Vec<f64> = e.iter().map(|&v| f64::from(v).max(0.0)).collect();
+    let bl = smooth(&g, n, ((3.0 / kmpp).round() as usize).max(2));
+    for k in 0..n * n {
+        if sea[k] != 0 {
+            continue;
+        }
+        let x = ((k % n) as f64 + 0.5) * kmpp;
+        let y = ((k / n) as f64 + 0.5) * kmpp;
+        let ek = g[k];
+        let tpi = ek - bl[k];
+        let mut dig = 0.12 * smoothc(0.5, 0.8, f64::from(rift_lake[k]));
+        // glaciers dig basins in cold valleys (cirques, overdeepened troughs)
+        let t = t0 + lat * (y / s - 0.5) - 6.5 * ek;
+        let cold = smoothc(3.0, -3.0, t);
+        if cold > 0.0 {
+            let valley = smoothc(0.0, -0.06, tpi);
+            let blob = smoothc(0.5, 0.68, fbm(x / 4.0, y / 4.0, sd + 370.0, 3));
+            dig += 0.06 * cold * valley * blob;
+        }
+        if setting == Setting::Collision {
+            let blob = smoothc(0.62, 0.75, fbm(x / 12.0, y / 12.0, sd + 371.0, 2));
+            dig += 0.03 * smoothc(0.4, 0.7, f64::from(sink[k])) * blob;
+        }
+        e[k] = (f64::from(e[k]) - dig) as f32;
+    }
+}
+
+/// Lakes: hollows deeper than 4 m once filled (`fz`, from `priority_flood`), at least 2 cells.
+/// A lake whose rain is low (under 350 mm a year) is salt (2), otherwise fresh (1). Lake cells take the height of the
+/// water surface. Returns the lake grid (0 dry land or sea).
+pub fn find_lakes(e: &mut [f32], fz: &[f32], sea: &[u8], p: &[f32], n: usize) -> Vec<u8> {
+    let nn = n * n;
+    let wet: Vec<bool> = (0..nn)
+        .map(|k| sea[k] == 0 && f64::from(fz[k]) - f64::from(e[k]) > 0.004)
+        .collect();
+    let mut lake = vec![0u8; nn];
+    let mut seen = vec![false; nn];
+    let mut stack = Vec::new();
+    for start in 0..nn {
+        if !wet[start] || seen[start] {
+            continue;
+        }
+        let mut cells = Vec::new();
+        seen[start] = true;
+        stack.push(start);
+        while let Some(k) = stack.pop() {
+            cells.push(k);
+            let (i, j) = (k % n, k / n);
+            let mut visit = |k2: usize| {
+                if wet[k2] && !seen[k2] {
+                    seen[k2] = true;
+                    stack.push(k2);
+                }
+            };
+            if i > 0 {
+                visit(k - 1);
+            }
+            if i + 1 < n {
+                visit(k + 1);
+            }
+            if j > 0 {
+                visit(k - n);
+            }
+            if j + 1 < n {
+                visit(k + n);
+            }
+        }
+        if cells.len() < 2 {
+            continue;
+        }
+        let rain = cells.iter().map(|&k| f64::from(p[k])).sum::<f64>() / cells.len() as f64;
+        let kind = if rain < 350.0 { 2 } else { 1 };
+        for k in cells {
+            lake[k] = kind;
+            e[k] = fz[k];
+        }
+    }
+    lake
+}
+
+/// Blur of a grid, `rad` cells each way, two box passes per direction (close to a Gaussian).
+/// At the edges it averages the cells there are.
+pub fn smooth(g: &[f64], n: usize, rad: usize) -> Vec<f64> {
+    let mut a = g.to_vec();
+    for _ in 0..2 {
+        a = blur_axis(&a, n, rad, true);
+        a = blur_axis(&a, n, rad, false);
+    }
+    a
+}
+
+/// One box-blur pass along rows (`along_rows`) or along columns, with a running sum.
+pub fn blur_axis(g: &[f64], n: usize, rad: usize, along_rows: bool) -> Vec<f64> {
+    let mut out = vec![0.0; n * n];
+    for line in 0..n {
+        let idx = |t: usize| {
+            if along_rows {
+                line * n + t
+            } else {
+                t * n + line
+            }
+        };
+        let (mut sum, mut cnt) = (0.0, 0usize);
+        for t in 0..=rad.min(n - 1) {
+            sum += g[idx(t)];
+            cnt += 1;
+        }
+        for t in 0..n {
+            out[idx(t)] = sum / cnt as f64;
+            if t + rad + 1 < n {
+                sum += g[idx(t + rad + 1)];
+                cnt += 1;
+            }
+            if t >= rad {
+                sum -= g[idx(t - rad)];
+                cnt -= 1;
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Distance behind the crest of a single ridge until rain is back to 80 % of normal.
+    fn shadow_km(height: f64) -> f64 {
+        let kmpp = 1.0;
+        let e: Vec<f64> = (0..800)
+            .map(|i| height * exp(-pow((i as f64 - 200.0) / 15.0, 2.0)))
+            .collect();
+        let rain = moisture_row(&e, &[false; 800], kmpp);
+        let back = (200..800).find(|&i| rain[i] >= 0.8).unwrap_or(800);
+        (back - 200) as f64 * kmpp
+    }
+
+    #[test]
+    fn rain_shadow_grows_with_ridge_height() {
+        let (low, mid, high) = (shadow_km(0.5), shadow_km(1.5), shadow_km(3.5));
+        println!("rain shadow: 0.5 km ridge {low} km, 1.5 km {mid} km, 3.5 km {high} km");
+        assert!(low < mid && mid < high, "{low} {mid} {high}");
+        assert!(low < 30.0, "a low ridge casts almost no shadow: {low}");
+        assert!(
+            high > 120.0,
+            "a high range dries the land far behind it: {high}"
+        );
+    }
+
+    #[test]
+    fn a_closed_hollow_becomes_a_lake() {
+        // a 5 × 5 plateau at 1 km with a 3-cell pit 50 m deep, open at the border
+        let n = 5;
+        let mut e = vec![1.0f32; n * n];
+        for k in [11, 12, 13] {
+            e[k] = 0.95;
+        }
+        let sea = vec![0u8; n * n];
+        let fz = priority_flood(&e, &sea, n);
+        let p = vec![900f32; n * n];
+        let lake = find_lakes(&mut e, &fz, &sea, &p, n);
+        assert_eq!(lake.iter().filter(|&&l| l == 1).count(), 3);
+        assert!(e[12] >= 1.0, "the lake surface sits at the rim");
+    }
+}

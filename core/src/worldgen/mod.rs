@@ -9,6 +9,7 @@ pub mod biomes;
 pub mod dump;
 pub mod js;
 pub mod noise;
+pub mod v2;
 pub mod world;
 
 /// Version of the world generator. Part of every world code (GM3): any change to what the

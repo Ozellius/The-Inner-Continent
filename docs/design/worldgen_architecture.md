@@ -1,6 +1,6 @@
-# World generator: architecture review (Proposed, 4 Dec)
+# World generator: architecture review (accepted, 4 Dec)
 
-Status: **Proposed** by Claude, awaiting the user's decision. Applies to generator v2 (`core/src/worldgen/world.rs`). v1 (the Atlas port) stays as it is.
+Status: **accepted** by the user (4 Dec, TRANSMISSION 232) and built in `core/src/worldgen/v2.rs`, except glaciers carving U-valleys, sea moderation of temperature, and the lowland lakes left for later. Applies to generator v2 (`core/src/worldgen/world.rs`). v1 (the Atlas port) stays as it is.
 
 ## How the generator works today (v1, and v2 so far)
 

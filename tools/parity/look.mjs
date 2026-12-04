@@ -3,10 +3,11 @@
 //   node tools/parity/look.mjs <picture.png> <world settings> [world settings ...]
 //
 // Settings in the Atlas notation, with an optional generator version in front:
-// S200_R3_T26_P2600_C1_W10_Arift_D1 (version 1) next to G2_S200_R3_T26_P2600_C1_W10_Arift_D1.
+// S200_R3_T26_P2600_C1_W10_Arift_D1 (version 1) next to G2_S200_R3_T26_P2600_C1_W10_Arift_D1_Y0.5
+// (version 2 adds Y, the age diversity).
 // Build first: cargo build --release --bin worldgen. Picture written under target/parity/.
 
-import { readFileSync, mkdirSync } from "node:fs";
+import { readFileSync, mkdirSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,8 @@ function readDump(dir) {
   const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
   const f32 = (n) => { const b = readFileSync(join(dir, n + ".f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
   const u8 = (n) => new Uint8Array(readFileSync(join(dir, n + ".u8")));
-  return { N: meta.n, kmpp: meta.kmpp, accT: meta.accT, cand: meta.cand, E: f32("e"), T: f32("t"), P: f32("p"), acc: f32("acc"), W: f32("w"), sea: u8("sea") };
+  const lake = existsSync(join(dir, "lake.u8")) ? u8("lake") : undefined;
+  return { N: meta.n, kmpp: meta.kmpp, accT: meta.accT, cand: meta.cand, E: f32("e"), T: f32("t"), P: f32("p"), acc: f32("acc"), W: f32("w"), sea: u8("sea"), lake };
 }
 
 const worlds = codes.map((code) => {

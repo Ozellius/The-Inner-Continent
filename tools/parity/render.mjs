@@ -6,18 +6,21 @@ import { writeFileSync } from "node:fs";
 
 const SEA = [62, 108, 160];
 const RIVER = [0x5a, 0x9f, 0xd0];
+const LAKE = [120, 175, 220];
+const SALT = [225, 220, 200];
 
 function hex(h) {
   return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 }
 
-/** RGB pixels (N*N*3) of a world: { N, kmpp, E, sea, W, acc, accT, cand: [ids] }, colours by id. */
+/** RGB pixels (N*N*3) of a world: { N, kmpp, E, sea, W, acc, accT, cand: [ids], lake? }, colours by id. */
 export function overviewPixels(d, colours) {
   const N = d.N, nc = d.cand.length, px = new Uint8Array(N * N * 3);
   const col = d.cand.map((id) => hex(colours[id]));
   for (let k = 0; k < N * N; k++) {
     let c3;
     if (d.sea[k]) c3 = SEA;
+    else if (d.lake && d.lake[k]) c3 = d.lake[k] === 2 ? SALT : LAKE;
     else {
       const top = [];
       for (let c = 0; c < nc; c++) { const v = d.W[k * nc + c]; if (v > 0.12) top.push([v, c]); }

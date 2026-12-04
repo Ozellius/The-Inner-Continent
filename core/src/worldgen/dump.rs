@@ -2,7 +2,7 @@
 //! be compared with the Atlas prototype's world cell by cell and drawn as a picture.
 //!
 //! Folder content: meta.json (size, setting, candidates, areas...) and one raw little-endian
-//! file per grid: e, t, p, asp, acc, vh, w (.f32), sea, lith (.u8), down (.i32).
+//! file per grid: e, t, p, asp, acc, vh, w (.f32), sea, lith, lake (.u8), down (.i32).
 
 use std::fs;
 use std::path::Path;
@@ -35,6 +35,7 @@ pub fn write(world: &World, dir: &Path) -> std::io::Result<()> {
     }
     fs::write(dir.join("sea.u8"), &world.sea)?;
     fs::write(dir.join("lith.u8"), &world.lith)?;
+    fs::write(dir.join("lake.u8"), &world.lake)?;
     fs::write(
         dir.join("down.i32"),
         world
