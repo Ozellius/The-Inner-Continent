@@ -17,10 +17,20 @@
 //!
 //! Above 200 km the cells grow beyond 100 m (at most 2,000 × 2,000 cells).
 
-use super::js::{cos, sin};
+use super::ground;
+use super::js::{cos, exp, sin, smoothc};
 use super::noise::{fbm, rid};
 use super::v2;
 use super::world::{World, priority_flood};
+
+/// How the inner ground below the sheet's rock provinces is drawn (trial, 4 Dec).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ground {
+    /// Rock is uniform within a province (step 2a as merged).
+    Plain,
+    /// Hardness varies at every scale: patches, beds along the grain, joints (`ground.rs`).
+    Structured,
+}
 
 /// The world at about 100 m.
 pub struct Global {
@@ -120,7 +130,7 @@ fn linear(g: &[f64], n: usize, fx: f64, fy: f64) -> f64 {
 
 /// Builds the global pass from a world sheet. `seed` is the world seed's stream base (the
 /// sheet's `sd`), so the pass is a pure function of the world code.
-pub fn build(w: &World, size_km: f64, sd: f64) -> Global {
+pub fn build(w: &World, size_km: f64, sd: f64, ground: Ground) -> Global {
     let n = ((size_km * 10.0).round() as usize).clamp(10, 2000);
     let gk = size_km / n as f64; // km per global cell
     let nw = w.n;
@@ -163,6 +173,7 @@ pub fn build(w: &World, size_km: f64, sd: f64) -> Global {
     let mut t = vec![0f32; nn];
     let mut age = vec![0f32; nn];
     let mut lake_hint = vec![0f32; nn];
+    let mut kf = vec![1f64; nn]; // erodibility factor of the inner ground
     for j in 0..n {
         for i in 0..n {
             let k = j * n + i;
@@ -171,7 +182,20 @@ pub fn build(w: &World, size_km: f64, sd: f64) -> Global {
             // shore: the sheet's sea, with a finer ragged edge
             let sf =
                 linear(&sea_w, nw, fx, fy) + 0.5 * (fbm(x / 1.5, y / 1.5, sd + 400.0, 3) - 0.5);
-            let base = cubic(&w.e, nw, fx, fy);
+            let base = if ground == Ground::Structured {
+                // the sheet's 1 km valleys are straight grooves once upsampled: read the sheet
+                // at a warped point (two scales) so they bend, narrow and widen
+                let wx = 0.45 * (fbm(x / 3.0, y / 3.0, sd + 430.0, 3) - 0.5)
+                    + 0.25 * (fbm(x / 1.2, y / 1.2, sd + 431.0, 2) - 0.5);
+                let wy = 0.45 * (fbm(x / 3.0 + 5.0, y / 3.0, sd + 432.0, 3) - 0.5)
+                    + 0.25 * (fbm(x / 1.2 + 5.0, y / 1.2, sd + 433.0, 2) - 0.5);
+                let ws = 2.0 / w.kmpp; // fbm - 0.5 spans about ±0.25: ±0.35 km
+                let b = cubic(&w.e, nw, fx + wx * ws, fy + wy * ws);
+                // the coast stays where the sheet put it
+                if b > 0.0 { b } else { cubic(&w.e, nw, fx, fy) }
+            } else {
+                cubic(&w.e, nw, fx, fy)
+            };
             if sf > 0.5 {
                 sea[k] = 1;
                 e[k] = base.min(-0.01) as f32;
@@ -205,7 +229,19 @@ pub fn build(w: &World, size_km: f64, sd: f64) -> Global {
             let youth = 0.45 + 0.55 * (1.0 - ag);
             let amp = (0.3 * rel * youth * rock_k + 0.012) * (1.0 - lk);
             let hills = 0.02 * (fbm(x / 0.5, y / 0.5, sd + 412.0, 3) - 0.5) * (1.0 - lk);
-            let mut h = base + amp * (tex - 0.5) * 2.0 + hills;
+            let mut h = base + hills;
+            if ground == Ground::Structured {
+                // hard ground stands up a little and wears less; the texture gives way to it
+                let hd = ground::hardness(x, y, sd, a, clear);
+                // only where there is relief: on plains, bumps and soft patches would only make
+                // closed basins (salt pans in dry lands)
+                let relief = smoothc(0.03, 0.15, rel);
+                let bump = 0.18 * rel * youth * relief * (1.0 - lk);
+                h += 0.7 * amp * (tex - 0.5) * 2.0 + bump * hd.clamp(-1.2, 1.2) / 1.2;
+                kf[k] = 1.0 + (exp(-hd).clamp(0.25, 4.0) - 1.0) * relief;
+            } else {
+                h += amp * (tex - 0.5) * 2.0;
+            }
             h -= 0.012 * lk; // a lake keeps a basin so it fills again at 100 m
             e[k] = h.max(0.002) as f32;
             p[k] = linear(&p_w, nw, fx, fy) as f32;
@@ -228,7 +264,7 @@ pub fn build(w: &World, size_km: f64, sd: f64) -> Global {
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
         .collect();
-    let soft: Vec<f64> = lith.iter().map(|&l| v2::erodibility(l)).collect();
+    let soft: Vec<f64> = (0..nn).map(|k| v2::erodibility(lith[k]) * kf[k]).collect();
     // channels start once about 0.3 km² drains in; between them, slopes smooth out
     let opts = v2::ErodeOpts {
         iters: Some(12),
@@ -266,6 +302,45 @@ pub fn build(w: &World, size_km: f64, sd: f64) -> Global {
                 lake[k2] = lake[k];
                 e[k2] = fz[k2];
                 stack.push(k2);
+            }
+        }
+    }
+    // a lake under 0.3 km² is left to the detail maps (tarns, ponds): here it is silted up,
+    // unless the sheet has a lake there
+    {
+        let mut seen = vec![false; nn];
+        for start in 0..nn {
+            if lake[start] == 0 || seen[start] {
+                continue;
+            }
+            let mut cells = vec![start];
+            seen[start] = true;
+            let mut at = 0;
+            while at < cells.len() {
+                let k = cells[at];
+                at += 1;
+                let (i, j) = (k % n, k / n);
+                for k2 in [
+                    (i > 0).then(|| k - 1),
+                    (i + 1 < n).then(|| k + 1),
+                    (j > 0).then(|| k - n),
+                    (j + 1 < n).then(|| k + n),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if lake[k2] != 0 && !seen[k2] {
+                        seen[k2] = true;
+                        cells.push(k2);
+                    }
+                }
+            }
+            let km2 = cells.len() as f64 * gk * gk;
+            let sheet = cells.iter().any(|&k| lake_hint[k] > 0.3);
+            if km2 < 0.3 && !sheet {
+                for k in cells {
+                    lake[k] = 0;
+                }
             }
         }
     }
@@ -326,7 +401,25 @@ mod tests {
         let code = "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5";
         let ws = world::WorldSettings::parse(code).unwrap();
         let w = world::generate(&ws, &biomes::load_default().unwrap());
-        (build(&w, ws.size_km, ws.seed * 101.0), ws.size_km)
+        (
+            build(&w, ws.size_km, ws.seed * 101.0, Ground::Plain),
+            ws.size_km,
+        )
+    }
+
+    #[test]
+    fn structured_ground_keeps_the_invariants() {
+        let code = "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5";
+        let ws = world::WorldSettings::parse(code).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let g = build(&w, ws.size_km, ws.seed * 101.0, Ground::Structured);
+        let fz = priority_flood(&g.e, &g.sea, g.n);
+        for k in 0..g.n * g.n {
+            let d = g.down[k];
+            if d >= 0 {
+                assert!(fz[d as usize] < fz[k], "{code}: cell {k} drains uphill");
+            }
+        }
     }
 
     #[test]
