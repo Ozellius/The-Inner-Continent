@@ -1,0 +1,12 @@
+ID,Name,Density min,Density max,Movement,Canopy (m),Sight dimming (per m)
+none,no vegetation,0,0,0,0,0
+grass,grass and meadow,0.1,0.35,0.25,0.4,0
+steppe,dry grass,0.05,0.3,0.2,0.4,0
+tundra,tundra tussocks,0.2,0.6,0.5,0.3,0
+scrub,scrub and heath,0.3,0.95,1.4,1.8,0.0143
+forest,forest,0.15,1,1.1,20,0.0455
+rainforest,rainforest,0.7,1,1.8,32,0.0833
+reeds,reeds and sedge,0.4,0.95,0.9,2.2,0.0333
+heath,heath and bog shrubs,0.3,0.8,0.8,0.5,0
+krummholz,"treeline thicket (dwarf pine, green alder)",0.6,1,2.2,2.5,0.04
+swampforest,swamp forest,0.5,0.95,1.6,20,0.0556

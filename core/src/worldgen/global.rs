@@ -50,8 +50,14 @@ pub struct Global {
     pub lake: Vec<u8>,
     /// Yearly rain, mm.
     pub p: Vec<f32>,
-    /// Mean temperature, °C.
+    /// Mean temperature, °C, at the height `t_at` (the world sheet's ground there).
     pub t: Vec<f32>,
+    /// The height the temperature `t` holds at, km: the sheet's ground, smooth between its
+    /// cells. Elsewhere the temperature falls 6.5 °C per km above it.
+    pub t_at: Vec<f32>,
+    /// Land height range within about 3 km on the world sheet, km (prototype: the sheet's
+    /// relief, which tells cold lowlands from cold mountains).
+    pub relief: Vec<f32>,
     /// The cell each cell drains to, or -1 (sea, map edge).
     pub down: Vec<i32>,
     /// Drainage area upstream of the cell, including it, km².
@@ -185,6 +191,26 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             rel_w[j * nw + i] = hi - lo;
         }
     }
+    // land height range within about 3 km (prototype tile: `relief`, land cells only)
+    let rr = ((3.0 / (size_km / nw as f64)).round() as i64).max(2);
+    let mut rel3_w = vec![0f64; nw * nw];
+    for j in 0..nw as i64 {
+        for i in 0..nw as i64 {
+            let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+            for jj in (j - rr).max(0)..=(j + rr).min(nw as i64 - 1) {
+                for ii in (i - rr).max(0)..=(i + rr).min(nw as i64 - 1) {
+                    let kk = jj as usize * nw + ii as usize;
+                    if w.sea[kk] != 0 {
+                        continue;
+                    }
+                    let v = f64::from(w.e[kk]);
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                }
+            }
+            rel3_w[j as usize * nw + i as usize] = if hi > lo { hi - lo } else { 0.04 };
+        }
+    }
     // the fabric as a doubled-angle vector, so directions blend without the 0/π jump
     let (dir, dir_k) = match fabric {
         Fabric::Contour => (&w.grain, &w.grain_k),
@@ -197,6 +223,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         .map(|k| f64::from(dir_k[k]) * sin(2.0 * f64::from(dir[k])))
         .collect();
     let (age_w, p_w, t_w) = (to_f64(&w.age), to_f64(&w.p), to_f64(&w.t));
+    let e_w: Vec<f64> = w.e.iter().map(|&v| f64::from(v).max(0.0)).collect();
+    let mut t_at = vec![0f32; n * n];
+    let mut relief3 = vec![0f32; n * n];
     // the 20 m texture of each sheet cell, from its biome weights
     let nc = w.cand.len();
     let styles = &w.cand_tex;
@@ -302,6 +331,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = h.max(0.002) as f32;
             p[k] = linear(&p_w, nw, fx, fy) as f32;
             t[k] = linear(&t_w, nw, fx, fy) as f32;
+            t_at[k] = linear(&e_w, nw, fx, fy) as f32;
+            relief3[k] = linear(&rel3_w, nw, fx, fy) as f32;
             age[k] = ag as f32;
             tex_none[k] = linear(&tn_w, nw, fx, fy) as f32;
             tex_bal[k] = linear(&tb_w, nw, fx, fy) as f32;
@@ -503,6 +534,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         lake,
         p,
         t,
+        t_at,
+        relief: relief3,
         down,
         area,
         q,

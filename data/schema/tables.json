@@ -159,6 +159,16 @@
       "as_text": ["Atlas sheets"],
       "refs": [{"column": "Kind", "vocab": "atlas_biome_kinds"}]
     },
+    "ground_types": {
+      "source": "data/source/world/ground_types.csv", "out": "world/ground_types.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Mobility weight", "Obstacle height (m)", "Sight dimming (per m)"]
+    },
+    "vegetation_types": {
+      "source": "data/source/world/vegetation_types.csv", "out": "world/vegetation_types.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Density min", "Density max", "Movement", "Canopy (m)", "Sight dimming (per m)"]
+    },
     "items": {
       "source": "data/source/items/items.csv", "out": "world/items.json",
       "id": "ID", "id_pattern": "^(CO|CG|WE|GM|LD|MI)-\\d{3}$",

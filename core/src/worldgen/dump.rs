@@ -104,7 +104,7 @@ pub fn write_global(g: &super::global::Global, dir: &Path) -> std::io::Result<()
 }
 
 /// Writes a square of tiles, each built on its own and placed side by side, so a picture of it
-/// shows any seam: e (.f32), water, rock (.u8), meta.json, and rivers.json (the river lines
+/// shows any seam: e (.f32), water, rock, ground, veg, vden (.u8), meta.json, and rivers.json (the river lines
 /// near the square, as [x, y, width m] points in km from its corner).
 pub fn write_tiles(
     g: &super::global::Global,
@@ -119,6 +119,7 @@ pub fn write_tiles(
     fs::create_dir_all(dir)?;
     let m = count * CELLS;
     let (mut e, mut water, mut rock) = (vec![0f32; m * m], vec![0u8; m * m], vec![0u8; m * m]);
+    let (mut ground, mut veg, mut vden) = (vec![0u8; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     for tj in 0..count {
         for ti in 0..count {
             let t = tile(g, net, ti0 + ti, tj0 + tj, sd);
@@ -128,6 +129,9 @@ pub fn write_tiles(
                     e[k] = t.e[b * CELLS + a];
                     water[k] = t.water[b * CELLS + a];
                     rock[k] = t.rock[b * CELLS + a];
+                    ground[k] = t.ground[b * CELLS + a];
+                    veg[k] = t.veg[b * CELLS + a];
+                    vden[k] = t.vden[b * CELLS + a];
                 }
             }
         }
@@ -135,6 +139,9 @@ pub fn write_tiles(
     write_f32(&dir.join("e.f32"), &e)?;
     fs::write(dir.join("water.u8"), &water)?;
     fs::write(dir.join("rock.u8"), &rock)?;
+    fs::write(dir.join("ground.u8"), &ground)?;
+    fs::write(dir.join("veg.u8"), &veg)?;
+    fs::write(dir.join("vden.u8"), &vden)?;
     let mut seen = std::collections::BTreeSet::new();
     for tj in tj0..tj0 + count {
         for ti in ti0..ti0 + count {
