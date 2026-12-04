@@ -6,7 +6,7 @@ Dec 3, 2026 · @Obbert
 
 The game is built in ten milestones, M0 to M9. Each one ends in something you can launch and check in the sandbox, and the next starts only when it passes. The order follows the decided build order (base engine, menu, sandbox, tutorial, solo, multiplayer) and TS6 (world generation first, checked against the Atlas).
 
-- **Same seed, same world.** A world code is the generator version plus the seed (GM3). Any change to generation raises the version, so an old code always rebuilds the old world.
+- **Same seed, same world.** A world code is the generator version plus all the world settings and the seed (GM3, decided 4 Dec). Any change to generation raises the version, so an old code always rebuilds the old world.
 - **One core.** Solo runs the same Rust core as a local server (TS1, MS6). The client only draws and sends intents.
 - **Data, not code.** Every value, list and text comes from the Sheets, exported to data files with schema checks (MD1). No mechanic is coded without its design entry.
 - **IDs everywhere.** Every text, item, species and rule row keeps its ID from the Sheets, so the copy button (NA11) and the sandbox's debug layer can always name it.

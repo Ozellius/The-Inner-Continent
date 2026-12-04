@@ -59,7 +59,7 @@ The repository is the only source of truth (TRANSMISSION 228). The claude.ai Doc
 
 ## Determinism
 
-- A world code = generator version + seed (GM3). Same code, same world, forever.
+- A world code = generator version + world settings + seed (GM3, TRANSMISSION 230), e.g. `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.85`. Same code, same world, forever.
 - Any change to generation output raises the generator version. Old codes must keep rebuilding old worlds.
 - Use explicit, separate random streams per subsystem. Never insert a draw into an existing stream (see `.claude/rules/worldgen.md`).
 - The sandbox loads the same fixed content at every launch, checked by a world-state hash.
