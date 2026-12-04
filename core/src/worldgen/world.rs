@@ -241,6 +241,18 @@ enum Singular {
     Scarp { x: f64, y: f64, ang: f64, h: f64 },
 }
 
+/// v2: a raised plateau (see `plateau_k` in `generate`).
+struct Plateau {
+    /// Height added, km.
+    h: f64,
+    /// How far it reaches from the range, km.
+    depth: f64,
+    /// Half its length along the range, km.
+    len: f64,
+    /// Which side of the axis (+1 or -1).
+    side: f64,
+}
+
 struct Fold {
     c: f64,
     w: f64,
@@ -343,6 +355,18 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     let basin_side = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
     let arc_off = 0.13 * s;
     let along_ax = |x: f64, y: f64| (x - ax_x) * tc + (y - ax_y) * ts;
+    // v2: one large, smooth bend of the whole tectonic frame (oroclines): ranges, rifts, the
+    // coast and the volcano lines all bend together across the map
+    let big_warp = |x: f64, y: f64| -> (f64, f64) {
+        if !v2 {
+            return (0.0, 0.0);
+        }
+        let f = 0.9 * s;
+        (
+            0.4 * s * (fbm(x / f, y / f, sd + 305.0, 2) - 0.5),
+            0.4 * s * (fbm(x / f + 13.0, y / f, sd + 306.0, 2) - 0.5),
+        )
+    };
     // v2: sideways offset of the axis at u: the wander, plus for a rift a staircase of
     // segments that step sideways (en echelon basins joined by transfer zones)
     let ax_off = |u: f64| -> f64 {
@@ -350,13 +374,19 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             return 0.0;
         }
         let mut o = ax_bend.at(u);
-        if setting == Setting::Rift {
-            let t = u / (0.22 * s) + 0.37;
+        if setting != Setting::Stable {
+            // rift: short, strongly offset segments; ranges: longer, milder ones
+            let (seg, step) = if setting == Setting::Rift {
+                (0.22, 0.09)
+            } else {
+                (0.3, 0.035)
+            };
+            let t = u / (seg * s) + 0.37;
             let i0 = t.floor();
             let f = smoothc(0.3, 0.7, t - i0);
             let o0 = h2(i0, 3.0, sd + 325.0) - 0.5;
             let o1 = h2(i0 + 1.0, 3.0, sd + 325.0) - 0.5;
-            o += (o0 + (o1 - o0) * f) * 0.09 * s;
+            o += (o0 + (o1 - o0) * f) * step * s;
         }
         o
     };
@@ -372,8 +402,9 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             1.0
         }
     };
-    // v2 rift: which part of the trench floor is under water (0..1). With a coast, the sea runs
-    // in from the end nearest the shore (a gulf); landlocked, rift lakes away from the border.
+    // v2 rift: which part of the trench floor is under water (0..1). A rift that runs toward the
+    // coast lets the sea in from its shore end (a gulf); a rift parallel to the coast, or
+    // landlocked, holds lakes away from the map border.
     let gulf_end = if tc.abs() > 0.3 {
         if tc > 0.0 { -1.0 } else { 1.0 }
     } else if v2 && setting == Setting::Rift && rnd4.next() < 0.5 {
@@ -388,7 +419,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     };
     let flood = |x: f64, y: f64| -> f64 {
         let l = along_ax(x, y);
-        if coast {
+        if coast && tc.abs() > 0.5 {
             smoothc(gulf_reach - 0.04 * s, gulf_reach + 0.04 * s, l * gulf_end)
                 * (0.75 + 0.5 * fbm(l / (0.12 * s), 5.3, sd + 323.0, 2))
         } else {
@@ -483,6 +514,14 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     };
     if rnd3.next() < p_extra * (pow(s * s / 1e4, 0.4) / 3.0).min(1.0) {
         add_province(&ctx, &sty, &mut rnd3, &mut eds, &mut vpn);
+    }
+    if v2 {
+        // the ground is drawn from warped positions; move volcanoes so they stay on their line
+        for g in eds.iter_mut() {
+            let (dx, dy) = big_warp(g.x, g.y);
+            g.x -= dx;
+            g.y -= dy;
+        }
     }
 
     // ---- belts and massifs ----
@@ -652,6 +691,63 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         });
     }
 
+    // ---- v2: a plateau beside the main range (Altiplano, Tibet), a broad dome around a rift,
+    // or a raised shield; plus broad regional swells, so land is not all at one low level ----
+    let plateau = if v2 {
+        let chance = match setting {
+            Setting::Collision => 0.55,
+            Setting::Subduction => 0.5,
+            Setting::Rift => 0.6,
+            Setting::Stable => 0.35,
+        };
+        if rnd4.next() < chance {
+            Some(Plateau {
+                h: r.min(3.0) * (0.25 + 0.25 * rnd4.next()),
+                depth: (0.15 + 0.25 * rnd4.next()) * s,
+                len: (0.5 + 0.4 * rnd4.next()) * s,
+                // behind the range: away from the foreland basin, away from the ocean trench
+                side: match setting {
+                    Setting::Collision => -basin_side,
+                    _ => {
+                        if ts >= 0.0 {
+                            -1.0
+                        } else {
+                            1.0
+                        }
+                    }
+                },
+            })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let plateau_k = |x: f64, y: f64| -> f64 {
+        let Some(pl) = &plateau else {
+            return 0.0;
+        };
+        let f = 0.06 * s;
+        let rag = 0.06 * s * (fbm(x / f, y / f, sd + 351.0, 3) - 0.5) * 2.0;
+        match setting {
+            Setting::Stable => smoothc(
+                0.5,
+                0.58,
+                fbm(x / (0.4 * s), y / (0.4 * s), sd + 350.0, 2) + rag / s,
+            ),
+            Setting::Rift => {
+                smoothc(pl.depth, 0.6 * pl.depth, across_ax(x, y).abs() + rag)
+                    * smoothc(pl.len, 0.7 * pl.len, along_ax(x, y).abs())
+            }
+            _ => {
+                let d = across_ax(x, y) * pl.side + rag;
+                smoothc(0.03 * s, 0.08 * s, d)
+                    * smoothc(pl.depth, pl.depth - 0.06 * s, d)
+                    * smoothc(pl.len, 0.7 * pl.len, along_ax(x, y).abs())
+            }
+        }
+    };
+
     // ---- plains, fold belts, tepuis (own stream) ----
     let mut rnd2 = Stream::new(sd * 3571.0 + s + 17.0);
     let fold = if setting == Setting::Collision && rnd2.next() < 0.65 {
@@ -716,8 +812,9 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             let (wx, wy) = if v2 {
                 let sc2 = 0.35 * sc;
                 (
-                    wx + 0.05 * s * (fbm(x / sc2, y / sc2, sd + 303.0, 3) - 0.5),
-                    wy + 0.05 * s * (fbm(x / sc2 + 11.0, y / sc2, sd + 304.0, 3) - 0.5),
+                    wx + 0.05 * s * (fbm(x / sc2, y / sc2, sd + 303.0, 3) - 0.5) + big_warp(x, y).0,
+                    wy + 0.05 * s * (fbm(x / sc2 + 11.0, y / sc2, sd + 304.0, 3) - 0.5)
+                        + big_warp(x, y).1,
                 )
             } else {
                 (wx, wy)
@@ -728,8 +825,19 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 let dy0 = wy - bt.y;
                 let al0 = dx0 * cos(bt.a) + dy0 * sin(bt.a);
                 let ac0 = -dx0 * sin(bt.a) + dy0 * cos(bt.a) - bt.bend.at(al0);
+                // v2: height and width change along the range (segments, saddles, knots)
+                let (hm, wm) = if v2 {
+                    let sb = bt.bend.seed;
+                    (
+                        0.4 + 0.9 * smoothc(0.3, 0.7, fbm(al0 / (0.18 * s), 0.5, sb + 7.0, 2)),
+                        0.7 + 0.6 * smoothc(0.3, 0.7, fbm(al0 / (0.25 * s), 1.5, sb + 8.0, 2)),
+                    )
+                } else {
+                    (1.0, 1.0)
+                };
                 up = up.max(
-                    bt.h * exp(-pow(ac0 / (bt.w * 1.8), 2.0))
+                    bt.h * hm
+                        * exp(-pow(ac0 / (bt.w * 1.8 * wm), 2.0))
                         * smoothc(bt.l * 0.75, bt.l * 0.45, al0.abs()),
                 );
             }
@@ -796,6 +904,11 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                         + 0.12 * fbm(x / 45.0, y / 45.0, sd + 5.0, 3))
                 + 0.04
                 + r * 0.45 * shoulder(wx, wy);
+            if v2 {
+                let f = 0.5 * s;
+                e += plateau.as_ref().map_or(0.0, |pl| pl.h * plateau_k(wx, wy))
+                    + r.min(1.0) * 0.3 * smoothc(0.35, 0.65, fbm(x / f, y / f, sd + 360.0, 2));
+            }
             e = e * (1.0 - 0.85 * sink(wx, wy)) + 0.02 * sink(wx, wy);
             // v2: the sea (or a lake) fills part of the rift floor
             let rift_sea = v2 && setting == Setting::Rift && sink(wx, wy) * flood(wx, wy) > 0.5;
@@ -896,6 +1009,12 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             // the shore: a warped land field, fractal, so it makes peninsulas, bays, capes and islands
             let mut lc = 1e9;
             if coast {
+                let (x, y) = if v2 {
+                    let (dx, dy) = big_warp(x, y);
+                    (x + dx, y + dy)
+                } else {
+                    (x, y)
+                };
                 let cwx =
                     x + 0.1 * s * (fbm(x / (0.25 * s), y / (0.25 * s), sd + 90.0, 3) - 0.5) * 4.0;
                 let cwy = y + 0.1
@@ -934,43 +1053,38 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             };
         }
     }
+    if v2 {
+        // foothills: land near mountains is raised toward the local mean, so ranges stand on
+        // ramps and basins between massifs sit high, instead of dropping straight to the plain
+        let rad = ((0.02 * s).max(3.0) / kmpp).round().max(2.0) as usize;
+        let g: Vec<f64> = e_grid.iter().map(|&v| f64::from(v).max(0.0)).collect();
+        let bl = smooth(&g, n, rad);
+        for k in 0..nn {
+            if sea[k] == 0 {
+                let e0 = f64::from(e_grid[k]);
+                e_grid[k] = (e0 + 0.4 * (bl[k] - e0).max(0.0)) as f32;
+            }
+        }
+    }
     erode(&mut e_grid, &sea, n, kmpp, r);
 
     // ---- rain and temperature: wind from the west, rain shadow behind crests ----
     let reach = 30.0 * kmpp.max(1.0);
     let trail_len = (reach / kmpp).ceil() as usize;
-    // v2: the shadow fades with distance behind the crest and is smoothed across rows, so it
-    // no longer leaves straight east-west streaks that stop dead
-    let shadow_v2 = if v2 {
+    // v2: rain from moisture carried by the west wind. Air rising over new heights loses
+    // moisture (so a high range dries everything behind it, a low one barely); sinking air
+    // behind a crest is dry; the air takes moisture back slowly over land, fast over sea.
+    // The shadow's length therefore grows with the height of the range. Smoothed across rows.
+    let rain_v2 = if v2 {
         let mut raw = vec![0f64; nn];
         for j in 0..n {
-            for i in 0..n {
-                let e2 = f64::from(e_grid[j * n + i]);
-                let mut sh = 0.0f64;
-                for d in 1..=trail_len.min(i) {
-                    let fade = 1.0 - d as f64 / (trail_len + 1) as f64;
-                    sh = sh.max((f64::from(e_grid[j * n + i - d]) - e2) * fade);
-                }
-                raw[j * n + i] = sh;
-            }
+            let row: Vec<f64> = (0..n).map(|i| f64::from(e_grid[j * n + i])).collect();
+            let wet: Vec<bool> = (0..n).map(|i| sea[j * n + i] != 0).collect();
+            raw[j * n..(j + 1) * n].copy_from_slice(&moisture_row(&row, &wet, kmpp));
         }
-        let rad = ((8.0 / kmpp).round() as i64).max(2);
-        let mut out = vec![0f64; nn];
-        for j in 0..n as i64 {
-            for i in 0..n {
-                let (mut sum, mut wsum) = (0.0, 0.0);
-                for dj in -rad..=rad {
-                    let jj = j + dj;
-                    if jj < 0 || jj >= n as i64 {
-                        continue;
-                    }
-                    let wt = (rad + 1 - dj.abs()) as f64;
-                    sum += wt * raw[jj as usize * n + i];
-                    wsum += wt;
-                }
-                out[j as usize * n + i] = sum / wsum;
-            }
-        }
+        let rad = ((4.0 / kmpp).round() as usize).max(1);
+        let mut out = blur_axis(&raw, n, rad, false);
+        out = blur_axis(&out, n, rad, false);
         out
     } else {
         Vec::new()
@@ -987,11 +1101,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 trail.pop_front();
             }
             let up_max = trail.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            let shadow = if v2 {
-                shadow_v2[k]
-            } else {
-                (up_max - e2).max(0.0)
-            };
+            let shadow = (up_max - e2).max(0.0);
             let reg = pow(
                 10.0,
                 spread
@@ -1000,8 +1110,12 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * (fbm(x2 / (s * 0.4), y2 / (s * 0.4), sd + 7.0, 3) - 0.5)
                     * 2.0,
             );
-            p_grid[k] = (ws.p0 * reg * (1.0 + 0.5 * e2) / (1.0 + 0.9 * shadow)
-                * (1.0 - inland_k * x2 / s)) as f32;
+            p_grid[k] = if v2 {
+                (ws.p0 * reg * (1.0 + 0.5 * e2) * rain_v2[k] * (1.0 - inland_k * x2 / s)) as f32
+            } else {
+                (ws.p0 * reg * (1.0 + 0.5 * e2) / (1.0 + 0.9 * shadow) * (1.0 - inland_k * x2 / s))
+                    as f32
+            };
             let d_ey = (f64::from(e_grid[(j + 1).min(n - 1) * n + i])
                 - f64::from(e_grid[j.saturating_sub(1) * n + i]))
                 / (2.0 * kmpp);
@@ -1174,6 +1288,17 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         }
     }
 
+    // v2: where a cell sits in the relief: above its surroundings (ridge, > 0) or below them
+    // (valley, < 0). Mountain biomes read it, so valleys between massifs keep the biomes of
+    // lower ground and ridges carry the high ones.
+    let tpi: Vec<f64> = if v2 {
+        let g: Vec<f64> = e_grid.iter().map(|&v| f64::from(v).max(0.0)).collect();
+        let bl = smooth(&g, n, ((3.0 / kmpp).round() as usize).max(2));
+        g.iter().zip(&bl).map(|(a, b)| a - b).collect()
+    } else {
+        Vec::new()
+    };
+
     // ---- biome weights ----
     let cand: Vec<&Biome> = biomes
         .iter()
@@ -1219,6 +1344,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         let t = f64::from(t_grid[k]);
         let lp = log10(f64::from(p_grid[k]).max(5.0));
         let e5 = f64::from(e_grid[k]);
+        let e_rel = if v2 { e5 + 0.6 * tpi[k] } else { e5 };
         let ds = f64::from(dsea[k]);
         let mut tot = 0.0;
         for (c, b) in cand.iter().enumerate() {
@@ -1237,7 +1363,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                         .max(0.0));
             let rise = b.rise.unwrap_or(0.0);
             if b.kind == "relief" {
-                w *= smoothc(rise * 0.6, rise * 0.9, e5)
+                w *= smoothc(rise * 0.6, rise * 0.9, e_rel)
                     * 1.6
                     * if b.id == "sierra" {
                         if lith[k] == 0 { 1.4 } else { 0.15 }
@@ -1338,6 +1464,74 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
 
 /// Fills the hollows of a height grid so all water can flow out (priority flood from the
 /// sea and the edges), as the Atlas does before tracing rivers.
+/// v2: rain factor along one row, wind from the west (index 0). 1 on flat land far from any
+/// range; more on windward slopes; less behind ranges, for longer behind higher ones.
+/// `e` heights in km, `sea` true for sea cells, `kmpp` km per cell.
+fn moisture_row(e: &[f64], sea: &[bool], kmpp: f64) -> Vec<f64> {
+    let rec_land = 1.0 - exp(-kmpp / 150.0);
+    let rec_sea = 1.0 - exp(-kmpp / 40.0);
+    let mut out = vec![0.0; e.len()];
+    let mut q = 1.0f64; // moisture the air carries, 1 = full
+    let mut air = e.first().map_or(0.0, |v| v.max(0.0)); // height the air was lifted to
+    let mut prev = air;
+    for i in 0..e.len() {
+        let e2 = e[i].max(0.0);
+        if e2 > air {
+            q *= exp(-0.45 * (e2 - air)); // rising air rains out
+            air = e2;
+        } else {
+            air = e2.max(air - 0.012 * kmpp); // the air settles slowly behind a crest
+        }
+        let windward = (1.0 + 4.0 * ((e2 - prev) / kmpp).max(0.0)).min(2.5);
+        out[i] = q * windward / (1.0 + 0.7 * (air - e2));
+        q += (1.0 - q) * if sea[i] { rec_sea } else { rec_land };
+        prev = e2;
+    }
+    out
+}
+
+/// v2: blur of a grid, `rad` cells each way, two box passes per direction (close to a
+/// Gaussian). At the edges it averages the cells there are.
+fn smooth(g: &[f64], n: usize, rad: usize) -> Vec<f64> {
+    let mut a = g.to_vec();
+    for _ in 0..2 {
+        a = blur_axis(&a, n, rad, true);
+        a = blur_axis(&a, n, rad, false);
+    }
+    a
+}
+
+/// One box-blur pass along rows (`along_rows`) or along columns, with a running sum.
+fn blur_axis(g: &[f64], n: usize, rad: usize, along_rows: bool) -> Vec<f64> {
+    let mut out = vec![0.0; n * n];
+    for line in 0..n {
+        let idx = |t: usize| {
+            if along_rows {
+                line * n + t
+            } else {
+                t * n + line
+            }
+        };
+        let (mut sum, mut cnt) = (0.0, 0usize);
+        for t in 0..=rad.min(n - 1) {
+            sum += g[idx(t)];
+            cnt += 1;
+        }
+        for t in 0..n {
+            out[idx(t)] = sum / cnt as f64;
+            if t + rad + 1 < n {
+                sum += g[idx(t + rad + 1)];
+                cnt += 1;
+            }
+            if t >= rad {
+                sum -= g[idx(t - rad)];
+                cnt -= 1;
+            }
+        }
+    }
+    out
+}
+
 fn priority_flood(e: &[f32], sea: &[u8], n: usize) -> Vec<f32> {
     let nn = n * n;
     let mut fz = vec![0f32; nn];
@@ -1787,4 +1981,32 @@ fn edifice_at(g: &Edifice, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
         _ => g.h * exp(-pow((u - 0.85) / 0.18, 2.0)) - if u < 0.8 { g.h * 0.35 } else { 0.0 },
     };
     Some((hh, cov * YOUTH[g.age]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Distance behind the crest of a single ridge until rain is back to 80 % of normal.
+    fn shadow_km(height: f64) -> f64 {
+        let kmpp = 1.0;
+        let e: Vec<f64> = (0..800)
+            .map(|i| height * exp(-pow((i as f64 - 200.0) / 15.0, 2.0)))
+            .collect();
+        let rain = moisture_row(&e, &[false; 800], kmpp);
+        let back = (200..800).find(|&i| rain[i] >= 0.8).unwrap_or(800);
+        (back - 200) as f64 * kmpp
+    }
+
+    #[test]
+    fn rain_shadow_grows_with_ridge_height() {
+        let (low, mid, high) = (shadow_km(0.5), shadow_km(1.5), shadow_km(3.5));
+        println!("rain shadow: 0.5 km ridge {low} km, 1.5 km {mid} km, 3.5 km {high} km");
+        assert!(low < mid && mid < high, "{low} {mid} {high}");
+        assert!(low < 30.0, "a low ridge casts almost no shadow: {low}");
+        assert!(
+            high > 120.0,
+            "a high range dries the land far behind it: {high}"
+        );
+    }
 }
