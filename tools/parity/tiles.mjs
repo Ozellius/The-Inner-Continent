@@ -1,5 +1,7 @@
 // Draws a square of 20 m tiles, each built on its own by the core, for review: height tints,
 // hill shading, 20 m contours, water (lakes, sea, wide channels) and the river lines.
+// Intermittent streams are dashed in pale blue, as in the prototype: seasonal brooks thin
+// (3-2 dashes), dry washes of 6 m or wider thicker with longer dashes (6-3).
 //
 //   node tools/parity/tiles.mjs <world settings> <x0 km> <y0 km> <count> [--grid] [--compare]
 //
@@ -15,7 +17,8 @@ import { writePng } from "./render.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = join(ROOT, "target", "parity");
-const EXE = join(ROOT, "target", "release", process.platform === "win32" ? "worldgen.exe" : "worldgen");
+// WORLDGEN_EXE=<other worldgen executable> draws another build's tiles (before and after a change)
+const EXE = process.env.WORLDGEN_EXE || join(ROOT, "target", "release", process.platform === "win32" ? "worldgen.exe" : "worldgen");
 const flags = process.argv.slice(2).filter((a) => a.startsWith("--"));
 const [code, sx0, sy0, scount] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 if (!scount) { console.error("usage: node tools/parity/tiles.mjs <world settings> <x0 km> <y0 km> <count> [--grid] [--compare]"); process.exit(2); }
@@ -91,13 +94,25 @@ const N = meta.n, kmPx = count / PX;
 const right = drawTerrain(E, (k) => W[k], N, 0.02, true);
 // river lines over the land (in lakes and the sea the water fill shows them)
 const rivers = JSON.parse(readFileSync(join(dir, "rivers.json"), "utf8"));
-for (const r of rivers) for (let s = 1; s < r.length; s++) {
-  const [ax, ay, aw] = r[s - 1], [bx, by] = r[s];
-  const w = aw, rad = Math.max(1.0, w / 1000 / kmPx / 2);
-  const col = w >= 35 ? [40, 90, 170] : w >= 6 ? [50, 110, 200] : [70, 140, 220];
-  const i = Math.floor(ax / 0.02), j = Math.floor(ay / 0.02);
-  if (i >= 0 && j >= 0 && i < N && j < N && W[j * N + i] >= 3) continue;
-  stroke(right, ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx, rad, col);
+const DRYC = [127, 167, 196];
+for (const r of rivers) {
+  let run = 0; // picture pixels along the line, for the dashes
+  for (let s = 1; s < r.length; s++) {
+    const [ax, ay, aw, dry] = r[s - 1], [bx, by] = r[s];
+    const seg = Math.hypot(bx - ax, by - ay) / kmPx;
+    run += seg;
+    const i = Math.floor(ax / 0.02), j = Math.floor(ay / 0.02);
+    if (i >= 0 && j >= 0 && i < N && j < N && (W[j * N + i] === 3 || W[j * N + i] === 4)) continue;
+    if (dry) {
+      const wash = aw >= 6, [on, off] = wash ? [6, 3] : [3, 2];
+      if ((run - seg / 2) % (on + off) >= on) continue;
+      stroke(right, ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx, wash ? 1.5 : 0.8, DRYC);
+      continue;
+    }
+    const w = aw, rad = Math.max(1.0, w / 1000 / kmPx / 2);
+    const col = w >= 35 ? [40, 90, 170] : w >= 6 ? [50, 110, 200] : [70, 140, 220];
+    stroke(right, ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx, rad, col);
+  }
 }
 if (flags.includes("--grid")) for (let t = 1; t < count; t++) {
   const p = Math.round(t / kmPx);

@@ -80,7 +80,8 @@ pub fn hardness(x: f64, y: f64, sd: f64, grain: f64, clear: f64) -> f64 {
             let keep = (fbm(u / 4.0, v / 2.0, sd + 622.0, 2) - 0.35).clamp(0.0, 0.3) / 0.3;
             keep * bed
         });
-        h += clear * beds;
+        // kept weak: strong beds draw long swirling bands (user review, 4 Dec)
+        h += 0.4 * clear * beds;
     }
     // 3. joints: straight weak lines, 5 km lattice, two sets
     let l = 5.0;

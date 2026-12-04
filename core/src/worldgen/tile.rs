@@ -31,6 +31,8 @@ pub const STREAM: u8 = 1;
 pub const RIVER: u8 = 2;
 pub const LAKE: u8 = 3;
 pub const SEA: u8 = 4;
+/// The bed of an intermittent stream (seasonal brook or dry wash): dry most of the year.
+pub const SEASONAL: u8 = 5;
 
 /// A block of cells: a tile, or any window of whole cells.
 pub struct Cells {
@@ -82,6 +84,19 @@ pub fn window(
     c
 }
 
+/// Bilinear read of a grid of the global pass.
+fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
+    let fx = fx.clamp(0.0, n as f64 - 1.0);
+    let fy = fy.clamp(0.0, n as f64 - 1.0);
+    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
+    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
+    let at = |i: usize, j: usize| f64::from(v[j * n + i]);
+    let a = at(x0, y0) * (1.0 - tx) + at(x1, y0) * tx;
+    let b = at(x0, y1) * (1.0 - tx) + at(x1, y1) * tx;
+    a * (1.0 - ty) + b * ty
+}
+
 /// Bilinear read of a 0/1 mask of the global grid.
 fn mask(g: &Global, m: impl Fn(usize) -> bool, fx: f64, fy: f64) -> f64 {
     let n = g.n;
@@ -96,9 +111,16 @@ fn mask(g: &Global, m: impl Fn(usize) -> bool, fx: f64, fy: f64) -> f64 {
     a * (1.0 - ty) + b * ty
 }
 
-/// The nearest point of the river network to (x, y): (distance km, water level km, width m).
-fn nearest_river(net: &Network, ti: usize, tj: usize, x: f64, y: f64) -> Option<(f64, f64, f64)> {
-    let mut best: Option<(f64, f64, f64)> = None;
+/// The nearest point of the river network to (x, y): (distance km, water level km, width m,
+/// flow all year).
+fn nearest_river(
+    net: &Network,
+    ti: usize,
+    tj: usize,
+    x: f64,
+    y: f64,
+) -> Option<(f64, f64, f64, f64)> {
+    let mut best: Option<(f64, f64, f64, f64)> = None;
     for &ri in net.near(ti, tj) {
         for s in net.reaches[ri as usize].pts.windows(2) {
             let (p, q) = (s[0], s[1]);
@@ -119,10 +141,10 @@ fn nearest_river(net: &Network, ti: usize, tj: usize, x: f64, y: f64) -> Option<
             // the closest channel wins; at equal distance the lower water
             let better = match best {
                 None => true,
-                Some((bd, bz, _)) => d < bd || (d == bd && z < bz),
+                Some((bd, bz, _, _)) => d < bd || (d == bd && z < bz),
             };
             if better {
-                best = Some((d, z, w));
+                best = Some((d, z, w, p.f + (q.f - p.f) * t));
             }
         }
     }
@@ -204,10 +226,9 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
     let slope = hypot(ex, ey);
 
     // 20 m detail: gullies down the slope, ribs along the strike, small bumps
-    let k100 = (fy.round().clamp(0.0, n as f64 - 1.0) as usize) * n
-        + fx.round().clamp(0.0, n as f64 - 1.0) as usize;
-    let age = f64::from(g.age[k100]);
-    let (c2, s2) = (f64::from(g.fab_c[k100]), f64::from(g.fab_s[k100]));
+    // read smoothly (a nearest read would turn the strike in 100 m steps)
+    let age = lin(&g.age, n, fx, fy);
+    let (c2, s2) = (lin(&g.fab_c, n, fx, fy), lin(&g.fab_s, n, fx, fy));
     let clear = hypot(c2, s2).min(1.0);
     let youth = 0.45 + 0.55 * (1.0 - age);
     let rock_k = match rock {
@@ -219,34 +240,55 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
     let amp = (0.002 + 0.025 * slope.min(0.8)) * youth * rock_k;
     let down = atan2(ey, ex);
     // sharp lows (gullies) between broad spurs, running down the slope
-    let gully = 0.5
-        - steer(down, 0.55, |c, s| {
-            rid(
-                (x * c + y * s) / 1.2,
-                (-x * s + y * c) / 0.15,
-                sd + 510.0,
-                1,
-            )
-        });
+    // Texture (user review, 4 Dec: long steered streaks read as linear and swirly; one fixed
+    // grain size reads as lines too). Short gullies down the slope, faint ribs along the strike
+    // and isotropic roughness. The grain size drifts across the land and with the rock (soft
+    // ground fine, crystalline coarse): three sizes blended, never a stretched noise. A small
+    // warp bends the gully and rib lines.
+    let grain_k = match rock {
+        0 => 0.3,
+        2 => -0.35,
+        3 => 0.15,
+        _ => 0.0,
+    };
+    let t = (0.5 + 2.5 * (fbm(x / 3.0, y / 3.0, sd + 517.0, 2) - 0.5) + grain_k).clamp(0.0, 1.0);
+    let (w0, w2) = ((1.0 - 2.0 * t).max(0.0), (2.0 * t - 1.0).max(0.0));
+    let w1 = 1.0 - w0 - w2;
+    let wx = x + 0.12 * (fbm(x / 0.4, y / 0.4, sd + 518.0, 2) - 0.5);
+    let wy = y + 0.12 * (fbm(x / 0.4, y / 0.4, sd + 519.0, 2) - 0.5);
     let sa = 0.5 * atan2(s2, c2);
+    let gully_at = |l: f64, so: f64| {
+        0.55 - steer(down, 0.55, |c, s| {
+            rid(
+                (wx * c + wy * s) / (3.0 * l),
+                (-wx * s + wy * c) / l,
+                sd + so,
+                2,
+            )
+        })
+    };
+    let gully = w0 * gully_at(0.08, 520.0) + w1 * gully_at(0.15, 515.0) + w2 * gully_at(0.3, 521.0);
     let rib = steer(sa, 0.55, |c, s| {
         rid(
-            (x * c + y * s) / 1.5,
-            (-x * s + y * c) / 0.25,
-            sd + 511.0,
-            1,
+            (wx * c + wy * s) / 0.6,
+            (-wx * s + wy * c) / 0.2,
+            sd + 516.0,
+            2,
         )
-    }) - 0.5;
-    let bumps = fbm(x / 0.3, y / 0.3, sd + 512.0, 2) - 0.5;
+    }) - 0.55;
+    let rough_at = |l: f64, so: f64| rid(x / l, y / l, sd + so, 3) - 0.55;
+    let rough = 0.8
+        * (w0 * rough_at(0.12, 522.0) + w1 * rough_at(0.25, 513.0) + w2 * rough_at(0.5, 523.0))
+        + 0.4 * (fbm(x / 0.1, y / 0.1, sd + 514.0, 3) - 0.5);
     let steep = smoothc(0.04, 0.25, slope);
-    let tex = steep * (1.0 - 0.6 * clear) * gully + 0.6 * clear * rib + 0.25 * bumps;
+    let tex = 0.6 * steep * gully + 0.3 * clear * rib + 0.7 * rough;
 
     // rivers: the channel at its water level, banks down to it, detail fading near it
     let (ti, tj) = (cx / CELLS, cy / CELLS);
     let mut e = base;
     let mut water = DRY;
     match nearest_river(net, ti, tj, x, y) {
-        Some((d, z, w)) => {
+        Some((d, z, w, f)) => {
             let hw = w / 2000.0;
             let calm = smoothc(hw, hw + BANK, d);
             e += 2.0 * amp * tex * calm;
@@ -254,7 +296,13 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
             if d <= hw.max(0.0145) {
                 let depth = (0.3 + 0.05 * w) / 1000.0;
                 e = z - depth;
-                water = if w >= 20.0 { RIVER } else { STREAM };
+                water = if f < 1.0 {
+                    SEASONAL
+                } else if w >= 20.0 {
+                    RIVER
+                } else {
+                    STREAM
+                };
             } else {
                 e = e.min(z + (d - hw) * 0.3);
             }
