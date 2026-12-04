@@ -2,7 +2,7 @@
 //! be compared with the Atlas prototype's world cell by cell and drawn as a picture.
 //!
 //! Folder content: meta.json (size, setting, candidates, areas...) and one raw little-endian
-//! file per grid: e, t, p, asp, acc, vh, w, grain, grain_k, age, ice (.f32), sea, lith, lake (.u8),
+//! file per grid: e, t, p, asp, acc, vh, w, grain, grain_k, strike, strike_k, age, ice (.f32), sea, lith, lake (.u8),
 //! down (.i32).
 
 use std::fs;
@@ -33,6 +33,8 @@ pub fn write(world: &World, dir: &Path) -> std::io::Result<()> {
         ("w", &world.w),
         ("grain", &world.grain),
         ("grain_k", &world.grain_k),
+        ("strike", &world.strike),
+        ("strike_k", &world.strike_k),
         ("age", &world.age),
         ("ice", &world.ice),
     ] {

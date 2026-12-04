@@ -13,7 +13,7 @@
 //!
 //! Every function here is deterministic: noise only, or the stream it is given.
 
-use super::js::{Stream, atan2, exp, pow, round, smoothc, sqrt};
+use super::js::{Stream, atan2, cos, exp, pow, round, sin, smoothc, sqrt};
 use super::noise::{fbm, h2};
 use super::world::{Setting, priority_flood};
 
@@ -488,6 +488,42 @@ pub fn grain(core: &[f32], n: usize, kmpp: f64) -> (Vec<f32>, Vec<f32>) {
         let coh = sqrt(pow(jxx[k] - jyy[k], 2.0) + 4.0 * jxy[k] * jxy[k]) / (tr + 1e-12);
         angle[k] = a as f32;
         clear[k] = (coh * smoothc(0.0, tr_ref, tr)) as f32;
+    }
+    (angle, clear)
+}
+
+/// The strike: the direction rock structures run, as the tectonics set it (user, 4 Dec): mostly
+/// the structures' own directions (`c`, `s`: doubled-angle sums, `w`: summed weights), a little
+/// of the slope fabric (`grain`, 30 %) and a little randomness (a slow turn of about ±10°).
+/// Returns (angle 0..π, clarity 0..1).
+#[allow(clippy::too_many_arguments)]
+pub fn strike(
+    c: &[f64],
+    s: &[f64],
+    w: &[f64],
+    grain: &[f32],
+    grain_k: &[f32],
+    n: usize,
+    kmpp: f64,
+    sd: f64,
+) -> (Vec<f32>, Vec<f32>) {
+    let nn = n * n;
+    let mut angle = vec![0f32; nn];
+    let mut clear = vec![0f32; nn];
+    for k in 0..nn {
+        let (x, y) = (((k % n) as f64 + 0.5) * kmpp, ((k / n) as f64 + 0.5) * kmpp);
+        let wt = w[k].max(1e-9);
+        let strength = smoothc(0.05, 0.6, w[k]);
+        let (mut vx, mut vy) = (c[k] / wt * strength, s[k] / wt * strength);
+        let g = f64::from(grain[k]);
+        let gk = f64::from(grain_k[k]);
+        vx += 0.3 * gk * cos(2.0 * g);
+        vy += 0.3 * gk * sin(2.0 * g);
+        let turn = 0.8 * (fbm(x / 10.0, y / 10.0, sd + 345.0, 2) - 0.5);
+        let mut a = 0.5 * atan2(vy, vx) + turn;
+        a = a.rem_euclid(std::f64::consts::PI);
+        angle[k] = a as f32;
+        clear[k] = sqrt(vx * vx + vy * vy).min(1.0) as f32;
     }
     (angle, clear)
 }
