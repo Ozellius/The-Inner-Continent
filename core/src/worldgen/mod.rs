@@ -6,6 +6,7 @@
 #![allow(clippy::approx_constant)]
 
 pub mod biomes;
+pub mod cold;
 pub mod cover;
 pub mod dump;
 pub mod global;

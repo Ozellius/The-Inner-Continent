@@ -158,25 +158,34 @@ pub fn write_tiles(
             seen.extend(net.near(ti, tj).iter().copied());
         }
     }
-    let mut lines: Vec<String> = seen
-        .iter()
-        .map(|&ri| {
-            let pts: Vec<String> = net.reaches[ri as usize]
-                .pts
-                .iter()
-                .map(|p| {
-                    format!(
-                        "[{:.4},{:.4},{:.1},{}]",
-                        p.x - ti0 as f64,
-                        p.y - tj0 as f64,
-                        p.w,
-                        u8::from(p.intermittent())
-                    )
-                })
-                .collect();
-            format!("[{}]", pts.join(","))
-        })
-        .collect();
+    // river lines, broken where they run under glacier ice (2c-4a)
+    let mut lines: Vec<String> = Vec::new();
+    for &ri in &seen {
+        let mut run: Vec<String> = Vec::new();
+        for p in &net.reaches[ri as usize].pts {
+            let (cx, cy) = (
+                (p.x.max(0.0) / super::tile::CELL_KM) as usize,
+                (p.y.max(0.0) / super::tile::CELL_KM) as usize,
+            );
+            if super::tile::cell_full(g, net, lf, cx, cy, sd).ice > 0 {
+                if run.len() > 1 {
+                    lines.push(format!("[{}]", run.join(",")));
+                }
+                run.clear();
+                continue;
+            }
+            run.push(format!(
+                "[{:.4},{:.4},{:.1},{}]",
+                p.x - ti0 as f64,
+                p.y - tj0 as f64,
+                p.w,
+                u8::from(p.intermittent())
+            ));
+        }
+        if run.len() > 1 {
+            lines.push(format!("[{}]", run.join(",")));
+        }
+    }
     // oxbow lakes (2c-3) are drawn as crescents of still water, like channels
     for o in &lf.valleys.oxbows {
         if o.x < ti0 as f64 - 0.3

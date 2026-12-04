@@ -10,7 +10,8 @@
 //! The two type tables are game data (`data/source/world/ground_types.csv` and
 //! `vegetation_types.csv`); a type's code is its row in the table.
 //!
-//! Not yet (later 2c steps): ice and glaciers, boulder chaos, gravel beds, lava, badlands, salt
+//! Ice, icefalls, moraines and polygon ground come from the cold features (2c-4a).
+//! Not yet (later 2c steps): boulder chaos, lava, badlands, salt
 //! pans, dunes, fans, bogs with polygons, geothermal crust. Their codes exist already.
 
 use std::sync::OnceLock;
@@ -29,6 +30,10 @@ pub const G_BOULDERS: u8 = 3;
 pub const G_GRAVEL: u8 = 4;
 pub const G_MARSH: u8 = 5;
 pub const G_SAND: u8 = 6;
+pub const G_ICE: u8 = 14;
+pub const G_ICEFALL: u8 = 15;
+pub const G_MORAINE: u8 = 16;
+pub const G_POLYGONS: u8 = 21;
 pub const G_WATER: u8 = 13;
 pub const G_BEACH: u8 = 18;
 pub const G_BOG: u8 = 20;
@@ -156,12 +161,24 @@ pub struct Site {
     /// On a braided gravel bed, on an alluvial fan (2c-3).
     pub bed: bool,
     pub fan: bool,
+    /// Cold features (2c-4a): 0 no ice, 1 glacier ice or firn, 2 icefall; a moraine ridge; a
+    /// drained thaw basin floor; ice-wedge polygon ground.
+    pub ice: u8,
+    pub moraine: bool,
+    pub drained: bool,
+    pub polygons: bool,
 }
 
 /// The cover of one cell.
 pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if s.water {
         return Cover::bare(G_WATER);
+    }
+    // glacier ice carries nothing (2c-4a)
+    match s.ice {
+        1 => return Cover::bare(G_ICE),
+        2 => return Cover::bare(G_ICEFALL),
+        _ => {}
     }
     let (x, y) = (s.x, s.y);
     let n = g.n;
@@ -241,6 +258,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_ROCK
     } else if s.bed {
         G_GRAVEL
+    } else if s.moraine {
+        G_MORAINE
+    } else if s.drained {
+        G_MARSH
     } else if marsh_m > 0.0 {
         if t0 < 4.0 { G_BOG } else { G_MARSH }
     } else if beach_m > 0.0 {
@@ -251,6 +272,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_SCREE
     } else if s.fan {
         G_FAN
+    } else if s.polygons {
+        G_POLYGONS
     } else if s.boulder {
         G_BOULDERS
     } else {
@@ -399,6 +422,10 @@ mod tests {
             (G_WATER, "water"),
             (G_BEACH, "beach"),
             (G_BOG, "bog"),
+            (G_ICE, "ice"),
+            (G_ICEFALL, "icefall"),
+            (G_MORAINE, "moraine"),
+            (G_POLYGONS, "polygons"),
         ] {
             assert_eq!(g[code as usize].id, id, "ground code {code}");
         }
