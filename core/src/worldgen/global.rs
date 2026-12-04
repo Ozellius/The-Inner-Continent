@@ -21,7 +21,7 @@
 
 use super::ground;
 use super::js::{cos, exp, sin, smoothc};
-use super::noise::{fbm, rid};
+use super::noise::{fbm, rid, steer};
 use super::v2;
 use super::world::{World, priority_flood};
 
@@ -58,6 +58,20 @@ pub struct Global {
     pub area: Vec<f32>,
     /// Discharge index: drainage area × runoff (km² × m a year), summed downstream.
     pub q: Vec<f32>,
+    /// Water level of the lake a cell is in, km (one value per lake; 0 off lakes).
+    pub lake_level: Vec<f32>,
+    /// Relief age, 0 young (sharp) to 1 old (worn).
+    pub age: Vec<f32>,
+    /// The fabric (strike) as a doubled-angle vector: clarity × (cos 2a, sin 2a).
+    pub fab_c: Vec<f32>,
+    pub fab_s: Vec<f32>,
+}
+
+impl Global {
+    /// World size, km.
+    pub fn size_km(&self) -> f64 {
+        self.n as f64 * self.m / 1000.0
+    }
 }
 
 /// Channel width in metres for a discharge index `q` (km² × m of runoff a year): about 10 m
@@ -90,7 +104,7 @@ fn runoff_m(p_mm: f64, t: f64) -> f64 {
 
 /// Samples an N × N grid of cell values (cell centres at (i + 0.5) × size) at fractional cell
 /// coordinates with a Catmull-Rom cubic: smooth, and exact at the centres.
-fn cubic(g: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
+pub(super) fn cubic(g: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
     let (x0, y0) = (fx.floor(), fy.floor());
     let (tx, ty) = (fx - x0, fy - y0);
     let at = |i: i64, j: i64| -> f64 {
@@ -180,6 +194,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let mut age = vec![0f32; nn];
     let mut lake_hint = vec![0f32; nn];
     let mut kf = vec![1f64; nn]; // erodibility factor of the inner ground
+    let mut fab_c = vec![0f32; nn];
+    let mut fab_s = vec![0f32; nn];
     for j in 0..n {
         for i in 0..n {
             let k = j * n + i;
@@ -219,9 +235,12 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             let ag = linear(&age_w, nw, fx, fy);
             let (c2, s2) = (linear(&gc, nw, fx, fy), linear(&gs, nw, fx, fy));
             let clear = (c2 * c2 + s2 * s2).sqrt().min(1.0);
+            fab_c[k] = c2 as f32;
+            fab_s[k] = s2 as f32;
             let a = 0.5 * s2.atan2(c2);
-            let (u, v) = (x * cos(a) + y * sin(a), -x * sin(a) + y * cos(a));
-            let aniso = rid(u / 3.5, v / 1.2, sd + 410.0, 3);
+            let aniso = steer(a, 0.55, |c, s| {
+                rid((x * c + y * s) / 3.5, (-x * s + y * c) / 1.2, sd + 410.0, 3)
+            });
             let iso = rid(x / 1.8, y / 1.8, sd + 411.0, 3);
             let tex = clear * aniso + (1.0 - clear) * iso;
             let rock_k = match rock {
@@ -306,7 +325,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
     // a lake under 0.3 km² is left to the detail maps (tarns, ponds): here it is silted up,
-    // unless the sheet has a lake there
+    // unless the sheet has a lake there; a lake kept gets one flat water level
+    let mut lake_level = vec![0f32; nn];
     {
         let mut seen = vec![false; nn];
         for start in 0..nn {
@@ -341,6 +361,13 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 for k in cells {
                     lake[k] = 0;
                 }
+            } else {
+                // one water level for the whole lake, its lowest (the spill side): the routing
+                // surface keeps the fill's tiny steps, the tiles draw the lake flat
+                let level = cells.iter().map(|&k| e[k]).fold(f32::MAX, f32::min);
+                for k in cells {
+                    lake_level[k] = level;
+                }
             }
         }
     }
@@ -369,7 +396,41 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         if sea[k] != 0 {
             continue;
         }
-        let (d, _) = v2::receiver(&fz, n, k, gk, sd + 420.0);
+        let (mut d, _) = v2::receiver(&fz, n, k, gk, sd + 420.0);
+        // two diagonal flows must not cross in the middle of a 2 × 2 block (water cannot cross
+        // water): if the other diagonal is taken, drain to the best other lower neighbour
+        let crosses = |k: usize, d: i64, down: &[i32]| -> bool {
+            if d < 0 {
+                return false;
+            }
+            let (i, j) = ((k % n) as i64, (k / n) as i64);
+            let (i2, j2) = ((d as usize % n) as i64, (d as usize / n) as i64);
+            if (i2 - i).abs() != 1 || (j2 - j).abs() != 1 {
+                return false;
+            }
+            let a = (j * n as i64 + i2) as usize; // same row, other column
+            let b = (j2 * n as i64 + i) as usize; // other row, same column
+            down[a] == b as i32 || down[b] == a as i32
+        };
+        if crosses(k, d, &down) {
+            let (i, j) = ((k % n) as i64, (k / n) as i64);
+            let mut best = (0.0, -1i64);
+            for (di, dj) in v2::NEIGH {
+                let (i2, j2) = (i + di, j + dj);
+                if i2 < 0 || j2 < 0 || i2 >= n as i64 || j2 >= n as i64 {
+                    continue;
+                }
+                let k2 = j2 * n as i64 + i2;
+                let drop = f64::from(fz[k]) - f64::from(fz[k2 as usize]);
+                let slope = drop / (if di != 0 && dj != 0 { 1.414 } else { 1.0 });
+                if drop > 0.0 && slope > best.0 && !crosses(k, k2, &down) {
+                    best = (slope, k2);
+                }
+            }
+            if best.1 >= 0 {
+                d = best.1;
+            }
+        }
         down[k] = d as i32;
         if d >= 0 {
             let d = d as usize;
@@ -389,6 +450,10 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         down,
         area,
         q,
+        lake_level,
+        age,
+        fab_c,
+        fab_s,
     }
 }
 

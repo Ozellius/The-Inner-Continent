@@ -1,0 +1,427 @@
+//! Tiles (M1 step 2b): 1 km windows of 50 × 50 cells of 20 m, cut from the one continuous
+//! terrain (design: "tiles are windows cut from it, so there are no seams").
+//!
+//! Every cell is a pure function of its position in the world, of the global pass and of the
+//! river network: no tile reads its neighbours or decides anything for itself. A tile is only
+//! the cells it covers, so two tiles always agree along their shared edge (CI checks it).
+//!
+//! A cell's height is:
+//! 1. the 100 m surface of the global pass (smooth cubic reading);
+//! 2. plus the 20 m detail the global pass cannot hold: gullies running down the slope and
+//!    ribs along the strike, stronger on steep, young, hard ground, fading near rivers;
+//! 3. with the rivers cut in: each channel at its water level less its depth, with banks;
+//! 4. lakes keep their flat water level; the sea stays below 0.
+
+use super::global::{Global, cubic};
+use super::js::{atan2, hypot, smoothc};
+use super::noise::{fbm, rid, steer};
+use super::rivers::{BANK, Network};
+use super::v2;
+
+/// Cells per tile side.
+pub const CELLS: usize = 50;
+/// Cell size, km.
+pub const CELL_KM: f64 = 0.02;
+
+/// What water a cell holds.
+pub const DRY: u8 = 0;
+/// A stream narrower than a cell runs through it (brook, river under 20 m).
+pub const STREAM: u8 = 1;
+/// The cell is inside a river channel at least 20 m wide.
+pub const RIVER: u8 = 2;
+pub const LAKE: u8 = 3;
+pub const SEA: u8 = 4;
+
+/// A block of cells: a tile, or any window of whole cells.
+pub struct Cells {
+    /// First cell, in world cells of 20 m.
+    pub cx0: usize,
+    pub cy0: usize,
+    pub nx: usize,
+    pub ny: usize,
+    /// Height, km (water surface on lakes, below 0 at sea).
+    pub e: Vec<f32>,
+    pub water: Vec<u8>,
+    /// Rock: 0 crystalline, 1 limestone, 2 soft, 3 volcanic.
+    pub rock: Vec<u8>,
+}
+
+/// Tile (ti, tj): the km square from (ti, tj) km.
+pub fn tile(g: &Global, net: &Network, ti: usize, tj: usize, sd: f64) -> Cells {
+    window(g, net, ti * CELLS, tj * CELLS, CELLS, CELLS, sd)
+}
+
+/// Any window of whole cells, from world cell (cx0, cy0).
+pub fn window(
+    g: &Global,
+    net: &Network,
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+) -> Cells {
+    let mut c = Cells {
+        cx0,
+        cy0,
+        nx,
+        ny,
+        e: vec![0.0; nx * ny],
+        water: vec![DRY; nx * ny],
+        rock: vec![0; nx * ny],
+    };
+    for b in 0..ny {
+        for a in 0..nx {
+            let (e, w, r) = cell(g, net, cx0 + a, cy0 + b, sd);
+            let k = b * nx + a;
+            c.e[k] = e;
+            c.water[k] = w;
+            c.rock[k] = r;
+        }
+    }
+    c
+}
+
+/// Bilinear read of a 0/1 mask of the global grid.
+fn mask(g: &Global, m: impl Fn(usize) -> bool, fx: f64, fy: f64) -> f64 {
+    let n = g.n;
+    let fx = fx.clamp(0.0, n as f64 - 1.0);
+    let fy = fy.clamp(0.0, n as f64 - 1.0);
+    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
+    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
+    let v = |i: usize, j: usize| if m(j * n + i) { 1.0 } else { 0.0 };
+    let a = v(x0, y0) * (1.0 - tx) + v(x1, y0) * tx;
+    let b = v(x0, y1) * (1.0 - tx) + v(x1, y1) * tx;
+    a * (1.0 - ty) + b * ty
+}
+
+/// The nearest point of the river network to (x, y): (distance km, water level km, width m).
+fn nearest_river(net: &Network, ti: usize, tj: usize, x: f64, y: f64) -> Option<(f64, f64, f64)> {
+    let mut best: Option<(f64, f64, f64)> = None;
+    for &ri in net.near(ti, tj) {
+        for s in net.reaches[ri as usize].pts.windows(2) {
+            let (p, q) = (s[0], s[1]);
+            let (dx, dy) = (q.x - p.x, q.y - p.y);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 {
+                (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let d = hypot(x - (p.x + dx * t), y - (p.y + dy * t));
+            let w = p.w + (q.w - p.w) * t;
+            // reach of this channel's influence
+            if d > w / 2000.0 + BANK {
+                continue;
+            }
+            let z = p.z + (q.z - p.z) * t;
+            // the closest channel wins; at equal distance the lower water
+            let better = match best {
+                None => true,
+                Some((bd, bz, _)) => d < bd || (d == bd && z < bz),
+            };
+            if better {
+                best = Some((d, z, w));
+            }
+        }
+    }
+    best
+}
+
+/// One cell, at world cell (cx, cy): (height km, water, rock).
+pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u8, u8) {
+    let n = g.n;
+    let gk = g.m / 1000.0;
+    let x = (cx as f64 + 0.5) * CELL_KM;
+    let y = (cy as f64 + 0.5) * CELL_KM;
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let base = cubic(&g.e, n, fx, fy);
+
+    // rock: the global rock, read at a jittered point so borders are ragged at 20 m too
+    let jx = x + 0.06 * (fbm(x / 0.25, y / 0.25, sd + 520.0, 2) - 0.5) * 2.0;
+    let jy = y + 0.06 * (fbm(x / 0.25 + 3.0, y / 0.25, sd + 521.0, 2) - 0.5) * 2.0;
+    let gi = ((jx / gk).floor().max(0.0) as usize).min(n - 1);
+    let gj = ((jy / gk).floor().max(0.0) as usize).min(n - 1);
+    let rock = g.lith[gj * n + gi];
+
+    // sea
+    // shores: the 100 m sea and lake edges read at a point shifted by up to about 120 m, so
+    // they are ragged at 20 m
+    let sx = fx + 0.12 / gk * 4.0 * (fbm(x / 0.35, y / 0.35, sd + 500.0, 3) - 0.5);
+    let sy = fy + 0.12 / gk * 4.0 * (fbm(x / 0.35 + 9.0, y / 0.35, sd + 501.0, 3) - 0.5);
+    let sea_f = mask(g, |k| g.sea[k] != 0, sx, sy);
+    if sea_f > 0.5 {
+        return (base.min(-0.001) as f32, SEA, rock);
+    }
+    // lakes: flat at the level of their lake, with a ragged shore. A cell belongs to the lake
+    // that dominates around it; where two lakes nearly meet, a strip of land stays between them.
+    let mut lake_level = f64::MAX; // lowest lake level nearby, for the shore
+    {
+        let (cx0, cy0) = (sx.clamp(0.0, n as f64 - 1.0), sy.clamp(0.0, n as f64 - 1.0));
+        let (i0, j0) = (cx0.floor() as usize, cy0.floor() as usize);
+        let (tx, ty) = (cx0 - i0 as f64, cy0 - j0 as f64);
+        let corners = [
+            (i0, j0, (1.0 - tx) * (1.0 - ty)),
+            (i0 + 1, j0, tx * (1.0 - ty)),
+            (i0, j0 + 1, (1.0 - tx) * ty),
+            (i0 + 1, j0 + 1, tx * ty),
+        ];
+        let (mut own, mut own_w) = (f32::NAN, 0.0);
+        for &(i, j, w) in &corners {
+            let k = j.min(n - 1) * n + i.min(n - 1);
+            if g.lake[k] != 0 {
+                lake_level = lake_level.min(f64::from(g.lake_level[k]));
+                if w > own_w {
+                    (own, own_w) = (g.lake_level[k], w);
+                }
+            }
+        }
+        if own_w > 0.0 {
+            let (mut mine, mut other) = (0.0, 0.0);
+            for &(i, j, w) in &corners {
+                let k = j.min(n - 1) * n + i.min(n - 1);
+                if g.lake[k] != 0 {
+                    if g.lake_level[k] == own {
+                        mine += w;
+                    } else {
+                        other += w;
+                    }
+                }
+            }
+            if mine > 0.5 && other < 0.3 {
+                return (own, LAKE, rock);
+            }
+        }
+    }
+
+    // slope of the 100 m surface (km per km) and its downhill direction
+    let h = 0.05;
+    let ex = (cubic(&g.e, n, (x + h) / gk - 0.5, fy) - cubic(&g.e, n, (x - h) / gk - 0.5, fy))
+        / (2.0 * h);
+    let ey = (cubic(&g.e, n, fx, (y + h) / gk - 0.5) - cubic(&g.e, n, fx, (y - h) / gk - 0.5))
+        / (2.0 * h);
+    let slope = hypot(ex, ey);
+
+    // 20 m detail: gullies down the slope, ribs along the strike, small bumps
+    let k100 = (fy.round().clamp(0.0, n as f64 - 1.0) as usize) * n
+        + fx.round().clamp(0.0, n as f64 - 1.0) as usize;
+    let age = f64::from(g.age[k100]);
+    let (c2, s2) = (f64::from(g.fab_c[k100]), f64::from(g.fab_s[k100]));
+    let clear = hypot(c2, s2).min(1.0);
+    let youth = 0.45 + 0.55 * (1.0 - age);
+    let rock_k = match rock {
+        v2::CRYSTALLINE => 1.0,
+        v2::LIMESTONE => 0.8,
+        v2::SOFT => 0.5,
+        _ => 0.85,
+    };
+    let amp = (0.002 + 0.025 * slope.min(0.8)) * youth * rock_k;
+    let down = atan2(ey, ex);
+    // sharp lows (gullies) between broad spurs, running down the slope
+    let gully = 0.5
+        - steer(down, 0.55, |c, s| {
+            rid(
+                (x * c + y * s) / 1.2,
+                (-x * s + y * c) / 0.15,
+                sd + 510.0,
+                1,
+            )
+        });
+    let sa = 0.5 * atan2(s2, c2);
+    let rib = steer(sa, 0.55, |c, s| {
+        rid(
+            (x * c + y * s) / 1.5,
+            (-x * s + y * c) / 0.25,
+            sd + 511.0,
+            1,
+        )
+    }) - 0.5;
+    let bumps = fbm(x / 0.3, y / 0.3, sd + 512.0, 2) - 0.5;
+    let steep = smoothc(0.04, 0.25, slope);
+    let tex = steep * (1.0 - 0.6 * clear) * gully + 0.6 * clear * rib + 0.25 * bumps;
+
+    // rivers: the channel at its water level, banks down to it, detail fading near it
+    let (ti, tj) = (cx / CELLS, cy / CELLS);
+    let mut e = base;
+    let mut water = DRY;
+    match nearest_river(net, ti, tj, x, y) {
+        Some((d, z, w)) => {
+            let hw = w / 2000.0;
+            let calm = smoothc(hw, hw + BANK, d);
+            e += 2.0 * amp * tex * calm;
+            // any cell the line passes through holds the stream (half a cell diagonal)
+            if d <= hw.max(0.0145) {
+                let depth = (0.3 + 0.05 * w) / 1000.0;
+                e = z - depth;
+                water = if w >= 20.0 { RIVER } else { STREAM };
+            } else {
+                e = e.min(z + (d - hw) * 0.3);
+            }
+        }
+        None => e += 2.0 * amp * tex,
+    }
+    // the shore of a lake never dips below its water
+    if lake_level < f64::MAX && water == DRY {
+        e = e.max(lake_level + 0.0005);
+    }
+    (e as f32, water, rock)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::global::{self, Fabric};
+    use crate::worldgen::{biomes, rivers, world};
+
+    const CODE: &str = "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5";
+
+    fn setup() -> (Global, Network, f64) {
+        let ws = world::WorldSettings::parse(CODE).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let sd = ws.seed * 101.0;
+        let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+        let net = rivers::trace(&g, sd);
+        (g, net, sd)
+    }
+
+    /// The busiest 3 × 3 tiles: the block crossed by the most reaches.
+    fn busy_block(net: &Network) -> (usize, usize) {
+        let mut best = (0, 0, 0);
+        for tj in 0..net.nt - 2 {
+            for ti in 0..net.nt - 2 {
+                let c: usize = (0..9).map(|q| net.near(ti + q % 3, tj + q / 3).len()).sum();
+                if c > best.2 {
+                    best = (ti, tj, c);
+                }
+            }
+        }
+        (best.0, best.1)
+    }
+
+    #[test]
+    fn tiles_are_windows_of_one_terrain() {
+        let (g, net, sd) = setup();
+        let (ti0, tj0) = busy_block(&net);
+        let block = window(&g, &net, ti0 * CELLS, tj0 * CELLS, 3 * CELLS, 3 * CELLS, sd);
+        for q in 0..9 {
+            let (ti, tj) = (ti0 + q % 3, tj0 + q / 3);
+            let t = tile(&g, &net, ti, tj, sd);
+            for b in 0..CELLS {
+                for a in 0..CELLS {
+                    let kb = ((tj - tj0) * CELLS + b) * 3 * CELLS + (ti - ti0) * CELLS + a;
+                    let kt = b * CELLS + a;
+                    assert!(
+                        t.e[kt].to_bits() == block.e[kb].to_bits()
+                            && t.water[kt] == block.water[kb]
+                            && t.rock[kt] == block.rock[kb],
+                        "{CODE}: tile ({ti}, {tj}) cell ({a}, {b}) differs from the same cell in a larger window"
+                    );
+                }
+            }
+        }
+        // no step at tile edges: height changes across an edge are like those inside
+        let nx = 3 * CELLS;
+        let (mut inside, mut ni, mut across, mut na) = (0.0, 0, 0.0, 0);
+        for b in 0..nx {
+            for a in 0..nx - 1 {
+                let k = b * nx + a;
+                if block.water[k] != DRY || block.water[k + 1] != DRY {
+                    continue;
+                }
+                let d = f64::from((block.e[k + 1] - block.e[k]).abs());
+                if (a + 1) % CELLS == 0 {
+                    across += d;
+                    na += 1;
+                } else {
+                    inside += d;
+                    ni += 1;
+                }
+            }
+        }
+        let (inside, across) = (inside / ni as f64, across / na.max(1) as f64);
+        assert!(
+            across < 2.5 * inside + 1e-4,
+            "{CODE}: height steps at tile edges ({across} km) against {inside} km inside"
+        );
+    }
+
+    #[test]
+    fn rivers_are_continuous_and_run_downhill() {
+        let (g, net, sd) = setup();
+        assert!(!net.reaches.is_empty(), "{CODE}: no rivers");
+        let n_cells = (net.nt * CELLS) as f64;
+        for (ri, r) in net.reaches.iter().enumerate() {
+            for s in r.pts.windows(2) {
+                assert!(
+                    s[1].z <= s[0].z + 1e-12,
+                    "{CODE}: reach {ri} rises downstream"
+                );
+            }
+            // every point of the line (every 5 m) lies on a water cell, across tile edges too
+            for s in r.pts.windows(2) {
+                let len = hypot(s[1].x - s[0].x, s[1].y - s[0].y);
+                let steps = (len / 0.005).ceil().max(1.0) as usize;
+                for q in 0..=steps {
+                    let t = q as f64 / steps as f64;
+                    let (x, y) = (
+                        s[0].x + (s[1].x - s[0].x) * t,
+                        s[0].y + (s[1].y - s[0].y) * t,
+                    );
+                    let (cx, cy) = (x / CELL_KM, y / CELL_KM);
+                    if cx < 0.0 || cy < 0.0 || cx >= n_cells || cy >= n_cells {
+                        continue;
+                    }
+                    let (_, w, _) = cell(&g, &net, cx as usize, cy as usize, sd);
+                    assert!(
+                        w != DRY,
+                        "{CODE}: reach {ri} crosses a dry cell at ({x:.3}, {y:.3}) km"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn lakes_are_flat_and_tiles_repeat() {
+        let (g, net, sd) = setup();
+        let (ti0, tj0) = busy_block(&net);
+        let a = window(&g, &net, ti0 * CELLS, tj0 * CELLS, 2 * CELLS, 2 * CELLS, sd);
+        let b = window(&g, &net, ti0 * CELLS, tj0 * CELLS, 2 * CELLS, 2 * CELLS, sd);
+        assert!(
+            a.e == b.e && a.water == b.water,
+            "{CODE}: same code, different tiles"
+        );
+        // every lake cell sits exactly at the level of a global lake, and touching lake cells
+        // share one level (water is flat)
+        let levels: std::collections::BTreeSet<u32> = (0..g.n * g.n)
+            .filter(|&k| g.lake[k] != 0)
+            .map(|k| g.lake_level[k].to_bits())
+            .collect();
+        let m = net.nt * CELLS;
+        let all = window(&g, &net, 0, 0, m, m, sd);
+        let mut lake_cells = 0;
+        for cy in 0..m {
+            for cx in 0..m {
+                let k = cy * m + cx;
+                if all.water[k] != LAKE {
+                    continue;
+                }
+                lake_cells += 1;
+                assert!(
+                    levels.contains(&all.e[k].to_bits()),
+                    "{CODE}: lake cell ({cx}, {cy}) is not at a lake level"
+                );
+                for k2 in [k + 1, k + m] {
+                    if k2 < m * m && (k2 != k + 1 || cx + 1 < m) && all.water[k2] == LAKE {
+                        assert!(
+                            all.e[k2] == all.e[k],
+                            "{CODE}: lake surface not flat at cell ({cx}, {cy})"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(lake_cells > 0, "{CODE}: no lake to check");
+    }
+}

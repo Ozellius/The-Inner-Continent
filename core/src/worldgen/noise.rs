@@ -49,3 +49,21 @@ pub fn rid(x: f64, y: f64, s: f64, o: u32) -> f64 {
     }
     t / n
 }
+
+/// An oriented texture that turns smoothly with its direction. Writing the texture as
+/// `f(x cos a + y sin a, ...)` with a direction `a` that varies over the map makes far points
+/// jump through the noise (at 50 km from the origin, 1° moves the point by 870 m), so it turns
+/// to grit. Instead, `f(cos, sin)` is evaluated at the two fixed directions (every 7.5°) on
+/// either side of `ang` and blended, and the blend keeps the texture's contrast around `mean`.
+/// Directions are read modulo π.
+pub fn steer(ang: f64, mean: f64, f: impl Fn(f64, f64) -> f64) -> f64 {
+    use super::js::cos;
+    const N: f64 = 24.0;
+    let step = std::f64::consts::PI / N;
+    let t = ang.rem_euclid(std::f64::consts::PI) / step;
+    let i0 = t.floor();
+    let w = t - i0;
+    let (a0, a1) = ((i0 % N) * step, ((i0 + 1.0) % N) * step);
+    let v = f(cos(a0), sin(a0)) * (1.0 - w) + f(cos(a1), sin(a1)) * w;
+    mean + (v - mean) / ((1.0 - w) * (1.0 - w) + w * w).sqrt()
+}

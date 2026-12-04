@@ -14,5 +14,6 @@ paths:
 - Pristine world: no human elements.
 - Generator v2 is frozen (4 Dec, TRANSMISSION 233, snapshot hashes in core/tests/worldgen_snapshot.rs): any change to its output is a new version (G3) behind its own branches, like v2 over v1.
 - Known issue fixed in v2 (user, 3 Dec): relief has a strong directivity. Break it with variation, random or following the regional tectonics and slope direction.
+- The 100 m global pass and the 20 m tiles are the official method (user, 4 Dec, TRANSMISSION 237). They are not frozen yet: they freeze with snapshot hashes at the M1 gate. Until then, any change to their output is shown to the user as before/after pictures (`global.mjs --before=`, `tiles.mjs --compare`).
 - Tile and border seams (user, 3 Dec): earlier versions lost rivers at tile edges and showed seams at tile and map borders. Rivers and other networks are traced once on the whole world sheet; tiles only draw them, never decide them. Anything a tile computes from neighbours uses an overlap margin. A seam test checks that heights and rivers agree across every tile edge.
 - Prototype regression (parity work): `syn.js` must print 28, `climbe.js` must end with `[]`, `ph.js` must print 400. Scripts are in `reference/scripts/`.

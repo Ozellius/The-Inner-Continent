@@ -11,6 +11,8 @@ pub mod global;
 pub mod ground;
 pub mod js;
 pub mod noise;
+pub mod rivers;
+pub mod tile;
 pub mod v2;
 pub mod world;
 

@@ -1,0 +1,394 @@
+//! The river network as lines (M1 step 2b), traced once on the whole world from the global
+//! pass. Tiles only draw rivers and cut their channels; they never decide where water goes.
+//!
+//! Design (Water): channel width from discharge; junctions share the exact same point; a
+//! stream wanders with a drifting bend length (about 11 channel widths), a shorter second wave
+//! and a small wobble, and each bank limits the swing, so streams stay straight in V valleys
+//! and meander on open floors.
+//!
+//! 1. Every land cell draining at least 1 km² carries a stream. The network is cut into
+//!    reaches between sources, junctions and outlets (sea or map edge).
+//! 2. Each reach is smoothed (corner cutting, ends fixed), resampled every 20 m, then given its
+//!    wander, which fades to nothing at both ends so junctions stay exact.
+//! 3. The water level of each point comes from the filled surface of the global pass: it never
+//!    rises downstream, and smoothing keeps it so (points are averages of their neighbours).
+
+use super::global::{Global, channel_width};
+use super::js::{atan2, cos, hypot, sin, smoothc};
+use super::noise::{fbm, h2};
+use super::world::priority_flood;
+
+/// Smallest drainage area that carries a stream, km².
+pub const MIN_AREA: f64 = 1.0;
+/// How far a channel's banks reach beyond its half-width, km.
+pub const BANK: f64 = 0.06;
+
+/// A point of a river line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RPoint {
+    /// Position, km.
+    pub x: f64,
+    pub y: f64,
+    /// Water level, km.
+    pub z: f64,
+    /// Channel width, m.
+    pub w: f64,
+}
+
+/// A river between two nodes (source, junction, outlet). Points run downstream.
+pub struct Reach {
+    pub pts: Vec<RPoint>,
+}
+
+/// The network, with the reaches near each 1 km tile listed for quick lookup.
+pub struct Network {
+    pub reaches: Vec<Reach>,
+    /// Tiles per side.
+    pub nt: usize,
+    /// For each tile (row by row), the reaches whose channel or banks may touch it.
+    pub index: Vec<Vec<u32>>,
+}
+
+impl Network {
+    pub fn near(&self, ti: usize, tj: usize) -> &[u32] {
+        &self.index[tj.min(self.nt - 1) * self.nt + ti.min(self.nt - 1)]
+    }
+}
+
+/// Bilinear read of the global height, km, at a point in km.
+fn height(g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    let n = g.n;
+    let fx = (x / gk - 0.5).clamp(0.0, n as f64 - 1.0);
+    let fy = (y / gk - 0.5).clamp(0.0, n as f64 - 1.0);
+    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
+    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
+    let at = |i: usize, j: usize| f64::from(g.e[j * n + i]);
+    let a = at(x0, y0) * (1.0 - tx) + at(x1, y0) * tx;
+    let b = at(x0, y1) * (1.0 - tx) + at(x1, y1) * tx;
+    a * (1.0 - ty) + b * ty
+}
+
+/// Corner cutting (Chaikin), ends kept. Keeps a falling water level falling.
+fn smooth(p: &[RPoint]) -> Vec<RPoint> {
+    if p.len() < 3 {
+        return p.to_vec();
+    }
+    let mix = |a: &RPoint, b: &RPoint, t: f64| RPoint {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        z: a.z + (b.z - a.z) * t,
+        w: a.w + (b.w - a.w) * t,
+    };
+    let mut out = vec![p[0]];
+    for s in p.windows(2) {
+        out.push(mix(&s[0], &s[1], 0.25));
+        out.push(mix(&s[0], &s[1], 0.75));
+    }
+    out.push(p[p.len() - 1]);
+    out
+}
+
+/// Points every `step` km along the line (ends kept).
+fn resample(p: &[RPoint], step: f64) -> Vec<RPoint> {
+    let mut out = vec![p[0]];
+    let mut carry = 0.0;
+    for s in p.windows(2) {
+        let (a, b) = (s[0], s[1]);
+        let len = hypot(b.x - a.x, b.y - a.y);
+        let mut t = step - carry;
+        while t < len {
+            let f = t / len;
+            out.push(RPoint {
+                x: a.x + (b.x - a.x) * f,
+                y: a.y + (b.y - a.y) * f,
+                z: a.z + (b.z - a.z) * f,
+                w: a.w + (b.w - a.w) * f,
+            });
+            t += step;
+        }
+        carry = len - (t - step);
+    }
+    let last = p[p.len() - 1];
+    let prev = out[out.len() - 1];
+    if hypot(last.x - prev.x, last.y - prev.y) > 1e-6 {
+        out.push(last);
+    } else {
+        let k = out.len() - 1;
+        out[k] = last;
+    }
+    out
+}
+
+/// Averages positions over ±`r` points (fewer near the ends, which stay fixed), so the 8
+/// directions of the 100 m grid become the real direction of the valley. Levels and widths
+/// keep their place along the line, so the level still never rises.
+fn ease(p: &mut [RPoint], r: usize) {
+    let n = p.len();
+    if n < 3 {
+        return;
+    }
+    let base: Vec<RPoint> = p.to_vec();
+    for (i, pi) in p.iter_mut().enumerate().take(n - 1).skip(1) {
+        let k = r.min(i).min(n - 1 - i);
+        let (mut sx, mut sy) = (0.0, 0.0);
+        for q in base.iter().take(i + k + 1).skip(i - k) {
+            sx += q.x;
+            sy += q.y;
+        }
+        let c = (2 * k + 1) as f64;
+        pi.x = sx / c;
+        pi.y = sy / c;
+    }
+}
+
+/// The wander: a sideways offset along the reach, large on open floors, none in steep valleys,
+/// fading to nothing at both ends.
+fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
+    let n = p.len();
+    if n < 4 {
+        return;
+    }
+    let mut s_at = vec![0.0; n];
+    for i in 1..n {
+        s_at[i] = s_at[i - 1] + hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+    }
+    let total = s_at[n - 1];
+    let base: Vec<RPoint> = p.to_vec();
+    let mut phase = 2.0 * std::f64::consts::PI * h2(seed, 1.0, 7.0);
+    for i in 1..n - 1 {
+        let q = base[i];
+        let lam_w = 11.0 * q.w / 1000.0; // bend length from the width, km
+        let lam = lam_w.max(0.15);
+        let ds = s_at[i] - s_at[i - 1];
+        // the bend length drifts along the river
+        let drift = 0.75 + 0.5 * fbm(s_at[i] / (6.0 * lam), seed, 31.0, 2);
+        phase += 2.0 * std::f64::consts::PI * ds / (lam * drift);
+        // open floor: the 100 m surface is nearly flat across a few hundred metres
+        let h = 0.15;
+        let sx = (height(g, q.x + h, q.y) - height(g, q.x - h, q.y)) / (2.0 * h);
+        let sy = (height(g, q.x, q.y + h) - height(g, q.x, q.y - h)) / (2.0 * h);
+        let open = smoothc(0.08, 0.015, hypot(sx, sy));
+        // open floors meander; V valleys keep a small wobble
+        let amp = (0.3 * lam_w).min(0.15) * open + 0.008 * (1.0 - open);
+        let ends = smoothc(0.0, 1.5 * lam, s_at[i].min(total - s_at[i]));
+        let off = amp
+            * ends
+            * (sin(phase) * (0.5 + 0.5 * open)
+                + 0.25 * sin(2.3 * phase + 1.0) * open
+                + 1.2 * (fbm(s_at[i] / (1.5 * lam), seed, 37.0, 2) - 0.5))
+            // every stream also drifts gently with the ground, on a few hundred metres
+            + 0.06 * ends * (fbm(s_at[i] / 0.4, seed, 41.0, 2) - 0.5);
+        // never more than 40% of the way to another stream, so streams never cross
+        let off = off.clamp(-0.4 * room[i], 0.4 * room[i]);
+        // normal of the smoothed line
+        let (a, b) = (base[i - 1], base[i + 1]);
+        let ang = atan2(b.y - a.y, b.x - a.x);
+        p[i].x = q.x - off * sin(ang);
+        p[i].y = q.y + off * cos(ang);
+    }
+}
+
+/// Traces the network on the whole world. `sd` is the world's stream base (as for the pass).
+pub fn trace(g: &Global, sd: f64) -> Network {
+    let n = g.n;
+    let nn = n * n;
+    let gk = g.m / 1000.0;
+    let fz = priority_flood(&g.e, &g.sea, n);
+    let is_r = |k: usize| g.sea[k] == 0 && f64::from(g.area[k]) >= MIN_AREA;
+    let mut up_n = vec![0u8; nn];
+    for (k, &d) in g.down.iter().enumerate() {
+        if is_r(k) && d >= 0 {
+            let d = d as usize;
+            up_n[d] = up_n[d].saturating_add(1);
+        }
+    }
+    let point = |k: usize, z: f64| RPoint {
+        x: ((k % n) as f64 + 0.5) * gk,
+        y: ((k / n) as f64 + 0.5) * gk,
+        z,
+        w: channel_width(f64::from(g.q[k])),
+    };
+    let mut reaches = Vec::new();
+    for start in 0..nn {
+        if !is_r(start) || up_n[start] == 1 {
+            continue;
+        }
+        let mut pts = vec![point(start, f64::from(fz[start]))];
+        let mut cur = start;
+        loop {
+            let d = g.down[cur];
+            if d < 0 {
+                break;
+            }
+            let d = d as usize;
+            if g.sea[d] != 0 {
+                // the mouth: the river reaches sea level, with the width it had
+                let w = pts[pts.len() - 1].w;
+                pts.push(RPoint { w, ..point(d, 0.0) });
+                break;
+            }
+            let z = f64::from(fz[d]).min(pts[pts.len() - 1].z);
+            pts.push(point(d, z));
+            if up_n[d] != 1 {
+                break; // a junction: the next reach starts here
+            }
+            cur = d;
+        }
+        if pts.len() < 2 {
+            continue;
+        }
+        let mut pts = resample(&smooth(&smooth(&pts)), 0.02);
+        ease(&mut pts, 6);
+        reaches.push((Reach { pts }, sd + start as f64 * 0.001));
+    }
+    let nt = g.size_km().ceil() as usize;
+    let (lines, seeds): (Vec<Reach>, Vec<f64>) = reaches.into_iter().unzip();
+    let mut net = Network {
+        index: index_of(&lines, nt),
+        reaches: lines,
+        nt,
+    };
+    // the wander, with its room measured to the other streams before any of them wanders
+    let mut moved = Vec::with_capacity(net.reaches.len());
+    for (ri, r) in net.reaches.iter().enumerate() {
+        let room: Vec<f64> = r.pts.iter().map(|p| room_at(&net, ri, p.x, p.y)).collect();
+        let mut pts = r.pts.clone();
+        wander(&mut pts, g, seeds[ri], &room);
+        moved.push(Reach { pts });
+    }
+    net.index = index_of(&moved, nt);
+    net.reaches = moved;
+    net
+}
+
+/// Distance from (x, y) to the nearest other reach, km (at most 1 km).
+fn room_at(net: &Network, own: usize, x: f64, y: f64) -> f64 {
+    let (ti, tj) = (x.max(0.0) as usize, y.max(0.0) as usize);
+    let mut best: f64 = 1.0;
+    for &ri in net.near(ti, tj) {
+        if ri as usize == own {
+            continue;
+        }
+        for s in net.reaches[ri as usize].pts.windows(2) {
+            let (p, q) = (s[0], s[1]);
+            let (dx, dy) = (q.x - p.x, q.y - p.y);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 {
+                (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            best = best.min(hypot(x - (p.x + dx * t), y - (p.y + dy * t)));
+        }
+    }
+    best
+}
+
+/// Which reaches reach into each 1 km tile (their channel and banks, with a margin).
+fn index_of(reaches: &[Reach], nt: usize) -> Vec<Vec<u32>> {
+    let mut index: Vec<Vec<u32>> = vec![Vec::new(); nt * nt];
+    for (ri, r) in reaches.iter().enumerate() {
+        for s in r.pts.windows(2) {
+            let rad = s[0].w.max(s[1].w) / 2000.0 + BANK + 0.03;
+            let (x0, x1) = (s[0].x.min(s[1].x) - rad, s[0].x.max(s[1].x) + rad);
+            let (y0, y1) = (s[0].y.min(s[1].y) - rad, s[0].y.max(s[1].y) + rad);
+            let ti0 = (x0.floor().max(0.0) as usize).min(nt - 1);
+            let ti1 = (x1.floor().max(0.0) as usize).min(nt - 1);
+            let tj0 = (y0.floor().max(0.0) as usize).min(nt - 1);
+            let tj1 = (y1.floor().max(0.0) as usize).min(nt - 1);
+            for tj in tj0..=tj1 {
+                for ti in ti0..=ti1 {
+                    let list = &mut index[tj * nt + ti];
+                    if list.last() != Some(&(ri as u32)) {
+                        list.push(ri as u32);
+                    }
+                }
+            }
+        }
+    }
+    index
+}
+
+/// Places where two different reaches cross (anywhere but at a shared end): water cannot do
+/// that, so this must be empty. Returns (reach a, reach b, x, y).
+pub fn crossings(net: &Network) -> Vec<(usize, usize, f64, f64)> {
+    let mut out = Vec::new();
+    let near_end = |r: &Reach, x: f64, y: f64| {
+        let (a, b) = (r.pts[0], r.pts[r.pts.len() - 1]);
+        hypot(a.x - x, a.y - y) < 1e-6 || hypot(b.x - x, b.y - y) < 1e-6
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    for list in &net.index {
+        for (ia, &ra) in list.iter().enumerate() {
+            for &rb in &list[ia + 1..] {
+                let (ra, rb) = (ra.min(rb) as usize, ra.max(rb) as usize);
+                if ra == rb || !seen.insert((ra, rb)) {
+                    continue;
+                }
+                let (a, b) = (&net.reaches[ra], &net.reaches[rb]);
+                for s in a.pts.windows(2) {
+                    for t in b.pts.windows(2) {
+                        let (p, r) = ((s[0].x, s[0].y), (s[1].x - s[0].x, s[1].y - s[0].y));
+                        let (q, u) = ((t[0].x, t[0].y), (t[1].x - t[0].x, t[1].y - t[0].y));
+                        let den = r.0 * u.1 - r.1 * u.0;
+                        if den.abs() < 1e-15 {
+                            continue;
+                        }
+                        let tt = ((q.0 - p.0) * u.1 - (q.1 - p.1) * u.0) / den;
+                        let uu = ((q.0 - p.0) * r.1 - (q.1 - p.1) * r.0) / den;
+                        if (0.0..=1.0).contains(&tt) && (0.0..=1.0).contains(&uu) {
+                            let (x, y) = (p.0 + r.0 * tt, p.1 + r.1 * tt);
+                            if !(near_end(a, x, y) && near_end(b, x, y)) {
+                                out.push((ra, rb, x, y));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::global::{self, Fabric};
+    use crate::worldgen::{biomes, world};
+
+    #[test]
+    fn rivers_never_cross() {
+        let big = std::env::var("RIVER_CROSS_BIG").is_ok();
+        let codes: &[&str] = if big {
+            &[
+                "G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5",
+                "G2_S100_R3_T4_P1200_C1_W4_Acollision_D0.6_Y0.5",
+                "G2_S100_R2_T26_P2600_C1_W19_Asubduction_D0.85_Y0.5",
+            ]
+        } else {
+            &[
+                "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5",
+                "G2_S30_R2_T14_P1600_C1_W7_Arift_D0.6_Y0.5",
+            ]
+        };
+        for &code in codes {
+            let ws = world::WorldSettings::parse(code).unwrap();
+            let w = world::generate(&ws, &biomes::load_default().unwrap());
+            let sd = ws.seed * 101.0;
+            let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+            let net = trace(&g, sd);
+            let c = crossings(&net);
+            assert!(
+                c.is_empty(),
+                "{code}: {} river crossings, first: reaches {} and {} at ({:.3}, {:.3}) km",
+                c.len(),
+                c[0].0,
+                c[0].1,
+                c[0].2,
+                c[0].3
+            );
+        }
+    }
+}

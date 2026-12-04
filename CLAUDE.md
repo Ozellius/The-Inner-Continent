@@ -27,7 +27,7 @@ The repository is the only source of truth (TRANSMISSION 228). The claude.ai Doc
 
 ## Current state
 
-- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. M1 step 1 done (TRANSMISSION 229): the world sheet is ported to Rust and matches the Atlas on 20 gate worlds (CI checks it). Generator v2 (tailored relief, geology, rain, erosion, lakes, glaciers) frozen and merged (TRANSMISSION 233). Next: **M1 step 2** (tile terrain), with seam safety.
+- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. M1 step 1 done (TRANSMISSION 229): the world sheet is ported to Rust and matches the Atlas on 20 gate worlds (CI checks it). Generator v2 (tailored relief, geology, rain, erosion, lakes, glaciers) frozen and merged (TRANSMISSION 233). M1 step 2a (100 m global pass, structured ground, tectonic strike) and 2b (20 m tiles, rivers as lines, seam and river tests) built (TRANSMISSION 235 to 237). Next: **M1 step 2c** (landforms and vegetation).
 - Decided (TRANSMISSION 221 to 228): title The Inner Continent; licence MIT; public repository `Ozellius/The-Inner-Continent`; CI on GitHub Actions; the repository is the single source of truth.
 - Division of work (user, 3 Dec): the user directs the game and its writing; Claude runs the technical side on its own initiative (installs, CI, GitHub, data and docs upkeep) and brings design and creative choices to the user.
 - Update this section at the end of every milestone.

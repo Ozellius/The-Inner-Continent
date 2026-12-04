@@ -18,7 +18,7 @@
 //! same whatever order cells are read in, and a tile can read it again later.
 
 use super::js::{cos, sin, sqrt};
-use super::noise::{fbm, h2};
+use super::noise::{fbm, h2, steer};
 
 /// Patch sizes, km, and how much each counts.
 const SCALES: [(f64, f64); 6] = [
@@ -69,18 +69,18 @@ pub fn hardness(x: f64, y: f64, sd: f64, grain: f64, clear: f64) -> f64 {
     }
     // 2. beds along the grain
     if clear > 0.05 {
-        let (u, v) = (
-            x * cos(grain) + y * sin(grain),
-            -x * sin(grain) + y * cos(grain),
-        );
-        let warp = 1.5 * (fbm(u / 6.0, v / 3.0, sd + 620.0, 3) - 0.5);
-        let thick = 0.9 + 0.8 * fbm(u / 9.0, v / 9.0, sd + 621.0, 2); // bed spacing, km
-        let s1 = sin(6.28318 * (v / thick + warp));
-        let s2 = sin(6.28318 * (v / (thick * 0.37) + 1.7 * warp));
-        let bed = s1.signum() * sqrt(s1.abs()) * 0.7 + 0.12 * s2;
-        // beds pinch out along strike
-        let keep = (fbm(u / 4.0, v / 2.0, sd + 622.0, 2) - 0.35).clamp(0.0, 0.3) / 0.3;
-        h += clear * keep * bed;
+        let beds = steer(grain, 0.0, |c, s| {
+            let (u, v) = (x * c + y * s, -x * s + y * c);
+            let warp = 1.5 * (fbm(u / 6.0, v / 3.0, sd + 620.0, 3) - 0.5);
+            let thick = 0.9 + 0.8 * fbm(u / 9.0, v / 9.0, sd + 621.0, 2); // bed spacing, km
+            let s1 = sin(6.28318 * (v / thick + warp));
+            let s2 = sin(6.28318 * (v / (thick * 0.37) + 1.7 * warp));
+            let bed = s1.signum() * sqrt(s1.abs()) * 0.7 + 0.12 * s2;
+            // beds pinch out along strike
+            let keep = (fbm(u / 4.0, v / 2.0, sd + 622.0, 2) - 0.35).clamp(0.0, 0.3) / 0.3;
+            keep * bed
+        });
+        h += clear * beds;
     }
     // 3. joints: straight weak lines, 5 km lattice, two sets
     let l = 5.0;
