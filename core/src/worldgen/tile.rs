@@ -52,6 +52,10 @@ pub struct Cells {
     pub ground: Vec<u8>,
     pub veg: Vec<u8>,
     pub vden: Vec<u8>,
+    /// Scattered trees outside forest (chance of a tree per 25 m square), 0 to 255 for 0 to 1,
+    /// and the tree form (`cover::F_*`).
+    pub trees: Vec<u8>,
+    pub form: Vec<u8>,
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
@@ -80,6 +84,8 @@ pub fn window(
         ground: vec![0; nx * ny],
         veg: vec![0; nx * ny],
         vden: vec![0; nx * ny],
+        trees: vec![0; nx * ny],
+        form: vec![0; nx * ny],
     };
     for b in 0..ny {
         for a in 0..nx {
@@ -89,10 +95,12 @@ pub fn window(
             c.water[k] = w;
             c.rock[k] = r;
             let s = site(g, net, cx0 + a, cy0 + b, e, w, r);
-            let (gt, vt, vd) = cover::cover(g, &s, sd);
-            c.ground[k] = gt;
-            c.veg[k] = vt;
-            c.vden[k] = (vd.clamp(0.0, 1.0) * 255.0).round() as u8;
+            let cv = cover::cover(g, &s, sd);
+            c.ground[k] = cv.ground;
+            c.veg[k] = cv.veg;
+            c.vden[k] = (cv.density.clamp(0.0, 1.0) * 255.0).round() as u8;
+            c.trees[k] = (cv.trees.clamp(0.0, 1.0) * 255.0).round() as u8;
+            c.form[k] = cv.form;
         }
     }
     c
@@ -122,6 +130,7 @@ pub fn site(
         Some((d, _, w, _)) => ((d - w / 2000.0).max(0.0), w),
         None => (1.0, 0.0),
     };
+    let (perm_d, perm_w, any_d) = streams_near(net, cx / CELLS, cy / CELLS, x, y, 0.25);
     let near = |r: f64, f: &dyn Fn(usize) -> bool| {
         [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
             .iter()
@@ -138,6 +147,9 @@ pub fn site(
         water: water != DRY && water != SEASONAL,
         stream_d,
         stream_w,
+        perm_d,
+        perm_w,
+        any_d,
         near_still: near(0.06, &|k| g.sea[k] != 0 || g.lake[k] != 0),
         near_sea: near(0.04, &|k| g.sea[k] != 0),
     }
@@ -172,6 +184,56 @@ fn mask(g: &Global, m: impl Fn(usize) -> bool, fx: f64, fy: f64) -> f64 {
 
 /// The nearest point of the river network to (x, y): (distance km, water level km, width m,
 /// flow all year).
+/// Distances to stream lines within `r` km, searched over the 3 × 3 tiles around (their lists
+/// hold every reach passing within about 90 m of them): (nearest stream running all year,
+/// beyond its half-width, km; its width, m; nearest stream of any kind, km). 1.0 when none.
+fn streams_near(net: &Network, ti: usize, tj: usize, x: f64, y: f64, r: f64) -> (f64, f64, f64) {
+    let (mut pd, mut pw, mut ad) = (1.0f64, 0.0f64, 1.0f64);
+    let mut seen: Vec<u32> = Vec::new();
+    for dj in -1i64..=1 {
+        for di in -1i64..=1 {
+            let (a, b) = (ti as i64 + di, tj as i64 + dj);
+            if a < 0 || b < 0 || a >= net.nt as i64 || b >= net.nt as i64 {
+                continue;
+            }
+            for &ri in net.near(a as usize, b as usize) {
+                if seen.contains(&ri) {
+                    continue;
+                }
+                seen.push(ri);
+                for s in net.reaches[ri as usize].pts.windows(2) {
+                    let (p, q) = (s[0], s[1]);
+                    if (p.x.min(q.x) - x > r)
+                        || (x - p.x.max(q.x) > r)
+                        || (p.y.min(q.y) - y > r)
+                        || (y - p.y.max(q.y) > r)
+                    {
+                        continue;
+                    }
+                    let (dx, dy) = (q.x - p.x, q.y - p.y);
+                    let l2 = dx * dx + dy * dy;
+                    let t = if l2 > 0.0 {
+                        (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let w = p.w + (q.w - p.w) * t;
+                    let d = (hypot(x - (p.x + dx * t), y - (p.y + dy * t)) - w / 2000.0).max(0.0);
+                    if d > r {
+                        continue;
+                    }
+                    ad = ad.min(d);
+                    if p.f + (q.f - p.f) * t >= 1.0 && d < pd {
+                        pd = d;
+                        pw = w;
+                    }
+                }
+            }
+        }
+    }
+    (pd, pw, ad)
+}
+
 fn nearest_river(
     net: &Network,
     ti: usize,
@@ -415,7 +477,9 @@ mod tests {
                             && t.rock[kt] == block.rock[kb]
                             && t.ground[kt] == block.ground[kb]
                             && t.veg[kt] == block.veg[kb]
-                            && t.vden[kt] == block.vden[kb],
+                            && t.vden[kt] == block.vden[kb]
+                            && t.trees[kt] == block.trees[kb]
+                            && t.form[kt] == block.form[kb],
                         "{CODE}: tile ({ti}, {tj}) cell ({a}, {b}) differs from the same cell in a larger window"
                     );
                 }
@@ -473,10 +537,25 @@ mod tests {
             // nothing grows on bare rock, beach or sand
             if matches!(gr, cover::G_ROCK | cover::G_BEACH | cover::G_SAND) {
                 assert!(
-                    v == cover::V_NONE,
-                    "{CODE}: vegetation {v} on bare ground {gr}"
+                    v == cover::V_NONE && c.trees[k] == 0,
+                    "{CODE}: vegetation {v} or trees on bare ground {gr}"
                 );
             }
+            // scattered trees stand only on open vegetation (forest has its own density)
+            if c.trees[k] > 0 {
+                assert!(
+                    matches!(
+                        v,
+                        cover::V_STEPPE | cover::V_GRASS | cover::V_SCRUB | cover::V_TUNDRA
+                    ),
+                    "{CODE}: scattered trees on vegetation {v}"
+                );
+            }
+            assert!(
+                c.form[k] <= cover::F_TROPICAL,
+                "{CODE}: tree form {}",
+                c.form[k]
+            );
             // density within the table's range for that vegetation
             if v != cover::V_NONE {
                 let t = &vt[v as usize];

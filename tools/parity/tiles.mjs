@@ -5,9 +5,9 @@
 //
 //   node tools/parity/tiles.mjs <world settings> <x0 km> <y0 km> <count> [--grid] [--compare]
 //
-// The ground is coloured by its cover (ground and vegetation, step 2c-1): forest darker with its
-// density and dotted with trees, marsh with blue dashes, bare rock grey; --relief colours by
-// height instead. --grid draws the tile edges (1 km) in red, to look for seams. --compare puts the 100 m global
+// The ground is drawn by its cover the way the Atlas draws its sheets (cover_draw.mjs: tints, tree
+// forms, scattered trees, shrubs, tussocks, marsh marks), at 5 m per pixel up to 6 km (--px=<n>
+// to choose); --debug-cover gives the plain cover colours, --relief colours by height instead. --grid draws the tile edges (1 km) in red, to look for seams. --compare puts the 100 m global
 // pass of the same square on the left. Writes target/parity/tiles_<settings>_<x0>_<y0>_<count>.png.
 // Build first: cargo build --release --bin worldgen.
 
@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writePng } from "./render.mjs";
+import { drawCover } from "./cover_draw.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = join(ROOT, "target", "parity");
@@ -32,7 +33,9 @@ function tint(h) {
   for (let s = 1; s < STOPS.length; s++) if (h < STOPS[s][0]) { const [a, ca] = STOPS[s - 1], [b, cb] = STOPS[s], t = (h - a) / (b - a); return ca.map((v, i) => v + (cb[i] - v) * t); }
   return STOPS[STOPS.length - 1][1];
 }
-const PX = 750; // picture side
+// picture side: --px=<n>, else 5 m per pixel (the Atlas scale) up to 6 km, 750 beyond
+const pxFlag = flags.find((f) => f.startsWith("--px="));
+const PX = pxFlag ? +pxFlag.slice(5) : count <= 6 ? count * 200 : 750;
 
 // draws a height grid (km) of N × N cells of `km` km each, with water classes, into a PX picture.
 // Heights are read bilinearly per pixel, so shading and contour lines are smooth.
@@ -106,41 +109,50 @@ function coverColour(k, h) {
   if (GC[G[k]]) return GC[G[k]];
   return [232, 234, 214];
 }
-const right = drawTerrain(E, (k) => W[k], N, 0.02, true, coverColour);
-// trees and marsh marks: a few pixels per cell, their number following the density
-if (!flags.includes("--relief")) {
-  let r = 12345;
-  const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-  const cpx = PX / N;
-  const dot = (x, y, col) => { for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const X = Math.round(x + dx), Y = Math.round(y + dy); if (X >= 0 && Y >= 0 && X < PX && Y < PX) { const q = (Y * PX + X) * 3; right[q] = col[0]; right[q + 1] = col[1]; right[q + 2] = col[2]; } } };
-  for (let k = 0; k < N * N; k++) {
-    const i = k % N, j = Math.floor(k / N), v = V[k], d = VD[k] / 255, x = (i + rnd()) * cpx, y = (j + rnd()) * cpx;
-    if ((v === 5 || v === 6 || v === 9 || v === 10) && rnd() < 0.15 + 0.35 * d) dot(x, y, v === 9 ? [70, 100, 60] : [80, 120, 72]);
-    else if (v === 4 && rnd() < 0.25 * d) dot(x, y, [120, 140, 85]);
-    else if ((G[k] === 5 || G[k] === 20) && rnd() < 0.25) for (let t = 0; t < 4; t++) { const X = Math.round(x + t), Y = Math.round(y); if (X < PX && Y < PX) { const q = (Y * PX + X) * 3; right[q] = 70; right[q + 1] = 130; right[q + 2] = 200; } }
-  }
-}
-// river lines over the land (in lakes and the sea the water fill shows them)
+const atlas = !flags.includes("--relief") && !flags.includes("--debug-cover");
 const rivers = JSON.parse(readFileSync(join(dir, "rivers.json"), "utf8"));
-const DRYC = [127, 167, 196];
-for (const r of rivers) {
-  let run = 0; // picture pixels along the line, for the dashes
-  for (let s = 1; s < r.length; s++) {
-    const [ax, ay, aw, dry] = r[s - 1], [bx, by] = r[s];
-    const seg = Math.hypot(bx - ax, by - ay) / kmPx;
-    run += seg;
-    const i = Math.floor(ax / 0.02), j = Math.floor(ay / 0.02);
-    if (i >= 0 && j >= 0 && i < N && j < N && (W[j * N + i] === 3 || W[j * N + i] === 4)) continue;
-    if (dry) {
-      const wash = aw >= 6, [on, off] = wash ? [6, 3] : [3, 2];
-      if ((run - seg / 2) % (on + off) >= on) continue;
-      stroke(right, ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx, wash ? 1.5 : 0.8, DRYC);
-      continue;
+let right;
+if (atlas) {
+  // the Atlas look (cover_draw.mjs): pale tints, tree and ground symbols
+  const rd = (f) => new Uint8Array(readFileSync(join(dir, f)));
+  right = drawCover({ N, x0, y0, E, W, G, V, VD, T: rd("trees.u8"), F: rd("form.u8") }, rivers, PX, count);
+} else {
+  right = drawTerrain(E, (k) => W[k], N, 0.02, true, coverColour);
+  // trees and marsh marks: a few pixels per cell, their number following the density
+  if (!flags.includes("--relief")) {
+    let r = 12345;
+    const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const cpx = PX / N;
+    const dot = (x, y, col) => { for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const X = Math.round(x + dx), Y = Math.round(y + dy); if (X >= 0 && Y >= 0 && X < PX && Y < PX) { const q = (Y * PX + X) * 3; right[q] = col[0]; right[q + 1] = col[1]; right[q + 2] = col[2]; } } };
+    for (let k = 0; k < N * N; k++) {
+      const i = k % N, j = Math.floor(k / N), v = V[k], d = VD[k] / 255, x = (i + rnd()) * cpx, y = (j + rnd()) * cpx;
+      if ((v === 5 || v === 6 || v === 9 || v === 10) && rnd() < 0.15 + 0.35 * d) dot(x, y, v === 9 ? [70, 100, 60] : [80, 120, 72]);
+      else if (v === 4 && rnd() < 0.25 * d) dot(x, y, [120, 140, 85]);
+      else if ((G[k] === 5 || G[k] === 20) && rnd() < 0.25) for (let t = 0; t < 4; t++) { const X = Math.round(x + t), Y = Math.round(y); if (X < PX && Y < PX) { const q = (Y * PX + X) * 3; right[q] = 70; right[q + 1] = 130; right[q + 2] = 200; } }
     }
-    const w = aw, rad = Math.max(1.0, w / 1000 / kmPx / 2);
-    const col = w >= 35 ? [40, 90, 170] : w >= 6 ? [50, 110, 200] : [70, 140, 220];
-    stroke(right, ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx, rad, col);
   }
+  // river lines over the land (in lakes and the sea the water fill shows them)
+  const DRYC = [127, 167, 196];
+  for (const r of rivers) {
+    let run = 0; // picture pixels along the line, for the dashes
+    for (let s = 1; s < r.length; s++) {
+      const [ax, ay, aw, dry] = r[s - 1], [bx, by] = r[s];
+      const seg = Math.hypot(bx - ax, by - ay) / kmPx;
+      run += seg;
+      const i = Math.floor(ax / 0.02), j = Math.floor(ay / 0.02);
+      if (i >= 0 && j >= 0 && i < N && j < N && (W[j * N + i] === 3 || W[j * N + i] === 4)) continue;
+      if (dry) {
+        const wash = aw >= 6, [on, off] = wash ? [6, 3] : [3, 2];
+        if ((run - seg / 2) % (on + off) >= on) continue;
+        stroke(right, ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx, wash ? 1.5 : 0.8, DRYC);
+        continue;
+      }
+      const w = aw, rad = Math.max(1.0, w / 1000 / kmPx / 2);
+      const col = w >= 35 ? [40, 90, 170] : w >= 6 ? [50, 110, 200] : [70, 140, 220];
+      stroke(right, ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx, rad, col);
+    }
+  }
+
 }
 if (flags.includes("--grid")) for (let t = 1; t < count; t++) {
   const p = Math.round(t / kmPx);

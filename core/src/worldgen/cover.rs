@@ -83,6 +83,40 @@ pub fn ground_types() -> &'static [GroundType] {
     })
 }
 
+/// Tree forms, for scattered trees and forest symbols (prototype `kindFn`): broadleaf, conifer,
+/// tropical. Forest stands (2c-5) will refine them.
+pub const F_BROADLEAF: u8 = 0;
+pub const F_CONIFER: u8 = 1;
+pub const F_TROPICAL: u8 = 2;
+
+/// The cover of one cell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cover {
+    /// Ground code (row of ground_types.csv).
+    pub ground: u8,
+    /// Vegetation code (row of vegetation_types.csv).
+    pub veg: u8,
+    /// Vegetation density, 0 to 1, inside the type's range (0 with no vegetation).
+    pub density: f64,
+    /// Scattered trees outside forest: the chance that a 25 m square holds a tree, 0 to 1
+    /// (lone trees beyond forest edges, trees on warm steppe and savanna, gallery trees).
+    pub trees: f64,
+    /// Tree form of the forest or scattered trees (`F_*`).
+    pub form: u8,
+}
+
+impl Cover {
+    fn bare(ground: u8) -> Cover {
+        Cover {
+            ground,
+            veg: V_NONE,
+            density: 0.0,
+            trees: 0.0,
+            form: F_BROADLEAF,
+        }
+    }
+}
+
 /// What the terrain of a cell already knows, for its cover.
 pub struct Site {
     /// Position, km.
@@ -104,15 +138,21 @@ pub struct Site {
     pub stream_d: f64,
     /// Width of that stream, m.
     pub stream_w: f64,
+    /// Distance to the nearest stream that runs all year, beyond its half-width, km, searched to
+    /// 0.25 km (1.0 when none), and its width, m.
+    pub perm_d: f64,
+    pub perm_w: f64,
+    /// Distance to the nearest stream of any kind (intermittent too), km, searched to 0.25 km.
+    pub any_d: f64,
     /// Lake or sea within about 60 m, and sea within about 40 m.
     pub near_still: bool,
     pub near_sea: bool,
 }
 
-/// The cover of one cell: (ground code, vegetation code, vegetation density 0 to 1).
-pub fn cover(g: &Global, s: &Site, sd: f64) -> (u8, u8, f64) {
+/// The cover of one cell.
+pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if s.water {
-        return (G_WATER, V_NONE, 0.0);
+        return Cover::bare(G_WATER);
     }
     let (x, y) = (s.x, s.y);
     let n = g.n;
@@ -151,14 +191,19 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> (u8, u8, f64) {
         .min((s.slope - s50) / 0.05)
         .min(if t < 3.0 || s.rock == 1 { 1.0 } else { -1.0 });
     // dryness: rain against warmth, drier on slopes facing south, wetter facing north and by water
-    let dry = (350.0 + 28.0 * t.max(0.0) - p) / 120.0
-        - 1.6 * north
-        - 1.2 * f64::from(u8::from(by_stream))
+    let dry0 = (350.0 + 28.0 * t.max(0.0) - p) / 120.0 - 1.6 * north
         + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
-    // marsh: flat, wet (or cold and not too dry), near water or in damp hollows, not frozen hard
+    let dry = dry0 - 1.2 * f64::from(u8::from(by_stream));
+    // marsh: flat, wet (or cold and not too dry), near water or in damp hollows, not frozen hard.
+    // In hot lands with a dry season (savanna, Claude's decision on the user's request, 4 Dec)
+    // the heat dries the open ground: marsh needs more rain away from water, and gathers along
+    // the drainage lines, seasonal streams included.
+    let hot = smoothc(14.0, 20.0, t);
+    let near_w = near_w || (hot > 0.5 && s.any_d < 0.06);
+    let p_need = 550.0 + 300.0 * hot * smoothc(1600.0, 1100.0, p);
     let marsh_m = ((0.05 - s.slope) / 0.012)
         .min(
-            ((p - 550.0 + 250.0 * f64::from(u8::from(near_w))) / 100.0).max(if t < 3.0 {
+            ((p - p_need + 250.0 * f64::from(u8::from(near_w))) / 100.0).max(if t < 3.0 {
                 (p - 300.0) / 100.0
             } else {
                 -1.0
@@ -175,7 +220,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> (u8, u8, f64) {
     } else {
         -1.0
     };
-    let desert_m = ((150.0 - p) / 40.0).min(-rock_m);
+    // the desert edge wavers (the rain field is smooth, so a plain threshold draws a straight line)
+    let p_sand = 150.0 + 120.0 * (fbm(x / 0.6, y / 0.6, sd + 718.0, 3) - 0.5);
+    let desert_m = ((p_sand - p) / 40.0).min(-rock_m);
 
     // ground, in the prototype's order
     let ground = if rock_m > 0.0 {
@@ -192,8 +239,17 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> (u8, u8, f64) {
         G_SOIL
     };
     if matches!(ground, G_ROCK | G_BEACH | G_SAND) || s.wet_cell {
-        return (ground, V_NONE, 0.0);
+        return Cover::bare(ground);
     }
+    // tree form (prototype kindFn): tropical in hot wet lands, conifers in the cold and in warm
+    // dry lands (not hot ones: savanna trees are broadleaf), broadleaf elsewhere
+    let form = if t > 20.0 && p > 1500.0 {
+        F_TROPICAL
+    } else if t < 7.0 || (p < 700.0 && t > 11.0 && hot < 0.5) {
+        F_CONIFER
+    } else {
+        F_BROADLEAF
+    };
 
     // forest: above the tree line (+1.3 °C a year in temperate lands, lower in cold ones), not
     // too dry, not on bare ground, with rare clearings; never in a stream bed
@@ -232,14 +288,30 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> (u8, u8, f64) {
             V_FOREST
         };
         let ty = &veg_types()[v as usize];
-        return (ground, v, d.clamp(ty.density_min, ty.density_max));
+        let form = if v == V_KRUMMHOLZ { F_CONIFER } else { form };
+        return Cover {
+            ground,
+            veg: v,
+            density: d.clamp(ty.density_min, ty.density_max),
+            trees: 0.0,
+            form,
+        };
     }
+    // in dry country, green follows water that runs all year: a wet meadow along brooks, a wide
+    // green band with gallery trees along rivers (an oasis band); nothing along dry streams
+    let oasis = s.perm_w >= 6.0
+        && s.perm_d < 0.11 + 0.05 * fbm(x / 0.25, y / 0.25, sd + 719.0, 2)
+        && s.slope < 0.15
+        && dry0 > -0.3;
+    let meadow = oasis || (s.perm_d < 0.045 && s.slope < 0.07 && dry0 > -0.8);
     let v = if ground == G_BOG {
         V_HEATH
     } else if ground == G_MARSH {
         V_REEDS
     } else if tundra_m > 0.0 {
         V_TUNDRA
+    } else if meadow && ground == G_SOIL {
+        V_GRASS
     } else if dry > 0.0 {
         // scrub on the steeper dry slopes, in patches
         let scrub_m =
@@ -248,7 +320,34 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> (u8, u8, f64) {
     } else {
         V_GRASS
     };
-    (ground, v, veg_d(v, f64::from(v) * 7.0))
+    // scattered trees: lone trees beyond the forest edge, fewer further out; trees on warm
+    // steppe; in hot lands a savanna of wooded patches and lone trees on the open grass (user,
+    // 4 Dec: savanna gets scattered trees); gallery trees in the oasis bands
+    let mut trees = if for_m > -0.6 {
+        0.05 * (1.0 + for_m / 0.6) * 0.8
+    } else {
+        0.0
+    };
+    if v == V_STEPPE && t > 6.0 {
+        trees = trees.max(0.03 + 0.25 * (fbm(x / 0.225, y / 0.225, sd + 716.0, 2) - 0.55).max(0.0));
+    }
+    if matches!(v, V_STEPPE | V_GRASS | V_SCRUB) && hot > 0.0 {
+        let wooded = smoothc(0.45, 0.7, fbm(x / 0.6, y / 0.6, sd + 717.0, 3));
+        trees = trees.max(hot * (0.04 + 0.3 * wooded));
+    }
+    if oasis {
+        trees = trees.max(0.55);
+    }
+    if !matches!(v, V_STEPPE | V_GRASS | V_SCRUB | V_TUNDRA) {
+        trees = 0.0;
+    }
+    Cover {
+        ground,
+        veg: v,
+        density: veg_d(v, f64::from(v) * 7.0),
+        trees: trees.clamp(0.0, 1.0),
+        form,
+    }
 }
 
 /// Bilinear read of a grid of the global pass.
