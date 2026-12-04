@@ -11,7 +11,7 @@
 // pass of the same square on the left. Writes target/parity/tiles_<settings>_<x0>_<y0>_<count>.png.
 // Build first: cargo build --release --bin worldgen.
 
-import { readFileSync, mkdirSync } from "node:fs";
+import { readFileSync, mkdirSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,9 +33,11 @@ function tint(h) {
   for (let s = 1; s < STOPS.length; s++) if (h < STOPS[s][0]) { const [a, ca] = STOPS[s - 1], [b, cb] = STOPS[s], t = (h - a) / (b - a); return ca.map((v, i) => v + (cb[i] - v) * t); }
   return STOPS[STOPS.length - 1][1];
 }
-// picture side: --px=<n>, else 5 m per pixel (the Atlas scale) up to 6 km, 750 beyond
-const pxFlag = flags.find((f) => f.startsWith("--px="));
-const PX = pxFlag ? +pxFlag.slice(5) : count <= 6 ? count * 200 : 750;
+// scale: --mpp=<metres per pixel> (Atlas drawing; 5 by default, the Atlas scale) with
+// --symbols=ground to keep symbols fixed to the ground; --px=<n> sets the picture side instead.
+// Without either: 5 m per pixel up to 6 km, 750 pixels beyond.
+const opt = (n) => { const f = flags.find((a) => a.startsWith(`--${n}=`)); return f ? f.slice(n.length + 3) : null; };
+let PX = opt("px") ? +opt("px") : opt("mpp") ? Math.round(count * 1000 / +opt("mpp")) : count <= 6 ? count * 200 : 750;
 
 // draws a height grid (km) of N × N cells of `km` km each, with water classes, into a PX picture.
 // Heights are read bilinearly per pixel, so shading and contour lines are smooth.
@@ -115,7 +117,9 @@ let right;
 if (atlas) {
   // the Atlas look (cover_draw.mjs): pale tints, tree and ground symbols
   const rd = (f) => new Uint8Array(readFileSync(join(dir, f)));
-  right = drawCover({ N, x0, y0, E, W, G, V, VD, T: rd("trees.u8"), F: rd("form.u8") }, rivers, PX, count);
+  const lfPath = join(dir, "landforms.json"), lf = existsSync(lfPath) ? JSON.parse(readFileSync(lfPath, "utf8")) : null;
+  const drawn = drawCover({ N, x0, y0, E, W, G, V, VD, T: rd("trees.u8"), F: rd("form.u8"), lf }, rivers, count, { mpp: count * 1000 / PX, symbols: opt("symbols") || "screen" });
+  right = drawn.rgb;
 } else {
   right = drawTerrain(E, (k) => W[k], N, 0.02, true, coverColour);
   // trees and marsh marks: a few pixels per cell, their number following the density

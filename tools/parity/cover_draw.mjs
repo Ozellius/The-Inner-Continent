@@ -30,10 +30,20 @@ function vnoise(x, y, s) {
 function fbm(x, y, s, oct = 3) { let t = 0, a = 0.5, f = 1, n = 0; for (let o = 0; o < oct; o++) { t += a * vnoise(x * f, y * f, s + o * 17); n += a; a *= 0.5; f *= 2; } return t / n; }
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
+// Scale (ready for the baked zoom levels, TS7): `mpp` metres per pixel, 5 by default (the Atlas
+// scale). `symbols`: "screen" (default) keeps symbols at their Atlas size in pixels and spaces
+// them by the same pixel steps, so a smaller scale shows fewer, generalised symbols; "ground"
+// keeps them fixed to the ground (they grow and shrink with the zoom). `contour` and `index`:
+// contour interval and index interval, km (20 m and 100 m by default).
+//
 // cover: { N, x0, y0 (km, the window's corner in the world), E, W (water), G, V, VD, T (trees), F (form) }; rivers: lines [x, y, w, dry]
-export function drawCover(cv, rivers, PX, count) {
+// Returns { rgb, PX }: the picture and its side in pixels.
+export function drawCover(cv, rivers, count, opts = {}) {
   const { N, E, W, G, V, VD, T, F } = cv;
-  const mPx = count * 1000 / PX, sc = 5 / mPx; // the Atlas draws at 5 m per pixel
+  const mPx = opts.mpp || 5, symbols = opts.symbols || "screen", ci = opts.contour || 0.02, ii = opts.index || 0.1;
+  const PX = Math.round(count * 1000 / mPx);
+  // symbol size factor (Atlas pixels to picture pixels) and symbol spacing factor (Atlas metres to metres)
+  const sc = symbols === "ground" ? 5 / mPx : 1, stepK = symbols === "ground" ? 1 : mPx / 5;
   const scale = PX / N, kmPx = count / PX;
   const rgb = new Uint8Array(PX * PX * 3);
   const cellAt = (px, py) => Math.min(N - 1, Math.max(0, Math.floor(py / scale))) * N + Math.min(N - 1, Math.max(0, Math.floor(px / scale)));
@@ -95,8 +105,8 @@ export function drawCover(cv, rivers, PX, count) {
       c = c.map((v) => v * Math.max(0.72, Math.min(1.12, 1 + 0.45 * (dot / L[2] - 1))));
       // contours: 20 m thin, 100 m index
       const band = (v, s) => Math.floor(v / s), r = hp(px + 1, py), b = hp(px, py + 1);
-      if (band(h, 0.1) !== band(r, 0.1) || band(h, 0.1) !== band(b, 0.1)) c = mix(c, C.contourIdx, 0.9);
-      else if (band(h, 0.02) !== band(r, 0.02) || band(h, 0.02) !== band(b, 0.02)) c = mix(c, C.contour, 0.6);
+      if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, C.contourIdx, 0.9);
+      else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, C.contour, 0.6);
     }
     const q = (py * PX + px) * 3;
     rgb[q] = Math.min(255, c[0]); rgb[q + 1] = Math.min(255, c[1]); rgb[q + 2] = Math.min(255, c[2]);
@@ -109,7 +119,7 @@ export function drawCover(cv, rivers, PX, count) {
   const tri = (x, y, s, col) => { for (let t = 0; t <= 1; t += 0.2) line(x - 1.7 * s * t, y - 2.2 * s + 3.5 * s * t, x + 1.7 * s * t, y - 2.2 * s + 3.5 * s * t, col); };
   // symbols on a grid fixed to the world: step in m, seed; fn(k, r, wx, wy) decides and draws
   function grid(stepM, seed, fn) {
-    const st = stepM / 1000, i0 = Math.floor(cv.x0 / st) - 1, j0 = Math.floor(cv.y0 / st) - 1, i1 = Math.ceil((cv.x0 + count) / st) + 1, j1 = Math.ceil((cv.y0 + count) / st) + 1;
+    const st = stepM * stepK / 1000, i0 = Math.floor(cv.x0 / st) - 1, j0 = Math.floor(cv.y0 / st) - 1, i1 = Math.ceil((cv.x0 + count) / st) + 1, j1 = Math.ceil((cv.y0 + count) / st) + 1;
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
       const wx = (i + 0.5 + (hash(i, j, seed) - 0.5) * 0.9) * st, wy = (j + 0.5 + (hash(i, j, seed + 1) - 0.5) * 0.9) * st;
       const px = (wx - cv.x0) / kmPx, py = (wy - cv.y0) / kmPx;
@@ -137,6 +147,32 @@ export function drawCover(cv, rivers, PX, count) {
   grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
   // scree dots
   grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.35) put(px, py, C.scree); });
+  // landforms (2c-2, prototype landformLayers): a crest line with teeth (a dike's on both sides,
+  // a hogback's down its scarp), tor stacks outlined, boulders as small dark blocks
+  if (cv.lf) {
+    const LC = [106, 98, 90], toPx = (p) => [p[0] / kmPx, p[1] / kmPx];
+    for (const [kind, side, pts] of cv.lf.crests) {
+      let acc = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = toPx(pts[i - 1]), [bx, by] = toPx(pts[i]);
+        line(ax, ay, bx, by, LC, 0.85);
+        acc += Math.hypot(bx - ax, by - ay);
+        if (i < 2 || i > pts.length - 3 || acc < (5 + 3 * hash(i, kind, 572)) * sc) continue;
+        acc = 0;
+        const [px, py] = toPx(pts[i - 2]), [qx, qy] = toPx(pts[i + 2]), l = Math.hypot(qx - px, qy - py) || 1, nx = -(qy - py) / l, ny = (qx - px) / l, tl = (1.8 + 1.2 * hash(i, kind, 571)) * sc;
+        for (const sg of kind === 0 ? [1, -1] : [-side]) line(bx + nx * sg * 0.6 * sc, by + ny * sg * 0.6 * sc, bx + nx * sg * (0.6 * sc + tl), by + ny * sg * (0.6 * sc + tl), LC, 0.85);
+      }
+    }
+    for (const [x, y, r] of cv.lf.stacks) {
+      const [cx, cy] = toPx([x, y]), rr = Math.max(1.8 * sc, r * 0.7 / kmPx);
+      disc(cx, cy, rr, [216, 210, 200]);
+      ring(cx, cy, rr, [63, 58, 53]);
+    }
+    for (const [x, y, s] of cv.lf.boulders) {
+      const [cx, cy] = toPx([x, y]), r = Math.max(0.9, (0.6 + s / 4) * sc);
+      tri(cx, cy + r * 0.6, r / 2.2, [74, 67, 60]);
+    }
+  }
   // rivers: lines over the land; intermittent streams dashed pale
   const DRYC = [127, 167, 196], RIV = [63, 134, 194];
   for (const rv of rivers) {
@@ -161,5 +197,5 @@ export function drawCover(cv, rivers, PX, count) {
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 2));
     for (let s = 0; s <= n; s++) { const x = ax + (bx - ax) * s / n, y = ay + (by - ay) * s / n; for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) if (dx * dx + dy * dy <= r * r + 0.25) put(Math.round(x) + dx, Math.round(y) + dy, col); }
   }
-  return rgb;
+  return { rgb, PX };
 }

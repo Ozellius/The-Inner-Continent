@@ -105,10 +105,14 @@ pub fn write_global(g: &super::global::Global, dir: &Path) -> std::io::Result<()
 
 /// Writes a square of tiles, each built on its own and placed side by side, so a picture of it
 /// shows any seam: e (.f32), water, rock, ground, veg, vden, trees, form (.u8), meta.json, and rivers.json (the river lines
-/// near the square, as [x, y, width m] points in km from its corner).
+/// near the square, as [x, y, width m] points in km from its corner), and landforms.json (the
+/// landforms reaching into the square: wall crests to draw, tor stacks, boulders, in km from
+/// its corner).
+#[allow(clippy::too_many_arguments)]
 pub fn write_tiles(
     g: &super::global::Global,
     net: &super::rivers::Network,
+    lf: &super::landforms::Landforms,
     ti0: usize,
     tj0: usize,
     count: usize,
@@ -123,7 +127,7 @@ pub fn write_tiles(
     let (mut trees, mut form) = (vec![0u8; m * m], vec![0u8; m * m]);
     for tj in 0..count {
         for ti in 0..count {
-            let t = tile(g, net, ti0 + ti, tj0 + tj, sd);
+            let t = tile(g, net, lf, ti0 + ti, tj0 + tj, sd);
             for b in 0..CELLS {
                 for a in 0..CELLS {
                     let k = (tj * CELLS + b) * m + ti * CELLS + a;
@@ -147,6 +151,7 @@ pub fn write_tiles(
     fs::write(dir.join("vden.u8"), &vden)?;
     fs::write(dir.join("trees.u8"), &trees)?;
     fs::write(dir.join("form.u8"), &form)?;
+    write_landforms(g, net, lf, ti0, tj0, count, sd, dir)?;
     let mut seen = std::collections::BTreeSet::new();
     for tj in tj0..tj0 + count {
         for ti in ti0..ti0 + count {
@@ -179,5 +184,71 @@ pub fn write_tiles(
     fs::write(
         dir.join("meta.json"),
         format!("{{\"n\":{m},\"cell\":20,\"x0\":{ti0},\"y0\":{tj0}}}\n"),
+    )
+}
+
+/// landforms.json for a square of tiles: {"crests": [[kind, side, [[x, y], ...]], ...],
+/// "stacks": [[x, y, r], ...], "items": [[kind, x, y], ...], "boulders": [[x, y, size m], ...]},
+/// in km from the square's corner.
+#[allow(clippy::too_many_arguments)]
+fn write_landforms(
+    g: &super::global::Global,
+    net: &super::rivers::Network,
+    lf: &super::landforms::Landforms,
+    ti0: usize,
+    tj0: usize,
+    count: usize,
+    sd: f64,
+    dir: &Path,
+) -> std::io::Result<()> {
+    use super::landforms::{TOR, crests};
+    let (ox, oy) = (ti0 as f64, tj0 as f64);
+    let bbox = [ox, oy, ox + count as f64, oy + count as f64];
+    let inside = |x: f64, y: f64| {
+        x >= bbox[0] - 0.3 && y >= bbox[1] - 0.3 && x <= bbox[2] + 0.3 && y <= bbox[3] + 0.3
+    };
+    let cr: Vec<String> = crests(lf, g, net, sd, bbox)
+        .iter()
+        .map(|(k, side, pts)| {
+            let p: Vec<String> = pts
+                .iter()
+                .map(|q| format!("[{:.4},{:.4}]", q[0] - ox, q[1] - oy))
+                .collect();
+            format!("[{k},{side},[{}]]", p.join(","))
+        })
+        .collect();
+    let mut stacks = Vec::new();
+    let mut items = Vec::new();
+    for it in &lf.items {
+        if !inside(it.x, it.y) && !matches!(it.kind, 0 | 1) {
+            continue;
+        }
+        items.push(format!("[{},{:.4},{:.4}]", it.kind, it.x - ox, it.y - oy));
+        if it.kind == TOR {
+            for kb in &it.knobs {
+                stacks.push(format!(
+                    "[{:.4},{:.4},{:.4}]",
+                    kb[0] - ox,
+                    kb[1] - oy,
+                    kb[2]
+                ));
+            }
+        }
+    }
+    let bl: Vec<String> = lf
+        .boulders
+        .iter()
+        .filter(|b| inside(b[0], b[1]))
+        .map(|b| format!("[{:.4},{:.4},{:.1}]", b[0] - ox, b[1] - oy, b[2]))
+        .collect();
+    fs::write(
+        dir.join("landforms.json"),
+        format!(
+            "{{\"crests\":[{}],\"stacks\":[{}],\"items\":[{}],\"boulders\":[{}]}}",
+            cr.join(","),
+            stacks.join(","),
+            items.join(","),
+            bl.join(",")
+        ),
     )
 }
