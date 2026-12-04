@@ -177,6 +177,15 @@ pub struct World {
     pub lith: Vec<u8>,
     /// Lakes (v2): 1 fresh, 2 salt, 0 none. Always 0 in v1.
     pub lake: Vec<u8>,
+    /// Structural grain (v2): direction mountain structures run, radians 0..π (0 = east,
+    /// toward south as rows go down). For the detail maps: crests follow it. 0 in v1.
+    pub grain: Vec<f32>,
+    /// How clear the grain is (v2), 0..1: below about 0.3, follow drainage and slope instead.
+    pub grain_k: Vec<f32>,
+    /// Age of the relief (v2): 0 young and sharp, 1 old and worn. For the detail maps.
+    pub age: Vec<f32>,
+    /// Ice of the last cold age (v2), 0..1: where valleys are U-shaped (cirques, troughs).
+    pub ice: Vec<f32>,
     /// Height of volcanoes above the ground, km.
     pub vh: Vec<f32>,
     /// Biome weights: for cell k and candidate c, `w[k * cand.len() + c]`; each land cell sums to 1.
@@ -1163,6 +1172,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     } else {
         Vec::new()
     };
+    let mut ice_g = vec![0f32; v2n];
     if v2 {
         let wind = v2::moisture(&e_grid, &sea, n, kmpp);
         let rain: Vec<f64> = (0..nn)
@@ -1170,15 +1180,13 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             .collect();
         let soft: Vec<f64> = geo_lith.iter().map(|&l| v2::erodibility(l)).collect();
         v2::erode(&mut e_grid, &sea, n, kmpp, r, &rain, &soft, &age_g, sd);
+        ice_g = v2::glaciate(&mut e_grid, &sea, n, kmpp, s, sd, ws.t0, lat);
         v2::carve_hollows(
             &mut e_grid,
             &sea,
             n,
             kmpp,
-            s,
             sd,
-            ws.t0,
-            lat,
             &rift_lake_g,
             &sink_g,
             setting,
@@ -1245,6 +1253,11 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             if v2 {
                 // cold air pools in valleys: up to 2 °C cooler on average
                 t_grid[k] -= (4.0 * (-tpi[k]).clamp(0.0, 0.5)) as f32;
+                // the sea evens out the climate: near the shore the mean moves up to 1.2 °C
+                // toward 12 °C (milder in cold climates, cooler in hot ones)
+                let t = f64::from(t_grid[k]);
+                let near = exp(-f64::from(dsea[k]) / 60.0);
+                t_grid[k] = (t + (12.0 - t).clamp(-6.0, 6.0) * 0.2 * near) as f32;
             }
         }
     }
@@ -1430,6 +1443,12 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         }
     }
 
+    let (grain, grain_k) = if v2 {
+        v2::grain(&core_g, n, kmpp)
+    } else {
+        (vec![0f32; nn], vec![0f32; nn])
+    };
+
     // ---- biome weights ----
     let cand: Vec<&Biome> = biomes
         .iter()
@@ -1582,6 +1601,10 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         down,
         lith,
         lake,
+        grain,
+        grain_k,
+        age: if v2 { age_g } else { vec![0f32; nn] },
+        ice: if v2 { ice_g } else { vec![0f32; nn] },
         vh: vh_grid,
         w: w_grid,
         cand: cand.iter().map(|b| b.id.clone()).collect(),

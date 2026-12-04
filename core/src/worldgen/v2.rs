@@ -5,12 +5,15 @@
 //! 2. `moisture_row`: rain carried by the west wind (first pass for erosion, final pass after).
 //! 3. `erode`: rivers cut by water × rain × rock softness, flow directions spread so valleys
 //!    branch instead of running in parallel 45° gullies; old ranges wear rounder.
-//! 4. `carve_hollows`: rift lakes, glacial overdeepening, foreland ponds.
-//! 5. `find_lakes`: water fills the hollows that remain; closed basins in dry climates are salt.
+//! 4. `glaciate`: ice of the last cold age reshapes high valleys: U-shaped troughs, cirques,
+//!    overdeepened basins that hold lakes.
+//! 5. `carve_hollows`: rift lakes, foreland ponds.
+//! 6. `find_lakes`: water fills the hollows that remain; closed basins in dry climates are salt.
+//! 7. `grain`: the direction ridges run at each place, for the detail maps.
 //!
 //! Every function here is deterministic: noise only, or the stream it is given.
 
-use super::js::{Stream, exp, pow, round, smoothc, sqrt};
+use super::js::{Stream, atan2, exp, pow, round, smoothc, sqrt};
 use super::noise::{fbm, h2};
 use super::world::{Setting, priority_flood};
 
@@ -293,10 +296,41 @@ const NEIGH: [(i64, i64); 8] = [
 ];
 
 /// Hollows that erosion does not make on its own: rift lakes along the trench floor
-/// (`rift_lake` > 0.5), basins dug by glaciers in cold valleys, ponds in a foreland basin.
-/// They are cut after erosion; `find_lakes` then fills them.
+/// (`rift_lake` > 0.5) and ponds in a foreland basin. They are cut after erosion;
+/// `find_lakes` then fills them. (Glacial basins: `glaciate`.)
 #[allow(clippy::too_many_arguments)]
 pub fn carve_hollows(
+    e: &mut [f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    sd: f64,
+    rift_lake: &[f32],
+    sink: &[f32],
+    setting: Setting,
+) {
+    for k in 0..n * n {
+        if sea[k] != 0 {
+            continue;
+        }
+        let x = ((k % n) as f64 + 0.5) * kmpp;
+        let y = ((k / n) as f64 + 0.5) * kmpp;
+        let mut dig = 0.12 * smoothc(0.5, 0.8, f64::from(rift_lake[k]));
+        if setting == Setting::Collision {
+            let blob = smoothc(0.62, 0.75, fbm(x / 12.0, y / 12.0, sd + 371.0, 2));
+            dig += 0.03 * smoothc(0.4, 0.7, f64::from(sink[k])) * blob;
+        }
+        e[k] = (f64::from(e[k]) - dig) as f32;
+    }
+}
+
+/// How much the ice of the last cold age shaped each cell (0..1). Ice builds up where the cold
+/// age was below freezing (7 °C colder than today), flows down the valleys and melts as it
+/// reaches warmer ground. Where it ran, valleys get a U-shaped cross-section (flat floors,
+/// steep walls), the heads become cirques, and the floors are dug into basins that later hold
+/// lakes. Returns the ice grid (also used by the biomes and the detail maps later).
+#[allow(clippy::too_many_arguments)]
+pub fn glaciate(
     e: &mut [f32],
     sea: &[u8],
     n: usize,
@@ -305,35 +339,134 @@ pub fn carve_hollows(
     sd: f64,
     t0: f64,
     lat: f64,
-    rift_lake: &[f32],
-    sink: &[f32],
-    setting: Setting,
-) {
-    let g: Vec<f64> = e.iter().map(|&v| f64::from(v).max(0.0)).collect();
-    let bl = smooth(&g, n, ((3.0 / kmpp).round() as usize).max(2));
-    for k in 0..n * n {
+) -> Vec<f32> {
+    let nn = n * n;
+    let cell = kmpp * kmpp;
+    let t_ice = |k: usize, ek: f64| {
+        let y = ((k / n) as f64 + 0.5) * kmpp;
+        t0 + lat * (y / s - 0.5) - 6.5 * ek.max(0.0) - 7.0
+    };
+    // ice flux down the valleys, km² of snowfield feeding each cell
+    let fz = priority_flood(e, sea, n);
+    let mut order: Vec<usize> = (0..nn).collect();
+    order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
+    let mut flux = vec![0f64; nn];
+    for &k in &order {
         if sea[k] != 0 {
+            continue;
+        }
+        let t = t_ice(k, f64::from(e[k]));
+        flux[k] += smoothc(-4.0, -8.0, t) * cell;
+        flux[k] = (flux[k] - 0.25 * t.max(0.0) * cell).max(0.0); // melting
+        let (d, _) = receiver(&fz, n, k, kmpp, sd);
+        if d >= 0 {
+            flux[d as usize] += flux[k];
+        }
+    }
+    // a glacier is wider than its centre line: spread over about 2 km
+    let ice0: Vec<f64> = flux.iter().map(|&f| smoothc(0.0, 8.0, f)).collect();
+    let rad = ((1.5 / kmpp).round() as usize).max(1);
+    let spread = smooth(&ice0, n, rad);
+    let ice: Vec<f64> = (0..nn)
+        .map(|k| ice0[k].max((2.5 * spread[k]).min(1.0)))
+        .collect();
+    // U-shape: within about 3 km, height above the valley floor is reshaped from a V (linear)
+    // to a U (parabola), as much as the ice was there
+    let g: Vec<f64> = e.iter().map(|&v| f64::from(v)).collect();
+    let wr = ((3.0 / kmpp).round() as usize).max(1);
+    let floor = minmax_filter(&minmax_filter(&g, n, wr, true, false), n, wr, false, false);
+    let top = minmax_filter(&minmax_filter(&g, n, wr, true, true), n, wr, false, true);
+    for k in 0..nn {
+        if sea[k] != 0 || ice[k] <= 0.0 {
             continue;
         }
         let x = ((k % n) as f64 + 0.5) * kmpp;
         let y = ((k / n) as f64 + 0.5) * kmpp;
-        let ek = g[k];
-        let tpi = ek - bl[k];
-        let mut dig = 0.12 * smoothc(0.5, 0.8, f64::from(rift_lake[k]));
-        // glaciers dig basins in cold valleys (cirques, overdeepened troughs)
-        let t = t0 + lat * (y / s - 0.5) - 6.5 * ek;
-        let cold = smoothc(3.0, -3.0, t);
-        if cold > 0.0 {
-            let valley = smoothc(0.0, -0.06, tpi);
-            let blob = smoothc(0.5, 0.68, fbm(x / 4.0, y / 4.0, sd + 370.0, 3));
-            dig += 0.06 * cold * valley * blob;
+        let (h, rel) = (g[k] - floor[k], top[k] - floor[k]);
+        if rel < 0.05 {
+            continue;
         }
-        if setting == Setting::Collision {
-            let blob = smoothc(0.62, 0.75, fbm(x / 12.0, y / 12.0, sd + 371.0, 2));
-            dig += 0.03 * smoothc(0.4, 0.7, f64::from(sink[k])) * blob;
-        }
-        e[k] = (f64::from(e[k]) - dig) as f32;
+        let u = h * h / rel;
+        let mut ek = g[k] + ice[k] * 0.85 * (u - h);
+        // the ice digs the floor into basins (some will hold lakes)
+        let blob = smoothc(0.45, 0.65, fbm(x / 4.0, y / 4.0, sd + 370.0, 3));
+        ek -= 0.06 * ice[k] * smoothc(0.25, 0.0, h / rel) * blob;
+        e[k] = ek as f32;
     }
+    ice.iter().map(|&v| v as f32).collect()
+}
+
+/// Minimum (or maximum, `max`) over `rad` cells each way, along rows or columns.
+fn minmax_filter(g: &[f64], n: usize, rad: usize, along_rows: bool, max: bool) -> Vec<f64> {
+    let mut out = vec![0.0; n * n];
+    for line in 0..n {
+        let idx = |t: usize| {
+            if along_rows {
+                line * n + t
+            } else {
+                t * n + line
+            }
+        };
+        for t in 0..n {
+            let (a, b) = (t.saturating_sub(rad), (t + rad).min(n - 1));
+            let mut v = g[idx(a)];
+            for u in a + 1..=b {
+                let w = g[idx(u)];
+                v = if max { v.max(w) } else { v.min(w) };
+            }
+            out[idx(t)] = v;
+        }
+    }
+    out
+}
+
+/// The structural grain: at each cell, the direction mountain structures run (radians, 0..π,
+/// 0 = east, measured toward south as the grid's rows go down) and how clear that direction
+/// is (0..1). Read from the mountain-structure field before erosion, so it follows the bent
+/// ranges, belts and massifs. Where it is weak (plains, round massifs) the detail maps should
+/// follow the drainage and the slope instead.
+pub fn grain(core: &[f32], n: usize, kmpp: f64) -> (Vec<f32>, Vec<f32>) {
+    let nn = n * n;
+    let c0: Vec<f64> = core.iter().map(|&v| f64::from(v)).collect();
+    let c = smooth(&c0, n, ((1.5 / kmpp).round() as usize).max(1));
+    let (mut jxx, mut jyy, mut jxy) = (vec![0.0; nn], vec![0.0; nn], vec![0.0; nn]);
+    for k in 0..nn {
+        let (i, j) = (k % n, k / n);
+        let gx = (c[j * n + (i + 1).min(n - 1)] - c[j * n + i.saturating_sub(1)]) / (2.0 * kmpp);
+        let gy = (c[(j + 1).min(n - 1) * n + i] - c[j.saturating_sub(1) * n + i]) / (2.0 * kmpp);
+        jxx[k] = gx * gx;
+        jyy[k] = gy * gy;
+        jxy[k] = gx * gy;
+    }
+    let rad = ((4.0 / kmpp).round() as usize).max(2);
+    let (jxx, jyy, jxy) = (
+        smooth(&jxx, n, rad),
+        smooth(&jyy, n, rad),
+        smooth(&jxy, n, rad),
+    );
+    // how much structure is "a lot" is relative to this world's own mountains: the mean
+    // strength over the cells with a structure
+    let (sum, cnt) = (0..nn)
+        .filter(|&k| core[k] > 0.2)
+        .fold((0.0, 0usize), |(a, b), k| (a + jxx[k] + jyy[k], b + 1));
+    let tr_ref = if cnt > 0 { 0.3 * sum / cnt as f64 } else { 1.0 };
+    let mut angle = vec![0f32; nn];
+    let mut clear = vec![0f32; nn];
+    for k in 0..nn {
+        let across = 0.5 * atan2(2.0 * jxy[k], jxx[k] - jyy[k]); // direction of steepest change
+        let mut a = across + std::f64::consts::FRAC_PI_2; // ridges run across it
+        if a < 0.0 {
+            a += std::f64::consts::PI;
+        }
+        if a >= std::f64::consts::PI {
+            a -= std::f64::consts::PI;
+        }
+        let tr = jxx[k] + jyy[k];
+        let coh = sqrt(pow(jxx[k] - jyy[k], 2.0) + 4.0 * jxy[k] * jxy[k]) / (tr + 1e-12);
+        angle[k] = a as f32;
+        clear[k] = (coh * smoothc(0.0, tr_ref, tr)) as f32;
+    }
+    (angle, clear)
 }
 
 /// Lakes: hollows deeper than 4 m once filled (`fz`, from `priority_flood`), at least 2 cells.

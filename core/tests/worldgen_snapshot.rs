@@ -1,4 +1,4 @@
-//! Fixed-seed snapshots of the world sheet (generator version 1).
+//! Fixed-seed snapshots of the world sheet, generator versions 1 and 2.
 //!
 //! Each world's grids are hashed; the hash must never change. If one does, the generator's
 //! output changed: either it is a bug to fix, or a deliberate change that raises
@@ -7,8 +7,9 @@
 
 use game_core::worldgen::{GENERATOR_VERSION, biomes, world};
 
-/// FNV-1a over all the bytes of a world's grids.
-fn world_hash(w: &world::World) -> u64 {
+/// FNV-1a over all the bytes of a world's grids. `v2` adds the grids version 2 fills
+/// (version 1 hashes stay as they were).
+fn world_hash(w: &world::World, v2: bool) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut eat = |bytes: &[u8]| {
         for b in bytes {
@@ -26,16 +27,23 @@ fn world_hash(w: &world::World) -> u64 {
     for v in &w.down {
         eat(&v.to_le_bytes());
     }
+    if v2 {
+        eat(&w.lake);
+        for grid in [&w.grain, &w.grain_k, &w.age, &w.ice] {
+            for v in grid.iter() {
+                eat(&v.to_le_bytes());
+            }
+        }
+    }
     h
 }
 
-#[test]
-fn world_sheet_snapshots_v1() {
+fn check(list: &[(&str, u64)], v2: bool) {
     let table = biomes::load_default().expect("atlas biome table");
     let mut changed = Vec::new();
-    for (code, expected) in SNAPSHOTS {
+    for (code, expected) in list {
         let w = world::generate(&world::WorldSettings::parse(code).unwrap(), &table);
-        let got = world_hash(&w);
+        let got = world_hash(&w, v2);
         if got != *expected {
             changed.push(format!(
                 "{code}: hash {got:#018x}, expected {expected:#018x}"
@@ -52,6 +60,41 @@ fn world_sheet_snapshots_v1() {
         )
     );
 }
+
+#[test]
+fn world_sheet_snapshots_v1() {
+    check(SNAPSHOTS, false);
+}
+
+#[test]
+fn world_sheet_snapshots_v2() {
+    check(SNAPSHOTS_V2, true);
+}
+
+/// Version 2, frozen 4 Dec (TRANSMISSION 233): the baseline (R3, D Varied, Y0.5, temperate)
+/// in each setting, and a cold world (glaciers, lakes).
+const SNAPSHOTS_V2: &[(&str, u64)] = &[
+    (
+        "G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5",
+        0x1e23_9982_38a5_f3f3,
+    ),
+    (
+        "G2_S100_R3_T10_P900_C1_W2_Asubduction_D0.6_Y0.5",
+        0x3460_3930_e824_64ad,
+    ),
+    (
+        "G2_S100_R3_T10_P900_C1_W3_Arift_D0.6_Y0.5",
+        0x00c1_048e_9014_c46e,
+    ),
+    (
+        "G2_S100_R3_T10_P900_C1_W4_Astable_D0.6_Y0.5",
+        0xc14d_562e_ac4c_1c88,
+    ),
+    (
+        "G2_S100_R3_T4_P1200_C0_W5_Aauto_D0.6_Y1",
+        0x229d_b8b6_a22a_6d5c,
+    ),
+];
 
 const SNAPSHOTS: &[(&str, u64)] = &[
     (
