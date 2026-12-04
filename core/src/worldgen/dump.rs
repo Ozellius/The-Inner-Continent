@@ -146,10 +146,11 @@ pub fn write_tiles(
                 .iter()
                 .map(|p| {
                     format!(
-                        "[{:.4},{:.4},{:.1}]",
+                        "[{:.4},{:.4},{:.1},{}]",
                         p.x - ti0 as f64,
                         p.y - tj0 as f64,
-                        p.w
+                        p.w,
+                        u8::from(p.intermittent())
                     )
                 })
                 .collect();

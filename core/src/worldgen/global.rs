@@ -58,6 +58,9 @@ pub struct Global {
     pub area: Vec<f32>,
     /// Discharge index: drainage area × runoff (km² × m a year), summed downstream.
     pub q: Vec<f32>,
+    /// Flow all year: the discharge left after the bed losses of dry country, over the
+    /// discharge a stream needs to run all year. Below 1 the stream is intermittent.
+    pub flow: Vec<f32>,
     /// Water level of the lake a cell is in, km (one value per lake; 0 off lakes).
     pub lake_level: Vec<f32>,
     /// Relief age, 0 young (sharp) to 1 old (worn).
@@ -94,6 +97,11 @@ pub fn river_class(width_m: f64, area_km2: f64) -> u8 {
     } else {
         4
     }
+}
+
+/// Dryness, 0 at 600 mm of rain or more, 1 at 300 mm or less (prototype `dryK`).
+pub fn dry_k(p_mm: f64) -> f64 {
+    smoothc(600.0, 300.0, p_mm)
 }
 
 /// Yearly runoff, metres: the rain that does not evaporate.
@@ -386,10 +394,14 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let cell = gk * gk;
     let mut area = vec![0f32; nn];
     let mut q = vec![0f32; nn];
+    // the discharge left after bed losses (prototype hydroNet: in dry country water soaks into
+    // the bed, a fixed loss per km, so small streams dry out and big rivers barely notice)
+    let mut qe = vec![0f32; nn];
     for k in 0..nn {
         if sea[k] == 0 {
             area[k] = cell as f32;
             q[k] = (cell * runoff_m(f64::from(p[k]), f64::from(t[k]))) as f32;
+            qe[k] = q[k];
         }
     }
     for &k in &order {
@@ -436,8 +448,23 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             let d = d as usize;
             area[d] += area[k];
             q[d] += q[k];
+            let dry = dry_k(f64::from(p[k]));
+            let loss = (0.15 + 1.6 * dry) * 0.6 * dry; // per km
+            let step = if d % n != k % n && d / n != k / n {
+                1.414 * gk
+            } else {
+                gk
+            };
+            qe[d] += (f64::from(qe[k]) - loss * step).max(0.0) as f32;
         }
     }
+    let flow = (0..nn)
+        .map(|k| {
+            // prototype: perm = (0.15, or 1 on limestone) + 1.6 × dryness
+            let perm = if lith[k] == 1 { 1.0 } else { 0.15 } + 1.6 * dry_k(f64::from(p[k]));
+            (f64::from(qe[k]) / perm) as f32
+        })
+        .collect();
     Global {
         n,
         m: gk * 1000.0,
@@ -450,6 +477,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         down,
         area,
         q,
+        flow,
         lake_level,
         age,
         fab_c,

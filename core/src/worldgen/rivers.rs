@@ -33,6 +33,15 @@ pub struct RPoint {
     pub z: f64,
     /// Channel width, m.
     pub w: f64,
+    /// Flow all year (`Global::flow`): below 1 the stream is intermittent.
+    pub f: f64,
+}
+
+impl RPoint {
+    /// Runs only part of the year: a seasonal brook, or a dry wash when its bed is 6 m or wider.
+    pub fn intermittent(&self) -> bool {
+        self.f < 1.0
+    }
 }
 
 /// A river between two nodes (source, junction, outlet). Points run downstream.
@@ -80,6 +89,7 @@ fn smooth(p: &[RPoint]) -> Vec<RPoint> {
         y: a.y + (b.y - a.y) * t,
         z: a.z + (b.z - a.z) * t,
         w: a.w + (b.w - a.w) * t,
+        f: a.f + (b.f - a.f) * t,
     };
     let mut out = vec![p[0]];
     for s in p.windows(2) {
@@ -105,6 +115,7 @@ fn resample(p: &[RPoint], step: f64) -> Vec<RPoint> {
                 y: a.y + (b.y - a.y) * f,
                 z: a.z + (b.z - a.z) * f,
                 w: a.w + (b.w - a.w) * f,
+                f: a.f + (b.f - a.f) * f,
             });
             t += step;
         }
@@ -144,8 +155,11 @@ fn ease(p: &mut [RPoint], r: usize) {
 }
 
 /// The wander: a sideways offset along the reach, large on open floors, none in steep valleys,
-/// fading to nothing at both ends.
+/// fading to nothing at both ends. Each bend draws its own length and size. On wide open floors
+/// some stretches of a stream that runs all year grow round, near-closed loops: the line is also
+/// pulled back and forth along its course, which narrows the neck of each bend.
 fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
+    use std::f64::consts::PI;
     let n = p.len();
     if n < 4 {
         return;
@@ -156,37 +170,62 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
     }
     let total = s_at[n - 1];
     let base: Vec<RPoint> = p.to_vec();
-    let mut phase = 2.0 * std::f64::consts::PI * h2(seed, 1.0, 7.0);
+    let mut phase = 2.0 * PI * h2(seed, 1.0, 7.0);
     for i in 1..n - 1 {
         let q = base[i];
+        let s = s_at[i];
         let lam_w = 11.0 * q.w / 1000.0; // bend length from the width, km
         let lam = lam_w.max(0.15);
-        let ds = s_at[i] - s_at[i - 1];
-        // the bend length drifts along the river
-        let drift = 0.75 + 0.5 * fbm(s_at[i] / (6.0 * lam), seed, 31.0, 2);
-        phase += 2.0 * std::f64::consts::PI * ds / (lam * drift);
+        // the bend length drifts along the river, and each bend (half wave) draws its own
+        // length, size and shape; they change only where the offset crosses the line (sin = 0)
+        let bend = (phase / PI).floor();
+        let drift = 0.75 + 0.5 * fbm(s / (6.0 * lam), seed, 31.0, 2);
+        let own = 0.6 + 0.8 * h2(bend, seed, 43.0);
+        let lam_e = lam * drift * own;
+        phase += 2.0 * PI * (s - s_at[i - 1]) / lam_e;
         // open floor: the 100 m surface is nearly flat across a few hundred metres
         let h = 0.15;
         let sx = (height(g, q.x + h, q.y) - height(g, q.x - h, q.y)) / (2.0 * h);
         let sy = (height(g, q.x, q.y + h) - height(g, q.x, q.y - h)) / (2.0 * h);
         let open = smoothc(0.08, 0.015, hypot(sx, sy));
-        // open floors meander; V valleys keep a small wobble
-        let amp = (0.3 * lam_w).min(0.15) * open + 0.008 * (1.0 - open);
-        let ends = smoothc(0.0, 1.5 * lam, s_at[i].min(total - s_at[i]));
-        let off = amp
+        // streams that run all year meander; intermittent beds only sway
+        let year = smoothc(0.6, 1.0, q.f);
+        // round loops: on open floors, along some stretches, about every other bend there
+        let stretch = smoothc(0.4, 0.6, fbm(s / (10.0 * lam), seed, 47.0, 2));
+        let loopy = smoothc(0.3, 0.6, open * year * stretch)
+            * if h2(bend, seed, 49.0) < 0.55 {
+                1.0
+            } else {
+                0.0
+            };
+        let size = 0.45 + 0.85 * h2(bend, seed, 45.0);
+        let plain = (0.25 * lam).min(0.15) * size * (0.4 + 0.6 * year);
+        // loops too draw their own size, from a shallow horseshoe to a near-closed ring
+        let round = ((0.28 + 0.22 * h2(bend, seed, 51.0)) * lam_e).min(0.2);
+        let amp = open * (plain + (round - plain) * loopy) + 0.008 * (1.0 - open);
+        let ends = smoothc(0.0, 1.5 * lam, s.min(total - s));
+        let mut off = amp
             * ends
             * (sin(phase) * (0.5 + 0.5 * open)
-                + 0.25 * sin(2.3 * phase + 1.0) * open
-                + 1.2 * (fbm(s_at[i] / (1.5 * lam), seed, 37.0, 2) - 0.5))
+                + 0.2 * sin(2.3 * phase + 1.0) * open * (1.0 - loopy)
+                + 1.2 * (1.0 - 0.7 * loopy) * (fbm(s / (1.5 * lam), seed, 37.0, 2) - 0.5))
             // every stream also drifts gently with the ground, on a few hundred metres
-            + 0.06 * ends * (fbm(s_at[i] / 0.4, seed, 41.0, 2) - 0.5);
+            + 0.06 * ends * (fbm(s / 0.4, seed, 41.0, 2) - 0.5);
+        // the pull along the course, strong enough to turn the line back only in loops
+        let beta = 0.85 * loopy * open * (round / (0.4 * lam_e)).min(1.0);
+        let mut along = -beta * lam_e / (2.0 * PI) * ends * sin(2.0 * phase);
         // never more than 40% of the way to another stream, so streams never cross
-        let off = off.clamp(-0.4 * room[i], 0.4 * room[i]);
-        // normal of the smoothed line
+        let reach = hypot(off, along);
+        if reach > 0.4 * room[i] {
+            let c = 0.4 * room[i] / reach;
+            off *= c;
+            along *= c;
+        }
+        // along and across the smoothed line
         let (a, b) = (base[i - 1], base[i + 1]);
         let ang = atan2(b.y - a.y, b.x - a.x);
-        p[i].x = q.x - off * sin(ang);
-        p[i].y = q.y + off * cos(ang);
+        p[i].x = q.x + along * cos(ang) - off * sin(ang);
+        p[i].y = q.y + along * sin(ang) + off * cos(ang);
     }
 }
 
@@ -209,6 +248,7 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         y: ((k / n) as f64 + 0.5) * gk,
         z,
         w: channel_width(f64::from(g.q[k])),
+        f: f64::from(g.flow[k]),
     };
     let mut reaches = Vec::new();
     for start in 0..nn {
@@ -225,8 +265,12 @@ pub fn trace(g: &Global, sd: f64) -> Network {
             let d = d as usize;
             if g.sea[d] != 0 {
                 // the mouth: the river reaches sea level, with the width it had
-                let w = pts[pts.len() - 1].w;
-                pts.push(RPoint { w, ..point(d, 0.0) });
+                let RPoint { w, f, .. } = pts[pts.len() - 1];
+                pts.push(RPoint {
+                    w,
+                    f,
+                    ..point(d, 0.0)
+                });
                 break;
             }
             let z = f64::from(fz[d]).min(pts[pts.len() - 1].z);
@@ -256,7 +300,10 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         let room: Vec<f64> = r.pts.iter().map(|p| room_at(&net, ri, p.x, p.y)).collect();
         let mut pts = r.pts.clone();
         wander(&mut pts, g, seeds[ri], &room);
-        moved.push(Reach { pts });
+        // loops stretch the line: back to a point every 20 m
+        moved.push(Reach {
+            pts: resample(&pts, 0.02),
+        });
     }
     net.index = index_of(&moved, nt);
     net.reaches = moved;
@@ -265,9 +312,21 @@ pub fn trace(g: &Global, sd: f64) -> Network {
 
 /// Distance from (x, y) to the nearest other reach, km (at most 1 km).
 fn room_at(net: &Network, own: usize, x: f64, y: f64) -> f64 {
+    // the tiles around too: a stream just across a tile edge is not listed in this tile, and
+    // anything beyond them is more than 1 km away
     let (ti, tj) = (x.max(0.0) as usize, y.max(0.0) as usize);
+    let mut seen: Vec<u32> = Vec::new();
+    for b in tj.saturating_sub(1)..=tj + 1 {
+        for a in ti.saturating_sub(1)..=ti + 1 {
+            if a < net.nt && b < net.nt {
+                seen.extend_from_slice(net.near(a, b));
+            }
+        }
+    }
+    seen.sort_unstable();
+    seen.dedup();
     let mut best: f64 = 1.0;
-    for &ri in net.near(ti, tj) {
+    for &ri in &seen {
         if ri as usize == own {
             continue;
         }
