@@ -13,8 +13,8 @@
 //! 4. lakes keep their flat water level; the sea stays below 0.
 
 use super::global::{Global, cubic};
-use super::js::{atan2, hypot, smoothc};
-use super::noise::{fbm, rid, steer};
+use super::js::{hypot, smoothc};
+use super::noise::{fbm, rid};
 use super::rivers::{BANK, Network};
 use super::v2;
 
@@ -225,11 +225,10 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
         / (2.0 * h);
     let slope = hypot(ex, ey);
 
-    // 20 m detail: gullies down the slope, ribs along the strike, small bumps
-    // read smoothly (a nearest read would turn the strike in 100 m steps)
+    // 20 m detail (user, 4 Dec): bumpy ground, no direction and no smoothing. Its grain size
+    // drifts across the land and with the rock (soft ground fine, crystalline coarse): three
+    // sizes blended by a slow field, each with its own finer bumps, never a stretched noise.
     let age = lin(&g.age, n, fx, fy);
-    let (c2, s2) = (lin(&g.fab_c, n, fx, fy), lin(&g.fab_s, n, fx, fy));
-    let clear = hypot(c2, s2).min(1.0);
     let youth = 0.45 + 0.55 * (1.0 - age);
     let rock_k = match rock {
         v2::CRYSTALLINE => 1.0,
@@ -237,51 +236,30 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
         v2::SOFT => 0.5,
         _ => 0.85,
     };
-    let amp = (0.002 + 0.025 * slope.min(0.8)) * youth * rock_k;
-    let down = atan2(ey, ex);
-    // sharp lows (gullies) between broad spurs, running down the slope
-    // Texture (user review, 4 Dec: long steered streaks read as linear and swirly; one fixed
-    // grain size reads as lines too). Short gullies down the slope, faint ribs along the strike
-    // and isotropic roughness. The grain size drifts across the land and with the rock (soft
-    // ground fine, crystalline coarse): three sizes blended, never a stretched noise. A small
-    // warp bends the gully and rib lines.
+    let amp = (0.005 + 0.07 * slope.min(0.8)) * youth * rock_k;
     let grain_k = match rock {
-        0 => 0.3,
-        2 => -0.35,
-        3 => 0.15,
+        v2::CRYSTALLINE => 0.3,
+        v2::SOFT => -0.35,
+        v2::VOLCANIC => 0.15,
         _ => 0.0,
     };
-    let t = (0.5 + 2.5 * (fbm(x / 3.0, y / 3.0, sd + 517.0, 2) - 0.5) + grain_k).clamp(0.0, 1.0);
+    // the slope moves the grain size and the weight of each size: `mid` is 1 on moderate
+    // slopes, 0 on flat ground and steep faces
+    let mid = smoothc(0.04, 0.2, slope) * smoothc(0.75, 0.45, slope);
+    // (user, 4 Dec): flat ground and steep faces favour the large bumps, moderate slopes the
+    // small ones; +1 large, -1 small
+    let coarse = 1.0 - 2.0 * mid;
+    let t = (0.5 + 2.5 * (fbm(x / 3.0, y / 3.0, sd + 517.0, 2) - 0.5) + grain_k + 0.45 * coarse)
+        .clamp(0.0, 1.0);
     let (w0, w2) = ((1.0 - 2.0 * t).max(0.0), (2.0 * t - 1.0).max(0.0));
     let w1 = 1.0 - w0 - w2;
-    let wx = x + 0.12 * (fbm(x / 0.4, y / 0.4, sd + 518.0, 2) - 0.5);
-    let wy = y + 0.12 * (fbm(x / 0.4, y / 0.4, sd + 519.0, 2) - 0.5);
-    let sa = 0.5 * atan2(s2, c2);
-    let gully_at = |l: f64, so: f64| {
-        0.55 - steer(down, 0.55, |c, s| {
-            rid(
-                (wx * c + wy * s) / (3.0 * l),
-                (-wx * s + wy * c) / l,
-                sd + so,
-                2,
-            )
-        })
+    let bumps = |l: f64, so: f64| {
+        0.8 * (1.0 + 0.3 * coarse) * (rid(x / l, y / l, sd + so, 3) - 0.55)
+            + 0.5
+                * (1.0 - 0.5 * coarse)
+                * (fbm(x / (0.4 * l), y / (0.4 * l), sd + so + 1.0, 3) - 0.5)
     };
-    let gully = w0 * gully_at(0.08, 520.0) + w1 * gully_at(0.15, 515.0) + w2 * gully_at(0.3, 521.0);
-    let rib = steer(sa, 0.55, |c, s| {
-        rid(
-            (wx * c + wy * s) / 0.6,
-            (-wx * s + wy * c) / 0.2,
-            sd + 516.0,
-            2,
-        )
-    }) - 0.55;
-    let rough_at = |l: f64, so: f64| rid(x / l, y / l, sd + so, 3) - 0.55;
-    let rough = 0.8
-        * (w0 * rough_at(0.12, 522.0) + w1 * rough_at(0.25, 513.0) + w2 * rough_at(0.5, 523.0))
-        + 0.4 * (fbm(x / 0.1, y / 0.1, sd + 514.0, 3) - 0.5);
-    let steep = smoothc(0.04, 0.25, slope);
-    let tex = 0.6 * steep * gully + 0.3 * clear * rib + 0.7 * rough;
+    let tex = w0 * bumps(0.12, 522.0) + w1 * bumps(0.25, 513.0) + w2 * bumps(0.5, 524.0);
 
     // rivers: the channel at its water level, banks down to it, detail fading near it
     let (ti, tj) = (cx / CELLS, cy / CELLS);
