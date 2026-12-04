@@ -2,3 +2,7 @@
 [workspace]
 members = ["core"]
 resolver = "3"
+
+# Tests build world terrain (hundreds of thousands of cells): optimise them, or they crawl.
+[profile.test]
+opt-level = 2

@@ -187,9 +187,10 @@ pub fn erode(
     soft: &[f64],
     age: &[f32],
     sd: f64,
+    opts: &ErodeOpts,
 ) {
     let nn = n * n;
-    let iters = if n > 250 { 10 } else { 16 };
+    let iters = opts.iters.unwrap_or(if n > 250 { 10 } else { 16 });
     let kc = 0.16 * (r / 3.0).clamp(0.4, 1.5) / sqrt(kmpp);
     let mut down = vec![-1i64; nn];
     let mut dist = vec![kmpp; nn];
@@ -217,9 +218,9 @@ pub fn erode(
                 acc[d] += acc[k];
             }
         }
-        // cut, from the outlets upstream
+        // cut, from the outlets upstream (only where enough ground drains in for a channel)
         for &k in &order {
-            if down[k] < 0 {
+            if down[k] < 0 || acc[k] < opts.min_area {
                 continue;
             }
             let d = down[k] as usize;
@@ -238,23 +239,45 @@ pub fn erode(
             e[k] = floor.max(f64::from(e[k]).min(h - cut)) as f32;
         }
         // slopes relax (more on old ground and soft rock); soft rock wears down a little
-        let e2 = e.to_vec();
-        for k in 0..nn {
-            let (i, j) = (k % n, k / n);
-            if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
-                continue;
+        for step in 0..opts.diffuse_steps {
+            let wear = if step == 0 { 1.0 } else { 0.0 };
+            let e2 = e.to_vec();
+            for k in 0..nn {
+                let (i, j) = (k % n, k / n);
+                if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
+                    continue;
+                }
+                let a = f64::from(age[k]);
+                let c = (0.06 * (1.0 + 1.5 * a) * (0.7 + 0.3 * soft[k])).min(0.2);
+                let lap = f64::from(e2[k - 1])
+                    + f64::from(e2[k + 1])
+                    + f64::from(e2[k - n])
+                    + f64::from(e2[k + n])
+                    - 4.0 * f64::from(e2[k]);
+                let ek = f64::from(e2[k]);
+                e[k] = (ek + c * lap - wear * 0.003 * soft[k] * (1.0 + a) * ek.max(0.0)) as f32;
             }
-            let a = f64::from(age[k]);
-            let c = (0.06 * (1.0 + 1.5 * a) * (0.7 + 0.3 * soft[k])).min(0.2);
-            let lap = f64::from(e2[k - 1])
-                + f64::from(e2[k + 1])
-                + f64::from(e2[k - n])
-                + f64::from(e2[k + n])
-                - 4.0 * f64::from(e2[k]);
-            let ek = f64::from(e2[k]);
-            e[k] = (ek + c * lap - 0.003 * soft[k] * (1.0 + a) * ek.max(0.0)) as f32;
         }
     }
+}
+
+/// Settings of `erode` for a scale. `WORLD` is the frozen world-sheet erosion (generator v2):
+/// never change it.
+pub struct ErodeOpts {
+    /// Passes; None: 10 on large grids, 16 otherwise.
+    pub iters: Option<usize>,
+    /// Smallest water (rain-weighted drainage area, km²) that cuts a channel.
+    pub min_area: f64,
+    /// Slope-relaxing steps per pass.
+    pub diffuse_steps: usize,
+}
+
+impl ErodeOpts {
+    pub const WORLD: ErodeOpts = ErodeOpts {
+        iters: None,
+        min_area: 0.0,
+        diffuse_steps: 1,
+    };
 }
 
 /// The downhill neighbour cell k drains to (-1 if none) and the distance to it, km. Chosen by
