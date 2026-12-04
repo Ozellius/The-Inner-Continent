@@ -426,14 +426,10 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let cell = gk * gk;
     let mut area = vec![0f32; nn];
     let mut q = vec![0f32; nn];
-    // the discharge left after bed losses (prototype hydroNet: in dry country water soaks into
-    // the bed, a fixed loss per km, so small streams dry out and big rivers barely notice)
-    let mut qe = vec![0f32; nn];
     for k in 0..nn {
         if sea[k] == 0 {
             area[k] = cell as f32;
             q[k] = (cell * runoff_m(f64::from(p[k]), f64::from(t[k]))) as f32;
-            qe[k] = q[k];
         }
     }
     for &k in &order {
@@ -480,23 +476,24 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             let d = d as usize;
             area[d] += area[k];
             q[d] += q[k];
-            let dry = dry_k(f64::from(p[k]));
-            let loss = (0.15 + 1.6 * dry) * 0.6 * dry; // per km
-            let step = if d % n != k % n && d / n != k / n {
-                1.414 * gk
-            } else {
-                gk
-            };
-            qe[d] += (f64::from(qe[k]) - loss * step).max(0.0) as f32;
         }
     }
-    let flow = (0..nn)
+    // flow all year: discharge over what a stream needs to run all year (prototype: 0.15, or 1
+    // on limestone, + 1.6 × dryness). Flow only grows downstream (user, 4 Dec): no bed losses,
+    // and a stream that runs all year never turns intermittent further down.
+    let mut flow: Vec<f32> = (0..nn)
         .map(|k| {
-            // prototype: perm = (0.15, or 1 on limestone) + 1.6 × dryness
             let perm = if lith[k] == 1 { 1.0 } else { 0.15 } + 1.6 * dry_k(f64::from(p[k]));
-            (f64::from(qe[k]) / perm) as f32
+            (f64::from(q[k]) / perm) as f32
         })
         .collect();
+    for &k in &order {
+        let d = down[k];
+        if sea[k] == 0 && d >= 0 {
+            let d = d as usize;
+            flow[d] = flow[d].max(flow[k]);
+        }
+    }
     Global {
         n,
         m: gk * 1000.0,
