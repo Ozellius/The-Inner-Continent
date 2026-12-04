@@ -18,6 +18,7 @@ use std::f64::consts::PI;
 use super::biomes::Biome;
 use super::js::{AtlasHeap, Stream, atan2, cos, exp, hypot, log10, pow, round, sin, smoothc, sqrt};
 use super::noise::{fbm, h2, rid};
+use super::v2::{self, smooth};
 
 /// The plate setting that shapes a world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,10 +73,17 @@ pub struct WorldSettings {
     pub setting: Option<Setting>,
     /// Diversity (D), 0..1: from a uniform world to a mosaic.
     pub diversity: f64,
+    /// Generator version (G). Absent in the Atlas notation, which means 1 (the Atlas port).
+    pub version: u32,
+    /// Age diversity (Y), 0..1, from version 2: 0 all ranges share the setting's age, 1 young
+    /// and sharp ranges stand beside old, worn ones. Required in version 2 codes.
+    pub age_diversity: f64,
 }
 
 impl WorldSettings {
-    /// Reads the Atlas notation, for example `S100_R3_T10_P900_C1_W1_Acollision_D0.85`.
+    /// Reads the Atlas notation, for example `S100_R3_T10_P900_C1_W1_Acollision_D0.85`,
+    /// optionally with a generator version in front: `G2_S100_...`. No G means version 1.
+    /// Version 2 adds the age diversity: `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5`.
     pub fn parse(code: &str) -> Result<WorldSettings, String> {
         let mut parts = std::collections::HashMap::new();
         for part in code.trim().split('_') {
@@ -97,7 +105,18 @@ impl WorldSettings {
         } else {
             Some(Setting::from_name(set).ok_or(format!("{code}: unknown setting {set}"))?)
         };
+        let version = match parts.get("G") {
+            None => 1,
+            Some(v) => v
+                .parse::<u32>()
+                .ok()
+                .filter(|v| (1..=super::GENERATOR_VERSION).contains(v))
+                .ok_or(format!("{code}: unknown generator version G{v}"))?,
+        };
+        let age_diversity = if version >= 2 { num("Y")? } else { 0.0 };
         Ok(WorldSettings {
+            version,
+            age_diversity,
             size_km: num("S")?,
             relief: num("R")?,
             t0: num("T")?,
@@ -156,6 +175,17 @@ pub struct World {
     pub down: Vec<i32>,
     /// Rock: 0 crystalline, 1 limestone, 2 soft, 3 volcanic.
     pub lith: Vec<u8>,
+    /// Lakes (v2): 1 fresh, 2 salt, 0 none. Always 0 in v1.
+    pub lake: Vec<u8>,
+    /// Structural grain (v2): direction mountain structures run, radians 0..π (0 = east,
+    /// toward south as rows go down). For the detail maps: crests follow it. 0 in v1.
+    pub grain: Vec<f32>,
+    /// How clear the grain is (v2), 0..1: below about 0.3, follow drainage and slope instead.
+    pub grain_k: Vec<f32>,
+    /// Age of the relief (v2): 0 young and sharp, 1 old and worn. For the detail maps.
+    pub age: Vec<f32>,
+    /// Ice of the last cold age (v2), 0..1: where valleys are U-shaped (cirques, troughs).
+    pub ice: Vec<f32>,
     /// Height of volcanoes above the ground, km.
     pub vh: Vec<f32>,
     /// Biome weights: for cell k and candidate c, `w[k * cand.len() + c]`; each land cell sums to 1.
@@ -181,6 +211,37 @@ struct Belt {
     w: f64,
     l: f64,
     h: f64,
+    /// v2: how the belt bends along its length (see `Bend`).
+    bend: Bend,
+    /// v2: 0 young, 1 old.
+    age: f64,
+}
+
+/// v2: a sideways offset along a structure's length, so belts, massifs and the rift axis
+/// curve and wander instead of running straight. All zero in v1.
+#[derive(Clone, Copy, Default)]
+struct Bend {
+    /// Wander: amplitude of a slow noise offset, km.
+    amp: f64,
+    /// Wavelength of the wander, km.
+    wl: f64,
+    /// Arc: offset grows as curv * u² / len (km); sign gives the side.
+    curv: f64,
+    len: f64,
+    seed: f64,
+}
+
+impl Bend {
+    fn at(&self, u: f64) -> f64 {
+        if self.amp == 0.0 && self.curv == 0.0 {
+            return 0.0;
+        }
+        self.amp * (fbm(u / self.wl, 0.37, self.seed, 2) - 0.5) * 2.0 + self.curv * u * u / self.len
+    }
+    /// Angle of the bent line at u, relative to the straight direction.
+    fn turn(&self, u: f64) -> f64 {
+        libm::atan((self.at(u + 1.0) - self.at(u - 1.0)) / 2.0)
+    }
 }
 
 struct Massif {
@@ -191,11 +252,27 @@ struct Massif {
     b: f64,
     h: f64,
     ov: bool,
+    /// v2: bend of an elongated massif (zero for ovoid ones and in v1).
+    bend: Bend,
+    /// v2: 0 young, 1 old.
+    age: f64,
 }
 
 enum Singular {
     Inselberg { x: f64, y: f64, r: f64, h: f64 },
     Scarp { x: f64, y: f64, ang: f64, h: f64 },
+}
+
+/// v2: a raised plateau (see `plateau_k` in `generate`).
+struct Plateau {
+    /// Height added, km.
+    h: f64,
+    /// How far it reaches from the range, km.
+    depth: f64,
+    /// Half its length along the range, km.
+    len: f64,
+    /// Which side of the axis (+1 or -1).
+    side: f64,
 }
 
 struct Fold {
@@ -271,6 +348,24 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     if setting == Setting::Subduction && coast {
         trend1 = PI / 2.0 + (rnd.next() - 0.5) * 0.25; // the range follows the coast
     }
+    // ---- generator v2: every new draw comes from its own stream, so v1 worlds keep theirs ----
+    let v2 = ws.version >= 2;
+    let mut rnd4 = Stream::new(sd * 7919.0 + s + 5.0);
+    if v2 && setting == Setting::Rift && coast && rnd4.next() < 0.75 {
+        trend1 = (rnd4.next() - 0.5) * 1.2; // a rift that reaches the coast, so the sea runs in
+    }
+    // the tectonic axis wanders and arcs instead of running straight
+    let ax_bend = if v2 {
+        Bend {
+            amp: (0.06 + 0.08 * rnd4.next()) * s,
+            wl: 0.4 * s,
+            curv: (rnd4.next() - 0.5) * 0.8,
+            len: s,
+            seed: sd + 300.0,
+        }
+    } else {
+        Bend::default()
+    };
     let tc = cos(trend1);
     let ts = sin(trend1);
     let ax_x = if setting == Setting::Subduction {
@@ -281,8 +376,80 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     let ax_y = (0.3 + 0.4 * rnd.next()) * s;
     let basin_side = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
     let arc_off = 0.13 * s;
-    let across_ax = |x: f64, y: f64| -(x - ax_x) * ts + (y - ax_y) * tc;
     let along_ax = |x: f64, y: f64| (x - ax_x) * tc + (y - ax_y) * ts;
+    // v2: one large, smooth bend of the whole tectonic frame (oroclines): ranges, rifts, the
+    // coast and the volcano lines all bend together across the map
+    let big_warp = |x: f64, y: f64| -> (f64, f64) {
+        if !v2 {
+            return (0.0, 0.0);
+        }
+        let f = 0.9 * s;
+        (
+            0.4 * s * (fbm(x / f, y / f, sd + 305.0, 2) - 0.5),
+            0.4 * s * (fbm(x / f + 13.0, y / f, sd + 306.0, 2) - 0.5),
+        )
+    };
+    // v2: sideways offset of the axis at u: the wander, plus for a rift a staircase of
+    // segments that step sideways (en echelon basins joined by transfer zones)
+    let ax_off = |u: f64| -> f64 {
+        if !v2 {
+            return 0.0;
+        }
+        let mut o = ax_bend.at(u);
+        if setting != Setting::Stable {
+            // rift: short, strongly offset segments; ranges: longer, milder ones
+            let (seg, step) = if setting == Setting::Rift {
+                (0.22, 0.09)
+            } else {
+                (0.3, 0.035)
+            };
+            let t = u / (seg * s) + 0.37;
+            let i0 = t.floor();
+            let f = smoothc(0.3, 0.7, t - i0);
+            let o0 = h2(i0, 3.0, sd + 325.0) - 0.5;
+            let o1 = h2(i0 + 1.0, 3.0, sd + 325.0) - 0.5;
+            o += (o0 + (o1 - o0) * f) * step * s;
+        }
+        o
+    };
+    let across_ax = |x: f64, y: f64| {
+        let a = -(x - ax_x) * ts + (y - ax_y) * tc;
+        if v2 { a - ax_off(along_ax(x, y)) } else { a }
+    };
+    // v2 rift: the trench's width varies along its length
+    let rift_w = |l: f64| {
+        if v2 {
+            0.7 + 0.6 * fbm(l / (0.25 * s), 1.7, sd + 320.0, 2)
+        } else {
+            1.0
+        }
+    };
+    // v2 rift: which part of the trench floor is under water (0..1). A rift that runs toward the
+    // coast lets the sea in from its shore end (a gulf); a rift parallel to the coast, or
+    // landlocked, holds lakes away from the map border.
+    let gulf_end = if tc.abs() > 0.3 {
+        if tc > 0.0 { -1.0 } else { 1.0 }
+    } else if v2 && setting == Setting::Rift && rnd4.next() < 0.5 {
+        -1.0
+    } else {
+        1.0
+    };
+    let gulf_reach = if v2 && setting == Setting::Rift {
+        (rnd4.next() - 0.5) * 0.6 * s
+    } else {
+        0.0
+    };
+    let flood = |x: f64, y: f64| -> f64 {
+        let l = along_ax(x, y);
+        if coast && tc.abs() > 0.5 {
+            smoothc(gulf_reach - 0.04 * s, gulf_reach + 0.04 * s, l * gulf_end)
+                * (0.75 + 0.5 * fbm(l / (0.12 * s), 5.3, sd + 323.0, 2))
+        } else {
+            let edge = x.min(y).min(s - x).min(s - y);
+            smoothc(0.55, 0.65, fbm(l / (0.15 * s), 6.7, sd + 324.0, 2))
+                * smoothc(0.04 * s, 0.1 * s, edge)
+        }
+    };
     // ground that sinks (0..1) with the setting
     let sink = |x: f64, y: f64| -> f64 {
         let a = across_ax(x, y);
@@ -290,7 +457,10 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         let fade = smoothc(0.7 * s, 0.45 * s, l);
         match setting {
             Setting::Collision => fade * exp(-pow((a - basin_side * 0.16 * s) / (0.07 * s), 2.0)),
-            Setting::Rift => fade * smoothc(0.045 * s, 0.02 * s, a.abs()),
+            Setting::Rift => {
+                let w = rift_w(along_ax(x, y));
+                fade * smoothc(0.045 * s * w, 0.02 * s * w, a.abs())
+            }
             Setting::Subduction => smoothc(0.1 * s, 0.22 * s, a) * 0.6,
             Setting::Stable => 0.0,
         }
@@ -300,9 +470,20 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         if setting != Setting::Rift {
             return 0.0;
         }
-        let a = across_ax(x, y).abs();
-        smoothc(0.7 * s, 0.45 * s, along_ax(x, y).abs())
-            * exp(-pow((a - 0.07 * s) / (0.04 * s), 2.0))
+        let ac = across_ax(x, y);
+        let a = ac.abs();
+        let l = along_ax(x, y);
+        // v2: a half-graben: one shoulder stands higher, and the high side swaps along the
+        // trench; the shoulders break into segments
+        let side = if v2 {
+            let pol = smoothc(0.35, 0.65, fbm(l / (0.3 * s), 2.9, sd + 321.0, 2));
+            let pol = if ac > 0.0 { pol } else { 1.0 - pol };
+            (0.3 + 1.1 * pol) * (0.55 + 0.6 * fbm(l / (0.08 * s), 4.1, sd + 322.0, 2))
+        } else {
+            1.0
+        };
+        side * smoothc(0.7 * s, 0.45 * s, l.abs())
+            * exp(-pow((a - 0.07 * s * rift_w(l)) / (0.04 * s), 2.0))
     };
 
     // ---- volcanism ----
@@ -331,7 +512,10 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         Setting::Collision => vec![("field", 0.55), ("single", 0.3), ("caldera", 0.15)],
         Setting::Stable => vec![("traps", 0.4), ("shield", 0.3), ("field", 0.3)],
     };
-    let on_ax = |u: f64, v: f64| (ax_x + u * tc - v * ts, ax_y + u * ts + v * tc);
+    let on_ax = |u: f64, v: f64| {
+        let v = v + ax_off(u);
+        (ax_x + u * tc - v * ts, ax_y + u * ts + v * tc)
+    };
     let ctx = VolcCtx {
         s,
         setting,
@@ -353,6 +537,27 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     if rnd3.next() < p_extra * (pow(s * s / 1e4, 0.4) / 3.0).min(1.0) {
         add_province(&ctx, &sty, &mut rnd3, &mut eds, &mut vpn);
     }
+    if v2 {
+        // the ground is drawn from warped positions; move volcanoes so they stay on their line
+        for g in eds.iter_mut() {
+            let (dx, dy) = big_warp(g.x, g.y);
+            g.x -= dx;
+            g.y -= dy;
+        }
+    }
+
+    // v2: age of the ranges. The setting gives the usual age (an active collision is young, an
+    // old shield old); the age diversity spreads the other ranges around it.
+    let base_age = match setting {
+        Setting::Collision => 0.15,
+        Setting::Subduction => 0.1,
+        Setting::Rift => 0.35,
+        Setting::Stable => 0.8,
+    };
+    let yd = ws.age_diversity;
+    let spread_age = |a: f64, w: f64, u: f64| (a + yd * w * (2.0 * u - 1.0)).clamp(0.0, 1.0);
+    // height of a range of age a, relative to one of the setting's usual age
+    let age_h = |a: f64| (1.0 - 0.7 * a) / (1.0 - 0.7 * base_age);
 
     // ---- belts and massifs ----
     let n_b = match setting {
@@ -380,7 +585,34 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         let w = (0.06 + 0.05 * rnd.next()) * s;
         let l = (0.7 + 0.6 * rnd.next()) * s;
         let h = if bq > 0 { 0.55 + 0.3 * rnd.next() } else { 1.0 };
-        belts.push(Belt { x, y, a, w, l, h });
+        let bend = if !v2 {
+            Bend::default()
+        } else if bq == 0 {
+            ax_bend // the main belt lies on the axis
+        } else {
+            Bend {
+                amp: (0.03 + 0.05 * rnd4.next()) * s,
+                wl: 0.35 * s,
+                curv: (rnd4.next() - 0.5) * 0.8,
+                len: l,
+                seed: sd + 330.0 + bq as f64,
+            }
+        };
+        let age = if v2 && bq > 0 {
+            spread_age(base_age, 0.8, rnd4.next())
+        } else {
+            base_age
+        };
+        belts.push(Belt {
+            x,
+            y,
+            a,
+            w,
+            l,
+            h,
+            bend,
+            age,
+        });
     }
     let n_m = match setting {
         Setting::Stable => (2.0 + round(s / 80.0)).min(20.0),
@@ -390,7 +622,11 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     let mut massifs = Vec::new();
     for q in 0..n_m {
         let mut ovoid = rnd.next() < 0.35;
-        let mut tr = if rnd.next() < 0.65 {
+        let r_tr = rnd.next();
+        // v2: the bent line the massif lies along, and where on it
+        let mut follow: Option<(Bend, f64)> = None;
+        let mut belt_age: Option<f64> = None;
+        let mut tr = if r_tr < 0.65 {
             trend1
         } else if rnd.next() < 0.75 {
             trend2
@@ -401,12 +637,19 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         let (mut px0, mut py0);
         if !belts.is_empty() && rnd.next() < 0.8 {
             let bt = &belts[(rnd.next() * belts.len() as f64).floor() as usize];
+            belt_age = Some(bt.age);
             let u0 = (rnd.next() - 0.5) * bt.l;
             let v0 = (rnd.next() - 0.5) * 2.0 * bt.w;
             px0 = bt.x + u0 * cos(bt.a) - v0 * sin(bt.a);
             py0 = bt.y + u0 * sin(bt.a) + v0 * cos(bt.a);
+            if v2 {
+                let off = bt.bend.at(u0);
+                px0 -= off * sin(bt.a);
+                py0 += off * cos(bt.a);
+            }
             if rnd.next() < 0.5 {
                 tr = bt.a + (rnd.next() - 0.5) * 0.3;
+                follow = Some((bt.bend, u0));
             }
         } else {
             px0 = (0.18 + 0.8 * rnd.next()) * s;
@@ -416,9 +659,14 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             let sd2 = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
             let u3 = (rnd.next() - 0.5) * 0.9 * s;
             let v3 = sd2 * (0.06 + 0.04 * rnd.next()) * s;
-            px0 = ax_x + u3 * tc - v3 * ts;
-            py0 = ax_y + u3 * ts + v3 * tc;
+            if v2 {
+                (px0, py0) = on_ax(u3, v3);
+            } else {
+                px0 = ax_x + u3 * tc - v3 * ts;
+                py0 = ax_y + u3 * ts + v3 * tc;
+            }
             tr = trend1;
+            follow = Some((ax_bend, u3));
             ovoid = rnd.next() < 0.3;
         }
         let mut hh = if q == 0 { 1.0 } else { 0.35 + 0.6 * rnd.next() };
@@ -433,6 +681,36 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         } else {
             len * (0.12 + 0.1 * rnd.next())
         };
+        // v2: follow the bent line's local direction, turn more freely, and bend
+        let age = if v2 {
+            match belt_age {
+                Some(a) => spread_age(a, 0.85, rnd4.next()),
+                None => spread_age(base_age, 1.0, rnd4.next()),
+            }
+        } else {
+            0.0
+        };
+        let (ang, bend) = if v2 {
+            if follow.is_none() && r_tr < 0.65 {
+                follow = Some((ax_bend, along_ax(px0, py0)));
+            }
+            let turn = follow.map_or(0.0, |(bd, u)| bd.turn(u));
+            let ang = ang + turn + (rnd4.next() - 0.5) * 0.6 * dv;
+            let bend = if ovoid {
+                Bend::default()
+            } else {
+                Bend {
+                    amp: a * (0.08 + 0.12 * rnd4.next()),
+                    wl: 0.6 * a,
+                    curv: (rnd4.next() - 0.5) * 0.6,
+                    len: a,
+                    seed: sd + 340.0 + q as f64,
+                }
+            };
+            (ang, bend)
+        } else {
+            (ang, Bend::default())
+        };
         massifs.push(Massif {
             x: px0,
             y: py0,
@@ -441,6 +719,8 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             b,
             h: hh,
             ov: ovoid,
+            bend,
+            age,
         });
     }
     let mut sing = Vec::new();
@@ -462,6 +742,63 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             h,
         });
     }
+
+    // ---- v2: a plateau beside the main range (Altiplano, Tibet), a broad dome around a rift,
+    // or a raised shield; plus broad regional swells, so land is not all at one low level ----
+    let plateau = if v2 {
+        let chance = match setting {
+            Setting::Collision => 0.55,
+            Setting::Subduction => 0.5,
+            Setting::Rift => 0.6,
+            Setting::Stable => 0.35,
+        };
+        if rnd4.next() < chance {
+            Some(Plateau {
+                h: r.min(3.0) * (0.25 + 0.25 * rnd4.next()),
+                depth: (0.15 + 0.25 * rnd4.next()) * s,
+                len: (0.5 + 0.4 * rnd4.next()) * s,
+                // behind the range: away from the foreland basin, away from the ocean trench
+                side: match setting {
+                    Setting::Collision => -basin_side,
+                    _ => {
+                        if ts >= 0.0 {
+                            -1.0
+                        } else {
+                            1.0
+                        }
+                    }
+                },
+            })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let plateau_k = |x: f64, y: f64| -> f64 {
+        let Some(pl) = &plateau else {
+            return 0.0;
+        };
+        let f = 0.06 * s;
+        let rag = 0.06 * s * (fbm(x / f, y / f, sd + 351.0, 3) - 0.5) * 2.0;
+        match setting {
+            Setting::Stable => smoothc(
+                0.5,
+                0.58,
+                fbm(x / (0.4 * s), y / (0.4 * s), sd + 350.0, 2) + rag / s,
+            ),
+            Setting::Rift => {
+                smoothc(pl.depth, 0.6 * pl.depth, across_ax(x, y).abs() + rag)
+                    * smoothc(pl.len, 0.7 * pl.len, along_ax(x, y).abs())
+            }
+            _ => {
+                let d = across_ax(x, y) * pl.side + rag;
+                smoothc(0.03 * s, 0.08 * s, d)
+                    * smoothc(pl.depth, pl.depth - 0.06 * s, d)
+                    * smoothc(pl.len, 0.7 * pl.len, along_ax(x, y).abs())
+            }
+        }
+    };
 
     // ---- plains, fold belts, tepuis (own stream) ----
     let mut rnd2 = Stream::new(sd * 3571.0 + s + 17.0);
@@ -514,6 +851,15 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         }
     }
 
+    // v2: what the geology and erosion need from the ground loop
+    let v2n = if v2 { nn } else { 0 };
+    let mut core_g = vec![0f32; v2n];
+    let mut age_g = vec![0f32; v2n];
+    let mut sink_g = vec![0f32; v2n];
+    let mut plat_g = vec![0f32; v2n];
+    let mut rift_lake_g = vec![0f32; v2n];
+    let gulf_open = coast && tc.abs() > 0.5;
+
     // ---- the ground, cell by cell ----
     for j in 0..n {
         for i in 0..n {
@@ -523,16 +869,44 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             let sc = (s / 3.0).max(40.0);
             let wx = x + 0.06 * s * (fbm(x / sc, y / sc, sd + 1.0, 3) - 0.5);
             let wy = y + 0.06 * s * (fbm(x / sc + 7.0, y / sc, sd + 2.0, 3) - 0.5);
+            // v2: a second, finer warp breaks straight edges
+            let (wx, wy) = if v2 {
+                let sc2 = 0.35 * sc;
+                (
+                    wx + 0.05 * s * (fbm(x / sc2, y / sc2, sd + 303.0, 3) - 0.5) + big_warp(x, y).0,
+                    wy + 0.05 * s * (fbm(x / sc2 + 11.0, y / sc2, sd + 304.0, 3) - 0.5)
+                        + big_warp(x, y).1,
+                )
+            } else {
+                (wx, wy)
+            };
             let (mut hi, mut lo2, mut up) = (0.0f64, 0.0f64, 0.0f64);
+            let (mut hi_age, mut up_age) = (base_age, base_age);
             for bt in &belts {
                 let dx0 = wx - bt.x;
                 let dy0 = wy - bt.y;
                 let al0 = dx0 * cos(bt.a) + dy0 * sin(bt.a);
-                let ac0 = -dx0 * sin(bt.a) + dy0 * cos(bt.a);
-                up = up.max(
-                    bt.h * exp(-pow(ac0 / (bt.w * 1.8), 2.0))
-                        * smoothc(bt.l * 0.75, bt.l * 0.45, al0.abs()),
-                );
+                let ac0 = -dx0 * sin(bt.a) + dy0 * cos(bt.a) - bt.bend.at(al0);
+                // v2: height and width change along the range (segments, saddles, knots)
+                let (hm, wm) = if v2 {
+                    let sb = bt.bend.seed;
+                    (
+                        0.4 + 0.9 * smoothc(0.3, 0.7, fbm(al0 / (0.18 * s), 0.5, sb + 7.0, 2)),
+                        0.7 + 0.6 * smoothc(0.3, 0.7, fbm(al0 / (0.25 * s), 1.5, sb + 8.0, 2)),
+                    )
+                } else {
+                    (1.0, 1.0)
+                };
+                let ah = if v2 { age_h(bt.age) } else { 1.0 };
+                let val = bt.h
+                    * hm
+                    * ah
+                    * exp(-pow(ac0 / (bt.w * 1.8 * wm), 2.0))
+                    * smoothc(bt.l * 0.75, bt.l * 0.45, al0.abs());
+                if val > up {
+                    up = val;
+                    up_age = bt.age;
+                }
             }
             for (q2, g) in massifs.iter().enumerate() {
                 let q2 = q2 as f64;
@@ -541,7 +915,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 let dx = wx - g.x;
                 let dy = wy - g.y;
                 let al = dx * ca + dy * sa;
-                let ac = -dx * sa + dy * ca;
+                let ac = -dx * sa + dy * ca - g.bend.at(al);
                 let rr = hypot(al / g.a, ac / g.b);
                 if rr > 1.6 {
                     continue;
@@ -571,10 +945,17 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                             3,
                         )
                 };
-                let v = g.h * env * if g.ov { 0.75 + 0.25 * tex } else { tex };
+                // v2: old massifs are lower and rounder
+                let (tex, ah) = if v2 {
+                    (tex + (0.75 - tex) * 0.9 * g.age, age_h(g.age))
+                } else {
+                    (tex, 1.0)
+                };
+                let v = g.h * ah * env * if g.ov { 0.75 + 0.25 * tex } else { tex };
                 if v > hi {
                     lo2 = hi;
                     hi = v;
+                    hi_age = g.age;
                 } else if v > lo2 {
                     lo2 = v;
                 }
@@ -597,7 +978,32 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                         + 0.12 * fbm(x / 45.0, y / 45.0, sd + 5.0, 3))
                 + 0.04
                 + r * 0.45 * shoulder(wx, wy);
+            if v2 {
+                let f = 0.5 * s;
+                e += plateau.as_ref().map_or(0.0, |pl| pl.h * plateau_k(wx, wy))
+                    + r.min(1.0) * 0.3 * smoothc(0.35, 0.65, fbm(x / f, y / f, sd + 360.0, 2));
+            }
             e = e * (1.0 - 0.85 * sink(wx, wy)) + 0.02 * sink(wx, wy);
+            // v2: the sea fills part of a rift that opens to the coast; other rifts keep the
+            // flooded stretch for lakes, dug after erosion
+            let rift_flood = if v2 && setting == Setting::Rift {
+                sink(wx, wy) * flood(wx, wy)
+            } else {
+                0.0
+            };
+            let rift_sea = gulf_open && rift_flood > 0.5;
+            if v2 {
+                let w_up = 0.28 * up;
+                core_g[k] = (m + w_up).min(1.15) as f32;
+                age_g[k] = if m + w_up > 0.05 {
+                    ((hi * hi_age + w_up * up_age) / (hi + w_up).max(1e-9)) as f32
+                } else {
+                    base_age as f32
+                };
+                sink_g[k] = sink(wx, wy) as f32;
+                plat_g[k] = plateau_k(wx, wy) as f32;
+                rift_lake_g[k] = if gulf_open { 0.0 } else { rift_flood as f32 };
+            }
             if let Some(f) = &fold {
                 let fa = across_ax(wx, wy) * basin_side / s;
                 let fl = along_ax(wx, wy).abs();
@@ -695,6 +1101,12 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             // the shore: a warped land field, fractal, so it makes peninsulas, bays, capes and islands
             let mut lc = 1e9;
             if coast {
+                let (x, y) = if v2 {
+                    let (dx, dy) = big_warp(x, y);
+                    (x + dx, y + dy)
+                } else {
+                    (x, y)
+                };
                 let cwx =
                     x + 0.1 * s * (fbm(x / (0.25 * s), y / (0.25 * s), sd + 90.0, 3) - 0.5) * 4.0;
                 let cwy = y + 0.1
@@ -711,7 +1123,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 }
                 lc = cwx - 0.16 * s - nz + 8.0 * (e - 0.3).max(0.0);
             }
-            if lc < 0.0 {
+            if lc < 0.0 || rift_sea {
                 sea[k] = 1;
                 e = -0.05;
             } else {
@@ -724,14 +1136,87 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 .max(0.01);
             }
             e_grid[k] = e as f32;
-            dsea[k] = if coast { lc.max(0.0) as f32 } else { 1e9 };
+            dsea[k] = if !coast {
+                1e9
+            } else if rift_sea {
+                0.0
+            } else {
+                lc.max(0.0) as f32
+            };
         }
     }
-    erode(&mut e_grid, &sea, n, kmpp, r);
+    if v2 {
+        // foothills: land near mountains is raised toward the local mean, so ranges stand on
+        // ramps and basins between massifs sit high, instead of dropping straight to the plain
+        let rad = ((0.02 * s).max(3.0) / kmpp).round().max(2.0) as usize;
+        let g: Vec<f64> = e_grid.iter().map(|&v| f64::from(v).max(0.0)).collect();
+        let bl = smooth(&g, n, rad);
+        for k in 0..nn {
+            if sea[k] == 0 {
+                let e0 = f64::from(e_grid[k]);
+                e_grid[k] = (e0 + 0.4 * (bl[k] - e0).max(0.0)) as f32;
+            }
+        }
+    }
+    // v2: rock before erosion, erosion by rain and rock, then the hollows erosion cannot make
+    let geo_lith = if v2 {
+        let st = v2::Structures {
+            core: &core_g,
+            age: &age_g,
+            sink: &sink_g,
+            plateau: &plat_g,
+            fold: &fold_grid,
+            volcano: &vc_grid,
+        };
+        v2::geology(&st, n, kmpp, s, sd, setting, dv, &mut rnd4)
+    } else {
+        Vec::new()
+    };
+    let mut ice_g = vec![0f32; v2n];
+    if v2 {
+        let wind = v2::moisture(&e_grid, &sea, n, kmpp);
+        let rain: Vec<f64> = (0..nn)
+            .map(|k| wind[k] * (1.0 + 0.5 * f64::from(e_grid[k]).max(0.0)))
+            .collect();
+        let soft: Vec<f64> = geo_lith.iter().map(|&l| v2::erodibility(l)).collect();
+        v2::erode(&mut e_grid, &sea, n, kmpp, r, &rain, &soft, &age_g, sd);
+        ice_g = v2::glaciate(&mut e_grid, &sea, n, kmpp, s, sd, ws.t0, lat);
+        v2::carve_hollows(
+            &mut e_grid,
+            &sea,
+            n,
+            kmpp,
+            sd,
+            &rift_lake_g,
+            &sink_g,
+            setting,
+        );
+    } else {
+        erode(&mut e_grid, &sea, n, kmpp, r);
+    }
+    // v2: where a cell sits in the relief: above its surroundings (ridge, > 0) or below them
+    // (valley, < 0). Valleys collect cold air; mountain biomes read it, so valleys between
+    // massifs keep the biomes of lower ground and ridges carry the high ones.
+    let tpi: Vec<f64> = if v2 {
+        let g: Vec<f64> = e_grid.iter().map(|&v| f64::from(v).max(0.0)).collect();
+        let bl = smooth(&g, n, ((3.0 / kmpp).round() as usize).max(2));
+        g.iter().zip(&bl).map(|(a, b)| a - b).collect()
+    } else {
+        Vec::new()
+    };
 
     // ---- rain and temperature: wind from the west, rain shadow behind crests ----
     let reach = 30.0 * kmpp.max(1.0);
     let trail_len = (reach / kmpp).ceil() as usize;
+    // v2: rain from moisture carried by the west wind. Air rising over new heights loses
+    // moisture (so a high range dries everything behind it, a low one barely); sinking air
+    // behind a crest is dry; the air takes moisture back slowly over land, fast over sea.
+    // The shadow's length therefore grows with the height of the range. Smoothed across rows.
+    let rain_v2 = if v2 {
+        v2::moisture(&e_grid, &sea, n, kmpp)
+    } else {
+        Vec::new()
+    };
     for j in 0..n {
         let mut trail: std::collections::VecDeque<f64> = std::collections::VecDeque::new();
         for i in 0..n {
@@ -753,19 +1238,37 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * (fbm(x2 / (s * 0.4), y2 / (s * 0.4), sd + 7.0, 3) - 0.5)
                     * 2.0,
             );
-            p_grid[k] = (ws.p0 * reg * (1.0 + 0.5 * e2) / (1.0 + 0.9 * shadow)
-                * (1.0 - inland_k * x2 / s)) as f32;
+            p_grid[k] = if v2 {
+                (ws.p0 * reg * (1.0 + 0.5 * e2) * rain_v2[k] * (1.0 - inland_k * x2 / s)) as f32
+            } else {
+                (ws.p0 * reg * (1.0 + 0.5 * e2) / (1.0 + 0.9 * shadow) * (1.0 - inland_k * x2 / s))
+                    as f32
+            };
             let d_ey = (f64::from(e_grid[(j + 1).min(n - 1) * n + i])
                 - f64::from(e_grid[j.saturating_sub(1) * n + i]))
                 / (2.0 * kmpp);
             asp[k] = (-d_ey * 20.0).clamp(-2.5, 2.5) as f32;
             t_grid[k] =
                 (ws.t0 + lat * (y2 / s - 0.5) - 6.5 * e2.max(0.0) + f64::from(asp[k])) as f32;
+            if v2 {
+                // cold air pools in valleys: up to 2 °C cooler on average
+                t_grid[k] -= (4.0 * (-tpi[k]).clamp(0.0, 0.5)) as f32;
+                // the sea evens out the climate: near the shore the mean moves up to 1.2 °C
+                // toward 12 °C (milder in cold climates, cooler in hot ones)
+                let t = f64::from(t_grid[k]);
+                let near = exp(-f64::from(dsea[k]) / 60.0);
+                t_grid[k] = (t + (12.0 - t).clamp(-6.0, 6.0) * 0.2 * near) as f32;
+            }
         }
     }
 
     // ---- rivers: fill the hollows, then let water run downhill ----
     let fz = priority_flood(&e_grid, &sea, n);
+    let mut lake = if v2 {
+        v2::find_lakes(&mut e_grid, &fz, &sea, &p_grid, n)
+    } else {
+        vec![0u8; nn]
+    };
     let mut acc = vec![0f32; nn];
     for k in 0..nn {
         acc[k] = ((f64::from(p_grid[k]) / 1000.0).max(0.05) * kmpp * kmpp) as f32;
@@ -800,6 +1303,9 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     best = k4 as i64;
                 }
             }
+        }
+        if v2 {
+            best = v2::receiver(&fz, n, k3, kmpp, sd).0;
         }
         down[k3] = best as i32;
         if best >= 0 {
@@ -889,10 +1395,24 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     }
     let mut lith = vec![0u8; nn];
     for k in 0..nn {
+        if v2 {
+            lith[k] = geo_lith[k];
+            continue;
+        }
         let xi = ((k % n) as f64 + 0.5) * kmpp;
         let yi = ((k / n) as f64 + 0.5) * kmpp;
         let wpx = xi + 0.15 * s * (fbm(xi / (0.3 * s), yi / (0.3 * s), sd + 70.0, 3) - 0.5);
         let wpy = yi + 0.15 * s * (fbm(xi / (0.3 * s) + 5.0, yi / (0.3 * s), sd + 71.0, 3) - 0.5);
+        // v2: a finer warp, so the borders between rock provinces are ragged, not straight
+        let (wpx, wpy) = if v2 {
+            let f = 0.07 * s;
+            (
+                wpx + 0.3 * s * (fbm(xi / f, yi / f, sd + 72.0, 3) - 0.5),
+                wpy + 0.3 * s * (fbm(xi / f + 9.0, yi / f, sd + 73.0, 3) - 0.5),
+            )
+        } else {
+            (wpx, wpy)
+        };
         let (mut bd, mut bi2) = (1e18, 0);
         for (pi, p2) in prov.iter().enumerate() {
             let dd = (wpx - p2.0) * (wpx - p2.0) + (wpy - p2.1) * (wpy - p2.1);
@@ -916,6 +1436,18 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             }
         }
     }
+
+    for k in 0..nn {
+        if sea[k] != 0 {
+            lake[k] = 0; // an estuary reached it
+        }
+    }
+
+    let (grain, grain_k) = if v2 {
+        v2::grain(&core_g, n, kmpp)
+    } else {
+        (vec![0f32; nn], vec![0f32; nn])
+    };
 
     // ---- biome weights ----
     let cand: Vec<&Biome> = biomes
@@ -952,7 +1484,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     let mut w_grid = vec![0f32; nn * nc];
     let mut area = vec![0f64; nc];
     for k in 0..nn {
-        if sea[k] != 0 {
+        if sea[k] != 0 || lake[k] != 0 {
             continue;
         }
         let i5 = k % n;
@@ -962,6 +1494,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         let t = f64::from(t_grid[k]);
         let lp = log10(f64::from(p_grid[k]).max(5.0));
         let e5 = f64::from(e_grid[k]);
+        let e_rel = if v2 { e5 + 0.6 * tpi[k] } else { e5 };
         let ds = f64::from(dsea[k]);
         let mut tot = 0.0;
         for (c, b) in cand.iter().enumerate() {
@@ -980,7 +1513,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                         .max(0.0));
             let rise = b.rise.unwrap_or(0.0);
             if b.kind == "relief" {
-                w *= smoothc(rise * 0.6, rise * 0.9, e5)
+                w *= smoothc(rise * 0.6, rise * 0.9, e_rel)
                     * 1.6
                     * if b.id == "sierra" {
                         if lith[k] == 0 { 1.4 } else { 0.15 }
@@ -1067,6 +1600,11 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         acc,
         down,
         lith,
+        lake,
+        grain,
+        grain_k,
+        age: if v2 { age_g } else { vec![0f32; nn] },
+        ice: if v2 { ice_g } else { vec![0f32; nn] },
         vh: vh_grid,
         w: w_grid,
         cand: cand.iter().map(|b| b.id.clone()).collect(),
@@ -1081,7 +1619,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
 
 /// Fills the hollows of a height grid so all water can flow out (priority flood from the
 /// sea and the edges), as the Atlas does before tracing rivers.
-fn priority_flood(e: &[f32], sea: &[u8], n: usize) -> Vec<f32> {
+pub(super) fn priority_flood(e: &[f32], sea: &[u8], n: usize) -> Vec<f32> {
     let nn = n * n;
     let mut fz = vec![0f32; nn];
     let mut done = vec![false; nn];

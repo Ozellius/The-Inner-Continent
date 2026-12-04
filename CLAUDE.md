@@ -27,7 +27,7 @@ The repository is the only source of truth (TRANSMISSION 228). The claude.ai Doc
 
 ## Current state
 
-- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. M1 step 1 done (TRANSMISSION 229): the world sheet is ported to Rust and matches the Atlas on 20 gate worlds (CI checks it). Next: **M1 step 2** (tile terrain), with seam safety.
+- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. M1 step 1 done (TRANSMISSION 229): the world sheet is ported to Rust and matches the Atlas on 20 gate worlds (CI checks it). Generator v2 (tailored relief, geology, rain, erosion, lakes, glaciers) frozen and merged (TRANSMISSION 233). Next: **M1 step 2** (tile terrain), with seam safety.
 - Decided (TRANSMISSION 221 to 228): title The Inner Continent; licence MIT; public repository `Ozellius/The-Inner-Continent`; CI on GitHub Actions; the repository is the single source of truth.
 - Division of work (user, 3 Dec): the user directs the game and its writing; Claude runs the technical side on its own initiative (installs, CI, GitHub, data and docs upkeep) and brings design and creative choices to the user.
 - Update this section at the end of every milestone.
@@ -59,7 +59,7 @@ The repository is the only source of truth (TRANSMISSION 228). The claude.ai Doc
 
 ## Determinism
 
-- A world code = generator version + seed (GM3). Same code, same world, forever.
+- A world code = generator version + world settings + seed (GM3, TRANSMISSION 230), e.g. `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` (v2 adds Y, age diversity). Same code, same world, forever.
 - Any change to generation output raises the generator version. Old codes must keep rebuilding old worlds.
 - Use explicit, separate random streams per subsystem. Never insert a draw into an existing stream (see `.claude/rules/worldgen.md`).
 - The sandbox loads the same fixed content at every launch, checked by a world-state hash.

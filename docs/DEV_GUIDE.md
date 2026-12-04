@@ -41,6 +41,7 @@ All from the repository root.
 | World sheet of one world, as raw grids | `cargo run --release --bin worldgen -- dump <settings> <folder>` |
 | World sheet parity with the Atlas (20 gate worlds) | `cargo build --release --bin worldgen` then `node tools/parity/world.mjs` |
 | Same, with pictures (Atlas, Rust, differences) | `node tools/parity/world.mjs --pictures [settings ...]`, written to `target/parity/` |
+| Draw worlds side by side for review (any version) | `node tools/parity/look.mjs <name.png> <settings> [settings ...]` |
 
 ## Data export
 
@@ -74,7 +75,8 @@ The world sheet (`core/src/worldgen/`) is a port of the Biome Atlas prototype's 
 
 - `js.rs` copies JavaScript behaviour the Atlas relies on: its random stream, `Math.round`, V8's `Math.hypot`, its heap. Math goes through `libm`, so Windows and Linux give the same bits.
 - `tools/parity/world.mjs` runs the Atlas code (cut from `reference/prototypes/biomes.html`) in Node and compares it cell by cell with the Rust dump. Tolerances are at the top of the script. Today 19 of the 20 gate worlds are bit-exact; the 1000 km world differs by one last digit in 4 heights.
-- `core/tests/worldgen_snapshot.rs` hashes five worlds. A changed hash means the generator's output changed: fix it, or raise `GENERATOR_VERSION` by decision.
+- Generator v2 (codes starting `G2_`, which add `Y`, the age diversity) is built in `world.rs` behind `if v2` branches and in `v2.rs` (geology, rain, erosion, lakes); its new random draws come from their own stream, so v1 never changes. The order and its reasons: `docs/design/worldgen_architecture.md`. The dump also writes `lake.u8` (1 fresh, 2 salt) and, for the detail maps, `grain.f32` (direction ridges run, radians), `grain_k.f32` (how clear), `age.f32` (0 young, 1 worn) and `ice.f32` (last cold age). `look.mjs --grain` draws the grain as strokes.
+- `core/tests/worldgen_snapshot.rs` hashes five v1 worlds and five v2 worlds (v2 frozen 4 Dec). A changed hash means the generator's output changed: fix it, or raise `GENERATOR_VERSION` by decision.
 - **Data export and checks**, on Linux: the tests of the checks, then the export check.
 
 ## The path of a feature
