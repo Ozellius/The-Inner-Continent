@@ -198,6 +198,9 @@ pub struct World {
     pub w: Vec<f32>,
     /// The biomes this world can have, in table order (ids).
     pub cand: Vec<String>,
+    /// The 20 m ground texture of each candidate, in cand order: (share with no noise, share
+    /// balanced, bump height m), shares 0 to 1 (the rest is slope-weighted).
+    pub cand_tex: Vec<(f64, f64, f64)>,
     /// Total weight of each candidate over the land, in cand order.
     pub area: Vec<f64>,
     /// River threshold: cells with more water than this are rivers.
@@ -1708,6 +1711,16 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         vh: vh_grid,
         w: w_grid,
         cand: cand.iter().map(|b| b.id.clone()).collect(),
+        cand_tex: cand
+            .iter()
+            .map(|b| {
+                (
+                    b.texture_none / 100.0,
+                    b.texture_balanced / 100.0,
+                    b.texture_max,
+                )
+            })
+            .collect(),
         area,
         acc_t,
         setting,

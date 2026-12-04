@@ -11,7 +11,11 @@
   "patch_min": 20,
   "patch_max": 200,
   "atlas_sheets": "7",
-  "map_colour": "#B7C4C8"
+  "map_colour": "#B7C4C8",
+  "texture_none": 20,
+  "texture_balanced": 60,
+  "texture_slope": 20,
+  "texture_max": 8
  },
  {
   "id": "permafrost",
@@ -25,7 +29,11 @@
   "patch_min": 20,
   "patch_max": 150,
   "atlas_sheets": "23",
-  "map_colour": "#D4DCDF"
+  "map_colour": "#D4DCDF",
+  "texture_none": 30,
+  "texture_balanced": 60,
+  "texture_slope": 10,
+  "texture_max": 4
  },
  {
   "id": "taiga",
@@ -39,7 +47,11 @@
   "patch_min": 30,
   "patch_max": 300,
   "atlas_sheets": "16",
-  "map_colour": "#3F6B57"
+  "map_colour": "#3F6B57",
+  "texture_none": 30,
+  "texture_balanced": 50,
+  "texture_slope": 20,
+  "texture_max": 8
  },
  {
   "id": "steppe",
@@ -53,7 +65,11 @@
   "patch_min": 30,
   "patch_max": 200,
   "atlas_sheets": "15",
-  "map_colour": "#C9C08A"
+  "map_colour": "#C9C08A",
+  "texture_none": 40,
+  "texture_balanced": 30,
+  "texture_slope": 30,
+  "texture_max": 6
  },
  {
   "id": "temperate",
@@ -67,7 +83,11 @@
   "patch_min": 10,
   "patch_max": 60,
   "atlas_sheets": "1",
-  "map_colour": "#5E9A4A"
+  "map_colour": "#5E9A4A",
+  "texture_none": 20,
+  "texture_balanced": 30,
+  "texture_slope": 50,
+  "texture_max": 16
  },
  {
   "id": "heath",
@@ -81,7 +101,11 @@
   "patch_min": 5,
   "patch_max": 25,
   "atlas_sheets": "13",
-  "map_colour": "#A7B57A"
+  "map_colour": "#A7B57A",
+  "texture_none": 35,
+  "texture_balanced": 50,
+  "texture_slope": 15,
+  "texture_max": 6
  },
  {
   "id": "med",
@@ -95,7 +119,11 @@
   "patch_min": 8,
   "patch_max": 40,
   "atlas_sheets": "17",
-  "map_colour": "#9AA348"
+  "map_colour": "#9AA348",
+  "texture_none": 15,
+  "texture_balanced": 30,
+  "texture_slope": 55,
+  "texture_max": 20
  },
  {
   "id": "canyon",
@@ -109,7 +137,11 @@
   "patch_min": 10,
   "patch_max": 60,
   "atlas_sheets": "9",
-  "map_colour": "#C8794A"
+  "map_colour": "#C8794A",
+  "texture_none": 25,
+  "texture_balanced": 15,
+  "texture_slope": 60,
+  "texture_max": 30
  },
  {
   "id": "barrens",
@@ -123,7 +155,11 @@
   "patch_min": 8,
   "patch_max": 40,
   "atlas_sheets": "4",
-  "map_colour": "#D9C3A0"
+  "map_colour": "#D9C3A0",
+  "texture_none": 50,
+  "texture_balanced": 30,
+  "texture_slope": 20,
+  "texture_max": 4
  },
  {
   "id": "desert",
@@ -137,7 +173,11 @@
   "patch_min": 30,
   "patch_max": 200,
   "atlas_sheets": "2",
-  "map_colour": "#E8C77A"
+  "map_colour": "#E8C77A",
+  "texture_none": 40,
+  "texture_balanced": 40,
+  "texture_slope": 20,
+  "texture_max": 6
  },
  {
   "id": "savanna",
@@ -151,7 +191,11 @@
   "patch_min": 30,
   "patch_max": 200,
   "atlas_sheets": "14",
-  "map_colour": "#B8B04E"
+  "map_colour": "#B8B04E",
+  "texture_none": 40,
+  "texture_balanced": 40,
+  "texture_slope": 20,
+  "texture_max": 6
  },
  {
   "id": "jungle",
@@ -165,7 +209,11 @@
   "patch_min": 30,
   "patch_max": 300,
   "atlas_sheets": "3",
-  "map_colour": "#1F6E3E"
+  "map_colour": "#1F6E3E",
+  "texture_none": 20,
+  "texture_balanced": 40,
+  "texture_slope": 40,
+  "texture_max": 12
  },
  {
   "id": "alpine",
@@ -180,7 +228,11 @@
   "patch_max": 25,
   "rise": 1.8,
   "atlas_sheets": "10, 27, 28",
-  "map_colour": "#F2F2EE"
+  "map_colour": "#F2F2EE",
+  "texture_none": 10,
+  "texture_balanced": 20,
+  "texture_slope": 70,
+  "texture_max": 50
  },
  {
   "id": "sierra",
@@ -195,7 +247,11 @@
   "patch_max": 30,
   "rise": 0.8,
   "atlas_sheets": "29",
-  "map_colour": "#8C7C6A"
+  "map_colour": "#8C7C6A",
+  "texture_none": 10,
+  "texture_balanced": 30,
+  "texture_slope": 60,
+  "texture_max": 40
  },
  {
   "id": "highdesert",
@@ -210,7 +266,11 @@
   "patch_max": 60,
   "rise": 3,
   "atlas_sheets": "24",
-  "map_colour": "#B9A58C"
+  "map_colour": "#B9A58C",
+  "texture_none": 30,
+  "texture_balanced": 30,
+  "texture_slope": 40,
+  "texture_max": 20
  },
  {
   "id": "cloud",
@@ -225,7 +285,11 @@
   "patch_max": 15,
   "rise": 1.2,
   "atlas_sheets": "25",
-  "map_colour": "#2F8A6E"
+  "map_colour": "#2F8A6E",
+  "texture_none": 15,
+  "texture_balanced": 30,
+  "texture_slope": 55,
+  "texture_max": 24
  },
  {
   "id": "fjord",
@@ -240,7 +304,11 @@
   "patch_max": 50,
   "rise": 0.8,
   "atlas_sheets": "19",
-  "map_colour": "#4E7F86"
+  "map_colour": "#4E7F86",
+  "texture_none": 10,
+  "texture_balanced": 30,
+  "texture_slope": 60,
+  "texture_max": 36
  },
  {
   "id": "rocky",
@@ -254,7 +322,11 @@
   "patch_min": 3,
   "patch_max": 15,
   "atlas_sheets": "6, 35",
-  "map_colour": "#7C8C90"
+  "map_colour": "#7C8C90",
+  "texture_none": 15,
+  "texture_balanced": 35,
+  "texture_slope": 50,
+  "texture_max": 20
  },
  {
   "id": "sandcoast",
@@ -268,7 +340,11 @@
   "patch_min": 2,
   "patch_max": 12,
   "atlas_sheets": "12, 34",
-  "map_colour": "#EADBA8"
+  "map_colour": "#EADBA8",
+  "texture_none": 45,
+  "texture_balanced": 45,
+  "texture_slope": 10,
+  "texture_max": 4
  },
  {
   "id": "mangrove",
@@ -282,7 +358,11 @@
   "patch_min": 1,
   "patch_max": 8,
   "atlas_sheets": "21",
-  "map_colour": "#3C7A5A"
+  "map_colour": "#3C7A5A",
+  "texture_none": 60,
+  "texture_balanced": 35,
+  "texture_slope": 5,
+  "texture_max": 2
  },
  {
   "id": "estuary",
@@ -296,7 +376,11 @@
   "patch_min": 5,
   "patch_max": 25,
   "atlas_sheets": "11, 20",
-  "map_colour": "#86A99A"
+  "map_colour": "#86A99A",
+  "texture_none": 60,
+  "texture_balanced": 35,
+  "texture_slope": 5,
+  "texture_max": 2
  },
  {
   "id": "river",
@@ -310,7 +394,11 @@
   "patch_min": 1,
   "patch_max": 6,
   "atlas_sheets": "5, 33",
-  "map_colour": "#5A9FD0"
+  "map_colour": "#5A9FD0",
+  "texture_none": 55,
+  "texture_balanced": 35,
+  "texture_slope": 10,
+  "texture_max": 3
  },
  {
   "id": "karst",
@@ -324,7 +412,11 @@
   "patch_min": 5,
   "patch_max": 30,
   "atlas_sheets": "8, 26, 30",
-  "map_colour": "#BFB9AC"
+  "map_colour": "#BFB9AC",
+  "texture_none": 10,
+  "texture_balanced": 60,
+  "texture_slope": 30,
+  "texture_max": 16
  },
  {
   "id": "gorges",
@@ -338,7 +430,11 @@
   "patch_min": 5,
   "patch_max": 25,
   "atlas_sheets": "31, 32",
-  "map_colour": "#9E7A55"
+  "map_colour": "#9E7A55",
+  "texture_none": 25,
+  "texture_balanced": 15,
+  "texture_slope": 60,
+  "texture_max": 30
  },
  {
   "id": "volcanic",
@@ -352,7 +448,11 @@
   "patch_min": 5,
   "patch_max": 25,
   "atlas_sheets": "18",
-  "map_colour": "#4A4440"
+  "map_colour": "#4A4440",
+  "texture_none": 15,
+  "texture_balanced": 50,
+  "texture_slope": 35,
+  "texture_max": 20
  },
  {
   "id": "geothermal",
@@ -366,6 +466,10 @@
   "patch_min": 1,
   "patch_max": 5,
   "atlas_sheets": "22",
-  "map_colour": "#C77B9A"
+  "map_colour": "#C77B9A",
+  "texture_none": 25,
+  "texture_balanced": 50,
+  "texture_slope": 25,
+  "texture_max": 10
  }
 ]

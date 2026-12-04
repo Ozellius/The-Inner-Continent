@@ -17,6 +17,12 @@ pub struct Biome {
     /// Relief biomes: the height (km) a world's relief must reach for them to exist.
     pub rise: Option<f64>,
     pub map_colour: String,
+    /// 20 m ground texture (user, 4 Dec): share of the land with no noise, balanced and
+    /// slope-weighted (percent), and the bump height peak to trough on steep ground (m).
+    pub texture_none: f64,
+    pub texture_balanced: f64,
+    pub texture_slope: f64,
+    pub texture_max: f64,
 }
 
 impl Biome {

@@ -77,6 +77,9 @@ pub fn write_global(g: &super::global::Global, dir: &Path) -> std::io::Result<()
         ("q", &g.q),
         ("p", &g.p),
         ("t", &g.t),
+        ("tex_none", &g.tex_none),
+        ("tex_bal", &g.tex_bal),
+        ("tex_amp", &g.tex_amp),
     ] {
         write_f32(&dir.join(format!("{name}.f32")), grid)?;
     }

@@ -13,8 +13,8 @@
 //! 4. lakes keep their flat water level; the sea stays below 0.
 
 use super::global::{Global, cubic};
-use super::js::{atan2, hypot, smoothc};
-use super::noise::{fbm, rid, steer};
+use super::js::{hypot, smoothc};
+use super::noise::{fbm, rid};
 use super::rivers::{BANK, Network};
 use super::v2;
 
@@ -224,12 +224,23 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
     let ey = (cubic(&g.e, n, fx, (y + h) / gk - 0.5) - cubic(&g.e, n, fx, (y - h) / gk - 0.5))
         / (2.0 * h);
     let slope = hypot(ex, ey);
+    // how fast the slope changes (curvature of the 100 m surface, per km): high at breaks of
+    // slope, crests and valley floors, low where the slope is nearly constant
+    let turn = {
+        let hh = 0.1;
+        let at = |dx: f64, dy: f64| cubic(&g.e, n, (x + dx) / gk - 0.5, (y + dy) / gk - 0.5);
+        let e0 = at(0.0, 0.0);
+        let exx = (at(hh, 0.0) - 2.0 * e0 + at(-hh, 0.0)) / (hh * hh);
+        let eyy = (at(0.0, hh) - 2.0 * e0 + at(0.0, -hh)) / (hh * hh);
+        let exy = (at(hh, hh) - at(hh, -hh) - at(-hh, hh) + at(-hh, -hh)) / (4.0 * hh * hh);
+        (exx * exx + eyy * eyy + 2.0 * exy * exy).sqrt()
+    };
 
-    // 20 m detail: gullies down the slope, ribs along the strike, small bumps
-    // read smoothly (a nearest read would turn the strike in 100 m steps)
+    // 20 m detail (user, 4 Dec): bumpy ground, no direction and no smoothing, set by biome
+    // (the biome table's texture columns, validated by the user on 4 Dec). Three behaviours laid out in patches of about
+    // 0.3 to 1.5 km: none (smooth), balanced (70% large bumps, 30% small everywhere) and
+    // slope-weighted (90/10 where the slope is constant, 50/50 on slope transitions).
     let age = lin(&g.age, n, fx, fy);
-    let (c2, s2) = (lin(&g.fab_c, n, fx, fy), lin(&g.fab_s, n, fx, fy));
-    let clear = hypot(c2, s2).min(1.0);
     let youth = 0.45 + 0.55 * (1.0 - age);
     let rock_k = match rock {
         v2::CRYSTALLINE => 1.0,
@@ -237,51 +248,31 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
         v2::SOFT => 0.5,
         _ => 0.85,
     };
-    let amp = (0.002 + 0.025 * slope.min(0.8)) * youth * rock_k;
-    let down = atan2(ey, ex);
-    // sharp lows (gullies) between broad spurs, running down the slope
-    // Texture (user review, 4 Dec: long steered streaks read as linear and swirly; one fixed
-    // grain size reads as lines too). Short gullies down the slope, faint ribs along the strike
-    // and isotropic roughness. The grain size drifts across the land and with the rock (soft
-    // ground fine, crystalline coarse): three sizes blended, never a stretched noise. A small
-    // warp bends the gully and rib lines.
+    let (none_p, bal_p) = (lin(&g.tex_none, n, fx, fy), lin(&g.tex_bal, n, fx, fy));
+    let amp_m = lin(&g.tex_amp, n, fx, fy);
+    // the biome's amplitude is reached on steep, young, hard ground
+    // (the texture spans about ±0.25 and is added twice its amplitude: amp_m peak to trough)
+    let amp = amp_m / 1000.0 * (0.3 + 0.7 * smoothc(0.0, 0.5, slope)) * youth * rock_k;
+    // the grain size drifts across the land and with the rock (soft fine, crystalline coarse):
+    // two sizes blended for each scale, never a stretched noise
     let grain_k = match rock {
-        0 => 0.3,
-        2 => -0.35,
-        3 => 0.15,
+        v2::CRYSTALLINE => 0.3,
+        v2::SOFT => -0.35,
+        v2::VOLCANIC => 0.15,
         _ => 0.0,
     };
     let t = (0.5 + 2.5 * (fbm(x / 3.0, y / 3.0, sd + 517.0, 2) - 0.5) + grain_k).clamp(0.0, 1.0);
-    let (w0, w2) = ((1.0 - 2.0 * t).max(0.0), (2.0 * t - 1.0).max(0.0));
-    let w1 = 1.0 - w0 - w2;
-    let wx = x + 0.12 * (fbm(x / 0.4, y / 0.4, sd + 518.0, 2) - 0.5);
-    let wy = y + 0.12 * (fbm(x / 0.4, y / 0.4, sd + 519.0, 2) - 0.5);
-    let sa = 0.5 * atan2(s2, c2);
-    let gully_at = |l: f64, so: f64| {
-        0.55 - steer(down, 0.55, |c, s| {
-            rid(
-                (wx * c + wy * s) / (3.0 * l),
-                (-wx * s + wy * c) / l,
-                sd + so,
-                2,
-            )
-        })
-    };
-    let gully = w0 * gully_at(0.08, 520.0) + w1 * gully_at(0.15, 515.0) + w2 * gully_at(0.3, 521.0);
-    let rib = steer(sa, 0.55, |c, s| {
-        rid(
-            (wx * c + wy * s) / 0.6,
-            (-wx * s + wy * c) / 0.2,
-            sd + 516.0,
-            2,
-        )
-    }) - 0.55;
-    let rough_at = |l: f64, so: f64| rid(x / l, y / l, sd + so, 3) - 0.55;
-    let rough = 0.8
-        * (w0 * rough_at(0.12, 522.0) + w1 * rough_at(0.25, 513.0) + w2 * rough_at(0.5, 523.0))
-        + 0.4 * (fbm(x / 0.1, y / 0.1, sd + 514.0, 3) - 0.5);
-    let steep = smoothc(0.04, 0.25, slope);
-    let tex = 0.6 * steep * gully + 0.3 * clear * rib + 0.7 * rough;
+    let noise = |l: f64, so: f64| rid(x / l, y / l, sd + so, 3) - 0.55;
+    let large = (1.0 - t) * noise(0.25, 513.0) + t * noise(0.5, 524.0);
+    let small = (1.0 - t) * noise(0.08, 522.0) + t * noise(0.15, 525.0);
+    // the behaviour patches
+    let u = smoothc(0.3, 0.7, fbm(x / 0.9, y / 0.9, sd + 530.0, 3));
+    let m_none = 1.0 - smoothc(none_p - 0.06, none_p + 0.06, u);
+    let m_slope = smoothc(none_p + bal_p - 0.06, none_p + bal_p + 0.06, u);
+    let m_bal = (1.0 - m_none - m_slope).max(0.0);
+    // slope transitions: how fast the slope changes (threshold chosen by the user, 4 Dec)
+    let lw = 0.9 - 0.4 * smoothc(1.0, 4.0, turn);
+    let tex = m_bal * (0.7 * large + 0.3 * small) + m_slope * (lw * large + (1.0 - lw) * small);
 
     // rivers: the channel at its water level, banks down to it, detail fading near it
     let (ti, tj) = (cx / CELLS, cy / CELLS);

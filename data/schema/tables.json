@@ -155,7 +155,7 @@
     "atlas_biomes": {
       "source": "data/source/world/atlas_biomes.csv", "out": "world/atlas_biomes.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
-      "columns": ["ID", "Name", "Family", "Kind", "T min (°C)", "T max (°C)", "P min (mm)", "P max (mm)", "Patch min (km)", "Patch max (km)", "Rise (km)", "Atlas sheets", "Map colour"],
+      "columns": ["ID", "Name", "Family", "Kind", "T min (°C)", "T max (°C)", "P min (mm)", "P max (mm)", "Patch min (km)", "Patch max (km)", "Rise (km)", "Atlas sheets", "Map colour", "Texture none (%)", "Texture balanced (%)", "Texture slope (%)", "Texture max (m)"],
       "as_text": ["Atlas sheets"],
       "refs": [{"column": "Kind", "vocab": "atlas_biome_kinds"}]
     },
