@@ -68,6 +68,11 @@ pub struct Global {
     /// The fabric (strike) as a doubled-angle vector: clarity × (cos 2a, sin 2a).
     pub fab_c: Vec<f32>,
     pub fab_s: Vec<f32>,
+    /// 20 m ground texture by biome (the biome table's texture columns): share of smooth patches, share of balanced
+    /// patches (the rest is slope-weighted), and the largest bump height, m.
+    pub tex_none: Vec<f32>,
+    pub tex_bal: Vec<f32>,
+    pub tex_amp: Vec<f32>,
 }
 
 impl Global {
@@ -192,6 +197,30 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         .map(|k| f64::from(dir_k[k]) * sin(2.0 * f64::from(dir[k])))
         .collect();
     let (age_w, p_w, t_w) = (to_f64(&w.age), to_f64(&w.p), to_f64(&w.t));
+    // the 20 m texture of each sheet cell, from its biome weights
+    let nc = w.cand.len();
+    let styles = &w.cand_tex;
+    let mut tn_w = vec![0f64; nw * nw];
+    let mut tb_w = vec![0f64; nw * nw];
+    let mut ta_w = vec![0f64; nw * nw];
+    for k in 0..nw * nw {
+        let (mut a, mut b, mut c, mut s) = (0.0, 0.0, 0.0, 0.0);
+        for (ci, st) in styles.iter().enumerate() {
+            let wt = f64::from(w.w.get(k * nc + ci).copied().unwrap_or(0.0));
+            a += wt * st.0;
+            b += wt * st.1;
+            c += wt * st.2;
+            s += wt;
+        }
+        if s > 0.0 {
+            (tn_w[k], tb_w[k], ta_w[k]) = (a / s, b / s, c / s);
+        } else {
+            (tn_w[k], tb_w[k], ta_w[k]) = (0.2, 0.4, 6.0);
+        }
+    }
+    let mut tex_none = vec![0f32; n * n];
+    let mut tex_bal = vec![0f32; n * n];
+    let mut tex_amp = vec![0f32; n * n];
 
     let nn = n * n;
     let mut e = vec![0f32; nn];
@@ -274,6 +303,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             p[k] = linear(&p_w, nw, fx, fy) as f32;
             t[k] = linear(&t_w, nw, fx, fy) as f32;
             age[k] = ag as f32;
+            tex_none[k] = linear(&tn_w, nw, fx, fy) as f32;
+            tex_bal[k] = linear(&tb_w, nw, fx, fy) as f32;
+            tex_amp[k] = linear(&ta_w, nw, fx, fy) as f32;
         }
     }
     // land cells next to the sea take the shore climate of their neighbour (sea cells carry no
@@ -482,6 +514,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         age,
         fab_c,
         fab_s,
+        tex_none,
+        tex_bal,
+        tex_amp,
     }
 }
 

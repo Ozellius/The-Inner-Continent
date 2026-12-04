@@ -224,10 +224,22 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
     let ey = (cubic(&g.e, n, fx, (y + h) / gk - 0.5) - cubic(&g.e, n, fx, (y - h) / gk - 0.5))
         / (2.0 * h);
     let slope = hypot(ex, ey);
+    // how fast the slope changes (curvature of the 100 m surface, per km): high at breaks of
+    // slope, crests and valley floors, low where the slope is nearly constant
+    let turn = {
+        let hh = 0.1;
+        let at = |dx: f64, dy: f64| cubic(&g.e, n, (x + dx) / gk - 0.5, (y + dy) / gk - 0.5);
+        let e0 = at(0.0, 0.0);
+        let exx = (at(hh, 0.0) - 2.0 * e0 + at(-hh, 0.0)) / (hh * hh);
+        let eyy = (at(0.0, hh) - 2.0 * e0 + at(0.0, -hh)) / (hh * hh);
+        let exy = (at(hh, hh) - at(hh, -hh) - at(-hh, hh) + at(-hh, -hh)) / (4.0 * hh * hh);
+        (exx * exx + eyy * eyy + 2.0 * exy * exy).sqrt()
+    };
 
-    // 20 m detail (user, 4 Dec): bumpy ground, no direction and no smoothing. Its grain size
-    // drifts across the land and with the rock (soft ground fine, crystalline coarse): three
-    // sizes blended by a slow field, each with its own finer bumps, never a stretched noise.
+    // 20 m detail (user, 4 Dec): bumpy ground, no direction and no smoothing, set by biome
+    // (the biome table's texture columns, validated by the user on 4 Dec). Three behaviours laid out in patches of about
+    // 0.3 to 1.5 km: none (smooth), balanced (70% large bumps, 30% small everywhere) and
+    // slope-weighted (90/10 where the slope is constant, 50/50 on slope transitions).
     let age = lin(&g.age, n, fx, fy);
     let youth = 0.45 + 0.55 * (1.0 - age);
     let rock_k = match rock {
@@ -236,30 +248,31 @@ pub fn cell(g: &Global, net: &Network, cx: usize, cy: usize, sd: f64) -> (f32, u
         v2::SOFT => 0.5,
         _ => 0.85,
     };
-    let amp = (0.005 + 0.07 * slope.min(0.8)) * youth * rock_k;
+    let (none_p, bal_p) = (lin(&g.tex_none, n, fx, fy), lin(&g.tex_bal, n, fx, fy));
+    let amp_m = lin(&g.tex_amp, n, fx, fy);
+    // the biome's amplitude is reached on steep, young, hard ground
+    // (the texture spans about ±0.25 and is added twice its amplitude: amp_m peak to trough)
+    let amp = amp_m / 1000.0 * (0.3 + 0.7 * smoothc(0.0, 0.5, slope)) * youth * rock_k;
+    // the grain size drifts across the land and with the rock (soft fine, crystalline coarse):
+    // two sizes blended for each scale, never a stretched noise
     let grain_k = match rock {
         v2::CRYSTALLINE => 0.3,
         v2::SOFT => -0.35,
         v2::VOLCANIC => 0.15,
         _ => 0.0,
     };
-    // the slope moves the grain size and the weight of each size: `mid` is 1 on moderate
-    // slopes, 0 on flat ground and steep faces
-    let mid = smoothc(0.04, 0.2, slope) * smoothc(0.75, 0.45, slope);
-    // (user, 4 Dec): flat ground and steep faces favour the large bumps, moderate slopes the
-    // small ones; +1 large, -1 small
-    let coarse = 1.0 - 2.0 * mid;
-    let t = (0.5 + 2.5 * (fbm(x / 3.0, y / 3.0, sd + 517.0, 2) - 0.5) + grain_k + 0.45 * coarse)
-        .clamp(0.0, 1.0);
-    let (w0, w2) = ((1.0 - 2.0 * t).max(0.0), (2.0 * t - 1.0).max(0.0));
-    let w1 = 1.0 - w0 - w2;
-    let bumps = |l: f64, so: f64| {
-        0.8 * (1.0 + 0.3 * coarse) * (rid(x / l, y / l, sd + so, 3) - 0.55)
-            + 0.5
-                * (1.0 - 0.5 * coarse)
-                * (fbm(x / (0.4 * l), y / (0.4 * l), sd + so + 1.0, 3) - 0.5)
-    };
-    let tex = w0 * bumps(0.12, 522.0) + w1 * bumps(0.25, 513.0) + w2 * bumps(0.5, 524.0);
+    let t = (0.5 + 2.5 * (fbm(x / 3.0, y / 3.0, sd + 517.0, 2) - 0.5) + grain_k).clamp(0.0, 1.0);
+    let noise = |l: f64, so: f64| rid(x / l, y / l, sd + so, 3) - 0.55;
+    let large = (1.0 - t) * noise(0.25, 513.0) + t * noise(0.5, 524.0);
+    let small = (1.0 - t) * noise(0.08, 522.0) + t * noise(0.15, 525.0);
+    // the behaviour patches
+    let u = smoothc(0.3, 0.7, fbm(x / 0.9, y / 0.9, sd + 530.0, 3));
+    let m_none = 1.0 - smoothc(none_p - 0.06, none_p + 0.06, u);
+    let m_slope = smoothc(none_p + bal_p - 0.06, none_p + bal_p + 0.06, u);
+    let m_bal = (1.0 - m_none - m_slope).max(0.0);
+    // slope transitions: how fast the slope changes (threshold chosen by the user, 4 Dec)
+    let lw = 0.9 - 0.4 * smoothc(1.0, 4.0, turn);
+    let tex = m_bal * (0.7 * large + 0.3 * small) + m_slope * (lw * large + (1.0 - lw) * small);
 
     // rivers: the channel at its water level, banks down to it, detail fading near it
     let (ti, tj) = (cx / CELLS, cy / CELLS);
