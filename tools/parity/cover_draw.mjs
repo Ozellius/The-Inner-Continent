@@ -1,0 +1,165 @@
+// Draws the 20 m cover the way the Biome Atlas prototype draws its sheets (palette `C`, the
+// cover layers of the climate sheet, `forest`, `treeDots`, `marsh` and the tussocks), for review:
+// pale cover tints with slow tone patches, forest tints by density with a drawn edge, tree
+// symbols by form (broadleaf rings, conifer triangles, tropical dots), scattered trees, shrubs,
+// tussocks ("v"), marsh marks, scree dots, gentle shading and brown contours. Symbols sit on
+// grids fixed to world positions, so neighbouring pictures agree.
+
+const C = {
+  paper: [242, 238, 227], meadow: [226, 237, 201], steppe: [233, 226, 192], steppeDark: [226, 215, 172], steppeLight: [239, 235, 211],
+  tundra: [227, 230, 218], sand: [243, 228, 190], marsh: [220, 230, 210], bog: [230, 228, 204], heath: [210, 216, 182], scrub: [214, 226, 178],
+  forest: [198, 222, 170], forestDense: [173, 208, 143], forestOpen: [223, 237, 203], forestEdge: [141, 178, 122],
+  rain: [156, 198, 126], rainDeep: [141, 188, 110], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
+  tree: [79, 126, 64], tropic: [63, 110, 54], shrub: [124, 140, 85], savTree: [110, 127, 69], tussock: [143, 132, 87], marshSym: [126, 154, 110],
+  scree: [133, 126, 116], contour: [196, 154, 112], contourIdx: [165, 118, 74],
+};
+const G_ROCK = 1, G_SCREE = 2, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20;
+const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
+const F_CONIFER = 1, F_TROPICAL = 2;
+
+function hash(i, j, s) {
+  let h = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(s | 0, 2246822519)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, s) {
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+function fbm(x, y, s, oct = 3) { let t = 0, a = 0.5, f = 1, n = 0; for (let o = 0; o < oct; o++) { t += a * vnoise(x * f, y * f, s + o * 17); n += a; a *= 0.5; f *= 2; } return t / n; }
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+// cover: { N, x0, y0 (km, the window's corner in the world), E, W (water), G, V, VD, T (trees), F (form) }; rivers: lines [x, y, w, dry]
+export function drawCover(cv, rivers, PX, count) {
+  const { N, E, W, G, V, VD, T, F } = cv;
+  const mPx = count * 1000 / PX, sc = 5 / mPx; // the Atlas draws at 5 m per pixel
+  const scale = PX / N, kmPx = count / PX;
+  const rgb = new Uint8Array(PX * PX * 3);
+  const cellAt = (px, py) => Math.min(N - 1, Math.max(0, Math.floor(py / scale))) * N + Math.min(N - 1, Math.max(0, Math.floor(px / scale)));
+  // heights per pixel (bilinear)
+  const at = (i, j) => E[Math.min(N - 1, Math.max(0, j)) * N + Math.min(N - 1, Math.max(0, i))];
+  const H = new Float32Array(PX * PX);
+  for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+    const fx = px / scale - 0.5, fy = py / scale - 0.5, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+    H[py * PX + px] = (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty;
+  }
+  const hp = (x, y) => H[Math.min(PX - 1, Math.max(0, y)) * PX + Math.min(PX - 1, Math.max(0, x))];
+  const isWater = (k) => W[k] === 3 || W[k] === 4 || W[k] === 2;
+  const isForest = (k0) => { const v = V[landOf[k0]]; return v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP; };
+  // stream and seasonal bed cells take the cover of the dry land beside them
+  const landOf = new Int32Array(N * N);
+  for (let k = 0; k < N * N; k++) {
+    landOf[k] = k;
+    if (W[k] !== 1 && W[k] !== 5) continue;
+    const i = k % N, j = (k / N) | 0;
+    search: for (let r = 1; r <= 4; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const a = i + di, b = j + dj;
+      if (a < 0 || b < 0 || a >= N || b >= N || W[b * N + a] !== 0) continue;
+      landOf[k] = b * N + a; break search;
+    }
+  }
+  function base(k0, wx, wy) {
+    const k = landOf[k0], g = G[k], v = V[k], d = VD[k] / 255;
+    if (v === V_FOREST || v === V_KRUMM || v === V_SWAMP) {
+      const dd = v === V_KRUMM ? Math.min(d, 0.3) : d;
+      return dd > 0.64 ? C.forestDense : dd < 0.34 ? C.forestOpen : C.forest;
+    }
+    if (v === V_RAIN) return fbm(wx / 0.4, wy / 0.4, 18) > 0.55 ? C.rainDeep : C.rain;
+    if (v === V_STEPPE) { if (fbm(wx / 0.45, wy / 0.45, 110) > 0.56) return C.steppeDark; if (fbm(wx / 0.35, wy / 0.35, 111) < 0.4) return C.steppeLight; return C.steppe; }
+    if (v === V_SCRUB) return C.scrub;
+    if (v === V_TUNDRA) return C.tundra;
+    if (v === V_HEATH) return C.bog;
+    if (v === V_REEDS || g === G_MARSH) return C.marsh;
+    if (g === G_BOG) return C.bog;
+    if (v === V_GRASS) return C.meadow;
+    if (g === G_SAND || g === G_BEACH) return C.sand;
+    if (g === G_ROCK || g === G_SCREE) return C.rock;
+    return C.paper;
+  }
+  // cover borders frayed by a small noise (half a cell), so 20 m cells do not show as steps
+  const fray = (px, py, s) => (vnoise(px / (scale * 0.8), py / (scale * 0.8), s) - 0.5) * scale * 1.1;
+  for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+    const kk = cellAt(px, py), kf = cellAt(px + fray(px, py, 3), py + fray(px, py, 4)), k = isWater(kk) || isWater(kf) ? kk : kf, h = hp(px, py), wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx;
+    let c;
+    if (isWater(k)) {
+      const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isWater(cellAt(px + dx * scale, py + dy * scale)) && cellAt(px + dx * scale, py + dy * scale) !== k);
+      c = W[k] === 2 ? C.waterLine : edge ? C.waterLine : C.water;
+    } else {
+      c = base(k, wx, wy);
+      // forest edge line
+      if (isForest(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return !isForest(k2) && !isWater(k2); })) c = C.forestEdge;
+      // gentle shading (light from the north-west)
+      const gx = (hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), gy = (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx), L = [-0.5, -0.5, 0.7071];
+      const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
+      c = c.map((v) => v * Math.max(0.72, Math.min(1.12, 1 + 0.45 * (dot / L[2] - 1))));
+      // contours: 20 m thin, 100 m index
+      const band = (v, s) => Math.floor(v / s), r = hp(px + 1, py), b = hp(px, py + 1);
+      if (band(h, 0.1) !== band(r, 0.1) || band(h, 0.1) !== band(b, 0.1)) c = mix(c, C.contourIdx, 0.9);
+      else if (band(h, 0.02) !== band(r, 0.02) || band(h, 0.02) !== band(b, 0.02)) c = mix(c, C.contour, 0.6);
+    }
+    const q = (py * PX + px) * 3;
+    rgb[q] = Math.min(255, c[0]); rgb[q + 1] = Math.min(255, c[1]); rgb[q + 2] = Math.min(255, c[2]);
+  }
+  // drawing helpers (picture pixels)
+  const put = (x, y, col, a = 1) => { const X = Math.round(x), Y = Math.round(y); if (X < 0 || Y < 0 || X >= PX || Y >= PX) return; const q = (Y * PX + X) * 3; for (let t = 0; t < 3; t++) rgb[q + t] = rgb[q + t] + (col[t] - rgb[q + t]) * a; };
+  const line = (ax, ay, bx, by, col, a = 1) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s = 0; s <= n; s++) put(ax + (bx - ax) * s / n, ay + (by - ay) * s / n, col, a); };
+  const disc = (x, y, r, col) => { for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) { const d = Math.hypot(dx + (x - Math.round(x)), dy + (y - Math.round(y))); if (d <= r + 0.3) put(Math.round(x) + dx, Math.round(y) + dy, col, d <= r - 0.3 ? 1 : 0.6); } };
+  const ring = (x, y, r, col) => { for (let a = 0; a < 16; a++) put(x + r * Math.cos(a / 16 * 6.283), y + r * Math.sin(a / 16 * 6.283), col, 0.9); };
+  const tri = (x, y, s, col) => { for (let t = 0; t <= 1; t += 0.2) line(x - 1.7 * s * t, y - 2.2 * s + 3.5 * s * t, x + 1.7 * s * t, y - 2.2 * s + 3.5 * s * t, col); };
+  // symbols on a grid fixed to the world: step in m, seed; fn(k, r, wx, wy) decides and draws
+  function grid(stepM, seed, fn) {
+    const st = stepM / 1000, i0 = Math.floor(cv.x0 / st) - 1, j0 = Math.floor(cv.y0 / st) - 1, i1 = Math.ceil((cv.x0 + count) / st) + 1, j1 = Math.ceil((cv.y0 + count) / st) + 1;
+    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+      const wx = (i + 0.5 + (hash(i, j, seed) - 0.5) * 0.9) * st, wy = (j + 0.5 + (hash(i, j, seed + 1) - 0.5) * 0.9) * st;
+      const px = (wx - cv.x0) / kmPx, py = (wy - cv.y0) / kmPx;
+      if (px < 0 || py < 0 || px >= PX || py >= PX) continue;
+      const k = cellAt(px, py);
+      if (isWater(k) || W[k] === 1) continue;
+      fn(k, hash(i, j, seed + 2), px, py, wx, wy);
+    }
+  }
+  const treeSym = (px, py, form, scattered) => {
+    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree);
+    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic);
+    else if (scattered) disc(px, py, sc * 1.1, C.savTree);
+    else ring(px, py, sc * 1.25, C.tree);
+  };
+  // forest trees: density sets how many of the 25 m squares hold a symbol
+  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.05 + 0.6 * Math.pow(d, 1.6) + 0.15) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  // scattered trees (lone trees, savanna, gallery)
+  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > T[k] / 255) return; treeSym(px, py, F[k], true); });
+  // shrubs on scrub
+  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.04 + 0.4 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub); });
+  // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser
+  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.15 + 0.55 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
+  // marsh marks: a base line with three stalks
+  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
+  // scree dots
+  grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.35) put(px, py, C.scree); });
+  // rivers: lines over the land; intermittent streams dashed pale
+  const DRYC = [127, 167, 196], RIV = [63, 134, 194];
+  for (const rv of rivers) {
+    let run = 0;
+    for (let s = 1; s < rv.length; s++) {
+      const [ax, ay, aw, dry] = rv[s - 1], [bx, by] = rv[s];
+      const seg = Math.hypot(bx - ax, by - ay) / kmPx;
+      run += seg;
+      const i = Math.floor(ax / 0.02), j = Math.floor(ay / 0.02);
+      if (i >= 0 && j >= 0 && i < N && j < N && (W[j * N + i] === 3 || W[j * N + i] === 4)) continue;
+      const [x1, y1, x2, y2] = [ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx]; // river lines are in km from the window's corner
+      if (dry) {
+        const wash = aw >= 6, on = (wash ? 6 : 3) * sc, off = (wash ? 3 : 2) * sc;
+        if ((run - seg / 2) % (on + off) >= on) continue;
+        thick(x1, y1, x2, y2, wash ? 1.0 * sc : 0.6 * sc, DRYC);
+        continue;
+      }
+      thick(x1, y1, x2, y2, Math.max(0.6 * sc, aw / mPx / 2), RIV);
+    }
+  }
+  function thick(ax, ay, bx, by, r, col) {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 2));
+    for (let s = 0; s <= n; s++) { const x = ax + (bx - ax) * s / n, y = ay + (by - ay) * s / n; for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) if (dx * dx + dy * dy <= r * r + 0.25) put(Math.round(x) + dx, Math.round(y) + dy, col); }
+  }
+  return rgb;
+}
