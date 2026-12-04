@@ -182,6 +182,12 @@ pub struct World {
     pub grain: Vec<f32>,
     /// How clear the grain is (v2), 0..1: below about 0.3, follow drainage and slope instead.
     pub grain_k: Vec<f32>,
+    /// v2: the direction rock structures run (radians, as `grain`), from the tectonics: the
+    /// main axis, belts, massifs and fold belt, with a little of the slope fabric (`grain`) and a
+    /// little randomness. Used by the global pass and the detail maps.
+    pub strike: Vec<f32>,
+    /// v2: how clear the strike is, 0 to 1.
+    pub strike_k: Vec<f32>,
     /// Age of the relief (v2): 0 young and sharp, 1 old and worn. For the detail maps.
     pub age: Vec<f32>,
     /// Ice of the last cold age (v2), 0..1: where valleys are U-shaped (cirques, troughs).
@@ -860,25 +866,66 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     let mut rift_lake_g = vec![0f32; v2n];
     let gulf_open = coast && tc.abs() > 0.5;
 
+    // where a point of the map reads the tectonic frame: structures are drawn in this warped
+    // frame, so they wander and bend
+    let warp = |x: f64, y: f64| -> (f64, f64) {
+        let sc = (s / 3.0).max(40.0);
+        let wx = x + 0.06 * s * (fbm(x / sc, y / sc, sd + 1.0, 3) - 0.5);
+        let wy = y + 0.06 * s * (fbm(x / sc + 7.0, y / sc, sd + 2.0, 3) - 0.5);
+        // v2: a second, finer warp breaks straight edges
+        if v2 {
+            let sc2 = 0.35 * sc;
+            (
+                wx + 0.05 * s * (fbm(x / sc2, y / sc2, sd + 303.0, 3) - 0.5) + big_warp(x, y).0,
+                wy + 0.05 * s * (fbm(x / sc2 + 11.0, y / sc2, sd + 304.0, 3) - 0.5)
+                    + big_warp(x, y).1,
+            )
+        } else {
+            (wx, wy)
+        }
+    };
+    // v2 strike: the direction structures run, summed as doubled-angle vectors (so 0 and π
+    // agree) with a weight per structure
+    let mut strike_c = vec![0f64; v2n];
+    let mut strike_s = vec![0f64; v2n];
+    let mut strike_w = vec![0f64; v2n];
+
     // ---- the ground, cell by cell ----
     for j in 0..n {
         for i in 0..n {
             let x = (i as f64 + 0.5) * kmpp;
             let y = (j as f64 + 0.5) * kmpp;
             let k = j * n + i;
-            let sc = (s / 3.0).max(40.0);
-            let wx = x + 0.06 * s * (fbm(x / sc, y / sc, sd + 1.0, 3) - 0.5);
-            let wy = y + 0.06 * s * (fbm(x / sc + 7.0, y / sc, sd + 2.0, 3) - 0.5);
-            // v2: a second, finer warp breaks straight edges
-            let (wx, wy) = if v2 {
-                let sc2 = 0.35 * sc;
-                (
-                    wx + 0.05 * s * (fbm(x / sc2, y / sc2, sd + 303.0, 3) - 0.5) + big_warp(x, y).0,
-                    wy + 0.05 * s * (fbm(x / sc2 + 11.0, y / sc2, sd + 304.0, 3) - 0.5)
-                        + big_warp(x, y).1,
-                )
+            let (wx, wy) = warp(x, y);
+            // v2: a direction in the warped frame, turned back to the map (inverse of the warp's
+            // local stretch), then added to the strike sum
+            let jac = if v2 {
+                let h = 0.5;
+                let (ax, ay) = warp(x + h, y);
+                let (bx, by) = warp(x - h, y);
+                let (cx, cy) = warp(x, y + h);
+                let (dx, dy) = warp(x, y - h);
+                [
+                    (ax - bx) / (2.0 * h),
+                    (cx - dx) / (2.0 * h),
+                    (ay - by) / (2.0 * h),
+                    (cy - dy) / (2.0 * h),
+                ]
             } else {
-                (wx, wy)
+                [1.0, 0.0, 0.0, 1.0]
+            };
+            let mut st = (0.0f64, 0.0f64, 0.0f64);
+            let mut add_strike = |ang: f64, wgt: f64| {
+                if wgt <= 1e-4 {
+                    return;
+                }
+                // inverse of [[a b] [c d]] applied to the direction
+                let (u, v) = (cos(ang), sin(ang));
+                let (rx, ry) = (jac[3] * u - jac[1] * v, -jac[2] * u + jac[0] * v);
+                let a2 = 2.0 * atan2(ry, rx);
+                st.0 += wgt * cos(a2);
+                st.1 += wgt * sin(a2);
+                st.2 += wgt;
             };
             let (mut hi, mut lo2, mut up) = (0.0f64, 0.0f64, 0.0f64);
             let (mut hi_age, mut up_age) = (base_age, base_age);
@@ -907,6 +954,12 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     up = val;
                     up_age = bt.age;
                 }
+                if v2 {
+                    // a belt's fabric reaches past its slopes into the foreland
+                    let reach = exp(-pow(ac0 / (bt.w * 3.0 * wm), 2.0))
+                        * smoothc(bt.l * 0.9, bt.l * 0.5, al0.abs());
+                    add_strike(bt.a + bt.bend.turn(al0), reach);
+                }
             }
             for (q2, g) in massifs.iter().enumerate() {
                 let q2 = q2 as f64;
@@ -928,6 +981,11 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     ),
                     1.3,
                 );
+                if v2 {
+                    // a massif follows its own trend; a round one only a little
+                    let reach = smoothc(1.6, 0.3, rr) * if g.ov { 0.35 } else { 1.0 };
+                    add_strike(g.ang + g.bend.turn(al), reach);
+                }
                 let tex = if g.ov {
                     0.5 + 0.5
                         * rid(
@@ -961,6 +1019,28 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 }
             }
             let m = hi + 0.45 * lo2 * (lo2 / hi.max(1e-6) * 1.5).min(1.0);
+            if v2 {
+                // the regional frame: the main axis and its segments, fading over half the map
+                let u = along_ax(wx, wy);
+                let ax_dir = trend1 + libm::atan((ax_off(u + 1.0) - ax_off(u - 1.0)) / 2.0);
+                if setting != Setting::Stable {
+                    add_strike(ax_dir, 0.35 * exp(-across_ax(wx, wy).abs() / (0.5 * s)));
+                }
+                // an old basement fabric, weak, turning slowly across the map
+                let f = 0.5 * s;
+                let ba = 6.2832 * fbm(x / f, y / f, sd + 340.0, 2);
+                add_strike(ba, 0.12);
+                // the fold belt runs along the axis
+                if let Some(f) = &fold {
+                    let fa = across_ax(wx, wy) * basin_side / s;
+                    let band =
+                        exp(-pow((fa - f.c) / f.w, 2.0)) * smoothc(0.42 * s, 0.25 * s, u.abs());
+                    add_strike(ax_dir, band);
+                }
+                strike_c[k] = st.0;
+                strike_s[k] = st.1;
+                strike_w[k] = st.2;
+            }
             let plain_k = smoothc(
                 0.5,
                 0.66,
@@ -1459,6 +1539,13 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     } else {
         (vec![0f32; nn], vec![0f32; nn])
     };
+    let (strike, strike_k) = if v2 {
+        v2::strike(
+            &strike_c, &strike_s, &strike_w, &grain, &grain_k, n, kmpp, sd,
+        )
+    } else {
+        (vec![0f32; nn], vec![0f32; nn])
+    };
 
     // ---- biome weights ----
     let cand: Vec<&Biome> = biomes
@@ -1614,6 +1701,8 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         lake,
         grain,
         grain_k,
+        strike,
+        strike_k,
         age: if v2 { age_g } else { vec![0f32; nn] },
         ice: if v2 { ice_g } else { vec![0f32; nn] },
         vh: vh_grid,

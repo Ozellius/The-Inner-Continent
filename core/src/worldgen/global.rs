@@ -7,8 +7,10 @@
 //! Steps:
 //! 1. Upsample the world sheet (height, sea, rock, rain, temperature) to 100 m.
 //! 2. Add the mid-scale relief the 1 km sheet cannot hold (ridges and spurs of 0.3 to 3 km),
-//!    shaped by the sheet: oriented along the structural grain where it is clear, stronger
-//!    where the local relief is high and the ground young, softer on soft rock, none on lakes.
+//!    shaped by the sheet: oriented along the strike where it is clear, stronger where the
+//!    local relief is high and the ground young, softer on soft rock, none on lakes. The sheet
+//!    is read at a slightly warped point so its 1 km valleys bend. The inner ground
+//!    (`ground.rs`) varies in hardness at every scale: hard ground stands up and wears less.
 //! 3. Erode once with rain and rock (the v2 erosion, at 100 m).
 //! 4. Lakes: hollows that remain are filled; their surface is flat. Hollows too small for a
 //!    lake are filled with silt, so water can always leave.
@@ -23,13 +25,13 @@ use super::noise::{fbm, rid};
 use super::v2;
 use super::world::{World, priority_flood};
 
-/// How the inner ground below the sheet's rock provinces is drawn (trial, 4 Dec).
+/// Which direction field orients the ridges, beds and patches (trial, 4 Dec).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Ground {
-    /// Rock is uniform within a province (step 2a as merged).
-    Plain,
-    /// Hardness varies at every scale: patches, beds along the grain, joints (`ground.rs`).
-    Structured,
+pub enum Fabric {
+    /// The sheet's `grain`: along the height contours of the mountain structures.
+    Contour,
+    /// The sheet's `strike`: the tectonic direction, a little slope, a little randomness.
+    Strike,
 }
 
 /// The world at about 100 m.
@@ -130,7 +132,7 @@ fn linear(g: &[f64], n: usize, fx: f64, fy: f64) -> f64 {
 
 /// Builds the global pass from a world sheet. `seed` is the world seed's stream base (the
 /// sheet's `sd`), so the pass is a pure function of the world code.
-pub fn build(w: &World, size_km: f64, sd: f64, ground: Ground) -> Global {
+pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let n = ((size_km * 10.0).round() as usize).clamp(10, 2000);
     let gk = size_km / n as f64; // km per global cell
     let nw = w.n;
@@ -156,12 +158,16 @@ pub fn build(w: &World, size_km: f64, sd: f64, ground: Ground) -> Global {
             rel_w[j * nw + i] = hi - lo;
         }
     }
-    // the grain as a doubled-angle vector, so directions blend without the 0/π jump
+    // the fabric as a doubled-angle vector, so directions blend without the 0/π jump
+    let (dir, dir_k) = match fabric {
+        Fabric::Contour => (&w.grain, &w.grain_k),
+        Fabric::Strike => (&w.strike, &w.strike_k),
+    };
     let gc: Vec<f64> = (0..nw * nw)
-        .map(|k| f64::from(w.grain_k[k]) * cos(2.0 * f64::from(w.grain[k])))
+        .map(|k| f64::from(dir_k[k]) * cos(2.0 * f64::from(dir[k])))
         .collect();
     let gs: Vec<f64> = (0..nw * nw)
-        .map(|k| f64::from(w.grain_k[k]) * sin(2.0 * f64::from(w.grain[k])))
+        .map(|k| f64::from(dir_k[k]) * sin(2.0 * f64::from(dir[k])))
         .collect();
     let (age_w, p_w, t_w) = (to_f64(&w.age), to_f64(&w.p), to_f64(&w.t));
 
@@ -182,9 +188,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, ground: Ground) -> Global {
             // shore: the sheet's sea, with a finer ragged edge
             let sf =
                 linear(&sea_w, nw, fx, fy) + 0.5 * (fbm(x / 1.5, y / 1.5, sd + 400.0, 3) - 0.5);
-            let base = if ground == Ground::Structured {
-                // the sheet's 1 km valleys are straight grooves once upsampled: read the sheet
-                // at a warped point (two scales) so they bend, narrow and widen
+            // the sheet's 1 km valleys are straight grooves once upsampled: read the sheet at a
+            // warped point (two scales) so they bend, narrow and widen
+            let base = {
                 let wx = 0.45 * (fbm(x / 3.0, y / 3.0, sd + 430.0, 3) - 0.5)
                     + 0.25 * (fbm(x / 1.2, y / 1.2, sd + 431.0, 2) - 0.5);
                 let wy = 0.45 * (fbm(x / 3.0 + 5.0, y / 3.0, sd + 432.0, 3) - 0.5)
@@ -193,8 +199,6 @@ pub fn build(w: &World, size_km: f64, sd: f64, ground: Ground) -> Global {
                 let b = cubic(&w.e, nw, fx + wx * ws, fy + wy * ws);
                 // the coast stays where the sheet put it
                 if b > 0.0 { b } else { cubic(&w.e, nw, fx, fy) }
-            } else {
-                cubic(&w.e, nw, fx, fy)
             };
             if sf > 0.5 {
                 sea[k] = 1;
@@ -229,19 +233,15 @@ pub fn build(w: &World, size_km: f64, sd: f64, ground: Ground) -> Global {
             let youth = 0.45 + 0.55 * (1.0 - ag);
             let amp = (0.3 * rel * youth * rock_k + 0.012) * (1.0 - lk);
             let hills = 0.02 * (fbm(x / 0.5, y / 0.5, sd + 412.0, 3) - 0.5) * (1.0 - lk);
-            let mut h = base + hills;
-            if ground == Ground::Structured {
-                // hard ground stands up a little and wears less; the texture gives way to it
-                let hd = ground::hardness(x, y, sd, a, clear);
-                // only where there is relief: on plains, bumps and soft patches would only make
-                // closed basins (salt pans in dry lands)
-                let relief = smoothc(0.03, 0.15, rel);
-                let bump = 0.18 * rel * youth * relief * (1.0 - lk);
-                h += 0.7 * amp * (tex - 0.5) * 2.0 + bump * hd.clamp(-1.2, 1.2) / 1.2;
-                kf[k] = 1.0 + (exp(-hd).clamp(0.25, 4.0) - 1.0) * relief;
-            } else {
-                h += amp * (tex - 0.5) * 2.0;
-            }
+            // the inner ground (user, 4 Dec: structured ground kept): hard ground stands up a
+            // little and wears less. Only where there is relief: on plains, bumps and soft
+            // patches would only make closed basins (salt pans in dry lands).
+            let hd = ground::hardness(x, y, sd, a, clear);
+            let relief = smoothc(0.03, 0.15, rel);
+            let bump = 0.18 * rel * youth * relief * (1.0 - lk);
+            let mut h =
+                base + hills + 0.7 * amp * (tex - 0.5) * 2.0 + bump * hd.clamp(-1.2, 1.2) / 1.2;
+            kf[k] = 1.0 + (exp(-hd).clamp(0.25, 4.0) - 1.0) * relief;
             h -= 0.012 * lk; // a lake keeps a basin so it fills again at 100 m
             e[k] = h.max(0.002) as f32;
             p[k] = linear(&p_w, nw, fx, fy) as f32;
@@ -402,17 +402,17 @@ mod tests {
         let ws = world::WorldSettings::parse(code).unwrap();
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         (
-            build(&w, ws.size_km, ws.seed * 101.0, Ground::Plain),
+            build(&w, ws.size_km, ws.seed * 101.0, Fabric::Strike),
             ws.size_km,
         )
     }
 
     #[test]
-    fn structured_ground_keeps_the_invariants() {
+    fn contour_fabric_keeps_the_invariants() {
         let code = "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5";
         let ws = world::WorldSettings::parse(code).unwrap();
         let w = world::generate(&ws, &biomes::load_default().unwrap());
-        let g = build(&w, ws.size_km, ws.seed * 101.0, Ground::Structured);
+        let g = build(&w, ws.size_km, ws.seed * 101.0, Fabric::Contour);
         let fz = priority_flood(&g.e, &g.sea, g.n);
         for k in 0..g.n * g.n {
             let d = g.down[k];
