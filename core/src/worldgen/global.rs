@@ -1,0 +1,372 @@
+//! The global pass (M1 step 2a): the whole world at 100 m, computed once and stored.
+//!
+//! Design ("Terrain is one continuous simulation; tiles are windows cut from it"): large forms,
+//! erosion, drainage and lakes are decided here, over the whole world at once, so rivers are
+//! traced once and no tile ever decides them. The 20 m tiles are cut from this pass later.
+//!
+//! Steps:
+//! 1. Upsample the world sheet (height, sea, rock, rain, temperature) to 100 m.
+//! 2. Add the mid-scale relief the 1 km sheet cannot hold (ridges and spurs of 0.3 to 3 km),
+//!    shaped by the sheet: oriented along the structural grain where it is clear, stronger
+//!    where the local relief is high and the ground young, softer on soft rock, none on lakes.
+//! 3. Erode once with rain and rock (the v2 erosion, at 100 m).
+//! 4. Lakes: hollows that remain are filled; their surface is flat. Hollows too small for a
+//!    lake are filled with silt, so water can always leave.
+//! 5. Rivers: water from runoff (rain minus evaporation) gathered downhill; channel width from
+//!    discharge, as the design's water table sets it.
+//!
+//! Above 200 km the cells grow beyond 100 m (at most 2,000 × 2,000 cells).
+
+use super::js::{cos, sin};
+use super::noise::{fbm, rid};
+use super::v2;
+use super::world::{World, priority_flood};
+
+/// The world at about 100 m.
+pub struct Global {
+    /// Cells per side.
+    pub n: usize,
+    /// Metres per cell.
+    pub m: f64,
+    /// Height, km (sea below 0; a lake cell holds its water surface).
+    pub e: Vec<f32>,
+    /// 1 where the cell is sea.
+    pub sea: Vec<u8>,
+    /// Rock: 0 crystalline, 1 limestone, 2 soft, 3 volcanic.
+    pub lith: Vec<u8>,
+    /// Lakes: 1 fresh, 2 salt, 0 none.
+    pub lake: Vec<u8>,
+    /// Yearly rain, mm.
+    pub p: Vec<f32>,
+    /// Mean temperature, °C.
+    pub t: Vec<f32>,
+    /// The cell each cell drains to, or -1 (sea, map edge).
+    pub down: Vec<i32>,
+    /// Drainage area upstream of the cell, including it, km².
+    pub area: Vec<f32>,
+    /// Discharge index: drainage area × runoff (km² × m a year), summed downstream.
+    pub q: Vec<f32>,
+}
+
+/// Channel width in metres for a discharge index `q` (km² × m of runoff a year): about 10 m
+/// for 100 km² at 450 mm of runoff, about 100 m for 10,000 km².
+pub fn channel_width(q: f64) -> f64 {
+    1.6 * q.max(0.0).sqrt()
+}
+
+/// River class from channel width, as in the design's water table: 0 none, 1 brook (< 6 m),
+/// 2 river (6–35 m), 3 minor river (35–120 m), 4 major river (> 120 m).
+pub fn river_class(width_m: f64, area_km2: f64) -> u8 {
+    if area_km2 < 1.0 {
+        0
+    } else if width_m < 6.0 {
+        1
+    } else if width_m < 35.0 {
+        2
+    } else if width_m < 120.0 {
+        3
+    } else {
+        4
+    }
+}
+
+/// Yearly runoff, metres: the rain that does not evaporate.
+fn runoff_m(p_mm: f64, t: f64) -> f64 {
+    let pet = (300.0 + 35.0 * t).max(300.0);
+    (p_mm - 0.7 * pet).max(0.05 * p_mm) / 1000.0
+}
+
+/// Samples an N × N grid of cell values (cell centres at (i + 0.5) × size) at fractional cell
+/// coordinates with a Catmull-Rom cubic: smooth, and exact at the centres.
+fn cubic(g: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
+    let (x0, y0) = (fx.floor(), fy.floor());
+    let (tx, ty) = (fx - x0, fy - y0);
+    let at = |i: i64, j: i64| -> f64 {
+        let i = i.clamp(0, n as i64 - 1) as usize;
+        let j = j.clamp(0, n as i64 - 1) as usize;
+        f64::from(g[j * n + i])
+    };
+    let w = |t: f64| -> [f64; 4] {
+        let t2 = t * t;
+        let t3 = t2 * t;
+        [
+            -0.5 * t3 + t2 - 0.5 * t,
+            1.5 * t3 - 2.5 * t2 + 1.0,
+            -1.5 * t3 + 2.0 * t2 + 0.5 * t,
+            0.5 * t3 - 0.5 * t2,
+        ]
+    };
+    let (wx, wy) = (w(tx), w(ty));
+    let mut v = 0.0;
+    for (b, wyb) in wy.iter().enumerate() {
+        for (a, wxa) in wx.iter().enumerate() {
+            v += wxa * wyb * at(x0 as i64 - 1 + a as i64, y0 as i64 - 1 + b as i64);
+        }
+    }
+    v
+}
+
+/// Same, bilinear (for fields that must not overshoot: shares, angles).
+fn linear(g: &[f64], n: usize, fx: f64, fy: f64) -> f64 {
+    let fx = fx.clamp(0.0, n as f64 - 1.0);
+    let fy = fy.clamp(0.0, n as f64 - 1.0);
+    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
+    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
+    let a = g[y0 * n + x0] * (1.0 - tx) + g[y0 * n + x1] * tx;
+    let b = g[y1 * n + x0] * (1.0 - tx) + g[y1 * n + x1] * tx;
+    a * (1.0 - ty) + b * ty
+}
+
+/// Builds the global pass from a world sheet. `seed` is the world seed's stream base (the
+/// sheet's `sd`), so the pass is a pure function of the world code.
+pub fn build(w: &World, size_km: f64, sd: f64) -> Global {
+    let n = ((size_km * 10.0).round() as usize).clamp(10, 2000);
+    let gk = size_km / n as f64; // km per global cell
+    let nw = w.n;
+    let to_f64 = |v: &[f32]| v.iter().map(|&x| f64::from(x)).collect::<Vec<f64>>();
+    let sea_w: Vec<f64> = w.sea.iter().map(|&s| f64::from(s)).collect();
+    let lake_w: Vec<f64> = w.lake.iter().map(|&l| f64::from(u8::from(l > 0))).collect();
+    // local relief of the sheet: height range over the 3 × 3 cells around
+    let mut rel_w = vec![0f64; nw * nw];
+    for j in 0..nw {
+        for i in 0..nw {
+            let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+            for dj in -1i64..=1 {
+                for di in -1i64..=1 {
+                    let (ii, jj) = (i as i64 + di, j as i64 + dj);
+                    if ii < 0 || jj < 0 || ii >= nw as i64 || jj >= nw as i64 {
+                        continue;
+                    }
+                    let v = f64::from(w.e[jj as usize * nw + ii as usize]).max(0.0);
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                }
+            }
+            rel_w[j * nw + i] = hi - lo;
+        }
+    }
+    // the grain as a doubled-angle vector, so directions blend without the 0/π jump
+    let gc: Vec<f64> = (0..nw * nw)
+        .map(|k| f64::from(w.grain_k[k]) * cos(2.0 * f64::from(w.grain[k])))
+        .collect();
+    let gs: Vec<f64> = (0..nw * nw)
+        .map(|k| f64::from(w.grain_k[k]) * sin(2.0 * f64::from(w.grain[k])))
+        .collect();
+    let (age_w, p_w, t_w) = (to_f64(&w.age), to_f64(&w.p), to_f64(&w.t));
+
+    let nn = n * n;
+    let mut e = vec![0f32; nn];
+    let mut sea = vec![0u8; nn];
+    let mut lith = vec![0u8; nn];
+    let mut p = vec![0f32; nn];
+    let mut t = vec![0f32; nn];
+    let mut age = vec![0f32; nn];
+    let mut lake_hint = vec![0f32; nn];
+    for j in 0..n {
+        for i in 0..n {
+            let k = j * n + i;
+            let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+            let (fx, fy) = (x / w.kmpp - 0.5, y / w.kmpp - 0.5);
+            // shore: the sheet's sea, with a finer ragged edge
+            let sf =
+                linear(&sea_w, nw, fx, fy) + 0.5 * (fbm(x / 1.5, y / 1.5, sd + 400.0, 3) - 0.5);
+            let base = cubic(&w.e, nw, fx, fy);
+            if sf > 0.5 {
+                sea[k] = 1;
+                e[k] = base.min(-0.01) as f32;
+                continue;
+            }
+            let lk = linear(&lake_w, nw, fx, fy);
+            lake_hint[k] = lk as f32;
+            // rock: the sheet's rock, read at a jittered point so borders are ragged
+            let jx = x + 0.8 * (fbm(x / 2.0, y / 2.0, sd + 401.0, 3) - 0.5) * 2.0;
+            let jy = y + 0.8 * (fbm(x / 2.0 + 7.0, y / 2.0, sd + 402.0, 3) - 0.5) * 2.0;
+            let wi = ((jx / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
+            let wj = ((jy / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
+            let rock = w.lith[wj * nw + wi];
+            lith[k] = rock;
+            // mid-scale relief, oriented along the grain where it is clear
+            let rel = linear(&rel_w, nw, fx, fy);
+            let ag = linear(&age_w, nw, fx, fy);
+            let (c2, s2) = (linear(&gc, nw, fx, fy), linear(&gs, nw, fx, fy));
+            let clear = (c2 * c2 + s2 * s2).sqrt().min(1.0);
+            let a = 0.5 * s2.atan2(c2);
+            let (u, v) = (x * cos(a) + y * sin(a), -x * sin(a) + y * cos(a));
+            let aniso = rid(u / 3.5, v / 1.2, sd + 410.0, 3);
+            let iso = rid(x / 1.8, y / 1.8, sd + 411.0, 3);
+            let tex = clear * aniso + (1.0 - clear) * iso;
+            let rock_k = match rock {
+                v2::CRYSTALLINE => 1.0,
+                v2::LIMESTONE => 0.7,
+                v2::SOFT => 0.45,
+                _ => 0.8,
+            };
+            let youth = 0.45 + 0.55 * (1.0 - ag);
+            let amp = (0.3 * rel * youth * rock_k + 0.012) * (1.0 - lk);
+            let hills = 0.02 * (fbm(x / 0.5, y / 0.5, sd + 412.0, 3) - 0.5) * (1.0 - lk);
+            let mut h = base + amp * (tex - 0.5) * 2.0 + hills;
+            h -= 0.012 * lk; // a lake keeps a basin so it fills again at 100 m
+            e[k] = h.max(0.002) as f32;
+            p[k] = linear(&p_w, nw, fx, fy) as f32;
+            t[k] = linear(&t_w, nw, fx, fy) as f32;
+            age[k] = ag as f32;
+        }
+    }
+    // land cells next to the sea take the shore climate of their neighbour (sea cells carry no
+    // climate in the sheet)
+    for k in 0..nn {
+        if sea[k] != 0 {
+            continue;
+        }
+        if p[k] <= 0.0 {
+            p[k] = 300.0;
+        }
+    }
+
+    // erosion once, with rain and rock, at 100 m
+    let runoff: Vec<f64> = (0..nn)
+        .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
+        .collect();
+    let soft: Vec<f64> = lith.iter().map(|&l| v2::erodibility(l)).collect();
+    // channels start once about 0.3 km² drains in; between them, slopes smooth out
+    let opts = v2::ErodeOpts {
+        iters: Some(12),
+        min_area: 0.3,
+        diffuse_steps: 4,
+    };
+    v2::erode(
+        &mut e,
+        &sea,
+        n,
+        gk,
+        1.0,
+        &runoff,
+        &soft,
+        &age,
+        sd + 420.0,
+        &opts,
+    );
+
+    // lakes
+    let fz = priority_flood(&e, &sea, n);
+    let flooded: Vec<bool> = (0..nn).map(|k| sea[k] == 0 && fz[k] > e[k]).collect();
+    let mut lake = v2::find_lakes(&mut e, &fz, &sea, &p, n);
+    // a lake also covers its shallow edges and shoals (flooded cells under 4 m) joined to it
+    let mut stack: Vec<usize> = (0..nn).filter(|&k| lake[k] != 0).collect();
+    while let Some(k) = stack.pop() {
+        let (i, j) = (k % n, k / n);
+        for (di, dj) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+            let (i2, j2) = (i as i64 + di, j as i64 + dj);
+            if i2 < 0 || j2 < 0 || i2 >= n as i64 || j2 >= n as i64 {
+                continue;
+            }
+            let k2 = j2 as usize * n + i2 as usize;
+            if flooded[k2] && lake[k2] == 0 && (fz[k2] - fz[k]).abs() < 1e-4 {
+                lake[k2] = lake[k];
+                e[k2] = fz[k2];
+                stack.push(k2);
+            }
+        }
+    }
+    // hollows too small for a lake are filled (silt), so every drop can leave
+    for k in 0..nn {
+        if sea[k] == 0 && fz[k] > e[k] {
+            e[k] = fz[k];
+        }
+    }
+
+    // drainage: receivers on the filled surface, area and discharge summed downhill
+    let fz = priority_flood(&e, &sea, n);
+    let mut order: Vec<usize> = (0..nn).collect();
+    order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
+    let mut down = vec![-1i32; nn];
+    let cell = gk * gk;
+    let mut area = vec![0f32; nn];
+    let mut q = vec![0f32; nn];
+    for k in 0..nn {
+        if sea[k] == 0 {
+            area[k] = cell as f32;
+            q[k] = (cell * runoff_m(f64::from(p[k]), f64::from(t[k]))) as f32;
+        }
+    }
+    for &k in &order {
+        if sea[k] != 0 {
+            continue;
+        }
+        let (d, _) = v2::receiver(&fz, n, k, gk, sd + 420.0);
+        down[k] = d as i32;
+        if d >= 0 {
+            let d = d as usize;
+            area[d] += area[k];
+            q[d] += q[k];
+        }
+    }
+    Global {
+        n,
+        m: gk * 1000.0,
+        e,
+        sea,
+        lith,
+        lake,
+        p,
+        t,
+        down,
+        area,
+        q,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::{biomes, world};
+
+    fn small() -> (Global, f64) {
+        let code = "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5";
+        let ws = world::WorldSettings::parse(code).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        (build(&w, ws.size_km, ws.seed * 101.0), ws.size_km)
+    }
+
+    #[test]
+    fn water_runs_downhill_and_lakes_are_flat() {
+        let (g, _) = small();
+        let fz = priority_flood(&g.e, &g.sea, g.n);
+        for k in 0..g.n * g.n {
+            let d = g.down[k];
+            if d >= 0 {
+                assert!(
+                    fz[d as usize] < fz[k],
+                    "cell {k} drains uphill on the filled surface"
+                );
+                assert!(
+                    g.e[d as usize] <= g.e[k] + 1e-4,
+                    "cell {k} drains to higher ground: {} -> {}",
+                    g.e[k],
+                    g.e[d as usize]
+                );
+            }
+            if g.lake[k] != 0 {
+                assert!(
+                    (g.e[k] - fz[k]).abs() < 1e-3,
+                    "lake cell {k} is not at the water level"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn same_code_same_pass() {
+        let (a, _) = small();
+        let (b, _) = small();
+        assert!(a.e == b.e && a.down == b.down && a.lake == b.lake);
+    }
+
+    #[test]
+    fn widths_follow_the_design_table() {
+        assert!((channel_width(44.5) - 10.7).abs() < 0.2); // 100 km² at 445 mm
+        assert_eq!(river_class(channel_width(4000.0), 9000.0), 3);
+        assert_eq!(river_class(3.0, 0.5), 0);
+    }
+}

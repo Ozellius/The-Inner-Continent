@@ -1,23 +1,29 @@
 //! Command-line access to the world generator, for parity checks and reviews.
 //!
 //!     cargo run --release --bin worldgen -- dump <world settings> <folder>
+//!     cargo run --release --bin worldgen -- global <world settings> <folder>   (the 100 m pass)
 //!
 //! World settings use the Atlas notation, for example S100_R3_T10_P900_C1_W1_Acollision_D0.85.
 
 use std::path::Path;
 use std::process::ExitCode;
 
-use game_core::worldgen::{biomes, dump, world};
+use game_core::worldgen::{biomes, dump, global, world};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
-        [cmd, code, dir] if cmd == "dump" => {
+        [cmd, code, dir] if cmd == "dump" || cmd == "global" => {
             let run = || -> Result<(), String> {
                 let settings = world::WorldSettings::parse(code)?;
                 let table = biomes::load_default()?;
                 let w = world::generate(&settings, &table);
-                dump::write(&w, Path::new(dir)).map_err(|e| e.to_string())
+                if cmd == "global" {
+                    let g = global::build(&w, settings.size_km, settings.seed * 101.0);
+                    dump::write_global(&g, Path::new(dir)).map_err(|e| e.to_string())
+                } else {
+                    dump::write(&w, Path::new(dir)).map_err(|e| e.to_string())
+                }
             };
             match run() {
                 Ok(()) => ExitCode::SUCCESS,
@@ -28,7 +34,7 @@ fn main() -> ExitCode {
             }
         }
         _ => {
-            eprintln!("usage: worldgen dump <world settings> <folder>");
+            eprintln!("usage: worldgen dump|global <world settings> <folder>");
             ExitCode::FAILURE
         }
     }

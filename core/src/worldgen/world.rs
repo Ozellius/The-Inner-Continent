@@ -1179,7 +1179,18 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             .map(|k| wind[k] * (1.0 + 0.5 * f64::from(e_grid[k]).max(0.0)))
             .collect();
         let soft: Vec<f64> = geo_lith.iter().map(|&l| v2::erodibility(l)).collect();
-        v2::erode(&mut e_grid, &sea, n, kmpp, r, &rain, &soft, &age_g, sd);
+        v2::erode(
+            &mut e_grid,
+            &sea,
+            n,
+            kmpp,
+            r,
+            &rain,
+            &soft,
+            &age_g,
+            sd,
+            &v2::ErodeOpts::WORLD,
+        );
         ice_g = v2::glaciate(&mut e_grid, &sea, n, kmpp, s, sd, ws.t0, lat);
         v2::carve_hollows(
             &mut e_grid,
