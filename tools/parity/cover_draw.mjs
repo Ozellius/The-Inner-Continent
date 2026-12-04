@@ -12,8 +12,9 @@ const C = {
   rain: [166, 204, 139], rainDeep: [155, 196, 127], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
   tree: [96, 138, 81], tropic: [82, 125, 72], shrub: [137, 151, 101], savTree: [122, 138, 85], tussock: [157, 146, 105], marshSym: [133, 160, 119],
   scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourIdx: [165, 118, 74],
+  ice: [234, 244, 248], iceLine: [127, 176, 210], crev: [110, 160, 200], moraine: [228, 222, 208], moraineDot: [138, 106, 74], polyLine: [158, 170, 150],
 };
-const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20;
+const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
 const F_CONIFER = 1, F_TROPICAL = 2;
 
@@ -55,7 +56,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
     H[py * PX + px] = (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty;
   }
   const hp = (x, y) => H[Math.min(PX - 1, Math.max(0, y)) * PX + Math.min(PX - 1, Math.max(0, x))];
-  const isWater = (k) => W[k] === 3 || W[k] === 4 || W[k] === 2;
+  const isWater = (k) => W[k] === 3 || W[k] === 4 || W[k] === 2 || W[k] === 7; // 7: tarns, thaw lakes (2c-4a)
+  const isIce = (k) => G[k] === G_ICE || G[k] === G_ICEFALL;
   const isForest = (k0) => { const v = V[landOf[k0]]; return v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP; };
   // stream and seasonal bed cells take the cover of the dry land beside them
   const landOf = new Int32Array(N * N);
@@ -87,6 +89,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_ROCK || g === G_SCREE) return C.rock;
     if (g === G_GRAVEL) return C.gravel;
     if (g === G_FAN) return C.fan;
+    if (g === G_ICE || g === G_ICEFALL) return C.ice;
+    if (g === G_MORAINE) return C.moraine;
     return C.paper;
   }
   // cover borders frayed by a small noise (half a cell), so 20 m cells do not show as steps
@@ -101,14 +105,18 @@ export function drawCover(cv, rivers, count, opts = {}) {
       c = base(k, wx, wy);
       // forest edge line
       if (isForest(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return !isForest(k2) && !isWater(k2); })) c = C.forestEdge;
+      // glacier edge line (2c-4a)
+      const ice = isIce(k);
+      if (ice && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isIce(cellAt(px + dx * scale * 0.5, py + dy * scale * 0.5)))) c = C.iceLine;
       // gentle shading (light from the north-west)
       const gx = (hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), gy = (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx), L = [-0.5, -0.5, 0.7071];
       const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
       c = c.map((v) => v * Math.max(0.72, Math.min(1.12, 1 + 0.45 * (dot / L[2] - 1))));
       // contours: 20 m thin, 100 m index
       const band = (v, s) => Math.floor(v / s), r = hp(px + 1, py), b = hp(px, py + 1);
-      if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, C.contourIdx, 0.9);
-      else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, C.contour, 0.6);
+      // on ice the contours are blue
+      if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, ice ? C.iceLine : C.contourIdx, ice ? 0.75 : 0.9);
+      else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, ice ? C.iceLine : C.contour, ice ? 0.45 : 0.6);
     }
     const q = (py * PX + px) * 3;
     rgb[q] = Math.min(255, c[0]); rgb[q + 1] = Math.min(255, c[1]); rgb[q + 2] = Math.min(255, c[2]);
@@ -152,6 +160,20 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // gravel beds: fine grey dots; fans: sparse tan dots (2c-3)
   grid(12, 81, (k, r, px, py) => { if (G[k] === G_GRAVEL && r < 0.5) put(px, py, C.gravelDot, 0.8); });
   grid(20, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.4) put(px, py, C.fanDot, 0.8); });
+  // cold features (2c-4a): moraine rubble stipple, crevasses on icefalls, ice-wedge polygon net
+  grid(9, 85, (k, r, px, py) => { if (G[k] === G_MORAINE && r < 0.55) put(px, py, C.moraineDot, 0.85); });
+  grid(30, 87, (k, r, px, py) => { if (G[k] !== G_ICEFALL || r > 0.7) return; const a = r * 9.7, s = 2.2 * sc; line(px - s * Math.cos(a), py - s * Math.sin(a) * 0.3, px + s * Math.cos(a), py + s * Math.sin(a) * 0.3, C.crev, 0.6); });
+  {
+    // polygons: cracks where the two nearest seeds of a jittered 40 m grid are nearly as close
+    const st = 0.04, hj = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+    for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+      const k = cellAt(px, py); if (G[k] !== G_POLY) continue;
+      const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx, i0 = Math.floor(wx / st), j0 = Math.floor(wy / st);
+      let d1 = 1e9, d2 = 1e9;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i = i0 + di, j = j0 + dj, sx = (i + 0.15 + 0.7 * hj(i, j, 1)) * st, sy = (j + 0.15 + 0.7 * hj(i, j, 2)) * st, d = Math.hypot(wx - sx, wy - sy); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+      if (d2 - d1 < 1.2 * kmPx) put(px, py, C.polyLine, 0.35);
+    }
+  }
   // landforms (2c-2, prototype landformLayers): a crest line with teeth (a dike's on both sides,
   // a hogback's down its scarp), tor stacks outlined, boulders as small dark blocks
   if (cv.lf) {

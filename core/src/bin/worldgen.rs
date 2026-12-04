@@ -95,6 +95,33 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("braid threads {}", v.threads.len());
+                // cold features (2c-4a)
+                let c = &lf.cold;
+                let k = c.counts();
+                println!(
+                    "cold: glacier centreline {:.1} km, snouts {}, cirques {}, tarns {}, thaw lakes {}, drained basins {}, pingos {}",
+                    c.tongues.len() as f64 * g.m / 1000.0,
+                    k[0],
+                    k[1],
+                    k[2],
+                    k[3],
+                    k[4],
+                    k[5]
+                );
+                for s in &c.snouts {
+                    println!("snout {:.2} {:.2}", s.x, s.y);
+                }
+                for q in &c.cirques {
+                    println!("cirque {:.2} {:.2}", q.x, q.y);
+                }
+                for b in &c.basins {
+                    println!(
+                        "basin {} {:.2} {:.2}",
+                        ["tarn", "thaw", "drained"][b.kind as usize],
+                        b.x,
+                        b.y
+                    );
+                }
                 // stretches of one style over 1 km: style, middle x y km, length km
                 for (ri, vp) in v.at.iter().enumerate() {
                     let mut i = 0;
@@ -145,6 +172,10 @@ fn main() -> ExitCode {
                 // NO_VALLEYS=1: the tiles without valley styles (2c-3), for before/after pictures
                 if std::env::var("NO_VALLEYS").is_ok_and(|v| v == "1") {
                     lf.valleys = game_core::worldgen::valleys::Valleys::none(net.nt);
+                }
+                // NO_COLD=1: the tiles without the cold features (2c-4a)
+                if std::env::var("NO_COLD").is_ok_and(|v| v == "1") {
+                    lf.cold = game_core::worldgen::cold::Cold::none(net.nt);
                 }
                 dump::write_tiles(
                     &g,

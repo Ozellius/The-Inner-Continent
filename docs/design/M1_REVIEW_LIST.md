@@ -16,6 +16,10 @@ Add items as they are found. Do not remove an item without recording what happen
 | W6 | The floodplain floor barely changes ground that was already flat | floodplain window, temperate world, tile 87 24 | Low value; oxbows carry the look |
 | W7 | Valley style thresholds and sizes are Claude's proposals, accepted on one review (TRANSMISSION 246) | style km per world (`worldgen landforms`) | Check across more worlds and climates |
 | W8 | The Atlas drawing tone (tints and tree symbols) is set halfway by eye | every detail picture | Recheck once map markers are drawn on top |
+| W9 | The cold test world (`G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5`) has about 13% of its land under ice, mountains nearly all white | `worldgen landforms` cold counts; window 44 86 | Plausible for a -2 °C world with high relief; check against references |
+| W10 | No ice caps with domes and nunataks, no hanging glaciers; lakes the 100 m pass found stay water beside or under ice | high cold windows | The prototype's dome, firn drape and lake-under-ice steps are not ported yet |
+| W11 | Thaw lakes are plain ellipses; the prototype has three looks (lobed clusters, oriented, ragged shield lakes) | permafrost window, cold world tile 85 15 | First pass; one look for all worlds |
+| W12 | Drained basins and pingos are hard to see; a small grey shard shows on the ice in the snout window | `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tile 48 47 | Drawing detail; pingo hachures not drawn |
 
 ## Process
 

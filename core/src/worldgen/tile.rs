@@ -12,6 +12,7 @@
 //! 3. with the rivers cut in: each channel at its water level less its depth, with banks;
 //! 4. lakes keep their flat water level; the sea stays below 0.
 
+use super::cold;
 use super::cover;
 use super::global::{Global, cubic};
 use super::js::{hypot, smoothc};
@@ -38,6 +39,8 @@ pub const SEA: u8 = 4;
 pub const SEASONAL: u8 = 5;
 /// An oxbow lake on a floodplain (2c-3): flat at its own level, which no global lake holds.
 pub const OXBOW: u8 = 6;
+/// A tarn or thaw lake (2c-4a): still water at its own level.
+pub const POND: u8 = 7;
 
 /// A block of cells: a tile, or any window of whole cells.
 pub struct Cells {
@@ -104,6 +107,10 @@ pub fn window(
             let mut s = site(g, net, lf, cx0 + a, cy0 + b, e, w, r, sd);
             s.bed = o.bed;
             s.fan = o.fan;
+            s.ice = o.ice;
+            s.moraine = o.moraine;
+            s.drained = o.drained;
+            s.polygons = o.polygons;
             let cv = cover::cover(g, &s, sd);
             c.ground[k] = cv.ground;
             c.veg[k] = cv.veg;
@@ -169,6 +176,10 @@ pub fn site(
         boulder: lfa.boulder,
         bed: false,
         fan: false,
+        ice: 0,
+        moraine: false,
+        drained: false,
+        polygons: false,
     }
 }
 
@@ -312,6 +323,12 @@ pub struct CellOut {
     /// On a braided gravel bed, on an alluvial fan (2c-3).
     pub bed: bool,
     pub fan: bool,
+    /// Cold features (2c-4a): 0 no ice, 1 glacier ice or firn, 2 icefall; on a moraine; on a
+    /// drained thaw basin floor; on ice-wedge polygon ground.
+    pub ice: u8,
+    pub moraine: bool,
+    pub drained: bool,
+    pub polygons: bool,
 }
 
 /// One cell, at world cell (cx, cy), with its valley flags.
@@ -329,6 +346,10 @@ pub fn cell_full(
         rock,
         bed: false,
         fan: false,
+        ice: 0,
+        moraine: false,
+        drained: false,
+        polygons: false,
     };
     let n = g.n;
     let gk = g.m / 1000.0;
@@ -465,7 +486,12 @@ pub fn cell_full(
         smoothc(hw, hw + BANK, d)
     });
     e = (e + 2.0 * amp * tex * calm).max(va.lo).min(va.hi);
+    // cold features (2c-4a): cirques and basins cut, moraines, banks and pingos raised, glacier
+    // ice on top; no stream is drawn under the ice
+    let ca = cold::at(&lf.cold, g, x, y, e);
+    e = e.min(ca.hi).max(ca.lo);
     let mut water = DRY;
+    let riv = if ca.ice > 0 { None } else { riv };
     if let Some((d, z, w, f, ri)) = riv {
         let hw = w / 2000.0;
         // a fan's feeder crosses it in a shallow channel, at the fan's surface
@@ -498,6 +524,11 @@ pub fn cell_full(
             water = if dry { SEASONAL } else { STREAM };
         }
     }
+    // tarns and thaw lakes
+    if let (DRY, 0, Some(level)) = (water, ca.ice, ca.pond) {
+        e = level;
+        water = POND;
+    }
     // the shore of a lake never dips below its water
     if lake_level < f64::MAX && water == DRY {
         e = e.max(lake_level + 0.0005);
@@ -508,12 +539,17 @@ pub fn cell_full(
         rock,
         bed: va.bed && water == DRY,
         fan: va.fan && water == DRY,
+        ice: if water == DRY { ca.ice } else { 0 },
+        moraine: ca.moraine && water == DRY,
+        drained: ca.drained && water == DRY,
+        polygons: ca.polygons && water == DRY,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::worldgen::cold::DRAINED as DRAINED_KIND;
     use crate::worldgen::global::{self, Fabric};
     use crate::worldgen::{biomes, rivers, world};
 
@@ -688,7 +724,8 @@ mod tests {
                     "{CODE}: reach {ri} rises downstream"
                 );
             }
-            // every point of the line (every 5 m) lies on a water cell, across tile edges too
+            // every point of the line (every 5 m) lies on a water cell, across tile edges too,
+            // except under glacier ice, where no stream is drawn (design, 2c-4a)
             for s in r.pts.windows(2) {
                 let len = hypot(s[1].x - s[0].x, s[1].y - s[0].y);
                 let steps = (len / 0.005).ceil().max(1.0) as usize;
@@ -702,9 +739,9 @@ mod tests {
                     if cx < 0.0 || cy < 0.0 || cx >= n_cells || cy >= n_cells {
                         continue;
                     }
-                    let (_, w, _) = cell(&g, &net, &lf, cx as usize, cy as usize, sd);
+                    let o = cell_full(&g, &net, &lf, cx as usize, cy as usize, sd);
                     assert!(
-                        w != DRY,
+                        o.water != DRY || o.ice > 0,
                         "{CODE}: reach {ri} crosses a dry cell at ({x:.3}, {y:.3}) km"
                     );
                 }
@@ -767,6 +804,94 @@ mod tests {
             v.oxbows.len(),
             v.threads.len(),
             v.fans.len()
+        );
+    }
+
+    /// Cold features (2c-4a): tarns and thaw lakes hold flat water behind a bank, and every
+    /// stream near a moraine, cirque or basin keeps its water (nothing raised dams it).
+    #[test]
+    fn cold_features_hold_water() {
+        const COLD: &str = "G2_S30_R3_T-5_P600_C1_W2_Acollision_D0.6_Y0.5";
+        let ws = world::WorldSettings::parse(COLD).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let sd = ws.seed * 101.0;
+        let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+        let net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &net, sd);
+        let c = &lf.cold;
+        let k = c.counts();
+        assert!(!c.tongues.is_empty(), "{COLD}: no glaciers");
+        assert!(
+            c.basins.iter().any(|b| b.kind != DRAINED_KIND),
+            "{COLD}: no tarns or thaw lakes"
+        );
+        let at = |x: f64, y: f64| {
+            let (cx, cy) = ((x / CELL_KM) as usize, (y / CELL_KM) as usize);
+            cell_full(&g, &net, &lf, cx, cy, sd)
+        };
+        for b in c.basins.iter().filter(|b| b.kind != DRAINED_KIND) {
+            let o = at(b.x, b.y);
+            assert!(
+                o.water == POND && f64::from(o.e) == f64::from(b.level as f32),
+                "{COLD}: basin at ({:.2}, {:.2}) is not flat water: kind {} water {} e {} level {} ice {}",
+                b.x,
+                b.y,
+                b.kind,
+                o.water,
+                o.e,
+                b.level,
+                o.ice
+            );
+            for q in 0..12 {
+                let t = q as f64 / 12.0 * std::f64::consts::TAU;
+                let (u, v) = (1.2 * b.a * t.cos(), 1.2 * b.b * t.sin());
+                let (x, y) = (
+                    b.x + u * b.ang.cos() - v * b.ang.sin(),
+                    b.y + u * b.ang.sin() + v * b.ang.cos(),
+                );
+                let o = at(x, y);
+                assert!(
+                    o.water != DRY || f64::from(o.e) >= b.level,
+                    "{COLD}: basin at ({:.2}, {:.2}) leaks at ({x:.3}, {y:.3})",
+                    b.x,
+                    b.y
+                );
+            }
+        }
+        // streams by moraines, cirques and basins keep their water, except under the ice
+        let near = |x: f64, y: f64| {
+            c.snouts
+                .iter()
+                .any(|s| (x - s.x).hypot(y - s.y) < 2.0 * s.r)
+                || c.cirques
+                    .iter()
+                    .any(|q| (x - q.x).hypot(y - q.y) < 2.5 * q.r)
+                || c.basins
+                    .iter()
+                    .any(|b| (x - b.x).hypot(y - b.y) < 1.6 * b.a)
+        };
+        let mut checked = 0;
+        for r in &net.reaches {
+            for p in &r.pts {
+                if !near(p.x, p.y) {
+                    continue;
+                }
+                let o = at(p.x, p.y);
+                if o.ice > 0 {
+                    continue;
+                }
+                assert!(
+                    o.water != DRY,
+                    "{COLD}: stream dry at ({:.3}, {:.3}) by a cold feature",
+                    p.x,
+                    p.y
+                );
+                checked += 1;
+            }
+        }
+        println!(
+            "{COLD}: cold {k:?}, {} tongue cells, {checked} stream points checked",
+            c.tongues.len()
         );
     }
 

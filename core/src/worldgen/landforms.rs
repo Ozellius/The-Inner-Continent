@@ -74,6 +74,8 @@ pub struct Landforms {
     pub boulders: Vec<[f64; 3]>,
     /// Valley styles, oxbows, braid threads and fans (2c-3).
     pub valleys: super::valleys::Valleys,
+    /// Glaciers, moraines, cirques, tarns and permafrost basins (2c-4a).
+    pub cold: super::cold::Cold,
     nt: usize,
     index: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
@@ -97,6 +99,7 @@ impl Landforms {
             items: Vec::new(),
             boulders: Vec::new(),
             valleys: super::valleys::Valleys::none(nt),
+            cold: super::cold::Cold::none(nt),
             nt,
             index: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
@@ -445,6 +448,7 @@ pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
         items,
         boulders,
         valleys: super::valleys::build(g, net, sd),
+        cold: super::cold::build(g, net, sd),
         nt,
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],
