@@ -3,7 +3,8 @@
 // rivers and bigger darker.
 //
 //   node tools/parity/global.mjs <world settings> [x0 y0 size]   (window in km, optional)
-//   add --contour to orient the ground by the old contour grain, --compare for contour | strike
+//   add --contour to orient the ground by the old contour grain, --compare for contour | strike,
+//   --before=<other worldgen executable> for that generator's pass | this one (before and after a change)
 //
 // Writes target/parity/global_<settings>.png. Build first: cargo build --release --bin worldgen.
 
@@ -18,7 +19,8 @@ const OUT = join(ROOT, "target", "parity");
 const EXE = join(ROOT, "target", "release", process.platform === "win32" ? "worldgen.exe" : "worldgen");
 const flags = process.argv.slice(2).filter((a) => a.startsWith("--"));
 const [code, wx0, wy0, wsz] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-const modes = flags.includes("--compare") ? ["contour", "strike"] : [flags.includes("--contour") ? "contour" : "strike"];
+const before = flags.find((f) => f.startsWith("--before="))?.slice(9);
+const modes = flags.includes("--compare") ? ["contour", "strike"] : before ? ["before", "strike"] : [flags.includes("--contour") ? "contour" : "strike"];
 if (!code) { console.error("usage: node tools/parity/global.mjs <world settings> [x0 y0 size km]"); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
 const STOPS = [[0, [120, 160, 100]], [0.3, [170, 185, 120]], [0.8, [200, 180, 130]], [1.5, [170, 150, 130]], [2.2, [185, 180, 175]], [3.0, [220, 220, 222]]];
@@ -29,7 +31,8 @@ function tint(h) {
 
 function draw(mode) {
 const dir = join(OUT, "global_" + code + (mode === "strike" ? "" : "_" + mode));
-execFileSync(EXE, ["global", code, dir, ...(mode === "strike" ? [] : [mode])]);
+if (mode === "before") execFileSync(before, ["global", code, dir]);
+else execFileSync(EXE, ["global", code, dir, ...(mode === "strike" ? [] : [mode])]);
 const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
 const f32 = (n) => { const b = readFileSync(join(dir, n + ".f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
 const u8 = (n) => new Uint8Array(readFileSync(join(dir, n + ".u8")));
@@ -74,7 +77,7 @@ const parts = modes.map(draw);
 const W = parts[0].W, GAP = parts.length > 1 ? 8 : 0, TW = W * parts.length + GAP * (parts.length - 1);
 const out = new Uint8Array(TW * W * 3).fill(255);
 parts.forEach((p, n) => { for (let y = 0; y < W; y++) out.set(p.rgb.subarray(y * W * 3, (y + 1) * W * 3), (y * TW + n * (W + GAP)) * 3); });
-const tag = modes.length > 1 ? "_compare" : modes[0] === "strike" ? "" : "_" + modes[0];
+const tag = before ? "_before_after" : modes.length > 1 ? "_compare" : modes[0] === "strike" ? "" : "_" + modes[0];
 const path = join(OUT, `global_${code}${tag}${wx0 ? `_${wx0}_${wy0}_${wsz}` : ""}.png`);
 writePng(path, TW, W, out);
 console.log(path, parts[0].info);

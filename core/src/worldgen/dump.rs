@@ -99,3 +99,69 @@ pub fn write_global(g: &super::global::Global, dir: &Path) -> std::io::Result<()
         ),
     )
 }
+
+/// Writes a square of tiles, each built on its own and placed side by side, so a picture of it
+/// shows any seam: e (.f32), water, rock (.u8), meta.json, and rivers.json (the river lines
+/// near the square, as [x, y, width m] points in km from its corner).
+pub fn write_tiles(
+    g: &super::global::Global,
+    net: &super::rivers::Network,
+    ti0: usize,
+    tj0: usize,
+    count: usize,
+    sd: f64,
+    dir: &Path,
+) -> std::io::Result<()> {
+    use super::tile::{CELLS, tile};
+    fs::create_dir_all(dir)?;
+    let m = count * CELLS;
+    let (mut e, mut water, mut rock) = (vec![0f32; m * m], vec![0u8; m * m], vec![0u8; m * m]);
+    for tj in 0..count {
+        for ti in 0..count {
+            let t = tile(g, net, ti0 + ti, tj0 + tj, sd);
+            for b in 0..CELLS {
+                for a in 0..CELLS {
+                    let k = (tj * CELLS + b) * m + ti * CELLS + a;
+                    e[k] = t.e[b * CELLS + a];
+                    water[k] = t.water[b * CELLS + a];
+                    rock[k] = t.rock[b * CELLS + a];
+                }
+            }
+        }
+    }
+    write_f32(&dir.join("e.f32"), &e)?;
+    fs::write(dir.join("water.u8"), &water)?;
+    fs::write(dir.join("rock.u8"), &rock)?;
+    let mut seen = std::collections::BTreeSet::new();
+    for tj in tj0..tj0 + count {
+        for ti in ti0..ti0 + count {
+            seen.extend(net.near(ti, tj).iter().copied());
+        }
+    }
+    let lines: Vec<String> = seen
+        .iter()
+        .map(|&ri| {
+            let pts: Vec<String> = net.reaches[ri as usize]
+                .pts
+                .iter()
+                .map(|p| {
+                    format!(
+                        "[{:.4},{:.4},{:.1}]",
+                        p.x - ti0 as f64,
+                        p.y - tj0 as f64,
+                        p.w
+                    )
+                })
+                .collect();
+            format!("[{}]", pts.join(","))
+        })
+        .collect();
+    fs::write(
+        dir.join("rivers.json"),
+        format!("[{}]\n", lines.join(",\n")),
+    )?;
+    fs::write(
+        dir.join("meta.json"),
+        format!("{{\"n\":{m},\"cell\":20,\"x0\":{ti0},\"y0\":{tj0}}}\n"),
+    )
+}

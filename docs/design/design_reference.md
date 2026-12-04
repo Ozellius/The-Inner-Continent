@@ -253,7 +253,7 @@ Pipeline:
 - Large forms come from the 100 m global pass; narrow ones (couloirs, gullies, boulder fields) from the 20 m local pass, guided by global data.
 - **Cell layers** (not one enum): elevation, slope/aspect, rock, ground, cover, water, landform, flags. Each ID points to a registry entry with movement cost, risk, visibility, encounters, camp suitability, map symbol.
 - **Linear features** (rivers, cliff edges, shorelines) also exist as vectors for clean rendering and seamless tile crossings.
-- **Invariant tests**: rivers flow downhill, lakes are flat, no seams, every tile reachable, same seed gives identical output.
+- **Invariant tests**: rivers flow downhill, lakes are flat, no seams, every tile reachable, same seed gives identical output. Added (4 Dec, built in M1 step 2b): rivers never cross (water joins or stays apart), and every point of every river line lies on a water cell, across tile edges too.
 
 ### Terrain build, November revision
 

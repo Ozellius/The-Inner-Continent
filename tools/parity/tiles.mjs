@@ -1,0 +1,133 @@
+// Draws a square of 20 m tiles, each built on its own by the core, for review: height tints,
+// hill shading, 20 m contours, water (lakes, sea, wide channels) and the river lines.
+//
+//   node tools/parity/tiles.mjs <world settings> <x0 km> <y0 km> <count> [--grid] [--compare]
+//
+// --grid draws the tile edges (1 km) in red, to look for seams. --compare puts the 100 m global
+// pass of the same square on the left. Writes target/parity/tiles_<settings>_<x0>_<y0>_<count>.png.
+// Build first: cargo build --release --bin worldgen.
+
+import { readFileSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { writePng } from "./render.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const OUT = join(ROOT, "target", "parity");
+const EXE = join(ROOT, "target", "release", process.platform === "win32" ? "worldgen.exe" : "worldgen");
+const flags = process.argv.slice(2).filter((a) => a.startsWith("--"));
+const [code, sx0, sy0, scount] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+if (!scount) { console.error("usage: node tools/parity/tiles.mjs <world settings> <x0 km> <y0 km> <count> [--grid] [--compare]"); process.exit(2); }
+const [x0, y0, count] = [+sx0, +sy0, +scount];
+mkdirSync(OUT, { recursive: true });
+
+const STOPS = [[0, [120, 160, 100]], [0.3, [170, 185, 120]], [0.8, [200, 180, 130]], [1.5, [170, 150, 130]], [2.2, [185, 180, 175]], [3.0, [220, 220, 222]]];
+function tint(h) {
+  for (let s = 1; s < STOPS.length; s++) if (h < STOPS[s][0]) { const [a, ca] = STOPS[s - 1], [b, cb] = STOPS[s], t = (h - a) / (b - a); return ca.map((v, i) => v + (cb[i] - v) * t); }
+  return STOPS[STOPS.length - 1][1];
+}
+const PX = 750; // picture side
+
+// draws a height grid (km) of N × N cells of `km` km each, with water classes, into a PX picture.
+// Heights are read bilinearly per pixel, so shading and contour lines are smooth.
+function drawTerrain(E, water, N, km, contours) {
+  const scale = PX / N, rgb = new Uint8Array(PX * PX * 3);
+  const at = (i, j) => E[Math.min(N - 1, Math.max(0, j)) * N + Math.min(N - 1, Math.max(0, i))];
+  const H = new Float32Array(PX * PX);
+  for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+    const fx = px / scale - 0.5, fy = py / scale - 0.5, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+    H[py * PX + px] = (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty;
+  }
+  const hp = (x, y) => H[Math.min(PX - 1, Math.max(0, y)) * PX + Math.min(PX - 1, Math.max(0, x))];
+  const pxKm = km / scale;
+  for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+    const k = Math.min(N - 1, Math.floor(py / scale)) * N + Math.min(N - 1, Math.floor(px / scale)), h = hp(px, py);
+    let c;
+    const w = water(k);
+    if (w === 4) c = [62, 108, 160];
+    else if (w === 3) c = [110, 165, 215];
+    else if (w === 2) c = [90, 150, 220];
+    else {
+      c = tint(h);
+      const d = Math.max(1, Math.round(scale / 2));
+      const gx = (hp(px + d, py) - hp(px - d, py)) / (2 * d * pxKm), gy = (hp(px, py + d) - hp(px, py - d)) / (2 * d * pxKm), L = [-0.5, -0.5, 0.7071];
+      const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
+      c = c.map((v) => v * Math.max(0.4, Math.min(1.4, dot / L[2])));
+      if (contours) {
+        const band = (v, s) => Math.floor(v / s);
+        const r = hp(px + 1, py), b = hp(px, py + 1);
+        if (band(h, 0.1) !== band(r, 0.1) || band(h, 0.1) !== band(b, 0.1)) c = [140, 90, 50];
+        else if (band(h, 0.02) !== band(r, 0.02) || band(h, 0.02) !== band(b, 0.02)) c = c.map((v, t) => v * 0.6 + [160, 110, 70][t] * 0.4);
+      }
+    }
+    const q = (py * PX + px) * 3;
+    rgb[q] = Math.min(255, c[0]); rgb[q + 1] = Math.min(255, c[1]); rgb[q + 2] = Math.min(255, c[2]);
+  }
+  return rgb;
+}
+
+// a thick line from a to b (picture pixels)
+function stroke(rgb, ax, ay, bx, by, r, col) {
+  const len = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.ceil(len * 2));
+  for (let s = 0; s <= steps; s++) {
+    const x = ax + (bx - ax) * s / steps, y = ay + (by - ay) * s / steps;
+    for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+      if (dx * dx + dy * dy > r * r + 0.25) continue;
+      const X = Math.round(x + dx), Y = Math.round(y + dy);
+      if (X < 0 || Y < 0 || X >= PX || Y >= PX) continue;
+      const q = (Y * PX + X) * 3; rgb[q] = col[0]; rgb[q + 1] = col[1]; rgb[q + 2] = col[2];
+    }
+  }
+}
+
+// the tiles
+const dir = join(OUT, `tiles_${code}_${x0}_${y0}_${count}`);
+execFileSync(EXE, ["tiles", code, dir, String(x0), String(y0), String(count)]);
+const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
+const fb = readFileSync(join(dir, "e.f32")), E = new Float32Array(fb.buffer, fb.byteOffset, fb.length / 4);
+const W = new Uint8Array(readFileSync(join(dir, "water.u8")));
+const N = meta.n, kmPx = count / PX;
+const right = drawTerrain(E, (k) => W[k], N, 0.02, true);
+// river lines over the land (in lakes and the sea the water fill shows them)
+const rivers = JSON.parse(readFileSync(join(dir, "rivers.json"), "utf8"));
+for (const r of rivers) for (let s = 1; s < r.length; s++) {
+  const [ax, ay, aw] = r[s - 1], [bx, by] = r[s];
+  const w = aw, rad = Math.max(1.0, w / 1000 / kmPx / 2);
+  const col = w >= 35 ? [40, 90, 170] : w >= 6 ? [50, 110, 200] : [70, 140, 220];
+  const i = Math.floor(ax / 0.02), j = Math.floor(ay / 0.02);
+  if (i >= 0 && j >= 0 && i < N && j < N && W[j * N + i] >= 3) continue;
+  stroke(right, ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx, rad, col);
+}
+if (flags.includes("--grid")) for (let t = 1; t < count; t++) {
+  const p = Math.round(t / kmPx);
+  for (let s = 0; s < PX; s += 3) for (const q of [(s * PX + p) * 3, (p * PX + s) * 3]) { right[q] = 220; right[q + 1] = 40; right[q + 2] = 40; }
+}
+
+let out = right, TW = PX;
+if (flags.includes("--compare")) {
+  const gdir = join(OUT, "global_" + code);
+  execFileSync(EXE, ["global", code, gdir]);
+  const gm = JSON.parse(readFileSync(join(gdir, "meta.json"), "utf8"));
+  const gb = readFileSync(join(gdir, "e.f32")), GE = new Float32Array(gb.buffer, gb.byteOffset, gb.length / 4);
+  const gsea = new Uint8Array(readFileSync(join(gdir, "sea.u8"))), glake = new Uint8Array(readFileSync(join(gdir, "lake.u8")));
+  const GA = (() => { const b = readFileSync(join(gdir, "area.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })();
+  const gkm = gm.m / 1000, gn = Math.round(count / gkm), gi0 = Math.round(x0 / gkm), gj0 = Math.round(y0 / gkm);
+  const sub = new Float32Array(gn * gn), sw = new Uint8Array(gn * gn);
+  for (let j = 0; j < gn; j++) for (let i = 0; i < gn; i++) {
+    const k = (gj0 + j) * gm.n + gi0 + i;
+    sub[j * gn + i] = GE[k];
+    sw[j * gn + i] = gsea[k] ? 4 : glake[k] ? 3 : GA[k] >= 1 ? 1 : 0;
+  }
+  const left = drawTerrain(sub, (k) => (sw[k] === 1 ? 0 : sw[k]), gn, gkm, true);
+  for (let k = 0; k < gn * gn; k++) if (sw[k] === 1) {
+    const i = k % gn, j = Math.floor(k / gn), s = PX / gn;
+    stroke(left, (i + 0.5) * s, (j + 0.5) * s, (i + 0.5) * s, (j + 0.5) * s, 1, [70, 140, 220]);
+  }
+  TW = 2 * PX + 8;
+  out = new Uint8Array(TW * PX * 3).fill(255);
+  for (let y = 0; y < PX; y++) { out.set(left.subarray(y * PX * 3, (y + 1) * PX * 3), y * TW * 3); out.set(right.subarray(y * PX * 3, (y + 1) * PX * 3), (y * TW + PX + 8) * 3); }
+}
+const path = join(OUT, `tiles_${code}_${x0}_${y0}_${count}${flags.includes("--compare") ? "_compare" : ""}.png`);
+writePng(path, TW, PX, out);
+console.log(path);

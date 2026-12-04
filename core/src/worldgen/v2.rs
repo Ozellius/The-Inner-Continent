@@ -307,7 +307,7 @@ pub fn receiver(fz: &[f32], n: usize, k: usize, kmpp: f64, sd: f64) -> (i64, f64
     out
 }
 
-const NEIGH: [(i64, i64); 8] = [
+pub(super) const NEIGH: [(i64, i64); 8] = [
     (-1, -1),
     (0, -1),
     (1, -1),
