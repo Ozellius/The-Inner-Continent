@@ -61,6 +61,8 @@ M2 is the first key development (GM6a): a working menu, and a sandbox that is id
 
 **Gate:** two sandbox launches hash the same, the debug layer names every object it shows, and one scenario runs in CI.
 
+**Review at the end of M2:** every item of `docs/design/M2_REVIEW_LIST.md` is fixed, dropped, or moved to a later milestone with a reason (user, TRANSMISSION 246).
+
 ## M3 The big map
 
 M3 makes the map walkable: you can cross the sandbox for a day, see it unfold and read what you see.

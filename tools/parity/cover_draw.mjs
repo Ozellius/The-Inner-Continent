@@ -1,16 +1,16 @@
 // Draws the 20 m cover the way the Biome Atlas prototype draws its sheets (palette `C`, the
 // cover layers of the climate sheet, `forest`, `treeDots`, `marsh` and the tussocks), for review:
-// pale cover tints with slow, soft tone patches (toned down for readability under markers), forest tints by density with a drawn edge, tree
+// pale cover tints with slow, soft tone patches (toned halfway between the first Atlas drawing and the 2c-3 tone-down, the user's default), forest tints by density with a drawn edge, tree
 // symbols by form (broadleaf rings, conifer triangles, tropical dots), scattered trees, shrubs,
 // tussocks ("v"), marsh marks, scree dots, gentle shading and brown contours. Symbols sit on
 // grids fixed to world positions, so neighbouring pictures agree.
 
 const C = {
-  paper: [242, 238, 227], meadow: [226, 237, 201], steppe: [233, 226, 192], steppeDark: [230, 222, 185], steppeLight: [236, 230, 201],
+  paper: [242, 238, 227], meadow: [226, 237, 201], steppe: [233, 226, 192], steppeDark: [228, 219, 179], steppeLight: [238, 233, 206],
   tundra: [227, 230, 218], sand: [243, 228, 190], marsh: [220, 230, 210], bog: [230, 228, 204], heath: [210, 216, 182], scrub: [214, 226, 178],
-  forest: [205, 225, 182], forestDense: [193, 217, 167], forestOpen: [218, 233, 199], forestEdge: [165, 194, 147],
-  rain: [176, 209, 152], rainDeep: [168, 204, 143], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
-  tree: [112, 150, 98], tropic: [100, 140, 90], shrub: [150, 162, 116], savTree: [134, 148, 100], tussock: [170, 160, 122], marshSym: [140, 166, 128],
+  forest: [202, 224, 176], forestDense: [183, 213, 155], forestOpen: [221, 235, 201], forestEdge: [153, 186, 135],
+  rain: [166, 204, 139], rainDeep: [155, 196, 127], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
+  tree: [96, 138, 81], tropic: [82, 125, 72], shrub: [137, 151, 101], savTree: [122, 138, 85], tussock: [157, 146, 105], marshSym: [133, 160, 119],
   scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourIdx: [165, 118, 74],
 };
 const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20;
@@ -132,19 +132,19 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   const treeSym = (px, py, form, scattered) => {
-    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree, 0.75);
-    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic, 0.75);
-    else if (scattered) disc(px, py, sc * 1.1, C.savTree, 0.8);
-    else ring(px, py, sc * 1.25, C.tree, 0.7);
+    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree, 0.88);
+    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic, 0.88);
+    else if (scattered) disc(px, py, sc * 1.1, C.savTree, 0.9);
+    else ring(px, py, sc * 1.25, C.tree, 0.8);
   };
   // forest trees: density sets how many of the 25 m squares hold a symbol
-  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.04 + 0.4 * Math.pow(d, 1.6) + 0.1) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
   // scattered trees (lone trees, savanna, gallery)
-  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.75 * T[k] / 255) return; treeSym(px, py, F[k], true); });
+  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true); });
   // shrubs on scrub
-  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.03 + 0.3 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub, 0.8); });
+  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.035 + 0.35 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub, 0.9); });
   // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser
-  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.1 + 0.4 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
+  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
   // marsh marks: a base line with three stalks
   grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
   // scree dots
