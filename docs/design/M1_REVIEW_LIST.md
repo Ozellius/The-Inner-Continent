@@ -20,6 +20,12 @@ Add items as they are found. Do not remove an item without recording what happen
 | W10 | No ice caps with domes and nunataks, no hanging glaciers; lakes the 100 m pass found stay water beside or under ice | high cold windows | The prototype's dome, firn drape and lake-under-ice steps are not ported yet |
 | W11 | Thaw lakes are plain ellipses; the prototype has three looks (lobed clusters, oriented, ragged shield lakes) | permafrost window, cold world tile 85 15 | First pass; one look for all worlds |
 | W12 | Drained basins and pingos are hard to see; a small grey shard shows on the ice in the snout window | `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tile 48 47 | Drawing detail; pingo hachures not drawn |
+| W13 | A stream line is drawn across a glacier tongue | `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` window 50 82 | Drawing draws the network line where ice now covers it |
+| W14 | Small knobs show on the ice surface near a trunk junction | same world, window 53 49 | Ground bumps poke through thin ice; minor |
+| W15 | Crevasse strokes on steep ice do not show | any glacier window | The drawing's crevasse pass is written but its threshold or input misses |
+| W16 | No debris-covered lower tongues (grey rubble on the ice, as on the Miage glacier) | big glaciers with heavy load | Not built (user reference screenshots, 5 Dec) |
+| W17 | No crevasse fields at icefalls | steep ice steps | Not built (user reference screenshots, 5 Dec) |
+| W18 | Medial moraines are turned off (dotted bands read as noise) | big glacier junctions | User, 5 Dec; return only with a cleaner look |
 
 ## Process
 

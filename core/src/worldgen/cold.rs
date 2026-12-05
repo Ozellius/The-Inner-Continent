@@ -193,6 +193,9 @@ const WT_K: f64 = 0.32;
 const WT_MAX: f64 = 1.2;
 /// The snout: over its last stretch (km) the tongue thins and narrows to nothing.
 const SNOUT_L: f64 = 0.6;
+/// `run_max`: coefficient and cap, km.
+const RUN_K: f64 = 1.2;
+const RUN_MAX: f64 = 8.0;
 /// How much wider the snout's lobe is than the tongue, at its very end.
 const SNOUT_LOBE: f64 = 0.6;
 /// The convex front: the ice thins to nothing over its last stretch, km.
@@ -285,6 +288,13 @@ fn mark(index: &mut [Vec<u32>], nt: usize, q: u32, b: [f64; 4]) {
 
 /// Today's tongue at a flux (km²): half-width and thickness, km (Atlas: 4 + 2 I^0.4 px and
 /// min(4 + 3.2 I^0.35, 120) m, I in cells).
+/// How far a glacier runs below its snow line, km, from the most ice it carried (km² of
+/// snowfield): its melting tongue covers roughly two thirds of its snowfield (an accumulation
+/// share near 0.6), at its width; 0.2 km for a small glacier, 3 km for a 5 km² one, 8 at most.
+fn run_max(peak: f64) -> f64 {
+    (RUN_K * peak.max(0.0).powf(0.6)).clamp(0.15, RUN_MAX)
+}
+
 /// The last cold age's ice thickness from its flux, km (today's law, without the snout cut).
 fn old_thick(fp: f64) -> f64 {
     (4.0 + 3.2 * (fp / C20).powf(0.35)).min(150.0) / 1000.0
@@ -501,9 +511,13 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         let mut f = vec![0f64; nn];
         let mut top = vec![f64::MIN; nn];
         let mut peak = vec![0f64; nn];
+        // distance run below the snow line along the biggest feeder, km, and that feeder's flux
+        let mut run = vec![0f64; nn];
+        let mut best = vec![0f64; nn];
         for &k in &order {
             let d = def[k] + cool - outside * (1.0 - smoothc(0.15, 0.5, f64::from(g.ice[k])));
             if d > 0.0 {
+                run[k] = 0.0;
                 f[k] +=
                     cell_a * (d / 2.0).min(1.0) * (1.0 + 0.5 * smoothc(0.0, 0.5, 0.6 - steep[k]));
                 top[k] = top[k].max(e64[k]);
@@ -512,9 +526,18 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             }
             f[k] = f[k].max(0.0);
             peak[k] = peak[k].max(f[k]);
+            // a glacier ends a little below its snow line, further the more ice it carries
+            if run[k] > run_max(peak[k]) {
+                f[k] = 0.0;
+            }
             let dn = g.down[k];
             if dn >= 0 && g.lake[k] == 0 && f[k] > 0.0 {
                 let dn = dn as usize;
+                if f[k] > best[dn] {
+                    best[dn] = f[k];
+                    let (a, b) = (xy(k), xy(dn));
+                    run[dn] = run[k] + hypot(b.0 - a.0, b.1 - a.1);
+                }
                 f[dn] += f[k];
                 top[dn] = top[dn].max(top[k]);
                 peak[dn] = peak[dn].max(peak[k]);
@@ -1539,7 +1562,9 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
             && p.load >= 0.05
         {
             let s_ext = p.s - p.th * convex(p.def) * (d / p.wd).min(1.0).powi(2);
-            let rise = e1 - s_ext;
+            // read on the smooth ground (the 100 m surface, cut like the cell): the 20 m bumps
+            // would break the ridge into chunks
+            let rise = height(g, x, y) + (e1 - e) - s_ext;
             if rise > -0.001 {
                 let (ex, ey) = grad(g, x, y, 0.04);
                 let dm = (rise.max(0.0) / hypot(ex, ey).max(0.08)).max(d - p.wd) / 0.02;
@@ -1553,7 +1578,8 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
                         * bend
                         * (0.8 + 0.4 * h2(li as f64, 7.0, c.sd + 863.0))
                         / 1000.0;
-                    let add = hm * (1.0 - u * u) * smoothc(0.13, 0.04, rise);
+                    // a rounded crest with feet that meet the ground smoothly
+                    let add = 1.3 * hm * (1.0 - u * u).powi(2) * smoothc(0.13, 0.04, rise);
                     if add > 0.0 {
                         o.lo = o.lo.max(e1 + add);
                     }
@@ -1569,7 +1595,7 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
                 continue;
             }
             let u = (d - 1.2 * s.r) / (0.2 * s.r);
-            o.lo = o.lo.max(e1 + s.h * (1.0 - u * u));
+            o.lo = o.lo.max(e1 + 1.3 * s.h * (1.0 - u * u).powi(2));
         }
         // firn and snow fields where the snow outlasts the summer (not on steep rock); a dome
         // where the firn is broad
