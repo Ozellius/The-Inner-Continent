@@ -16,10 +16,9 @@
 //! Atlas fixes it per sheet, so the crests stay regular.
 //!
 //! Water first (user, 5 Dec: streams go around dunes, never carve through them): rivers are
-//! traced on the 100 m pass and keep their course, so near a stream the dunes drown from the
-//! bottom over a corridor that widens with their height: the floors between dunes stay at the
-//! ground and reach the stream, which follows the open ground with no trough carved, and the
-//! crests end on their own before it; no barchan stands in a stream's way. Drainage lines with no stream are left: dunes dam
+//! traced on the 100 m pass and keep their course, so the sand thins out along every stream
+//! line over a corridor that widens with the dunes' height, and dunes end on their own before
+//! it; no barchan stands in a stream's way. Drainage lines with no stream are left: dunes dam
 //! them, as they do between real dunes.
 //!
 //! Fields are decided once on the 100 m grid; tiles only read them, so they stay seamless.
@@ -397,60 +396,6 @@ fn barchans(
     z
 }
 
-/// How open the ground is for dunes beside the streams, 0 (at a stream) to 1, over a corridor
-/// `full` km wide. Beyond the first point of a reach the corridor closes three times faster,
-/// so a wash starting among dunes ends in a pointed clearing, not a round hollow.
-fn corridor_at(net: &Network, x: f64, y: f64, full: f64) -> f64 {
-    let (ti, tj) = (x.max(0.0) as i64, y.max(0.0) as i64);
-    let mut c: f64 = 1.0;
-    let mut seen: Vec<u32> = Vec::new();
-    for dj in -1..=1 {
-        for di in -1..=1 {
-            let (a, b) = (ti + di, tj + dj);
-            if a < 0 || b < 0 || a >= net.nt as i64 || b >= net.nt as i64 {
-                continue;
-            }
-            for &ri in net.near(a as usize, b as usize) {
-                if seen.contains(&ri) {
-                    continue;
-                }
-                seen.push(ri);
-                for (si, sg) in net.reaches[ri as usize].pts.windows(2).enumerate() {
-                    let (p, q) = (sg[0], sg[1]);
-                    if p.x.min(q.x) - x > full
-                        || x - p.x.max(q.x) > full
-                        || p.y.min(q.y) - y > full
-                        || y - p.y.max(q.y) > full
-                    {
-                        continue;
-                    }
-                    let (dx, dy) = (q.x - p.x, q.y - p.y);
-                    let l2 = dx * dx + dy * dy;
-                    let t0 = if l2 > 0.0 {
-                        ((x - p.x) * dx + (y - p.y) * dy) / l2
-                    } else {
-                        0.0
-                    };
-                    let t = t0.clamp(0.0, 1.0);
-                    let w = p.w + (q.w - p.w) * t;
-                    let mut d = hypot(x - (p.x + dx * t), y - (p.y + dy * t));
-                    if si == 0 && t0 < 0.0 && l2 > 0.0 {
-                        // behind the reach's first point: the distance back along the line counts
-                        // three times
-                        let l = l2.sqrt();
-                        let behind = -t0 * l;
-                        let side = ((x - p.x) * -dy + (y - p.y) * dx).abs() / l;
-                        d = hypot(side, 3.0 * behind);
-                    }
-                    let d = (d - w / 2000.0).max(0.0);
-                    c = c.min(smoothc(GAP_IN, full, d));
-                }
-            }
-        }
-    }
-    c
-}
-
 /// The dry lands at a point (`rock`: the cell's rock code).
 pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
     let (dk, sand) = d.fields(g, x, y);
@@ -473,17 +418,16 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
     let wind = d.wind(x, y);
     // sand supply (Atlas `supply`): patchy at 1.2 to 1.5 km
     let pat = 1.5 * fbm(x / 1.5, y / 1.2, d.sd + 1404.0, 3) - 0.2;
-    // water first (user, 5 Dec): streams go around the dunes, never through them, and follow
-    // the open ground between them; no trough is carved. The stream lines are fixed on the
-    // 100 m pass, so near a stream the dunes drown from the bottom: over a corridor as wide as
-    // the dunes are tall (about 4 times their height plus 80 m), a rising level is taken off
-    // every dune, so the floors between dunes stay at the ground and reach the stream, and only
-    // the crests remain, ending on their own before it
+    // water first (user, 5 Dec): streams go around the dunes, never through them. The stream
+    // lines are fixed on the 100 m pass, so the sand thins out along them: the supply drops
+    // over a corridor as wide as the dunes are tall (about 4 times their height plus 80 m), so
+    // dunes shrink and end on their own before the stream, with no slot cut through them
     let hmax: f64 = (0..6).map(|t| w[t] * d.hgt[t] * 1.3).sum();
+    let out = GAP_IN + 0.08 + 4.0 * hmax / 1000.0;
     let corridor = if water_near(g, x, y, 0.03) {
         0.0
     } else {
-        corridor_at(net, x, y, GAP_IN + 0.08 + 4.0 * hmax / 1000.0)
+        smoothc(GAP_IN + 0.02, out, stream_distance(net, x, y, out))
     };
     if corridor <= 0.0 {
         return DAt {
@@ -491,7 +435,7 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
             ..DAt::default()
         };
     }
-    let sp = (sand * 1.6 * pat).clamp(0.0, 1.0);
+    let sp = (sand * 1.6 * pat).clamp(0.0, 1.0) * corridor;
     // gentle ground only; on crystalline rock only with plenty of sand
     let gentle = smoothc(0.14, 0.1, sl)
         * if rock == v2::CRYSTALLINE {
@@ -529,14 +473,7 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
         h += z * gentle;
         shape += z;
     }
-    let amps: f64 = (0..6)
-        .map(|t| {
-            w[t] * d.hgt[t] * (0.7 + 0.6 * fbm(x / 18.0, y / 18.0, d.sd + 1405.0 + t as f64, 2))
-        })
-        .sum();
-    let lvl = amps * (1.0 - corridor);
-    let h = (h * on - lvl).max(0.0);
-    // slip faces are read on the dune before it drowns: the drowning level is not a dune face
+    let h = h * on;
     let shape = shape * on;
     if h < 0.05 {
         return DAt {
@@ -545,11 +482,13 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
             ..DAt::default()
         };
     }
-    // drainage lines with no stream are left: dunes dam them (that is how pans form between
-    // dunes)
+    // the last of the sand tapers to nothing at the stream's bank, gently: the dunes have
+    // already ended; drainage lines with no stream are left, dunes dam them (that is how pans
+    // form between dunes)
+    let keep = smoothc(0.0, 0.5, corridor);
     DAt {
-        add: h / 1000.0,
-        dune: h,
+        add: h / 1000.0 * keep,
+        dune: h * keep,
         raw: shape,
         kind,
         wind,

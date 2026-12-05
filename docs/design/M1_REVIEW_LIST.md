@@ -36,6 +36,9 @@ Add items as they are found. Do not remove an item without recording what happen
 | W26 | Dune sand has one tone: the Atlas shades dune bodies in a darker sand and shows pale bare ground between domes; the barchan plain is steppe, not the Atlas's gravel plain with hamada patches and reg dots | dry windows, `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` windows 36 18, 58 88 | Drawing detail |
 | W27 | 20 m contours show low dunes poorly (the Atlas draws 10 m contours where the relief is under 250 m) | dune windows | The contour interval is a map-wide choice |
 | W28 | The wind turns by region in 7.5° steps; where it crosses a step, two crest patterns blend over a narrow band | large dune seas | Needed so crests stay regular across 100 km |
+| W29 | Washes in nearly rainless sand still sit in shallow troughs where the dunes thin out; they should follow the relief between dunes. A trial that drowned the dunes near washes was worse (user, TRANSMISSION 254) | dune windows, `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` windows 80 30, 60 55 | Needs another approach |
+| W30 | Long rivers on flat floors are too regular: meanders and oxbows should come more randomly, in different sizes and orientations (user, 5 Dec) | floodplain windows | Not started |
+| W31 | Cliffs are too rare, especially in mountains; scree, rubble and bare rock slopes should agree with where the cliffs are, the terrain type and the slope (user, 5 Dec) | mountain windows | Not started; links with W21 and W23 |
 
 ## Process
 
