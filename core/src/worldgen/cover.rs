@@ -170,6 +170,8 @@ pub struct Site {
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
+    /// Distance to today's ice, km (large when none near).
+    pub ice_d: f64,
 }
 
 /// The cover of one cell.
@@ -311,7 +313,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     .min(-bare - 0.2)
     .min(-dry)
     .min((fbm(x / 0.55, y / 0.55, sd + 710.0, 3) - 0.16) / 0.05)
-    .min(if s.stream_d < 0.0125 { -1.0 } else { 1.0 });
+    .min(if s.stream_d < 0.0125 { -1.0 } else { 1.0 })
+    // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
+    // from about 150 m off the ice, thin at first
+    .min((s.ice_d - 0.15) / 0.1);
     let tundra_m = ((0.5 - 4.0 * smoothc(0.0, 3.0, t0) - t) / 0.8).min(-for_m);
     let veg_d = |v: u8, so: f64| {
         let ty = &veg_types()[v as usize];
@@ -386,6 +391,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if !matches!(v, V_STEPPE | V_GRASS | V_SCRUB | V_TUNDRA) {
         trees = 0.0;
     }
+    trees *= smoothc(0.06, 0.25, s.ice_d);
     Cover {
         ground,
         veg: v,

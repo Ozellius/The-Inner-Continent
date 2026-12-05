@@ -184,6 +184,7 @@ pub fn site(
         polygons: false,
         debris: false,
         outwash: false,
+        ice_d: lf.cold.ice_dist(g, x, y),
     }
 }
 
@@ -543,7 +544,12 @@ pub fn cell_full(
                 STREAM
             };
         } else {
-            e = e.min(z + (d - hw) * (0.3 + 3.7 * va.gorge));
+            // banks down to the water, shaped by the stream's size: a brook cuts a narrow
+            // notch with steep sides, a river a wide valley with gentle ones; curved, never a
+            // straight V (gorges keep their walls)
+            let k = 0.3 + 0.4 * smoothc(30.0, 3.0, w);
+            let b = d - hw;
+            e = e.min(z + b * (k + 3.7 * va.gorge) + 4.0 * b * b);
         }
     }
     // oxbow lakes and braid threads, where no channel runs

@@ -33,8 +33,9 @@ use super::world::priority_flood;
 pub const TARN: u8 = 0;
 pub const THAW: u8 = 1;
 pub const DRAINED: u8 = 2;
-/// The ice's edge where no wall stops it: a tongue's coverage at about 0.9 of its reach.
-const COV_EDGE: f64 = 0.012;
+/// The ice margin's profile, km: thickness √(MARGIN_K × distance from the edge) (2 τ / ρ g with
+/// τ = 100 kPa).
+const MARGIN_K: f64 = 0.0227;
 
 /// Medial moraine bands on big glaciers.
 const MEDIALS: bool = false;
@@ -72,6 +73,9 @@ pub struct IPoint {
     /// downstream), and the distance down the tongue to its snout, km.
     pub s: f64,
     pub de: f64,
+    /// How open the ground beside the tongue is (0 walled in, 1 open on both sides): a snout
+    /// spreads into a lobe only where it can.
+    pub op: f64,
 }
 
 pub struct ILine {
@@ -132,6 +136,8 @@ pub struct Cold {
     /// age's trough floors (strength).
     ice_g: Vec<f32>,
     trough_g: Vec<f32>,
+    /// 100 m field: distance to today's ice (tongues and firn), km, for the cover.
+    ice_d: Vec<f32>,
     sd: f64,
     nt: usize,
     lindex: Vec<Vec<u32>>,
@@ -186,7 +192,11 @@ const WD_K: f64 = 0.2;
 const WT_K: f64 = 0.32;
 const WT_MAX: f64 = 1.2;
 /// The snout: over its last stretch (km) the tongue thins and narrows to nothing.
-const SNOUT_L: f64 = 0.5;
+const SNOUT_L: f64 = 0.6;
+/// How much wider the snout's lobe is than the tongue, at its very end.
+const SNOUT_LOBE: f64 = 0.6;
+/// The convex front: the ice thins to nothing over its last stretch, km.
+const FRONT_L: f64 = 0.2;
 /// How much faster today's ice melts outside the last cold age's glaciers (world sheet `ice`),
 /// °C: today's glaciers stay inside the old ones.
 const OUTSIDE_OLD: f64 = 3.0;
@@ -275,6 +285,11 @@ fn mark(index: &mut [Vec<u32>], nt: usize, q: u32, b: [f64; 4]) {
 
 /// Today's tongue at a flux (km²): half-width and thickness, km (Atlas: 4 + 2 I^0.4 px and
 /// min(4 + 3.2 I^0.35, 120) m, I in cells).
+/// The last cold age's ice thickness from its flux, km (today's law, without the snout cut).
+fn old_thick(fp: f64) -> f64 {
+    (4.0 + 3.2 * (fp / C20).powf(0.35)).min(150.0) / 1000.0
+}
+
 fn tongue(ft: f64) -> (f64, f64) {
     let i = ft / C20;
     let wd = WD_K * ft.max(1e-6).powf(0.3);
@@ -286,6 +301,11 @@ fn tongue(ft: f64) -> (f64, f64) {
     (wd, th)
 }
 
+/// How much a tongue's surface drops from its axis to its edge, part of its thickness.
+fn convex(def: f64) -> f64 {
+    0.1 + 0.45 * smoothc(0.0, -1.0, def)
+}
+
 /// How far from its line a tongue's ice may reach, km: the whole trough where the old ice
 /// carved one (the ice fills it to its surface, its edge where the walls rise above it),
 /// otherwise its own half-width.
@@ -295,8 +315,11 @@ fn reach(p: &IPoint) -> f64 {
     } else {
         p.wd
     };
-    // narrower towards the snout
-    r * (0.4 + 0.6 * smoothc(0.0, SNOUT_L, p.de))
+    // the snout: in a valley it narrows a little to a rounded end; it spreads into a lobe only
+    // where the ground opens beside it (a piedmont, a broad valley floor)
+    let end = smoothc(SNOUT_L, 0.0, p.de);
+    let op = smoothc(0.4, 0.9, p.op);
+    r * (1.0 + end * (SNOUT_LOBE * op - 0.3 * (1.0 - op)))
 }
 
 impl Cold {
@@ -312,6 +335,7 @@ impl Cold {
             dome: Vec::new(),
             ice_g: Vec::new(),
             trough_g: Vec::new(),
+            ice_d: Vec::new(),
             sd: 0.0,
             nt,
             lindex: vec![Vec::new(); nt * nt],
@@ -388,19 +412,32 @@ impl Cold {
     }
 }
 
+impl Cold {
+    /// Distance from (x, y) to today's ice, km (9 in a world without cold features).
+    pub fn ice_dist(&self, g: &Global, x: f64, y: f64) -> f64 {
+        if self.ice_d.is_empty() {
+            return 9.0;
+        }
+        let gk = g.m / 1000.0;
+        cubic(&self.ice_d, g.n, x / gk - 0.5, y / gk - 0.5).max(0.0)
+    }
+}
+
 /// The ice cap's dome at a point, km (on all ice, tongues and firn alike).
 fn dome_at(c: &Cold, g: &Global, x: f64, y: f64) -> f64 {
     let gk = g.m / 1000.0;
     cubic(&c.dome, g.n, x / gk - 0.5, y / gk - 0.5).max(0.0)
 }
 
-/// A lake under ice: today's glacier or firn covers its level (no lake under ice: the ice
-/// lies flat at the basin's rim).
+/// A lake under firn: the snow outlasts the summer at its level (the ice lies flat at the
+/// basin's rim).
 pub fn frozen(c: &Cold, g: &Global, x: f64, y: f64, level: f64) -> bool {
     if c.hol.is_empty() {
         return false;
     }
-    c.ice_g[cell_of(g, x, y)] > 0.0 || c.deficit(g, x, y, level) > 0.0
+    // a tongue reaching a lake ends in it (a calving front, the meltwater lake open beyond);
+    // only where the snow outlasts the summer at its level does the ice cover it
+    c.deficit(g, x, y, level) > 0.0
 }
 
 /// Builds the cold features of a world.
@@ -543,7 +580,10 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             .map(|q| {
                 let k = cell_of(g, q.x, q.y);
                 let (fp, ft) = (q.w, q.f);
-                let (wd, th) = tongue(ft);
+                // as wide as its biggest flux upstream (the tongue keeps its width as it melts,
+                // the valley holds it), as thick as today's flux
+                let (_, th) = tongue(ft);
+                let (wd, _) = tongue(ft.max(0.85 * peak[k]));
                 let d = c.deficit(g, q.x, q.y, q.z);
                 let drop = if top[k] > f64::MIN {
                     (top[k] - q.z).max(0.0)
@@ -675,7 +715,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     de += hypot(l[i + 1].x - l[i].x, l[i + 1].y - l[i].y);
                 }
                 l[i].de = de;
-                l[i].th *= smoothc(0.0, SNOUT_L, de).powf(0.7).max(0.05);
+                l[i].th *= smoothc(0.0, FRONT_L, de).powf(0.5).max(0.15);
                 l[i].s = l[i].z + l[i].th;
             }
             // ease into the trunk at a junction
@@ -699,6 +739,28 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     l[i].s = l[i + 1].s;
                 }
             }
+        }
+    }
+
+    // ---- openness beside the tongue: ground below its surface at 1.4 and 2.2 half-widths
+    // out, both sides ----
+    for l in c.lines.iter_mut() {
+        let m = l.pts.len();
+        for i in 0..m {
+            let p = l.pts[i];
+            if p.th <= 0.0 {
+                continue;
+            }
+            let (a, b) = (l.pts[i.saturating_sub(3)], l.pts[(i + 3).min(m - 1)]);
+            let (tx, ty) = (b.x - a.x, b.y - a.y);
+            let tl = hypot(tx, ty).max(1e-9);
+            let (nx, ny) = (-ty / tl, tx / tl);
+            let mut open = 0.0;
+            for k in [1.4, 2.2, -1.4, -2.2] {
+                let h = height(g, p.x + nx * k * p.wd, p.y + ny * k * p.wd);
+                open += 0.25 * smoothc(0.01, -0.01, h - p.s);
+            }
+            l.pts[i].op = open;
         }
     }
 
@@ -1104,6 +1166,77 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         mark(&mut c.bindex, nt, q, [tx - rb, ty - rb, tx + rb, ty + rb]);
     }
 
+    // ---- distance to today's ice (tongues to their reach, firn where the snow outlasts the
+    // summer on gentle ground), for the cover: no forest at a glacier's edge ----
+    let mut dist = vec![f64::MAX; nn];
+    for l in &c.lines {
+        for p in l.pts.iter().filter(|p| p.th > 0.0) {
+            let r = reach(p);
+            let (i0, j0) = (
+                ((p.x - r) / gk).max(0.0) as usize,
+                ((p.y - r) / gk).max(0.0) as usize,
+            );
+            let (i1, j1) = (
+                (((p.x + r) / gk) as usize).min(n - 1),
+                (((p.y + r) / gk) as usize).min(n - 1),
+            );
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let (cx, cy) = xy(j * n + i);
+                    if hypot(cx - p.x, cy - p.y) <= r {
+                        dist[j * n + i] = 0.0;
+                    }
+                }
+            }
+        }
+    }
+    for k in 0..nn {
+        if g.sea[k] == 0 && def[k] > 0.0 && steep[k] < 0.9 {
+            dist[k] = 0.0;
+        }
+    }
+    // chamfer distance, two sweeps
+    let dg = gk * std::f64::consts::SQRT_2;
+    for j in 0..n {
+        for i in 0..n {
+            let k = j * n + i;
+            let mut v = dist[k];
+            if i > 0 {
+                v = v.min(dist[k - 1] + gk);
+            }
+            if j > 0 {
+                v = v.min(dist[k - n] + gk);
+                if i > 0 {
+                    v = v.min(dist[k - n - 1] + dg);
+                }
+                if i + 1 < n {
+                    v = v.min(dist[k - n + 1] + dg);
+                }
+            }
+            dist[k] = v;
+        }
+    }
+    for j in (0..n).rev() {
+        for i in (0..n).rev() {
+            let k = j * n + i;
+            let mut v = dist[k];
+            if i + 1 < n {
+                v = v.min(dist[k + 1] + gk);
+            }
+            if j + 1 < n {
+                v = v.min(dist[k + n] + gk);
+                if i + 1 < n {
+                    v = v.min(dist[k + n + 1] + dg);
+                }
+                if i > 0 {
+                    v = v.min(dist[k + n - 1] + dg);
+                }
+            }
+            dist[k] = v;
+        }
+    }
+    c.ice_d = dist.iter().map(|&v| v.min(9.0) as f32).collect();
+
     // ---- thaw lakes on flat permafrost, aligned on one axis; some drained, with pingos ----
     let axis = h2(1.0, 2.0, sd + 820.0) * std::f64::consts::PI;
     let l = 0.45;
@@ -1133,7 +1266,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 let t = s as f64 / 8.0 * std::f64::consts::TAU;
                 (x + (a + 0.12) * cos(t), y + (a + 0.12) * sin(t))
             };
-            frozen(&c, g, u, v, height(g, u, v))
+            c.ice_dist(g, u, v) < 0.08 || frozen(&c, g, u, v, height(g, u, v))
         });
         if iced
             || stream_distance(net, x, y, 1.0) < 0.04 + 1.0 * a
@@ -1230,12 +1363,15 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
     // (Atlas `stampU`: a flat floor over 0.3 of the half-width, walls steepening to the old
     // ground; today's surface: a weighted mean of the centreline levels around, slightly convex)
     let (mut sw, mut ww) = (0.0, 0.0);
-    let (mut un, mut z0n, mut serac) = (9.0f64, f64::MIN, false);
-    // coverage: the tongues' kernels summed along their lines (1 on a straight line's axis), so
-    // the ice's outline is smooth and branches blend instead of showing the grid's steps
-    let mut cov = 0.0;
+    let (mut un, mut serac, mut rn) = (9.0f64, false, 0.0);
     // the nearest tongue point for the moraines: (point, distance, side, line)
     let mut near: Option<(IPoint, f64, f64, usize)> = None;
+    // the trough: its floor level from the line points nearest the point, weighted
+    // e^(-(d - dmin) / 5 m) over all lines (never the lowest segment in reach: on a steep
+    // valley the floor a little downstream lies far lower, and would cut the whole valley
+    // side), its shape from the nearest one
+    let (mut fw, mut fs) = (0.0, 0.0);
+    let mut tn: Option<(f64, f64, f64, f64)> = None; // (d, wt, kt, fp)
     for &li in &c.lindex[t] {
         let p = &c.lines[li as usize].pts;
         for s in 0..p.len() - 1 {
@@ -1260,11 +1396,20 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
             let z = lerp(a.z, b.z);
             let (wt, kt) = (lerp(a.wt, b.wt), lerp(a.kt, b.kt));
             if kt > 0.0 && d < wt {
-                let fl = (z + 0.001).max(keep + 0.0005);
-                if e > fl {
-                    let u = ((d / wt - 0.3) / 0.7).max(0.0);
-                    let tg = fl + (e - fl) * u.powf(2.2).min(1.0);
-                    o.hi = o.hi.min(e + kt * (tg - e));
+                let d0 = tn.map_or(d, |q| q.0.min(d));
+                if let Some(q) = tn
+                    && d < q.0
+                {
+                    // a nearer point: the weights so far shrink
+                    let k = ((d - q.0) / 0.005).exp();
+                    fw *= k;
+                    fs *= k;
+                }
+                let w = (-(d - d0) / 0.005).exp() * l2.sqrt();
+                fw += w;
+                fs += w * z;
+                if tn.is_none_or(|q| d < q.0) {
+                    tn = Some((d, wt, kt, lerp(a.fp, b.fp)));
                 }
             }
             let ow = lerp(a.ow, b.ow);
@@ -1281,13 +1426,14 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
                 let u = d / rr;
                 // the bigger glacier rules where two meet
                 let w = ((1.0 - u * u).powi(2) + 0.02) * (th + 0.005);
-                // flat across, slightly convex
-                sw += w * (sf - th * 0.1 * u.powi(4));
+                // across: nearly flat where the snow builds it, convex where it melts (the
+                // tongue stands above its edges; Atlas "slightly convex", stronger below the
+                // snow line)
+                sw += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
                 ww += w;
-                cov += (1.0 - u * u).powi(2) * l2.sqrt() / (rr * 16.0 / 15.0);
                 if u < un {
                     un = u;
-                    z0n = sf;
+                    rn = rr;
                     serac = (a.serac || b.serac) && u < 0.6;
                 }
             }
@@ -1300,6 +1446,19 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
                 let side = dx * (y - a.y) - dy * (x - a.x);
                 near = Some((q, d, side, li as usize));
             }
+        }
+    }
+    if let Some((d, wt, kt, fp)) = tn
+        && fw > 0.0
+    {
+        let fl = (fs / fw + 0.001).max(keep + 0.0005);
+        if e > fl {
+            let u = ((d / wt - 0.3) / 0.7).max(0.0);
+            // no deeper than the old ice could carve (about 0.6 of its thickness): a small old
+            // glacier leaves a shallow trough, not a trench
+            let deep = (e - fl).min(0.6 * old_thick(fp));
+            let tg = e - deep * (1.0 - u.powf(2.2).min(1.0));
+            o.hi = o.hi.min(e + kt * (tg - e));
         }
     }
     let e1 = e.min(o.hi);
@@ -1342,9 +1501,16 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
     }
     // today's ice fills its trough: the ice laps up the walls to where they rise above its
     // surface (a little above it in the middle, where rock knobs stay under the ice)
-    if cov > COV_EDGE && e1 <= z0n + 0.002 + if un < 0.6 { 0.014 } else { 0.0 } {
+    // (the surface drawn there, the weighted one: never the nearest point's alone, which at the
+    // snout is the thin tip)
+    if ww > 0.0 && e1 <= sw / ww + 0.002 + if un < 0.6 { 0.014 } else { 0.0 } {
         // where no wall stops it, the ice thins to nothing at the end of its reach
-        o.surf = e1 + (sw / ww - e1).max(0.0) * smoothc(COV_EDGE, 0.06, cov) + dome_at(c, g, x, y);
+        // ice thins to its margin like a plastic sheet: at most √(2 τ x / ρ g) thick at x from
+        // its edge (about 20 m at 20 m, 50 m at 100 m in), so a lobe on open ground ends in a
+        // convex front, never a cliff
+        let xm = ((1.0 - un) * rn).max(0.0);
+        let h = (sw / ww - e1).max(0.0).min((MARGIN_K * xm).sqrt());
+        o.surf = e1 + h + dome_at(c, g, x, y);
         o.ice = if serac { 2 } else { 1 };
         o.lo = o.lo.max(o.surf);
         o.pond = None;
@@ -1372,7 +1538,7 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
             && p.def <= 1.2
             && p.load >= 0.05
         {
-            let s_ext = p.s - p.th * 0.1 * (d / p.wd).min(1.0).powi(4);
+            let s_ext = p.s - p.th * convex(p.def) * (d / p.wd).min(1.0).powi(2);
             let rise = e1 - s_ext;
             if rise > -0.001 {
                 let (ex, ey) = grad(g, x, y, 0.04);

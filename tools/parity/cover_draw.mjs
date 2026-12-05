@@ -122,8 +122,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // gentle shading (light from the north-west)
       const gx = (hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), gy = (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx), L = [-0.5, -0.5, 0.7071];
       const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
-      // the ice keeps light: its shading is softer, so it reads white as on the Atlas
-      c = c.map((v) => v * (ice ? Math.max(0.9, Math.min(1.04, 1 + 0.2 * (dot / L[2] - 1))) : Math.max(0.72, Math.min(1.12, 1 + 0.45 * (dot / L[2] - 1)))));
+      // the ice keeps light but shows its relief: a convex tongue stands above its edges
+      c = c.map((v) => v * (ice ? Math.max(0.8, Math.min(1.08, 1 + 0.35 * (dot / L[2] - 1))) : Math.max(0.72, Math.min(1.12, 1 + 0.45 * (dot / L[2] - 1)))));
       // contours: 20 m thin, 100 m index
       const band = (v, s) => Math.floor(v / s), r = hp(px + 1, py), b = hp(px, py + 1);
       // on ice the contours are blue
