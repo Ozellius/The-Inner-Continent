@@ -1,27 +1,34 @@
-//! The detail pass (M1 step 2, TRANSMISSION 256, proposed): water and erosion at 20 m, in the
+//! The detail pass (M1 step 2, TRANSMISSION 256 to 258): water and erosion at 20 m, in the
 //! Atlas tile order.
 //!
-//! 1. The solid relief (`Stage::Pre`): 100 m surface, rugged mountains, mesa beds, 20 m texture,
-//!    with only the trunks (reaches of 6 m and more, and all below them) cut in.
-//! 2. Erosion: the Atlas `evolve` (implicit stream power and hillslope diffusion, 10 rounds),
-//!    with the sea, lakes, trunks and the sheet's edge as fixed outlets.
-//! 3. The surface features on the eroded ground (`Stage::Post`): landforms, valley styles,
-//!    dunes, cold features, the trunks again.
+//! 1. The solid relief (`Stage::Pre`): 100 m surface, rugged mountains, 20 m texture, with only
+//!    the trunks (reaches of 6 m and more, and all below them) cut in.
+//! 2. Erosion: the Atlas `evolve` (implicit stream power and hillslope diffusion), with the sea,
+//!    lakes and trunks as fixed outlets; only the detail under about 150 m is kept, so the 100 m
+//!    heights stay. It runs in fixed blocks of the world (5 km, 1 km overlap, cross-faded), so a
+//!    cell's eroded height depends on its place alone: any sheet, a preview or the whole
+//!    world, gets the same heights, and the blocks run on all cores.
+//! 3. The surface features on the eroded ground (`Stage::Post`): landforms, mesa beds, valley
+//!    styles, dunes, cold features, the trunks again.
 //! 4. Hollows: shallow or small ones are filled flat, deeper ones hold a pond in wet country;
 //!    dry country fills them all.
-//! 5. Every stream smaller than a trunk is routed on that final surface (Atlas heads, pruning
-//!    and held smoothing), and its cells take only the channel's depth: the line already runs in
-//!    the lowest ground, so there are no banks to cut.
+//! 5. Every stream smaller than a trunk is routed on that final surface (Atlas heads, pruning,
+//!    held smoothing and wander), and its cells take only the channel's depth: the line already
+//!    runs in the lowest ground, so there are no banks to cut.
 //!
-//! A sheet is any block of cells. The whole world as one sheet has no seam; a window with a
-//! margin of a few km is a preview (catchments crossing its edge are cut).
+//! Steps 4 and 5 need whole catchments: the whole world as one sheet is exact (`bake`); a
+//! window with a margin of a few km is a preview (catchments crossing its edge are cut).
+
+use std::collections::{BinaryHeap, VecDeque};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::global::{Global, channel_width, dry_k};
-use super::js::hypot;
+use super::js::{hypot, smoothc};
 use super::landforms::Landforms;
 use super::noise::{fbm, h2, vn};
 use super::rivers::{Network, RPoint};
-use super::tile::{self, CELL_KM, CellOut, DRY, POND, SEASONAL, STREAM, Stage};
+use super::tile::{self, CELL_KM, CELLS, CellOut, DRY, POND, SEASONAL, STREAM, Stage};
 use super::v2;
 
 /// Erosion settings: rounds, stream-power factor and exponent, hillslope diffusion. The Atlas
@@ -31,6 +38,9 @@ const ITERS: usize = 20;
 const K: f64 = 0.02;
 const M: f64 = 0.5;
 const D: f64 = 0.12;
+/// Erosion blocks: core side and overlap on each side, cells (5 km and 1 km).
+pub const BLOCK: usize = 250;
+pub const OVER: usize = 50;
 /// Priority-flood rise across flats, km (the Atlas's 1 mm).
 const EPS: f64 = 1e-6;
 /// A hollow deeper than this keeps its pit during erosion (Atlas `keepPits`: 1 cm), km.
@@ -44,6 +54,8 @@ const POND_CELLS: usize = 8;
 /// another is removed, cells (Atlas pruning).
 const MIN_LEN: f64 = 0.15;
 const PAR_CELLS: i64 = 2;
+/// Radius of the box blur (two passes) giving the erosion change's local mean, cells.
+const MEAN_R: usize = 3;
 
 const NB: [(i64, i64); 8] = [
     (-1, -1),
@@ -55,6 +67,7 @@ const NB: [(i64, i64); 8] = [
     (0, 1),
     (1, 1),
 ];
+const NONE: u32 = u32::MAX;
 
 /// A block of finished cells and the streams routed on them.
 pub struct Sheet {
@@ -81,10 +94,13 @@ impl Sheet {
     }
 }
 
+fn threads() -> usize {
+    std::thread::available_parallelism().map_or(4, |v| v.get())
+}
+
 /// Runs `f(a, b)` on every cell of an nx × ny block, rows shared among the cores.
 fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(nx: usize, ny: usize, f: F) -> Vec<T> {
-    let threads = std::thread::available_parallelism().map_or(4, |v| v.get());
-    let rows_per = ny.div_ceil(threads).max(1);
+    let rows_per = ny.div_ceil(threads()).max(1);
     let f = &f;
     let mut parts: Vec<Vec<T>> = Vec::new();
     std::thread::scope(|s| {
@@ -109,13 +125,6 @@ fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(nx: usize, ny: usize, f: 
     parts.into_iter().flatten().collect()
 }
 
-/// A grid for routing: priority-flood filled heights, receivers, order from the outlets up.
-struct Route {
-    h: Vec<f64>,
-    r: Vec<usize>,
-    ord: Vec<usize>,
-}
-
 /// Where a sheet sits in the world, for the fixed random weights of the routing.
 #[derive(Clone, Copy)]
 struct Place {
@@ -124,27 +133,58 @@ struct Place {
     sd: f64,
 }
 
-/// Atlas `route`: priority flood from the outlets (flats rise by `EPS`), descent over the 8
-/// neighbours on the filled heights, else the flood's parent. Proposed: each drop is weighed by
-/// a fixed random factor of the cell and direction (Rho8), so flow paths do not line up with
-/// the grid's 8 directions on even slopes (straight 45° grooves).
-fn route(f: &[f64], out: &[u8], nx: usize, ny: usize, pl: Place) -> Route {
+/// The routing weight of a cell's drop towards neighbour q (Rho8, proposed): a fixed random
+/// factor of the world cell and direction, so flow paths do not line up with the grid's 8
+/// directions on even slopes (straight 45° grooves).
+fn rho8(pl: Place, nx: usize, k: usize, q: usize) -> f64 {
+    let (wx, wy) = ((pl.cx0 + k % nx) as f64, (pl.cy0 + k / nx) as f64);
+    0.4 + 1.2 * h2(wx * 8.0 + q as f64, wy, pl.sd + 1600.0)
+}
+
+/// A height as an integer with the same order (for a fast heap).
+fn okey(v: f64) -> u64 {
+    let b = v.to_bits();
+    if b >> 63 == 1 { !b } else { b | (1 << 63) }
+}
+
+/// A grid for routing: priority-flood filled heights, receivers, an order in which every cell
+/// comes after its receiver.
+struct Route {
+    h: Vec<f64>,
+    r: Vec<u32>,
+    ord: Vec<u32>,
+}
+
+/// Atlas `route`: priority flood from the outlets (flats rise by `EPS`; cells raised in a
+/// hollow go through a plain queue, Barnes' Priority-Flood+ε, which spares the heap), descent
+/// over the 8 neighbours on the filled heights weighed by `wt(k, q)`, else the flood's parent.
+fn route(
+    f: &[f64],
+    out: &[u8],
+    nx: usize,
+    ny: usize,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+) -> Route {
     let n = nx * ny;
     let mut h = f.to_vec();
-    let mut par = vec![usize::MAX; n];
+    let mut par = vec![NONE; n];
     let mut seen = vec![false; n];
-    let mut ord = Vec::with_capacity(n);
-    let mut heap = std::collections::BinaryHeap::new();
-    // min-heap on height, ties by index (deterministic)
-    let key = |v: f64| std::cmp::Reverse(OrdF(v));
+    let mut heap: BinaryHeap<std::cmp::Reverse<(u64, u32)>> = BinaryHeap::new();
+    let mut pit: VecDeque<u32> = VecDeque::new();
     for k in 0..n {
         if out[k] != 0 {
             seen[k] = true;
-            heap.push((key(h[k]), std::cmp::Reverse(k)));
+            heap.push(std::cmp::Reverse((okey(h[k]), k as u32)));
         }
     }
-    while let Some((_, std::cmp::Reverse(c))) = heap.pop() {
-        ord.push(c);
+    loop {
+        let c = if let Some(c) = pit.pop_front() {
+            c as usize
+        } else if let Some(std::cmp::Reverse((_, c))) = heap.pop() {
+            c as usize
+        } else {
+            break;
+        };
         let (ci, cj) = ((c % nx) as i64, (c / nx) as i64);
         for (di, dj) in NB {
             let (i, j) = (ci + di, cj + dj);
@@ -156,67 +196,77 @@ fn route(f: &[f64], out: &[u8], nx: usize, ny: usize, pl: Place) -> Route {
                 continue;
             }
             seen[kk] = true;
-            par[kk] = c;
+            par[kk] = c as u32;
             if h[kk] <= h[c] {
                 h[kk] = h[c] + EPS;
+                pit.push_back(kk as u32);
+            } else {
+                heap.push(std::cmp::Reverse((okey(h[kk]), kk as u32)));
             }
-            heap.push((key(h[kk]), std::cmp::Reverse(kk)));
         }
     }
-    let mut r = vec![0usize; n];
+    let mut r = vec![0u32; n];
     for k in 0..n {
-        if out[k] != 0 || par[k] == usize::MAX {
-            r[k] = k;
+        if out[k] != 0 || par[k] == NONE {
+            r[k] = k as u32;
             continue;
         }
         let (ki, kj) = ((k % nx) as i64, (k / nx) as i64);
-        let (mut best, mut bs) = (usize::MAX, 0.0);
-        let (wx, wy) = ((pl.cx0 as i64 + ki) as f64, (pl.cy0 as i64 + kj) as f64);
+        let (mut best, mut bs) = (NONE, 0.0);
         for (q, (di, dj)) in NB.into_iter().enumerate() {
             let (i, j) = (ki + di, kj + dj);
             if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
                 continue;
             }
             let k2 = j as usize * nx + i as usize;
-            let wt = 0.4 + 1.2 * h2(wx * 8.0 + q as f64, wy, pl.sd + 1600.0);
-            let s = wt * (h[k] - h[k2]) / if di != 0 && dj != 0 { 1.414 } else { 1.0 };
+            let drop = h[k] - h[k2];
+            if drop <= 0.0 {
+                continue;
+            }
+            let s = wt(k, q) * drop / if di != 0 && dj != 0 { 1.414 } else { 1.0 };
             if s > bs {
                 bs = s;
-                best = k2;
+                best = k2 as u32;
             }
         }
-        r[k] = if best != usize::MAX { best } else { par[k] };
+        r[k] = if best != NONE { best } else { par[k] };
+    }
+    // the order: from the roots up through the donors (every cell after its receiver)
+    let mut cnt = vec![0u32; n + 1];
+    for k in 0..n {
+        if r[k] as usize != k {
+            cnt[r[k] as usize + 1] += 1;
+        }
+    }
+    for k in 0..n {
+        cnt[k + 1] += cnt[k];
+    }
+    let mut don = vec![0u32; cnt[n] as usize];
+    let mut fill = cnt.clone();
+    for (k, &d) in r.iter().enumerate() {
+        let d = d as usize;
+        if d != k {
+            don[fill[d] as usize] = k as u32;
+            fill[d] += 1;
+        }
+    }
+    let mut ord: Vec<u32> = (0..n as u32).filter(|&k| r[k as usize] == k).collect();
+    let mut i = 0;
+    while i < ord.len() {
+        let c = ord[i] as usize;
+        ord.extend_from_slice(&don[cnt[c] as usize..cnt[c + 1] as usize]);
+        i += 1;
     }
     Route { h, r, ord }
 }
 
-/// A float with a total order (heights are never NaN).
-#[derive(Clone, Copy)]
-struct OrdF(f64);
-impl PartialEq for OrdF {
-    fn eq(&self, o: &Self) -> bool {
-        self.0.total_cmp(&o.0).is_eq()
-    }
-}
-impl Eq for OrdF {}
-impl PartialOrd for OrdF {
-    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(o))
-    }
-}
-impl Ord for OrdF {
-    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
-        self.0.total_cmp(&o.0)
-    }
-}
-
 /// Drainage area in cells, from the routing.
-fn area(rt: &Route) -> Vec<f64> {
-    let mut a = vec![1.0; rt.r.len()];
+fn area(rt: &Route) -> Vec<f32> {
+    let mut a = vec![1.0f32; rt.r.len()];
     for &k in rt.ord.iter().rev() {
-        let d = rt.r[k];
-        if d != k {
-            a[d] += a[k];
+        let d = rt.r[k as usize] as usize;
+        if d != k as usize {
+            a[d] += a[k as usize];
         }
     }
     a
@@ -228,29 +278,37 @@ fn dist(k: usize, d: usize, nx: usize) -> f64 {
 }
 
 /// Atlas `evolve`: each round, implicit stream power along the routing (from the outlets up)
-/// then hillslope diffusion. `ek` is the rock's erodibility, `dk` the diffusion.
-#[allow(clippy::too_many_arguments)]
-fn evolve(f: &mut [f64], out: &[u8], nx: usize, ny: usize, ek: &[f64], dk: &[f64], pl: Place) {
+/// then hillslope diffusion. `ek` is the rock's erodibility, `dk` the diffusion, `wts` the
+/// routing weights.
+fn evolve(
+    f: &mut [f64],
+    out: &[u8],
+    nx: usize,
+    ny: usize,
+    ek: &[f64],
+    dk: &[f64],
+    wts: &[[f32; 8]],
+) {
+    let wt = |k: usize, q: usize| f64::from(wts[k][q]);
     for _ in 0..ITERS {
-        let rt = route(f, out, nx, ny, pl);
+        let rt = route(f, out, nx, ny, &wt);
         let a = area(&rt);
-        let mut h = rt.h.clone();
+        let mut h = rt.h;
         let mut pit = vec![false; h.len()];
         for k in 0..h.len() {
+            // a hollow keeps its pit (Atlas `keepPits`)
             if h[k] > f[k] + KEEP_PIT {
-                pit[k] = true;
                 h[k] = f[k];
+                pit[k] = true;
             }
         }
         for &k in &rt.ord {
-            if pit[k] || out[k] != 0 {
+            let k = k as usize;
+            let rk = rt.r[k] as usize;
+            if pit[k] || out[k] != 0 || rk == k {
                 continue;
             }
-            let rk = rt.r[k];
-            if rk == k {
-                continue;
-            }
-            let fk = K * ek[k] * a[k].powf(M) / dist(k, rk, nx);
+            let fk = K * ek[k] * f64::from(a[k]).powf(M) / dist(k, rk, nx);
             h[k] = (h[k] + fk * h[rk]) / (1.0 + fk);
         }
         for j in 1..ny - 1 {
@@ -265,9 +323,6 @@ fn evolve(f: &mut [f64], out: &[u8], nx: usize, ny: usize, ek: &[f64], dk: &[f64
         }
     }
 }
-
-/// Radius of the box blur (two passes) giving the change's local mean, cells.
-const MEAN_R: usize = 3;
 
 /// Box blur of radius r (cells), edges clamped.
 fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
@@ -286,6 +341,177 @@ fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
         }
     }
     o
+}
+
+/// One erosion block: the eroded heights of world cells [x0, x0 + w) × [y0, y0 + h).
+#[allow(clippy::too_many_arguments)]
+fn erode_block(
+    g: &Global,
+    net: &Network,
+    lf: &Landforms,
+    sd: f64,
+    x0: usize,
+    y0: usize,
+    w: usize,
+    h: usize,
+) -> Vec<f32> {
+    let n = w * h;
+    let mut f = vec![0.0; n];
+    let mut out = vec![0u8; n];
+    let (mut ek, mut dk) = (vec![0.0; n], vec![0.0; n]);
+    let mut e0 = vec![0.0; n];
+    for k in 0..n {
+        let (i, j) = (k % w, k / w);
+        let c = tile::cell_stage(g, net, lf, x0 + i, y0 + j, sd, Stage::Pre);
+        f[k] = f64::from(c.e);
+        e0[k] = f[k];
+        if c.water != DRY || i == 0 || j == 0 || i == w - 1 || j == h - 1 {
+            out[k] = 1;
+        }
+        let e = match c.rock {
+            v2::SOFT => 1.6,
+            v2::LIMESTONE => 0.35,
+            v2::VOLCANIC => 0.5,
+            _ => 0.22,
+        };
+        ek[k] = e;
+        // in mesa country hillslopes wear slowly (Atlas: caps last, buttes stand alone);
+        // explicit diffusion is stable under 0.25
+        dk[k] = (D * (1.0 - 0.6 * f64::from(c.mk)) * e).min(0.24);
+    }
+    let pl = Place {
+        cx0: x0,
+        cy0: y0,
+        sd,
+    };
+    let wts: Vec<[f32; 8]> = (0..n)
+        .map(|k| std::array::from_fn(|q| rho8(pl, w, k, q) as f32))
+        .collect();
+    evolve(&mut f, &out, w, h, &ek, &dk, &wts);
+    // only the detail the 100 m pass cannot hold: the change's mean over about 150 m is taken
+    // back, so the validated 100 m heights stay and gullies and spurs remain
+    let d: Vec<f64> = (0..n)
+        .map(|k| if out[k] != 0 { 0.0 } else { f[k] - e0[k] })
+        .collect();
+    let low = box_blur(&box_blur(&d, w, h, MEAN_R), w, h, MEAN_R);
+    (0..n)
+        .map(|k| {
+            if out[k] == 0 {
+                (f[k] - low[k]) as f32
+            } else {
+                f[k] as f32
+            }
+        })
+        .collect()
+}
+
+/// A block's weight at world cell u along one axis (block index b): 1 in its core, easing to
+/// 0 across the overlap, and the weights of two neighbouring blocks add up to 1.
+fn block_w(u: usize, b: usize) -> f64 {
+    let t = u as f64 - (b * BLOCK) as f64 + OVER as f64 + 0.5;
+    let ramp = (2 * OVER) as f64;
+    let full = (BLOCK + 2 * OVER) as f64;
+    let s = |x: f64| {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    if t < ramp {
+        s(t / ramp)
+    } else if t > full - ramp {
+        s((full - t) / ramp)
+    } else {
+        1.0
+    }
+}
+
+/// The eroded height of every cell of a sheet, from the world's fixed blocks (all cores; the
+/// blocks nearest `start`, world km, first).
+#[allow(clippy::too_many_arguments)]
+pub fn eroded(
+    g: &Global,
+    net: &Network,
+    lf: &Landforms,
+    sd: f64,
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    start: Option<(f64, f64)>,
+) -> Vec<f32> {
+    let world = net.nt * CELLS;
+    let span = |b: usize| {
+        let a = (b * BLOCK).saturating_sub(OVER);
+        (a, (b * BLOCK + BLOCK + OVER).min(world))
+    };
+    let mut blocks = Vec::new();
+    for by in 0..world.div_ceil(BLOCK) {
+        let (y0, y1) = span(by);
+        if y1 <= cy0 || y0 >= cy0 + ny {
+            continue;
+        }
+        for bx in 0..world.div_ceil(BLOCK) {
+            let (x0, x1) = span(bx);
+            if x1 <= cx0 || x0 >= cx0 + nx {
+                continue;
+            }
+            blocks.push((bx, by));
+        }
+    }
+    let centre = |b: &(usize, usize)| {
+        (
+            ((b.0 * BLOCK + BLOCK / 2) as f64) * CELL_KM,
+            ((b.1 * BLOCK + BLOCK / 2) as f64) * CELL_KM,
+        )
+    };
+    let near_start = |b: &(usize, usize)| {
+        start.map_or(0.0, |(sx, sy)| {
+            let (x, y) = centre(b);
+            hypot(x - sx, y - sy)
+        })
+    };
+    blocks.sort_by(|a, b| near_start(a).total_cmp(&near_start(b)));
+    // the blocks within 5 km of the start: when they are done, the start area is ready
+    let first = blocks.iter().filter(|b| near_start(b) < 5.0).count();
+    let acc = Mutex::new((vec![0.0f64; nx * ny], vec![0.0f32; nx * ny], 0usize));
+    let next = AtomicUsize::new(0);
+    let t0 = std::time::Instant::now();
+    std::thread::scope(|s| {
+        for _ in 0..threads().min(blocks.len()) {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= blocks.len() {
+                        break;
+                    }
+                    let (bx, by) = blocks[i];
+                    let ((x0, x1), (y0, y1)) = (span(bx), span(by));
+                    let e = erode_block(g, net, lf, sd, x0, y0, x1 - x0, y1 - y0);
+                    let mut a = acc.lock().expect("erosion blocks");
+                    for y in y0.max(cy0)..y1.min(cy0 + ny) {
+                        let wy = block_w(y, by);
+                        for x in x0.max(cx0)..x1.min(cx0 + nx) {
+                            let wv = block_w(x, bx) * wy;
+                            let k = (y - cy0) * nx + x - cx0;
+                            a.0[k] += wv * f64::from(e[(y - y0) * (x1 - x0) + x - x0]);
+                            a.1[k] += wv as f32;
+                        }
+                    }
+                    a.2 += 1;
+                    if start.is_some() && first > 0 && a.2 == first {
+                        eprintln!(
+                            "  start area ready ({first} blocks within 5 km): {:.1} s",
+                            t0.elapsed().as_secs_f64()
+                        );
+                    }
+                }
+            });
+        }
+    });
+    let (e, wsum, _) = acc.into_inner().expect("erosion blocks");
+    e.iter()
+        .zip(&wsum)
+        .map(|(&v, &w)| (v / f64::from(w).max(1e-12)) as f32)
+        .collect()
 }
 
 /// Rain (mm) and temperature at a world point, from the 100 m grids (nearest cell).
@@ -314,6 +540,22 @@ pub fn build(
     ny: usize,
     sd: f64,
 ) -> Sheet {
+    build_from(g, net, lf, cx0, cy0, nx, ny, sd, None)
+}
+
+/// `build`, the erosion blocks nearest `start` (world km) first.
+#[allow(clippy::too_many_arguments)]
+pub fn build_from(
+    g: &Global,
+    net: &Network,
+    lf: &Landforms,
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+    start: Option<(f64, f64)>,
+) -> Sheet {
     let n = nx * ny;
     let pos = |k: usize| {
         (
@@ -321,52 +563,20 @@ pub fn build(
             (cy0 + k / nx) as f64 * CELL_KM + CELL_KM / 2.0,
         )
     };
-    // 1. the solid relief
-    let pre = par_cells(nx, ny, |a, b| {
-        tile::cell_stage(g, net, lf, cx0 + a, cy0 + b, sd, Stage::Pre)
-    });
-    // 2. erosion
-    let mut f: Vec<f64> = pre.iter().map(|c| f64::from(c.e)).collect();
-    let mut out = vec![0u8; n];
-    let (mut ek, mut dk) = (vec![0.0; n], vec![0.0; n]);
-    for k in 0..n {
-        let (i, j) = (k % nx, k / nx);
-        if pre[k].water != DRY || i == 0 || j == 0 || i == nx - 1 || j == ny - 1 {
-            out[k] = 1;
+    // DETAIL_TIME=1: the time of each step, for profiling
+    let timing = std::env::var("DETAIL_TIME").is_ok();
+    let t0 = std::cell::Cell::new(std::time::Instant::now());
+    let tick = |what: &str| {
+        if timing {
+            eprintln!("  {what}: {:.1} s", t0.get().elapsed().as_secs_f64());
+            t0.set(std::time::Instant::now());
         }
-        let e = match pre[k].rock {
-            v2::SOFT => 1.6,
-            v2::LIMESTONE => 0.35,
-            v2::VOLCANIC => 0.5,
-            _ => 0.22,
-        };
-        ek[k] = e;
-        // in mesa country hillslopes wear slowly (Atlas: caps last, buttes stand alone)
-        // (explicit diffusion is stable under 0.25)
-        dk[k] = (D * (1.0 - 0.6 * f64::from(pre[k].mk)) * e).min(0.24);
-    }
+    };
     let pl = Place { cx0, cy0, sd };
-    evolve(&mut f, &out, nx, ny, &ek, &dk, pl);
-    // only the detail the 100 m pass cannot hold (proposed): the change's mean over about
-    // 150 m is taken back, so the validated 100 m heights stay and gullies and spurs remain
-    {
-        let d: Vec<f64> = (0..n)
-            .map(|k| {
-                if out[k] != 0 {
-                    0.0
-                } else {
-                    f[k] - f64::from(pre[k].e)
-                }
-            })
-            .collect();
-        let low = box_blur(&box_blur(&d, nx, ny, MEAN_R), nx, ny, MEAN_R);
-        for k in 0..n {
-            if out[k] == 0 {
-                f[k] -= low[k];
-            }
-        }
-    }
-    let eroded: Vec<f32> = f.iter().map(|&v| v as f32).collect();
+    let wt = |k: usize, q: usize| rho8(pl, nx, k, q);
+    // 1 and 2. the solid relief, eroded
+    let eroded = eroded(g, net, lf, sd, cx0, cy0, nx, ny, start);
+    tick("solid relief and erosion");
     // 3. the surface features
     let mut cells = par_cells(nx, ny, |a, b| {
         let k = b * nx + a;
@@ -380,99 +590,100 @@ pub fn build(
             Stage::Post(f64::from(eroded[k])),
         )
     });
+    tick("surface features");
     // 4. hollows
-    let mut out = vec![0u8; n];
-    for k in 0..n {
-        let (i, j) = (k % nx, k / nx);
-        let w = cells[k].water;
-        if (w != DRY && w != POND) || i == 0 || j == 0 || i == nx - 1 || j == ny - 1 {
-            out[k] = 1;
-        }
-    }
-    let e0: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
-    let rt = route(&e0, &out, nx, ny, pl);
-    let mut comp = vec![usize::MAX; n];
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    for s in 0..n {
-        if comp[s] != usize::MAX || rt.h[s] - e0[s] <= EPS * 0.5 || out[s] != 0 {
-            continue;
-        }
-        let id = groups.len();
-        let mut q = vec![s];
-        comp[s] = id;
-        let mut qi = 0;
-        while qi < q.len() {
-            let c = q[qi];
-            qi += 1;
-            let (ci, cj) = ((c % nx) as i64, (c / nx) as i64);
-            for (di, dj) in NB {
-                let (i, j) = (ci + di, cj + dj);
-                if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
-                    continue;
+    let out: Vec<u8> = (0..n)
+        .map(|k| {
+            let (i, j) = (k % nx, k / nx);
+            let w = cells[k].water;
+            u8::from((w != DRY && w != POND) || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
+        })
+        .collect();
+    {
+        let e0: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
+        let rt = route(&e0, &out, nx, ny, &wt);
+        let deep = |k: usize| rt.h[k] - e0[k] > EPS * 0.5;
+        let mut comp = vec![false; n];
+        for s in 0..n {
+            if comp[s] || out[s] != 0 || !deep(s) {
+                continue;
+            }
+            let mut grp = vec![s as u32];
+            comp[s] = true;
+            let mut qi = 0;
+            while qi < grp.len() {
+                let c = grp[qi] as usize;
+                qi += 1;
+                let (ci, cj) = ((c % nx) as i64, (c / nx) as i64);
+                for (di, dj) in NB {
+                    let (i, j) = (ci + di, cj + dj);
+                    if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
+                        continue;
+                    }
+                    let kk = j as usize * nx + i as usize;
+                    if !comp[kk] && out[kk] == 0 && deep(kk) {
+                        comp[kk] = true;
+                        grp.push(kk as u32);
+                    }
                 }
-                let kk = j as usize * nx + i as usize;
-                if comp[kk] == usize::MAX && out[kk] == 0 && rt.h[kk] - e0[kk] > EPS * 0.5 {
-                    comp[kk] = id;
-                    q.push(kk);
+            }
+            let (x, y) = pos(s);
+            let (p, _) = climate(g, x, y);
+            let n_deep = grp
+                .iter()
+                .filter(|&&k| rt.h[k as usize] - e0[k as usize] > POND_DEPTH)
+                .count();
+            let level = grp
+                .iter()
+                .map(|&k| rt.h[k as usize])
+                .fold(f64::MAX, f64::min);
+            let pond = dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0;
+            for &k in &grp {
+                let k = k as usize;
+                if pond && rt.h[k] - e0[k] > POND_DEPTH {
+                    cells[k].e = level as f32;
+                    cells[k].water = POND;
+                } else if cells[k].water == DRY {
+                    cells[k].e = rt.h[k] as f32;
                 }
             }
         }
-        groups.push(q);
     }
-    for grp in &groups {
-        let (x, y) = pos(grp[0]);
-        let (p, _) = climate(g, x, y);
-        let deep: Vec<usize> = grp
-            .iter()
-            .copied()
-            .filter(|&k| rt.h[k] - e0[k] > POND_DEPTH)
-            .collect();
-        let level = grp.iter().map(|&k| rt.h[k]).fold(f64::MAX, f64::min);
-        let pond = dry_k(p) < 0.5 && deep.len() >= POND_CELLS && cells[grp[0]].ice == 0;
-        for &k in grp {
-            if pond && rt.h[k] - e0[k] > POND_DEPTH {
-                cells[k].e = level as f32;
-                cells[k].water = POND;
-            } else if cells[k].water == DRY {
-                cells[k].e = rt.h[k] as f32;
-            }
-        }
-    }
+    tick("hollows");
     // 5. streams on the final surface
     let fin: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
-    let rt = route(&fin, &out, nx, ny, pl);
+    let rt = route(&fin, &out, nx, ny, &wt);
+    let rr = |k: usize| rt.r[k] as usize;
     let cell_km2 = CELL_KM * CELL_KM;
     // discharge (km² × m of runoff, as the global pass) and the Atlas head measure
-    let (mut q, mut hq) = (vec![0.0; n], vec![0.0; n]);
+    let (mut q, mut hq) = (vec![0.0f32; n], vec![0.0f32; n]);
     for k in 0..n {
         let (x, y) = pos(k);
         let (p, t) = climate(g, x, y);
-        q[k] = cell_km2 * runoff_m(p, t);
-        hq[k] = cell_km2 * (p / 1500.0).clamp(0.08, 1.5);
+        q[k] = (cell_km2 * runoff_m(p, t)) as f32;
+        hq[k] = (cell_km2 * (p / 1500.0).clamp(0.08, 1.5)) as f32;
     }
     for &k in rt.ord.iter().rev() {
-        let d = rt.r[k];
+        let (k, d) = (k as usize, rr(k as usize));
         if d != k {
             q[d] += q[k];
             hq[d] += hq[k];
         }
     }
+    let qk = |k: usize| f64::from(q[k]);
     let a = area(&rt);
     // no channel on ice or on dunes: water soaks into the sand (Atlas `noChan: dunes`)
     let no_ch = |k: usize| cells[k].ice > 0 || cells[k].dune >= 2.0;
-    let mut inn = vec![false; n];
-    for k in 0..n {
-        if out[k] == 0 && hq[k] >= HEAD && !no_ch(k) {
-            inn[k] = true;
-        }
-    }
+    let mut inn: Vec<bool> = (0..n)
+        .map(|k| out[k] == 0 && f64::from(hq[k]) >= HEAD && !no_ch(k))
+        .collect();
     for k in 0..n {
         if !inn[k] {
             continue;
         }
         let mut c = k;
         for _ in 0..n {
-            let d = rt.r[c];
+            let d = rr(c);
             if d == c || out[d] != 0 || no_ch(d) || inn[d] {
                 break;
             }
@@ -480,84 +691,70 @@ pub fn build(
             c = d;
         }
     }
-    // networks ending on ice or in sand are dropped (their water comes out at the snout or
-    // soaks away)
-    {
-        let mut end = vec![usize::MAX; n];
-        for &k in &rt.ord {
-            if !inn[k] {
-                continue;
-            }
-            let d = rt.r[k];
-            end[k] = if d != k && inn[d] { end[d] } else { d };
-        }
-        for k in 0..n {
-            if inn[k] && end[k] != usize::MAX && no_ch(end[k]) && out[end[k]] == 0 {
-                inn[k] = false;
-            }
-        }
-    }
+    // a wash stops where the sand begins and soaks away there; the network above it stays
+    // (the Atlas drops the whole network, which on a world drops every stream of a basin that
+    // ends in a dune field, TRANSMISSION 259)
     // stems: from a head down to a junction or an outlet; the main upstream is the largest
-    let stems_of = |inn: &[bool]| -> (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) {
-        let mut up = vec![usize::MAX; n];
+    let stems_of = |inn: &[bool]| -> (Vec<Vec<u32>>, Vec<u32>, Vec<u32>) {
+        let mut up = vec![NONE; n];
         for k in 0..n {
             if inn[k] {
-                let d = rt.r[k];
-                if d != k && inn[d] && (up[d] == usize::MAX || a[k] > a[up[d]]) {
-                    up[d] = k;
+                let d = rr(k);
+                if d != k && inn[d] && (up[d] == NONE || a[k] > a[up[d] as usize]) {
+                    up[d] = k as u32;
                 }
             }
         }
         let mut stems = Vec::new();
-        let mut sid = vec![usize::MAX; n];
+        let mut sid = vec![NONE; n];
         for k in 0..n {
-            if !inn[k] || up[k] != usize::MAX {
+            if !inn[k] || up[k] != NONE {
                 continue;
             }
-            let mut nodes = vec![k];
+            let mut nodes = vec![k as u32];
             let mut c = k;
             loop {
-                let d = rt.r[c];
-                if d == c || !inn[d] || up[d] != c {
+                let d = rr(c);
+                if d == c || !inn[d] || up[d] as usize != c {
                     break;
                 }
-                nodes.push(d);
+                nodes.push(d as u32);
                 c = d;
             }
             for &nd in &nodes {
-                sid[nd] = stems.len();
+                sid[nd as usize] = stems.len() as u32;
             }
             stems.push(nodes);
         }
         (stems, sid, up)
     };
+    let last_of = |s: &Vec<u32>| *s.last().unwrap() as usize;
     // pruning: short first-order brooks, and brooks running beside another
     for _ in 0..4 {
         let (stems, sid, _) = stems_of(&inn);
         let mut trib = vec![0usize; stems.len()];
         for s in &stems {
-            let last = *s.last().unwrap();
-            let d = rt.r[last];
+            let last = last_of(s);
+            let d = rr(last);
             if d != last && inn[d] {
-                trib[sid[d]] += 1;
+                trib[sid[d] as usize] += 1;
             }
         }
         let mut cand: Vec<usize> = (0..stems.len())
-            .filter(|&i| trib[i] == 0 && channel_width(q[*stems[i].last().unwrap()]) < 6.0)
+            .filter(|&i| trib[i] == 0 && channel_width(qk(last_of(&stems[i]))) < 6.0)
             .collect();
-        cand.sort_by(|&x, &y| {
-            a[*stems[x].last().unwrap()].total_cmp(&a[*stems[y].last().unwrap()])
-        });
+        cand.sort_by(|&x, &y| a[last_of(&stems[x])].total_cmp(&a[last_of(&stems[y])]));
         let mut changed = false;
         for i in cand {
             let s = &stems[i];
-            let last = *s.last().unwrap();
-            let junction = rt.r[last] != last && inn[rt.r[last]];
+            let last = last_of(s);
+            let junction = rr(last) != last && inn[rr(last)];
             let len = s.len() as f64 * CELL_KM;
             let mut kill = (junction && len < MIN_LEN) || len < MIN_LEN * 0.5;
             if !kill && s.len() > 3 {
                 let mut near = 0;
                 for &nd in &s[..s.len() - 3] {
+                    let nd = nd as usize;
                     let (ni, nj) = ((nd % nx) as i64, (nd / nx) as i64);
                     let mut hit = false;
                     'o: for dj in -PAR_CELLS..=PAR_CELLS {
@@ -567,7 +764,7 @@ pub fn build(
                                 continue;
                             }
                             let kk = jj as usize * nx + ii as usize;
-                            if inn[kk] && sid[kk] != i {
+                            if inn[kk] && sid[kk] as usize != i {
                                 hit = true;
                                 break 'o;
                             }
@@ -579,7 +776,7 @@ pub fn build(
             }
             if kill {
                 for &nd in s {
-                    inn[nd] = false;
+                    inn[nd as usize] = false;
                 }
                 changed = true;
             }
@@ -589,16 +786,28 @@ pub fn build(
         }
     }
     let (stems, _, up) = stems_of(&inn);
+    // the stream cells, numbered: positions and levels are kept for them only
+    let mut idx = vec![NONE; n];
+    let mut nodes: Vec<u32> = Vec::new();
+    for (k, &v) in inn.iter().enumerate() {
+        if v {
+            idx[k] = nodes.len() as u32;
+            nodes.push(k as u32);
+        }
+    }
+    let ix = |k: usize| idx[k] as usize;
     // water level: never rises downstream
-    let mut z = fin.clone();
+    let mut z: Vec<f64> = nodes.iter().map(|&k| fin[k as usize]).collect();
     for &k in rt.ord.iter().rev() {
+        let k = k as usize;
         if inn[k] {
-            let d = rt.r[k];
-            if d != k {
-                z[d] = z[d].min(z[k]);
+            let d = rr(k);
+            if d != k && inn[d] {
+                z[ix(d)] = z[ix(d)].min(z[ix(k)]);
             }
         }
     }
+    let level = |k: usize| if inn[k] { z[ix(k)] } else { fin[k] };
     // geometry: cell centres smoothed together, then held on low ground (Atlas smoothHeld)
     let bil = |x: f64, y: f64| -> f64 {
         let fx = (x / CELL_KM - 0.5 - cx0 as f64).clamp(0.0, nx as f64 - 1.001);
@@ -621,25 +830,24 @@ pub fn build(
             && (j as usize) < ny
             && cells[j as usize * nx + i as usize].water != DRY
     };
-    let mut ps: Vec<(f64, f64)> = (0..n).map(pos).collect();
+    let mut ps: Vec<(f64, f64)> = nodes.iter().map(|&k| pos(k as usize)).collect();
     let pass = |p: &[(f64, f64)], held: bool| -> Vec<(f64, f64)> {
         let mut o = p.to_vec();
-        for k in 0..n {
-            if !inn[k] {
+        for (ni, &k) in nodes.iter().enumerate() {
+            let k = k as usize;
+            let (u, d) = (up[k], rr(k));
+            if u == NONE || d == k || !inn[d] {
                 continue;
             }
-            let (u, d) = (up[k], rt.r[k]);
-            if u == usize::MAX || d == k || !inn[d] {
-                continue;
-            }
+            let (pu, pd) = (p[ix(u as usize)], p[ix(d)]);
             let nq = (
-                (p[u].0 + 2.0 * p[k].0 + p[d].0) / 4.0,
-                (p[u].1 + 2.0 * p[k].1 + p[d].1) / 4.0,
+                (pu.0 + 2.0 * p[ni].0 + pd.0) / 4.0,
+                (pu.1 + 2.0 * p[ni].1 + pd.1) / 4.0,
             );
             if (held && bil(nq.0, nq.1) > fin[k] + 0.0015) || wet(nq.0, nq.1) {
                 continue;
             }
-            o[k] = nq;
+            o[ni] = nq;
         }
         o
     };
@@ -674,36 +882,37 @@ pub fn build(
         90.0 * px
     };
     let mut pf = ps.clone();
-    let mut disp = vec![(0.0f64, 0.0f64); n];
+    let mut disp = vec![(0.0f64, 0.0f64); nodes.len()];
     let mut order: Vec<usize> = (0..stems.len()).collect();
-    order.sort_by(|&x, &y| a[*stems[y].last().unwrap()].total_cmp(&a[*stems[x].last().unwrap()]));
+    order.sort_by(|&x, &y| a[last_of(&stems[y])].total_cmp(&a[last_of(&stems[x])]));
     for &si in &order {
         let st = &stems[si];
         let l = st.len();
-        let last = st[l - 1];
-        let tail = rt.r[last];
+        let last = st[l - 1] as usize;
+        let tail = rr(last);
         let junction = tail != last && inn[tail];
-        let tail_p = if junction { pf[tail] } else { pos(tail) };
+        let tail_p = if junction { pf[ix(tail)] } else { pos(tail) };
         let mut sdist = vec![0.0; l];
         let mut acc = 0.0;
         let mut prev = tail_p;
         for i in (0..l).rev() {
-            let k = st[i];
-            acc += hypot(ps[k].0 - prev.0, ps[k].1 - prev.1);
+            let p = ps[ix(st[i] as usize)];
+            acc += hypot(p.0 - prev.0, p.1 - prev.1);
             sdist[i] = acc;
-            prev = ps[k];
+            prev = p;
         }
         let total = acc;
-        let dt = if junction { disp[tail] } else { (0.0, 0.0) };
-        let (hx, hy) = pos(st[0]);
+        let dt = if junction { disp[ix(tail)] } else { (0.0, 0.0) };
+        let (hx, hy) = pos(st[0] as usize);
         let seed = (h2(hx * 50.0, hy * 50.0, sd + 1620.0) * 900.0).floor();
         let mut phase = h2(hx * 50.0, hy * 50.0, sd + 1621.0) * 6.0;
         let mut phase2 = h2(hx * 50.0, hy * 50.0, sd + 1622.0) * 6.0;
         for i in (0..l).rev() {
-            let k = st[i];
-            let w = channel_width(q[k]);
+            let k = st[i] as usize;
+            let ni = ix(k);
+            let w = channel_width(qk(k));
             let small = w < 1.6 * 5.0;
-            let fp = 1.0 - super::js::smoothc(0.01, 0.08, slope_at(k));
+            let fp = 1.0 - smoothc(0.01, 0.08, slope_at(k));
             let lam0 = if small {
                 (16.0 + 14.0 * fp) * px
             } else {
@@ -722,8 +931,16 @@ pub fn build(
             };
             phase += ds / lam;
             phase2 += ds / (lam0 * 0.31);
-            let pa = if i > 0 { ps[st[i - 1]] } else { ps[k] };
-            let pb = if i < l - 1 { ps[st[i + 1]] } else { tail_p };
+            let pa = if i > 0 {
+                ps[ix(st[i - 1] as usize)]
+            } else {
+                ps[ni]
+            };
+            let pb = if i < l - 1 {
+                ps[ix(st[i + 1] as usize)]
+            } else {
+                tail_p
+            };
             let (tx, ty) = (pb.0 - pa.0, pb.1 - pa.1);
             let tl = hypot(tx, ty).max(1e-9);
             let (nxv, nyv) = (-ty / tl, tx / tl);
@@ -732,14 +949,14 @@ pub fn build(
                 + if small { 0.25 } else { 0.1 } * (tau * phase2 + seed).sin()
                 + if small { 0.3 } else { 0.1 }
                     * (2.0 * fbm(sdist[i] / (lam0 * 0.18), 0.5, 13.0 + seed % 50.0, 2) - 1.0);
-            let taper = super::js::smoothc(0.0, lam0 * 0.5, sdist[i])
-                * super::js::smoothc(0.0, lam0 * 0.3, total - sdist[i]);
+            let taper =
+                smoothc(0.0, lam0 * 0.5, sdist[i]) * smoothc(0.0, lam0 * 0.3, total - sdist[i]);
             let inh = (1.0 - sdist[i] / (30.0 * px)).max(0.0);
             let mut v = nv * amp * taper;
             let sg = if v >= 0.0 { 1.0 } else { -1.0 };
-            v = sg * v.abs().min(0.42 * room(ps[k].0, ps[k].1, nxv, nyv, sg));
+            v = sg * v.abs().min(0.42 * room(ps[ni].0, ps[ni].1, nxv, nyv, sg));
             let mut d = (nxv * v + dt.0 * inh, nyv * v + dt.1 * inh);
-            let mut p = (ps[k].0 + d.0, ps[k].1 + d.1);
+            let mut p = (ps[ni].0 + d.0, ps[ni].1 + d.1);
             let top = fin[k] + 0.0015;
             if bil(p.0, p.1) > top || wet(p.0, p.1) {
                 let (cxk, cyk) = pos(k);
@@ -755,10 +972,10 @@ pub fn build(
                     tb -= 0.2;
                 }
                 p = (cxk + ex * tk, cyk + ey * tk);
-                d = (p.0 - ps[k].0, p.1 - ps[k].1);
+                d = (p.0 - ps[ni].0, p.1 - ps[ni].1);
             }
-            disp[k] = d;
-            pf[k] = p;
+            disp[ni] = d;
+            pf[ni] = p;
         }
     }
     let ps = pf;
@@ -771,25 +988,32 @@ pub fn build(
         (if lime { 1.0 } else { 0.15 }) + 1.6 * dry_k(p)
     };
     for s in &stems {
-        let last = *s.last().unwrap();
-        let tail = rt.r[last];
+        let last = last_of(s);
+        let tail = rr(last);
         let mut pts: Vec<RPoint> = s
             .iter()
-            .map(|&k| RPoint {
-                x: ps[k].0,
-                y: ps[k].1,
-                z: z[k],
-                w: channel_width(q[k]),
-                f: if q[k] / flow_need(k) >= 1.0 { 1.0 } else { 0.5 },
+            .map(|&k| {
+                let k = k as usize;
+                RPoint {
+                    x: ps[ix(k)].0,
+                    y: ps[ix(k)].1,
+                    z: z[ix(k)],
+                    w: channel_width(qk(k)),
+                    f: if qk(k) / flow_need(k) >= 1.0 {
+                        1.0
+                    } else {
+                        0.5
+                    },
+                }
             })
             .collect();
         if tail != last {
-            let (tx, ty) = if inn[tail] { ps[tail] } else { pos(tail) };
+            let (tx, ty) = if inn[tail] { ps[ix(tail)] } else { pos(tail) };
             let lp = pts[pts.len() - 1];
             pts.push(RPoint {
                 x: tx,
                 y: ty,
-                z: z[tail].min(lp.z),
+                z: level(tail).min(lp.z),
                 ..lp
             });
         }
@@ -797,6 +1021,7 @@ pub fn build(
             streams.push(pts);
         }
     }
+    drop(idx);
     let mut routed = vec![false; n];
     for line in &streams {
         for seg in line.windows(2) {
@@ -832,22 +1057,13 @@ pub fn build(
                             c.water = if fl >= 1.0 { STREAM } else { SEASONAL };
                         }
                         routed[k] = true;
-                        c.dune = 0.0;
-                        c.slip = 0;
-                        c.cliff = false;
-                        c.cap = 0.0;
-                        c.bed = false;
-                        c.fan = false;
-                        c.moraine = false;
-                        c.drained = false;
-                        c.polygons = false;
-                        c.debris = false;
-                        c.outwash = false;
+                        clear_flags(c);
                     }
                 }
             }
         }
     }
+    tick("streams");
     Sheet {
         cx0,
         cy0,
@@ -856,6 +1072,175 @@ pub fn build(
         cells,
         eroded,
         streams,
+    }
+}
+
+/// A routed stream's cell holds no dune, cliff or other ground mark.
+fn clear_flags(c: &mut CellOut) {
+    c.dune = 0.0;
+    c.slip = 0;
+    c.cliff = false;
+    c.cap = 0.0;
+    c.bed = false;
+    c.fan = false;
+    c.moraine = false;
+    c.drained = false;
+    c.polygons = false;
+    c.debris = false;
+    c.outwash = false;
+}
+
+/// A baked sheet (the whole world, built once and kept on disk): the eroded height, the final
+/// height and water of each cell, and the routed streams. The rest of a cell is rebuilt from
+/// the eroded height (`Stage::Post`), which is fast.
+pub struct Baked {
+    pub cx0: usize,
+    pub cy0: usize,
+    pub nx: usize,
+    pub ny: usize,
+    pub eroded: Vec<f32>,
+    pub e: Vec<f32>,
+    pub water: Vec<u8>,
+    pub streams: Vec<Vec<RPoint>>,
+}
+
+fn f32s(v: &[f32]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+fn read_f32s(b: &[u8]) -> Vec<f32> {
+    b.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
+        .collect()
+}
+
+impl Baked {
+    /// Writes a sheet to a folder: meta.json, eroded.f32, e.f32, water.u8, streams.f32 (per
+    /// line: point count, then x, y, z, w, f per point).
+    pub fn write(s: &Sheet, code: &str, dir: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        std::fs::write(dir.join("eroded.f32"), f32s(&s.eroded))?;
+        let e: Vec<f32> = s.cells.iter().map(|c| c.e).collect();
+        std::fs::write(dir.join("e.f32"), f32s(&e))?;
+        let w: Vec<u8> = s.cells.iter().map(|c| c.water).collect();
+        std::fs::write(dir.join("water.u8"), w)?;
+        let mut st: Vec<f32> = vec![s.streams.len() as f32];
+        for l in &s.streams {
+            st.push(l.len() as f32);
+            for p in l {
+                st.extend([p.x as f32, p.y as f32, p.z as f32, p.w as f32, p.f as f32]);
+            }
+        }
+        std::fs::write(dir.join("streams.f32"), f32s(&st))?;
+        std::fs::write(
+            dir.join("meta.json"),
+            format!(
+                "{{\"code\":\"{code}\",\"cx0\":{},\"cy0\":{},\"nx\":{},\"ny\":{}}}\n",
+                s.cx0, s.cy0, s.nx, s.ny
+            ),
+        )
+    }
+
+    /// Reads a baked folder, if it was baked for this world code.
+    pub fn read(dir: &std::path::Path, code: &str) -> std::io::Result<Baked> {
+        let meta = std::fs::read_to_string(dir.join("meta.json"))?;
+        let num = |key: &str| -> std::io::Result<usize> {
+            let at = meta
+                .find(&format!("\"{key}\":"))
+                .ok_or_else(|| std::io::Error::other(format!("no {key} in meta.json")))?;
+            let rest = &meta[at + key.len() + 3..];
+            let end = rest.find([',', '}']).unwrap_or(rest.len());
+            rest[..end]
+                .trim()
+                .parse()
+                .map_err(|_| std::io::Error::other(format!("bad {key} in meta.json")))
+        };
+        if !meta.contains(&format!("\"code\":\"{code}\"")) {
+            return Err(std::io::Error::other(format!(
+                "{} was baked for another world than {code}",
+                dir.display()
+            )));
+        }
+        let st = read_f32s(&std::fs::read(dir.join("streams.f32"))?);
+        let mut streams = Vec::new();
+        let mut i = 1;
+        for _ in 0..st[0] as usize {
+            let m = st[i] as usize;
+            i += 1;
+            let line = (0..m)
+                .map(|j| {
+                    let p = &st[i + 5 * j..i + 5 * j + 5];
+                    RPoint {
+                        x: f64::from(p[0]),
+                        y: f64::from(p[1]),
+                        z: f64::from(p[2]),
+                        w: f64::from(p[3]),
+                        f: f64::from(p[4]),
+                    }
+                })
+                .collect();
+            i += 5 * m;
+            streams.push(line);
+        }
+        Ok(Baked {
+            cx0: num("cx0")?,
+            cy0: num("cy0")?,
+            nx: num("nx")?,
+            ny: num("ny")?,
+            eroded: read_f32s(&std::fs::read(dir.join("eroded.f32"))?),
+            e: read_f32s(&std::fs::read(dir.join("e.f32"))?),
+            water: std::fs::read(dir.join("water.u8"))?,
+            streams,
+        })
+    }
+
+    /// The finished cells of a window, rebuilt from the bake (all cores), as a sheet holding
+    /// every baked stream.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sheet(
+        &self,
+        g: &Global,
+        net: &Network,
+        lf: &Landforms,
+        sd: f64,
+        cx0: usize,
+        cy0: usize,
+        nx: usize,
+        ny: usize,
+    ) -> Sheet {
+        let k_of = |a: usize, b: usize| (cy0 + b - self.cy0) * self.nx + cx0 + a - self.cx0;
+        let cells = par_cells(nx, ny, |a, b| {
+            let k = k_of(a, b);
+            let mut c = tile::cell_stage(
+                g,
+                net,
+                lf,
+                cx0 + a,
+                cy0 + b,
+                sd,
+                Stage::Post(f64::from(self.eroded[k])),
+            );
+            if c.water == DRY && matches!(self.water[k], STREAM | SEASONAL) {
+                clear_flags(&mut c);
+            }
+            c.e = self.e[k];
+            c.water = self.water[k];
+            c
+        });
+        let eroded = (0..nx * ny)
+            .map(|i| self.eroded[k_of(i % nx, i / nx)])
+            .collect();
+        Sheet {
+            cx0,
+            cy0,
+            nx,
+            ny,
+            cells,
+            eroded,
+            streams: self.streams.clone(),
+        }
     }
 }
 
@@ -971,7 +1356,8 @@ mod tests {
                 u8::from((w != DRY && w != POND) || i == 0 || j == 0 || i == m - 1 || j == m - 1)
             })
             .collect();
-        let rt = route(&e, &out, m, m, Place { cx0, cy0, sd });
+        let pl = Place { cx0, cy0, sd };
+        let rt = route(&e, &out, m, m, &|k, q| rho8(pl, m, k, q));
         let deep = (0..m * m)
             .filter(|&k| s.cells[k].water == DRY)
             .map(|k| rt.h[k] - e[k])

@@ -286,54 +286,98 @@ export function drawCover(cv, rivers, count, opts = {}) {
     // brown on limestone and soft rock (Atlas limestone sheets, #5A3E2A)
     const ink = (k) => cv.R && (cv.R[k] === 1 || cv.R[k] === 2) ? C.hatchLime : C.hatch;
     hatch(14, 95, (k, sl) => rockAt(k) ? (sl - S85) / (S95 - S85) * 0.9 : 0, ink, 0.45);
-    // cliffs read a slope smoothed over ~15 m (the Atlas reads its slope from its field), so a
-    // wall broken by couloirs still gives one band
-    const Sm = new Float32Array(PX * PX);
-    for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) { let t = 0, c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = px + dx, y = py + dy; if (x < 0 || y < 0 || x >= PX || y >= PX) continue; t += S[y * PX + x]; c++; } Sm[py * PX + px] = t / c; }
-    const sp = (x, y) => Sm[Math.min(PX - 1, Math.max(0, Math.round(y))) * PX + Math.min(PX - 1, Math.max(0, Math.round(x)))];
-    const edge = new Uint8Array(PX * PX), up = 30 / mPx, tooth = 21 / mPx * sc, tstep = Math.max(2, Math.round(22 / mPx * stepK));
+    // cliffs, drawn the IGN way (user, 5 Dec, IGN 1:25 000 screenshots): the whole rock face,
+    // as wide as it is, read on a smooth (cubic B-spline) height field so its borders follow the
+    // relief; a light rock tint drawn from the ground around it; tapered strokes down the fall
+    // line, darker on spurs and lighter in gullies, a few short strokes along ledges; a thin line
+    // along its top. Contours keep showing through it.
+    const bs = (t) => { const a = 1 - t; return [a * a * a / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6]; };
+    const Hs = new Float32Array(PX * PX);
+    for (let py = 0; py < PX; py++) {
+      const fy = py / scale - 0.5, j = Math.floor(fy), wy = bs(fy - j);
+      for (let px = 0; px < PX; px++) {
+        const fx = px / scale - 0.5, i = Math.floor(fx), wx = bs(fx - i);
+        let v = 0;
+        for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) v += wy[b] * wx[a] * at(i - 1 + a, j - 1 + b);
+        Hs[py * PX + px] = v;
+      }
+    }
+    const hs = (x, y) => Hs[Math.min(PX - 1, Math.max(0, Math.round(y))) * PX + Math.min(PX - 1, Math.max(0, Math.round(x)))];
+    const grad = (x, y) => [(hs(x + 1, y) - hs(x - 1, y)) / (2 * kmPx), (hs(x, y + 1) - hs(x, y - 1)) / (2 * kmPx)];
+    // the face: steep bare rock, or a cap's cliff (mesas: the core marks the cells; a 30 m cliff
+    // over a 20 m cell stays under the slope threshold, so a lower one applies near them)
+    const capNear = (px, py) => {
+      if (!cv.CL) return null;
+      for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const k2 = cellAt(px + dx * scale, py + dy * scale); if (cv.CL[k2]) return cv.CAP[k2]; }
+      return null;
+    };
+    const raw = new Float32Array(PX * PX);
     for (let py = 1; py < PX - 1; py++) for (let px = 1; px < PX - 1; px++) {
-      const q = py * PX + px;
-      if (Sm[q] < CLIFF || !(Sm[q - 1] < CLIFF || Sm[q + 1] < CLIFF || Sm[q - PX] < CLIFF || Sm[q + PX] < CLIFF)) continue;
-      const k = cellAt(px, py); if (isWater(k) || isIce(k)) continue;
-      const gx = hp(px + 1, py) - hp(px - 1, py), gy = hp(px, py + 1) - hp(px, py - 1), gl = Math.hypot(gx, gy) || 1;
-      // a cliff is rock: its own cell or the face just below it is bare rock (never moraine, fan, forest)
-      if (G[landOf[k]] !== G_ROCK && G[landOf[cellAt(px - gx / gl * scale, py - gy / gl * scale)]] !== G_ROCK) continue;
-      if (sp(px + gx / gl * up, py + gy / gl * up) >= CLIFF) continue; // the top edge only
-      if ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => isIce(cellAt(px + dx * scale * 1.5, py + dy * scale * 1.5)))) continue; // not the ice margin step
-      edge[q] = 1;
+      const k = cellAt(px, py); if (isWater(k) || isIce(k) || W[k] === 1 || W[k] === 5) continue;
+      const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy);
+      const g0 = G[landOf[k]], rocky = g0 === G_ROCK || g0 === G_SCREE;
+      const cap = capNear(px, py);
+      if ((rocky && sl >= CLIFF) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
     }
-    // caps' cliffs (mesas, 2c-4b): the core marks the cells and gives the height of the cap's
-    // top edge; the line follows that height (a 30 m cliff spans a 20 m cell, so its slope
-    // alone stays under the threshold, and the cells themselves are too coarse to draw)
-    if (cv.CL && cv.CAP) for (let py = 1; py < PX - 1; py++) for (let px = 1; px < PX - 1; px++) {
-      const k = cellAt(px, py);
-      let c = cv.CL[k] ? cv.CAP[k] : null;
-      if (c === null) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k2 = cellAt(px + dx * scale * 0.6, py + dy * scale * 0.6); if (cv.CL[k2]) { c = cv.CAP[k2]; break; } }
-      if (c === null || isWater(k)) continue;
-      const h = hp(px, py) - c;
-      if (h * (hp(px + 1, py) - c) <= 0 || h * (hp(px, py + 1) - c) <= 0) edge[py * PX + px] = 1;
+    // soft borders: the mask blurred over ~10 m, kept above one half
+    const rad = Math.max(1, Math.round(5 / mPx));
+    const blur = (src) => { const t = new Float32Array(PX * PX), o = new Float32Array(PX * PX);
+      for (let y = 0; y < PX; y++) { let acc = 0; for (let x = -rad; x <= rad; x++) acc += src[y * PX + Math.min(PX - 1, Math.max(0, x))]; for (let x = 0; x < PX; x++) { t[y * PX + x] = acc / (2 * rad + 1); acc += src[y * PX + Math.min(PX - 1, x + rad + 1)] - src[y * PX + Math.max(0, x - rad)]; } }
+      for (let x = 0; x < PX; x++) { let acc = 0; for (let y = -rad; y <= rad; y++) acc += t[Math.min(PX - 1, Math.max(0, y)) * PX + x]; for (let y = 0; y < PX; y++) { o[y * PX + x] = acc / (2 * rad + 1); acc += t[Math.min(PX - 1, y + rad + 1) * PX + x] - t[Math.max(0, y - rad) * PX + x]; } }
+      return o; };
+    const sm = blur(blur(raw));
+    const face = new Uint8Array(PX * PX);
+    for (let q = 0; q < PX * PX; q++) face[q] = sm[q] >= 0.5 ? 1 : 0;
+    // drop specks: faces under ~40 m across
+    { const lab = new Int32Array(PX * PX), minA = Math.pow(40 / mPx, 2) * 0.5; let nl = 0; const keep = [0];
+      for (let q0 = 0; q0 < PX * PX; q0++) { if (!face[q0] || lab[q0]) continue; const st = [q0]; let cnt = 0; lab[q0] = ++nl;
+        while (st.length) { const q = st.pop(); cnt++; const x = q % PX, y = (q / PX) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = x + dx, b = y + dy; if (a < 0 || b < 0 || a >= PX || b >= PX) continue; const q2 = b * PX + a; if (face[q2] && !lab[q2]) { lab[q2] = nl; st.push(q2); } } }
+        keep.push(cnt >= minA ? 1 : 0); }
+      for (let q = 0; q < PX * PX; q++) face[q] = face[q] && keep[lab[q]] ? 1 : 0; }
+    const inFace = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < PX && Y < PX && face[Y * PX + X] === 1; };
+    // the tints: rock taken towards the ground around it (warm on soft rock and limestone)
+    const warm = (k) => cv.R && (cv.R[k] === 1 || cv.R[k] === 2);
+    for (let q = 0; q < PX * PX; q++) {
+      if (!face[q]) continue;
+      const x = q % PX, y = (q / PX) | 0, k = cellAt(x, y), o = q * 3;
+      const tone = warm(k) ? [196, 170, 140] : [178, 172, 164];
+      for (let t = 0; t < 3; t++) rgb[o + t] = rgb[o + t] + (tone[t] - rgb[o + t]) * 0.35;
     }
-    // keep runs at least ~60 m long (Atlas: runs over 20 px on a smoother field): connected edge pixels, 8-neighbours
-    const lab = new Int32Array(PX * PX), keep = [0], minRun = 60 / mPx * sc;
-    let nl = 0;
-    for (let q0 = 0; q0 < PX * PX; q0++) {
-      if (!edge[q0] || lab[q0]) continue;
-      const st = [q0], comp = []; lab[q0] = ++nl;
-      while (st.length) { const q = st.pop(); comp.push(q); const x = q % PX, y = (q / PX) | 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a < 0 || b < 0 || a >= PX || b >= PX) continue; const q2 = b * PX + a; if (edge[q2] && !lab[q2]) { lab[q2] = nl; st.push(q2); } } }
-      keep.push(comp.length >= minRun ? 1 : 0);
-    }
-    for (let q = 0; q < PX * PX; q++) edge[q] = edge[q] && keep[lab[q]] ? 1 : 0;
-    for (let q = 0; q < PX * PX; q++) if (edge[q]) { const x = q % PX, y = (q / PX) | 0; put(x, y, C.cliff, 0.95); put(x + 0.6, y + 0.6, C.cliff, 0.5); }
-    // teeth: one per world-fixed square of ~22 m that holds an edge pixel
-    const ox = Math.round(cv.x0 / kmPx) % tstep, oy = Math.round(cv.y0 / kmPx) % tstep;
-    for (let by = -oy; by < PX; by += tstep) for (let bx = -ox; bx < PX; bx += tstep) {
-      let found = null;
-      for (let dy = 0; dy < tstep && !found; dy++) for (let dx = 0; dx < tstep; dx++) { const x = bx + dx, y = by + dy; if (x >= 2 && y >= 2 && x < PX - 2 && y < PX - 2 && edge[y * PX + x]) { found = [x, y]; break; } }
-      if (!found) continue;
-      const [x, y] = found, gx = hp(x + 1, y) - hp(x - 1, y), gy = hp(x, y + 1) - hp(x, y - 1), gl = Math.hypot(gx, gy) || 1;
-      line(x, y, x - gx / gl * tooth, y - gy / gl * tooth, C.cliff, 0.85);
+    const inkOf = (k) => warm(k) ? [74, 52, 38] : [48, 44, 42];
+    // a tapered stroke: thick at its head, thin at its tail
+    const stroke = (ax, ay, vx, vy, L, w0, col, a0) => {
+      const n = Math.max(2, Math.ceil(L * 1.5));
+      for (let s2 = 0; s2 <= n; s2++) {
+        const t = s2 / n, x = ax + vx * L * t, y = ay + vy * L * t;
+        if (!inFace(x, y)) break;
+        const w = w0 * (1 - 0.75 * t);
+        put(x, y, col, a0);
+        if (w > 0.7) { put(x - vy * 0.6, y + vx * 0.6, col, a0 * Math.min(1, w - 0.6)); }
+        if (w > 1.2) { put(x + vy * 0.6, y - vx * 0.6, col, a0 * Math.min(1, w - 1.1)); }
+      }
+    };
+    grid(8, 97, (k, r, px, py, wx, wy) => {
+      if (!inFace(px, py)) return;
+      const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy); if (sl < 1e-6) return;
+      const i = Math.round(wx * 1000 / 5), j = Math.round(wy * 1000 / 5);
+      if (r > 0.3 + 0.3 * Math.min(1, sl / (CLIFF * 1.5))) return;
+      // spur or gully: the curvature across the slope (convex: a rib, drawn darker)
+      const lap = hs(px + 2, py) + hs(px - 2, py) + hs(px, py + 2) + hs(px, py - 2) - 4 * hs(px, py);
+      const rib = lap < 0, ink = inkOf(k);
+      const ux = -gx / sl, uy = -gy / sl, wob = (hash(i, j, 98) - 0.5) * 0.6;
+      const vx = ux * Math.cos(wob) - uy * Math.sin(wob), vy = ux * Math.sin(wob) + uy * Math.cos(wob);
+      const L = (6 + 14 * hash(i, j, 99) + (rib ? 8 : 0)) / mPx * sc;
+      stroke(px, py, vx, vy, L, rib ? 1.3 * sc : 0.8 * sc, ink, rib ? 0.85 : 0.5);
+      // a ledge: a short stroke along the contour
+      if (hash(i, j, 100) < 0.12) { const l2 = (4 + 5 * hash(i, j, 101)) / mPx * sc, sg = hash(i, j, 102) < 0.5 ? 1 : -1; stroke(px, py, -uy * sg, ux * sg, l2, 0.8 * sc, ink, 0.55); }
+    });
+    // the top line: face border pixels whose ground just upslope is outside the face
+    for (let py = 2; py < PX - 2; py++) for (let px = 2; px < PX - 2; px++) {
+      const q = py * PX + px; if (!face[q]) continue;
+      if (face[q - 1] && face[q + 1] && face[q - PX] && face[q + PX]) continue;
+      const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy) || 1;
+      if (inFace(px + gx / sl * 2, py + gy / sl * 2)) continue;
+      put(px, py, inkOf(cellAt(px, py)), 0.85);
     }
   }
   // rivers: lines over the land; intermittent streams dashed pale

@@ -200,8 +200,55 @@ fn main() -> ExitCode {
                     num(count)?,
                     sd,
                     Path::new(dir),
+                    code,
                 )
                 .map_err(|e| e.to_string())
+            };
+            match run() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, dir, rest @ ..] if cmd == "bake" && rest.len() <= 2 => {
+            // the detail pass on the whole world, kept in a folder (read by `tiles` with
+            // BAKE=<folder>); [x y]: the start point (km), whose area is eroded first
+            let run = || -> Result<(), String> {
+                let t = std::time::Instant::now();
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let sd = settings.seed * 101.0;
+                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                let net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &net, sd);
+                eprintln!(
+                    "world, global pass, rivers, landforms: {:.1} s",
+                    t.elapsed().as_secs_f64()
+                );
+                let start = match rest {
+                    [x, y] => Some((
+                        x.parse::<f64>().map_err(|_| format!("not a number: {x}"))?,
+                        y.parse::<f64>().map_err(|_| format!("not a number: {y}"))?,
+                    )),
+                    _ => None,
+                };
+                let side = net.nt * game_core::worldgen::tile::CELLS;
+                let t1 = std::time::Instant::now();
+                let s = game_core::worldgen::detail::build_from(
+                    &g, &net, &lf, 0, 0, side, side, sd, start,
+                );
+                eprintln!(
+                    "detail pass, {side} x {side} cells: {:.1} s, {} streams",
+                    t1.elapsed().as_secs_f64(),
+                    s.streams.len()
+                );
+                game_core::worldgen::detail::Baked::write(&s, code, Path::new(dir))
+                    .map_err(|e| e.to_string())?;
+                eprintln!("total {:.1} s", t.elapsed().as_secs_f64());
+                Ok(())
             };
             match run() {
                 Ok(()) => ExitCode::SUCCESS,
@@ -214,7 +261,8 @@ fn main() -> ExitCode {
         _ => {
             eprintln!(
                 "usage: worldgen dump|global <world settings> <folder> [contour]
-       worldgen tiles <world settings> <folder> <x0 km> <y0 km> <count>"
+       worldgen tiles <world settings> <folder> <x0 km> <y0 km> <count>
+       worldgen bake <world settings> <folder> [start x km] [start y km]"
             );
             ExitCode::FAILURE
         }

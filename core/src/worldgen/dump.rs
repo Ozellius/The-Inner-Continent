@@ -118,31 +118,44 @@ pub fn write_tiles(
     count: usize,
     sd: f64,
     dir: &Path,
+    code: &str,
 ) -> std::io::Result<()> {
     use super::tile::{CELLS, tile, window_with};
     fs::create_dir_all(dir)?;
     let m = count * CELLS;
     // DETAIL=1: the detail pass (TRANSMISSION 256) on the square and a 3 km margin (a preview)
-    let sheet = std::env::var("DETAIL").is_ok_and(|v| v == "1").then(|| {
-        let halo = 150;
-        let world = net.nt * CELLS;
-        let (x0, y0) = (
-            (ti0 * CELLS).saturating_sub(halo),
-            (tj0 * CELLS).saturating_sub(halo),
-        );
-        let x1 = ((ti0 + count) * CELLS + halo).min(world);
-        let y1 = ((tj0 + count) * CELLS + halo).min(world);
+    // BAKE=<folder>: the square read from the world baked there (`worldgen bake`)
+    let baked = match std::env::var("BAKE") {
+        Ok(b) => Some(super::detail::Baked::read(Path::new(&b), code)?),
+        Err(_) => None,
+    };
+    let sheet = if let Some(bk) = &baked {
         let t = std::time::Instant::now();
-        let s = super::detail::build(g, net, lf, x0, y0, x1 - x0, y1 - y0, sd);
-        eprintln!(
-            "detail sheet {}x{} cells in {:.1} s, {} streams",
-            s.nx,
-            s.ny,
-            t.elapsed().as_secs_f64(),
-            s.streams.len()
-        );
-        s
-    });
+        let s = bk.sheet(g, net, lf, sd, ti0 * CELLS, tj0 * CELLS, m, m);
+        eprintln!("baked square read in {:.1} s", t.elapsed().as_secs_f64());
+        Some(s)
+    } else {
+        std::env::var("DETAIL").is_ok_and(|v| v == "1").then(|| {
+            let halo = 150;
+            let world = net.nt * CELLS;
+            let (x0, y0) = (
+                (ti0 * CELLS).saturating_sub(halo),
+                (tj0 * CELLS).saturating_sub(halo),
+            );
+            let x1 = ((ti0 + count) * CELLS + halo).min(world);
+            let y1 = ((tj0 + count) * CELLS + halo).min(world);
+            let t = std::time::Instant::now();
+            let s = super::detail::build(g, net, lf, x0, y0, x1 - x0, y1 - y0, sd);
+            eprintln!(
+                "detail sheet {}x{} cells in {:.1} s, {} streams",
+                s.nx,
+                s.ny,
+                t.elapsed().as_secs_f64(),
+                s.streams.len()
+            );
+            s
+        })
+    };
     let ice_at = |cx: usize, cy: usize| match &sheet {
         Some(s) => s.at(cx, cy).map_or(0, |c| c.ice),
         None => super::tile::cell_full(g, net, lf, cx, cy, sd).ice,
