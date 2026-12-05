@@ -76,7 +76,7 @@ pub struct Landforms {
     pub valleys: super::valleys::Valleys,
     /// Glaciers, moraines, cirques, tarns and permafrost basins (2c-4a).
     pub cold: super::cold::Cold,
-    /// High rugged mountains: sharpened crests, towers, horns (2c-4c).
+    /// High rugged mountains: sharpened crests, towers, horns, couloirs (2c-4a, high mountains).
     pub rugged: super::rugged::Rugged,
     nt: usize,
     index: Vec<Vec<u32>>,

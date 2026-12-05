@@ -495,7 +495,7 @@ pub fn cell_full(
     // rivers: the channel at its water level, banks down to it, detail fading near it
     // landforms that break the slope (2c-2), with their water gaps
     let (ti, tj) = (cx / CELLS, cy / CELLS);
-    // high rugged mountains (2c-4c): crests sharpened, towers, horns
+    // high rugged mountains (2c-4a): crests sharpened, towers, horns, couloirs
     let ra = super::rugged::at(&lf.rugged, g, net, x, y);
     // couloirs stop short of the ice: the ice reads its bed, and a groove under it would move its edge
     let ra_add = ra.add - ra.gully * smoothc(0.2, 0.0, lf.cold.ice_dist(g, x, y));

@@ -1,4 +1,4 @@
-//! High rugged mountains (M1 step 2c-4c), ported from the Biome Atlas ("Glaciers and horns",
+//! High rugged mountains (M1 step 2c-4a, high mountains), ported from the Biome Atlas ("Glaciers and horns",
 //! step 2: `alpK`, crests that sharpen with height, horns with radiating arêtes, ~3213–3223) and
 //! the design's mountain styles (sheet 28, jagged massif: a crystalline core of uneven arêtes
 //! rising out of smoother ground, scree aprons around it).
@@ -21,7 +21,7 @@
 use super::global::{Global, cubic};
 use super::js::{atan2, hypot, smoothc};
 use super::landforms::gap;
-use super::noise::{fbm, h2, rid};
+use super::noise::{fbm, h2, rid, steer};
 use super::rivers::Network;
 
 /// How much the crests and hollows of the 100 m surface are deepened (1: their curvature is
@@ -296,30 +296,18 @@ pub fn at(r: &Rugged, g: &Global, net: &Network, x: f64, y: f64) -> RAt {
         horn += h.h * k * (0.4 + 0.6 * arm * arm);
         arm_rock = arm_rock.max(k * (0.5 + 0.5 * arm));
     }
-    // couloirs (Atlas avalanche gullies, ridged^5 stretched down the walls): narrow grooves along
-    // the fall line with spurs left between them, blended from six fixed directions weighted by
-    // how well each follows the local fall line, so they bend with the wall and stay seamless
+    // couloirs (Atlas avalanche gullies, ridged noise stretched down the walls): grooves along
+    // the fall line with spurs left between them, oriented with `steer` so they bend with the
+    // wall without turning to grit
     let mut gully = 0.0;
     if wall > 0.01 {
-        let phi = atan2(sy, sx);
-        let (mut gs, mut ws) = (0.0, 0.0);
-        for q in 0..6 {
-            let th = q as f64 * std::f64::consts::PI / 6.0;
-            let w = (th - phi).cos().abs().powi(8);
-            if w < 0.01 {
-                continue;
-            }
-            let (c, s) = (th.cos(), th.sin());
+        let g4 = steer(atan2(sy, sx), 0.15, |c, s| {
             let along = x * c + y * s;
             let across = -x * s + y * c;
             let wa = across + 0.06 * (fbm(along / 0.3, across / 0.3, r.sd + 1326.0, 2) - 0.5);
-            gs += w * rid(wa / 0.12, along / 1.0, r.sd + 1320.0 + q as f64, 2).powi(4);
-            ws += w;
-        }
-        gully = -GULLY
-            * wall
-            * (0.6 + 0.8 * fbm(x / 0.5, y / 0.5, r.sd + 1327.0, 2))
-            * (gs / ws.max(1e-9) - 0.15);
+            rid(wa / 0.12, along / 1.0, r.sd + 1320.0, 2).powi(4)
+        });
+        gully = -GULLY * wall * (0.6 + 0.8 * fbm(x / 0.5, y / 0.5, r.sd + 1327.0, 2)) * (g4 - 0.15);
     }
     let add = sharp + jag + horn + gully;
     if add.abs() < 1e-5 {

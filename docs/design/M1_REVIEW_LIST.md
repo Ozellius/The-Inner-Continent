@@ -9,7 +9,7 @@ Add items as they are found. Do not remove an item without recording what happen
 | # | Weak spot | Where it shows | Left because |
 |---|---|---|---|
 | W1 | Alpine ground lacks grass: no alpine pasture above the tree line | alpine windows of any temperate world | User, 244: to look at later |
-| W2 | No rock look by province: no cliff hatching or rock textures | rock and cliff areas | Comes with the rock drawing |
+| W2 | No rock look by province: the ink does not change with the rock (design: near-black on granite, brown on limestone and schist) | rock and cliff areas | Partly done 5 Dec (2c-4a, high mountains): the final Atlas rock drawing is in (brown hatching on high-mountain rock, near-black hatching on steep faces, cliff lines with teeth, grey rock contours); the colour by rock province is not |
 | W3 | Alluvial fans are thin: they raise the ground about 12 m | fans under forest are hard to see, e.g. `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tile 32 34 | Bigger fans risk blocking side streams; needs a look with markers on |
 | W4 | Gorge walls keep notches where side streams enter | gorge window, same world, tile 53 49 | The fade keeps side streams flowing; a cleaner wall needs a side-stream cut |
 | W5 | The gravel stipple looks slightly brownish | braided beds, `G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5` tile 89 20 | Drawing colour only |
@@ -22,10 +22,17 @@ Add items as they are found. Do not remove an item without recording what happen
 | W12 | Drained basins and pingos are hard to see; a small grey shard shows on the ice in the snout window | `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tile 48 47 | Drawing detail; pingo hachures not drawn |
 | W13 | A stream line is drawn across a glacier tongue | `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` window 50 82 | Drawing draws the network line where ice now covers it |
 | W14 | Small knobs show on the ice surface near a trunk junction | same world, window 53 49 | Ground bumps poke through thin ice; minor |
-| W15 | Crevasse strokes on steep ice do not show | any glacier window | The drawing's crevasse pass is written but its threshold or input misses |
+| W15 | Crevasse strokes on steep ice do not show | any glacier window | Fixed 5 Dec: the drawing read heights at fractional pixels (NaN), which also hid every slope-oriented symbol; crevasses now follow the Atlas (bows across the flow, ~40 m spacing) |
 | W16 | No debris-covered lower tongues (grey rubble on the ice, as on the Miage glacier) | big glaciers with heavy load | Not built (user reference screenshots, 5 Dec) |
-| W17 | No crevasse fields at icefalls | steep ice steps | Not built (user reference screenshots, 5 Dec) |
+| W17 | No crevasse fields at icefalls | steep ice steps | Not built (user reference screenshots, 5 Dec). Since 5 Dec crevasses grow denser with the ice slope, but icefalls have no seracs (design: seracs drawn with the cliff symbol in ice blue) |
 | W18 | Medial moraines are turned off (dotted bands read as noise) | big glacier junctions | User, 5 Dec; return only with a cleaner look |
+| W19 | Rugged walls are smoother than the Atlas's: its sheets run an erosion pass that cuts gullies and leaves spurs everywhere; the detail map only adds couloirs on steep walls | high mountain windows, e.g. `G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5` window 40 71 | The 100 m pass is validated and not re-eroded; a detail-scale erosion step would be new work |
+| W20 | Some sharpened summits read as rounded bumps, not sharp pyramids; horns under firn barely show | same window; `worldgen landforms` lists horns | Sharpening works on the 100 m curvature, which is round at the top |
+| W21 | No hard-bed cliff bands (Atlas `strata`: hard layers outcrop along one level, so their cliff runs along the slopes) | high crystalline and limestone mountains | Not built; cliffs now come only from slope, so they are short and patchy |
+| W22 | Short cliff runs with teeth read as small dark marks ("bugs") | rugged windows | Runs under 60 m are dropped; longer runs need the bands of W21 |
+| W23 | Rock-hatching and cliff slope thresholds are absolute (measured on two mountain windows); the Atlas uses each sheet's slope quantiles | every rock area | Tiles must stay seamless; check on gentler worlds (hills, mid-mountains) |
+| W24 | Worn crystalline mid-mountains (Atlas `midK`: domes, shoulders, tarns) are not built; rugged strength only goes down with age | mid-mountain windows | Not built |
+| W25 | Ice edges show 20 m steps around nunataks and bare-rock patches in firn | icy windows, e.g. `G2_S100_R3_T14_P900_C1_W1_Acollision_D0.6_Y0.5` window 40 71 | Firn holds per cell; needs a smoother firn edge |
 
 ## Process
 

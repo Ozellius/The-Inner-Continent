@@ -104,7 +104,7 @@ pub fn write_global(g: &super::global::Global, dir: &Path) -> std::io::Result<()
 }
 
 /// Writes a square of tiles, each built on its own and placed side by side, so a picture of it
-/// shows any seam: e (.f32), water, rock, ground, veg, vden, trees, form (.u8), meta.json, and rivers.json (the river lines
+/// shows any seam: e (.f32), water, rock, ground, veg, vden, trees, form, alp (.u8), meta.json, and rivers.json (the river lines
 /// near the square, as [x, y, width m] points in km from its corner), and landforms.json (the
 /// landforms reaching into the square: wall crests to draw, tor stacks, boulders, in km from
 /// its corner).
@@ -125,6 +125,19 @@ pub fn write_tiles(
     let (mut e, mut water, mut rock) = (vec![0f32; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut ground, mut veg, mut vden) = (vec![0u8; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut trees, mut form) = (vec![0u8; m * m], vec![0u8; m * m]);
+    // high mountains, for the drawing (Atlas `hiMtn`: alpine ground or glaciers near): the
+    // rugged strength, or 1 near ice
+    let mut alp = vec![0u8; m * m];
+    for j in 0..m {
+        for i in 0..m {
+            let (x, y) = (
+                (ti0 * CELLS + i) as f64 * 0.02 + 0.01,
+                (tj0 * CELLS + j) as f64 * 0.02 + 0.01,
+            );
+            let near_ice = super::js::smoothc(1.5, 0.5, lf.cold.ice_dist(g, x, y));
+            alp[j * m + i] = (lf.rugged.strength(g, x, y).max(near_ice) * 255.0).round() as u8;
+        }
+    }
     for tj in 0..count {
         for ti in 0..count {
             let t = tile(g, net, lf, ti0 + ti, tj0 + tj, sd);
@@ -151,6 +164,7 @@ pub fn write_tiles(
     fs::write(dir.join("vden.u8"), &vden)?;
     fs::write(dir.join("trees.u8"), &trees)?;
     fs::write(dir.join("form.u8"), &form)?;
+    fs::write(dir.join("alp.u8"), &alp)?;
     write_landforms(g, net, lf, ti0, tj0, count, sd, dir)?;
     let mut seen = std::collections::BTreeSet::new();
     for tj in tj0..tj0 + count {
