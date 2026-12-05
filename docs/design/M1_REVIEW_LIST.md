@@ -1,6 +1,6 @@
-# Weak spots to review at the end of M1
+# Weak spots to review at the end of M1 step 2
 
-The user asked for this list on 4 Dec (TRANSMISSION 246, corrected to M1 in 247). M1 builds the world's geographic features, so this list holds what was seen and left while building them. Each item says where it shows and what is missing. At the end of M1, every item is fixed, dropped, or moved to a later milestone with a reason.
+The user asked for this list on 4 Dec (TRANSMISSION 246, corrected to M1 in 247). M1 builds the world's geographic features, so this list holds what was seen and left while building them. Each item says where it shows and what is missing. At the end of M1 step 2 (tile terrain), before step 4 (user, 5 Dec, TRANSMISSION 251), every item is fixed, dropped, or moved to a later milestone with a reason.
 
 Add items as they are found. Do not remove an item without recording what happened to it.
 
