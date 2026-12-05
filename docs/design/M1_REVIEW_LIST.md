@@ -1,6 +1,6 @@
-# Weak spots to review at the end of M1
+# Weak spots to review at the end of M1 step 2
 
-The user asked for this list on 4 Dec (TRANSMISSION 246, corrected to M1 in 247). M1 builds the world's geographic features, so this list holds what was seen and left while building them. Each item says where it shows and what is missing. At the end of M1, every item is fixed, dropped, or moved to a later milestone with a reason.
+The user asked for this list on 4 Dec (TRANSMISSION 246, corrected to M1 in 247). M1 builds the world's geographic features, so this list holds what was seen and left while building them. Each item says where it shows and what is missing. At the end of M1 step 2 (tile terrain), before step 4 (user, 5 Dec, TRANSMISSION 251), every item is fixed, dropped, or moved to a later milestone with a reason.
 
 Add items as they are found. Do not remove an item without recording what happened to it.
 
@@ -9,7 +9,7 @@ Add items as they are found. Do not remove an item without recording what happen
 | # | Weak spot | Where it shows | Left because |
 |---|---|---|---|
 | W1 | Alpine ground lacks grass: no alpine pasture above the tree line | alpine windows of any temperate world | User, 244: to look at later |
-| W2 | No rock look by province: no cliff hatching or rock textures | rock and cliff areas | Comes with the rock drawing |
+| W2 | No rock look by province: the ink does not change with the rock (design: near-black on granite, brown on limestone and schist) | rock and cliff areas | Partly done 5 Dec (2c-4a, high mountains): the final Atlas rock drawing is in (brown hatching on high-mountain rock, near-black hatching on steep faces, cliff lines with teeth, grey rock contours); since 5 Dec the steep-face ink follows the rock (near-black on crystalline and volcanic, brown on limestone and soft rock). Left: schist is not told apart from granite (both crystalline), and the rock fills and textures of the design's terrain personality (granite dots, limestone beds) are not drawn; the Atlas applies them to biome sheets, not to its detail sheet. Steep limestone is rare on the test worlds; gentle bare limestone (e.g. T20 window 73 64) gets no hatching at all (W23) |
 | W3 | Alluvial fans are thin: they raise the ground about 12 m | fans under forest are hard to see, e.g. `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tile 32 34 | Bigger fans risk blocking side streams; needs a look with markers on |
 | W4 | Gorge walls keep notches where side streams enter | gorge window, same world, tile 53 49 | The fade keeps side streams flowing; a cleaner wall needs a side-stream cut |
 | W5 | The gravel stipple looks slightly brownish | braided beds, `G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5` tile 89 20 | Drawing colour only |
@@ -20,6 +20,19 @@ Add items as they are found. Do not remove an item without recording what happen
 | W10 | No ice caps with domes and nunataks, no hanging glaciers; lakes the 100 m pass found stay water beside or under ice | high cold windows | The prototype's dome, firn drape and lake-under-ice steps are not ported yet |
 | W11 | Thaw lakes are plain ellipses; the prototype has three looks (lobed clusters, oriented, ragged shield lakes) | permafrost window, cold world tile 85 15 | First pass; one look for all worlds |
 | W12 | Drained basins and pingos are hard to see; a small grey shard shows on the ice in the snout window | `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tile 48 47 | Drawing detail; pingo hachures not drawn |
+| W13 | A stream line is drawn across a glacier tongue | `G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` window 50 82 | Drawing draws the network line where ice now covers it |
+| W14 | Small knobs show on the ice surface near a trunk junction | same world, window 53 49 | Ground bumps poke through thin ice; minor |
+| W15 | Crevasse strokes on steep ice do not show | any glacier window | Fixed 5 Dec: the drawing read heights at fractional pixels (NaN), which also hid every slope-oriented symbol; crevasses now follow the Atlas (bows across the flow, ~40 m spacing) |
+| W16 | No debris-covered lower tongues (grey rubble on the ice, as on the Miage glacier) | big glaciers with heavy load | Not built (user reference screenshots, 5 Dec) |
+| W17 | No crevasse fields at icefalls | steep ice steps | Not built (user reference screenshots, 5 Dec). Since 5 Dec crevasses grow denser with the ice slope, but icefalls have no seracs (design: seracs drawn with the cliff symbol in ice blue) |
+| W18 | Medial moraines are turned off (dotted bands read as noise) | big glacier junctions | User, 5 Dec; return only with a cleaner look |
+| W19 | Rugged walls are smoother than the Atlas's: its sheets run an erosion pass that cuts gullies and leaves spurs everywhere; the detail map only adds couloirs on steep walls | high mountain windows, e.g. `G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5` window 40 71 | The 100 m pass is validated and not re-eroded; a detail-scale erosion step would be new work |
+| W20 | Some sharpened summits read as rounded bumps, not sharp pyramids; horns under firn barely show | same window; `worldgen landforms` lists horns | Sharpening works on the 100 m curvature, which is round at the top |
+| W21 | No hard-bed cliff bands (Atlas `strata`: hard layers outcrop along one level, so their cliff runs along the slopes) | high crystalline and limestone mountains | Not built; cliffs now come only from slope, so they are short and patchy |
+| W22 | Short cliff runs with teeth read as small dark marks ("bugs") | rugged windows | Runs under 60 m are dropped; longer runs need the bands of W21 |
+| W23 | Rock-hatching and cliff slope thresholds are absolute (measured on two mountain windows); the Atlas uses each sheet's slope quantiles | every rock area | Tiles must stay seamless; check on gentler worlds (hills, mid-mountains) |
+| W24 | Worn crystalline mid-mountains (Atlas `midK`: domes, shoulders, tarns) are not built; rugged strength only goes down with age | mid-mountain windows | Not built |
+| W25 | Ice edges show 20 m steps around nunataks and bare-rock patches in firn | icy windows, e.g. `G2_S100_R3_T14_P900_C1_W1_Acollision_D0.6_Y0.5` window 40 71 | Firn holds per cell; needs a smoother firn edge |
 
 ## Process
 

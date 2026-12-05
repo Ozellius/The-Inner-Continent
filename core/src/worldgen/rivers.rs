@@ -80,7 +80,7 @@ fn height(g: &Global, x: f64, y: f64) -> f64 {
 }
 
 /// Corner cutting (Chaikin), ends kept. Keeps a falling water level falling.
-fn smooth(p: &[RPoint]) -> Vec<RPoint> {
+pub(super) fn smooth(p: &[RPoint]) -> Vec<RPoint> {
     if p.len() < 3 {
         return p.to_vec();
     }
@@ -101,7 +101,7 @@ fn smooth(p: &[RPoint]) -> Vec<RPoint> {
 }
 
 /// Points every `step` km along the line (ends kept).
-fn resample(p: &[RPoint], step: f64) -> Vec<RPoint> {
+pub(super) fn resample(p: &[RPoint], step: f64) -> Vec<RPoint> {
     let mut out = vec![p[0]];
     let mut carry = 0.0;
     for s in p.windows(2) {
@@ -135,7 +135,7 @@ fn resample(p: &[RPoint], step: f64) -> Vec<RPoint> {
 /// Averages positions over ±`r` points (fewer near the ends, which stay fixed), so the 8
 /// directions of the 100 m grid become the real direction of the valley. Levels and widths
 /// keep their place along the line, so the level still never rises.
-fn ease(p: &mut [RPoint], r: usize) {
+pub(super) fn ease(p: &mut [RPoint], r: usize) {
     let n = p.len();
     if n < 3 {
         return;

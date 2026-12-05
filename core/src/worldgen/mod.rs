@@ -15,6 +15,7 @@ pub mod js;
 pub mod landforms;
 pub mod noise;
 pub mod rivers;
+pub mod rugged;
 pub mod tile;
 pub mod v2;
 pub mod valleys;
