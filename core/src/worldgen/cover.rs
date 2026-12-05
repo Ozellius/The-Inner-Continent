@@ -167,6 +167,9 @@ pub struct Site {
     pub moraine: bool,
     pub drained: bool,
     pub polygons: bool,
+    /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
+    pub debris: bool,
+    pub outwash: bool,
 }
 
 /// The cover of one cell.
@@ -176,6 +179,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     }
     // glacier ice carries nothing (2c-4a)
     match s.ice {
+        1 if s.debris => return Cover::bare(G_MORAINE),
         1 => return Cover::bare(G_ICE),
         2 => return Cover::bare(G_ICEFALL),
         _ => {}
@@ -256,7 +260,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // ground, in the prototype's order
     let ground = if rock_m > 0.0 {
         G_ROCK
-    } else if s.bed {
+    } else if s.bed || s.outwash {
         G_GRAVEL
     } else if s.moraine {
         G_MORAINE

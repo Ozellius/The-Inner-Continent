@@ -72,6 +72,9 @@ pub struct Global {
     pub flow: Vec<f32>,
     /// Water level of the lake a cell is in, km (one value per lake; 0 off lakes).
     pub lake_level: Vec<f32>,
+    /// The lake mask softened (a 1-2-1 blur), for smooth shores at 20 m; derived, heights
+    /// unchanged.
+    pub lake_soft: Vec<f32>,
     /// Relief age, 0 young (sharp) to 1 old (worn).
     pub age: Vec<f32>,
     /// The fabric (strike) as a doubled-angle vector: clarity × (cos 2a, sin 2a).
@@ -531,6 +534,26 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             flow[d] = flow[d].max(flow[k]);
         }
     }
+    let lake_soft: Vec<f32> = {
+        let w =
+            |i: usize, j: usize| f32::from(u8::from(lake[j.min(n - 1) * n + i.min(n - 1)] != 0));
+        (0..nn)
+            .map(|k| {
+                let (i, j) = (k % n, k / n);
+                let mut s = 0.0;
+                for (dj, wj) in [(-1i64, 1.0f32), (0, 2.0), (1, 1.0)] {
+                    for (di, wi) in [(-1i64, 1.0f32), (0, 2.0), (1, 1.0)] {
+                        let (a, b) = (
+                            (i as i64 + di).max(0) as usize,
+                            (j as i64 + dj).max(0) as usize,
+                        );
+                        s += wi * wj * w(a, b);
+                    }
+                }
+                s / 16.0
+            })
+            .collect()
+    };
     Global {
         n,
         m: gk * 1000.0,
@@ -547,6 +570,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         area,
         q,
         flow,
+        lake_soft,
         lake_level,
         age,
         fab_c,

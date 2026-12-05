@@ -99,17 +99,20 @@ fn main() -> ExitCode {
                 let c = &lf.cold;
                 let k = c.counts();
                 println!(
-                    "cold: glacier centreline {:.1} km, snouts {}, cirques {}, tarns {}, thaw lakes {}, drained basins {}, pingos {}",
-                    c.tongues.len() as f64 * g.m / 1000.0,
+                    "cold: glacier tongues {:.1} km, troughs {:.1} km, snouts {}, cirques {}, tarns {}, thaw lakes {}, drained basins {}, pingos {}, meltwater lakes {}, medial moraines {}",
+                    c.tongue_km(),
+                    c.trough_km(),
                     k[0],
                     k[1],
                     k[2],
                     k[3],
                     k[4],
-                    k[5]
+                    k[5],
+                    k[6],
+                    k[7]
                 );
                 for s in &c.snouts {
-                    println!("snout {:.2} {:.2}", s.x, s.y);
+                    println!("snout {:.2} {:.2} {:.3}", s.x, s.y, s.r);
                 }
                 for q in &c.cirques {
                     println!("cirque {:.2} {:.2}", q.x, q.y);
@@ -117,7 +120,7 @@ fn main() -> ExitCode {
                 for b in &c.basins {
                     println!(
                         "basin {} {:.2} {:.2}",
-                        ["tarn", "thaw", "drained"][b.kind as usize],
+                        ["tarn", "thaw", "drained", "meltwater"][b.kind as usize],
                         b.x,
                         b.y
                     );

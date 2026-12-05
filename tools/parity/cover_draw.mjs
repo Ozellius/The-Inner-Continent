@@ -57,7 +57,18 @@ export function drawCover(cv, rivers, count, opts = {}) {
   }
   const hp = (x, y) => H[Math.min(PX - 1, Math.max(0, y)) * PX + Math.min(PX - 1, Math.max(0, x))];
   const isWater = (k) => W[k] === 3 || W[k] === 4 || W[k] === 2 || W[k] === 7; // 7: tarns, thaw lakes (2c-4a)
-  const isIce = (k) => G[k] === G_ICE || G[k] === G_ICEFALL;
+  const isIce0 = (k) => G[k] === G_ICE || G[k] === G_ICEFALL;
+  // a debris band on the ice (medial moraine): rubble cells with ice on both sides
+  const medial = new Uint8Array(N * N);
+  for (let k = 0; k < N * N; k++) {
+    if (G[k] !== G_MORAINE) continue;
+    const i = k % N, j = (k / N) | 0;
+    const ice = (a, b) => a >= 0 && b >= 0 && a < N && b < N && isIce0(b * N + a);
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+      if ((ice(i + dx, j + dy) || ice(i + 2 * dx, j + 2 * dy)) && (ice(i - dx, j - dy) || ice(i - 2 * dx, j - 2 * dy))) { medial[k] = 1; break; }
+    }
+  }
+  const isIce = (k) => isIce0(k) || medial[k] === 1;
   const isForest = (k0) => { const v = V[landOf[k0]]; return v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP; };
   // stream and seasonal bed cells take the cover of the dry land beside them
   const landOf = new Int32Array(N * N);
@@ -90,7 +101,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_GRAVEL) return C.gravel;
     if (g === G_FAN) return C.fan;
     if (g === G_ICE || g === G_ICEFALL) return C.ice;
-    if (g === G_MORAINE) return C.moraine;
+    if (g === G_MORAINE) return medial[k] ? C.ice : C.moraine;
     return C.paper;
   }
   // cover borders frayed by a small noise (half a cell), so 20 m cells do not show as steps
@@ -111,7 +122,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // gentle shading (light from the north-west)
       const gx = (hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), gy = (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx), L = [-0.5, -0.5, 0.7071];
       const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
-      c = c.map((v) => v * Math.max(0.72, Math.min(1.12, 1 + 0.45 * (dot / L[2] - 1))));
+      // the ice keeps light: its shading is softer, so it reads white as on the Atlas
+      c = c.map((v) => v * (ice ? Math.max(0.9, Math.min(1.04, 1 + 0.2 * (dot / L[2] - 1))) : Math.max(0.72, Math.min(1.12, 1 + 0.45 * (dot / L[2] - 1)))));
       // contours: 20 m thin, 100 m index
       const band = (v, s) => Math.floor(v / s), r = hp(px + 1, py), b = hp(px, py + 1);
       // on ice the contours are blue
@@ -163,6 +175,15 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // cold features (2c-4a): moraine rubble stipple, crevasses on icefalls, ice-wedge polygon net
   grid(9, 85, (k, r, px, py) => { if (G[k] === G_MORAINE && r < 0.55) put(px, py, C.moraineDot, 0.85); });
   grid(30, 87, (k, r, px, py) => { if (G[k] !== G_ICEFALL || r > 0.7) return; const a = r * 9.7, s = 2.2 * sc; line(px - s * Math.cos(a), py - s * Math.sin(a) * 0.3, px + s * Math.cos(a), py + s * Math.sin(a) * 0.3, C.crev, 0.6); });
+  // crevasses: short blue strokes across the flow where the ice steepens, none on flat firn
+  grid(13, 89, (k, r, px, py) => {
+    if (G[k] !== G_ICE) return;
+    const gx = (hp(px + 2, py) - hp(px - 2, py)) / (4 * kmPx), gy = (hp(px, py + 2) - hp(px, py - 2)) / (4 * kmPx), s = Math.hypot(gx, gy);
+    const want = Math.min(1, Math.max(0, (s - 0.06) / 0.25)) * 0.85;
+    if (r >= want) return;
+    const l = (1.6 + 1.6 * r / Math.max(want, 1e-6)) * sc, ux = -gy / s, uy = gx / s;
+    line(px - l * ux, py - l * uy, px + l * ux, py + l * uy, C.crev, 0.55);
+  });
   {
     // polygons: cracks where the two nearest seeds of a jittered 40 m grid are nearly as close
     const st = 0.04, hj = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };

@@ -443,12 +443,14 @@ pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
         boulders.push([x, y, 2.0 + 4.0 * h2(i, j, s + 3.0)]);
     }
 
-    // the index by tile
+    // the index by tile; the cold features first: the valley styles keep gorges and
+    // floodplains out from under the glaciers
+    let cold = super::cold::build(g, net, sd);
     let mut lfs = Landforms {
         items,
         boulders,
-        valleys: super::valleys::build(g, net, sd),
-        cold: super::cold::build(g, net, sd),
+        valleys: super::valleys::build(g, net, &cold, sd),
+        cold,
         nt,
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],

@@ -111,6 +111,8 @@ pub fn window(
             s.moraine = o.moraine;
             s.drained = o.drained;
             s.polygons = o.polygons;
+            s.debris = o.debris;
+            s.outwash = o.outwash;
             let cv = cover::cover(g, &s, sd);
             c.ground[k] = cv.ground;
             c.veg[k] = cv.veg;
@@ -180,6 +182,8 @@ pub fn site(
         moraine: false,
         drained: false,
         polygons: false,
+        debris: false,
+        outwash: false,
     }
 }
 
@@ -329,6 +333,9 @@ pub struct CellOut {
     pub moraine: bool,
     pub drained: bool,
     pub polygons: bool,
+    /// A debris band on the ice; outwash gravel below a snout.
+    pub debris: bool,
+    pub outwash: bool,
 }
 
 /// One cell, at world cell (cx, cy), with its valley flags.
@@ -350,6 +357,8 @@ pub fn cell_full(
         moraine: false,
         drained: false,
         polygons: false,
+        debris: false,
+        outwash: false,
     };
     let n = g.n;
     let gk = g.m / 1000.0;
@@ -374,43 +383,51 @@ pub fn cell_full(
     if sea_f > 0.5 {
         return plain(base.min(-0.001), SEA, rock);
     }
-    // lakes: flat at the level of their lake, with a ragged shore. A cell belongs to the lake
-    // that dominates around it; where two lakes nearly meet, a strip of land stays between them.
-    let mut lake_level = f64::MAX; // lowest lake level nearby, for the shore
+    // lakes: flat at the level of their lake. The shore follows the softened 100 m lake mask
+    // read smoothly (cubic) at a point shifted by up to about 40 m, so it is a rounded, slightly
+    // ragged line at 20 m, never the 100 m grid. A cell belongs to the nearest lake; where two
+    // lakes nearly meet, a strip of land stays between them.
+    let mut lake_level = f64::MAX; // the lake nearby, for the shore
+    let mut frozen_lake = false;
     {
-        let (cx0, cy0) = (sx.clamp(0.0, n as f64 - 1.0), sy.clamp(0.0, n as f64 - 1.0));
-        let (i0, j0) = (cx0.floor() as usize, cy0.floor() as usize);
-        let (tx, ty) = (cx0 - i0 as f64, cy0 - j0 as f64);
-        let corners = [
-            (i0, j0, (1.0 - tx) * (1.0 - ty)),
-            (i0 + 1, j0, tx * (1.0 - ty)),
-            (i0, j0 + 1, (1.0 - tx) * ty),
-            (i0 + 1, j0 + 1, tx * ty),
-        ];
-        let (mut own, mut own_w) = (f32::NAN, 0.0);
-        for &(i, j, w) in &corners {
-            let k = j.min(n - 1) * n + i.min(n - 1);
-            if g.lake[k] != 0 {
-                lake_level = lake_level.min(f64::from(g.lake_level[k]));
-                if w > own_w {
-                    (own, own_w) = (g.lake_level[k], w);
-                }
-            }
-        }
-        if own_w > 0.0 {
-            let (mut mine, mut other) = (0.0, 0.0);
-            for &(i, j, w) in &corners {
-                let k = j.min(n - 1) * n + i.min(n - 1);
-                if g.lake[k] != 0 {
-                    if g.lake_level[k] == own {
-                        mine += w;
-                    } else {
-                        other += w;
+        let lx = fx + 0.04 / gk * 4.0 * (fbm(x / 0.2, y / 0.2, sd + 502.0, 3) - 0.5);
+        let ly = fy + 0.04 / gk * 4.0 * (fbm(x / 0.2 + 7.0, y / 0.2, sd + 503.0, 3) - 0.5);
+        let soft = cubic(&g.lake_soft, n, lx, ly);
+        if soft > 0.08 {
+            // the levels of the lakes around, the nearest first
+            let (ci, cj) = (lx.round() as i64, ly.round() as i64);
+            let (mut own, mut own_d) = (f32::NAN, f64::MAX);
+            let mut levels: Vec<f32> = Vec::new();
+            for dj in -2i64..=2 {
+                for di in -2i64..=2 {
+                    let (i, j) = (ci + di, cj + dj);
+                    if i < 0 || j < 0 || i >= n as i64 || j >= n as i64 {
+                        continue;
+                    }
+                    let k = j as usize * n + i as usize;
+                    if g.lake[k] == 0 {
+                        continue;
+                    }
+                    let d = hypot(i as f64 - lx, j as f64 - ly);
+                    if d < own_d {
+                        (own, own_d) = (g.lake_level[k], d);
+                    }
+                    if !levels.contains(&g.lake_level[k]) {
+                        levels.push(g.lake_level[k]);
                     }
                 }
             }
-            if mine > 0.5 && other < 0.3 {
-                return plain(f64::from(own), LAKE, rock);
+            if own_d < f64::MAX {
+                lake_level = f64::from(own);
+                // two lakes side by side: each keeps to its own cells, a strip between them
+                let between = levels.len() > 1 && own_d > 0.75;
+                if soft > 0.5 && !between {
+                    // under today's ice the glacier's own surface covers the lake (read below)
+                    if !cold::frozen(&lf.cold, g, x, y, f64::from(own)) {
+                        return plain(f64::from(own), LAKE, rock);
+                    }
+                    frozen_lake = true;
+                }
             }
         }
     }
@@ -488,7 +505,22 @@ pub fn cell_full(
     e = (e + 2.0 * amp * tex * calm).max(va.lo).min(va.hi);
     // cold features (2c-4a): cirques and basins cut, moraines, banks and pingos raised, glacier
     // ice on top; no stream is drawn under the ice
-    let ca = cold::at(&lf.cold, g, x, y, e);
+    let ca = cold::at(
+        &lf.cold,
+        g,
+        x,
+        y,
+        e,
+        if lake_level < f64::MAX {
+            lake_level
+        } else {
+            f64::MIN
+        },
+    );
+    // a lake the ice does not reach after all stays open, at the glacier's margin
+    if frozen_lake && ca.ice == 0 {
+        return plain(lake_level, LAKE, rock);
+    }
     e = e.min(ca.hi).max(ca.lo);
     let mut water = DRY;
     let riv = if ca.ice > 0 { None } else { riv };
@@ -543,13 +575,15 @@ pub fn cell_full(
         moraine: ca.moraine && water == DRY,
         drained: ca.drained && water == DRY,
         polygons: ca.polygons && water == DRY,
+        debris: ca.debris && water == DRY && ca.ice == 1,
+        outwash: ca.outwash && water == DRY && ca.ice == 0,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::worldgen::cold::DRAINED as DRAINED_KIND;
+    use crate::worldgen::cold::{DRAINED as DRAINED_KIND, PROGLACIAL as PROGLACIAL_KIND};
     use crate::worldgen::global::{self, Fabric};
     use crate::worldgen::{biomes, rivers, world};
 
@@ -820,7 +854,7 @@ mod tests {
         let lf = landforms::place(&g, &net, sd);
         let c = &lf.cold;
         let k = c.counts();
-        assert!(!c.tongues.is_empty(), "{COLD}: no glaciers");
+        assert!(c.tongue_km() > 0.0, "{COLD}: no glaciers");
         assert!(
             c.basins.iter().any(|b| b.kind != DRAINED_KIND),
             "{COLD}: no tarns or thaw lakes"
@@ -829,7 +863,13 @@ mod tests {
             let (cx, cy) = ((x / CELL_KM) as usize, (y / CELL_KM) as usize);
             cell_full(&g, &net, &lf, cx, cy, sd)
         };
-        for b in c.basins.iter().filter(|b| b.kind != DRAINED_KIND) {
+        // tarns and thaw lakes: flat water held behind a bank (a meltwater lake is crossed by
+        // its stream, checked with the streams below)
+        for b in c
+            .basins
+            .iter()
+            .filter(|b| b.kind != DRAINED_KIND && b.kind != PROGLACIAL_KIND)
+        {
             let o = at(b.x, b.y);
             assert!(
                 o.water == POND && f64::from(o.e) == f64::from(b.level as f32),
@@ -890,8 +930,8 @@ mod tests {
             }
         }
         println!(
-            "{COLD}: cold {k:?}, {} tongue cells, {checked} stream points checked",
-            c.tongues.len()
+            "{COLD}: cold {k:?}, {:.0} km of tongues, {checked} stream points checked",
+            c.tongue_km()
         );
     }
 
