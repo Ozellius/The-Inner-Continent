@@ -13,7 +13,7 @@ const C = {
   tree: [96, 138, 81], tropic: [82, 125, 72], shrub: [137, 151, 101], savTree: [122, 138, 85], tussock: [157, 146, 105], marshSym: [133, 160, 119],
   scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourIdx: [165, 118, 74],
   ice: [234, 244, 248], iceLine: [127, 176, 210], crev: [110, 160, 200], moraine: [228, 222, 208], moraineDot: [138, 106, 74], polyLine: [158, 170, 150],
-  rockC: [154, 148, 140], rockCi: [119, 113, 106], cliff: [58, 46, 38], hatch: [58, 52, 48], hatchHi: [107, 74, 50], rockHi: [233, 219, 200],
+  rockC: [154, 148, 140], rockCi: [119, 113, 106], cliff: [58, 46, 38], hatch: [58, 52, 48], hatchLime: [90, 62, 42], hatchHi: [107, 74, 50], rockHi: [233, 219, 200],
 };
 // cliffs (Atlas `cliffs`): slope (km/km) where a wall counts as a cliff band, and where contours stop
 const CLIFF = 1.68, CLIFF_V = 2.0;
@@ -244,15 +244,19 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const m = fn(k, sp0(px, py));
       const i = Math.round(wx * 1000 / 3), j = Math.round(wy * 1000 / 3);
       if (m <= 0 || r > 0.6 * Math.min(1, m)) return;
+      const cc = typeof col === "function" ? col(k) : col;
       const gx = hp(px + 1, py) - hp(px - 1, py), gy = hp(px, py + 1) - hp(px, py - 1), gl = Math.hypot(gx, gy); if (gl < 1e-9) return;
       const ux = -gx / gl, uy = -gy / gl, L = (1.6 + 2.4 * Math.min(1, m) + hash(i, j, seed + 4) * 1.2) * sc, wob = (hash(i, j, seed + 5) - 0.5) * 0.5;
       const vx = ux * Math.cos(wob) - uy * Math.sin(wob), vy = ux * Math.sin(wob) + uy * Math.cos(wob);
-      line(px, py, px + vx * L, py + vy * L, col, a0);
-      if (hash(i, j, seed + 6) < 0.25 * m) { const cx = px + vx * L * 0.5 - vy * 1.4 * sc, cy = py + vy * L * 0.5 + vx * 1.4 * sc; line(cx, cy, cx + vy * 2.6 * sc, cy - vx * 2.6 * sc, col, a0); }
+      line(px, py, px + vx * L, py + vy * L, cc, a0);
+      if (hash(i, j, seed + 6) < 0.25 * m) { const cx = px + vx * L * 0.5 - vy * 1.4 * sc, cy = py + vy * L * 0.5 + vx * 1.4 * sc; line(cx, cy, cx + vy * 2.6 * sc, cy - vx * 2.6 * sc, cc, a0); }
     });
     const rockAt = (k) => { const g = G[landOf[k]]; return g === G_ROCK || g === G_SCREE; };
     hatch(13, 91, (k, sl) => (G[landOf[k]] === G_ROCK && cv.A && cv.A[k] > 64 && sl <= S85) ? 0.15 + 0.5 * Math.min(1, Math.max(0, (sl - S50) / (S85 - S50))) : 0, C.hatchHi, 0.4);
-    hatch(14, 95, (k, sl) => rockAt(k) ? (sl - S85) / (S95 - S85) * 0.9 : 0, C.hatch, 0.45);
+    // ink by rock (design "rock hatching", W2): near-black on crystalline and volcanic rock,
+    // brown on limestone and soft rock (Atlas limestone sheets, #5A3E2A)
+    const ink = (k) => cv.R && (cv.R[k] === 1 || cv.R[k] === 2) ? C.hatchLime : C.hatch;
+    hatch(14, 95, (k, sl) => rockAt(k) ? (sl - S85) / (S95 - S85) * 0.9 : 0, ink, 0.45);
     // cliffs read a slope smoothed over ~15 m (the Atlas reads its slope from its field), so a
     // wall broken by couloirs still gives one band
     const Sm = new Float32Array(PX * PX);
