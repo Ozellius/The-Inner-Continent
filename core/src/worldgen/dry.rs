@@ -51,6 +51,9 @@ pub struct Dry {
     /// 100 m fields: duneK and sand supply, 0 to 1.
     dk: Vec<f32>,
     sand: Vec<f32>,
+    /// Mesas: strength (0 to 1, on soft rock and limestone only) and bed spacing, km.
+    mesa: Vec<f32>,
+    spc: Vec<f32>,
     /// Crest spacing per type, km, and the height per type, m (Atlas `dLam`, `dH`).
     lam: [f64; 6],
     hgt: [f64; 6],
@@ -76,6 +79,8 @@ impl Dry {
         Dry {
             dk: Vec::new(),
             sand: Vec::new(),
+            mesa: Vec::new(),
+            spc: Vec::new(),
             lam: [1.0; 6],
             hgt: [0.0; 6],
             sd: 0.0,
@@ -103,6 +108,72 @@ impl Dry {
     /// The wind, the way it blows (rad): from the west, turning by up to about 25° by region.
     pub fn wind(&self, x: f64, y: f64) -> f64 {
         0.45 * 2.0 * (fbm(x / 35.0, y / 35.0, self.sd + 1403.0, 2) - 0.5)
+    }
+}
+
+/// Mesas at a point: (strength, bed spacing km).
+pub fn mesa_fields(d: &Dry, g: &Global, x: f64, y: f64) -> (f64, f64) {
+    if d.mesa.is_empty() {
+        return (0.0, 0.05);
+    }
+    let gk = g.m / 1000.0;
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    (
+        cubic(&d.mesa, g.n, fx, fy).clamp(0.0, 1.0),
+        cubic(&d.spc, g.n, fx, fy).clamp(0.025, 0.09),
+    )
+}
+
+/// What a mesa does to a height.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mesa {
+    /// The new height, km.
+    pub e: f64,
+    /// How strongly the beds step here (0 to 1), and the point lies on a cap's cliff.
+    pub k: f64,
+    pub cliff: bool,
+    /// The height of the cap's top edge (the cliff's top), km, on a cliff.
+    pub top: f64,
+}
+
+/// Mesas and buttes (Atlas `strata` with beds every relief / 4): flat-lying hard caps over
+/// soft slopes. The Atlas adds steps that roughly double its relief; here the height goes
+/// through a stair instead, which keeps the relief and the water (a stair only reorders
+/// heights, so it makes no new hollow): in each bed a flat cap, a cliff at its edge and a
+/// talus slope below it. Bed levels wobble a little and some beds are weaker (Atlas `vr`).
+/// `slope`: of the 100 m surface; on flat ground there is no cap edge to show.
+pub fn mesa(d: &Dry, g: &Global, x: f64, y: f64, e: f64, slope: f64) -> Mesa {
+    let (mk, spc) = mesa_fields(d, g, x, y);
+    let none = Mesa {
+        e,
+        k: 0.0,
+        cliff: false,
+        top: 0.0,
+    };
+    if mk <= 0.01 {
+        return none;
+    }
+    // bed levels wobble by up to about a tenth of the spacing (Atlas: 2.5 w at 350 m)
+    let off = 0.1 * spc * 2.0 * (fbm(x / 0.35, y / 0.35, d.sd + 1480.0, 2) - 0.5);
+    let t = (e + off) / spc;
+    let f = t - t.floor();
+    // each bed has its own strength, so caps break at different places on each level (Atlas:
+    // 1.6 fbm - 0.25 at 550 m, one seed per level); a bed's strength holds through the bed,
+    // so the stair still only reorders heights
+    let k = mk
+        * (1.6 * fbm(x / 0.55, y / 0.55, d.sd + 1485.0 + 13.0 * t.floor(), 2) - 0.25)
+            .clamp(0.0, 1.0);
+    if k <= 0.01 {
+        return none;
+    }
+    let stair = 0.35 * smoothc(0.15, 0.8, f) + 0.65 * smoothc(0.8, 0.93, f);
+    let m = (1.0 - k) * f + k * stair;
+    Mesa {
+        e: (t.floor() + m) * spc - off,
+        k,
+        cliff: k > 0.35 && (0.78..=0.95).contains(&f) && slope > 0.03 && 0.65 * k * spc > 0.012,
+        top: (t.floor() + (1.0 - k) * 0.93 + k * (0.35 * smoothc(0.15, 0.8, 0.93) + 0.65)) * spc
+            - off,
     }
 }
 
@@ -154,6 +225,29 @@ pub fn build(g: &Global, sd: f64) -> Dry {
     d.sd = sd;
     d.dk = vec![0f32; nn];
     d.sand = vec![0f32; nn];
+    d.mesa = vec![0f32; nn];
+    d.spc = vec![0.05f32; nn];
+    // the rock right here (soft beds or limestone), over about 250 m, so a mesa fades out at a
+    // rock contact instead of stepping
+    let bedded: Vec<f32> = {
+        let ind: Vec<f32> = (0..nn)
+            .map(|k| f32::from(u8::from(matches!(g.lith[k], v2::SOFT | v2::LIMESTONE))))
+            .collect();
+        let mut out = vec![0f32; nn];
+        for j in 0..n {
+            for i in 0..n {
+                let (mut s, mut c) = (0.0, 0.0);
+                for b in j.saturating_sub(2)..=(j + 2).min(n - 1) {
+                    for a in i.saturating_sub(2)..=(i + 2).min(n - 1) {
+                        s += ind[b * n + a];
+                        c += 1.0;
+                    }
+                }
+                out[j * n + i] = s / c;
+            }
+        }
+        out
+    };
     for k in 0..nn {
         let l = f64::from(land[k]);
         if l < 0.05 {
@@ -164,6 +258,14 @@ pub fn build(g: &Global, sd: f64) -> Dry {
         let dk = smoothc(260.0, 110.0, p) * sh;
         d.dk[k] = dk as f32;
         d.sand[k] = (dk * (0.6 + 0.8 * smoothc(200.0, 60.0, p))).clamp(0.0, 1.0) as f32;
+        // mesas (Atlas ~3195): mesaK = (soft + limestone) × smooth(600, 300, rain) ×
+        // smooth(80, 250, relief m), on above 0.08; beds every relief / 4, 25 to 90 m
+        let rel = f64::from(g.relief[k]) * 1000.0;
+        let mk = (f64::from(so[k]) + f64::from(li[k])) / l
+            * smoothc(600.0, 300.0, p)
+            * smoothc(80.0, 250.0, rel);
+        d.mesa[k] = (smoothc(0.08, 0.25, mk) * f64::from(bedded[k])) as f32;
+        d.spc[k] = ((rel / 4.0).clamp(25.0, 90.0) / 1000.0) as f32;
     }
     // per world, as the Atlas draws them per sheet (5 m per px: L px × 0.005 km)
     let r = |i: f64| h2(i, 81.0, sd + 1400.0);

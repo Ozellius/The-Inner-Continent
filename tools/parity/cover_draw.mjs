@@ -303,6 +303,17 @@ export function drawCover(cv, rivers, count, opts = {}) {
       if ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => isIce(cellAt(px + dx * scale * 1.5, py + dy * scale * 1.5)))) continue; // not the ice margin step
       edge[q] = 1;
     }
+    // caps' cliffs (mesas, 2c-4b): the core marks the cells and gives the height of the cap's
+    // top edge; the line follows that height (a 30 m cliff spans a 20 m cell, so its slope
+    // alone stays under the threshold, and the cells themselves are too coarse to draw)
+    if (cv.CL && cv.CAP) for (let py = 1; py < PX - 1; py++) for (let px = 1; px < PX - 1; px++) {
+      const k = cellAt(px, py);
+      let c = cv.CL[k] ? cv.CAP[k] : null;
+      if (c === null) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k2 = cellAt(px + dx * scale * 0.6, py + dy * scale * 0.6); if (cv.CL[k2]) { c = cv.CAP[k2]; break; } }
+      if (c === null || isWater(k)) continue;
+      const h = hp(px, py) - c;
+      if (h * (hp(px + 1, py) - c) <= 0 || h * (hp(px, py + 1) - c) <= 0) edge[py * PX + px] = 1;
+    }
     // keep runs at least ~60 m long (Atlas: runs over 20 px on a smoother field): connected edge pixels, 8-neighbours
     const lab = new Int32Array(PX * PX), keep = [0], minRun = 60 / mPx * sc;
     let nl = 0;

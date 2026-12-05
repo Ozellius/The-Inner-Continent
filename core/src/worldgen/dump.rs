@@ -126,6 +126,8 @@ pub fn write_tiles(
     let (mut ground, mut veg, mut vden) = (vec![0u8; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut trees, mut form) = (vec![0u8; m * m], vec![0u8; m * m]);
     let (mut dune, mut slip) = (vec![0u8; m * m], vec![0u8; m * m]);
+    let mut cliff = vec![0u8; m * m];
+    let mut cap = vec![0f32; m * m];
     // high mountains, for the drawing (Atlas `hiMtn`: alpine ground or glaciers near): the
     // rugged strength, or 1 near ice
     let mut alp = vec![0u8; m * m];
@@ -155,6 +157,8 @@ pub fn write_tiles(
                     form[k] = t.form[b * CELLS + a];
                     dune[k] = t.dune[b * CELLS + a];
                     slip[k] = t.slip[b * CELLS + a];
+                    cliff[k] = t.cliff[b * CELLS + a];
+                    cap[k] = t.cap[b * CELLS + a];
                 }
             }
         }
@@ -170,6 +174,8 @@ pub fn write_tiles(
     fs::write(dir.join("alp.u8"), &alp)?;
     fs::write(dir.join("dune.u8"), &dune)?;
     fs::write(dir.join("slip.u8"), &slip)?;
+    fs::write(dir.join("cliff.u8"), &cliff)?;
+    write_f32(&dir.join("cap.f32"), &cap)?;
     write_landforms(g, net, lf, ti0, tj0, count, sd, dir)?;
     let mut seen = std::collections::BTreeSet::new();
     for tj in tj0..tj0 + count {

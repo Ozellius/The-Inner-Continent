@@ -39,6 +39,8 @@ Add items as they are found. Do not remove an item without recording what happen
 | W29 | Washes in nearly rainless sand still sit in shallow troughs where the dunes thin out; they should follow the relief between dunes. A trial that drowned the dunes near washes was worse (user, TRANSMISSION 254) | dune windows, `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` windows 80 30, 60 55 | Needs another approach |
 | W30 | Long rivers on flat floors are too regular: meanders and oxbows should come more randomly, in different sizes and orientations (user, 5 Dec) | floodplain windows | Not started |
 | W31 | Cliffs are too rare, especially in mountains; scree, rubble and bare rock slopes should agree with where the cliffs are, the terrain type and the slope (user, 5 Dec) | mountain windows | Not started; links with W21 and W23 |
+| W32 | Mesa cliff bands are long and regular where the 100 m slope is even (stepped benches more than tables); the Atlas's erosion slowed on caps, which isolates buttes, is not ported | mesa windows, `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` windows 62 36, 30 62 | First pass |
+| W33 | Washes crossing mesa steps show bright notched banks | same windows | Stream banks cut the stair; minor |
 
 ## Process
 

@@ -66,6 +66,10 @@ pub struct Cells {
     /// Dunes (2c-4b): height in m (to 255), and 1 on a slip face plus twice (dune type + 1).
     pub dune: Vec<u8>,
     pub slip: Vec<u8>,
+    /// A cap's cliff (mesas, 2c-4b): 1, drawn as a cliff whatever the 20 m slope.
+    pub cliff: Vec<u8>,
+    /// On a cap's cliff: the height of its top edge, km (0 elsewhere).
+    pub cap: Vec<f32>,
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
@@ -100,6 +104,8 @@ pub fn window(
         form: vec![0; nx * ny],
         dune: vec![0; nx * ny],
         slip: vec![0; nx * ny],
+        cliff: vec![0; nx * ny],
+        cap: vec![0.0; nx * ny],
     };
     for b in 0..ny {
         for a in 0..nx {
@@ -121,6 +127,11 @@ pub fn window(
             s.dune = f64::from(o.dune);
             c.dune[k] = o.dune.round().clamp(0.0, 255.0) as u8;
             c.slip[k] = o.slip;
+            c.cliff[k] = u8::from(o.cliff);
+            c.cap[k] = o.cap;
+            if o.cliff {
+                s.lf_rock = 1.0;
+            }
             let cv = cover::cover(g, &s, sd);
             c.ground[k] = cv.ground;
             c.veg[k] = cv.veg;
@@ -351,6 +362,9 @@ pub struct CellOut {
     /// Dune height, m, and the slip code (see `Cells::slip`).
     pub dune: f32,
     pub slip: u8,
+    /// On a cap's cliff (mesas), and the height of its top edge, km.
+    pub cliff: bool,
+    pub cap: f32,
 }
 
 /// One cell, at world cell (cx, cy), with its valley flags.
@@ -376,6 +390,8 @@ pub fn cell_full(
         outwash: false,
         dune: 0.0,
         slip: 0,
+        cliff: false,
+        cap: 0.0,
     };
     let n = g.n;
     let gk = g.m / 1000.0;
@@ -517,6 +533,10 @@ pub fn cell_full(
     let da = super::dry::at(&lf.dry, g, net, x, y, rock);
     let tex = tex * (1.0 - smoothc(1.0, 5.0, da.dune));
     let mut e = base + landforms::at(lf, g, net, x, y, sd).add + ra_add + da.add;
+    // mesas and buttes (2c-4b): the height goes through the beds' stair; caps stay smooth
+    let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
+    e = ms.e;
+    let tex = tex * (1.0 - 0.8 * ms.k);
     // valley styles (2c-3): floors and walls cut, gorge sides and fans raised; the texture calms
     // on valley floors
     let va = valleys::at(&lf.valleys, g, net, x, y, e);
@@ -613,6 +633,12 @@ pub fn cell_full(
         } else {
             0
         },
+        cliff: ms.cliff && water == DRY,
+        cap: if ms.cliff && water == DRY {
+            ms.top as f32
+        } else {
+            0.0
+        },
     }
 }
 
@@ -680,7 +706,8 @@ mod tests {
                             && t.trees[kt] == block.trees[kb]
                             && t.form[kt] == block.form[kb]
                             && t.dune[kt] == block.dune[kb]
-                            && t.slip[kt] == block.slip[kb],
+                            && t.slip[kt] == block.slip[kb]
+                            && t.cliff[kt] == block.cliff[kb],
                         "{CODE}: tile ({ti}, {tj}) cell ({a}, {b}) differs from the same cell in a larger window"
                     );
                 }
@@ -973,8 +1000,8 @@ mod tests {
         );
     }
 
-    /// Dry lands (2c-4b): dunes stand in a dry world, every stream crossing sand keeps its
-    /// water, and a tile among dunes is the same cells as a larger window.
+    /// Dry lands (2c-4b): dunes stand in a dry world, every stream crossing sand or mesa
+    /// country keeps its water, and a tile among dunes is the same cells as a larger window.
     #[test]
     fn dunes_hold_water_and_tiles_agree() {
         const DRY_CODE: &str = "G2_S30_R3_T25_P150_C1_W3_Acollision_D0.6_Y0.5";
@@ -993,11 +1020,15 @@ mod tests {
         let nt = size as usize;
         let mut per_tile = vec![0usize; nt * nt];
         let mut kinds = [0usize; 6];
+        let mut caps = 0usize;
         let mut y = 0.1;
         while y < size {
             let mut x = 0.1;
             while x < size {
                 let o = at(x, y);
+                if o.cliff {
+                    caps += 1;
+                }
                 if o.dune > 5.0 {
                     per_tile[(y as usize).min(nt - 1) * nt + (x as usize).min(nt - 1)] += 1;
                     kinds[usize::from(o.slip >> 1) - 1] += 1;
@@ -1012,7 +1043,9 @@ mod tests {
         let mut checked = 0;
         for r in &net.reaches {
             for p in &r.pts {
-                if lf.dry.fields(&g, p.x, p.y).0 < 0.12 {
+                if lf.dry.fields(&g, p.x, p.y).0 < 0.12
+                    && crate::worldgen::dry::mesa_fields(&lf.dry, &g, p.x, p.y).0 < 0.01
+                {
                     continue;
                 }
                 let o = at(p.x, p.y);
@@ -1053,7 +1086,7 @@ mod tests {
             }
         }
         println!(
-            "{DRY_CODE}: {total} dune samples, by type {kinds:?} ({:?}), {checked} stream points checked",
+            "{DRY_CODE}: {total} dune samples, by type {kinds:?} ({:?}), {caps} cap cliff samples, {checked} stream points checked",
             crate::worldgen::dry::NAMES
         );
     }
