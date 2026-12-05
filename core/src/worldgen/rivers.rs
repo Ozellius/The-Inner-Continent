@@ -56,6 +56,43 @@ pub struct Network {
     pub nt: usize,
     /// For each tile (row by row), the reaches whose channel or banks may touch it.
     pub index: Vec<Vec<u32>>,
+    /// Trunks (detail pass, TRANSMISSION 256): reaches at least `TRUNK_W` wide somewhere, and
+    /// every reach downstream of one. Their valleys are resolved at 100 m, so they stay as
+    /// traced; smaller streams are routed again on the 20 m surface.
+    pub trunk: Vec<bool>,
+}
+
+/// Width from which a reach is a trunk, m (the Atlas's river class; brooks are narrower).
+pub const TRUNK_W: f64 = 6.0;
+
+/// The trunk flag of each reach: wide enough, or downstream of one that is (a reach ends where
+/// the next one starts, at the very same point).
+fn trunks(reaches: &[Reach]) -> Vec<bool> {
+    let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
+    let mut start = std::collections::HashMap::new();
+    for (ri, r) in reaches.iter().enumerate() {
+        start.entry(key(&r.pts[0])).or_insert(ri);
+    }
+    let mut t: Vec<bool> = reaches
+        .iter()
+        .map(|r| r.pts.iter().any(|p| p.w >= TRUNK_W))
+        .collect();
+    for ri in 0..reaches.len() {
+        if !t[ri] {
+            continue;
+        }
+        let mut cur = ri;
+        let mut guard = 0;
+        while let Some(&nx) = start.get(&key(reaches[cur].pts.last().unwrap())) {
+            if nx == cur || guard > 100_000 {
+                break;
+            }
+            t[nx] = true;
+            cur = nx;
+            guard += 1;
+        }
+    }
+    t
 }
 
 impl Network {
@@ -302,6 +339,7 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         index: index_of(&lines, nt),
         reaches: lines,
         nt,
+        trunk: Vec::new(),
     };
     // the wander, with its room measured to the other streams before any of them wanders
     let mut moved = Vec::with_capacity(net.reaches.len());
@@ -315,6 +353,7 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         });
     }
     net.index = index_of(&moved, nt);
+    net.trunk = trunks(&moved);
     net.reaches = moved;
     net
 }

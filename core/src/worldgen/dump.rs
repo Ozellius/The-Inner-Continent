@@ -119,9 +119,34 @@ pub fn write_tiles(
     sd: f64,
     dir: &Path,
 ) -> std::io::Result<()> {
-    use super::tile::{CELLS, tile};
+    use super::tile::{CELLS, tile, window_with};
     fs::create_dir_all(dir)?;
     let m = count * CELLS;
+    // DETAIL=1: the detail pass (TRANSMISSION 256) on the square and a 3 km margin (a preview)
+    let sheet = std::env::var("DETAIL").is_ok_and(|v| v == "1").then(|| {
+        let halo = 150;
+        let world = net.nt * CELLS;
+        let (x0, y0) = (
+            (ti0 * CELLS).saturating_sub(halo),
+            (tj0 * CELLS).saturating_sub(halo),
+        );
+        let x1 = ((ti0 + count) * CELLS + halo).min(world);
+        let y1 = ((tj0 + count) * CELLS + halo).min(world);
+        let t = std::time::Instant::now();
+        let s = super::detail::build(g, net, lf, x0, y0, x1 - x0, y1 - y0, sd);
+        eprintln!(
+            "detail sheet {}x{} cells in {:.1} s, {} streams",
+            s.nx,
+            s.ny,
+            t.elapsed().as_secs_f64(),
+            s.streams.len()
+        );
+        s
+    });
+    let ice_at = |cx: usize, cy: usize| match &sheet {
+        Some(s) => s.at(cx, cy).map_or(0, |c| c.ice),
+        None => super::tile::cell_full(g, net, lf, cx, cy, sd).ice,
+    };
     let (mut e, mut water, mut rock) = (vec![0f32; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut ground, mut veg, mut vden) = (vec![0u8; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut trees, mut form) = (vec![0u8; m * m], vec![0u8; m * m]);
@@ -143,7 +168,20 @@ pub fn write_tiles(
     }
     for tj in 0..count {
         for ti in 0..count {
-            let t = tile(g, net, lf, ti0 + ti, tj0 + tj, sd);
+            let t = match &sheet {
+                Some(sh) => window_with(
+                    g,
+                    net,
+                    lf,
+                    (ti0 + ti) * CELLS,
+                    (tj0 + tj) * CELLS,
+                    CELLS,
+                    CELLS,
+                    sd,
+                    |cx, cy| sh.at(cx, cy).expect("inside the sheet").clone(),
+                ),
+                None => tile(g, net, lf, ti0 + ti, tj0 + tj, sd),
+            };
             for b in 0..CELLS {
                 for a in 0..CELLS {
                     let k = (tj * CELLS + b) * m + ti * CELLS + a;
@@ -185,6 +223,10 @@ pub fn write_tiles(
     }
     // river lines, broken where they run under glacier ice (2c-4a)
     let mut lines: Vec<String> = Vec::new();
+    // with the detail pass only the trunks are drawn from the 100 m network
+    if sheet.is_some() {
+        seen.retain(|&ri| net.trunk[ri as usize]);
+    }
     for &ri in &seen {
         let mut run: Vec<String> = Vec::new();
         for p in &net.reaches[ri as usize].pts {
@@ -192,7 +234,7 @@ pub fn write_tiles(
                 (p.x.max(0.0) / super::tile::CELL_KM) as usize,
                 (p.y.max(0.0) / super::tile::CELL_KM) as usize,
             );
-            if super::tile::cell_full(g, net, lf, cx, cy, sd).ice > 0 {
+            if ice_at(cx, cy) > 0 {
                 if run.len() > 1 {
                     lines.push(format!("[{}]", run.join(",")));
                 }
@@ -209,6 +251,36 @@ pub fn write_tiles(
         }
         if run.len() > 1 {
             lines.push(format!("[{}]", run.join(",")));
+        }
+    }
+    // the streams routed by the detail pass
+    if let Some(sh) = &sheet {
+        let (bx0, by0, bx1, by1) = (
+            ti0 as f64 - 0.05,
+            tj0 as f64 - 0.05,
+            (ti0 + count) as f64 + 0.05,
+            (tj0 + count) as f64 + 0.05,
+        );
+        for line in &sh.streams {
+            if !line
+                .iter()
+                .any(|p| p.x > bx0 && p.y > by0 && p.x < bx1 && p.y < by1)
+            {
+                continue;
+            }
+            let pts: Vec<String> = line
+                .iter()
+                .map(|p| {
+                    format!(
+                        "[{:.4},{:.4},{:.1},{}]",
+                        p.x - ti0 as f64,
+                        p.y - tj0 as f64,
+                        p.w,
+                        u8::from(p.intermittent())
+                    )
+                })
+                .collect();
+            lines.push(format!("[{}]", pts.join(",")));
         }
     }
     // oxbow lakes (2c-3) are drawn as crescents of still water, like channels
