@@ -170,6 +170,8 @@ pub struct Site {
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
+    /// Dune height, m (2c-4b).
+    pub dune: f64,
     /// Distance to today's ice, km (large when none near).
     pub ice_d: f64,
 }
@@ -257,7 +259,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     };
     // the desert edge wavers (the rain field is smooth, so a plain threshold draws a straight line)
     let p_sand = 150.0 + 120.0 * (fbm(x / 0.6, y / 0.6, sd + 718.0, 3) - 0.5);
-    let desert_m = ((p_sand - p) / 40.0).min(-rock_m);
+    // sand: very dry ground, or a dune (Atlas desertM: dune height over 2 m)
+    let desert_m = ((p_sand - p) / 40.0).max((s.dune - 2.0) / 2.0).min(-rock_m);
 
     // ground, in the prototype's order
     let ground = if rock_m > 0.0 {

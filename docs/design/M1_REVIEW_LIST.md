@@ -33,6 +33,9 @@ Add items as they are found. Do not remove an item without recording what happen
 | W23 | Rock-hatching and cliff slope thresholds are absolute (measured on two mountain windows); the Atlas uses each sheet's slope quantiles | every rock area | Tiles must stay seamless; check on gentler worlds (hills, mid-mountains) |
 | W24 | Worn crystalline mid-mountains (Atlas `midK`: domes, shoulders, tarns) are not built; rugged strength only goes down with age | mid-mountain windows | Not built |
 | W25 | Ice edges show 20 m steps around nunataks and bare-rock patches in firn | icy windows, e.g. `G2_S100_R3_T14_P900_C1_W1_Acollision_D0.6_Y0.5` window 40 71 | Firn holds per cell; needs a smoother firn edge |
+| W26 | Dune sand has one tone: the Atlas shades dune bodies in a darker sand and shows pale bare ground between domes; the barchan plain is steppe, not the Atlas's gravel plain with hamada patches and reg dots | dry windows, `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` windows 36 18, 58 88 | Drawing detail |
+| W27 | 20 m contours show low dunes poorly (the Atlas draws 10 m contours where the relief is under 250 m) | dune windows | The contour interval is a map-wide choice |
+| W28 | The wind turns by region in 7.5° steps; where it crosses a step, two crest patterns blend over a narrow band | large dune seas | Needed so crests stay regular across 100 km |
 
 ## Process
 

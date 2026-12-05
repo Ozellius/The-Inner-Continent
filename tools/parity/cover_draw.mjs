@@ -14,6 +14,7 @@ const C = {
   scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourIdx: [165, 118, 74],
   ice: [234, 244, 248], iceLine: [127, 176, 210], crev: [110, 160, 200], moraine: [228, 222, 208], moraineDot: [138, 106, 74], polyLine: [158, 170, 150],
   rockC: [154, 148, 140], rockCi: [119, 113, 106], cliff: [58, 46, 38], hatch: [58, 52, 48], hatchLime: [90, 62, 42], hatchHi: [107, 74, 50], rockHi: [233, 219, 200],
+  slip: [201, 162, 106], duneCrest: [138, 90, 46], barchan: [244, 226, 180], barchanLine: [201, 174, 124],
 };
 // cliffs (Atlas `cliffs`): slope (km/km) where a wall counts as a cliff band, and where contours stop
 const CLIFF = 1.68, CLIFF_V = 2.0;
@@ -110,6 +111,19 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_MORAINE) return medial[k] ? C.ice : C.moraine;
     return C.paper;
   }
+  // dunes (2c-4b, Atlas duneLayers): the slip mask and dune height read smoothly between cells
+  const cellBil = (px, py, f) => {
+    const fx = px / scale - 0.5, fy = py / scale - 0.5, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+    const v = (a, b) => f(Math.min(N - 1, Math.max(0, b)) * N + Math.min(N - 1, Math.max(0, a)));
+    return (v(i, j) * (1 - tx) + v(i + 1, j) * tx) * (1 - ty) + (v(i, j + 1) * (1 - tx) + v(i + 1, j + 1) * tx) * ty;
+  };
+  const DU = cv.DU, SL = cv.SL;
+  // the slip mask blurred by one cell, as the Atlas does (blurF(slip, 1))
+  const SLB = DU ? new Float32Array(N * N) : null;
+  if (DU) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let t = 0, c = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue; t += SL[b * N + a] & 1; c++; } SLB[j * N + i] = t / c; }
+  const slipAt = DU ? (px, py) => cellBil(px, py, (k) => SLB[k]) : null;
+  const duneAt = DU ? (px, py) => cellBil(px, py, (k) => DU[k]) : null;
+  const barchAt = DU ? (px, py) => cellBil(px, py, (k) => (SL[k] >> 1) === 6 ? DU[k] : 0) : null;
   // cover borders frayed by a small noise (half a cell), so 20 m cells do not show as steps
   const fray = (px, py, s) => (vnoise(px / (scale * 0.8), py / (scale * 0.8), s) - 0.5) * scale * 1.1;
   for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
@@ -120,6 +134,15 @@ export function drawCover(cv, rivers, count, opts = {}) {
       c = W[k] === 2 ? C.waterLine : edge ? C.waterLine : C.water;
     } else {
       c = base(k, wx, wy);
+      // dunes: barchan bodies outlined; slip faces in darker sand
+      let crest = false;
+      if (DU && DU[kk] > 0) {
+        const bh = barchAt(px, py);
+        if (bh > 1.5) c = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => barchAt(px + dx, py + dy) <= 1.5) ? C.barchanLine : C.barchan;
+        const sv = slipAt(px, py);
+        if (sv > 0.45) c = mix(c, C.slip, 0.5);
+        const sIn = sv > 0.45; crest = duneAt(px, py) > 1.5 && (sIn !== (slipAt(px + 1, py) > 0.45) || sIn !== (slipAt(px, py + 1) > 0.45));
+      }
       // forest edge line
       if (isForest(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return !isForest(k2) && !isWater(k2); })) c = C.forestEdge;
       // glacier edge line (2c-4a)
@@ -137,6 +160,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
       if (wallV && !ice) { /* no contour */ }
       else if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, ice ? C.iceLine : rk ? C.rockCi : C.contourIdx, ice ? 0.75 : 0.9);
       else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, ice ? C.iceLine : rk ? C.rockC : C.contour, ice ? 0.45 : 0.6);
+      if (crest) c = mix(c, C.duneCrest, 0.85);
     }
     const q = (py * PX + px) * 3;
     rgb[q] = Math.min(255, c[0]); rgb[q + 1] = Math.min(255, c[1]); rgb[q + 2] = Math.min(255, c[2]);
@@ -206,13 +230,18 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   // landforms (2c-2, prototype landformLayers): a crest line with teeth (a dike's on both sides,
-  // a hogback's down its scarp), tor stacks outlined, boulders as small dark blocks
+  // a hogback's down its scarp, pointing out of the rock), tor stacks outlined, boulders as
+  // small dark blocks
   if (cv.lf) {
     const LC = [106, 98, 90], toPx = (p) => [p[0] / kmPx, p[1] / kmPx];
     for (const [kind, side, pts] of cv.lf.crests) {
       let acc = 0;
+      // cliff marks only on rock (user, 5 Dec): a crest crossing sand or soil, or buried under a
+      // dune, is not drawn there, and neither are its teeth
+      const onRock = (x, y) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const g = G[landOf[cellAt(x + dx * scale, y + dy * scale)]]; return g === G_ROCK || g === G_SCREE; });
       for (let i = 1; i < pts.length; i++) {
         const [ax, ay] = toPx(pts[i - 1]), [bx, by] = toPx(pts[i]);
+        if (!onRock((ax + bx) / 2, (ay + by) / 2)) { acc = 0; continue; }
         line(ax, ay, bx, by, LC, 0.85);
         acc += Math.hypot(bx - ax, by - ay);
         if (i < 2 || i > pts.length - 3 || acc < (5 + 3 * hash(i, kind, 572)) * sc) continue;

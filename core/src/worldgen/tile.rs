@@ -63,6 +63,9 @@ pub struct Cells {
     /// and the tree form (`cover::F_*`).
     pub trees: Vec<u8>,
     pub form: Vec<u8>,
+    /// Dunes (2c-4b): height in m (to 255), and 1 on a slip face plus twice (dune type + 1).
+    pub dune: Vec<u8>,
+    pub slip: Vec<u8>,
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
@@ -95,6 +98,8 @@ pub fn window(
         vden: vec![0; nx * ny],
         trees: vec![0; nx * ny],
         form: vec![0; nx * ny],
+        dune: vec![0; nx * ny],
+        slip: vec![0; nx * ny],
     };
     for b in 0..ny {
         for a in 0..nx {
@@ -113,6 +118,9 @@ pub fn window(
             s.polygons = o.polygons;
             s.debris = o.debris;
             s.outwash = o.outwash;
+            s.dune = f64::from(o.dune);
+            c.dune[k] = o.dune.round().clamp(0.0, 255.0) as u8;
+            c.slip[k] = o.slip;
             let cv = cover::cover(g, &s, sd);
             c.ground[k] = cv.ground;
             c.veg[k] = cv.veg;
@@ -186,6 +194,7 @@ pub fn site(
         polygons: false,
         debris: false,
         outwash: false,
+        dune: 0.0,
         ice_d: lf.cold.ice_dist(g, x, y),
     }
 }
@@ -339,6 +348,9 @@ pub struct CellOut {
     /// A debris band on the ice; outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
+    /// Dune height, m, and the slip code (see `Cells::slip`).
+    pub dune: f32,
+    pub slip: u8,
 }
 
 /// One cell, at world cell (cx, cy), with its valley flags.
@@ -362,6 +374,8 @@ pub fn cell_full(
         polygons: false,
         debris: false,
         outwash: false,
+        dune: 0.0,
+        slip: 0,
     };
     let n = g.n;
     let gk = g.m / 1000.0;
@@ -499,7 +513,10 @@ pub fn cell_full(
     let ra = super::rugged::at(&lf.rugged, g, net, x, y);
     // couloirs stop short of the ice: the ice reads its bed, and a groove under it would move its edge
     let ra_add = ra.add - ra.gully * smoothc(0.2, 0.0, lf.cold.ice_dist(g, x, y));
-    let mut e = base + landforms::at(lf, g, net, x, y, sd).add + ra_add;
+    // dunes (2c-4b), on calm sand: the 20 m texture fades under them
+    let da = super::dry::at(&lf.dry, g, net, x, y, rock);
+    let tex = tex * (1.0 - smoothc(1.0, 5.0, da.dune));
+    let mut e = base + landforms::at(lf, g, net, x, y, sd).add + ra_add + da.add;
     // valley styles (2c-3): floors and walls cut, gorge sides and fans raised; the texture calms
     // on valley floors
     let va = valleys::at(&lf.valleys, g, net, x, y, e);
@@ -590,6 +607,12 @@ pub fn cell_full(
         polygons: ca.polygons && water == DRY,
         debris: ca.debris && water == DRY && ca.ice == 1,
         outwash: ca.outwash && water == DRY && ca.ice == 0,
+        dune: if water == DRY { da.dune as f32 } else { 0.0 },
+        slip: if water == DRY && da.dune >= 0.5 {
+            u8::from(super::dry::slip(&lf.dry, g, net, x, y, rock)) + 2 * (da.kind as u8 + 1)
+        } else {
+            0
+        },
     }
 }
 
@@ -655,7 +678,9 @@ mod tests {
                             && t.veg[kt] == block.veg[kb]
                             && t.vden[kt] == block.vden[kb]
                             && t.trees[kt] == block.trees[kb]
-                            && t.form[kt] == block.form[kb],
+                            && t.form[kt] == block.form[kb]
+                            && t.dune[kt] == block.dune[kb]
+                            && t.slip[kt] == block.slip[kb],
                         "{CODE}: tile ({ti}, {tj}) cell ({a}, {b}) differs from the same cell in a larger window"
                     );
                 }
@@ -945,6 +970,91 @@ mod tests {
         println!(
             "{COLD}: cold {k:?}, {:.0} km of tongues, {checked} stream points checked",
             c.tongue_km()
+        );
+    }
+
+    /// Dry lands (2c-4b): dunes stand in a dry world, every stream crossing sand keeps its
+    /// water, and a tile among dunes is the same cells as a larger window.
+    #[test]
+    fn dunes_hold_water_and_tiles_agree() {
+        const DRY_CODE: &str = "G2_S30_R3_T25_P150_C1_W3_Acollision_D0.6_Y0.5";
+        let ws = world::WorldSettings::parse(DRY_CODE).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let sd = ws.seed * 101.0;
+        let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+        let net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &net, sd);
+        let at = |x: f64, y: f64| {
+            let (cx, cy) = ((x / CELL_KM) as usize, (y / CELL_KM) as usize);
+            cell_full(&g, &net, &lf, cx, cy, sd)
+        };
+        // dunes: sampled every 200 m; the tile with the most is checked against a window
+        let size = g.n as f64 * g.m / 1000.0;
+        let nt = size as usize;
+        let mut per_tile = vec![0usize; nt * nt];
+        let mut kinds = [0usize; 6];
+        let mut y = 0.1;
+        while y < size {
+            let mut x = 0.1;
+            while x < size {
+                let o = at(x, y);
+                if o.dune > 5.0 {
+                    per_tile[(y as usize).min(nt - 1) * nt + (x as usize).min(nt - 1)] += 1;
+                    kinds[usize::from(o.slip >> 1) - 1] += 1;
+                }
+                x += 0.2;
+            }
+            y += 0.2;
+        }
+        let total: usize = per_tile.iter().sum();
+        assert!(total > 200, "{DRY_CODE}: only {total} dune samples");
+        // streams across sand keep their water
+        let mut checked = 0;
+        for r in &net.reaches {
+            for p in &r.pts {
+                if lf.dry.fields(&g, p.x, p.y).0 < 0.12 {
+                    continue;
+                }
+                let o = at(p.x, p.y);
+                assert!(
+                    o.water != DRY,
+                    "{DRY_CODE}: stream dry at ({:.3}, {:.3}) among dunes",
+                    p.x,
+                    p.y
+                );
+                checked += 1;
+            }
+        }
+        // the dune tile against a 3 × 3 window around it
+        let best = (0..nt * nt).max_by_key(|&q| per_tile[q]).unwrap();
+        let (ti, tj) = ((best % nt).clamp(1, nt - 2), (best / nt).clamp(1, nt - 2));
+        let block = window(
+            &g,
+            &net,
+            &lf,
+            (ti - 1) * CELLS,
+            (tj - 1) * CELLS,
+            3 * CELLS,
+            3 * CELLS,
+            sd,
+        );
+        let t = tile(&g, &net, &lf, ti, tj, sd);
+        for b in 0..CELLS {
+            for a in 0..CELLS {
+                let kb = (CELLS + b) * 3 * CELLS + CELLS + a;
+                let kt = b * CELLS + a;
+                assert!(
+                    t.e[kt].to_bits() == block.e[kb].to_bits()
+                        && t.dune[kt] == block.dune[kb]
+                        && t.slip[kt] == block.slip[kb]
+                        && t.ground[kt] == block.ground[kb],
+                    "{DRY_CODE}: tile ({ti}, {tj}) cell ({a}, {b}) differs from the same cell in a larger window"
+                );
+            }
+        }
+        println!(
+            "{DRY_CODE}: {total} dune samples, by type {kinds:?} ({:?}), {checked} stream points checked",
+            crate::worldgen::dry::NAMES
         );
     }
 

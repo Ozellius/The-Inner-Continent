@@ -78,6 +78,8 @@ pub struct Landforms {
     pub cold: super::cold::Cold,
     /// High rugged mountains: sharpened crests, towers, horns, couloirs (2c-4a, high mountains).
     pub rugged: super::rugged::Rugged,
+    /// Dry lands: dunes (2c-4b).
+    pub dry: super::dry::Dry,
     nt: usize,
     index: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
@@ -103,6 +105,7 @@ impl Landforms {
             valleys: super::valleys::Valleys::none(nt),
             cold: super::cold::Cold::none(nt),
             rugged: super::rugged::Rugged::none(nt),
+            dry: super::dry::Dry::none(),
             nt,
             index: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
@@ -144,7 +147,7 @@ fn cell_of(g: &Global, x: f64, y: f64) -> usize {
 }
 
 /// Water (sea or lake) within `r` km of a point, at the 100 m cells.
-fn water_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
+pub fn water_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
     [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
         .iter()
         .any(|&(dx, dy)| {
@@ -455,6 +458,7 @@ pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
         valleys: super::valleys::build(g, net, &cold, sd),
         cold,
         rugged: super::rugged::build(g, sd),
+        dry: super::dry::build(g, sd),
         nt,
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],

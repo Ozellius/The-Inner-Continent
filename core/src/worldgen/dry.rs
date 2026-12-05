@@ -1,0 +1,519 @@
+//! Dry lands (M1 step 2c-4b), ported from the Biome Atlas prototype.
+//!
+//! Dunes (Atlas dune block, biomes.html ~3495, field builder `duneField2` ~340; landmark
+//! reference "Dunes"): in dry country on loose rock, `duneK = smooth(260, 110, rain) × (soft +
+//! 0.4 limestone + 0.2 crystalline)` above 0.15. The sand supply follows duneK and the rain; the
+//! dune type follows the supply and how many winds blow: linear (seif) ridges along the wind,
+//! transverse crests across it, megadunes (draa) with small dunes on them, star dunes, domes,
+//! and lone barchans on a gravel plain. Dunes lie on gentle ground only (barchans on any rock
+//! and steeper ground), and are added after the valleys, so contours run over them.
+//!
+//! The Atlas builds one sheet with one wind and one dune type, drawn by seed. Here the world is
+//! continuous, so the sand supply, the wind and the type are smooth fields (Proposed): supply
+//! and duneK from the rain and the rock shares around (about 3 km), the number of winds from a
+//! slow noise, and the wind from the west (the world's rain wind) turning slowly by region.
+//! Where two types meet, both are built and blended. Crest spacing is fixed per world, as the
+//! Atlas fixes it per sheet, so the crests stay regular.
+//!
+//! Water first (user, 5 Dec: streams go around dunes, never carve through them): rivers are
+//! traced on the 100 m pass and keep their course, so the sand thins out along every stream
+//! line over a corridor that widens with the dunes' height, and dunes end on their own before
+//! it; no barchan stands in a stream's way. Drainage lines with no stream are left: dunes dam
+//! them, as they do between real dunes.
+//!
+//! Fields are decided once on the 100 m grid; tiles only read them, so they stay seamless.
+
+use super::global::{Global, cubic};
+use super::js::{cos, hypot, pow, sin, smoothc};
+use super::landforms::{GAP_IN, stream_distance, water_near};
+use super::noise::{fbm, h2, rid};
+use super::rivers::Network;
+use super::v2;
+
+/// Dune types, in the Atlas's order.
+pub const LINEAR: usize = 0;
+pub const TRANSVERSE: usize = 1;
+pub const DRAA: usize = 2;
+pub const STAR: usize = 3;
+pub const DOME: usize = 4;
+pub const BARCHAN: usize = 5;
+pub const NAMES: [&str; 6] = ["linear", "transverse", "draa", "star", "dome", "barchan"];
+
+/// Half-width of the box the rain and rock are averaged over, 100 m cells (Atlas: one sheet).
+const BOX: usize = 15;
+/// Slope of a dune's slip face, from which it is drawn as one (Proposed; the Atlas takes 0.75
+/// of the 90th percentile of its dune slopes, between 0.1 and 0.28).
+/// Per type, from the Atlas's bounds and its dunes' slopes: low dunes at its floor (0.1), tall
+/// star dunes near its ceiling (0.28).
+pub const SLIP: [f64; 6] = [0.1, 0.11, 0.18, 0.24, 1.0, 0.16];
+
+pub struct Dry {
+    /// 100 m fields: duneK and sand supply, 0 to 1.
+    dk: Vec<f32>,
+    sand: Vec<f32>,
+    /// Crest spacing per type, km, and the height per type, m (Atlas `dLam`, `dH`).
+    lam: [f64; 6],
+    hgt: [f64; 6],
+    sd: f64,
+}
+
+/// What the dry lands give one point.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DAt {
+    /// Height added, km.
+    pub add: f64,
+    /// Dune height, m, and the dune shape alone (before the water gaps and the gentle-ground
+    /// fade), from which slip faces are read.
+    pub dune: f64,
+    pub raw: f64,
+    /// The dune type that weighs most here, and the wind direction (rad, the way it blows).
+    pub kind: usize,
+    pub wind: f64,
+}
+
+impl Dry {
+    pub fn none() -> Dry {
+        Dry {
+            dk: Vec::new(),
+            sand: Vec::new(),
+            lam: [1.0; 6],
+            hgt: [0.0; 6],
+            sd: 0.0,
+        }
+    }
+
+    /// duneK and sand supply at a point.
+    pub fn fields(&self, g: &Global, x: f64, y: f64) -> (f64, f64) {
+        if self.dk.is_empty() {
+            return (0.0, 0.0);
+        }
+        let gk = g.m / 1000.0;
+        let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+        (
+            cubic(&self.dk, g.n, fx, fy).clamp(0.0, 1.0),
+            cubic(&self.sand, g.n, fx, fy).clamp(0.0, 1.0),
+        )
+    }
+
+    /// How many winds blow, 0 to 1 (Atlas `winds`, one draw per sheet; here a slow noise).
+    fn winds(&self, x: f64, y: f64) -> f64 {
+        smoothc(0.32, 0.68, fbm(x / 22.0, y / 22.0, self.sd + 1402.0, 3))
+    }
+
+    /// The wind, the way it blows (rad): from the west, turning by up to about 25° by region.
+    pub fn wind(&self, x: f64, y: f64) -> f64 {
+        0.45 * 2.0 * (fbm(x / 35.0, y / 35.0, self.sd + 1403.0, 2) - 0.5)
+    }
+}
+
+/// Builds the dry-land fields of a world.
+pub fn build(g: &Global, sd: f64) -> Dry {
+    let n = g.n;
+    let nn = n * n;
+    // rain and rock shares averaged over the box (separable box blur)
+    let blur = |v: &[f32]| -> Vec<f32> {
+        let mut a = vec![0f32; nn];
+        for j in 0..n {
+            for i in 0..n {
+                let (i0, i1) = (i.saturating_sub(BOX), (i + BOX).min(n - 1));
+                let s: f32 = v[j * n + i0..=j * n + i1].iter().sum();
+                a[j * n + i] = s / (i1 - i0 + 1) as f32;
+            }
+        }
+        let mut b = vec![0f32; nn];
+        for j in 0..n {
+            for i in 0..n {
+                let (j0, j1) = (j.saturating_sub(BOX), (j + BOX).min(n - 1));
+                let mut s = 0.0;
+                for q in j0..=j1 {
+                    s += a[q * n + i];
+                }
+                b[j * n + i] = s / (j1 - j0 + 1) as f32;
+            }
+        }
+        b
+    };
+    let ind = |want: u8| -> Vec<f32> {
+        (0..nn)
+            .map(|k| f32::from(u8::from(g.lith[k] == want && g.sea[k] == 0)))
+            .collect()
+    };
+    let landf: Vec<f32> = (0..nn)
+        .map(|k| f32::from(u8::from(g.sea[k] == 0)))
+        .collect();
+    let rain: Vec<f32> = (0..nn)
+        .map(|k| if g.sea[k] == 0 { g.p[k] } else { 0.0 })
+        .collect();
+    let (land, rain) = (blur(&landf), blur(&rain));
+    let (cr, li, so) = (
+        blur(&ind(v2::CRYSTALLINE)),
+        blur(&ind(v2::LIMESTONE)),
+        blur(&ind(v2::SOFT)),
+    );
+    let mut d = Dry::none();
+    d.sd = sd;
+    d.dk = vec![0f32; nn];
+    d.sand = vec![0f32; nn];
+    for k in 0..nn {
+        let l = f64::from(land[k]);
+        if l < 0.05 {
+            continue;
+        }
+        let p = f64::from(rain[k]) / l;
+        let sh = (f64::from(so[k]) + 0.4 * f64::from(li[k]) + 0.2 * f64::from(cr[k])) / l;
+        let dk = smoothc(260.0, 110.0, p) * sh;
+        d.dk[k] = dk as f32;
+        d.sand[k] = (dk * (0.6 + 0.8 * smoothc(200.0, 60.0, p))).clamp(0.0, 1.0) as f32;
+    }
+    // per world, as the Atlas draws them per sheet (5 m per px: L px × 0.005 km)
+    let r = |i: f64| h2(i, 81.0, sd + 1400.0);
+    let u = r(4.0);
+    d.lam = [
+        (140.0 + 80.0 * u) * 0.005,
+        (40.0 + 30.0 * u) * 0.005,
+        (220.0 + 120.0 * u) * 0.005,
+        (100.0 + 50.0 * u) * 0.005,
+        (70.0 + 40.0 * u) * 0.005,
+        (80.0 + 40.0 * u) * 0.005,
+    ];
+    d.hgt = [45.0, 14.0, 90.0, 110.0, 12.0, 24.0];
+    d
+}
+
+fn asym(f: f64, cut: f64) -> f64 {
+    if f < cut {
+        pow(f / cut, 1.4)
+    } else {
+        pow(1.0 - (f - cut) / (1.0 - cut), 1.2)
+    }
+}
+
+fn tri(f: f64) -> f64 {
+    pow(1.0 - (2.0 * f - 1.0).abs(), 1.7)
+}
+
+fn frac(v: f64) -> f64 {
+    v - v.floor()
+}
+
+/// The weight of each dune type for a sand supply and a number of winds (the Atlas's choice,
+/// with soft edges so that two types blend where they meet).
+pub fn weights(sand: f64, winds: f64) -> [f64; 6] {
+    let lo = smoothc(0.31, 0.39, sand);
+    let (a, b, c) = (
+        smoothc(0.26, 0.34, winds),
+        smoothc(0.58, 0.66, winds),
+        smoothc(0.78, 0.86, winds),
+    );
+    let wb = smoothc(0.56, 0.64, winds);
+    let big = smoothc(0.66, 0.74, sand);
+    let st = smoothc(0.51, 0.59, sand);
+    let mut w = [0.0; 6];
+    w[BARCHAN] = (1.0 - lo) * (1.0 - wb);
+    w[DOME] = (1.0 - lo) * wb + lo * c * (1.0 - st);
+    w[TRANSVERSE] = lo * ((1.0 - a) + (b - c) * (1.0 - big));
+    w[LINEAR] = lo * (a - b);
+    w[DRAA] = lo * (b - c) * big;
+    w[STAR] = lo * c * st;
+    w
+}
+
+/// An oriented dune pattern that turns with the wind: evaluated at the two fixed directions
+/// (every 7.5°) on either side of `ang` and blended over a narrow band, so most of the field
+/// shows one clean pattern. `ang` must stay within ±90° of east.
+fn turn(ang: f64, f: impl Fn(f64, f64) -> f64) -> f64 {
+    const N: f64 = 24.0;
+    let step = std::f64::consts::PI / N;
+    let t = (ang + std::f64::consts::FRAC_PI_2).clamp(0.0, std::f64::consts::PI - 1e-9) / step;
+    let i0 = t.floor();
+    let w = smoothc(0.3, 0.7, t - i0);
+    let at = |i: f64| {
+        let a = i * step - std::f64::consts::FRAC_PI_2;
+        f(cos(a), sin(a))
+    };
+    if w <= 0.0 {
+        at(i0)
+    } else if w >= 1.0 {
+        at(i0 + 1.0)
+    } else {
+        at(i0) * (1.0 - w) + at(i0 + 1.0) * w
+    }
+}
+
+/// The shape (0 to 1) of an oriented dune type at a point, wind blowing along (c, s).
+fn oriented(d: &Dry, t: usize, x: f64, y: f64, sp: f64, c: f64, s: f64) -> f64 {
+    let l = d.lam[t];
+    let sd = d.sd + 1410.0 + 40.0 * t as f64;
+    let (u, v) = (x * c + y * s, -x * s + y * c);
+    let wq = fbm(x / (l * 3.0), y / (l * 3.0), sd + 3.0, 3) - 0.5;
+    if t == LINEAR {
+        let ph = v / l + 1.6 * (fbm(u / (l * 4.5), v / (l * 2.5), sd, 3) - 0.5) + 0.35 * wq;
+        let f = frac(ph);
+        let env = smoothc(
+            0.25,
+            0.55,
+            fbm(u / (l * 6.0), ph.floor() * 3.7, sd + 1.0, 2) + 0.35 * sp,
+        );
+        let z = tri(f) * env * (0.75 + 0.5 * fbm(u / (l * 2.0), v / l, sd + 2.0, 2));
+        let p2 = u / (l * 0.22) + 0.6 * (fbm(u / l, v / (l * 0.4), sd + 4.0, 2) - 0.5) * 4.0;
+        z.max(0.12 * asym(frac(p2), 0.75) * (1.0 - z))
+    } else {
+        // transverse crests; on draa the small dunes riding on the big ridges (a fixed spacing:
+        // the Atlas varies it with a noise, which turns to grit far from the origin)
+        let ll = if t == DRAA { l * 0.2 } else { l };
+        let extra = if t == DRAA {
+            2.0 * fbm(x / l, y / l, sd + 17.0, 2)
+        } else {
+            0.0
+        };
+        let pc = u / ll
+            + 0.55 * sin(v / (ll * 1.3) + 3.0 * wq + extra).abs()
+            + 0.8 * (fbm(v / (ll * 3.0), u / (ll * 6.0), sd + 5.0, 3) - 0.5);
+        let z = asym(frac(pc), 0.72)
+            * smoothc(
+                0.2,
+                0.5,
+                fbm(v / (ll * 2.0), u / (ll * 2.0), sd + 6.0, 2) + 0.3 * sp,
+            );
+        if t != DRAA {
+            return z;
+        }
+        let pd = (v + 0.4 * u) / l + 0.8 * (fbm(u / (l * 4.0), v / (l * 3.0), sd + 7.0, 3) - 0.5);
+        let big = tri(frac(pd));
+        let sup = smoothc(0.35, 0.65, fbm(x / (l * 0.5), y / (l * 0.5), sd + 15.0, 3));
+        0.8 * big + 0.2 * z * (0.3 + 0.7 * big) * sup
+    }
+}
+
+/// Star and dome shapes (no wind direction).
+fn round(d: &Dry, t: usize, x: f64, y: f64, sp: f64) -> f64 {
+    let l = d.lam[t];
+    let sd = d.sd + 1410.0 + 40.0 * t as f64;
+    if t == STAR {
+        let xs = x + l * 0.9 * (fbm(x / (l * 1.5), y / (l * 1.5), sd + 12.0, 3) - 0.5);
+        let ys = y + l * 0.9 * (fbm(x / (l * 1.5) + 9.0, y / (l * 1.5), sd + 13.0, 3) - 0.5);
+        let r1 = rid(xs / l, ys / l, sd + 8.0, 3);
+        let r2 = rid(xs / (l * 0.4), ys / (l * 0.4), sd + 9.0, 2);
+        let pk = fbm(x / (l * 0.8), y / (l * 0.8), sd + 14.0, 2);
+        pow(((r1 - 0.42) / 0.58).clamp(0.0, 1.0), 1.2)
+            * (0.55 + 0.45 * smoothc(0.35, 0.7, pk))
+            * 0.9
+            + 0.1 * r2.powi(3)
+    } else {
+        let db = fbm(x / (l * 0.6), y / (l * 0.6), sd + 10.0, 3);
+        let dn = fbm(x / (l * 0.25), y / (l * 0.25), sd + 11.0, 2);
+        pow(smoothc(0.5, 0.72, db + 0.2 * (dn - 0.5) + 0.1 * sp), 1.3)
+    }
+}
+
+/// Barchans: lone crescents, horns downwind. One candidate per cell of a grid as wide as the
+/// crest spacing; it stands where the barchan weight, the ground and the supply allow, and no
+/// stronger candidate stands within 2.2 radii (Atlas: no two closer than 2.2 radii).
+fn barchans(
+    d: &Dry,
+    g: &Global,
+    net: &Network,
+    x: f64,
+    y: f64,
+    slope: &dyn Fn(f64, f64) -> f64,
+) -> f64 {
+    let l = d.lam[BARCHAN];
+    let sd = d.sd + 1460.0;
+    let cand = |i: f64, j: f64| -> Option<(f64, f64, f64, f64)> {
+        let bx = (i + h2(i, j, sd)) * l;
+        let by = (j + h2(i, j, sd + 1.0)) * l;
+        let (dk, sand) = d.fields(g, bx, by);
+        if dk < 0.12 {
+            return None;
+        }
+        let w = weights(sand, d.winds(bx, by))[BARCHAN];
+        // Atlas: 10 + 50 × supply barchans on a 14.5 km² sheet
+        let dens = (10.0 + 50.0 * sand) / 14.5 * l * l;
+        let pr = h2(i, j, sd + 2.0);
+        if pr > dens * w * smoothc(0.12, 0.2, dk) {
+            return None;
+        }
+        let sup = (1.5 * fbm(bx / 1.5, by / 1.2, d.sd + 1404.0, 3) - 0.2).clamp(0.0, 1.0);
+        if sup < 0.05 || slope(bx, by) > 0.35 {
+            return None;
+        }
+        // none in a stream's way: the crescent stays clear of the stream line
+        let r = l * (0.25 + 0.35 * h2(i, j, sd + 3.0));
+        let clear = 1.3 * r + 0.03;
+        if water_near(g, bx, by, clear) || stream_distance(net, bx, by, clear) < clear {
+            return None;
+        }
+        Some((bx, by, r, pr))
+    };
+    let (ci, cj) = ((x / l).floor(), (y / l).floor());
+    let mut z: f64 = 0.0;
+    for dj in -2..=2 {
+        for di in -2..=2 {
+            let (i, j) = (ci + f64::from(di), cj + f64::from(dj));
+            let Some((bx, by, r, pr)) = cand(i, j) else {
+                continue;
+            };
+            if (x - bx).abs() > r * 2.0 || (y - by).abs() > r * 2.0 {
+                continue;
+            }
+            // a stronger neighbour too close takes the place
+            let mut beaten = false;
+            'n: for qj in -2..=2 {
+                for qi in -2..=2 {
+                    if (qi, qj) == (0, 0) {
+                        continue;
+                    }
+                    if let Some((ox, oy, orr, op)) = cand(i + f64::from(qi), j + f64::from(qj))
+                        && op < pr
+                        && hypot(ox - bx, oy - by) < orr.max(r) * 2.2
+                    {
+                        beaten = true;
+                        break 'n;
+                    }
+                }
+            }
+            if beaten {
+                continue;
+            }
+            let wa = d.wind(bx, by);
+            let (wx, wy) = (cos(wa), sin(wa));
+            let du = (x - bx) * wx + (y - by) * wy;
+            let dv = -(x - bx) * wy + (y - by) * wx;
+            let outer = 1.0 - hypot((du - 0.3 * r) / (r * 1.25), dv / r);
+            let inner = hypot((du - 1.05 * r) / (r * 0.95), dv / (r * 0.82)) - 1.0;
+            if outer <= 0.0 || inner <= 0.0 {
+                continue;
+            }
+            let zz = (outer * 1.6).min(inner * 2.2).min(1.0)
+                * smoothc(
+                    -1.2 * r,
+                    0.0,
+                    -dv.abs() * 0.6 - (du - 0.2 * r).max(0.0) * 0.8 + 0.3 * r,
+                );
+            z = z.max(zz * (r / (l * 0.6)));
+        }
+    }
+    z
+}
+
+/// The dry lands at a point (`rock`: the cell's rock code).
+pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
+    let (dk, sand) = d.fields(g, x, y);
+    let on = smoothc(0.12, 0.2, dk);
+    if on <= 0.0 {
+        return DAt::default();
+    }
+    let gk = g.m / 1000.0;
+    let n = g.n;
+    let slope = |x: f64, y: f64| {
+        let e = |x: f64, y: f64| cubic(&g.e, n, x / gk - 0.5, y / gk - 0.5);
+        hypot(
+            (e(x + 0.05, y) - e(x - 0.05, y)) / 0.1,
+            (e(x, y + 0.05) - e(x, y - 0.05)) / 0.1,
+        )
+    };
+    let sl = slope(x, y);
+    let wn = d.winds(x, y);
+    let w = weights(sand, wn);
+    let wind = d.wind(x, y);
+    // sand supply (Atlas `supply`): patchy at 1.2 to 1.5 km
+    let pat = 1.5 * fbm(x / 1.5, y / 1.2, d.sd + 1404.0, 3) - 0.2;
+    // water first (user, 5 Dec): streams go around the dunes, never through them. The stream
+    // lines are fixed on the 100 m pass, so the sand thins out along them: the supply drops
+    // over a corridor as wide as the dunes are tall (about 4 times their height plus 80 m), so
+    // dunes shrink and end on their own before the stream, with no slot cut through them
+    let hmax: f64 = (0..6).map(|t| w[t] * d.hgt[t] * 1.3).sum();
+    let out = GAP_IN + 0.08 + 4.0 * hmax / 1000.0;
+    let corridor = if water_near(g, x, y, 0.03) {
+        0.0
+    } else {
+        smoothc(GAP_IN + 0.02, out, stream_distance(net, x, y, out))
+    };
+    if corridor <= 0.0 {
+        return DAt {
+            wind,
+            ..DAt::default()
+        };
+    }
+    let sp = (sand * 1.6 * pat).clamp(0.0, 1.0) * corridor;
+    // gentle ground only; on crystalline rock only with plenty of sand
+    let gentle = smoothc(0.14, 0.1, sl)
+        * if rock == v2::CRYSTALLINE {
+            smoothc(0.45, 0.55, sand)
+        } else {
+            1.0
+        };
+    // the dune shapes, and the same without the gentle-ground fade (for slip faces)
+    let (mut h, mut shape) = (0.0, 0.0);
+    let mut kind = BARCHAN;
+    let mut best = -1.0;
+    for t in 0..6 {
+        if w[t] > best {
+            (best, kind) = (w[t], t);
+        }
+        if w[t] < 0.02 {
+            continue;
+        }
+        let amp = d.hgt[t] * (0.7 + 0.6 * fbm(x / 18.0, y / 18.0, d.sd + 1405.0 + t as f64, 2));
+        if t == BARCHAN {
+            let z = w[t] * amp * barchans(d, g, net, x, y, &slope);
+            h += z;
+            shape += z;
+            continue;
+        }
+        if sp <= 0.02 || gentle <= 0.0 {
+            continue;
+        }
+        let z = if t == STAR || t == DOME {
+            round(d, t, x, y, sp)
+        } else {
+            turn(wind, |c, s| oriented(d, t, x, y, sp, c, s))
+        };
+        let z = w[t] * amp * z * (0.35 + 0.65 * sp);
+        h += z * gentle;
+        shape += z;
+    }
+    let h = h * on;
+    let shape = shape * on;
+    if h < 0.05 {
+        return DAt {
+            kind,
+            wind,
+            ..DAt::default()
+        };
+    }
+    // the last of the sand tapers to nothing at the stream's bank, gently: the dunes have
+    // already ended; drainage lines with no stream are left, dunes dam them (that is how pans
+    // form between dunes)
+    let keep = smoothc(0.0, 0.5, corridor);
+    DAt {
+        add: h / 1000.0 * keep,
+        dune: h * keep,
+        raw: shape,
+        kind,
+        wind,
+    }
+}
+
+/// A slip face at the point: the steep lee side of a crest (any steep side on linear and star
+/// dunes; none on domes).
+pub fn slip(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> bool {
+    let a = at(d, g, net, x, y, rock);
+    if a.dune < 1.5 || a.kind == DOME {
+        return false;
+    }
+    let e = 0.01;
+    // read on the dune itself, before the water gaps: a gap's side is not a slip face
+    let r = |x: f64, y: f64| at(d, g, net, x, y, rock).raw / 1000.0;
+    let hx = (r(x + e, y) - r(x - e, y)) / (2.0 * e);
+    let hy = (r(x, y + e) - r(x, y - e)) / (2.0 * e);
+    let gm = hypot(hx, hy);
+    if gm < SLIP[a.kind] {
+        return false;
+    }
+    if a.kind == LINEAR || a.kind == STAR {
+        return true;
+    }
+    let lee = -(hx * cos(a.wind) + hy * sin(a.wind)) / gm;
+    lee > 0.3
+}
