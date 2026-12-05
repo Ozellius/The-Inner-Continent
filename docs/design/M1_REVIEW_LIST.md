@@ -38,9 +38,10 @@ Add items as they are found. Do not remove an item without recording what happen
 | W28 | The wind turns by region in 7.5° steps; where it crosses a step, two crest patterns blend over a narrow band | large dune seas | Needed so crests stay regular across 100 km |
 | W29 | Washes in nearly rainless sand still sit in shallow troughs where the dunes thin out; they should follow the relief between dunes. A trial that drowned the dunes near washes was worse (user, TRANSMISSION 254) | dune windows, `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` windows 80 30, 60 55 | Needs another approach |
 | W30 | Long rivers on flat floors are too regular: meanders and oxbows should come more randomly, in different sizes and orientations (user, 5 Dec) | floodplain windows | Not started |
-| W31 | Cliffs are too rare, especially in mountains; scree, rubble and bare rock slopes should agree with where the cliffs are, the terrain type and the slope (user, 5 Dec) | mountain windows | Not started; links with W21 and W23 |
+| W31 | Cliffs are too rare, especially in mountains; scree, rubble and bare rock slopes should agree with where the cliffs are, the terrain type and the slope (user, 5 Dec) | mountain windows | Done 5 Dec (TRANSMISSION 261, drawing side): lower face thresholds, faces over several cells, rock size and density by face size, scree dots below faces, stones on scree and gentle rock |
 | W32 | Mesa cliff bands are long and regular where the 100 m slope is even (stepped benches more than tables); the Atlas's erosion slowed on caps, which isolates buttes, is not ported | mesa windows, `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` windows 62 36, 30 62 | First pass |
 | W33 | Washes crossing mesa steps show bright notched banks | same windows | Stream banks cut the stair; minor. Detail pass (TRANSMISSION 257): washes are routed on the eroded ground, no banks are cut; to confirm |
+| W34 | Edges, colours and relief show the 20 m cells as blocks at close zoom (ground colour squares, stepped glacier and water edges, blocky shading) | 1 km windows, e.g. `G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5` window 41 72 | User, 261: to address later in step 2 |
 
 ## Process
 

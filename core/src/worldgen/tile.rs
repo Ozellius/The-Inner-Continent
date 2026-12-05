@@ -646,8 +646,14 @@ pub fn cell_stage(
         }
     };
     if st == Stage::Pre {
-        // the trunks cut in before erosion: they are its fixed outlets
+        // the trunks cut in before erosion: they are its fixed outlets; never under today's
+        // ice, which lies on its own bed (as in the single-step cell)
         let mut water = DRY;
+        let riv = if lf.cold.ice_dist(g, x, y) < 0.05 {
+            None
+        } else {
+            riv
+        };
         if let Some((d, z, w, f, _)) = riv {
             let hw = w / 2000.0;
             if d <= hw.max(0.0145) {

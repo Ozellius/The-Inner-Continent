@@ -374,10 +374,16 @@ fn erode_block(
             v2::VOLCANIC => 0.5,
             _ => 0.22,
         };
-        ek[k] = e;
+        // no erosion under today's ice (the glacier keeps its own bed), fading over 200 m
+        let (wx, wy) = (
+            (x0 + i) as f64 * CELL_KM + CELL_KM / 2.0,
+            (y0 + j) as f64 * CELL_KM + CELL_KM / 2.0,
+        );
+        let free = smoothc(0.0, 0.2, lf.cold.ice_dist(g, wx, wy));
+        ek[k] = e * free;
         // in mesa country hillslopes wear slowly (Atlas: caps last, buttes stand alone);
         // explicit diffusion is stable under 0.25
-        dk[k] = (D * (1.0 - 0.6 * f64::from(c.mk)) * e).min(0.24);
+        dk[k] = (D * (1.0 - 0.6 * f64::from(c.mk)) * e).min(0.24) * free;
     }
     let pl = Place {
         cx0: x0,

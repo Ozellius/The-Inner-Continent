@@ -134,6 +134,14 @@ export function drawCover(cv, rivers, count, opts = {}) {
       c = W[k] === 2 ? C.waterLine : edge ? C.waterLine : C.water;
     } else {
       c = base(k, wx, wy);
+      // rock borders blended (user, 5 Dec): a second sample, frayed wider by a two-scale noise,
+      // half mixed in where rock meets another ground, so the frontier reads as a noisy blend
+      if (!isForest(k)) {
+        const f2 = (s3) => ((vnoise(px / (scale * 1.6), py / (scale * 1.6), s3) - 0.5) * 2.2 + (vnoise(px / (scale * 0.45), py / (scale * 0.45), s3 + 1) - 0.5) * 0.8) * scale;
+        const k2 = cellAt(px + f2(31), py + f2(33)), g1 = G[landOf[k]], g2 = G[landOf[k2]];
+        const rk = (g) => g === G_ROCK || g === G_SCREE;
+        if (k2 !== k && !isWater(k2) && !isForest(k2) && !isIce(k2) && rk(g1) !== rk(g2)) c = mix(c, base(k2, wx, wy), 0.5);
+      }
       // dunes: barchan bodies outlined; slip faces in darker sand
       let crest = false;
       if (DU && DU[kk] > 0) {
@@ -268,24 +276,23 @@ export function drawCover(cv, rivers, count, opts = {}) {
     const S = new Float32Array(PX * PX);
     for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) S[py * PX + px] = Math.hypot((hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx));
     const sp0 = (x, y) => S[Math.min(PX - 1, Math.max(0, Math.round(y))) * PX + Math.min(PX - 1, Math.max(0, Math.round(x)))];
+    const faceRef = { f: null }; // the cliff faces, once known: the rock hatching leaves them to the cliff marks
     const hatch = (stepM, seed, fn, col, a0) => grid(stepM, seed, (k, r, px, py, wx, wy) => {
-      if (isIce(k)) return;
+      if (isIce(k) || (faceRef.f && faceRef.f(px, py))) return;
       const m = fn(k, sp0(px, py));
       const i = Math.round(wx * 1000 / 3), j = Math.round(wy * 1000 / 3);
-      if (m <= 0 || r > 0.6 * Math.min(1, m)) return;
+      if (m <= 0 || r > 0.6 * Math.min(1, m) * (G[landOf[k]] === G_SCREE ? 0.5 : 1)) return;
       const cc = typeof col === "function" ? col(k) : col;
       const gx = hp(px + 1, py) - hp(px - 1, py), gy = hp(px, py + 1) - hp(px, py - 1), gl = Math.hypot(gx, gy); if (gl < 1e-9) return;
-      const ux = -gx / gl, uy = -gy / gl, L = (1.6 + 2.4 * Math.min(1, m) + hash(i, j, seed + 4) * 1.2) * sc, wob = (hash(i, j, seed + 5) - 0.5) * 0.5;
+      const ux = -gx / gl, uy = -gy / gl, L = (0.8 + 3.4 * Math.min(1, m) * Math.pow(hash(i, j, seed + 4), 0.8) + hash(i, j, seed + 7) * 1.4) * sc, wob = (hash(i, j, seed + 5) - 0.5) * 0.5;
       const vx = ux * Math.cos(wob) - uy * Math.sin(wob), vy = ux * Math.sin(wob) + uy * Math.cos(wob);
       line(px, py, px + vx * L, py + vy * L, cc, a0);
       if (hash(i, j, seed + 6) < 0.25 * m) { const cx = px + vx * L * 0.5 - vy * 1.4 * sc, cy = py + vy * L * 0.5 + vx * 1.4 * sc; line(cx, cy, cx + vy * 2.6 * sc, cy - vx * 2.6 * sc, cc, a0); }
     });
     const rockAt = (k) => { const g = G[landOf[k]]; return g === G_ROCK || g === G_SCREE; };
-    hatch(13, 91, (k, sl) => (G[landOf[k]] === G_ROCK && cv.A && cv.A[k] > 64 && sl <= S85) ? 0.15 + 0.5 * Math.min(1, Math.max(0, (sl - S50) / (S85 - S50))) : 0, C.hatchHi, 0.4);
     // ink by rock (design "rock hatching", W2): near-black on crystalline and volcanic rock,
     // brown on limestone and soft rock (Atlas limestone sheets, #5A3E2A)
     const ink = (k) => cv.R && (cv.R[k] === 1 || cv.R[k] === 2) ? C.hatchLime : C.hatch;
-    hatch(14, 95, (k, sl) => rockAt(k) ? (sl - S85) / (S95 - S85) * 0.9 : 0, ink, 0.45);
     // cliffs, drawn the IGN way (user, 5 Dec, IGN 1:25 000 screenshots): the whole rock face,
     // as wide as it is, read on a smooth (cubic B-spline) height field so its borders follow the
     // relief; a light rock tint drawn from the ground around it; tapered strokes down the fall
@@ -317,7 +324,10 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy);
       const g0 = G[landOf[k]], rocky = g0 === G_ROCK || g0 === G_SCREE;
       const cap = capNear(px, py);
-      if ((rocky && sl >= CLIFF) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
+      // W31 (user, 5 Dec): cliffs more present, wider in high mountains: faces from 45° on
+      // high-mountain rock, 50° on other rock
+      const alp = cv.A && cv.A[k] > 64;
+      if ((rocky && sl >= (alp ? 1.0 : 1.2)) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
     }
     // soft borders: the mask blurred over ~10 m, kept above one half
     const rad = Math.max(1, Math.round(5 / mPx));
@@ -335,40 +345,120 @@ export function drawCover(cv, rivers, count, opts = {}) {
         keep.push(cnt >= minA ? 1 : 0); }
       for (let q = 0; q < PX * PX; q++) face[q] = face[q] && keep[lab[q]] ? 1 : 0; }
     const inFace = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < PX && Y < PX && face[Y * PX + X] === 1; };
-    // the marks (user, 5 Dec): no tint on the face, only lines in a rock ink matched to the
-    // ground (warm on soft rock and limestone). Main lines of random length run across the face
-    // (perpendicular to its border, down the fall line); short lines along the border cross
-    // them off-centre, and now and then a second main line shares the cross: decentred crosses
-    // and "H"s. Their density follows the face's width, so a single 20 m band stays light.
+    faceRef.f = inFace;
+    hatch(13, 91, (k, sl) => (G[landOf[k]] === G_ROCK && cv.A && cv.A[k] > 64 && sl <= S85) ? 0.15 + 0.5 * Math.min(1, Math.max(0, (sl - S50) / (S85 - S50))) : 0, C.hatchHi, 0.4);
+    hatch(14, 95, (k, sl) => rockAt(k) ? (sl - S85) / (S95 - S85) * 0.9 : 0, ink, 0.45);
+    // stones (user, 5 Dec): small clusters on gentle rock, dotted lines down the fall line on
+    // scree; sizes vary, kept faint
+    grid(18, 117, (k, r, px, py, wx, wy) => {
+      if (!rockAt(k) || isIce(k) || inFace(px, py)) return;
+      const i = Math.round(wx * 1000 / 3), j = Math.round(wy * 1000 / 3), hh = (s3) => hash(i, j, s3);
+      const gx = hp(px + 1, py) - hp(px - 1, py), gy = hp(px, py + 1) - hp(px, py - 1), gl = Math.hypot(gx, gy), sl = sp0(px, py);
+      const col = [112, 104, 96];
+      if (G[landOf[k]] === G_SCREE && gl > 1e-9) {
+        if (r > 0.3) return;
+        const ux = -gx / gl, uy = -gy / gl, n = 3 + Math.floor(hh(1) * 3), gap = (1.4 + hh(2)) * sc;
+        for (let t = 0; t < n; t++) { const w = (hh(10 + t) - 0.5) * 0.8 * sc; disc(px + ux * gap * t - uy * w, py + uy * gap * t + ux * w, (0.3 + 0.4 * hh(20 + t)) * sc, col, 0.45); }
+      } else if (sl < S85) {
+        if (r > 0.22) return;
+        const n = 2 + Math.floor(hh(1) * 3);
+        for (let t = 0; t < n; t++) { const a = hh(10 + t) * 6.283, d = hh(20 + t) * 2.2 * sc; disc(px + Math.cos(a) * d, py + Math.sin(a) * d, (0.3 + 0.45 * hh(30 + t)) * sc, col, 0.4); }
+      }
+    });
+    // the marks: no tint on the face, only lines in a rock ink matched to the ground (warm on
+    // soft rock and limestone). Two styles to compare (CLIFF_STYLE): "cross", main lines down
+    // the face each crossed by a short tick perpendicular to itself, density by face width;
+    // "rock", rock seen from above: the edges of a noise stretched down the fall line (ribs and
+    // masses), steered by the slope direction read at fixed anchors.
+    const style = (typeof process !== "undefined" && process.env.CLIFF_STYLE) || "rock";
     const warm = (k) => cv.R && (cv.R[k] === 1 || cv.R[k] === 2);
     const inkOf = (k) => warm(k) ? [92, 66, 48] : [56, 52, 50];
-    const seg = (ax, ay, bx, by, col, a0) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s2 = 0; s2 <= n; s2++) { const x = ax + (bx - ax) * s2 / n, y = ay + (by - ay) * s2 / n; if (inFace(x, y)) put(x, y, col, a0); } };
-    // the face's extent along a direction from a point, pixels
+    const seg = (ax, ay, bx, by, col, a0, clip) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s2 = 0; s2 <= n; s2++) { const x = ax + (bx - ax) * s2 / n, y = ay + (by - ay) * s2 / n; if (!clip || inFace(x, y)) put(x, y, col, a0); } };
     const reach = (x, y, vx, vy) => { let t = 0; while (t < 200 / mPx && inFace(x + vx * (t + 1), y + vy * (t + 1))) t++; return t; };
-    grid(25, 97, (k, r, px, py, wx, wy) => {
+    if (style === "cross") grid(25, 97, (k, r, px, py, wx, wy) => {
       if (!inFace(px, py)) return;
       const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy); if (sl < 1e-6) return;
-      const ux = -gx / sl, uy = -gy / sl; // down the fall line, across the face
-      const tx = -uy, ty = ux;            // along the border
-      const up = reach(px, py, -ux, -uy), dn = reach(px, py, ux, uy), wid = (up + dn + 1) * mPx; // face width, m
-      // density: a narrow band gets few marks
+      const ux = -gx / sl, uy = -gy / sl, tx = -uy, ty = ux;
+      const up = reach(px, py, -ux, -uy), dn = reach(px, py, ux, uy), wpx = up + dn + 1, wid = wpx * mPx;
       if (r > Math.min(0.6, 0.08 + wid / 120)) return;
       const i = Math.round(wx * 1000 / 7), j = Math.round(wy * 1000 / 7), hsh = (s3) => hash(i, j, s3);
       const ink = inkOf(k), a0 = 0.8;
-      // the main line: a random part of the face's width
-      const L = Math.max(3 / mPx, (0.35 + 0.6 * hsh(98)) * (up + dn + 1));
-      const t0 = -up + hsh(99) * Math.max(0, up + dn + 1 - L);
-      const ax = px + ux * t0, ay = py + uy * t0, bx = ax + ux * L, by = ay + uy * L;
-      seg(ax, ay, bx, by, ink, a0);
-      // the cross: short, along the border, at a random point, off-centre
-      const c = 0.2 + 0.6 * hsh(100), cx = ax + ux * L * c, cy = ay + uy * L * c;
-      const cl = (2.5 + 4 * hsh(101)) / mPx * sc, off = (hsh(102) - 0.5) * 0.8;
-      seg(cx - tx * cl * (0.5 + off), cy - ty * cl * (0.5 + off), cx + tx * cl * (0.5 - off), cy + ty * cl * (0.5 - off), ink, a0);
-      // an "H": a second main line at the cross's far end
-      if (hsh(103) < 0.3) {
-        const sx = cx + tx * cl * (0.5 - off), sy = cy + ty * cl * (0.5 - off), L2 = L * (0.5 + 0.4 * hsh(104)), c2 = c * (0.6 + 0.6 * hsh(105));
-        seg(sx - ux * L2 * c2, sy - uy * L2 * c2, sx + ux * L2 * (1 - c2), sy + uy * L2 * (1 - c2), ink, a0);
+      // the main line: a random part of the face, at least ~9 m so it always reads as the line
+      const L = Math.max(9 / mPx * sc, (0.4 + 0.55 * hsh(98)) * wpx);
+      const t0 = wpx >= L ? -up + hsh(99) * (wpx - L) : (dn - up) / 2 - L / 2;
+      const ax = px + ux * t0, ay = py + uy * t0;
+      seg(ax, ay, ax + ux * L, ay + uy * L, ink, a0, false);
+      // its tick: short, perpendicular to the main line, at a random point, off-centre
+      const c = 0.25 + 0.5 * hsh(100), cx = ax + ux * L * c, cy = ay + uy * L * c;
+      const cl = L * (0.25 + 0.2 * hsh(101)), off = (hsh(102) - 0.5) * 0.7;
+      seg(cx - tx * cl * (0.5 + off), cy - ty * cl * (0.5 + off), cx + tx * cl * (0.5 - off), cy + ty * cl * (0.5 - off), ink, a0, false);
+    });
+    if (style === "rock") {
+      const vh = (x, y, s3) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+        const a = hash(i, j, s3), b = hash(i + 1, j, s3), c = hash(i, j + 1, s3), d = hash(i + 1, j + 1, s3); return a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv; };
+      const fbm2 = (x, y, s3) => 0.55 * vh(x, y, s3) + 0.3 * vh(2.03 * x, 2.03 * y, s3 + 7) + 0.15 * vh(4.1 * x, 4.1 * y, s3 + 13);
+      const A = 0.04; // anchors every 40 m (km)
+      const theta = new Map();
+      const thAt = (ia, ja) => { const key = ia * 100003 + ja; let t = theta.get(key); if (t === undefined) { const px = ((ia * A) - cv.x0) / kmPx, py = ((ja * A) - cv.y0) / kmPx; const [gx, gy] = grad(Math.min(PX - 2, Math.max(1, px)), Math.min(PX - 2, Math.max(1, py))); t = Math.atan2(-gy, -gx); theta.set(key, t); } return t; };
+      // the face's size at each point (user, 5 Dec): its span down the fall line (m: wider faces,
+      // over several cells, get bigger rocks) and its drop from top to bottom (m: higher faces get
+      // more rock edges). Both read along the fall line, then averaged over ~25 m of face so the
+      // rock pattern changes smoothly.
+      const SP = new Float32Array(PX * PX), DH = new Float32Array(PX * PX), FM = new Float32Array(PX * PX);
+      for (let py = 1; py < PX - 1; py++) for (let px = 1; px < PX - 1; px++) {
+        const q = py * PX + px; if (!face[q]) continue;
+        const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy); if (sl < 1e-6) continue;
+        const ux = -gx / sl, uy = -gy / sl, up = reach(px, py, -ux, -uy), dn = reach(px, py, ux, uy);
+        SP[q] = (up + dn + 1) * mPx;
+        DH[q] = Math.max(0, hs(px - ux * up, py - uy * up) - hs(px + ux * dn, py + uy * dn)) * 1000;
+        FM[q] = 1;
       }
+      const boxR = (src, r) => { const t = new Float32Array(PX * PX), o = new Float32Array(PX * PX);
+        for (let y = 0; y < PX; y++) { let acc = 0; for (let x = -r; x <= r; x++) acc += src[y * PX + Math.min(PX - 1, Math.max(0, x))]; for (let x = 0; x < PX; x++) { t[y * PX + x] = acc; acc += src[y * PX + Math.min(PX - 1, x + r + 1)] - src[y * PX + Math.max(0, x - r)]; } }
+        for (let x = 0; x < PX; x++) { let acc = 0; for (let y = -r; y <= r; y++) acc += t[Math.min(PX - 1, Math.max(0, y)) * PX + x]; for (let y = 0; y < PX; y++) { o[y * PX + x] = acc; acc += t[Math.min(PX - 1, y + r + 1) * PX + x] - t[Math.max(0, y - r) * PX + x]; } }
+        return o; };
+      const rr = Math.max(1, Math.round(12 / mPx)), bm = boxR(FM, rr), bs = boxR(SP, rr), bd = boxR(DH, rr);
+      const NZ = new Float32Array(PX * PX).fill(-1), NL = new Float32Array(PX * PX);
+      for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+        if (!face[py * PX + px]) continue;
+        const qq = py * PX + px, span = bm[qq] > 0 ? bs[qq] / bm[qq] : 20, drop = bm[qq] > 0 ? bd[qq] / bm[qq] : 20;
+        // rock size: x0.7 for a one-cell face (20 m), x1.0 at 40 m, up to x2.5 from ~140 m
+        const f = Math.min(2.5, Math.max(0.7, 0.4 + 0.015 * span));
+        // rock edges: ~3 levels on a 10 m drop, 7 at 50 m, 12 from 100 m
+        NL[qq] = Math.min(12, Math.max(3, 2 + drop / 10));
+        const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx, fa = wx / A, fb = wy / A, ia = Math.floor(fa), ja = Math.floor(fb), ta = fa - ia, tb = fb - ja;
+        let v = 0;
+        for (const [di, dj, w] of [[0, 0, (1 - ta) * (1 - tb)], [1, 0, ta * (1 - tb)], [0, 1, (1 - ta) * tb], [1, 1, ta * tb]]) {
+          const th = thAt(ia + di, ja + dj), dx = (wx - (ia + di) * A) * 1000, dy = (wy - (ja + dj) * A) * 1000; // m
+          const u = dx * Math.cos(th) + dy * Math.sin(th), q = -dx * Math.sin(th) + dy * Math.cos(th);
+          // ribs: long down the fall line (~30 m), narrow across (~7 m), broken by a small isotropic noise
+          v += w * (0.75 * fbm2(u / (30 * f) + (ia + di) * 3.1, q / (7 * f) + (ja + dj) * 1.7, 1201) + 0.25 * fbm2(dx / (9 * f), dy / (9 * f), 1203));
+        }
+        NZ[py * PX + px] = v;
+      }
+      // the edges of the rock masses: where the noise crosses its levels; darker on the side
+      // facing away from the light (north-west light, as the hill shading)
+      for (let py = 1; py < PX - 1; py++) for (let px = 1; px < PX - 1; px++) {
+        const q = py * PX + px, v = NZ[q]; if (v < 0) continue;
+        const lev = (x) => Math.floor(x * NL[q]);
+        const r1 = NZ[q + 1], d1 = NZ[q + PX];
+        if ((r1 >= 0 && lev(r1) !== lev(v)) || (d1 >= 0 && lev(d1) !== lev(v))) {
+          const k = cellAt(px, py), gxn = (r1 >= 0 ? r1 : v) - v, gyn = (d1 >= 0 ? d1 : v) - v;
+          const shade = gxn + gyn > 0 ? 0.9 : 0.55;
+          put(px, py, inkOf(k), shade);
+        }
+      }
+    }
+    // talus below the faces (W31): scree dots on the ground just downslope of a face, sparser
+    // further down (never on water, ice or forest)
+    grid(9, 103, (k, r, px, py) => {
+      if (inFace(px, py) || isIce(k) || isForest(k)) return;
+      const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy); if (sl < 0.2) return;
+      const ux = gx / sl, uy = gy / sl; // upslope
+      let hit = -1;
+      for (let t = 1; t < 50 / mPx; t++) if (inFace(px + ux * t, py + uy * t)) { hit = t * mPx; break; }
+      if (hit < 0 || r > 0.75 * (1 - hit / 50)) return;
+      disc(px, py, 0.6 * sc, [120, 112, 102], 0.75);
     });
     // the top line: face border pixels whose ground just upslope is outside the face
     for (let py = 2; py < PX - 2; py++) for (let px = 2; px < PX - 2; px++) {
