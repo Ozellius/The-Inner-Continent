@@ -136,7 +136,7 @@ pub struct Cold {
     /// age's trough floors (strength).
     ice_g: Vec<f32>,
     trough_g: Vec<f32>,
-    /// 100 m field: distance to today's ice (tongues and firn), km, for the cover.
+    /// 100 m field: distance to today's ice, km, for the cover (firn counted 150 m nearer).
     ice_d: Vec<f32>,
     sd: f64,
     nt: usize,
@@ -1169,8 +1169,8 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         }
         // a cirque still holding ice has no tarn
         let level = rim - 0.0008;
-        if at(&c, g, tx, ty, level, f64::MIN).ice > 0
-            || at(&c, g, tx, ty, height(g, tx, ty), f64::MIN).ice > 0
+        if at(&c, g, tx, ty, level, f64::MIN, 0.0).ice > 0
+            || at(&c, g, tx, ty, height(g, tx, ty), f64::MIN, 0.0).ice > 0
         {
             continue;
         }
@@ -1213,9 +1213,11 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             }
         }
     }
+    // firn counts 150 m nearer (Atlas: too cold for trees within about 400 m of snow fields;
+    // only a tongue reaching below the snow line has forest beside it, here from 250 m)
     for k in 0..nn {
         if g.sea[k] == 0 && def[k] > 0.0 && steep[k] < 0.9 {
-            dist[k] = 0.0;
+            dist[k] = dist[k].min(-0.15);
         }
     }
     // chamfer distance, two sweeps
@@ -1258,7 +1260,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             dist[k] = v;
         }
     }
-    c.ice_d = dist.iter().map(|&v| v.min(9.0) as f32).collect();
+    c.ice_d = dist.iter().map(|&v| v.clamp(-0.15, 9.0) as f32).collect();
 
     // ---- thaw lakes on flat permafrost, aligned on one axis; some drained, with pingos ----
     let axis = h2(1.0, 2.0, sd + 820.0) * std::f64::consts::PI;
@@ -1366,7 +1368,9 @@ fn cut(b: Option<(f64, f64)>, e: f64) -> f64 {
 
 /// The cold features at a point with ground height e (km, after the valleys). `keep` is the
 /// lowest level a trough may cut to there (a lake's level nearby), km.
-pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
+/// `bare`: bare rock of the rugged mountains there (0 to 1): arêtes, horns and knife-edge crests
+/// are too steep to hold snow.
+pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) -> CAt {
     let mut o = CAt {
         lo: f64::MIN,
         hi: f64::MAX,
@@ -1605,7 +1609,9 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64) -> CAt {
             let s = hypot(ex, ey);
             let asp = field(g, &c.asp, x, y).max(0.0);
             let holds = dd > 0.0
-                && s < 0.6 + 0.55 * smoothc(0.0, 8.0, dd) + 0.4 * asp * smoothc(0.5, 3.0, dd);
+                && s < 0.6 + 0.55 * smoothc(0.0, 8.0, dd) + 0.4 * asp * smoothc(0.5, 3.0, dd)
+                // rock ribs and nunataks stand out of the firn (Atlas)
+                && bare < 0.45 + 0.1 * (fbm(x / 0.08, y / 0.08, c.sd + 870.0, 2) - 0.5);
             // a tarn or thaw lake keeps its open water (placed where the summer melts it)
             if holds && o.pond.is_none() {
                 o.ice = 1;

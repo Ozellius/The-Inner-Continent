@@ -111,6 +111,17 @@ fn main() -> ExitCode {
                     k[6],
                     k[7]
                 );
+                let rg = &lf.rugged;
+                println!("rugged: {} horns", rg.horns.len());
+                for h in &rg.horns {
+                    println!(
+                        "horn {:.2} {:.2} r {:.2} h {:.0} m",
+                        h.x,
+                        h.y,
+                        h.r,
+                        h.h * 1000.0
+                    );
+                }
                 for s in &c.snouts {
                     println!("snout {:.2} {:.2} {:.3}", s.x, s.y, s.r);
                 }

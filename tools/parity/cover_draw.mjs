@@ -9,11 +9,14 @@ const C = {
   paper: [242, 238, 227], meadow: [226, 237, 201], steppe: [233, 226, 192], steppeDark: [228, 219, 179], steppeLight: [238, 233, 206],
   tundra: [227, 230, 218], sand: [243, 228, 190], marsh: [220, 230, 210], bog: [230, 228, 204], heath: [210, 216, 182], scrub: [214, 226, 178],
   forest: [202, 224, 176], forestDense: [183, 213, 155], forestOpen: [221, 235, 201], forestEdge: [153, 186, 135],
-  rain: [166, 204, 139], rainDeep: [155, 196, 127], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
+  rain: [166, 204, 139], rainDeep: [155, 196, 127], rock: [228, 223, 216], water: [169, 208, 224], waterLine: [79, 143, 192],
   tree: [96, 138, 81], tropic: [82, 125, 72], shrub: [137, 151, 101], savTree: [122, 138, 85], tussock: [157, 146, 105], marshSym: [133, 160, 119],
   scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourIdx: [165, 118, 74],
   ice: [234, 244, 248], iceLine: [127, 176, 210], crev: [110, 160, 200], moraine: [228, 222, 208], moraineDot: [138, 106, 74], polyLine: [158, 170, 150],
+  rockC: [154, 148, 140], rockCi: [119, 113, 106], cliff: [63, 58, 53],
 };
+// cliffs (Atlas `cliffs`): slope (km/km) where a wall counts as a cliff band, and where contours stop
+const CLIFF = 1.3, CLIFF_V = 2.4;
 const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
 const F_CONIFER = 1, F_TROPICAL = 2;
@@ -124,11 +127,13 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
       // the ice keeps light but shows its relief: a convex tongue stands above its edges
       c = c.map((v) => v * (ice ? Math.max(0.8, Math.min(1.08, 1 + 0.35 * (dot / L[2] - 1))) : Math.max(0.72, Math.min(1.12, 1 + 0.45 * (dot / L[2] - 1)))));
-      // contours: 20 m thin, 100 m index
+      // contours: 20 m thin, 100 m index; blue on ice, grey on bare rock (Atlas rockC, rockCi);
+      // none on near-vertical walls, where they would merge into a blot (Atlas: above s98.5)
       const band = (v, s) => Math.floor(v / s), r = hp(px + 1, py), b = hp(px, py + 1);
-      // on ice the contours are blue
-      if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, ice ? C.iceLine : C.contourIdx, ice ? 0.75 : 0.9);
-      else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, ice ? C.iceLine : C.contour, ice ? 0.45 : 0.6);
+      const rk = G[landOf[k]] === G_ROCK, wallV = Math.hypot(gx, gy) > CLIFF_V;
+      if (wallV && !ice) { /* no contour */ }
+      else if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, ice ? C.iceLine : rk ? C.rockCi : C.contourIdx, ice ? 0.75 : 0.9);
+      else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, ice ? C.iceLine : rk ? C.rockC : C.contour, ice ? 0.45 : 0.6);
     }
     const q = (py * PX + px) * 3;
     rgb[q] = Math.min(255, c[0]); rgb[q + 1] = Math.min(255, c[1]); rgb[q + 2] = Math.min(255, c[2]);
@@ -168,7 +173,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // marsh marks: a base line with three stalks
   grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
   // scree dots
-  grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.35) put(px, py, C.scree); });
+  grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.45) put(px, py, C.scree); });
   // gravel beds: fine grey dots; fans: sparse tan dots (2c-3)
   grid(12, 81, (k, r, px, py) => { if (G[k] === G_GRAVEL && r < 0.5) put(px, py, C.gravelDot, 0.8); });
   grid(20, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.4) put(px, py, C.fanDot, 0.8); });
@@ -219,6 +224,44 @@ export function drawCover(cv, rivers, count, opts = {}) {
     for (const [x, y, s] of cv.lf.boulders) {
       const [cx, cy] = toPx([x, y]), r = Math.max(0.9, (0.6 + s / 4) * sc);
       tri(cx, cy + r * 0.6, r / 2.2, [74, 67, 60]);
+    }
+  }
+  // cliff bands (Atlas `cliffs`): a dark line along the top edge of each wall steeper than CLIFF,
+  // with teeth down the fall line every ~22 m; none on the ice or the water
+  {
+    const S = new Float32Array(PX * PX);
+    for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) S[py * PX + px] = Math.hypot((hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx));
+    const sp = (x, y) => S[Math.min(PX - 1, Math.max(0, Math.round(y))) * PX + Math.min(PX - 1, Math.max(0, Math.round(x)))];
+    const edge = new Uint8Array(PX * PX), up = 30 / mPx, tooth = 21 / mPx * sc, tstep = Math.max(2, Math.round(22 / mPx * stepK));
+    for (let py = 1; py < PX - 1; py++) for (let px = 1; px < PX - 1; px++) {
+      const q = py * PX + px;
+      if (S[q] < CLIFF || !(S[q - 1] < CLIFF || S[q + 1] < CLIFF || S[q - PX] < CLIFF || S[q + PX] < CLIFF)) continue;
+      const k = cellAt(px, py), gk = G[landOf[k]]; if (isWater(k) || isIce(k) || gk === G_MORAINE || gk === G_GRAVEL || gk === G_FAN || gk === G_SAND) continue;
+      const gx = hp(px + 1, py) - hp(px - 1, py), gy = hp(px, py + 1) - hp(px, py - 1), gl = Math.hypot(gx, gy) || 1;
+      if (sp(px + gx / gl * up, py + gy / gl * up) >= CLIFF) continue; // the top edge only
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => isIce(cellAt(px + dx * scale * 1.5, py + dy * scale * 1.5)))) continue; // not the ice margin step
+      edge[q] = 1;
+    }
+    // keep runs at least ~100 m long (Atlas: runs over 20 px): connected edge pixels, 8-neighbours
+    const lab = new Int32Array(PX * PX), keep = [0], minRun = 100 / mPx * sc;
+    let nl = 0;
+    for (let q0 = 0; q0 < PX * PX; q0++) {
+      if (!edge[q0] || lab[q0]) continue;
+      const st = [q0], comp = []; lab[q0] = ++nl;
+      while (st.length) { const q = st.pop(); comp.push(q); const x = q % PX, y = (q / PX) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a < 0 || b < 0 || a >= PX || b >= PX) continue; const q2 = b * PX + a; if (edge[q2] && !lab[q2]) { lab[q2] = nl; st.push(q2); } } }
+      keep.push(comp.length >= minRun ? 1 : 0);
+    }
+    for (let q = 0; q < PX * PX; q++) edge[q] = edge[q] && keep[lab[q]] ? 1 : 0;
+    for (let q = 0; q < PX * PX; q++) if (edge[q]) { const x = q % PX, y = (q / PX) | 0; put(x, y, C.cliff, 0.95); put(x + 0.6, y + 0.6, C.cliff, 0.5); }
+    // teeth: one per world-fixed square of ~22 m that holds an edge pixel
+    const ox = Math.round(cv.x0 / kmPx) % tstep, oy = Math.round(cv.y0 / kmPx) % tstep;
+    for (let by = -oy; by < PX; by += tstep) for (let bx = -ox; bx < PX; bx += tstep) {
+      let found = null;
+      for (let dy = 0; dy < tstep && !found; dy++) for (let dx = 0; dx < tstep; dx++) { const x = bx + dx, y = by + dy; if (x >= 2 && y >= 2 && x < PX - 2 && y < PX - 2 && edge[y * PX + x]) { found = [x, y]; break; } }
+      if (!found) continue;
+      const [x, y] = found, gx = hp(x + 1, y) - hp(x - 1, y), gy = hp(x, y + 1) - hp(x, y - 1), gl = Math.hypot(gx, gy) || 1;
+      line(x, y, x - gx / gl * tooth, y - gy / gl * tooth, C.cliff, 0.85);
     }
   }
   // rivers: lines over the land; intermittent streams dashed pale

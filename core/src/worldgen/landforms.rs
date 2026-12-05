@@ -76,6 +76,8 @@ pub struct Landforms {
     pub valleys: super::valleys::Valleys,
     /// Glaciers, moraines, cirques, tarns and permafrost basins (2c-4a).
     pub cold: super::cold::Cold,
+    /// High rugged mountains: sharpened crests, towers, horns (2c-4c).
+    pub rugged: super::rugged::Rugged,
     nt: usize,
     index: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
@@ -100,6 +102,7 @@ impl Landforms {
             boulders: Vec::new(),
             valleys: super::valleys::Valleys::none(nt),
             cold: super::cold::Cold::none(nt),
+            rugged: super::rugged::Rugged::none(nt),
             nt,
             index: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
@@ -451,6 +454,7 @@ pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
         boulders,
         valleys: super::valleys::build(g, net, &cold, sd),
         cold,
+        rugged: super::rugged::build(g, sd),
         nt,
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],

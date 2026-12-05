@@ -174,7 +174,9 @@ pub fn site(
         any_d,
         near_still: near(0.06, &|k| g.sea[k] != 0 || g.lake[k] != 0),
         near_sea: near(0.04, &|k| g.sea[k] != 0),
-        lf_rock: lfa.rock,
+        lf_rock: lfa
+            .rock
+            .max(super::rugged::at(&lf.rugged, g, net, x, y).rock),
         boulder: lfa.boulder,
         bed: false,
         fan: false,
@@ -493,7 +495,11 @@ pub fn cell_full(
     // rivers: the channel at its water level, banks down to it, detail fading near it
     // landforms that break the slope (2c-2), with their water gaps
     let (ti, tj) = (cx / CELLS, cy / CELLS);
-    let mut e = base + landforms::at(lf, g, net, x, y, sd).add;
+    // high rugged mountains (2c-4c): crests sharpened, towers, horns
+    let ra = super::rugged::at(&lf.rugged, g, net, x, y);
+    // couloirs stop short of the ice: the ice reads its bed, and a groove under it would move its edge
+    let ra_add = ra.add - ra.gully * smoothc(0.2, 0.0, lf.cold.ice_dist(g, x, y));
+    let mut e = base + landforms::at(lf, g, net, x, y, sd).add + ra_add;
     // valley styles (2c-3): floors and walls cut, gorge sides and fans raised; the texture calms
     // on valley floors
     let va = valleys::at(&lf.valleys, g, net, x, y, e);
@@ -517,6 +523,7 @@ pub fn cell_full(
         } else {
             f64::MIN
         },
+        ra.rock,
     );
     // a lake the ice does not reach after all stays open, at the glacier's margin
     if frozen_lake && ca.ice == 0 {
