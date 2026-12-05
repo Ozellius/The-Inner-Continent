@@ -335,49 +335,48 @@ export function drawCover(cv, rivers, count, opts = {}) {
         keep.push(cnt >= minA ? 1 : 0); }
       for (let q = 0; q < PX * PX; q++) face[q] = face[q] && keep[lab[q]] ? 1 : 0; }
     const inFace = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < PX && Y < PX && face[Y * PX + X] === 1; };
-    // the tints: rock taken towards the ground around it (warm on soft rock and limestone)
+    // the marks (user, 5 Dec): no tint on the face, only lines in a rock ink matched to the
+    // ground (warm on soft rock and limestone). Main lines of random length run across the face
+    // (perpendicular to its border, down the fall line); short lines along the border cross
+    // them off-centre, and now and then a second main line shares the cross: decentred crosses
+    // and "H"s. Their density follows the face's width, so a single 20 m band stays light.
     const warm = (k) => cv.R && (cv.R[k] === 1 || cv.R[k] === 2);
-    for (let q = 0; q < PX * PX; q++) {
-      if (!face[q]) continue;
-      const x = q % PX, y = (q / PX) | 0, k = cellAt(x, y), o = q * 3;
-      const tone = warm(k) ? [196, 170, 140] : [178, 172, 164];
-      for (let t = 0; t < 3; t++) rgb[o + t] = rgb[o + t] + (tone[t] - rgb[o + t]) * 0.35;
-    }
-    const inkOf = (k) => warm(k) ? [74, 52, 38] : [48, 44, 42];
-    // a tapered stroke: thick at its head, thin at its tail
-    const stroke = (ax, ay, vx, vy, L, w0, col, a0) => {
-      const n = Math.max(2, Math.ceil(L * 1.5));
-      for (let s2 = 0; s2 <= n; s2++) {
-        const t = s2 / n, x = ax + vx * L * t, y = ay + vy * L * t;
-        if (!inFace(x, y)) break;
-        const w = w0 * (1 - 0.75 * t);
-        put(x, y, col, a0);
-        if (w > 0.7) { put(x - vy * 0.6, y + vx * 0.6, col, a0 * Math.min(1, w - 0.6)); }
-        if (w > 1.2) { put(x + vy * 0.6, y - vx * 0.6, col, a0 * Math.min(1, w - 1.1)); }
-      }
-    };
-    grid(8, 97, (k, r, px, py, wx, wy) => {
+    const inkOf = (k) => warm(k) ? [92, 66, 48] : [56, 52, 50];
+    const seg = (ax, ay, bx, by, col, a0) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s2 = 0; s2 <= n; s2++) { const x = ax + (bx - ax) * s2 / n, y = ay + (by - ay) * s2 / n; if (inFace(x, y)) put(x, y, col, a0); } };
+    // the face's extent along a direction from a point, pixels
+    const reach = (x, y, vx, vy) => { let t = 0; while (t < 200 / mPx && inFace(x + vx * (t + 1), y + vy * (t + 1))) t++; return t; };
+    grid(25, 97, (k, r, px, py, wx, wy) => {
       if (!inFace(px, py)) return;
       const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy); if (sl < 1e-6) return;
-      const i = Math.round(wx * 1000 / 5), j = Math.round(wy * 1000 / 5);
-      if (r > 0.3 + 0.3 * Math.min(1, sl / (CLIFF * 1.5))) return;
-      // spur or gully: the curvature across the slope (convex: a rib, drawn darker)
-      const lap = hs(px + 2, py) + hs(px - 2, py) + hs(px, py + 2) + hs(px, py - 2) - 4 * hs(px, py);
-      const rib = lap < 0, ink = inkOf(k);
-      const ux = -gx / sl, uy = -gy / sl, wob = (hash(i, j, 98) - 0.5) * 0.6;
-      const vx = ux * Math.cos(wob) - uy * Math.sin(wob), vy = ux * Math.sin(wob) + uy * Math.cos(wob);
-      const L = (6 + 14 * hash(i, j, 99) + (rib ? 8 : 0)) / mPx * sc;
-      stroke(px, py, vx, vy, L, rib ? 1.3 * sc : 0.8 * sc, ink, rib ? 0.85 : 0.5);
-      // a ledge: a short stroke along the contour
-      if (hash(i, j, 100) < 0.12) { const l2 = (4 + 5 * hash(i, j, 101)) / mPx * sc, sg = hash(i, j, 102) < 0.5 ? 1 : -1; stroke(px, py, -uy * sg, ux * sg, l2, 0.8 * sc, ink, 0.55); }
+      const ux = -gx / sl, uy = -gy / sl; // down the fall line, across the face
+      const tx = -uy, ty = ux;            // along the border
+      const up = reach(px, py, -ux, -uy), dn = reach(px, py, ux, uy), wid = (up + dn + 1) * mPx; // face width, m
+      // density: a narrow band gets few marks
+      if (r > Math.min(0.6, 0.08 + wid / 120)) return;
+      const i = Math.round(wx * 1000 / 7), j = Math.round(wy * 1000 / 7), hsh = (s3) => hash(i, j, s3);
+      const ink = inkOf(k), a0 = 0.8;
+      // the main line: a random part of the face's width
+      const L = Math.max(3 / mPx, (0.35 + 0.6 * hsh(98)) * (up + dn + 1));
+      const t0 = -up + hsh(99) * Math.max(0, up + dn + 1 - L);
+      const ax = px + ux * t0, ay = py + uy * t0, bx = ax + ux * L, by = ay + uy * L;
+      seg(ax, ay, bx, by, ink, a0);
+      // the cross: short, along the border, at a random point, off-centre
+      const c = 0.2 + 0.6 * hsh(100), cx = ax + ux * L * c, cy = ay + uy * L * c;
+      const cl = (2.5 + 4 * hsh(101)) / mPx * sc, off = (hsh(102) - 0.5) * 0.8;
+      seg(cx - tx * cl * (0.5 + off), cy - ty * cl * (0.5 + off), cx + tx * cl * (0.5 - off), cy + ty * cl * (0.5 - off), ink, a0);
+      // an "H": a second main line at the cross's far end
+      if (hsh(103) < 0.3) {
+        const sx = cx + tx * cl * (0.5 - off), sy = cy + ty * cl * (0.5 - off), L2 = L * (0.5 + 0.4 * hsh(104)), c2 = c * (0.6 + 0.6 * hsh(105));
+        seg(sx - ux * L2 * c2, sy - uy * L2 * c2, sx + ux * L2 * (1 - c2), sy + uy * L2 * (1 - c2), ink, a0);
+      }
     });
     // the top line: face border pixels whose ground just upslope is outside the face
     for (let py = 2; py < PX - 2; py++) for (let px = 2; px < PX - 2; px++) {
       const q = py * PX + px; if (!face[q]) continue;
       if (face[q - 1] && face[q + 1] && face[q - PX] && face[q + PX]) continue;
       const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy) || 1;
-      if (inFace(px + gx / sl * 2, py + gy / sl * 2)) continue;
-      put(px, py, inkOf(cellAt(px, py)), 0.85);
+      if (inFace(px + gx / sl * 1.2, py + gy / sl * 1.2)) continue;
+      put(px, py, inkOf(cellAt(px, py)), 0.8);
     }
   }
   // rivers: lines over the land; intermittent streams dashed pale
