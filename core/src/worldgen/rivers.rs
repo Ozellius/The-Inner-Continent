@@ -45,6 +45,7 @@ impl RPoint {
 }
 
 /// A river between two nodes (source, junction, outlet). Points run downstream.
+#[derive(Clone)]
 pub struct Reach {
     pub pts: Vec<RPoint>,
 }
@@ -98,6 +99,32 @@ fn trunks(reaches: &[Reach]) -> Vec<bool> {
 impl Network {
     pub fn near(&self, ti: usize, tj: usize) -> &[u32] {
         &self.index[tj.min(self.nt - 1) * self.nt + ti.min(self.nt - 1)]
+    }
+
+    /// The water as finally drawn (detail pass): this network's trunks and the streams routed
+    /// at 20 m. The cover reads its banks, green bands and oases from it, so the vegetation
+    /// follows the rivers on the map (user, 6 Dec, TRANSMISSION 262).
+    pub fn with_routed(&self, routed: &[Vec<RPoint>]) -> Network {
+        let mut reaches: Vec<Reach> = Vec::new();
+        let mut trunk = Vec::new();
+        for (ri, r) in self.reaches.iter().enumerate() {
+            if self.trunk.get(ri).copied().unwrap_or(false) {
+                reaches.push(r.clone());
+                trunk.push(true);
+            }
+        }
+        for l in routed {
+            if l.len() >= 2 {
+                reaches.push(Reach { pts: l.clone() });
+                trunk.push(false);
+            }
+        }
+        Network {
+            index: index_of(&reaches, self.nt),
+            reaches,
+            nt: self.nt,
+            trunk,
+        }
     }
 }
 

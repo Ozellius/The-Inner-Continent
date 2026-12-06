@@ -54,13 +54,25 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const sc = symbols === "ground" ? 5 / mPx : 1, stepK = symbols === "ground" ? 1 : mPx / 5;
   const scale = PX / N, kmPx = count / PX;
   const rgb = new Uint8Array(PX * PX * 3);
-  const cellAt = (px, py) => Math.min(N - 1, Math.max(0, Math.floor(py / scale))) * N + Math.min(N - 1, Math.max(0, Math.floor(px / scale)));
-  // heights per pixel (bilinear)
+  // nothing is drawn from a cell's square (user, 6 Dec, TRANSMISSION 262): each pixel's cell is
+  // chosen once on a smooth interpolation of the cells around it (K, below); cell0 is the raw
+  // square, used only to build it
+  const cell0 = (px, py) => Math.min(N - 1, Math.max(0, Math.floor(py / scale))) * N + Math.min(N - 1, Math.max(0, Math.floor(px / scale)));
+  let K = null;
+  const cellAt = (px, py) => K ? K[Math.min(PX - 1, Math.max(0, Math.round(py))) * PX + Math.min(PX - 1, Math.max(0, Math.round(px)))] : cell0(px, py);
+  // heights per pixel: a cubic B-spline through the cells (smooth slopes, so the shading and the
+  // contours show no cell facets)
   const at = (i, j) => E[Math.min(N - 1, Math.max(0, j)) * N + Math.min(N - 1, Math.max(0, i))];
+  const bsW = (t) => { const a = 1 - t; return [a * a * a / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6]; };
   const H = new Float32Array(PX * PX);
-  for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
-    const fx = px / scale - 0.5, fy = py / scale - 0.5, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
-    H[py * PX + px] = (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty;
+  for (let py = 0; py < PX; py++) {
+    const fy = py / scale - 0.5, j = Math.floor(fy), wy = bsW(fy - j);
+    for (let px = 0; px < PX; px++) {
+      const fx = px / scale - 0.5, i = Math.floor(fx), wx = bsW(fx - i);
+      let v = 0;
+      for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) v += wy[b] * wx[a] * at(i - 1 + a, j - 1 + b);
+      H[py * PX + px] = v;
+    }
   }
   const hp = (x, y) => H[Math.min(PX - 1, Math.max(0, Math.round(y))) * PX + Math.min(PX - 1, Math.max(0, Math.round(x)))]; // rounded: symbols sit at fractional pixels
   const isWater = (k) => W[k] === 3 || W[k] === 4 || W[k] === 2 || W[k] === 7; // 7: tarns, thaw lakes (2c-4a)
@@ -81,7 +93,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const landOf = new Int32Array(N * N);
   for (let k = 0; k < N * N; k++) {
     landOf[k] = k;
-    if (W[k] !== 1 && W[k] !== 5 && W[k] !== 6) continue; // streams, seasonal beds, oxbows: drawn as lines
+    if (W[k] !== 1 && W[k] !== 2 && W[k] !== 5 && W[k] !== 6) continue; // streams, rivers, seasonal beds, oxbows: drawn as lines
     const i = k % N, j = (k / N) | 0;
     search: for (let r = 1; r <= 4; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       const a = i + di, b = j + dj;
@@ -124,14 +136,50 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const slipAt = DU ? (px, py) => cellBil(px, py, (k) => SLB[k]) : null;
   const duneAt = DU ? (px, py) => cellBil(px, py, (k) => DU[k]) : null;
   const barchAt = DU ? (px, py) => cellBil(px, py, (k) => (SL[k] >> 1) === 6 ? DU[k] : 0) : null;
-  // cover borders frayed by a small noise (half a cell), so 20 m cells do not show as steps
-  const fray = (px, py, s) => (vnoise(px / (scale * 0.8), py / (scale * 0.8), s) - 0.5) * scale * 1.1;
+  // the smooth cell choice: around each pixel (moved by a small noise, so borders are not too
+  // regular), the 4 x 4 cells are weighed by a Catmull-Rom spline (it passes through the cells,
+  // so a lone cell keeps a round patch); water wins where its weight reaches one half, otherwise
+  // the heaviest kind of ground. Kinds: water, ice, then ground and cover.
+  const kind = (k) => isWater(k) ? -1 : isIce(k) ? -2 : G[landOf[k]] * 64 + V[landOf[k]];
+  const crW = (t) => [(-t * t * t + 2 * t * t - t) / 2, (3 * t * t * t - 5 * t * t + 2) / 2, (-3 * t * t * t + 4 * t * t + t) / 2, (t * t * t - t * t) / 2];
+  const fray = (px, py, s) => (vnoise(px / (scale * 0.8), py / (scale * 0.8), s) - 0.5) * scale * 0.6;
+  K = new Int32Array(PX * PX);
+  const WV = new Float32Array(PX * PX); // the water weight, 0 to 1
+  {
+    const ks = new Int32Array(16), kw = new Float64Array(16), kc = new Int32Array(16), kb = new Float64Array(16);
+    for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+      const sx = px + fray(px, py, 3), sy = py + fray(px, py, 4);
+      const fx = sx / scale - 0.5, fy = sy / scale - 0.5, i = Math.floor(fx), j = Math.floor(fy), wx4 = crW(fx - i), wy4 = crW(fy - j);
+      let nk = 0, wat = 0, bw = -1e9, bk = -1;
+      for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) {
+        // wide river cells take the ground beside them: the river line draws them at their width
+        const c0r = Math.min(N - 1, Math.max(0, j - 1 + b)) * N + Math.min(N - 1, Math.max(0, i - 1 + a)), c0 = W[c0r] === 2 ? landOf[c0r] : c0r, w = wy4[b] * wx4[a], kd = kind(c0);
+        if (kd === -1) { wat += w; if (w > bw) { bw = w; bk = c0; } }
+        let t = 0; while (t < nk && ks[t] !== kd) t++;
+        if (t === nk) { ks[t] = kd; kw[t] = 0; kb[t] = -1e9; nk++; }
+        kw[t] += w; if (w > kb[t]) { kb[t] = w; kc[t] = c0; }
+      }
+      const q = py * PX + px;
+      WV[q] = wat;
+      if (wat >= 0.5 && bk >= 0) { K[q] = bk; continue; }
+      let best = -1, bv = -1e9;
+      for (let t = 0; t < nk; t++) if (ks[t] !== -1 && kw[t] > bv) { bv = kw[t]; best = t; }
+      K[q] = best >= 0 ? kc[best] : cell0(px, py);
+    }
+  }
+  // signed distance to the shore, px (positive in the water), from the water weight's slope
+  const SD = new Float32Array(PX * PX);
   for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
-    const kk = cellAt(px, py), kf = cellAt(px + fray(px, py, 3), py + fray(px, py, 4)), k = isWater(kk) || isWater(kf) ? kk : kf, h = hp(px, py), wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx;
+    const q = py * PX + px, a = WV[q], gx = (WV[py * PX + Math.min(PX - 1, px + 1)] - WV[py * PX + Math.max(0, px - 1)]) / 2, gy = (WV[Math.min(PX - 1, py + 1) * PX + px] - WV[Math.max(0, py - 1) * PX + px]) / 2;
+    SD[q] = Math.max(-9, Math.min(9, (a - 0.5) / Math.max(1e-4, Math.hypot(gx, gy))));
+  }
+  for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+    const k = K[py * PX + px], kk = k, h = hp(px, py), wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx;
     let c;
     if (isWater(k)) {
-      const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isWater(cellAt(px + dx * scale, py + dy * scale)) && cellAt(px + dx * scale, py + dy * scale) !== k);
-      c = W[k] === 2 ? C.waterLine : edge ? C.waterLine : C.water;
+      // the water, with a thin darker line along its shore (OSM), smoothed over a pixel
+      const d = SD[py * PX + px];
+      c = W[k] === 2 ? C.waterLine : mix(C.water, C.waterLine, Math.max(0, Math.min(1, 1.6 - d)) * 0.95);
     } else {
       c = base(k, wx, wy);
       // rock borders blended (user, 5 Dec): a second sample, frayed wider by a two-scale noise,
@@ -155,7 +203,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
       if (isForest(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return !isForest(k2) && !isWater(k2); })) c = C.forestEdge;
       // glacier edge line (2c-4a)
       const ice = isIce(k);
-      if (ice && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isIce(cellAt(px + dx * scale * 0.5, py + dy * scale * 0.5)))) c = C.iceLine;
+      if (ice && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isIce(cellAt(px + dx * 1.6 * sc, py + dy * 1.6 * sc)))) c = C.iceLine;
       // gentle shading (light from the north-west)
       const gx = (hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), gy = (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx), L = [-0.5, -0.5, 0.7071];
       const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
@@ -169,6 +217,9 @@ export function drawCover(cv, rivers, count, opts = {}) {
       else if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, ice ? C.iceLine : rk ? C.rockCi : C.contourIdx, ice ? 0.75 : 0.9);
       else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, ice ? C.iceLine : rk ? C.rockC : C.contour, ice ? 0.45 : 0.6);
       if (crest) c = mix(c, C.duneCrest, 0.85);
+      // the land side of a shore takes part of the shore line (anti-aliasing)
+      const d = SD[py * PX + px];
+      if (d > -1 && WV[py * PX + px] > 0.05) c = mix(c, C.waterLine, Math.max(0, Math.min(1, 1 + d)) * 0.9);
     }
     const q = (py * PX + px) * 3;
     rgb[q] = Math.min(255, c[0]); rgb[q + 1] = Math.min(255, c[1]); rgb[q + 2] = Math.min(255, c[2]);
@@ -299,16 +350,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     // line, darker on spurs and lighter in gullies, a few short strokes along ledges; a thin line
     // along its top. Contours keep showing through it.
     const bs = (t) => { const a = 1 - t; return [a * a * a / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6]; };
-    const Hs = new Float32Array(PX * PX);
-    for (let py = 0; py < PX; py++) {
-      const fy = py / scale - 0.5, j = Math.floor(fy), wy = bs(fy - j);
-      for (let px = 0; px < PX; px++) {
-        const fx = px / scale - 0.5, i = Math.floor(fx), wx = bs(fx - i);
-        let v = 0;
-        for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) v += wy[b] * wx[a] * at(i - 1 + a, j - 1 + b);
-        Hs[py * PX + px] = v;
-      }
-    }
+    const Hs = H; // the same smooth heights as the shading
     const hs = (x, y) => Hs[Math.min(PX - 1, Math.max(0, Math.round(y))) * PX + Math.min(PX - 1, Math.max(0, Math.round(x)))];
     const grad = (x, y) => [(hs(x + 1, y) - hs(x - 1, y)) / (2 * kmPx), (hs(x, y + 1) - hs(x, y - 1)) / (2 * kmPx)];
     // the face: steep bare rock, or a cap's cliff (mesas: the core marks the cells; a 30 m cliff
@@ -371,8 +413,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
     // "rock", rock seen from above: the edges of a noise stretched down the fall line (ribs and
     // masses), steered by the slope direction read at fixed anchors.
     const style = (typeof process !== "undefined" && process.env.CLIFF_STYLE) || "rock";
-    const warm = (k) => cv.R && (cv.R[k] === 1 || cv.R[k] === 2);
-    const inkOf = (k) => warm(k) ? [92, 66, 48] : [56, 52, 50];
+    // one cliff ink everywhere, the high mountains' (user, 6 Dec)
+    const inkOf = () => [56, 52, 50];
     const seg = (ax, ay, bx, by, col, a0, clip) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s2 = 0; s2 <= n; s2++) { const x = ax + (bx - ax) * s2 / n, y = ay + (by - ay) * s2 / n; if (!clip || inFace(x, y)) put(x, y, col, a0); } };
     const reach = (x, y, vx, vy) => { let t = 0; while (t < 200 / mPx && inFace(x + vx * (t + 1), y + vy * (t + 1))) t++; return t; };
     if (style === "cross") grid(25, 97, (k, r, px, py, wx, wy) => {
@@ -469,29 +511,49 @@ export function drawCover(cv, rivers, count, opts = {}) {
       put(px, py, inkOf(cellAt(px, py)), 0.8);
     }
   }
-  // rivers: lines over the land; intermittent streams dashed pale
+  // rivers as smooth lines (OSM, user 6 Dec): each segment a capsule whose radius follows the
+  // width between its ends, covered by distance (anti-aliased, round joins and ends); seasonal
+  // streams dashed by true length with round dash ends; nothing drawn inside lakes or the sea
   const DRYC = [127, 167, 196], RIV = [63, 134, 194];
+  const covP = new Float32Array(PX * PX), covS = new Float32Array(PX * PX);
+  const capsule = (cov, ax, ay, bx, by, ra, rb) => {
+    const r = Math.max(ra, rb), x0 = Math.max(0, Math.floor(Math.min(ax, bx) - r - 1)), x1 = Math.min(PX - 1, Math.ceil(Math.max(ax, bx) + r + 1));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - r - 1)), y1 = Math.min(PX - 1, Math.ceil(Math.max(ay, by) + r + 1));
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+      const d = Math.hypot(x - (ax + dx * t), y - (ay + dy * t)), rr = ra + (rb - ra) * t, v = Math.max(0, Math.min(1, rr + 0.5 - d));
+      const q = y * PX + x; if (v > cov[q]) cov[q] = v;
+    }
+  };
+  const rad = (w) => Math.max(0.6 * sc, w / mPx / 2);
   for (const rv of rivers) {
     let run = 0;
     for (let s = 1; s < rv.length; s++) {
-      const [ax, ay, aw, dry] = rv[s - 1], [bx, by] = rv[s];
-      const seg = Math.hypot(bx - ax, by - ay) / kmPx;
-      run += seg;
-      const i = Math.floor(ax / 0.02), j = Math.floor(ay / 0.02);
-      if (i >= 0 && j >= 0 && i < N && j < N && (W[j * N + i] === 3 || W[j * N + i] === 4)) continue;
+      const [ax, ay, aw, dry] = rv[s - 1], [bx, by, bw] = rv[s];
       const [x1, y1, x2, y2] = [ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx]; // river lines are in km from the window's corner
-      if (dry) {
-        const wash = aw >= 6, on = (wash ? 6 : 3) * sc, off = (wash ? 3 : 2) * sc;
-        if ((run - seg / 2) % (on + off) >= on) continue;
-        thick(x1, y1, x2, y2, wash ? 1.0 * sc : 0.6 * sc, DRYC);
-        continue;
+      const seg = Math.hypot(x2 - x1, y2 - y1);
+      if (x1 < -20 && x2 < -20 || y1 < -20 && y2 < -20 || x1 > PX + 20 && x2 > PX + 20 || y1 > PX + 20 && y2 > PX + 20) { run += seg; continue; }
+      if (!dry) { capsule(covP, x1, y1, x2, y2, rad(aw), rad(bw ?? aw)); run += seg; continue; }
+      // dashes: on for `on` px, off for `off` px, along the line's whole length
+      const wash = aw >= 6, on = (wash ? 6 : 3) * sc, off = (wash ? 3 : 2) * sc, per = on + off, r = wash ? 1.0 * sc : 0.6 * sc;
+      let t = 0;
+      while (t < seg) {
+        const ph = (run + t) % per;
+        if (ph < on) {
+          const e = Math.min(seg, t + (on - ph)), u0 = t / seg, u1 = e / seg;
+          if (e - t > 0.3) capsule(covS, x1 + (x2 - x1) * u0, y1 + (y2 - y1) * u0, x1 + (x2 - x1) * u1, y1 + (y2 - y1) * u1, r * 0.8, r * 0.8);
+          t = e;
+        } else t += per - ph;
       }
-      thick(x1, y1, x2, y2, Math.max(0.6 * sc, aw / mPx / 2), RIV);
+      run += seg;
     }
   }
-  function thick(ax, ay, bx, by, r, col) {
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 2));
-    for (let s = 0; s <= n; s++) { const x = ax + (bx - ax) * s / n, y = ay + (by - ay) * s / n; for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) if (dx * dx + dy * dy <= r * r + 0.25) put(Math.round(x) + dx, Math.round(y) + dy, col); }
+  for (let q = 0; q < PX * PX; q++) {
+    if (!covP[q] && !covS[q]) continue;
+    if (isWater(K[q]) && SD[q] > 1.5) continue; // inside a lake: the water fill shows it
+    const o = q * 3;
+    for (const [cov, col] of [[covS[q], DRYC], [covP[q], RIV]]) if (cov > 0) for (let t = 0; t < 3; t++) rgb[o + t] = rgb[o + t] + (col[t] - rgb[o + t]) * cov;
   }
   return { rgb, PX };
 }

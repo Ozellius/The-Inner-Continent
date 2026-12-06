@@ -73,6 +73,41 @@ fn main() -> ExitCode {
                 for o in &v.oxbows {
                     println!("oxbow {:.2} {:.2}", o.x, o.y);
                 }
+                // gorge stretches (style held, k > 0.5) of 0.5 km or more: start, middle, length
+                let gi = game_core::worldgen::valleys::NAMES
+                    .iter()
+                    .position(|&s| s == "gorge")
+                    .unwrap_or(0) as u8;
+                for (ri, r) in v.at.iter().enumerate() {
+                    let pts = &net.reaches[ri].pts;
+                    let mut i = 0;
+                    while i < r.len() {
+                        if r[i].style == gi && r[i].k > 0.5 {
+                            let s0 = i;
+                            while i < r.len() && r[i].style == gi && r[i].k > 0.5 {
+                                i += 1;
+                            }
+                            let len = (s0..i - 1)
+                                .map(|j| {
+                                    let (a, b) = (
+                                        pts[j.min(pts.len() - 1)],
+                                        pts[(j + 1).min(pts.len() - 1)],
+                                    );
+                                    (b.x - a.x).hypot(b.y - a.y)
+                                })
+                                .sum::<f64>();
+                            if len >= 0.5 {
+                                let m = pts[((s0 + i) / 2).min(pts.len() - 1)];
+                                println!(
+                                    "gorge {:.2} {:.2} length {len:.2} km width {:.1} m",
+                                    m.x, m.y, m.w
+                                );
+                            }
+                        } else {
+                            i += 1;
+                        }
+                    }
+                }
                 for f in &v.fans {
                     // the most the fan raises the ground along its axis, m
                     let gk = g.m / 1000.0;

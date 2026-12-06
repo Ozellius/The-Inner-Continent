@@ -56,6 +56,19 @@ const MIN_LEN: f64 = 0.15;
 const PAR_CELLS: i64 = 2;
 /// Radius of the box blur (two passes) giving the erosion change's local mean, cells.
 const MEAN_R: usize = 3;
+/// Courses from the 100 m pass that the 20 m streams are guided along: reaches draining this
+/// much, km² (the Atlas: only rivers draining 3 km² or more shape the valleys, and valleys
+/// follow the traced course).
+const GUIDE_AREA: f64 = 3.0;
+/// The guide's depth on the routing surface only (never on the ground), km, full within
+/// `GUIDE_IN` of the course and gone at `GUIDE_OUT`, km.
+const GUIDE_DEPTH: f64 = 0.0025;
+const GUIDE_IN: f64 = 0.015;
+const GUIDE_OUT: f64 = 0.045;
+/// Along a guided course the routing surface is also made to descend (the Atlas makes the
+/// course the lowest, always descending, before tracing), unless the ground rises more than
+/// this over the course's level, km: such a ridge is not cut.
+const GUIDE_HOLD: f64 = 0.010;
 
 const NB: [(i64, i64); 8] = [
     (-1, -1),
@@ -656,9 +669,34 @@ pub fn build_from(
         }
     }
     tick("hollows");
-    // 5. streams on the final surface
+    // 5. streams on the final surface. Water passes through lakes and ponds as the 100 m pass
+    // lets it (every lake spills), so a lake's outflow carries the whole basin above it
+    // (TRANSMISSION 262); the sea, the trunks (which carry their own flow) and the sheet's
+    // edge end a course.
     let fin: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
-    let rt = route(&fin, &out, nx, ny, &wt);
+    let out: Vec<u8> = (0..n)
+        .map(|k| {
+            let (i, j) = (k % nx, k / nx);
+            let w = cells[k].water;
+            u8::from(
+                (w != DRY && w != tile::LAKE && w != POND)
+                    || i == 0
+                    || j == 0
+                    || i == nx - 1
+                    || j == ny - 1,
+            )
+        })
+        .collect();
+    // the routing surface: the ground, with a shallow groove along every 100 m course that
+    // shapes a valley (not the trunks, already cut), so the routed river keeps to its valley
+    let (guide, floor) = course_guide(g, net, cx0, cy0, nx, ny, &fin);
+    let rsurf: Vec<f64> = (0..n)
+        .map(|k| (fin[k] - GUIDE_DEPTH * f64::from(guide[k])).min(floor[k]))
+        .collect();
+    drop(guide);
+    drop(floor);
+    let rt = route(&rsurf, &out, nx, ny, &wt);
+    drop(rsurf);
     let rr = |k: usize| rt.r[k] as usize;
     let cell_km2 = CELL_KM * CELL_KM;
     // discharge (km² × m of runoff, as the global pass) and the Atlas head measure
@@ -678,8 +716,9 @@ pub fn build_from(
     }
     let qk = |k: usize| f64::from(q[k]);
     let a = area(&rt);
-    // no channel on ice or on dunes: water soaks into the sand (Atlas `noChan: dunes`)
-    let no_ch = |k: usize| cells[k].ice > 0 || cells[k].dune >= 2.0;
+    // no channel on ice or on dunes (water soaks into the sand, Atlas `noChan: dunes`), nor on
+    // other water (lakes, trunks, ponds), which the flow crosses without a line
+    let no_ch = |k: usize| cells[k].ice > 0 || cells[k].dune >= 2.0 || cells[k].water != DRY;
     let mut inn: Vec<bool> = (0..n)
         .map(|k| out[k] == 0 && f64::from(hq[k]) >= HEAD && !no_ch(k))
         .collect();
@@ -1079,6 +1118,111 @@ pub fn build_from(
         eroded,
         streams,
     }
+}
+
+/// The guide of each sheet cell, 0 to 1: how close it lies to a 100 m course draining
+/// `GUIDE_AREA` or more that is not a trunk; and the course's floor on the routing surface
+/// (km; infinite off the course): its level never rising downstream, held below small rises.
+fn course_guide(
+    g: &Global,
+    net: &Network,
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    fin: &[f64],
+) -> (Vec<f32>, Vec<f64>) {
+    let mut gd = vec![0f32; nx * ny];
+    let mut floor = vec![f64::INFINITY; nx * ny];
+    let area = |x: f64, y: f64| {
+        let n = g.n;
+        let (i, j) = (
+            ((x * 1000.0 / g.m) as usize).min(n - 1),
+            ((y * 1000.0 / g.m) as usize).min(n - 1),
+        );
+        f64::from(g.area[j * n + i])
+    };
+    let (x0, y0) = (cx0 as f64 * CELL_KM, cy0 as f64 * CELL_KM);
+    let (x1, y1) = (x0 + nx as f64 * CELL_KM, y0 + ny as f64 * CELL_KM);
+    let r = (GUIDE_OUT / CELL_KM).ceil() as i64;
+    for (ri, rc) in net.reaches.iter().enumerate() {
+        if net.trunk[ri] || !rc.pts.iter().any(|p| area(p.x, p.y) >= GUIDE_AREA) {
+            continue;
+        }
+        let mut lev = f64::INFINITY;
+        for sg in rc.pts.windows(2) {
+            let (p, q) = (sg[0], sg[1]);
+            if p.x.max(q.x) < x0 - GUIDE_OUT
+                || p.x.min(q.x) > x1 + GUIDE_OUT
+                || p.y.max(q.y) < y0 - GUIDE_OUT
+                || p.y.min(q.y) > y1 + GUIDE_OUT
+                || area(p.x, p.y).max(area(q.x, q.y)) < GUIDE_AREA
+            {
+                continue;
+            }
+            let l = hypot(q.x - p.x, q.y - p.y);
+            let steps = (l / (CELL_KM / 2.0)).ceil().max(1.0) as usize;
+            for st in 0..=steps {
+                let t = st as f64 / steps as f64;
+                let (x, y) = (p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
+                let (ci, cj) = (
+                    (x / CELL_KM).floor() as i64 - cx0 as i64,
+                    (y / CELL_KM).floor() as i64 - cy0 as i64,
+                );
+                if ci >= 0 && cj >= 0 && ci < nx as i64 && cj < ny as i64 {
+                    // the course snaps to the lowest cell beside the line (the 100 m line can
+                    // sit a little up the side of the 20 m valley floor)
+                    let mut k = cj as usize * nx + ci as usize;
+                    for (di, dj) in NB {
+                        let (i, j) = (ci + di, cj + dj);
+                        if i >= 0 && j >= 0 && i < nx as i64 && j < ny as i64 {
+                            let kk = j as usize * nx + i as usize;
+                            if fin[kk] < fin[k] {
+                                k = kk;
+                            }
+                        }
+                    }
+                    // the course's level: the lowest ground met so far around the course (so the
+                    // course lies below the ground beside it and the water cannot leave it),
+                    // unless the ground stands more than GUIDE_HOLD above it (then the course
+                    // starts afresh: a ridge is not cut)
+                    let (ki, kj) = ((k % nx) as i64, (k / nx) as i64);
+                    let mut m3 = fin[k];
+                    for (di, dj) in NB {
+                        let (i, j) = (ki + di, kj + dj);
+                        if i >= 0 && j >= 0 && i < nx as i64 && j < ny as i64 {
+                            m3 = m3.min(fin[j as usize * nx + i as usize]);
+                        }
+                    }
+                    if fin[k] - lev > GUIDE_HOLD {
+                        lev = m3;
+                    }
+                    lev = lev.min(m3);
+                    floor[k] = floor[k].min(lev - GUIDE_DEPTH);
+                } else {
+                    lev = f64::INFINITY;
+                }
+                for dj in -r..=r {
+                    for di in -r..=r {
+                        let (i, j) = (ci + di, cj + dj);
+                        if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
+                            continue;
+                        }
+                        let k = j as usize * nx + i as usize;
+                        let (kx, ky) = (
+                            (cx0 + i as usize) as f64 * CELL_KM + CELL_KM / 2.0,
+                            (cy0 + j as usize) as f64 * CELL_KM + CELL_KM / 2.0,
+                        );
+                        let v = smoothc(GUIDE_OUT, GUIDE_IN, hypot(kx - x, ky - y)) as f32;
+                        if v > gd[k] {
+                            gd[k] = v;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (gd, floor)
 }
 
 /// A routed stream's cell holds no dune, cliff or other ground mark.

@@ -131,7 +131,17 @@ pub fn write_tiles(
     };
     let sheet = if let Some(bk) = &baked {
         let t = std::time::Instant::now();
-        let s = bk.sheet(g, net, lf, sd, ti0 * CELLS, tj0 * CELLS, m, m);
+        // one cell more on each side: the cover reads each cell's slope from its neighbours
+        let world = net.nt * CELLS;
+        let (x0, y0) = (
+            (ti0 * CELLS).saturating_sub(1),
+            (tj0 * CELLS).saturating_sub(1),
+        );
+        let (x1, y1) = (
+            ((ti0 + count) * CELLS + 1).min(world),
+            ((tj0 + count) * CELLS + 1).min(world),
+        );
+        let s = bk.sheet(g, net, lf, sd, x0, y0, x1 - x0, y1 - y0);
         eprintln!("baked square read in {:.1} s", t.elapsed().as_secs_f64());
         Some(s)
     } else {
@@ -156,6 +166,8 @@ pub fn write_tiles(
             s
         })
     };
+    // with a detail sheet the cover follows the water finally drawn (trunks and routed streams)
+    let wnet = sheet.as_ref().map(|s| net.with_routed(&s.streams));
     let ice_at = |cx: usize, cy: usize| match &sheet {
         Some(s) => s.at(cx, cy).map_or(0, |c| c.ice),
         None => super::tile::cell_full(g, net, lf, cx, cy, sd).ice,
@@ -185,6 +197,7 @@ pub fn write_tiles(
                 Some(sh) => window_with(
                     g,
                     net,
+                    wnet.as_ref().unwrap_or(net),
                     lf,
                     (ti0 + ti) * CELLS,
                     (tj0 + tj) * CELLS,

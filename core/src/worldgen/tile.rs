@@ -89,16 +89,18 @@ pub fn window(
     ny: usize,
     sd: f64,
 ) -> Cells {
-    window_with(g, net, lf, cx0, cy0, nx, ny, sd, |cx, cy| {
+    window_with(g, net, net, lf, cx0, cy0, nx, ny, sd, |cx, cy| {
         cell_full(g, net, lf, cx, cy, sd)
     })
 }
 
-/// A window whose cells come from `cell(cx, cy)` (a detail sheet, or `cell_full`).
+/// A window whose cells come from `cell(cx, cy)` (a detail sheet, or `cell_full`); the cover
+/// reads the water near each cell from `wnet` (the 100 m network, or the water finally drawn).
 #[allow(clippy::too_many_arguments)]
 pub fn window_with(
     g: &Global,
     net: &Network,
+    wnet: &Network,
     lf: &Landforms,
     cx0: usize,
     cy0: usize,
@@ -125,15 +127,35 @@ pub fn window_with(
         cliff: vec![0; nx * ny],
         cap: vec![0.0; nx * ny],
     };
+    let outs: Vec<CellOut> = (0..nx * ny)
+        .map(|k| cell(cx0 + k % nx, cy0 + k / nx))
+        .collect();
+    // the 20 m slope of each cell, its neighbours read across the window's edge (the next
+    // tile's cells), so tiles agree: near-vertical walls are bare rock (gorge walls, user 6 Dec)
+    let world = net.nt * CELLS;
+    let e_at = |a: i64, b: i64| -> f64 {
+        if a >= 0 && b >= 0 && (a as usize) < nx && (b as usize) < ny {
+            f64::from(outs[b as usize * nx + a as usize].e)
+        } else {
+            let cx = (cx0 as i64 + a).clamp(0, world as i64 - 1) as usize;
+            let cy = (cy0 as i64 + b).clamp(0, world as i64 - 1) as usize;
+            f64::from(cell(cx, cy).e)
+        }
+    };
     for b in 0..ny {
         for a in 0..nx {
-            let o = cell(cx0 + a, cy0 + b);
+            let o = outs[b * nx + a].clone();
             let (e, w, r) = (o.e, o.water, o.rock);
+            let (ai, bi) = (a as i64, b as i64);
+            let sl20 = hypot(
+                (e_at(ai + 1, bi) - e_at(ai - 1, bi)) / (2.0 * CELL_KM),
+                (e_at(ai, bi + 1) - e_at(ai, bi - 1)) / (2.0 * CELL_KM),
+            );
             let k = b * nx + a;
             c.e[k] = e;
             c.water[k] = w;
             c.rock[k] = r;
-            let mut s = site(g, net, lf, cx0 + a, cy0 + b, e, w, r, sd);
+            let mut s = site(g, net, wnet, lf, cx0 + a, cy0 + b, e, w, r, sd);
             s.bed = o.bed;
             s.fan = o.fan;
             s.ice = o.ice;
@@ -149,6 +171,11 @@ pub fn window_with(
             c.cap[k] = o.cap;
             if o.cliff {
                 s.lf_rock = 1.0;
+            }
+            // rock from about 56° (a scree fringe just below), only where the wall is steep
+            // enough to matter, so gentler ground keeps its cover exactly as before
+            if w == DRY && o.ice == 0 && sl20 > 1.25 {
+                s.lf_rock = s.lf_rock.max(0.3 + 0.3 * smoothc(1.25, 1.6, sl20));
             }
             let cv = cover::cover(g, &s, sd);
             c.ground[k] = cv.ground;
@@ -166,6 +193,7 @@ pub fn window_with(
 pub fn site(
     g: &Global,
     net: &Network,
+    wnet: &Network,
     lf: &Landforms,
     cx: usize,
     cy: usize,
@@ -184,12 +212,12 @@ pub fn site(
         / (2.0 * h);
     let ey = (cubic(&g.e, n, fx, (y + h) / gk - 0.5) - cubic(&g.e, n, fx, (y - h) / gk - 0.5))
         / (2.0 * h);
-    let (stream_d, stream_w) = match nearest_river(net, cx / CELLS, cy / CELLS, x, y) {
+    let (stream_d, stream_w) = match nearest_river(wnet, cx / CELLS, cy / CELLS, x, y) {
         Some((d, _, w, _, _)) => ((d - w / 2000.0).max(0.0), w),
         None => (1.0, 0.0),
     };
     let lfa = landforms::at(lf, g, net, x, y, sd);
-    let (perm_d, perm_w, any_d) = streams_near(net, cx / CELLS, cy / CELLS, x, y, 0.25);
+    let (perm_d, perm_w, any_d) = streams_near(wnet, cx / CELLS, cy / CELLS, x, y, 0.25);
     let near = |r: f64, f: &dyn Fn(usize) -> bool| {
         [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
             .iter()
