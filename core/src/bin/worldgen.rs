@@ -98,9 +98,13 @@ fn main() -> ExitCode {
                                 .sum::<f64>();
                             if len >= 0.5 {
                                 let m = pts[((s0 + i) / 2).min(pts.len() - 1)];
+                                let fl = r[((s0 + i) / 2).min(r.len() - 1)].fl;
                                 println!(
-                                    "gorge {:.2} {:.2} length {len:.2} km width {:.1} m",
-                                    m.x, m.y, m.w
+                                    "gorge {:.2} {:.2} length {len:.2} km width {:.1} m floor {:.0} m",
+                                    m.x,
+                                    m.y,
+                                    m.w,
+                                    m.w + 2000.0 * f64::from(fl)
                                 );
                             }
                         } else {
