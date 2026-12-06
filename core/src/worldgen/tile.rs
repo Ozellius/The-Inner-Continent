@@ -164,6 +164,8 @@ pub fn window_with(
             s.pan = o.pan;
             s.kdry = o.kdry;
             s.lahar = o.lahar;
+            s.delta = o.delta;
+            s.beach = o.beach;
             s.bad = o.bad != 0;
             s.polygons = o.polygons;
             s.debris = o.debris;
@@ -256,6 +258,8 @@ pub fn site(
         pan: false,
         kdry: false,
         lahar: false,
+        delta: false,
+        beach: false,
         bad: false,
         polygons: false,
         debris: false,
@@ -432,6 +436,10 @@ pub struct CellOut {
     pub kdry: bool,
     /// On a lahar floor (detail pass, 2c-4d).
     pub lahar: bool,
+    /// On a delta's new land (detail pass, 2c-4e): marsh where wet enough, never beach.
+    pub delta: bool,
+    /// Beach sand laid by the coast step (a sand barrier, 2c-4e).
+    pub beach: bool,
     /// Bare badland clay (detail pass): its colour set, 0 none (see `badlands`).
     pub bad: u8,
     /// Tilted-bed coordinate on badland clay, or `badlands::NO_BED`.
@@ -499,6 +507,8 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         lahar: false,
+        delta: false,
+        beach: false,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: false,
@@ -843,6 +853,8 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         lahar: false,
+        delta: false,
+        beach: false,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,

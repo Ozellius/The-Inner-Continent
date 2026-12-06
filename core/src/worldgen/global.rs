@@ -398,6 +398,47 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             p[k] = 300.0;
         }
     }
+    // sea cells near land take the climate of the nearest land (up to 3 km out), so the shore
+    // reads no false cold or drought from them, and land the coast step builds on the sea (bars,
+    // deltas, 2c-4e) has a climate: rings outward, each cell the mean of its climate neighbours
+    {
+        let mut has: Vec<bool> = sea.iter().map(|&s| s == 0).collect();
+        for _ in 0..30 {
+            let mut add: Vec<(usize, f32, f32, f32)> = Vec::new();
+            for k in 0..nn {
+                if has[k] {
+                    continue;
+                }
+                let (i, j) = ((k % n) as i64, (k / n) as i64);
+                let (mut sp, mut st, mut sa, mut c) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                for (di, dj) in v2::NEIGH {
+                    let (i2, j2) = (i + di, j + dj);
+                    if i2 < 0 || j2 < 0 || i2 >= n as i64 || j2 >= n as i64 {
+                        continue;
+                    }
+                    let q = j2 as usize * n + i2 as usize;
+                    if has[q] {
+                        sp += p[q];
+                        st += t[q];
+                        sa += t_at[q];
+                        c += 1.0;
+                    }
+                }
+                if c > 0.0 {
+                    add.push((k, sp / c, st / c, sa / c));
+                }
+            }
+            if add.is_empty() {
+                break;
+            }
+            for (k, a, b, d) in add {
+                p[k] = a;
+                t[k] = b;
+                t_at[k] = d;
+                has[k] = true;
+            }
+        }
+    }
 
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)

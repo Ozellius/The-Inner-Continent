@@ -7,6 +7,7 @@
 
 pub mod badlands;
 pub mod biomes;
+pub mod coast;
 pub mod cold;
 pub mod cover;
 pub mod detail;

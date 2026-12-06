@@ -171,6 +171,11 @@ pub fn dolines(
             if sx.hypot(sy) > 0.25 {
                 continue;
             }
+            // near sea level the water table is at the surface: no doline on ground less than
+            // 15 m above the sea (user, 6 Dec: no holes at sea level)
+            if e(cells, k) < 0.015 {
+                continue;
+            }
             // dolines gather in the hollows and combe floors (Atlas limestone massif): a spot not
             // 2 m below the ground 90 m around is kept one time in five
             let ring = (e(cells, k - LOW_CELLS)

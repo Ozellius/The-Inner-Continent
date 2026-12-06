@@ -182,6 +182,10 @@ pub struct Site {
     pub kdry: bool,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
     pub lahar: bool,
+    /// On a delta's new land (2c-4e): marsh where wet enough, never beach.
+    pub delta: bool,
+    /// Sand of a barrier bar (2c-4e).
+    pub beach: bool,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
@@ -267,13 +271,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
             }),
         )
         .min(
-            (fbm(x / 0.25, y / 0.25, sd + 711.0, 2) - 0.58 + 0.2 * f64::from(u8::from(near_w)))
-                / 0.04,
+            ((fbm(x / 0.25, y / 0.25, sd + 711.0, 2) - 0.58 + 0.2 * f64::from(u8::from(near_w)))
+                / 0.04)
+                // a delta's new land is marsh where wet enough (Atlas marshM: DELm)
+                .max(if s.delta { 1.0 } else { -1.0 }),
         )
         .min((t + 6.0) / 1.0)
         .min(if s.kdry { -1.0 } else { 1.0 })
         .min(-rock_m);
-    let beach_m = if s.near_sea && s.e < 0.004 && s.slope < 0.12 {
+    let beach_m = if s.beach || (s.near_sea && !s.delta && s.e < 0.004 && s.slope < 0.12) {
         1.0
     } else {
         -1.0
@@ -311,6 +317,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let ash = s.lahar || super::volcano::ash_m(&g.volc, x, y, s.slope, sd) > 0.0;
     let ground = if fresh_lava {
         G_LAVA
+    } else if s.beach {
+        G_BEACH
     } else if s.bad && s.lf_rock < 0.5 {
         G_BAD
     } else if lap_m > 0.0 {

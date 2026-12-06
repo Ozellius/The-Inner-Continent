@@ -641,6 +641,9 @@ pub fn build_from(
     let blind = super::karst::blind_valleys(g, &mut cells, cx0, cy0, nx, ny, sd, &wt, &sinks);
     drop(sinks);
     tick("blind valleys");
+    // 3f. coasts (2c-4e, Atlas stage 7): cliffs, sand barriers and lagoons, estuaries, deltas
+    let delta_lines = super::coast::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    tick("coasts");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)
         .map(|k| {
@@ -1222,6 +1225,7 @@ pub fn build_from(
                 .then_some([x, y, 0.03, 2.0])
         }))
         .collect();
+    streams.extend(delta_lines);
     Sheet {
         cx0,
         cy0,
@@ -1561,6 +1565,7 @@ fn clear_flags(c: &mut CellOut) {
     c.pan = false;
     c.kdry = false;
     c.lahar = false;
+    c.beach = false;
     c.bad = 0;
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
@@ -1614,7 +1619,8 @@ impl Baked {
         std::fs::write(dir.join("e.f32"), f32s(&e))?;
         let w: Vec<u8> = s.cells.iter().map(|c| c.water).collect();
         std::fs::write(dir.join("water.u8"), w)?;
-        // 1 salt pan, 2 limestone hollow filled dry
+        // 1 salt pan, 2 limestone hollow filled dry, 3 lahar floor, 4 delta land, 5 barrier sand,
+        // 6 sea cliff face
         let pan: Vec<u8> = s
             .cells
             .iter()
@@ -1623,8 +1629,16 @@ impl Baked {
                     1
                 } else if c.kdry {
                     2
+                } else if c.lahar {
+                    3
+                } else if c.delta {
+                    4
+                } else if c.beach {
+                    5
+                } else if c.cliff && c.water == DRY && c.mk == 0.0 {
+                    6
                 } else {
-                    3 * u8::from(c.lahar)
+                    0
                 }
             })
             .collect();
@@ -1781,6 +1795,12 @@ impl Baked {
             c.pan = self.pan.get(k).is_some_and(|&v| v == 1);
             c.kdry = self.pan.get(k).is_some_and(|&v| v == 2);
             c.lahar = self.pan.get(k).is_some_and(|&v| v == 3);
+            c.delta = self.pan.get(k).is_some_and(|&v| v == 4);
+            c.beach = self.pan.get(k).is_some_and(|&v| v == 5);
+            if self.pan.get(k).is_some_and(|&v| v == 6) {
+                c.cliff = true;
+                c.cap = c.e;
+            }
             c.bad = self.bad.get(k).copied().unwrap_or(0);
             c.badu = self.badu.get(k).copied().unwrap_or(super::badlands::NO_BED);
             c
