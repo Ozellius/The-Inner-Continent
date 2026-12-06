@@ -46,7 +46,7 @@ Add items as they are found. Do not remove an item without recording what happen
 | W36 | Badland ridge tops above the rim show as narrow light rock bands, heavier than the Atlas's thin rim cliff | same world, windows 27 69, 52 82 | The flattened cap stays steep on narrow crests; kept as the rim cliff for now |
 | W37 | Badland details of the Atlas not built: darker solid washes (v36), hoodoos under pink rims, turf and pines on badland flats where rain allows | badland windows | Next badland pass |
 | W38 | Badlands not yet seen on the wetter test world (T20 W1, about 570 km² of badland country near window 52 96) | `G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5` | Needs a rebake (4 min) |
-| W39 | A ring structure closes a basin: its centre fills flat and becomes a salt pan | `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` window 64 7 | Plausible, but the Atlas ring has a plain centre; a gap in the inner ring would drain it |
+| W39 | A ring structure closes a basin: its centre fills flat and becomes a salt pan | `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` window 64 7 | Resolved 6 Dec (TRANSMISSION 270): every ring keeps a breach, the centre drains |
 | W40 | A ring near the coast is cut by the sea (only its centre is checked for land) | same world, window 30 3 | Placement checks one point |
 | W41 | On W3 most rocky-desert regions are hilly or mesa country, so ridges stand on slopes and among mesa cliffs; the Atlas's rocky desert is a plain | same world | Placement follows the Atlas's rain and rock rule only |
 

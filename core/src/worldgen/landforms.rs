@@ -523,11 +523,10 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
                     }
                     for q in 0..=180 {
                         let t = q as f64 / 180.0 * std::f64::consts::TAU;
-                        lf.line.push([
-                            rx + lf.r * rr * cos(t),
-                            ry + lf.r * rr * sin(t) / 1.15,
-                            0.0,
-                        ]);
+                        // the crest where the ring stands: its wandering radius
+                        let rw = (rr - ring_wob(t, items.len() as f64, sd)) * lf.r;
+                        lf.line
+                            .push([rx + rw * cos(t), ry + rw * sin(t) / 1.15, 0.0]);
                     }
                 }
                 let reach = lf.r * 1.6 + TAIL;
@@ -625,7 +624,33 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
 
 /// A rock ridge's sideways wobble at `a` km along it (Atlas: 30 px over 200 px).
 fn ridge_wob(a: f64, id: f64, sd: f64) -> f64 {
+    // plus a quicker, smaller wave (user, 6 Dec: more natural)
     0.15 * (fbm(a / 1.0, id, sd + 1183.0, 2) - 0.5)
+        + 0.06 * (fbm(a / 0.18, id + 0.5, sd + 1193.0, 2) - 0.5)
+}
+
+/// A ring's radius wanders around it (user, 6 Dec: rings more irregular), as a share of its
+/// radius: a slow wave of about ±12% around the ring.
+fn ring_wob(t: f64, id: f64, sd: f64) -> f64 {
+    0.24 * (fbm(cos(t) * 1.4 + id * 3.7, sin(t) * 1.4, sd + 1186.0, 2) - 0.5)
+}
+
+/// How much of ring n stands at angle t (user, 6 Dec: rings breached): the height varies
+/// along it, gaps open where a slow noise is low, and one breach is always cut (so the
+/// centre drains instead of filling as a pan).
+fn ring_keep(t: f64, n: f64, id: f64, sd: f64) -> f64 {
+    let (c, s) = (cos(t), sin(t));
+    let vary = 0.55 + 0.6 * fbm(c * 2.0 + n * 5.0, s * 2.0 + id, sd + 1187.0, 2);
+    let gaps = smoothc(
+        0.24,
+        0.33,
+        fbm(c * 2.6 + n * 9.0, s * 2.6 + id, sd + 1188.0, 2),
+    );
+    let tb = h2(id, n, sd + 1189.0) * std::f64::consts::TAU;
+    let d = (t - tb).rem_euclid(std::f64::consts::TAU);
+    let d = d.min(std::f64::consts::TAU - d);
+    let breach = smoothc(0.12, 0.3, d);
+    (vary * gaps * breach).min(1.0)
 }
 
 /// Bare rock of the rocky-desert ridges and rings at a point (Atlas RKX), before the gaps.
@@ -699,17 +724,25 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
                 return (0.0, 0.0);
             }
             let b = -du * rs + dv * rc - off - bend * a * a - ridge_wob(a, si, sd);
-            if b.abs() > lf.w * 3.0 {
+            // width and height vary along the ridge (user, 6 Dec: more natural), and the crest
+            // is rough
+            let wv = lf.w * (0.55 + 0.9 * fbm(a / 0.35, si * 2.3, sd + 1190.0, 2));
+            if b.abs() > wv * 3.0 {
                 return (0.0, 0.0);
             }
             let end = smoothc(len / 2.0 + 0.15, len / 2.0 - 0.3, a.abs());
             let seg = smoothc(0.32, 0.4, fbm(a / lf.seg, si * 5.0, sd + 1184.0, 2));
-            let prof = (1.0 - pow(b.abs() / (lf.w * 1.6), 1.5)).max(0.0);
-            let hh = lf.h * end * seg * prof;
+            let prof = (1.0 - pow(b.abs() / (wv * 1.6), 1.5)).max(0.0);
+            let vary = (0.5 + 1.0 * fbm(a / 0.45, si * 1.7, sd + 1191.0, 2))
+                * (0.8 + 0.4 * fbm(x / 0.06, y / 0.06, sd + 1192.0, 2));
+            let hh = lf.h * end * seg * prof * vary;
             (hh, smoothc(0.002, 0.008, hh))
         }
         RING => {
-            let rr = hypot(x - lf.x, (y - lf.y) * 1.15) / lf.r
+            let (dx, dy) = (x - lf.x, (y - lf.y) * 1.15);
+            let t = atan2(dy, dx);
+            let rr = hypot(dx, dy) / lf.r
+                + ring_wob(t, si, sd)
                 + 0.06 * (fbm(x / 0.2, y / 0.2, sd + 1185.0, 2) - 0.5);
             if rr > 1.6 {
                 return (0.0, 0.0);
@@ -717,7 +750,9 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
             let rings = cos(rr * std::f64::consts::PI * 3.2).max(0.0)
                 * smoothc(1.5, 1.1, rr)
                 * smoothc(0.15, 0.4, rr);
-            let hr = lf.h * pow(rings, 2.5);
+            // which ring (0 inner, 1 outer): each varies in height and is breached
+            let n = if rr < 0.94 { 0.0 } else { 1.0 };
+            let hr = lf.h * pow(rings, 2.5) * ring_keep(t, n, si, sd);
             (hr, smoothc(0.003, 0.012, hr))
         }
         TOR => {
