@@ -87,6 +87,9 @@ pub struct Global {
     pub tex_amp: Vec<f32>,
     /// Volcanoes at their real size and the lava flows of the young ones (2c-4d).
     pub volc: super::volcano::Volc,
+    /// The volcanoes' radial ravines sampled at 100 m, km deep: in the surface, so rivers are
+    /// traced down them; the tiles swap this sampling for the exact ravines.
+    pub vrav: Vec<f32>,
 }
 
 impl Global {
@@ -272,6 +275,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let mut age = vec![0f32; nn];
     let mut lake_hint = vec![0f32; nn];
     let mut vb = vec![0f32; nn];
+    let mut vrav = vec![0f32; nn];
+    let mut vrav_post = vec![0f32; nn];
     let mut kf = vec![1f64; nn]; // erodibility factor of the inner ground
     let mut fab_c = vec![0f32; nn];
     let mut fab_s = vec![0f32; nn];
@@ -300,11 +305,25 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 // the coast stays where the sheet put it
                 if b > 0.0 { b } else { ground(fx, fy) }
             };
-            let mut vbody = 0.0;
+            // (large edifices before the erosion, small vents and calderas after it)
+            let (mut vbody, mut vbody_pre, mut rav_pre) = (0.0, 0.0, 0.0);
+            let mut near = false;
             for (v, &rv) in vents.iter().zip(&reach) {
                 if (x - v.x).abs() < rv && (y - v.y).abs() < rv {
-                    vbody += super::volcano::body(v, x, y).0;
+                    let hh = super::volcano::body(v, x, y).0;
+                    vbody += hh;
+                    if super::volcano::is_large(v) {
+                        vbody_pre += hh;
+                    }
+                    near = true;
                 }
+            }
+            if near {
+                use super::volcano::{is_large, ravine_cell};
+                rav_pre = ravine_cell(&vents, &reach, x, y, gk / 2.0, is_large);
+                let post = ravine_cell(&vents, &reach, x, y, gk / 2.0, |v| !is_large(v));
+                vrav[k] = rav_pre.max(post) as f32;
+                vrav_post[k] = post as f32;
             }
             if sf > 0.5 {
                 sea[k] = 1;
@@ -356,8 +375,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 base + hills + 0.7 * amp * (tex - 0.5) * 2.0 + bump * hd.clamp(-1.2, 1.2) / 1.2;
             kf[k] = 1.0 + (exp(-hd).clamp(0.25, 4.0) - 1.0) * relief;
             h -= 0.012 * lk; // a lake keeps a basin so it fills again at 100 m
-            e[k] = h.max(0.002) as f32;
-            vb[k] = vbody as f32;
+            e[k] = (h + vbody_pre - rav_pre).max(0.002) as f32;
+            vb[k] = (vbody - vbody_pre) as f32;
             p[k] = linear(&p_w, nw, fx, fy) as f32;
             t[k] = linear(&t_w, nw, fx, fy) as f32;
             t_at[k] = linear(&e_w, nw, fx, fy) as f32;
@@ -403,12 +422,13 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         sd + 420.0,
         &opts,
     );
-    // the volcanic edifices stand on the eroded ground (Proposed): the 100 m erosion runs on
+    // small vents and calderas stand on the eroded ground (Proposed): the 100 m erosion runs on
     // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
-    // Atlas ravines, deeper with age, in the tiles. A cone in a valley dams it (lakes below).
+    // Atlas ravines, deeper with age. A cone in a valley dams it (lakes below). Their ravines
+    // are in the 100 m surface too, so the rivers are traced down them, not across their ribs.
     for k in 0..nn {
         if sea[k] == 0 {
-            e[k] = (e[k] + vb[k]).max(0.002);
+            e[k] = (e[k] + vb[k] - vrav_post[k]).max(0.002);
         }
     }
 
@@ -619,6 +639,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         tex_none,
         tex_bal,
         tex_amp,
+        vrav,
     }
 }
 

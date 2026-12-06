@@ -651,7 +651,19 @@ pub fn cell_stage(
     // volcanoes (2c-4d): the fine parts before erosion, the lava flows after it
     // (craters: filled for the erosion, dug out after it)
     let crat = super::volcano::crater(&g.volc.vents, x, y);
-    let vfine = || super::volcano::fine_all(&g.volc.vents, x, y, sd) + crat;
+    // (the 100 m surface carries the ravines as sampled there: swapped for the exact ones)
+    // near a traced river the ravines stay as sampled there (`kr` 0), so the river keeps the
+    // trough it was traced down
+    let vfine = |kr: f64| {
+        let (a, gd) = super::volcano::fine_all(&g.volc.vents, x, y, sd);
+        a + crat + kr * (cubic(&g.vrav, n, fx, fy) - gd)
+    };
+    let rav_k = |riv: &Option<(f64, f64, f64, f64, u32)>| {
+        riv.map_or(1.0, |(d, _, w, _, _)| {
+            let hw = w / 2000.0;
+            smoothc(hw + 0.04, hw + 0.18, d)
+        })
+    };
     let lava_th = || super::volcano::lava(&g.volc, x, y, sd).0 - crat;
     let (mut e, ms, va, riv) = match st {
         Stage::Legacy => {
@@ -661,7 +673,7 @@ pub fn cell_stage(
                 + super::karst::tower(g, net, x, y, rock, sd)
                 + ra_add
                 + da.add
-                + vfine()
+                + vfine(rav_k(&nearest_river(net, ti, tj, x, y)))
                 + lava_th();
             // mesas and buttes (2c-4b): the height goes through the beds' stair; caps stay smooth
             let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
@@ -708,7 +720,7 @@ pub fn cell_stage(
                         smoothc(hw, hw + BANK, d)
                     });
                     (
-                        base + ra_add + vfine() + 2.0 * amp * tex * calm,
+                        base + ra_add + vfine(rav_k(&riv)) + 2.0 * amp * tex * calm,
                         ms,
                         va,
                         riv,

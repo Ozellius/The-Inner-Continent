@@ -363,7 +363,7 @@ fn dome_u(v: &Vent, dx: f64, dy: f64, th: f64) -> f64 {
 /// The fine parts of all vents at (x, y), km: hummocks and lava-dome ridges added, the deepest
 /// ravine taken off (where the ravines of two volcanoes cross, summing them would dig pits),
 /// and a little roughness on the bodies, once for their total height.
-pub fn fine_all(vents: &[Vent], x: f64, y: f64, sd: f64) -> f64 {
+pub fn fine_all(vents: &[Vent], x: f64, y: f64, sd: f64) -> (f64, f64) {
     let (mut add, mut gd, mut hh) = (0.0, 0.0f64, 0.0);
     let mut near = false;
     for v in vents {
@@ -377,10 +377,45 @@ pub fn fine_all(vents: &[Vent], x: f64, y: f64, sd: f64) -> f64 {
         }
     }
     if !near {
-        return 0.0;
+        return (0.0, 0.0);
     }
     // (the old ±10% bumps made 180 m humps on a big cone and hid its shape)
-    add - gd + (0.1 * hh.abs()).min(0.015) * 2.0 * (fbm(x / 0.15, y / 0.15, sd + 1347.0, 2) - 0.5)
+    let rough = (0.1 * hh.abs()).min(0.015) * 2.0 * (fbm(x / 0.15, y / 0.15, sd + 1347.0, 2) - 0.5);
+    (add + rough, gd)
+}
+
+/// Large edifices (stratovolcanoes, shields) are stamped before the 100 m erosion, which joins
+/// their ravines and the rivers into one network; small vents and calderas after it.
+pub fn is_large(v: &Vent) -> bool {
+    matches!(v.kind, Kind::Strato | Kind::Shield)
+}
+
+/// The deepest ravine at (x, y) averaged over a 100 m cell (3 × 3 samples), km: the ravine
+/// floors are narrower than a cell, so a single sample would put rivers on and off them. Only
+/// the vents `pick` keeps.
+pub fn ravine_cell(
+    vents: &[Vent],
+    reach: &[f64],
+    x: f64,
+    y: f64,
+    half: f64,
+    pick: fn(&Vent) -> bool,
+) -> f64 {
+    let mut s = 0.0;
+    for j in -1..=1 {
+        for i in -1..=1 {
+            let px = x + f64::from(i) * half * 2.0 / 3.0;
+            let py = y + f64::from(j) * half * 2.0 / 3.0;
+            let mut gd = 0.0f64;
+            for (v, &rv) in vents.iter().zip(reach) {
+                if pick(v) && (px - v.x).abs() < rv && (py - v.y).abs() < rv {
+                    gd = gd.max(fine(v, px, py).1);
+                }
+            }
+            s += gd;
+        }
+    }
+    s / 9.0
 }
 
 /// The fine parts of a vent at (x, y), km: what it adds (collapse hummocks, the ridges of a
