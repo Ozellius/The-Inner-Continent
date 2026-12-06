@@ -162,6 +162,7 @@ pub fn window_with(
             s.moraine = o.moraine;
             s.drained = o.drained;
             s.pan = o.pan;
+            s.kdry = o.kdry;
             s.bad = o.bad != 0;
             s.polygons = o.polygons;
             s.debris = o.debris;
@@ -252,6 +253,7 @@ pub fn site(
         moraine: false,
         drained: false,
         pan: false,
+        kdry: false,
         bad: false,
         polygons: false,
         debris: false,
@@ -424,6 +426,8 @@ pub struct CellOut {
     pub drained: bool,
     /// On a salt pan: a closed hollow of dry country filled flat (detail pass).
     pub pan: bool,
+    /// On a limestone hollow filled dry (detail pass, Atlas KDRY): no marsh.
+    pub kdry: bool,
     /// Bare badland clay (detail pass): its colour set, 0 none (see `badlands`).
     pub bad: u8,
     /// Tilted-bed coordinate on badland clay, or `badlands::NO_BED`.
@@ -489,6 +493,7 @@ pub fn cell_stage(
         moraine: false,
         drained: false,
         pan: false,
+        kdry: false,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: false,
@@ -806,6 +811,7 @@ pub fn cell_stage(
         moraine: ca.moraine && water == DRY,
         drained: ca.drained && water == DRY,
         pan: false,
+        kdry: false,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,

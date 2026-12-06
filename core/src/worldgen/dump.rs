@@ -240,6 +240,24 @@ pub fn write_tiles(
     fs::write(dir.join("slip.u8"), &slip)?;
     fs::write(dir.join("cliff.u8"), &cliff)?;
     write_f32(&dir.join("cap.f32"), &cap)?;
+    // the tectonic strike, radians (karst pavement joints run along it, Atlas lapiaz)
+    if ground.contains(&super::cover::G_LAP) {
+        let gk = g.m / 1000.0;
+        let mut strike = vec![0f32; m * m];
+        for j in 0..m {
+            for i in 0..m {
+                let (x, y) = (
+                    (ti0 * CELLS + i) as f64 * 0.02 + 0.01,
+                    (tj0 * CELLS + j) as f64 * 0.02 + 0.01,
+                );
+                let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+                let c = super::cover::lin(&g.fab_c, g.n, fx, fy);
+                let s = super::cover::lin(&g.fab_s, g.n, fx, fy);
+                strike[j * m + i] = (0.5 * s.atan2(c)) as f32;
+            }
+        }
+        write_f32(&dir.join("strike.f32"), &strike)?;
+    }
     // badlands (detail pass only): colour set, tilted-bed coordinate, rills (km from the corner)
     if let Some(sh) = &sheet {
         let mut bad = vec![0u8; m * m];

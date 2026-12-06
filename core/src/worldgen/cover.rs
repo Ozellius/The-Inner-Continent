@@ -39,9 +39,11 @@ pub const G_BEACH: u8 = 18;
 pub const G_BOG: u8 = 20;
 pub const G_FAN: u8 = 22;
 /// A salt pan (2c-4b): the flat white floor of a closed hollow in dry country.
-pub const G_SALT: u8 = 23;
+pub const G_SALT: u8 = 10;
 /// Bare badland clay (2c-4b): gullied soft beds below a rim.
-pub const G_BAD: u8 = 24;
+pub const G_BAD: u8 = 9;
+/// Karst pavement (2c-4c): bare limestone cut by joints (lapiaz).
+pub const G_LAP: u8 = 23;
 
 /// Vegetation codes (rows of vegetation_types.csv).
 pub const V_NONE: u8 = 0;
@@ -172,6 +174,8 @@ pub struct Site {
     pub drained: bool,
     /// On a salt pan floor (2c-4b).
     pub pan: bool,
+    /// On a limestone hollow filled dry: its water sinks away, so no marsh (2c-4c, Atlas KDRY).
+    pub kdry: bool,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
@@ -261,6 +265,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
                 / 0.04,
         )
         .min((t + 6.0) / 1.0)
+        .min(if s.kdry { -1.0 } else { 1.0 })
         .min(-rock_m);
     let beach_m = if s.near_sea && s.e < 0.004 && s.slope < 0.12 {
         1.0
@@ -276,11 +281,28 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         .max((s.tail - 1.0) / 0.8)
         .min(-rock_m);
 
+    // karst pavement (Atlas limestone massif sheet: a bare dip-slope plateau with lapiaz):
+    // limestone that holds no soil, above the tree line, on ground gentler than a face, out of
+    // the drainage lines (the combe floors keep their turf), in patches; never under glacial or
+    // river deposits
+    let tl0 = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
+    let covered = s.moraine || s.bed || s.outwash || s.fan || s.drained || s.polygons || s.pan;
+    let lap_m = if s.rock == super::v2::LIMESTONE && !covered && !s.kdry {
+        ((tl0 - 0.2 - t) / 0.6)
+            .min((0.45 - s.slope) / 0.08)
+            .min((s.any_d - 0.03) / 0.01)
+            .min((fbm(x / 0.35, y / 0.35, sd + 760.0, 3) - 0.47) / 0.05)
+    } else {
+        -1.0
+    };
+
     // ground, in the prototype's order
     // bare badland clay covers the slope rock (Atlas: the badland fill is laid over the rock and
     // no cliff is drawn below the rim); a mesa cap's cliff stays rock
     let ground = if s.bad && s.lf_rock < 0.5 {
         G_BAD
+    } else if lap_m > 0.0 {
+        G_LAP
     } else if rock_m > 0.0 {
         G_ROCK
     } else if s.pan {
@@ -310,7 +332,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     };
     if matches!(
         ground,
-        G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT | G_BAD
+        G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT | G_BAD | G_LAP
     ) || s.wet_cell
     {
         return Cover::bare(ground);
@@ -429,7 +451,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
 }
 
 /// Bilinear read of a grid of the global pass.
-fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
+pub(super) fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
     let fx = fx.clamp(0.0, n as f64 - 1.0);
     let fy = fy.clamp(0.0, n as f64 - 1.0);
     let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
@@ -463,6 +485,9 @@ mod tests {
             (G_ICEFALL, "icefall"),
             (G_MORAINE, "moraine"),
             (G_POLYGONS, "polygons"),
+            (G_SALT, "salt"),
+            (G_BAD, "badlands"),
+            (G_LAP, "lapiaz"),
         ] {
             assert_eq!(g[code as usize].id, id, "ground code {code}");
         }

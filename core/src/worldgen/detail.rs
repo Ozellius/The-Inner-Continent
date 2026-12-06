@@ -636,6 +636,11 @@ pub fn build_from(
     // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
     let mut dol = super::karst::dolines(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
     tick("dolines");
+    // 3e. blind valleys: streams coming onto a limestone mass sink at a swallow hole
+    let sinks: Vec<usize> = dol.iter().map(|d| d.sink).collect();
+    let blind = super::karst::blind_valleys(g, &mut cells, cx0, cy0, nx, ny, sd, &wt, &sinks);
+    drop(sinks);
+    tick("blind valleys");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)
         .map(|k| {
@@ -646,6 +651,9 @@ pub fn build_from(
         .collect();
     for d in &dol {
         out[d.sink] = 1;
+    }
+    for &k in &blind {
+        out[k] = 1;
     }
     {
         let e0: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
@@ -738,6 +746,7 @@ pub fn build_from(
                 } else if cells[k].water == DRY {
                     cells[k].e = rt.h[k] as f32;
                     cells[k].pan = pan;
+                    cells[k].kdry = karst;
                 }
             }
         }
@@ -761,9 +770,12 @@ pub fn build_from(
             )
         })
         .collect();
-    // streams end in dolines (swallow holes)
+    // streams end in dolines and blind valleys (swallow holes)
     for d in &dol {
         out[d.sink] = 1;
+    }
+    for &k in &blind {
+        out[k] = 1;
     }
     // the routing surface: the ground, with a shallow groove along every 100 m course that
     // shapes a valley (not the trunks, already cut), so the routed river keeps to its valley
@@ -1194,6 +1206,19 @@ pub fn build_from(
                 .is_some_and(|p| (p.x - d.x).hypot(p.y - d.y) < d.r + 0.03)
         });
     }
+    // [x, y, radius, kind]: kind 0 a doline, 1 a doline with a swallow hole, 2 the swallow hole
+    // of a blind valley (no doline outline)
+    let dolines = dol
+        .iter()
+        .map(|d| [d.x, d.y, d.r, f64::from(u8::from(d.swallow))])
+        .chain(blind.iter().filter_map(|&k| {
+            let (x, y) = pos(k);
+            streams
+                .iter()
+                .any(|l| l.last().is_some_and(|p| (p.x - x).hypot(p.y - y) < 0.05))
+                .then_some([x, y, 0.03, 2.0])
+        }))
+        .collect();
     Sheet {
         cx0,
         cy0,
@@ -1203,10 +1228,7 @@ pub fn build_from(
         eroded,
         streams,
         rills: bad.rills,
-        dolines: dol
-            .iter()
-            .map(|d| [d.x, d.y, d.r, f64::from(u8::from(d.swallow))])
-            .collect(),
+        dolines,
     }
 }
 
@@ -1534,6 +1556,7 @@ fn clear_flags(c: &mut CellOut) {
     c.moraine = false;
     c.drained = false;
     c.pan = false;
+    c.kdry = false;
     c.bad = 0;
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
@@ -1552,7 +1575,8 @@ pub struct Baked {
     pub eroded: Vec<f32>,
     pub e: Vec<f32>,
     pub water: Vec<u8>,
-    /// Salt pan cells (1), from the hollow step; absent in older bakes.
+    /// Salt pan cells (1) and limestone hollows filled dry (2), from the hollow step; absent
+    /// in older bakes.
     pub pan: Vec<u8>,
     /// Badland colour set (0 none) and tilted-bed coordinate, and the rills; absent in older
     /// bakes.
@@ -1586,7 +1610,12 @@ impl Baked {
         std::fs::write(dir.join("e.f32"), f32s(&e))?;
         let w: Vec<u8> = s.cells.iter().map(|c| c.water).collect();
         std::fs::write(dir.join("water.u8"), w)?;
-        let pan: Vec<u8> = s.cells.iter().map(|c| u8::from(c.pan)).collect();
+        // 1 salt pan, 2 limestone hollow filled dry
+        let pan: Vec<u8> = s
+            .cells
+            .iter()
+            .map(|c| if c.pan { 1 } else { 2 * u8::from(c.kdry) })
+            .collect();
         std::fs::write(dir.join("pan.u8"), pan)?;
         let bad: Vec<u8> = s.cells.iter().map(|c| c.bad).collect();
         std::fs::write(dir.join("bad.u8"), bad)?;
@@ -1737,7 +1766,8 @@ impl Baked {
             }
             c.e = self.e[k];
             c.water = self.water[k];
-            c.pan = self.pan.get(k).is_some_and(|&v| v != 0);
+            c.pan = self.pan.get(k).is_some_and(|&v| v == 1);
+            c.kdry = self.pan.get(k).is_some_and(|&v| v == 2);
             c.bad = self.bad.get(k).copied().unwrap_or(0);
             c.badu = self.badu.get(k).copied().unwrap_or(super::badlands::NO_BED);
             c

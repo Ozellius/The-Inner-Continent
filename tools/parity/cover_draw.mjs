@@ -21,7 +21,7 @@ const CLIFF = 1.68, CLIFF_V = 2.0;
 // rock hatching slopes, absolute so tiles stay seamless: the Atlas uses sheet quantiles (s50, s85 = q88 >= 0.55, s95 = q96 >= 0.8,
 // cliffs above 1.05 s95, no contours above q98.5); these are those quantiles measured on 20 m mountain windows (T14, T20, 5 Dec)
 const S50 = 0.7, S85 = 1.3, S95 = 1.6;
-const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 23, G_BAD = 24;
+const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
 const F_CONIFER = 1, F_TROPICAL = 2;
 
@@ -131,6 +131,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_SALT) return C.salt; // salt pan floor (as drawn on the Atlas render)
     if (g === G_BAD) return badPal(k)[0]; // bare badland clay, in its colour set (Atlas pals)
     if (g === G_SAND || g === G_BEACH) return C.sand;
+    if (g === G_LAP) return C.rock; // karst pavement: bare limestone (Atlas rock fill)
     if (g === G_ROCK || g === G_SCREE) return cv.A && cv.A[k] > 64 ? C.rockHi : C.rock; // high-mountain rock is warmer (Atlas hiMtn)
     if (g === G_GRAVEL) return C.gravel;
     if (g === G_FAN) return C.fan;
@@ -293,6 +294,12 @@ export function drawCover(cv, rivers, count, opts = {}) {
   grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
   // marsh marks: a base line with three stalks
   grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
+  // karst pavement (Atlas lapiaz): short joints along the strike, on a 25 m grid, 55% kept
+  grid(25, 91, (k, r, px, py) => {
+    if (G[k] !== G_LAP || r > 0.55) return;
+    const a = (cv.STR ? cv.STR[k] : Math.PI / 2) + (r / 0.55 - 0.5) * 0.25, h = 1.6 * sc;
+    line(px - Math.cos(a) * h, py - Math.sin(a) * h, px + Math.cos(a) * h, py + Math.sin(a) * h, [142, 133, 119], 0.75);
+  });
   // scree dots
   grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.45) put(px, py, C.scree); });
   // gravel beds: fine grey dots; fans: sparse tan dots (2c-3)
@@ -677,6 +684,13 @@ export function drawCover(cv, rivers, count, opts = {}) {
     for (const [dx, dy, r, sw] of cv.DOL) {
       const cx = dx / kmPx, cy = dy / kmPx, rx = Math.max(1.5 * sc, r * 0.7 / kmPx), ry = Math.max(1.1 * sc, r * 0.5 / kmPx);
       if (cx < -rx || cy < -ry || cx > PX + rx || cy > PX + ry) continue;
+      if (sw === 2) {
+        // the swallow hole of a blind valley: the funnel alone, a little larger (Atlas cave zone)
+        const rr = 3.4 * sc;
+        for (const o of [0, 0.7]) { line(cx - rr + o, cy - rr, cx + o, cy + rr * 0.6, SWC, 1); line(cx + o, cy + rr * 0.6, cx + rr + o, cy - rr, SWC, 1); }
+        disc(cx, cy + 2 * sc, 1.3 * sc, SWD);
+        continue;
+      }
       const nseg = Math.max(16, Math.ceil(rx * 2));
       for (let a = 0; a < nseg; a++) {
         const t0 = a / nseg * 6.2832, t1 = (a + 1) / nseg * 6.2832;

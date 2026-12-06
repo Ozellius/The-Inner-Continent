@@ -51,8 +51,11 @@ Add items as they are found. Do not remove an item without recording what happen
 | W41 | On W3 most rocky-desert regions are hilly or mesa country, so ridges stand on slopes and among mesa cliffs; the Atlas's rocky desert is a plain | same world | Placement follows the Atlas's rain and rock rule only |
 | W42 | Tower cliff rings are drawn on one side of most towers only (the slope rule), not all around as on the Atlas | `G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5` window 6 55 | Cliffs come from the slope thresholds |
 | W43 | Dolines are single 20 m pits (20 to 50 m radius on 20 m cells): their relief barely shows; the outline symbol carries them | W1 T20 window 19 58 | Cell size |
-| W44 | Karst not yet built: dry valleys and blind valleys, lapiaz (limestone pavement) strokes, springs and resurgences at the foot of limestone slopes (design hydrology), doline clusters in combe floors | limestone windows | Next karst pass; springs and caves belong to 2d sites |
-| W45 | Limestone hollows filled dry are not flagged as such: the cover may still put marsh on their flat floors (the Atlas marks them dry) | limestone windows | Not checked yet |
+| W44 | Karst still missing after the second pass (272): springs and resurgences at the foot of limestone slopes (design hydrology), shafts (chourums), polygonal karst on bare plateaus, dry combes carved into the relief (dry valleys exist only below blind valleys and where seasonal brooks stop) | limestone windows | Springs, shafts and caves belong to 2d sites |
+| W45 | Resolved (272): limestone hollows filled dry are marked and carry no marsh | | |
+| W46 | Blind valley dug into an existing gorge: the walls fill with dense rock contours and hatching, busy to read | W1 T20 window 49 87 (count 2) | Cliffs from the slope rule |
+| W47 | Karst pavement joints keep their Atlas size on screen, so at 1 m per pixel they are packed every 5 m | W1 T20 window 49 54 (count 1) | Screen symbols |
+| W48 | A blind valley swallow hole is drawn only where a routed stream ends at it; a hole whose brook is pruned shows no symbol (how many is not counted yet) | W1 bake | Stream pruning |
 
 ## Process
 
