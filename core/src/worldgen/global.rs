@@ -568,11 +568,16 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
     // flow all year: discharge over what a stream needs to run all year (prototype: 0.15, or 1
-    // on limestone, + 1.6 × dryness). Flow only grows downstream (user, 4 Dec): no bed losses,
+    // on limestone, + 1.6 × dryness). Volcanic rock (scoria, ash, jointed lava) soaks water up
+    // like limestone (user, 6 Dec): its brooks run part of the year unless rain is heavy. Flow only grows downstream (user, 4 Dec): no bed losses,
     // and a stream that runs all year never turns intermittent further down.
     let mut flow: Vec<f32> = (0..nn)
         .map(|k| {
-            let perm = if lith[k] == 1 { 1.0 } else { 0.15 } + 1.6 * dry_k(f64::from(p[k]));
+            let perm = if lith[k] == v2::LIMESTONE || lith[k] == v2::VOLCANIC {
+                1.0
+            } else {
+                0.15
+            } + 1.6 * dry_k(f64::from(p[k]));
             (f64::from(q[k]) / perm) as f32
         })
         .collect();

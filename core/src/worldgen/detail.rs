@@ -1119,8 +1119,9 @@ pub fn build_from(
     let flow_need = |k: usize| {
         let (x, y) = pos(k);
         let (p, _) = climate(g, x, y);
-        let lime = cells[k].rock == v2::LIMESTONE;
-        (if lime { 1.0 } else { 0.15 }) + 1.6 * dry_k(p)
+        // limestone and volcanic rock soak water up (volcanic: user, 6 Dec)
+        let porous = matches!(cells[k].rock, v2::LIMESTONE | v2::VOLCANIC);
+        (if porous { 1.0 } else { 0.15 }) + 1.6 * dry_k(p)
     };
     for s in &stems {
         let last = last_of(s);
