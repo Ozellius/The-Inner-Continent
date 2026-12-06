@@ -823,8 +823,8 @@ mod tests {
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         let sd = ws.seed * 101.0;
         let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
-        let net = rivers::trace(&g, sd);
-        let lf = landforms::place(&g, &net, sd);
+        let mut net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &mut net, sd);
         (g, net, lf, sd)
     }
 
@@ -1082,8 +1082,8 @@ mod tests {
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         let sd = ws.seed * 101.0;
         let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
-        let net = rivers::trace(&g, sd);
-        let lf = landforms::place(&g, &net, sd);
+        let mut net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &mut net, sd);
         let c = &lf.cold;
         let k = c.counts();
         assert!(c.tongue_km() > 0.0, "{COLD}: no glaciers");
@@ -1176,8 +1176,8 @@ mod tests {
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         let sd = ws.seed * 101.0;
         let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
-        let net = rivers::trace(&g, sd);
-        let lf = landforms::place(&g, &net, sd);
+        let mut net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &mut net, sd);
         let at = |x: f64, y: f64| {
             let (cx, cy) = ((x / CELL_KM) as usize, (y / CELL_KM) as usize);
             cell_full(&g, &net, &lf, cx, cy, sd)

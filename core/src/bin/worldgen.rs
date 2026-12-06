@@ -51,8 +51,8 @@ fn main() -> ExitCode {
                 let w = world::generate(&settings, &table);
                 let sd = settings.seed * 101.0;
                 let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &net, sd);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
                 for it in &lf.items {
                     println!(
                         "{} {:.2} {:.2}",
@@ -224,12 +224,12 @@ fn main() -> ExitCode {
                 let w = world::generate(&settings, &table);
                 let sd = settings.seed * 101.0;
                 let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let net = rivers::trace(&g, sd);
+                let mut net = rivers::trace(&g, sd);
                 // NO_LANDFORMS=1: the tiles without landforms, for before/after pictures
                 let mut lf = if std::env::var("NO_LANDFORMS").is_ok_and(|v| v == "1") {
                     landforms::Landforms::none(net.nt)
                 } else {
-                    landforms::place(&g, &net, sd)
+                    landforms::place(&g, &mut net, sd)
                 };
                 // NO_VALLEYS=1: the tiles without valley styles (2c-3), for before/after pictures
                 if std::env::var("NO_VALLEYS").is_ok_and(|v| v == "1") {
@@ -270,8 +270,8 @@ fn main() -> ExitCode {
                 let w = world::generate(&settings, &table);
                 let sd = settings.seed * 101.0;
                 let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &net, sd);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
                 eprintln!(
                     "world, global pass, rivers, landforms: {:.1} s",
                     t.elapsed().as_secs_f64()

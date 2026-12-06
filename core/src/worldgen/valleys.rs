@@ -184,6 +184,19 @@ impl Valleys {
     }
 }
 
+/// How deep a gorge would like its river below the ground, km (Atlas ~3406: (0.6 + 0.4 k) ×
+/// clamp(0.6 × relief, 180, 450) m), where the valley style is a gorge of strength k; 0
+/// elsewhere. `Network::incise` bounds it by the river's fall below the gorge.
+pub fn gorge_depth(v: &Valleys, g: &Global, ri: usize, i: usize, q: &super::rivers::RPoint) -> f64 {
+    let o = v.style(ri, i);
+    if o.style != GORGE || o.k <= 0.0 {
+        return 0.0;
+    }
+    let k = f64::from(o.k);
+    let rel = 1000.0 * field(g, &g.relief, q.x, q.y);
+    k * (0.6 + 0.4 * k) * (0.6 * rel).clamp(180.0, 450.0) / 1000.0
+}
+
 /// Bilinear read of a 100 m field at a point in km.
 fn field(g: &Global, v: &[f32], x: f64, y: f64) -> f64 {
     let n = g.n;

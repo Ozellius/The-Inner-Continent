@@ -382,14 +382,13 @@ pub fn trace(g: &Global, sd: f64) -> Network {
     net.index = index_of(&moved, nt);
     net.trunk = trunks(&moved);
     net.reaches = moved;
-    // canyon country: the rivers run below the plateau (user, 6 Dec, TRANSMISSION 264)
-    let dry = super::dry::build(g, sd);
-    net.incise(g, &|x, y| super::dry::canyon_depth(&dry, g, x, y));
     net
 }
 
 /// The least gradient a river keeps where it is lowered into a canyon (1 m per km).
 const INCISE_GRAD: f64 = 0.001;
+/// How far below a gorge its river must be back at its old level, km.
+const GORGE_RUN: f64 = 3.0;
 
 /// The gradient a river of width `w` m keeps when graded to its base level: about 1% for a
 /// 6 m stream, 0.3% for 20 m, 0.1% for 60 m and more.
@@ -407,7 +406,12 @@ impl Network {
     /// junction a side stream lowered less hangs above the main one (a step, as the Atlas's
     /// hanging side valleys). A lake keeps its level. Only river levels change: the 100 m
     /// heights stay.
-    pub fn incise(&mut self, g: &Global, depth: &dyn Fn(f64, f64) -> f64) {
+    ///
+    /// `depth(reach, point index, point)` gives two depths, km: one free (canyon country,
+    /// held only by the graded profile) and one bounded (gorges): a gorge sinks only as far as
+    /// the river falls within `GORGE_RUN` below it, so the lowered river meets its old level
+    /// again within that run instead of cutting a trench far down the valley.
+    pub fn incise(&mut self, g: &Global, depth: &dyn Fn(usize, usize, &RPoint) -> (f64, f64)) {
         let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
         let m = self.reaches.len();
         let mut start = std::collections::HashMap::new();
@@ -467,19 +471,47 @@ impl Network {
             }
             zg[ri] = v;
         }
+        // the fall within `GORGE_RUN` below each point (down this reach and the ones below)
+        let run_fall = |ri: usize, i: usize| -> f64 {
+            let z0 = self.reaches[ri].pts[i].z;
+            let (mut r, mut j, mut len, mut best) = (ri, i, 0.0, 0.0f64);
+            loop {
+                let p = &self.reaches[r].pts;
+                while j + 1 < p.len() {
+                    len += hypot(p[j + 1].x - p[j].x, p[j + 1].y - p[j].y);
+                    if len > GORGE_RUN {
+                        return best;
+                    }
+                    j += 1;
+                    best = best.max(z0 - p[j].z - INCISE_GRAD * len);
+                }
+                match down[r] {
+                    Some(d) => {
+                        r = d;
+                        j = 0;
+                    }
+                    None => return best,
+                }
+            }
+        };
         // 2. the wanted level: down by the canyon depth, not below the graded profile
         let want: Vec<Vec<f64>> = (0..m)
             .map(|ri| {
                 self.reaches[ri]
                     .pts
                     .iter()
-                    .zip(&zg[ri])
-                    .map(|(q, &z0)| {
+                    .enumerate()
+                    .map(|(i, q)| {
                         if lake(q) {
-                            q.z
-                        } else {
-                            (q.z - depth(q.x, q.y)).max(z0).min(q.z)
+                            return q.z;
                         }
+                        let (free, bounded) = depth(ri, i, q);
+                        let bounded = if bounded > 0.0 {
+                            bounded.min(run_fall(ri, i))
+                        } else {
+                            0.0
+                        };
+                        (q.z - free.max(bounded)).max(zg[ri][i]).min(q.z)
                     })
                     .collect()
             })

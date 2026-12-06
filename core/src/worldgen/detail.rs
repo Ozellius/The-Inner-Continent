@@ -1681,8 +1681,8 @@ mod tests {
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         let sd = ws.seed * 101.0;
         let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
-        let net = rivers::trace(&g, sd);
-        let lf = landforms::place(&g, &net, sd);
+        let mut net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &mut net, sd);
         // the 4 km square crossed by the most reaches smaller than trunks
         let mut best = (0, 0, 0);
         for tj in 0..net.nt - 4 {

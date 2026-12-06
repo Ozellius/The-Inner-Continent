@@ -246,7 +246,7 @@ pub fn gap(g: &Global, net: &Network, x: f64, y: f64, h: f64) -> f64 {
 }
 
 /// Places the landforms of a world (`sd`: the world's stream base, as for the global pass).
-pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
+pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
     let size = g.n as f64 * g.m / 1000.0;
     let nt = size.ceil() as usize;
     let mut items: Vec<Landform> = Vec::new();
@@ -452,13 +452,23 @@ pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
     // the index by tile; the cold features first: the valley styles keep gorges and
     // floodplains out from under the glaciers
     let cold = super::cold::build(g, net, sd);
+    // the rivers sink into canyon country and into their gorges (TRANSMISSION 264, 265), then
+    // the valley styles are read again on the lowered rivers
+    let dry = super::dry::build(g, sd);
+    let v0 = super::valleys::build(g, net, &cold, sd);
+    net.incise(g, &|ri, i, q| {
+        (
+            super::dry::canyon_depth(&dry, g, q.x, q.y),
+            super::valleys::gorge_depth(&v0, g, ri, i, q),
+        )
+    });
     let mut lfs = Landforms {
         items,
         boulders,
         valleys: super::valleys::build(g, net, &cold, sd),
         cold,
         rugged: super::rugged::build(g, sd),
-        dry: super::dry::build(g, sd),
+        dry,
         nt,
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],
@@ -658,8 +668,8 @@ mod tests {
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         let sd = ws.seed * 101.0;
         let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
-        let net = rivers::trace(&g, sd);
-        let lf = place(&g, &net, sd);
+        let mut net = rivers::trace(&g, sd);
+        let lf = place(&g, &mut net, sd);
         assert!(
             lf.items.iter().any(|it| matches!(it.kind, DIKE | HOGBACK)),
             "{CODE}: no walls placed"
@@ -727,9 +737,9 @@ mod tests {
         let w = world::generate(&ws, &biomes::load_default().unwrap());
         let sd = ws.seed * 101.0;
         let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
-        let net = rivers::trace(&g, sd);
-        let a = place(&g, &net, sd);
-        let b = place(&g, &net, sd);
+        let mut net = rivers::trace(&g, sd);
+        let a = place(&g, &mut net, sd);
+        let b = place(&g, &mut net, sd);
         assert_eq!(a.items.len(), b.items.len(), "{CODE}: placement differs");
         assert_eq!(a.boulders, b.boulders, "{CODE}: boulders differ");
         let size = g.n as f64 * gk(&g);
