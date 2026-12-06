@@ -414,8 +414,21 @@ export function drawCover(cv, rivers, count, opts = {}) {
     // "rock", rock seen from above: the edges of a noise stretched down the fall line (ribs and
     // masses), steered by the slope direction read at fixed anchors.
     const style = (typeof process !== "undefined" && process.env.CLIFF_STYLE) || "rock";
-    // one cliff ink everywhere, the high mountains' (user, 6 Dec)
-    const inkOf = () => [56, 52, 50];
+    // the rock's personality (user, 6 Dec: rock types clearly identifiable, cliff inks latched
+    // to the terrain again): the ink follows the Atlas sheets, near-black on granite (granite
+    // cirques #26221E), brown on limestone (karst massif #5A3E2A), warm red-brown on soft beds
+    // (badlands and mesas #6E4A2C), dark slate on volcanic rock, cool grey in the high mountains
+    const ROCKS = [
+      { ink: [38, 34, 30] },  // 0 crystalline: big rounded blocks
+      { ink: [90, 62, 42] },  // 1 limestone: ledges stacked along the contours
+      { ink: [110, 74, 44] }, // 2 soft beds: bedding crossed by gully flutes
+      { ink: [52, 50, 60] },  // 3 volcanic: fine columns down the face
+    ];
+    const lithOf = (k) => (cv.R ? Math.min(3, cv.R[k]) : 0);
+    const hiOf = (k) => cv.A && cv.A[k] > 64;
+    // high mountains: the same inks, cooler (granite keeps the high-mountain grey)
+    const HI = [[56, 52, 50], [78, 62, 50], [92, 70, 52], [52, 50, 60]];
+    const inkOf = (k) => (hiOf(k) ? HI[lithOf(k)] : ROCKS[lithOf(k)].ink);
     const seg = (ax, ay, bx, by, col, a0, clip) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s2 = 0; s2 <= n; s2++) { const x = ax + (bx - ax) * s2 / n, y = ay + (by - ay) * s2 / n; if (!clip || inFace(x, y)) put(x, y, col, a0); } };
     const reach = (x, y, vx, vy) => { let t = 0; while (t < 200 / mPx && inFace(x + vx * (t + 1), y + vy * (t + 1))) t++; return t; };
     if (style === "cross") grid(25, 97, (k, r, px, py, wx, wy) => {
@@ -470,12 +483,33 @@ export function drawCover(cv, rivers, count, opts = {}) {
         // rock edges: ~3 levels on a 10 m drop, 7 at 50 m, 12 from 100 m
         NL[qq] = Math.min(12, Math.max(3, 2 + drop / 10));
         const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx, fa = wx / A, fb = wy / A, ia = Math.floor(fa), ja = Math.floor(fb), ta = fa - ia, tb = fb - ja;
+        // high-mountain granite keeps its ribs (validated 5 Dec); other rocks their own look
+        const kc = cellAt(px, py), lith = lithOf(kc), hiK = hiOf(kc) && lith === 0;
+        // granite masses read with fewer edges, limestone ledges with more
+        if (!hiK) NL[qq] *= [0.5, 1.2, 0.75, 1.0][lith];
         let v = 0;
         for (const [di, dj, w] of [[0, 0, (1 - ta) * (1 - tb)], [1, 0, ta * (1 - tb)], [0, 1, (1 - ta) * tb], [1, 1, ta * tb]]) {
           const th = thAt(ia + di, ja + dj), dx = (wx - (ia + di) * A) * 1000, dy = (wy - (ja + dj) * A) * 1000; // m
           const u = dx * Math.cos(th) + dy * Math.sin(th), q = -dx * Math.sin(th) + dy * Math.cos(th);
-          // ribs: long down the fall line (~30 m), narrow across (~7 m), broken by a small isotropic noise
-          v += w * (0.75 * fbm2(u / (30 * f) + (ia + di) * 3.1, q / (7 * f) + (ja + dj) * 1.7, 1201) + 0.25 * fbm2(dx / (9 * f), dy / (9 * f), 1203));
+          const oa = (ia + di) * 3.1, ob = (ja + dj) * 1.7;
+          let r;
+          if (hiK) {
+            // high mountains: ribs long down the fall line (~30 m), narrow across (~7 m)
+            r = 0.75 * fbm2(u / (30 * f) + oa, q / (7 * f) + ob, 1201) + 0.25 * fbm2(dx / (9 * f), dy / (9 * f), 1203);
+          } else if (lith === 0) {
+            // granite: big rounded blocks, a little longer down the face
+            r = 0.7 * fbm2(u / (34 * f) + oa, q / (26 * f) + ob, 1211) + 0.3 * fbm2(dx / (16 * f), dy / (16 * f), 1213);
+          } else if (lith === 1) {
+            // limestone: ledges along the contours, short down the face, long across it
+            r = 0.8 * fbm2(u / (6 * f) + oa, q / (40 * f) + ob, 1221) + 0.2 * fbm2(dx / (10 * f), dy / (10 * f), 1223);
+          } else if (lith === 2) {
+            // soft beds: bedding along the contours crossed by fine flutes down the face
+            r = 0.7 * fbm2(u / (6 * f) + oa, q / (34 * f) + ob, 1231) + 0.3 * fbm2(u / (26 * f) + oa, q / (6 * f) + ob, 1233);
+          } else {
+            // volcanic: narrow columns down the face
+            r = 0.85 * fbm2(u / (25 * f) + oa, q / (3.5 * f) + ob, 1241) + 0.15 * fbm2(dx / (8 * f), dy / (8 * f), 1243);
+          }
+          v += w * r;
         }
         NZ[py * PX + px] = v;
       }
