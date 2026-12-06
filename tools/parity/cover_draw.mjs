@@ -670,5 +670,24 @@ export function drawCover(cv, rivers, count, opts = {}) {
     const o = q * 3;
     for (const [cov, col] of [[covS[q], DRYC], [covP[q], RIV]]) if (cov > 0) for (let t = 0; t < 3; t++) rgb[o + t] = rgb[o + t] + (col[t] - rgb[o + t]) * cov;
   }
+  // dolines (2c-4c, Atlas ~4087): a small ellipse outline (0.7 × 0.5 of the radius); where a
+  // stream sinks, a blue funnel and a dark dot (swallow hole)
+  if (cv.DOL) {
+    const DC = [140, 123, 99], SWC = [63, 134, 194], SWD = [31, 79, 128];
+    for (const [dx, dy, r, sw] of cv.DOL) {
+      const cx = dx / kmPx, cy = dy / kmPx, rx = Math.max(1.5 * sc, r * 0.7 / kmPx), ry = Math.max(1.1 * sc, r * 0.5 / kmPx);
+      if (cx < -rx || cy < -ry || cx > PX + rx || cy > PX + ry) continue;
+      const nseg = Math.max(16, Math.ceil(rx * 2));
+      for (let a = 0; a < nseg; a++) {
+        const t0 = a / nseg * 6.2832, t1 = (a + 1) / nseg * 6.2832;
+        line(cx + rx * Math.cos(t0), cy + ry * Math.sin(t0), cx + rx * Math.cos(t1), cy + ry * Math.sin(t1), DC, 0.9);
+      }
+      if (sw) {
+        const rr = 2.6 * sc;
+        line(cx - rr, cy - rr, cx, cy + rr * 0.6, SWC, 1); line(cx, cy + rr * 0.6, cx + rr, cy - rr, SWC, 1);
+        disc(cx, cy + 1.6 * sc, 1.1 * sc, SWD);
+      }
+    }
+  }
   return { rgb, PX };
 }

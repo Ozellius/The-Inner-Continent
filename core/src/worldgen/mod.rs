@@ -15,6 +15,7 @@ pub mod dump;
 pub mod global;
 pub mod ground;
 pub mod js;
+pub mod karst;
 pub mod landforms;
 pub mod noise;
 pub mod rivers;

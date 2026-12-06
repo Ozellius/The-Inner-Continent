@@ -109,6 +109,8 @@ pub struct Sheet {
     pub streams: Vec<Vec<RPoint>>,
     /// Badland rills (2c-4b): the small gullies as lines, world km.
     pub rills: Vec<Vec<(f64, f64)>>,
+    /// Dolines (2c-4c): centre and radius, km, and 1 where a stream sinks (swallow hole).
+    pub dolines: Vec<[f64; 4]>,
 }
 
 impl Sheet {
@@ -631,14 +633,20 @@ pub fn build_from(
     // 3c. badlands under a rim (soft rock, dry, some relief), on the ground as the canyons left it
     let bad = super::badlands::build(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt, &cany);
     tick("badlands");
-    // 4. hollows
-    let out: Vec<u8> = (0..n)
+    // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
+    let mut dol = super::karst::dolines(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    tick("dolines");
+    // 4. hollows (a doline is a sink: it stays open)
+    let mut out: Vec<u8> = (0..n)
         .map(|k| {
             let (i, j) = (k % nx, k / nx);
             let w = cells[k].water;
             u8::from((w != DRY && w != POND) || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
         })
         .collect();
+    for d in &dol {
+        out[d.sink] = 1;
+    }
     {
         let e0: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
         let rt = route(&e0, &out, nx, ny, &wt);
@@ -677,7 +685,15 @@ pub fn build_from(
                 .iter()
                 .map(|&k| rt.h[k as usize])
                 .fold(f64::MAX, f64::min);
-            let pond = dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0;
+            // limestone drains underground (Atlas karstFill, design v46): its hollows are
+            // filled dry, except a large one (700 cells, 28 ha) that may hold a lake, as a
+            // flooded polje
+            let lime = grp
+                .iter()
+                .filter(|&&k| cells[k as usize].rock == v2::LIMESTONE)
+                .count();
+            let karst = lime * 10 > grp.len() * 4 && grp.len() < 700;
+            let pond = dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0 && !karst;
             // a salt pan: the flat floor of a closed hollow in desert, away from the dunes
             // (Atlas panM: no salt in the corridors between dunes)
             // a salt pan (design: closed hollows become pans where washes end): a real basin,
@@ -732,7 +748,7 @@ pub fn build_from(
     // (TRANSMISSION 262); the sea, the trunks (which carry their own flow) and the sheet's
     // edge end a course.
     let fin: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
-    let out: Vec<u8> = (0..n)
+    let mut out: Vec<u8> = (0..n)
         .map(|k| {
             let (i, j) = (k % nx, k / nx);
             let w = cells[k].water;
@@ -745,6 +761,10 @@ pub fn build_from(
             )
         })
         .collect();
+    // streams end in dolines (swallow holes)
+    for d in &dol {
+        out[d.sink] = 1;
+    }
     // the routing surface: the ground, with a shallow groove along every 100 m course that
     // shapes a valley (not the trunks, already cut), so the routed river keeps to its valley
     let (guide, floor) = course_guide(g, net, cx0, cy0, nx, ny, &fin);
@@ -1167,6 +1187,13 @@ pub fn build_from(
         }
     }
     tick("streams");
+    // swallow holes: dolines where a routed stream ends
+    for d in &mut dol {
+        d.swallow = streams.iter().any(|l| {
+            l.last()
+                .is_some_and(|p| (p.x - d.x).hypot(p.y - d.y) < d.r + 0.03)
+        });
+    }
     Sheet {
         cx0,
         cy0,
@@ -1176,6 +1203,10 @@ pub fn build_from(
         eroded,
         streams,
         rills: bad.rills,
+        dolines: dol
+            .iter()
+            .map(|d| [d.x, d.y, d.r, f64::from(u8::from(d.swallow))])
+            .collect(),
     }
 }
 
@@ -1528,6 +1559,8 @@ pub struct Baked {
     pub bad: Vec<u8>,
     pub badu: Vec<f32>,
     pub rills: Vec<Vec<(f64, f64)>>,
+    /// Dolines (x, y, r km, swallow); absent in older bakes.
+    pub dolines: Vec<[f64; 4]>,
     pub streams: Vec<Vec<RPoint>>,
 }
 
@@ -1568,6 +1601,8 @@ impl Baked {
             }
         }
         std::fs::write(dir.join("rills.f32"), f32s(&rl))?;
+        let dl: Vec<f32> = s.dolines.iter().flatten().map(|&v| v as f32).collect();
+        std::fs::write(dir.join("dolines.f32"), f32s(&dl))?;
         let mut st: Vec<f32> = vec![s.streams.len() as f32];
         for l in &s.streams {
             st.push(l.len() as f32);
@@ -1657,6 +1692,16 @@ impl Baked {
                     out
                 })
                 .unwrap_or_default(),
+            dolines: std::fs::read(dir.join("dolines.f32"))
+                .map(|b| {
+                    read_f32s(&b)
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|c| c.map(f64::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
             streams,
         })
     }
@@ -1709,6 +1754,7 @@ impl Baked {
             eroded,
             streams: self.streams.clone(),
             rills: self.rills.clone(),
+            dolines: self.dolines.clone(),
         }
     }
 }

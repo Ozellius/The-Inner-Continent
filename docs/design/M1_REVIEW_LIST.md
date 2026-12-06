@@ -49,6 +49,10 @@ Add items as they are found. Do not remove an item without recording what happen
 | W39 | A ring structure closes a basin: its centre fills flat and becomes a salt pan | `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` window 64 7 | Resolved 6 Dec (TRANSMISSION 270): every ring keeps a breach, the centre drains |
 | W40 | A ring near the coast is cut by the sea (only its centre is checked for land) | same world, window 30 3 | Placement checks one point |
 | W41 | On W3 most rocky-desert regions are hilly or mesa country, so ridges stand on slopes and among mesa cliffs; the Atlas's rocky desert is a plain | same world | Placement follows the Atlas's rain and rock rule only |
+| W42 | Tower cliff rings are drawn on one side of most towers only (the slope rule), not all around as on the Atlas | `G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5` window 6 55 | Cliffs come from the slope thresholds |
+| W43 | Dolines are single 20 m pits (20 to 50 m radius on 20 m cells): their relief barely shows; the outline symbol carries them | W1 T20 window 19 58 | Cell size |
+| W44 | Karst not yet built: dry valleys and blind valleys, lapiaz (limestone pavement) strokes, springs and resurgences at the foot of limestone slopes (design hydrology), doline clusters in combe floors | limestone windows | Next karst pass; springs and caves belong to 2d sites |
+| W45 | Limestone hollows filled dry are not flagged as such: the cover may still put marsh on their flat floors (the Atlas marks them dry) | limestone windows | Not checked yet |
 
 ## Process
 

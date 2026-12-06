@@ -641,7 +641,11 @@ pub fn cell_stage(
     let (mut e, ms, va, riv) = match st {
         Stage::Legacy => {
             let tex = tex * (1.0 - smoothc(1.0, 5.0, da.dune));
-            let mut e = base + landforms::at(lf, g, net, x, y, sd).add + ra_add + da.add;
+            let mut e = base
+                + landforms::at(lf, g, net, x, y, sd).add
+                + super::karst::tower(g, net, x, y, rock, sd)
+                + ra_add
+                + da.add;
             // mesas and buttes (2c-4b): the height goes through the beds' stair; caps stay smooth
             let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
             e = ms.e;
@@ -667,7 +671,10 @@ pub fn cell_stage(
                     // the surface features on the eroded ground (the Atlas order); mesa beds
                     // cut the eroded ground, so cap cliffs wrap around its gullies (only a
                     // reordering of heights: no hollow, the drainage stays)
-                    let e = er + landforms::at(lf, g, net, x, y, sd).add;
+                    // tower karst (2c-4c) stands on the eroded ground too
+                    let e = er
+                        + landforms::at(lf, g, net, x, y, sd).add
+                        + super::karst::tower(g, net, x, y, rock, sd);
                     let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
                     let e = ms.e + da.add;
                     let va = valleys::at(&lf.valleys, g, net, x, y, e);

@@ -87,6 +87,53 @@ fn main() -> ExitCode {
                         .collect();
                     println!("badlands {tot:.1} km2; squares {}", top.join(", "));
                 }
+                // karst: limestone, tower karst (towK over 0.08) and doline candidates, km²
+                {
+                    let nn = (settings.size_km * 10.0) as usize;
+                    let (mut lime, mut tow) = (0.0, 0.0);
+                    let mut tsq: std::collections::BTreeMap<(usize, usize), f64> =
+                        std::collections::BTreeMap::new();
+                    let gk = g.m / 1000.0;
+                    for j in 0..nn {
+                        for i in 0..nn {
+                            let (x, y) = (i as f64 * 0.1 + 0.05, j as f64 * 0.1 + 0.05);
+                            let c = ((y / gk) as usize).min(g.n - 1) * g.n
+                                + ((x / gk) as usize).min(g.n - 1);
+                            if g.lith[c] == game_core::worldgen::v2::LIMESTONE && g.sea[c] == 0 {
+                                lime += 0.01;
+                                if game_core::worldgen::karst::tower_k(&g, x, y) > 0.08 {
+                                    tow += 0.01;
+                                    *tsq.entry((i / 10, j / 10)).or_default() += 0.01;
+                                }
+                            }
+                        }
+                    }
+                    let st = game_core::worldgen::karst::DOLINE_STEP;
+                    let m = (settings.size_km / st) as usize;
+                    let mut dol = 0;
+                    for j in 0..m {
+                        for i in 0..m {
+                            if game_core::worldgen::karst::doline_at(&g, i as f64, j as f64, sd)
+                                .is_some()
+                            {
+                                dol += 1;
+                            }
+                        }
+                    }
+                    let mut v: Vec<_> = tsq.into_iter().collect();
+                    // the fullest squares, away from the map's edges
+                    v.retain(|((i, j), _)| (5..95).contains(i) && (5..95).contains(j));
+                    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    let top: Vec<String> = v
+                        .iter()
+                        .take(6)
+                        .map(|((i, j), a)| format!("{i} {j} ({a:.2})"))
+                        .collect();
+                    println!(
+                        "karst: limestone {lime:.0} km2, tower karst {tow:.1} km2 ({}), doline candidates {dol}",
+                        top.join(", ")
+                    );
+                }
                 // valley styles: km of river in each, then oxbows and fans (x y km)
                 let v = &lf.valleys;
                 for (s, l) in v.lengths().iter().enumerate() {

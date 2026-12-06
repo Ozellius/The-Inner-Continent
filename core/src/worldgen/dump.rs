@@ -276,6 +276,22 @@ pub fn write_tiles(
             })
             .collect();
         fs::write(dir.join("rills.json"), format!("[{}]", rl.join(",")))?;
+        // dolines (2c-4c): x, y (km from the corner), radius km, swallow hole 1
+        let dl: Vec<String> = sh
+            .dolines
+            .iter()
+            .filter(|d| d[0] > bx0 && d[1] > by0 && d[0] < bx1 && d[1] < by1)
+            .map(|d| {
+                format!(
+                    "[{:.4},{:.4},{:.4},{}]",
+                    d[0] - ti0 as f64,
+                    d[1] - tj0 as f64,
+                    d[2],
+                    d[3]
+                )
+            })
+            .collect();
+        fs::write(dir.join("dolines.json"), format!("[{}]", dl.join(",")))?;
     }
     write_landforms(g, net, lf, ti0, tj0, count, sd, dir)?;
     let mut seen = std::collections::BTreeSet::new();
