@@ -688,6 +688,27 @@ mod tests {
             let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
             let net = trace(&g, sd);
             let c = crossings(&net);
+            if std::env::var("CROSS_DBG").is_ok() {
+                for &(a, b, x, y) in &c {
+                    for r in [a, b] {
+                        let pts: Vec<String> = net.reaches[r]
+                            .pts
+                            .iter()
+                            .filter(|p| (p.x - x).hypot(p.y - y) < 0.15)
+                            .map(|p| format!("({:.3},{:.3} w{:.1})", p.x, p.y, p.w))
+                            .collect();
+                        let n = net.reaches[r].pts.len();
+                        eprintln!(
+                            "reach {r} n={n} first ({:.2},{:.2}) last ({:.2},{:.2}): {}",
+                            net.reaches[r].pts[0].x,
+                            net.reaches[r].pts[0].y,
+                            net.reaches[r].pts[n - 1].x,
+                            net.reaches[r].pts[n - 1].y,
+                            pts.join(" ")
+                        );
+                    }
+                }
+            }
             assert!(
                 c.is_empty(),
                 "{code}: {} river crossings, first: reaches {} and {} at ({:.3}, {:.3}) km",

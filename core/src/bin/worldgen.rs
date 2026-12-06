@@ -44,6 +44,52 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, x0, y0, x1, y1, steps] if cmd == "geo" => {
+            // the geology model along a line, for debugging: worldgen geo <code> x0 y0 x1 y1 n
+            let run = || -> Result<(), String> {
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let sd = settings.seed * 101.0;
+                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
+                let f = |s: &String| s.parse::<f64>().map_err(|e| e.to_string());
+                let (x0, y0, x1, y1, m) = (f(x0)?, f(y0)?, f(x1)?, f(y1)?, f(steps)? as usize);
+                println!("x y | crys lime soft volc | ash till alluv coast hand_m | p | badK canK");
+                for i in 0..=m {
+                    let t = i as f64 / m.max(1) as f64;
+                    let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+                    let s = g.geo.at(x, y);
+                    let gk = g.m / 1000.0;
+                    let k =
+                        ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
+                    println!(
+                        "{x:.2} {y:.2} | {:.2} {:.2} {:.2} {:.2} | {:.2} {:.2} {:.2} {:.2} {:.0} | {:.0} | {:.2} {:.2}",
+                        s.crystalline,
+                        s.limestone,
+                        s.soft,
+                        s.volcanic,
+                        s.ash,
+                        s.till,
+                        s.alluvium,
+                        s.coastal,
+                        s.hand * 1000.0,
+                        g.p[k],
+                        game_core::worldgen::dry::badland_k(&lf.dry, &g, x, y),
+                        game_core::worldgen::dry::canyon_k(&lf.dry, &g, x, y),
+                    );
+                }
+                Ok(())
+            };
+            match run() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code] if cmd == "landforms" => {
             let run = || -> Result<(), String> {
                 let settings = world::WorldSettings::parse(code)?;

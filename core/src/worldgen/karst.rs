@@ -35,19 +35,9 @@ const LOW_CELLS: usize = 5;
 /// Doline depth, km (Atlas: 8 m, Gaussian in the distance over the radius).
 pub const DOLINE_DEPTH: f64 = 0.008;
 
-/// Limestone share around a point (5 points 300 m apart), as for canyons.
+/// Limestone share around a point, with no volcanic apron over it (the geology model).
 fn lime_share(g: &Global, x: f64, y: f64) -> f64 {
-    let gk = g.m / 1000.0;
-    let n = g.n;
-    let mut s = 0.0;
-    for (dx, dy) in [(0.0, 0.0), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)] {
-        let i = (((x + dx) / gk).max(0.0) as usize).min(n - 1);
-        let j = (((y + dy) / gk).max(0.0) as usize).min(n - 1);
-        if g.lith[j * n + i] == v2::LIMESTONE {
-            s += 0.2;
-        }
-    }
-    s
+    super::geology::allow(super::geology::Feature::TowerKarst, &g.geo.at(x, y))
 }
 
 /// Tower karst strength at (x, y) (Atlas towK).
@@ -100,7 +90,8 @@ pub fn doline_at(g: &Global, i: f64, j: f64, sd: f64) -> Option<(f64, f64, f64)>
     let s = sd + 1210.0;
     let x = (i + 0.15 + 0.7 * h2(i, j, s)) * DOLINE_STEP;
     let y = (j + 0.15 + 0.7 * h2(i, j, s + 1.0)) * DOLINE_STEP;
-    let ls = lime_share(g, x, y);
+    // limestone with the water table well down, no apron (the geology model)
+    let ls = super::geology::allow(super::geology::Feature::Doline, &g.geo.at(x, y));
     if ls <= 0.1 || h2(i, j, s + 2.0) > DOLINE_KEEP * ls || tower_k(g, x, y) >= 0.3 {
         return None;
     }

@@ -170,8 +170,22 @@ fn regions(x: f64, y: f64, sd: f64) -> [(Region, f64); 4] {
 
 /// A tilted bed's coordinate in a region (beds every `per` km across the strike, wavy along
 /// it over 1.3 km) and its profile: a steep face, a long back slope (Atlas ~3304).
-fn bed(rg: &Region, x: f64, y: f64, sd: f64) -> (f64, f64, f64) {
-    let (ca, sa) = (rg.ang.cos(), rg.ang.sin());
+/// The direction across the tilted beds of a region (rad): across the structural grain where
+/// the grain is clear, so the beds run along it, parallel to the ranges (geology model, user
+/// 6 Dec: beds at a mountain front are turned up along it); the region's own elsewhere.
+fn bed_angle(g: &Global, rg: &Region) -> f64 {
+    let gk = g.m / 1000.0;
+    let (fx, fy) = (rg.x / gk - 0.5, rg.y / gk - 0.5);
+    let (c2, s2) = (cubic(&g.fab_c, g.n, fx, fy), cubic(&g.fab_s, g.n, fx, fy));
+    if c2.hypot(s2) > 0.3 {
+        0.5 * s2.atan2(c2) + std::f64::consts::FRAC_PI_2
+    } else {
+        rg.ang
+    }
+}
+
+fn bed(rg: &Region, ang: f64, x: f64, y: f64, sd: f64) -> (f64, f64, f64) {
+    let (ca, sa) = (ang.cos(), ang.sin());
     let u = ((x - rg.x) * ca + (y - rg.y) * sa) / rg.per
         + 0.6 * (fbm(x / 1.3, y / 1.3, sd + 1144.0, 2) - 0.5) * 2.0;
     let f = u - u.floor();
@@ -259,8 +273,11 @@ pub fn build(
             continue;
         }
         let (x, y) = pos(k);
-        let fr = 0.05 * (fbm(x / 0.5, y / 0.5, sd + 1150.0, 2) - 0.5) * 2.0;
-        let bz = smoothc(BAD_MIN * 0.85, BAD_MIN * 1.4, kb + fr);
+        // a wide transition (geology model, user 6 Dec): the gullies, the cap and the bare
+        // clay come in gradually as the ground dries and the soft beds take over, full from
+        // three times the threshold, not at once along a line
+        let fr = 0.07 * (fbm(x / 0.5, y / 0.5, sd + 1150.0, 2) - 0.5) * 2.0;
+        let bz = smoothc(BAD_MIN * 0.85, BAD_MIN * 3.0, kb + fr);
         if bz <= 0.0 {
             continue;
         }
@@ -315,7 +332,7 @@ pub fn build(
                 if rg.kind != 2 || wr <= 0.0 {
                     continue;
                 }
-                let (u, band, prof) = bed(&rg, x, y, sd);
+                let (u, band, prof) = bed(&rg, bed_angle(g, &rg), x, y, sd);
                 lift += wr * band * prof;
                 hd += wr * band * smoothc(0.6, 0.9, prof);
                 if wr > best {
@@ -498,10 +515,12 @@ pub fn build(
         if a.w[2] > 0.3 {
             cells[k].badu = badu[k];
         }
-        if bare[k] <= 0.45 {
+        let (x, y) = pos(k);
+        // the clay breaks into patches at its edge (geology model: a progressive transition)
+        let patch = 0.45 + 0.3 * (fbm(x / 0.15, y / 0.15, sd + 1151.0, 2) - 0.5) * 2.0;
+        if bare[k] <= patch * (1.0 + 0.6 * (1.0 - a.bz)) {
             continue;
         }
-        let (x, y) = pos(k);
         let (p, t) = {
             let gk = g.m / 1000.0;
             let i = ((x / gk) as usize).min(g.n - 1);

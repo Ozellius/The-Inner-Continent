@@ -23,6 +23,7 @@
 //!
 //! Fields are decided once on the 100 m grid; tiles only read them, so they stay seamless.
 
+use super::geology::{Feature, allow};
 use super::global::{Global, cubic};
 use super::js::{cos, hypot, pow, sin, smoothc};
 use super::landforms::{GAP_IN, stream_distance, water_near};
@@ -119,24 +120,15 @@ impl Dry {
 pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     let gk = g.m / 1000.0;
     let n = g.n;
-    let ci = ((x / gk).max(0.0) as usize).min(n - 1);
-    let cj = ((y / gk).max(0.0) as usize).min(n - 1);
-    let p = f64::from(g.p[cj * n + ci]);
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    // rain read smoothly and the rock from the geology model (shares over about 300 m), so
+    // the strength never steps at the 100 m cells
+    let p = cubic(&g.p, n, fx, fy);
     let dry = smoothc(520.0, 320.0, p);
     if dry <= 0.0 {
         return 0.0;
     }
-    let mut rock = 0.0;
-    for (dx, dy) in [(0.0, 0.0), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)] {
-        let i = (((x + dx) / gk).max(0.0) as usize).min(n - 1);
-        let j = (((y + dy) / gk).max(0.0) as usize).min(n - 1);
-        rock += match g.lith[j * n + i] {
-            v2::LIMESTONE | v2::SOFT => 1.0,
-            v2::CRYSTALLINE => 0.35,
-            _ => 0.0,
-        } / 5.0;
-    }
-    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let rock = allow(Feature::Canyon, &g.geo.at(x, y));
     let base = cubic(&g.e, n, fx, fy);
     let rel = cubic(&g.relief, n, fx, fy);
     // hilly, broken plateau ground only, never flat country or a dune field (user, 6 Dec: no
@@ -153,21 +145,14 @@ pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
 pub fn badland_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     let gk = g.m / 1000.0;
     let n = g.n;
-    let ci = ((x / gk).max(0.0) as usize).min(n - 1);
-    let cj = ((y / gk).max(0.0) as usize).min(n - 1);
-    let p = f64::from(g.p[cj * n + ci]);
+    // rain read smoothly; soft beds, and no volcanic apron or till over them, from the geology
+    // model (user, 6 Dec: badlands under a volcano were not geologically coherent)
+    let p = cubic(&g.p, n, x / gk - 0.5, y / gk - 0.5);
     let dry = smoothc(700.0, 350.0, p);
     if dry <= 0.0 {
         return 0.0;
     }
-    let mut soft = 0.0;
-    for (dx, dy) in [(0.0, 0.0), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)] {
-        let i = (((x + dx) / gk).max(0.0) as usize).min(n - 1);
-        let j = (((y + dy) / gk).max(0.0) as usize).min(n - 1);
-        if g.lith[j * n + i] == v2::SOFT {
-            soft += 0.2;
-        }
-    }
+    let soft = allow(Feature::Badlands, &g.geo.at(x, y));
     if soft <= 0.0 {
         return 0.0;
     }
@@ -341,7 +326,12 @@ pub fn build(g: &Global, sd: f64) -> Dry {
         let mk = (f64::from(so[k]) + f64::from(li[k])) / l
             * smoothc(600.0, 300.0, p)
             * smoothc(80.0, 250.0, rel);
-        d.mesa[k] = (smoothc(0.08, 0.25, mk) * f64::from(bedded[k])) as f32;
+        // the geology model: no mesa under a volcanic apron or glacial till
+        let gx = ((k % n) as f64 + 0.5) * g.m / 1000.0;
+        let gy = ((k / n) as f64 + 0.5) * g.m / 1000.0;
+        let geo = g.geo.at(gx, gy);
+        let cover = (1.0 - smoothc(0.2, 0.6, geo.ash)) * (1.0 - smoothc(0.3, 0.7, geo.till));
+        d.mesa[k] = (smoothc(0.08, 0.25, mk) * f64::from(bedded[k]) * cover) as f32;
         d.spc[k] = ((rel / 4.0).clamp(25.0, 90.0) / 1000.0) as f32;
     }
     // per world, as the Atlas draws them per sheet (5 m per px: L px × 0.005 km)

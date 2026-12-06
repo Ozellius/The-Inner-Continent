@@ -704,7 +704,10 @@ pub fn build_from(
                 .filter(|&&k| cells[k as usize].rock == v2::LIMESTONE)
                 .count();
             let karst = lime * 10 > grp.len() * 4 && grp.len() < 700;
-            let pond = dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0 && !karst;
+            // no pond in badlands: the clay sheds water and the washes drain (geology model)
+            let in_bad = grp.iter().any(|&k| bad.zone[k as usize]);
+            let pond =
+                dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0 && !karst && !in_bad;
             // a salt pan: the flat floor of a closed hollow in desert, away from the dunes
             // (Atlas panM: no salt in the corridors between dunes)
             // a salt pan (design: closed hollows become pans where washes end): a real basin,

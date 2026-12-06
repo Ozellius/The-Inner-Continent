@@ -36,6 +36,8 @@ pub enum Fabric {
 
 /// The world at about 100 m.
 pub struct Global {
+    /// The geology model: rock shares, deposits, base level, landform rules (`geology`).
+    pub geo: super::geology::Geology,
     /// Cells per side.
     pub n: usize,
     /// Metres per cell.
@@ -440,6 +442,82 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
 
+    // rock contacts follow the ground (geology model, user 6 Dec): where soft basin beds meet a
+    // harder rock within about 800 m, the harder rock holds the high ground and the soft beds
+    // fill the low ground, so the contact runs along the foot of the high ground instead of
+    // along the world sheet's straight province borders. The level is set so each rock keeps
+    // about its share of the ground around.
+    {
+        const R: usize = 8;
+        let m = n + 1;
+        let mut ps = vec![[0f64; 6]; m * m]; // land, soft, crystalline, limestone, e, e²
+        for j in 0..n {
+            for i in 0..n {
+                let k = j * n + i;
+                let mut v = [0f64; 6];
+                if sea[k] == 0 && lith[k] != v2::VOLCANIC {
+                    let h = f64::from(e[k]);
+                    v = [
+                        1.0,
+                        f64::from(u8::from(lith[k] == v2::SOFT)),
+                        f64::from(u8::from(lith[k] == v2::CRYSTALLINE)),
+                        f64::from(u8::from(lith[k] == v2::LIMESTONE)),
+                        h,
+                        h * h,
+                    ];
+                }
+                let q = (j + 1) * m + i + 1;
+                for c in 0..6 {
+                    ps[q][c] = v[c] + ps[q - 1][c] + ps[q - m][c] - ps[q - m - 1][c];
+                }
+            }
+        }
+        let mut lith2 = lith.clone();
+        for j in 0..n {
+            for i in 0..n {
+                let k = j * n + i;
+                if sea[k] != 0 || lith[k] == v2::VOLCANIC {
+                    continue;
+                }
+                let (i0, i1) = (i.saturating_sub(R), (i + R + 1).min(n));
+                let (j0, j1) = (j.saturating_sub(R), (j + R + 1).min(n));
+                let box_sum = |c: usize| {
+                    ps[j1 * m + i1][c] - ps[j0 * m + i1][c] - ps[j1 * m + i0][c]
+                        + ps[j0 * m + i0][c]
+                };
+                let land = box_sum(0);
+                let (so, cr, li) = (box_sum(1), box_sum(2), box_sum(3));
+                if land < 1.0 || so < 0.5 || cr + li < 0.5 {
+                    continue;
+                }
+                let mean = box_sum(4) / land;
+                let sdv = (box_sum(5) / land - mean * mean).max(0.0).sqrt();
+                if sdv < 0.005 {
+                    continue; // flat ground: the sheet's border stays
+                }
+                let hard = if cr >= li {
+                    v2::CRYSTALLINE
+                } else {
+                    v2::LIMESTONE
+                };
+                let share = (cr + li) / (so + cr + li);
+                let level = mean + sdv * (2.5 * (0.5 - share)).clamp(-1.6, 1.6);
+                let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+                let rag = 0.35 * sdv * (fbm(x / 0.6, y / 0.6, sd + 1540.0, 3) - 0.5) * 2.0;
+                // a hard cell keeps its own rock; a soft one above the level takes the hard
+                // rock most present around
+                lith2[k] = if f64::from(e[k]) + rag <= level {
+                    v2::SOFT
+                } else if lith[k] == v2::SOFT {
+                    hard
+                } else {
+                    lith[k]
+                };
+            }
+        }
+        lith = lith2;
+    }
+
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
@@ -553,6 +631,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let mut order: Vec<usize> = (0..nn).collect();
     order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
     let mut down = vec![-1i32; nn];
+    let mut done = vec![false; nn];
     let cell = gk * gk;
     let mut area = vec![0f32; nn];
     let mut q = vec![0f32; nn];
@@ -599,8 +678,34 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             }
             if best.1 >= 0 {
                 d = best.1;
+            } else {
+                // no other way down: the other diagonal's upper cell drains to this cell's
+                // receiver instead (one step along its column or row, downhill since that cell
+                // is above this one), and its water moves with it
+                let du = d as usize;
+                let (i, j) = ((k % n) as i64, (k / n) as i64);
+                let (i2, j2) = ((du % n) as i64, (du / n) as i64);
+                let a = (j * n as i64 + i2) as usize;
+                let b = (j2 * n as i64 + i) as usize;
+                let (up, lo) = if down[a] == b as i32 { (a, b) } else { (b, a) };
+                if fz[up] > fz[du] {
+                    let (wa, wq) = (area[up], q[up]);
+                    let mut c = lo;
+                    loop {
+                        area[c] -= wa;
+                        q[c] -= wq;
+                        if !done[c] || down[c] < 0 {
+                            break;
+                        }
+                        c = down[c] as usize;
+                    }
+                    down[up] = d as i32;
+                    area[du] += wa;
+                    q[du] += wq;
+                }
             }
         }
+        done[k] = true;
         down[k] = d as i32;
         if d >= 0 {
             let d = d as usize;
@@ -660,7 +765,12 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             sea[j.min(n - 1) * n + i.min(n - 1)] != 0
         },
     );
+    // the geology model: bedrock shares, deposits, base level (user, 6 Dec)
+    let geo = super::geology::Geology::build(
+        n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &vents,
+    );
     Global {
+        geo,
         volc: super::volcano::Volc::new(vents, flows),
         n,
         m: gk * 1000.0,
