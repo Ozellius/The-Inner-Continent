@@ -1199,6 +1199,8 @@ pub fn build_from(
         }
     }
     tick("streams");
+    // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
+    super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
     // swallow holes: dolines where a routed stream ends
     for d in &mut dol {
         d.swallow = streams.iter().any(|l| {
@@ -1557,6 +1559,7 @@ fn clear_flags(c: &mut CellOut) {
     c.drained = false;
     c.pan = false;
     c.kdry = false;
+    c.lahar = false;
     c.bad = 0;
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
@@ -1575,7 +1578,7 @@ pub struct Baked {
     pub eroded: Vec<f32>,
     pub e: Vec<f32>,
     pub water: Vec<u8>,
-    /// Salt pan cells (1) and limestone hollows filled dry (2), from the hollow step; absent
+    /// Salt pan cells (1), limestone hollows filled dry (2) and lahar floors (3); absent
     /// in older bakes.
     pub pan: Vec<u8>,
     /// Badland colour set (0 none) and tilted-bed coordinate, and the rills; absent in older
@@ -1614,7 +1617,15 @@ impl Baked {
         let pan: Vec<u8> = s
             .cells
             .iter()
-            .map(|c| if c.pan { 1 } else { 2 * u8::from(c.kdry) })
+            .map(|c| {
+                if c.pan {
+                    1
+                } else if c.kdry {
+                    2
+                } else {
+                    3 * u8::from(c.lahar)
+                }
+            })
             .collect();
         std::fs::write(dir.join("pan.u8"), pan)?;
         let bad: Vec<u8> = s.cells.iter().map(|c| c.bad).collect();
@@ -1768,6 +1779,7 @@ impl Baked {
             c.water = self.water[k];
             c.pan = self.pan.get(k).is_some_and(|&v| v == 1);
             c.kdry = self.pan.get(k).is_some_and(|&v| v == 2);
+            c.lahar = self.pan.get(k).is_some_and(|&v| v == 3);
             c.bad = self.bad.get(k).copied().unwrap_or(0);
             c.badu = self.badu.get(k).copied().unwrap_or(super::badlands::NO_BED);
             c

@@ -163,6 +163,7 @@ pub fn window_with(
             s.drained = o.drained;
             s.pan = o.pan;
             s.kdry = o.kdry;
+            s.lahar = o.lahar;
             s.bad = o.bad != 0;
             s.polygons = o.polygons;
             s.debris = o.debris;
@@ -254,6 +255,7 @@ pub fn site(
         drained: false,
         pan: false,
         kdry: false,
+        lahar: false,
         bad: false,
         polygons: false,
         debris: false,
@@ -428,6 +430,8 @@ pub struct CellOut {
     pub pan: bool,
     /// On a limestone hollow filled dry (detail pass, Atlas KDRY): no marsh.
     pub kdry: bool,
+    /// On a lahar floor (detail pass, 2c-4d).
+    pub lahar: bool,
     /// Bare badland clay (detail pass): its colour set, 0 none (see `badlands`).
     pub bad: u8,
     /// Tilted-bed coordinate on badland clay, or `badlands::NO_BED`.
@@ -494,6 +498,7 @@ pub fn cell_stage(
         drained: false,
         pan: false,
         kdry: false,
+        lahar: false,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: false,
@@ -643,6 +648,11 @@ pub fn cell_stage(
     let ra_add = ra.add - ra.gully * smoothc(0.2, 0.0, lf.cold.ice_dist(g, x, y));
     // dunes (2c-4b), on calm sand: the 20 m texture fades under them
     let da = super::dry::at(&lf.dry, g, net, x, y, rock);
+    // volcanoes (2c-4d): the fine parts before erosion, the lava flows after it
+    // (craters: filled for the erosion, dug out after it)
+    let crat = super::volcano::crater(&g.volc.vents, x, y);
+    let vfine = || super::volcano::fine_all(&g.volc.vents, x, y, sd) + crat;
+    let lava_th = || super::volcano::lava(&g.volc, x, y, sd).0 - crat;
     let (mut e, ms, va, riv) = match st {
         Stage::Legacy => {
             let tex = tex * (1.0 - smoothc(1.0, 5.0, da.dune));
@@ -650,7 +660,9 @@ pub fn cell_stage(
                 + landforms::at(lf, g, net, x, y, sd).add
                 + super::karst::tower(g, net, x, y, rock, sd)
                 + ra_add
-                + da.add;
+                + da.add
+                + vfine()
+                + lava_th();
             // mesas and buttes (2c-4b): the height goes through the beds' stair; caps stay smooth
             let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
             e = ms.e;
@@ -679,7 +691,8 @@ pub fn cell_stage(
                     // tower karst (2c-4c) stands on the eroded ground too
                     let e = er
                         + landforms::at(lf, g, net, x, y, sd).add
-                        + super::karst::tower(g, net, x, y, rock, sd);
+                        + super::karst::tower(g, net, x, y, rock, sd)
+                        + lava_th();
                     let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
                     let e = ms.e + da.add;
                     let va = valleys::at(&lf.valleys, g, net, x, y, e);
@@ -694,7 +707,12 @@ pub fn cell_stage(
                         let hw = w / 2000.0;
                         smoothc(hw, hw + BANK, d)
                     });
-                    (base + ra_add + 2.0 * amp * tex * calm, ms, va, riv)
+                    (
+                        base + ra_add + vfine() + 2.0 * amp * tex * calm,
+                        ms,
+                        va,
+                        riv,
+                    )
                 }
             }
         }
@@ -812,6 +830,7 @@ pub fn cell_stage(
         drained: ca.drained && water == DRY,
         pan: false,
         kdry: false,
+        lahar: false,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,

@@ -134,6 +134,25 @@ fn main() -> ExitCode {
                         top.join(", ")
                     );
                 }
+                // volcanoes (2c-4d): each vent, and the lava flows
+                for v in &g.volc.vents {
+                    println!(
+                        "vent {:?} age {} at {:.1} {:.1}, r {:.2} km, h {:.0} m{}{}",
+                        v.kind,
+                        v.age,
+                        v.x,
+                        v.y,
+                        v.r,
+                        v.h * 1000.0,
+                        if v.brk.is_some() { ", breached" } else { "" },
+                        if v.hum.is_some() {
+                            ", collapsed flank"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+                println!("lava flows {}", g.volc.flows.len());
                 // valley styles: km of river in each, then oxbows and fans (x y km)
                 let v = &lf.valleys;
                 for (s, l) in v.lengths().iter().enumerate() {

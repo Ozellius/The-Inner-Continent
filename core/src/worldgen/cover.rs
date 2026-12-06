@@ -44,6 +44,10 @@ pub const G_SALT: u8 = 10;
 pub const G_BAD: u8 = 9;
 /// Karst pavement (2c-4c): bare limestone cut by joints (lapiaz).
 pub const G_LAP: u8 = 23;
+/// Rough young lava (2c-4d): flows and the tops of young vents.
+pub const G_LAVA: u8 = 8;
+/// Volcanic sand and ash (2c-4d): lahar floors and the ash flats around an active vent.
+pub const G_ASH: u8 = 11;
 
 /// Vegetation codes (rows of vegetation_types.csv).
 pub const V_NONE: u8 = 0;
@@ -176,6 +180,8 @@ pub struct Site {
     pub pan: bool,
     /// On a limestone hollow filled dry: its water sinks away, so no marsh (2c-4c, Atlas KDRY).
     pub kdry: bool,
+    /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
+    pub lahar: bool,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
@@ -299,12 +305,20 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // ground, in the prototype's order
     // bare badland clay covers the slope rock (Atlas: the badland fill is laid over the rock and
     // no cliff is drawn below the rim); a mesa cap's cliff stays rock
-    let ground = if s.bad && s.lf_rock < 0.5 {
+    // volcanoes (2c-4d, Atlas lavaM, lahM): fresh lava on the flows and young vent tops; grey
+    // volcanic sand on lahar floors and the ash flats of an active vent (steep faces stay rock)
+    let fresh_lava = super::volcano::lava(&g.volc, x, y, sd).1;
+    let ash = s.lahar || super::volcano::ash_m(&g.volc, x, y, s.slope, sd) > 0.0;
+    let ground = if fresh_lava {
+        G_LAVA
+    } else if s.bad && s.lf_rock < 0.5 {
         G_BAD
     } else if lap_m > 0.0 {
         G_LAP
     } else if rock_m > 0.0 {
         G_ROCK
+    } else if ash && !covered {
+        G_ASH
     } else if s.pan {
         G_SALT
     } else if s.bed || s.outwash {
@@ -332,7 +346,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     };
     if matches!(
         ground,
-        G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT | G_BAD | G_LAP
+        G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT | G_BAD | G_LAP | G_LAVA | G_ASH
     ) || s.wet_cell
     {
         return Cover::bare(ground);
@@ -488,6 +502,8 @@ mod tests {
             (G_SALT, "salt"),
             (G_BAD, "badlands"),
             (G_LAP, "lapiaz"),
+            (G_LAVA, "lava"),
+            (G_ASH, "ash"),
         ] {
             assert_eq!(g[code as usize].id, id, "ground code {code}");
         }

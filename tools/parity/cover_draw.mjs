@@ -21,7 +21,7 @@ const CLIFF = 1.68, CLIFF_V = 2.0;
 // rock hatching slopes, absolute so tiles stay seamless: the Atlas uses sheet quantiles (s50, s85 = q88 >= 0.55, s95 = q96 >= 0.8,
 // cliffs above 1.05 s95, no contours above q98.5); these are those quantiles measured on 20 m mountain windows (T14, T20, 5 Dec)
 const S50 = 0.7, S85 = 1.3, S95 = 1.6;
-const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23;
+const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23, G_LAVA = 8, G_ASH = 11;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
 const F_CONIFER = 1, F_TROPICAL = 2;
 
@@ -132,6 +132,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_BAD) return badPal(k)[0]; // bare badland clay, in its colour set (Atlas pals)
     if (g === G_SAND || g === G_BEACH) return C.sand;
     if (g === G_LAP) return C.rock; // karst pavement: bare limestone (Atlas rock fill)
+    if (g === G_LAVA) return [201, 193, 186]; // fresh lava (Atlas #C9C1BA)
+    if (g === G_ASH) return [214, 211, 203]; // lahar floors and ash flats (Atlas #D6D3CB)
     if (g === G_ROCK || g === G_SCREE) return cv.A && cv.A[k] > 64 ? C.rockHi : C.rock; // high-mountain rock is warmer (Atlas hiMtn)
     if (g === G_GRAVEL) return C.gravel;
     if (g === G_FAN) return C.fan;
@@ -300,6 +302,10 @@ export function drawCover(cv, rivers, count, opts = {}) {
     const a = (cv.STR ? cv.STR[k] : Math.PI / 2) + (r / 0.55 - 0.5) * 0.25, h = 1.6 * sc;
     line(px - Math.cos(a) * h, py - Math.sin(a) * h, px + Math.cos(a) * h, py + Math.sin(a) * h, [142, 133, 119], 0.75);
   });
+  // rough lava: dense dark dots (Atlas lavaRough, 3 px grid, half kept); volcanic sand: sparse
+  // grey dots (Atlas laharGravel)
+  grid(15, 93, (k, r, px, py) => { if (G[k] === G_LAVA && r < 0.5) disc(px, py, 0.5 * sc, [90, 82, 76], 0.9); });
+  grid(25, 95, (k, r, px, py) => { if (G[k] === G_ASH && r < 0.3) disc(px, py, 0.6 * sc, [142, 138, 128], 0.85); });
   // scree dots
   grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.45) put(px, py, C.scree); });
   // gravel beds: fine grey dots; fans: sparse tan dots (2c-3)

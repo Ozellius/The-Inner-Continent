@@ -85,6 +85,8 @@ pub struct Global {
     pub tex_none: Vec<f32>,
     pub tex_bal: Vec<f32>,
     pub tex_amp: Vec<f32>,
+    /// Volcanoes at their real size and the lava flows of the young ones (2c-4d).
+    pub volc: super::volcano::Volc,
 }
 
 impl Global {
@@ -189,7 +191,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                     if ii < 0 || jj < 0 || ii >= nw as i64 || jj >= nw as i64 {
                         continue;
                     }
-                    let v = f64::from(w.e[jj as usize * nw + ii as usize]).max(0.0);
+                    // without the volcanoes: they are stamped below at their real size
+                    let kk = jj as usize * nw + ii as usize;
+                    let v = f64::from(w.e[kk] - w.vh[kk]).max(0.0);
                     lo = lo.min(v);
                     hi = hi.max(v);
                 }
@@ -209,7 +213,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                     if w.sea[kk] != 0 {
                         continue;
                     }
-                    let v = f64::from(w.e[kk]);
+                    let v = f64::from(w.e[kk] - w.vh[kk]);
                     lo = lo.min(v);
                     hi = hi.max(v);
                 }
@@ -267,9 +271,14 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let mut t = vec![0f32; nn];
     let mut age = vec![0f32; nn];
     let mut lake_hint = vec![0f32; nn];
+    let mut vb = vec![0f32; nn];
     let mut kf = vec![1f64; nn]; // erodibility factor of the inner ground
     let mut fab_c = vec![0f32; nn];
     let mut fab_s = vec![0f32; nn];
+    // volcanoes at their real size (2c-4d, Atlas `EB = E - VH`): the sheet's 1 km shape is
+    // taken off and each vent's own body stamped, before the erosion
+    let vents = super::volcano::vents(w, sd);
+    let reach: Vec<f64> = vents.iter().map(super::volcano::reach).collect();
     for j in 0..n {
         for i in 0..n {
             let k = j * n + i;
@@ -286,10 +295,17 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 let wy = 0.45 * (fbm(x / 3.0 + 5.0, y / 3.0, sd + 432.0, 3) - 0.5)
                     + 0.25 * (fbm(x / 1.2 + 5.0, y / 1.2, sd + 433.0, 2) - 0.5);
                 let ws = 2.0 / w.kmpp; // fbm - 0.5 spans about ±0.25: ±0.35 km
-                let b = cubic(&w.e, nw, fx + wx * ws, fy + wy * ws);
+                let ground = |ax: f64, ay: f64| cubic(&w.e, nw, ax, ay) - cubic(&w.vh, nw, ax, ay);
+                let b = ground(fx + wx * ws, fy + wy * ws);
                 // the coast stays where the sheet put it
-                if b > 0.0 { b } else { cubic(&w.e, nw, fx, fy) }
+                if b > 0.0 { b } else { ground(fx, fy) }
             };
+            let mut vbody = 0.0;
+            for (v, &rv) in vents.iter().zip(&reach) {
+                if (x - v.x).abs() < rv && (y - v.y).abs() < rv {
+                    vbody += super::volcano::body(v, x, y).0;
+                }
+            }
             if sf > 0.5 {
                 sea[k] = 1;
                 e[k] = base.min(-0.01) as f32;
@@ -302,7 +318,11 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             let jy = y + 0.8 * (fbm(x / 2.0 + 7.0, y / 2.0, sd + 402.0, 3) - 0.5) * 2.0;
             let wi = ((jx / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
             let wj = ((jy / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
-            let rock = w.lith[wj * nw + wi];
+            let rock = if vbody.abs() > 0.01 {
+                v2::VOLCANIC
+            } else {
+                w.lith[wj * nw + wi]
+            };
             lith[k] = rock;
             // mid-scale relief, oriented along the grain where it is clear
             let rel = linear(&rel_w, nw, fx, fy);
@@ -337,6 +357,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             kf[k] = 1.0 + (exp(-hd).clamp(0.25, 4.0) - 1.0) * relief;
             h -= 0.012 * lk; // a lake keeps a basin so it fills again at 100 m
             e[k] = h.max(0.002) as f32;
+            vb[k] = vbody as f32;
             p[k] = linear(&p_w, nw, fx, fy) as f32;
             t[k] = linear(&t_w, nw, fx, fy) as f32;
             t_at[k] = linear(&e_w, nw, fx, fy) as f32;
@@ -382,6 +403,14 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         sd + 420.0,
         &opts,
     );
+    // the volcanic edifices stand on the eroded ground (Proposed): the 100 m erosion runs on
+    // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
+    // Atlas ravines, deeper with age, in the tiles. A cone in a valley dams it (lakes below).
+    for k in 0..nn {
+        if sea[k] == 0 {
+            e[k] = (e[k] + vb[k]).max(0.002);
+        }
+    }
 
     // lakes
     let fz = priority_flood(&e, &sea, n);
@@ -554,7 +583,19 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             })
             .collect()
     };
+    // lava flows of the young vents, traced on the final surface
+    let flows = super::volcano::flows(
+        &vents,
+        size_km,
+        sd,
+        |x, y| cubic(&e, n, x / gk - 0.5, y / gk - 0.5),
+        |x, y| {
+            let (i, j) = ((x / gk) as usize, (y / gk) as usize);
+            sea[j.min(n - 1) * n + i.min(n - 1)] != 0
+        },
+    );
     Global {
+        volc: super::volcano::Volc::new(vents, flows),
         n,
         m: gk * 1000.0,
         e,

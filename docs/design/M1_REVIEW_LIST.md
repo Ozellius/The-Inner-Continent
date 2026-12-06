@@ -56,6 +56,7 @@ Add items as they are found. Do not remove an item without recording what happen
 | W46 | Blind valley dug into an existing gorge: the walls fill with dense rock contours and hatching, busy to read | W1 T20 window 49 87 (count 2) | Cliffs from the slope rule |
 | W47 | Karst pavement joints keep their Atlas size on screen, so at 1 m per pixel they are packed every 5 m | W1 T20 window 49 54 (count 1) | Screen symbols |
 | W48 | A blind valley swallow hole is drawn only where a routed stream ends at it; a hole whose brook is pruned shows no symbol (how many is not counted yet) | W1 bake | Stream pruning |
+| W49 | Cones the world map put on steep slopes or in deep valleys read only as bulges; their craters open downhill and streams cross them | `G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5` windows 76 54 and 51 45 (count 4) | World-map vent placement (frozen v2) |
 
 ## Process
 
