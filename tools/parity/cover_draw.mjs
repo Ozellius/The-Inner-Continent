@@ -323,8 +323,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
       if (d2 - d1 < 1.2 * kmPx) put(px, py, C.polyLine, 0.35);
     }
   }
-  // landforms (2c-2, prototype landformLayers): a crest line with teeth (a dike's on both sides,
-  // a hogback's down its scarp, pointing out of the rock), tor stacks outlined, boulders as
+  // landforms (2c-2, prototype landformLayers): a crest line with teeth (a dike's, a rock
+  // ridge's and a ring's on both sides, a hogback's down its scarp, pointing out of the rock), tor stacks outlined, boulders as
   // small dark blocks
   if (cv.lf) {
     const LC = [106, 98, 90], toPx = (p) => [p[0] / kmPx, p[1] / kmPx];
@@ -341,7 +341,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
         if (i < 2 || i > pts.length - 3 || acc < (5 + 3 * hash(i, kind, 572)) * sc) continue;
         acc = 0;
         const [px, py] = toPx(pts[i - 2]), [qx, qy] = toPx(pts[i + 2]), l = Math.hypot(qx - px, qy - py) || 1, nx = -(qy - py) / l, ny = (qx - px) / l, tl = (1.8 + 1.2 * hash(i, kind, 571)) * sc;
-        for (const sg of kind === 0 ? [1, -1] : [-side]) line(bx + nx * sg * 0.6 * sc, by + ny * sg * 0.6 * sc, bx + nx * sg * (0.6 * sc + tl), by + ny * sg * (0.6 * sc + tl), LC, 0.85);
+        for (const sg of kind === 1 ? [-side] : [1, -1]) line(bx + nx * sg * 0.6 * sc, by + ny * sg * 0.6 * sc, bx + nx * sg * (0.6 * sc + tl), by + ny * sg * (0.6 * sc + tl), LC, 0.85);
       }
     }
     for (const [x, y, r] of cv.lf.stacks) {

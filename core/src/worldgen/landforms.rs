@@ -28,9 +28,25 @@ pub const HOGBACK: u8 = 1;
 pub const TOR: u8 = 2;
 pub const INSELBERG: u8 = 3;
 pub const ROCHE: u8 = 4;
+/// Rocky desert (2c-4b, Atlas ~3487, landmark reference "Rocky desert: rock ridges and sand
+/// tails"): a long narrow ridge of tilted hard beds standing over the plain.
+pub const RIDGE: u8 = 5;
+/// An eroded ring structure (landmark reference): an old dome worn into concentric ridges.
+pub const RING: u8 = 6;
 
 /// Kind names, for the drawings and the logs.
-pub const NAMES: [&str; 5] = ["dike", "hogback", "tor", "inselberg", "roche moutonnee"];
+pub const NAMES: [&str; 7] = [
+    "dike",
+    "hogback",
+    "tor",
+    "inselberg",
+    "roche moutonnee",
+    "rock ridge",
+    "ring structure",
+];
+
+/// How far downwind sand gathers behind a rock ridge, km (Atlas: 260 px).
+const TAIL: f64 = 1.3;
 
 /// Drainage lines of the 100 m pass that get a gap: from this area up, km².
 pub const GAP_AREA: f64 = 0.3;
@@ -61,6 +77,9 @@ pub struct Landform {
     pub line: Vec<[f64; 3]>,
     /// Tor: its stacks, as (x, y, radius, height) in km.
     pub knobs: Vec<[f64; 4]>,
+    /// Rock ridge: offset along its strike from the centre, offset across, bend (1/km),
+    /// length, km.
+    pub par: [f64; 4],
     /// Bounding box of its reach: x0, y0, x1, y1, km.
     pub bbox: [f64; 4],
     /// Its own number, for its noise.
@@ -94,6 +113,8 @@ pub struct At {
     pub rock: f64,
     /// A boulder stands in the 20 m cell around the point.
     pub boulder: bool,
+    /// Sand gathered downwind of a rock ridge, m (Atlas SHD; sand from 1 m).
+    pub tail: f64,
 }
 
 impl Landforms {
@@ -291,6 +312,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         seg: 0.0,
         line: Vec::new(),
         knobs: Vec::new(),
+        par: [0.0; 4],
         bbox: [0.0; 4],
         id: 0.0,
     };
@@ -418,6 +440,103 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         }
     }
 
+    // the dry lands' fields (dunes, mesas), also used below for canyons and gorges
+    let dry = super::dry::build(g, sd);
+    // rocky desert (Atlas ~3487): the Atlas fires on 45% of sheets under about 250 mm, less on
+    // soft rock, and draws 2 to 5 ridges along the grain (each 2 to 5 km long, 20 to 65 m
+    // high, 30 to 70 m wide, gently bent, in segments); here per region of 5 km, as a sheet.
+    // A ring structure on a tenth of these regions (Proposed: the Atlas's half of its sheets
+    // would put dozens on a world, the design calls it rare)
+    let s = sd + 1180.0;
+    for (i, j, cx, cy) in grid(5.0, s) {
+        if h2(i, j, s + 2.0) >= 0.45 || !land(cx, cy) {
+            continue;
+        }
+        let soft = if lith(cx, cy) == 2 { 1.0 } else { 0.0 };
+        let rk = smoothc(250.0, 120.0, field(g, &g.p, cx, cy)) * (1.0 - 0.6 * soft);
+        if rk <= 0.3 {
+            continue;
+        }
+        let ang = strike(cx, cy) + 0.5 * (h2(i, j, s + 3.0) - 0.5);
+        let (rc, rs) = (cos(ang), sin(ang));
+        let nr = 2 + (h2(i, j, s + 4.0) * 4.0) as usize;
+        for r in 0..nr {
+            let rf = i * 13.0 + r as f64;
+            let rd = |k: f64| h2(rf, j, s + k);
+            let mut lf = blank(RIDGE, cx, cy);
+            lf.ang = ang;
+            let off = (rd(5.0) - 0.5) * 4.5;
+            let len = 2.0 + 3.0 * rd(6.0);
+            let mid = (rd(7.0) - 0.5) * 3.1;
+            lf.h = 0.020 + 0.045 * rd(8.0);
+            lf.w = 0.030 + 0.040 * rd(9.0);
+            let bend = (rd(10.0) - 0.5) * 0.4;
+            lf.par = [mid, off, bend, len];
+            lf.seg = 0.3;
+            let id = items.len() as f64;
+            let steps = ((len + 0.3) / 0.01).round() as usize;
+            let mut line: Vec<[f64; 3]> = Vec::with_capacity(steps + 1);
+            for q in 0..=steps {
+                let a = q as f64 * 0.01 - (len + 0.3) / 2.0;
+                let b = off + bend * a * a + ridge_wob(a, id, sd);
+                let (u, v) = (a + mid, b);
+                line.push([cx + u * rc - v * rs, cy + u * rs + v * rc, q as f64 * 0.01]);
+            }
+            let reach = lf.w * 3.0 + TAIL;
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for p in &line {
+                x0 = x0.min(p[0]);
+                y0 = y0.min(p[1]);
+                x1 = x1.max(p[0]);
+                y1 = y1.max(p[1]);
+            }
+            lf.bbox = [x0 - reach, y0 - reach, x1 + reach, y1 + reach];
+            lf.line = line;
+            push(&mut items, lf);
+        }
+        if h2(i, j, s + 11.0) < 0.25 {
+            // on the flattest open ground of the region, where its rings can be read (not
+            // among mesa or canyon walls): the best of 7 × 7 points within 2 km
+            let (mut rx, mut ry, mut best) = (cx, cy, f64::MAX);
+            for q in 0..49 {
+                let (px, py) = (
+                    cx + ((q % 7) as f64 - 3.0) * 0.6,
+                    cy + ((q / 7) as f64 - 3.0) * 0.6,
+                );
+                if !land(px, py) || super::dry::mesa_fields(&dry, g, px, py).0 >= 0.1 {
+                    continue;
+                }
+                let rel = field(g, &g.relief, px, py);
+                if rel < best {
+                    (rx, ry, best) = (px, py, rel);
+                }
+            }
+            if best < 0.3 {
+                let mut lf = blank(RING, rx, ry);
+                lf.r = 0.6 + 0.5 * h2(i, j, s + 14.0);
+                lf.h = 0.035;
+                // the crest lines: the two ring crests (cos peaks at 0.625 and 1.25 radii),
+                // broken by a point at the flat centre
+                for (n, rr) in [0.625, 1.25].into_iter().enumerate() {
+                    if n > 0 {
+                        lf.line.push([rx, ry, 0.0]);
+                    }
+                    for q in 0..=180 {
+                        let t = q as f64 / 180.0 * std::f64::consts::TAU;
+                        lf.line.push([
+                            rx + lf.r * rr * cos(t),
+                            ry + lf.r * rr * sin(t) / 1.15,
+                            0.0,
+                        ]);
+                    }
+                }
+                let reach = lf.r * 1.6 + TAIL;
+                lf.bbox = [rx - reach, ry - reach, rx + reach, ry + reach];
+                push(&mut items, lf);
+            }
+        }
+    }
+
     // ice-shaped ground: roches moutonnees and erratics where it is cold or was glaciated
     let s = sd + 880.0;
     for (i, j, x, y) in grid(0.8, s) {
@@ -454,7 +573,6 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
     let cold = super::cold::build(g, net, sd);
     // the rivers sink into canyon country and into their gorges (TRANSMISSION 264, 265), then
     // the valley styles are read again on the lowered rivers
-    let dry = super::dry::build(g, sd);
     let v0 = super::valleys::build(g, net, &cold, sd);
     net.incise(g, &|ri, i, q| {
         (
@@ -503,6 +621,24 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         lfs.bindex[t].push(q as u32);
     }
     lfs
+}
+
+/// A rock ridge's sideways wobble at `a` km along it (Atlas: 30 px over 200 px).
+fn ridge_wob(a: f64, id: f64, sd: f64) -> f64 {
+    0.15 * (fbm(a / 1.0, id, sd + 1183.0, 2) - 0.5)
+}
+
+/// Bare rock of the rocky-desert ridges and rings at a point (Atlas RKX), before the gaps.
+fn rkx(lfs: &Landforms, x: f64, y: f64, sd: f64) -> f64 {
+    let (ti, tj) = (x.max(0.0) as usize, y.max(0.0) as usize);
+    let mut r = 0.0f64;
+    for &q in lfs.near(ti, tj) {
+        let it = &lfs.items[q as usize];
+        if matches!(it.kind, RIDGE | RING) {
+            r = r.max(shape(it, x, y, sd).1);
+        }
+    }
+    r
 }
 
 /// The shape of one landform at a point, before the water gaps: (height km, bare rock 0 to 1).
@@ -554,6 +690,36 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
                 * smoothc(0.33, 0.43, fbm(x / 0.06, y / 0.06, sd + 811.0, 2));
             (v, rock)
         }
+        RIDGE => {
+            let (rc, rs) = (cos(lf.ang), sin(lf.ang));
+            let (du, dv) = (x - lf.x, y - lf.y);
+            let [mid, off, bend, len] = lf.par;
+            let a = du * rc + dv * rs - mid;
+            if a.abs() > len / 2.0 + 0.2 {
+                return (0.0, 0.0);
+            }
+            let b = -du * rs + dv * rc - off - bend * a * a - ridge_wob(a, si, sd);
+            if b.abs() > lf.w * 3.0 {
+                return (0.0, 0.0);
+            }
+            let end = smoothc(len / 2.0 + 0.15, len / 2.0 - 0.3, a.abs());
+            let seg = smoothc(0.32, 0.4, fbm(a / lf.seg, si * 5.0, sd + 1184.0, 2));
+            let prof = (1.0 - pow(b.abs() / (lf.w * 1.6), 1.5)).max(0.0);
+            let hh = lf.h * end * seg * prof;
+            (hh, smoothc(0.002, 0.008, hh))
+        }
+        RING => {
+            let rr = hypot(x - lf.x, (y - lf.y) * 1.15) / lf.r
+                + 0.06 * (fbm(x / 0.2, y / 0.2, sd + 1185.0, 2) - 0.5);
+            if rr > 1.6 {
+                return (0.0, 0.0);
+            }
+            let rings = cos(rr * std::f64::consts::PI * 3.2).max(0.0)
+                * smoothc(1.5, 1.1, rr)
+                * smoothc(0.15, 0.4, rr);
+            let hr = lf.h * pow(rings, 2.5);
+            (hr, smoothc(0.003, 0.012, hr))
+        }
         TOR => {
             let nd = 0.12 * (fbm(x / 0.045, y / 0.045, sd + 820.0 + si, 2) - 0.5);
             let (mut v, mut rock) = (0.0f64, 0.0f64);
@@ -594,22 +760,51 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
 pub fn at(lfs: &Landforms, g: &Global, net: &Network, x: f64, y: f64, sd: f64) -> At {
     let (ti, tj) = (x.max(0.0) as usize, y.max(0.0) as usize);
     let (mut add, mut rock) = (0.0f64, 0.0f64);
+    let mut desert = false;
     for &q in lfs.near(ti, tj) {
-        let (v, r) = shape(&lfs.items[q as usize], x, y, sd);
+        let it = &lfs.items[q as usize];
+        desert |= matches!(it.kind, RIDGE | RING);
+        let (v, r) = shape(it, x, y, sd);
         add = add.max(v);
         rock = rock.max(r);
+    }
+    // sand tails (Atlas SHD): off the rock, sand gathers behind the first ridge met upwind
+    // within 1.3 km, deeper the closer it is (up to 6 m)
+    let mut tail = 0.0;
+    if desert && rock <= 0.3 {
+        let w = lfs.dry.wind(x, y);
+        let (wx, wy) = (cos(w), sin(w));
+        let mut ds = 0.04;
+        while ds < TAIL {
+            let rv = rkx(lfs, x - wx * ds, y - wy * ds, sd);
+            if rv > 0.4 {
+                let best = (1.0 - ds / TAIL) * rv;
+                if best > 0.05 {
+                    tail = 6.0 * best;
+                }
+                break;
+            }
+            ds += 0.04;
+        }
+        add += tail / 1000.0;
     }
     if add > 0.0 || rock > 0.0 {
         let open = gap(g, net, x, y, add);
         add *= 1.0 - open;
         rock *= 1.0 - open;
+        tail *= 1.0 - open;
     }
     let half = 0.01;
     let boulder = lfs.bindex[lfs.tile_of(x, y)].iter().any(|&q| {
         let b = lfs.boulders[q as usize];
         (b[0] - x).abs() <= half && (b[1] - y).abs() <= half
     });
-    At { add, rock, boulder }
+    At {
+        add,
+        rock,
+        boulder,
+        tail,
+    }
 }
 
 /// The crest lines to draw: runs of a wall's line that stand at least half its height after the
@@ -623,7 +818,7 @@ pub fn crests(
 ) -> Vec<(u8, f64, Vec<[f64; 2]>)> {
     let mut out = Vec::new();
     for lf in &lfs.items {
-        if !matches!(lf.kind, DIKE | HOGBACK) {
+        if !matches!(lf.kind, DIKE | HOGBACK | RIDGE | RING) {
             continue;
         }
         let [a0, b0, a1, b1] = lf.bbox;
@@ -634,7 +829,9 @@ pub fn crests(
         for p in &lf.line {
             let (v, _) = shape(lf, p[0], p[1], sd);
             let open = gap(g, net, p[0], p[1], v);
-            if v * (1.0 - open) > lf.h * 0.5 {
+            // a ring's outer crest stands lower (Atlas: the dome's cosine fades outward)
+            let keep = if lf.kind == RING { 0.2 } else { 0.5 };
+            if v * (1.0 - open) > lf.h * keep {
                 run.push([p[0], p[1]]);
             } else {
                 if run.len() > 4 {
@@ -750,7 +947,7 @@ mod tests {
         for it in a
             .items
             .iter()
-            .filter(|it| !matches!(it.kind, DIKE | HOGBACK))
+            .filter(|it| !matches!(it.kind, DIKE | HOGBACK | RIDGE | RING))
         {
             let top = if it.kind == TOR {
                 it.knobs

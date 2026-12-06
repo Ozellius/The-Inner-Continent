@@ -174,6 +174,8 @@ pub struct Site {
     pub pan: bool,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
+    /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
+    pub tail: f64,
     pub polygons: bool,
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
@@ -268,7 +270,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // the desert edge wavers (the rain field is smooth, so a plain threshold draws a straight line)
     let p_sand = 150.0 + 120.0 * (fbm(x / 0.6, y / 0.6, sd + 718.0, 3) - 0.5);
     // sand: very dry ground, or a dune (Atlas desertM: dune height over 2 m)
-    let desert_m = ((p_sand - p) / 40.0).max((s.dune - 2.0) / 2.0).min(-rock_m);
+    // or a sand tail behind a rock ridge (Atlas desertM: tail over 1 m)
+    let desert_m = ((p_sand - p) / 40.0)
+        .max((s.dune - 2.0) / 2.0)
+        .max((s.tail - 1.0) / 0.8)
+        .min(-rock_m);
 
     // ground, in the prototype's order
     // bare badland clay covers the slope rock (Atlas: the badland fill is laid over the rock and

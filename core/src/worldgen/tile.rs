@@ -245,6 +245,7 @@ pub fn site(
             .rock
             .max(super::rugged::at(&lf.rugged, g, net, x, y).rock),
         boulder: lfa.boulder,
+        tail: lfa.tail,
         bed: false,
         fan: false,
         ice: 0,
