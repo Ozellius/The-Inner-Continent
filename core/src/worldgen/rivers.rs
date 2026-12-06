@@ -382,7 +382,149 @@ pub fn trace(g: &Global, sd: f64) -> Network {
     net.index = index_of(&moved, nt);
     net.trunk = trunks(&moved);
     net.reaches = moved;
+    // canyon country: the rivers run below the plateau (user, 6 Dec, TRANSMISSION 264)
+    let dry = super::dry::build(g, sd);
+    net.incise(g, &|x, y| super::dry::canyon_depth(&dry, g, x, y));
     net
+}
+
+/// The least gradient a river keeps where it is lowered into a canyon (1 m per km).
+const INCISE_GRAD: f64 = 0.001;
+
+/// The gradient a river of width `w` m keeps when graded to its base level: about 1% for a
+/// 6 m stream, 0.3% for 20 m, 0.1% for 60 m and more.
+fn graded_slope(w: f64) -> f64 {
+    (0.06 / w.max(1.0)).clamp(0.001, 0.03)
+}
+
+impl Network {
+    /// Lowers the rivers where `depth(x, y)` (km) asks for it: canyon country, where the
+    /// rivers run deep below the plateau (Atlas: canyons 80 to 260 m deep). A river may sink
+    /// at most `depth`, and never below its graded profile: the gentle slope a river of its
+    /// size keeps, followed up from its base level (the sea, a lake, the world's edge). A pass
+    /// downstream then keeps every river running downhill (at least `INCISE_GRAD`): below
+    /// canyon country the lowered river runs on until it meets its old level again, and at a
+    /// junction a side stream lowered less hangs above the main one (a step, as the Atlas's
+    /// hanging side valleys). A lake keeps its level. Only river levels change: the 100 m
+    /// heights stay.
+    pub fn incise(&mut self, g: &Global, depth: &dyn Fn(f64, f64) -> f64) {
+        let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
+        let m = self.reaches.len();
+        let mut start = std::collections::HashMap::new();
+        for (ri, r) in self.reaches.iter().enumerate() {
+            start.entry(key(&r.pts[0])).or_insert(ri);
+        }
+        let down: Vec<Option<usize>> = self
+            .reaches
+            .iter()
+            .enumerate()
+            .map(|(ri, r)| {
+                start
+                    .get(&key(r.pts.last().unwrap()))
+                    .copied()
+                    .filter(|&d| d != ri)
+            })
+            .collect();
+        let mut ups: Vec<Vec<usize>> = vec![Vec::new(); m];
+        for (ri, d) in down.iter().enumerate() {
+            if let Some(d) = *d {
+                ups[d].push(ri);
+            }
+        }
+        let gk = g.m / 1000.0;
+        let n = g.n;
+        let lake = |p: &RPoint| {
+            let i = ((p.x / gk).max(0.0) as usize).min(n - 1);
+            let j = ((p.y / gk).max(0.0) as usize).min(n - 1);
+            g.lake[j * n + i] != 0 || g.sea[j * n + i] != 0
+        };
+        // the order from the outlets up (every reach after the one below it)
+        let mut order: Vec<usize> = (0..m).filter(|&r| down[r].is_none()).collect();
+        let mut i = 0;
+        while i < order.len() {
+            let r = order[i];
+            order.extend_from_slice(&ups[r]);
+            i += 1;
+        }
+        // 1. the graded profile, up from the base level
+        let mut zg: Vec<Vec<f64>> = vec![Vec::new(); m];
+        for &ri in &order {
+            let p = &self.reaches[ri].pts;
+            let k = p.len();
+            let mut v = vec![0.0; k];
+            v[k - 1] = match down[ri] {
+                Some(d) if !zg[d].is_empty() => zg[d][0],
+                _ => p[k - 1].z,
+            }
+            .min(p[k - 1].z);
+            for i in (0..k - 1).rev() {
+                let len = hypot(p[i].x - p[i + 1].x, p[i].y - p[i + 1].y);
+                v[i] = if lake(&p[i]) {
+                    p[i].z
+                } else {
+                    (v[i + 1] + graded_slope(p[i].w) * len).min(p[i].z)
+                };
+            }
+            zg[ri] = v;
+        }
+        // 2. the wanted level: down by the canyon depth, not below the graded profile
+        let want: Vec<Vec<f64>> = (0..m)
+            .map(|ri| {
+                self.reaches[ri]
+                    .pts
+                    .iter()
+                    .zip(&zg[ri])
+                    .map(|(q, &z0)| {
+                        if lake(q) {
+                            q.z
+                        } else {
+                            (q.z - depth(q.x, q.y)).max(z0).min(q.z)
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        // 3. downstream, always descending; a junction takes the lowest arrival
+        let mut lev: Vec<Vec<f64>> = vec![Vec::new(); m];
+        for &ri in order.iter().rev() {
+            let p = &self.reaches[ri].pts;
+            let k = p.len();
+            let mut v = want[ri].clone();
+            for &u in &ups[ri] {
+                if let Some(&e) = lev[u].last() {
+                    v[0] = v[0].min(e);
+                }
+            }
+            for i in 1..k {
+                let len = hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+                if !lake(&p[i]) {
+                    // a river already lowered keeps a gentle fall; one at its own level only
+                    // never climbs (flat floodplains stay as traced)
+                    let fall = if v[i - 1] < p[i - 1].z - 1e-4 {
+                        INCISE_GRAD * len
+                    } else {
+                        0.0
+                    };
+                    v[i] = v[i].min(v[i - 1] - fall);
+                }
+            }
+            lev[ri] = v;
+        }
+        // the side streams end at the level the main river finally has at the junction
+        for ri in 0..m {
+            if let Some(d) = down[ri] {
+                let j = lev[d][0];
+                if let Some(e) = lev[ri].last_mut() {
+                    *e = e.min(j);
+                }
+            }
+        }
+        for (r, v) in self.reaches.iter_mut().zip(lev) {
+            for (q, z) in r.pts.iter_mut().zip(v) {
+                q.z = z.min(q.z);
+            }
+        }
+    }
 }
 
 /// Distance from (x, y) to the nearest other reach, km (at most 1 km).

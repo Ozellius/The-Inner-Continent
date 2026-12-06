@@ -161,6 +161,7 @@ pub fn window_with(
             s.ice = o.ice;
             s.moraine = o.moraine;
             s.drained = o.drained;
+            s.pan = o.pan;
             s.polygons = o.polygons;
             s.debris = o.debris;
             s.outwash = o.outwash;
@@ -248,6 +249,7 @@ pub fn site(
         ice: 0,
         moraine: false,
         drained: false,
+        pan: false,
         polygons: false,
         debris: false,
         outwash: false,
@@ -417,6 +419,8 @@ pub struct CellOut {
     pub ice: u8,
     pub moraine: bool,
     pub drained: bool,
+    /// On a salt pan: a closed hollow of dry country filled flat (detail pass).
+    pub pan: bool,
     pub polygons: bool,
     /// A debris band on the ice; outwash gravel below a snout.
     pub debris: bool,
@@ -477,6 +481,7 @@ pub fn cell_stage(
         ice: 0,
         moraine: false,
         drained: false,
+        pan: false,
         polygons: false,
         debris: false,
         outwash: false,
@@ -784,6 +789,7 @@ pub fn cell_stage(
         ice: if water == DRY { ca.ice } else { 0 },
         moraine: ca.moraine && water == DRY,
         drained: ca.drained && water == DRY,
+        pan: false,
         polygons: ca.polygons && water == DRY,
         debris: ca.debris && water == DRY && ca.ice == 1,
         outwash: ca.outwash && water == DRY && ca.ice == 0,

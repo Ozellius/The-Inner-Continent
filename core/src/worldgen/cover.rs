@@ -38,6 +38,8 @@ pub const G_WATER: u8 = 13;
 pub const G_BEACH: u8 = 18;
 pub const G_BOG: u8 = 20;
 pub const G_FAN: u8 = 22;
+/// A salt pan (2c-4b): the flat white floor of a closed hollow in dry country.
+pub const G_SALT: u8 = 23;
 
 /// Vegetation codes (rows of vegetation_types.csv).
 pub const V_NONE: u8 = 0;
@@ -166,6 +168,8 @@ pub struct Site {
     pub ice: u8,
     pub moraine: bool,
     pub drained: bool,
+    /// On a salt pan floor (2c-4b).
+    pub pan: bool,
     pub polygons: bool,
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
@@ -265,6 +269,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // ground, in the prototype's order
     let ground = if rock_m > 0.0 {
         G_ROCK
+    } else if s.pan {
+        G_SALT
     } else if s.bed || s.outwash {
         G_GRAVEL
     } else if s.moraine {
@@ -288,7 +294,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         G_SOIL
     };
-    if matches!(ground, G_ROCK | G_BEACH | G_SAND | G_GRAVEL) || s.wet_cell {
+    if matches!(ground, G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT) || s.wet_cell {
         return Cover::bare(ground);
     }
     // tree form (prototype kindFn): tropical in hot wet lands, conifers in the cold and in warm

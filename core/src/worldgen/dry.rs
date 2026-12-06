@@ -111,6 +111,52 @@ impl Dry {
     }
 }
 
+/// Canyon country strength at (x, y) (Atlas canyK, ~3428): dry (under 520 mm, full under
+/// 320), flat-lying limestone or soft beds (crystalline a third), on a raised plateau (800 to
+/// 1400 m with a third of the relief). The rock is read around the point so the strength
+/// does not jump at a rock border. Shared by the canyon cut (detail pass) and the river levels
+/// (`Network::incise`), so both agree on where canyon country is.
+pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    let n = g.n;
+    let ci = ((x / gk).max(0.0) as usize).min(n - 1);
+    let cj = ((y / gk).max(0.0) as usize).min(n - 1);
+    let p = f64::from(g.p[cj * n + ci]);
+    let dry = smoothc(520.0, 320.0, p);
+    if dry <= 0.0 {
+        return 0.0;
+    }
+    let mut rock = 0.0;
+    for (dx, dy) in [(0.0, 0.0), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)] {
+        let i = (((x + dx) / gk).max(0.0) as usize).min(n - 1);
+        let j = (((y + dy) / gk).max(0.0) as usize).min(n - 1);
+        rock += match g.lith[j * n + i] {
+            v2::LIMESTONE | v2::SOFT => 1.0,
+            v2::CRYSTALLINE => 0.35,
+            _ => 0.0,
+        } / 5.0;
+    }
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let base = cubic(&g.e, n, fx, fy);
+    let rel = cubic(&g.relief, n, fx, fy);
+    // hilly, broken plateau ground only, never flat country or a dune field (user, 6 Dec: no
+    // canyons on flat ground by the sea among dunes)
+    let hilly = smoothc(0.12, 0.3, rel);
+    let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0);
+    dry * rock * hilly * sand * smoothc(0.8, 1.4, base + 0.3 * rel)
+}
+
+/// How deep canyons cut at (x, y), km (Atlas: relief/2 + 80 m, 80 to 260 m, × strength).
+pub fn canyon_depth(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
+    let k = canyon_k(d, g, x, y);
+    if k <= 0.15 {
+        return 0.0;
+    }
+    let gk = g.m / 1000.0;
+    let rel = 1000.0 * cubic(&g.relief, g.n, x / gk - 0.5, y / gk - 0.5);
+    (rel * 0.5 + 80.0).clamp(80.0, 260.0) * k / 1000.0
+}
+
 /// Mesas at a point: (strength, bed spacing km).
 pub fn mesa_fields(d: &Dry, g: &Global, x: f64, y: f64) -> (f64, f64) {
     if d.mesa.is_empty() {

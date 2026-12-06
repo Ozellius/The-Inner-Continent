@@ -583,6 +583,76 @@ Render `42_lagoon.png`, viewer seed 1000.
 - **Must hold:** the bar runs parallel to the coast and keeps a gap or two; its edges are smooth, not grid steps.
 - **In play:** the bar is a walkable line along the coast; the lagoon is calm water for a kayak.
 
+## Landforms in the design without a viewer render
+
+Added 6 Dec 2026 (TRANSMISSION 264) after a check of the 42 viewer landmarks against the design reference (landform blocks, rock table, biome test sheets 14 to 21, collection biomes). The Atlas builds most of these, either inside a procedural block or as one of its hand-made biome test sheets. A hand-made sheet places its features by hand, so it is the reference for the look, not for where the feature occurs; those placement rules are **Proposed** until the user accepts them. Before a part starts, render each of its references from the Atlas and put it beside `renders/` (the viewer list does not hold them: open the sheet from the Atlas's sheet list).
+
+### Sea cliffs and rocky shore
+
+- **Atlas build:** coast stage, biomes.html ~3520: a coast higher than 25 m or mostly hard rock (crystalline, limestone, volcanic) is raised into cliffs within 150 m of the sea, `clamp(0.8 × coast height, 20, 90)` m high, noisy along the shore; otherwise a beach, or a sand barrier and lagoon (~3519).
+- **Map look:** cliff hachures along the shore, a narrow rocky platform at the foot, coves with beaches between headlands (test sheet 17, Mediterranean limestone coast).
+- **Must hold:** cliffs only on high or hard coasts; a river reaching a cliffed coast cuts a notch to the sea, never ends at the cliff top.
+- **In play:** the shore is blocked at the cliff foot except in coves (no bank under a cliff).
+
+### Fjord and hanging valleys
+
+- **Atlas build:** hand-made test sheet "fjord", biomes.html ~1911: a drowned glacial trough between steep walls, hanging valleys whose streams fall into it, temperate rainforest below the rock.
+- **Where (Proposed):** a glacial trough of the last cold age (valley style trough, 2c-3) that reaches a cold or temperate wet coast; its floor below sea level is flooded. A side trough ends high on the main wall, and its stream falls to the fjord in a waterfall.
+- **Must hold:** the water follows the trough far inland; side valleys hang; walls are rock above forest.
+- **In play:** the fjord blocks walking along the coast; waterfalls are landmarks.
+
+### Mangrove coast and reef flat
+
+- **Atlas build:** hand-made test sheet "mangrove coast", biomes.html ~1990: tidal creeks branching through mangrove, salt flats behind, coastal forest inland, mudflats and a fringing reef offshore.
+- **Where (Proposed):** hot (above about 20 °C), wet, low and gentle coasts of soft ground, out of the waves' reach (behind a reef, in bays, around deltas).
+- **Must hold:** creeks branch inland like a river network reversed; the reef runs parallel to the shore a few hundred metres out.
+- **In play:** slow, wet ground; no camping on tidal mud or in mangrove.
+
+### Savanna: kopjes, inselberg, sand river, waterholes
+
+- **Atlas build:** hand-made test sheet "savanna", biomes.html ~1729 (a dry plain with a seasonal sand river, gallery forest, scattered trees, granite kopjes and waterholes); inselbergs and tors from the procedural `landforms()` block, ~369.
+- **Where (Proposed):** hot lands with a dry season (roadmap 2c-4f). Kopjes and inselbergs on crystalline rock of low relief; the sand river is a wide seasonal bed on a gentle gradient; waterholes are ponds along it.
+- **Must hold:** the sand river is dry most of the year (drawn seasonal); gallery forest follows it; trees are scattered, not in stands.
+- **In play:** waterholes draw animals; no camping beside them.
+
+### Tors, granite chaos and boulder fields
+
+- **Atlas build:** `landforms()`, biomes.html ~369 (tor: a cluster of flat-topped rock stacks on an upland; inselberg: a bare dome rising alone from a plain); granite chaos in the mountain-diversity blocks, ~1117.
+- **Where:** crystalline rock with low relief (tors), dry plains (inselbergs), crumbling granite faces (chaos, boulder fields).
+- **Must hold:** stacks stand on uplands, not in valleys; boulders lie below the faces that shed them.
+- **In play:** shelter, lookouts, slow ground in a chaos.
+
+### Dikes and hogbacks
+
+- **Atlas build:** `landforms()`, biomes.html ~379: a dike is a wall of hard rock along a line, broken into segments and cut by every stream that crosses it (water gaps); a hogback is a tilted hard bed with a gentle dip slope on one side and a steep scarp on the other.
+- **Where (design):** by chance; hogbacks on limestone or soft rock with moderate relief.
+- **Must hold:** water gaps where streams cross; the crest rises out of a broad swell, not standing on the slope.
+
+### Ice-polished knobs and erratic boulders
+
+- **Atlas build:** `landforms()`, biomes.html ~372 (roche: an ice-smoothed knob, gentle and polished up-ice, plucked and steep down-ice; erratic: a lone boulder left by ice); polished slabs in the granite cirques sheet, ~1195.
+- **Where (design):** cold, glaciated relief, in the troughs and on the floors of the last cold age.
+- **Must hold:** knobs all face the same way (the old ice flow).
+
+### Limestone plateau with dolines and dry valleys
+
+- **Atlas build:** limestone block `limK`, biomes.html ~3229 (beds, fold swell), dolines and shafts in the karst massif sheet ~1135 and on the plateau combes ~1152; test sheet 8 "cave zone" (karst plateau, dolines, a blind valley ending at a swallow hole, ~2166).
+- **Where:** limestone with some relief, roadmap 2c-4c.
+- **Must hold:** few surface streams; streams sink at swallow holes; dolines on flat ground, not on slopes.
+- **In play:** water is scarce; caves and swallow holes (cave networks).
+
+### Loess ravines and taiga lake chains
+
+- **Atlas build:** hand-made test sheets "steppe", biomes.html ~1766 (a loess plateau cut by dry ravines, balkas; a river with a wooded floodplain; a salt lake in a closed hollow) and "taiga", ~1799 (ice-scoured lowland under unbroken conifer forest, muskeg bogs, lakes, a slow river, an old burn growing back in birch).
+- **Where (Proposed):** loess ravines on soft ground in dry grassland (steppe); lake chains on ice-scoured crystalline lowland in the boreal forest.
+- **Must hold:** ravines are steep-walled and dry, branching back into the plateau; taiga lakes are many, small and linked by the slow river.
+
+### High cold desert and cloud forest
+
+- **Atlas build:** hand-made test sheets "high cold desert", biomes.html ~2095 (a closed plateau basin at 4 300 m, salt flat and shallow lagoon, volcanic rim, wind-carved yardangs, spring-fed bogs) and "cloud forest", ~2123 (steep tropical mountains; lowland forest, a belt of mossy cloud forest where the fog sits, páramo grassland above, landslide scars).
+- **Where (Proposed):** high, cold, dry closed basins (salar); tropical mountains in the fog belt (cloud forest, páramo).
+- **Must hold:** the salar floor is dead flat (the salt pan rule); the cloud forest is a belt at the fog height, with páramo above it.
+
 ## Files for Claude Code
 
 The pack `landmarks.zip` unzips to `docs/landmarks/` in the repository. Claude Code reads every file in it: Markdown and JSON as text, PNG as images.

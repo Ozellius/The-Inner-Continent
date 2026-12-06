@@ -23,7 +23,7 @@ use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::global::{Global, channel_width, dry_k};
+use super::global::{Global, channel_width, cubic, dry_k};
 use super::js::{hypot, smoothc};
 use super::landforms::Landforms;
 use super::noise::{fbm, h2, vn};
@@ -50,6 +50,18 @@ const HEAD: f64 = 0.07;
 /// A pond: a hollow deeper than this (km) over at least `POND_CELLS` cells, in wet country.
 const POND_DEPTH: f64 = 0.001;
 const POND_CELLS: usize = 8;
+/// A salt pan: a closed hollow of at least this many cells (1 ha), filled flat, in country
+/// under `PAN_RAIN` mm a year (Atlas: every hollow filled below 280 mm), clear of dunes.
+const PAN_CELLS: usize = 25;
+const PAN_RAIN: f64 = 280.0;
+const PAN_DEPTH: f64 = 0.0005;
+/// A canyon begins where a stream drains this much, km². The Atlas uses 0.12 on its smoother
+/// sheet; on the eroded 20 m ground that cut nearly every gully, so canyons start further
+/// down, about as far apart as in the Atlas render (400 to 800 m).
+const CANYON_AREA: f64 = 0.4;
+/// Side canyons: streams over the Atlas's 0.12 km² that join a main canyon within 1 km.
+const BRANCH_AREA: f64 = 0.12;
+const BRANCH_LEN: f64 = 1.0;
 /// Shortest first-order brook kept, km, and the distance under which a brook running beside
 /// another is removed, cells (Atlas pruning).
 const MIN_LEN: f64 = 0.15;
@@ -610,6 +622,10 @@ pub fn build_from(
         )
     });
     tick("surface features");
+    // 3b. canyon networks on raised dry plateaus (before the hollows, so the streams are
+    // routed along the canyon floors)
+    let cany = canyons(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    tick("canyons");
     // 4. hollows
     let out: Vec<u8> = (0..n)
         .map(|k| {
@@ -657,6 +673,37 @@ pub fn build_from(
                 .map(|&k| rt.h[k as usize])
                 .fold(f64::MAX, f64::min);
             let pond = dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0;
+            // a salt pan: the flat floor of a closed hollow in desert, away from the dunes
+            // (Atlas panM: no salt in the corridors between dunes)
+            // a salt pan (design: closed hollows become pans where washes end): a real basin,
+            // at least half a metre deep, clear of dune fields (Atlas panM: no salt in the
+            // corridors between dunes) and of rivers that run all year (no river crosses a pan)
+            let pan = p < PAN_RAIN
+                && grp.len() >= PAN_CELLS
+                && grp
+                    .iter()
+                    .any(|&k| rt.h[k as usize] - e0[k as usize] > PAN_DEPTH)
+                && grp.iter().all(|&k| {
+                    let k = k as usize;
+                    let c = &cells[k];
+                    let (ci, cj) = ((k % nx) as i64, (k / nx) as i64);
+                    let river_by = NB.iter().any(|&(di, dj)| {
+                        let (i, j) = (ci + di, cj + dj);
+                        i >= 0
+                            && j >= 0
+                            && i < nx as i64
+                            && j < ny as i64
+                            && matches!(
+                                cells[j as usize * nx + i as usize].water,
+                                STREAM | tile::RIVER
+                            )
+                    });
+                    c.dune < 0.5 && c.ice == 0 && c.water == DRY && !river_by && !cany[k]
+                })
+                && grp.iter().step_by(7).all(|&k| {
+                    let (x, y) = pos(k as usize);
+                    lf.dry.fields(g, x, y).0 < 0.12
+                });
             for &k in &grp {
                 let k = k as usize;
                 if pond && rt.h[k] - e0[k] > POND_DEPTH {
@@ -664,6 +711,7 @@ pub fn build_from(
                     cells[k].water = POND;
                 } else if cells[k].water == DRY {
                     cells[k].e = rt.h[k] as f32;
+                    cells[k].pan = pan;
                 }
             }
         }
@@ -1225,6 +1273,214 @@ fn course_guide(
     (gd, floor)
 }
 
+/// Canyon networks (Atlas ~3427; landmark reference "Canyon network"; user, 6 Dec: canyons
+/// may cut below the 100 m surface). On raised dry plateaus every stream draining more than
+/// `CANYON_AREA` cuts a narrow canyon, deeper downstream with the log of its catchment: depth
+/// (relief/2 + 80 m, 80 to 260 m) × strength, half-width 40 to 150 m, a floor a third as
+/// wide, laid along a gently warped copy of the stream paths so canyons wind and their
+/// junctions curve, walls stepped on 32 m beds. Water cells are never cut: a canyon reaching a
+/// river or lake is a hollow that the next step fills up to the water. Returns the cells cut.
+#[allow(clippy::too_many_arguments)]
+fn canyons(
+    g: &Global,
+    lf: &Landforms,
+    cells: &mut [CellOut],
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+) -> Vec<bool> {
+    let n = nx * ny;
+    let mut cut = vec![false; n];
+    let pos = |k: usize| {
+        (
+            (cx0 + k % nx) as f64 * CELL_KM + CELL_KM / 2.0,
+            (cy0 + k / nx) as f64 * CELL_KM + CELL_KM / 2.0,
+        )
+    };
+    // the strength on a coarse grid of 5 cells (100 m), read bilinearly
+    let (gx, gy) = (nx / 5 + 2, ny / 5 + 2);
+    let ck: Vec<f64> = (0..gx * gy)
+        .map(|q| {
+            let (i, j) = (q % gx, q / gx);
+            let x = (cx0 + i * 5) as f64 * CELL_KM;
+            let y = (cy0 + j * 5) as f64 * CELL_KM;
+            super::dry::canyon_k(&lf.dry, g, x, y)
+        })
+        .collect();
+    if ck.iter().all(|&v| v <= 0.15) {
+        return cut;
+    }
+    let ck_at = |k: usize| {
+        let (fi, fj) = ((k % nx) as f64 / 5.0, (k / nx) as f64 / 5.0);
+        let (i, j) = ((fi as usize).min(gx - 2), (fj as usize).min(gy - 2));
+        let (u, v) = (fi - i as f64, fj - j as f64);
+        let a = |i: usize, j: usize| ck[j * gx + i];
+        (a(i, j) * (1.0 - u) + a(i + 1, j) * u) * (1.0 - v)
+            + (a(i, j + 1) * (1.0 - u) + a(i + 1, j + 1) * u) * v
+    };
+    // drainage on the ground as it stands
+    let e0: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
+    let out: Vec<u8> = (0..n)
+        .map(|k| {
+            let (i, j) = (k % nx, k / nx);
+            let w = cells[k].water;
+            u8::from((w != DRY && w != POND) || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
+        })
+        .collect();
+    let rt = route(&e0, &out, nx, ny, wt);
+    let a = area(&rt);
+    let cell_km2 = CELL_KM * CELL_KM;
+    // side branches (Atlas: every stream over 0.12 km² cuts, so canyons ramify): a smaller
+    // stream cuts too where it joins a main canyon within `BRANCH_LEN` down its course, so
+    // the network branches while parallel gullies running alone down an even slope do not
+    let mut to_main = vec![f64::MAX; n];
+    for &k in &rt.ord {
+        let k = k as usize;
+        if f64::from(a[k]) * cell_km2 > CANYON_AREA {
+            to_main[k] = 0.0;
+        } else {
+            let d = rt.r[k] as usize;
+            if d != k && to_main[d] < f64::MAX {
+                to_main[k] = to_main[d] + dist(k, d, nx) * CELL_KM;
+            }
+        }
+    }
+    // distance to the nearest canyon stream (km) and its catchment (km²): two chamfer sweeps
+    let mut dc = vec![1e9f64; n];
+    let mut ac = vec![0.0f64; n];
+    for k in 0..n {
+        let ak = f64::from(a[k]) * cell_km2;
+        if out[k] == 0
+            && (ak > CANYON_AREA || (ak > BRANCH_AREA && to_main[k] < BRANCH_LEN))
+            && ck_at(k) > 0.15
+        {
+            dc[k] = 0.0;
+            ac[k] = ak;
+        }
+        // a river lowered into canyon country (Network::incise) runs in a canyon too, cut down
+        // to its water (the water floor below keeps the cut at its level)
+        if matches!(cells[k].water, STREAM | SEASONAL | tile::RIVER) && ck_at(k) > 0.15 {
+            dc[k] = 0.0;
+            ac[k] = 10.0;
+        }
+    }
+    chamfer(&mut dc, &mut ac, nx, ny);
+    // the water near (rivers, lakes, the sea): within 300 m no cut goes below its level, easing
+    // off by 600 m, so a river crossing canyon country never stands on a causeway over a canyon
+    let mut dw = vec![1e9f64; n];
+    let mut wl = vec![0.0f64; n];
+    for k in 0..n {
+        if cells[k].water != DRY {
+            dw[k] = 0.0;
+            wl[k] = e0[k];
+        }
+    }
+    chamfer(&mut dw, &mut wl, nx, ny);
+    // the warped copy: canyons wind (150 m displacement over 600 m, a little over 150 m; the
+    // Atlas's 70 m left long straight legs on the even 100 m slopes)
+    let amp = 0.15;
+    let read = |v: &[f64], fx: f64, fy: f64| {
+        let fx = fx.clamp(0.0, nx as f64 - 1.001);
+        let fy = fy.clamp(0.0, ny as f64 - 1.001);
+        let (i, j) = (fx as usize, fy as usize);
+        let (u, w) = (fx - i as f64, fy - j as f64);
+        let k = j * nx + i;
+        (v[k] * (1.0 - u) + v[k + 1] * u) * (1.0 - w)
+            + (v[k + nx] * (1.0 - u) + v[k + nx + 1] * u) * w
+    };
+    let warped: Vec<(f64, f64)> = (0..n)
+        .map(|k| {
+            let (x, y) = pos(k);
+            let wx = x
+                + amp * 2.0 * (fbm(x / 0.6, y / 0.6, sd + 1125.0, 3) - 0.5)
+                + 0.4 * amp * 2.0 * (fbm(x / 0.15, y / 0.15, sd + 1127.0, 2) - 0.5);
+            let wy = y
+                + amp * 2.0 * (fbm(x / 0.6 + 9.0, y / 0.6, sd + 1126.0, 3) - 0.5)
+                + 0.4 * amp * 2.0 * (fbm(x / 0.15 + 9.0, y / 0.15, sd + 1128.0, 2) - 0.5);
+            let (fx, fy) = (
+                (wx - cx0 as f64 * CELL_KM) / CELL_KM - 0.5,
+                (wy - cy0 as f64 * CELL_KM) / CELL_KM - 0.5,
+            );
+            let d = read(&dc, fx, fy);
+            let q = (fy.round().clamp(0.0, ny as f64 - 1.0) as usize) * nx
+                + fx.round().clamp(0.0, nx as f64 - 1.0) as usize;
+            (d, ac[q])
+        })
+        .collect();
+    for k in 0..n {
+        let (d, ak) = warped[k];
+        if d > 0.6 || cells[k].water != DRY || cells[k].ice != 0 {
+            continue;
+        }
+        let kk = ck_at(k);
+        if kk <= 0.15 {
+            continue;
+        }
+        let (x, y) = pos(k);
+        let rel = 1000.0
+            * cubic(
+                &g.relief,
+                g.n,
+                x / (g.m / 1000.0) - 0.5,
+                y / (g.m / 1000.0) - 0.5,
+            );
+        let d0 = (rel * 0.5 + 80.0).clamp(80.0, 260.0) * kk / 1000.0;
+        let la = (1.0 + ak / CANYON_AREA).log10();
+        let wc = 0.04 + 0.045 * la;
+        let dep = d0 * (0.4 + 0.3 * la).min(1.0);
+        let dn = d * (1.0 + 0.3 * (fbm(x / 0.1, y / 0.1, sd + 1124.0, 2) - 0.5));
+        let c = dep * (1.0 - smoothc(wc * 0.3, wc, dn));
+        if c <= 0.0005 {
+            continue;
+        }
+        // stepped walls: the cut ground keeps ledges on 32 m beds (Atlas strata), faded in
+        // over the first 8 m of the cut so the plateau keeps its ground
+        let h = (e0[k] - c) * 1000.0;
+        let hb = 32.0 + 6.0 * (fbm(x / 0.5, y / 0.5, sd + 1129.0, 2) - 0.5);
+        let t = h / hb;
+        let fl = t.floor();
+        let st = (fl + smoothc(0.45, 0.85, t - fl)) * hb;
+        let m = smoothc(0.0, 8.0, c * 1000.0) * smoothc(0.0, 0.4 * wc, dn);
+        let h = h + (st - h) * m;
+        let floor = wl[k] - smoothc(0.3, 0.6, dw[k]);
+        cells[k].e = (h / 1000.0).max(floor).min(e0[k]) as f32;
+        cut[k] = true;
+    }
+    cut
+}
+
+/// Distance to the nearest seed (`d` 0 at seeds, large elsewhere), km, and the seed's value
+/// carried along (`v`): two chamfer sweeps over the 8 neighbours.
+fn chamfer(d: &mut [f64], v: &mut [f64], nx: usize, ny: usize) {
+    let n = nx * ny;
+    let (s1, s2) = (CELL_KM, CELL_KM * std::f64::consts::SQRT_2);
+    for pass in 0..2 {
+        for t in 0..n {
+            let k = if pass == 0 { t } else { n - 1 - t };
+            let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+            let nb: [(i64, i64, f64); 4] = if pass == 0 {
+                [(-1, 0, s1), (0, -1, s1), (-1, -1, s2), (1, -1, s2)]
+            } else {
+                [(1, 0, s1), (0, 1, s1), (1, 1, s2), (-1, 1, s2)]
+            };
+            for (di, dj, st) in nb {
+                let (ii, jj) = (i + di, j + dj);
+                if ii < 0 || jj < 0 || ii >= nx as i64 || jj >= ny as i64 {
+                    continue;
+                }
+                let q = jj as usize * nx + ii as usize;
+                if d[q] + st < d[k] {
+                    d[k] = d[q] + st;
+                    v[k] = v[q];
+                }
+            }
+        }
+    }
+}
+
 /// A routed stream's cell holds no dune, cliff or other ground mark.
 fn clear_flags(c: &mut CellOut) {
     c.dune = 0.0;
@@ -1235,6 +1491,7 @@ fn clear_flags(c: &mut CellOut) {
     c.fan = false;
     c.moraine = false;
     c.drained = false;
+    c.pan = false;
     c.polygons = false;
     c.debris = false;
     c.outwash = false;
@@ -1251,6 +1508,8 @@ pub struct Baked {
     pub eroded: Vec<f32>,
     pub e: Vec<f32>,
     pub water: Vec<u8>,
+    /// Salt pan cells (1), from the hollow step; absent in older bakes.
+    pub pan: Vec<u8>,
     pub streams: Vec<Vec<RPoint>>,
 }
 
@@ -1276,6 +1535,8 @@ impl Baked {
         std::fs::write(dir.join("e.f32"), f32s(&e))?;
         let w: Vec<u8> = s.cells.iter().map(|c| c.water).collect();
         std::fs::write(dir.join("water.u8"), w)?;
+        let pan: Vec<u8> = s.cells.iter().map(|c| u8::from(c.pan)).collect();
+        std::fs::write(dir.join("pan.u8"), pan)?;
         let mut st: Vec<f32> = vec![s.streams.len() as f32];
         for l in &s.streams {
             st.push(l.len() as f32);
@@ -1342,6 +1603,7 @@ impl Baked {
             eroded: read_f32s(&std::fs::read(dir.join("eroded.f32"))?),
             e: read_f32s(&std::fs::read(dir.join("e.f32"))?),
             water: std::fs::read(dir.join("water.u8"))?,
+            pan: std::fs::read(dir.join("pan.u8")).unwrap_or_default(),
             streams,
         })
     }
@@ -1377,6 +1639,7 @@ impl Baked {
             }
             c.e = self.e[k];
             c.water = self.water[k];
+            c.pan = self.pan.get(k).is_some_and(|&v| v != 0);
             c
         });
         let eroded = (0..nx * ny)

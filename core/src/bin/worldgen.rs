@@ -99,8 +99,17 @@ fn main() -> ExitCode {
                             if len >= 0.5 {
                                 let m = pts[((s0 + i) / 2).min(pts.len() - 1)];
                                 let fl = r[((s0 + i) / 2).min(r.len() - 1)].fl;
+                                // mean wall height: the lower rim over the water
+                                let wall = (s0..i)
+                                    .map(|j| {
+                                        f64::from(r[j].rl.min(r[j].rr))
+                                            - pts[j.min(pts.len() - 1)].z
+                                    })
+                                    .sum::<f64>()
+                                    * 1000.0
+                                    / (i - s0) as f64;
                                 println!(
-                                    "gorge {:.2} {:.2} length {len:.2} km width {:.1} m floor {:.0} m",
+                                    "gorge {:.2} {:.2} length {len:.2} km width {:.1} m floor {:.0} m walls {wall:.0} m",
                                     m.x,
                                     m.y,
                                     m.w,
