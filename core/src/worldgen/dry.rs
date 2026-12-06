@@ -59,6 +59,8 @@ pub struct Dry {
     lam: [f64; 6],
     hgt: [f64; 6],
     sd: f64,
+    /// How deep the canyons have cut at each 100 m cell, km (canyon rework, see `canyon_cut`).
+    cdep: Vec<f32>,
 }
 
 /// What the dry lands give one point.
@@ -85,6 +87,7 @@ impl Dry {
             lam: [1.0; 6],
             hgt: [0.0; 6],
             sd: 0.0,
+            cdep: Vec::new(),
         }
     }
 
@@ -135,7 +138,12 @@ pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     // canyons on flat ground by the sea among dunes)
     let hilly = smoothc(0.12, 0.3, rel);
     let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0);
-    dry * rock * hilly * sand * smoothc(0.8, 1.4, base + 0.3 * rel)
+    // no canyons in frost country or on glaciated ground (canyon rework, user 6 Dec): frost
+    // shatters walls back into talus slopes and the ice scoured the plateaus; canyon walls
+    // stand where the climate is mild and the ground was never under ice
+    let geo = g.geo.at(x, y);
+    let mild = smoothc(-1.0, 5.0, cubic(&g.t, n, fx, fy)) * (1.0 - smoothc(0.2, 0.6, geo.till));
+    dry * rock * hilly * sand * mild * smoothc(0.8, 1.4, base + 0.3 * rel)
 }
 
 /// Badland strength at (x, y) (Atlas badK, ~3198: soft rock × dry × some relief; the full
@@ -346,7 +354,108 @@ pub fn build(g: &Global, sd: f64) -> Dry {
         (80.0 + 40.0 * u) * 0.005,
     ];
     d.hgt = [45.0, 14.0, 90.0, 110.0, 12.0, 24.0];
+    d.cdep = canyon_cut(&d, g);
     d
+}
+
+/// How deep canyons have cut at each 100 m cell, km (canyon rework, user 6 Dec: canyons too
+/// aggressive). A canyon is cut by its river after the land rose, the cut climbing upstream as
+/// a step (a knickpoint), fast in big rivers and slowly in small ones. Followed on the whole
+/// world's drainage, so every detail sheet reads the same values: the full depth (relief/2 +
+/// 80 m, 80 to 260 m, × strength) where a river leaves canyon country or meets the sea or a
+/// lake, the step fading upstream over a length that grows with the catchment (6 km × √area,
+/// 0.3 to 40 km: about 4 km at 0.4 km², 19 km at 10 km²), so main rivers are cut in far
+/// upstream.
+fn canyon_cut(d: &Dry, g: &Global) -> Vec<f32> {
+    let n = g.n;
+    let nn = n * n;
+    let gk = g.m / 1000.0;
+    let ck: Vec<f64> = (0..nn)
+        .map(|k| {
+            if g.sea[k] != 0 {
+                return 0.0;
+            }
+            let x = ((k % n) as f64 + 0.5) * gk;
+            let y = ((k / n) as f64 + 0.5) * gk;
+            canyon_k(d, g, x, y)
+        })
+        .collect();
+    if ck.iter().all(|&v| v <= 0.15) {
+        return vec![0.0; nn];
+    }
+    // donors of each cell, then an order from the outlets upstream
+    let mut cnt = vec![0usize; nn + 1];
+    for &r in &g.down {
+        if r >= 0 {
+            cnt[r as usize + 1] += 1;
+        }
+    }
+    for k in 0..nn {
+        cnt[k + 1] += cnt[k];
+    }
+    let mut fill = cnt.clone();
+    let mut don = vec![0usize; nn];
+    for (k, &r) in g.down.iter().enumerate() {
+        if r >= 0 {
+            don[fill[r as usize]] = k;
+            fill[r as usize] += 1;
+        }
+    }
+    let mut ord: Vec<usize> = (0..nn).filter(|&k| g.down[k] < 0).collect();
+    let mut i = 0;
+    while i < ord.len() {
+        let c = ord[i];
+        ord.extend_from_slice(&don[cnt[c]..cnt[c + 1]]);
+        i += 1;
+    }
+    // how far the cut has climbed (1 at the outlet, fading upstream), apart from the local
+    // depth it can reach, so a faint stretch at the edge of canyon country does not limit the
+    // canyons above it
+    let mut reach = vec![0.0f64; nn];
+    let mut dep = vec![0.0f32; nn];
+    for &k in &ord {
+        if ck[k] <= 0.15 || g.lake[k] != 0 {
+            continue;
+        }
+        let r = g.down[k];
+        reach[k] = if r < 0 || ck[r as usize] <= 0.15 || g.lake[r as usize] != 0 {
+            1.0
+        } else {
+            let r = r as usize;
+            let step = if r % n != k % n && r / n != k / n {
+                1.414
+            } else {
+                1.0
+            } * gk;
+            let l = (6.0 * f64::from(g.area[k]).sqrt()).clamp(0.3, 40.0);
+            reach[r] * (-step / l).exp()
+        };
+        let rel = f64::from(g.relief[k]) * 1000.0;
+        let pot = (rel * 0.5 + 80.0).clamp(80.0, 260.0) * ck[k] / 1000.0;
+        dep[k] = (pot * reach[k]) as f32;
+    }
+    dep
+}
+
+/// The canyon depth reached near (x, y), km: the deepest 100 m cell within about 150 m, so a
+/// side canyon takes the depth of the main canyon it joins.
+pub fn canyon_cut_near(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
+    if d.cdep.is_empty() {
+        return 0.0;
+    }
+    let n = g.n as i64;
+    let gk = g.m / 1000.0;
+    let (i, j) = ((x / gk).floor() as i64, (y / gk).floor() as i64);
+    let mut m = 0.0f64;
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            let (a, b) = (i + di, j + dj);
+            if a >= 0 && b >= 0 && a < n && b < n {
+                m = m.max(f64::from(d.cdep[(b * n + a) as usize]));
+            }
+        }
+    }
+    m
 }
 
 fn asym(f: f64, cut: f64) -> f64 {

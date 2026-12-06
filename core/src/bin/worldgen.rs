@@ -56,7 +56,9 @@ fn main() -> ExitCode {
                 let lf = landforms::place(&g, &mut net, sd);
                 let f = |s: &String| s.parse::<f64>().map_err(|e| e.to_string());
                 let (x0, y0, x1, y1, m) = (f(x0)?, f(y0)?, f(x1)?, f(y1)?, f(steps)? as usize);
-                println!("x y | crys lime soft volc | ash till alluv coast hand_m | p | badK canK");
+                println!(
+                    "x y | crys lime soft volc | ash till alluv coast hand_m | p t e_m rel_m | badK canK"
+                );
                 for i in 0..=m {
                     let t = i as f64 / m.max(1) as f64;
                     let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
@@ -65,7 +67,7 @@ fn main() -> ExitCode {
                     let k =
                         ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
                     println!(
-                        "{x:.2} {y:.2} | {:.2} {:.2} {:.2} {:.2} | {:.2} {:.2} {:.2} {:.2} {:.0} | {:.0} | {:.2} {:.2}",
+                        "{x:.2} {y:.2} | {:.2} {:.2} {:.2} {:.2} | {:.2} {:.2} {:.2} {:.2} {:.0} | {:.0} {:.1} {:.0} {:.0} | {:.2} {:.2}",
                         s.crystalline,
                         s.limestone,
                         s.soft,
@@ -76,6 +78,9 @@ fn main() -> ExitCode {
                         s.coastal,
                         s.hand * 1000.0,
                         g.p[k],
+                        g.t[k],
+                        g.e[k] * 1000.0,
+                        g.relief[k] * 1000.0,
                         game_core::worldgen::dry::badland_k(&lf.dry, &g, x, y),
                         game_core::worldgen::dry::canyon_k(&lf.dry, &g, x, y),
                     );

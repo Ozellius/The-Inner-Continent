@@ -281,12 +281,15 @@ impl Geology {
 /// The kind of soft beds (Proposed, user 6 Dec: soft beds come in kinds that colour the
 /// badlands): 0 clay and shale (grey and cream), 1 marl (pink and cream), 2 red beds of
 /// sandstone and siltstone (red and ochre). A slow field, so one badland country keeps one
-/// family of colours and changes over kilometres; red beds lean to warm dry country (iron
-/// oxidised under a hot sun), marl to cool, wetter basins. Returns the three weights.
+/// family of colours and changes over kilometres; red beds only in hot arid country (iron
+/// oxidised in dry ground), clay where wetter, marl in cool basins. Returns the three weights.
 pub fn soft_beds(x: f64, y: f64, t: f64, p: f64, sd: f64) -> [f64; 3] {
     let n = |o: f64| fbm(x / 7.0, y / 7.0, sd + o, 3);
-    let clay = n(1170.0);
+    // red beds need a hot, arid basin (iron oxidised in dry ground); under about 450 mm of
+    // rain the beds stay grey or cream clay and shale, marl in cool basins
+    let clay = n(1170.0) + 0.2 * smoothc(380.0, 550.0, p);
     let marl = n(1171.0) + 0.25 * smoothc(10.0, 4.0, t) * smoothc(350.0, 600.0, p);
-    let red = n(1172.0) + 0.3 * smoothc(11.0, 18.0, t) * smoothc(700.0, 400.0, p);
+    let red = n(1172.0) + 0.35 * smoothc(12.0, 18.0, t) * smoothc(450.0, 280.0, p)
+        - 0.3 * smoothc(400.0, 520.0, p);
     [clay, marl, red]
 }

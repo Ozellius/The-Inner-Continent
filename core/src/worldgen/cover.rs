@@ -254,12 +254,16 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         .min((s.slope - s50) / 0.05)
         .min(if t < 3.0 || s.rock == 1 { 1.0 } else { -1.0 });
     // dryness: rain against warmth, drier on slopes facing south, wetter facing north and by water
-    let dry0 = (350.0 + 28.0 * t.max(0.0) - p) / 120.0 - 1.6 * north
-        + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5)
-        // ecotones (user, 6 Dec: biomes blend progressively): wide lobes and small patches move
-        // the limit, so near it the two covers interfinger over a few hundred metres
-        + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5)
-        + 1.0 * (fbm(x / 0.09, y / 0.09, sd + 772.0, 2) - 0.5);
+    // the regional climate sets the cover; slope aspect and patch noise only tip it near the
+    // climatic limit, where microclimates matter (forest islands on north slopes in a forest
+    // steppe), and fade to 40 % far from it (user, 6 Dec: cells must not decide their biome
+    // apart from their context). Wide lobes (about 1.6 km) move the limit itself, so the two
+    // covers interfinger along it.
+    let t_flat = t0 - 6.5 * (s.e - at(&g.t_at));
+    let zonal = (350.0 + 28.0 * t_flat.max(0.0) - p) / 120.0
+        + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5);
+    let local = -1.6 * north + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
+    let dry0 = zonal + local * (1.0 - 0.6 * smoothc(0.6, 2.0, zonal.abs()));
     let dry = dry0 - 1.2 * f64::from(u8::from(by_stream));
     // marsh: flat, wet (or cold and not too dry), near water or in damp hollows, not frozen hard.
     // In hot lands with a dry season (savanna, Claude's decision on the user's request, 4 Dec)

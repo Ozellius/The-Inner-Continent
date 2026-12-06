@@ -23,7 +23,7 @@ use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::global::{Global, channel_width, cubic, dry_k};
+use super::global::{Global, channel_width, dry_k};
 use super::js::{hypot, smoothc};
 use super::landforms::Landforms;
 use super::noise::{fbm, h2, vn};
@@ -56,12 +56,13 @@ const PAN_CELLS: usize = 25;
 const PAN_RAIN: f64 = 280.0;
 const PAN_DEPTH: f64 = 0.0005;
 /// A canyon begins where a stream drains this much, km². The Atlas uses 0.12 on its smoother
-/// sheet; on the eroded 20 m ground that cut nearly every gully, so canyons start further
-/// down, about as far apart as in the Atlas render (400 to 800 m).
-const CANYON_AREA: f64 = 0.4;
-/// Side canyons: streams over the Atlas's 0.12 km² that join a main canyon within 1 km.
-const BRANCH_AREA: f64 = 0.12;
-const BRANCH_LEN: f64 = 1.0;
+/// sheet; on the eroded 20 m ground that cut nearly every gully. Canyon rework (user, 6 Dec:
+/// canyons too aggressive): main canyons from 1 km², about 1 to 2 km apart as on real canyon
+/// plateaus, with short side canyons.
+const CANYON_AREA: f64 = 1.0;
+/// Side canyons: streams over 0.25 km² that join a main canyon within 700 m.
+const BRANCH_AREA: f64 = 0.25;
+const BRANCH_LEN: f64 = 0.7;
 /// Shortest first-order brook kept, km, and the distance under which a brook running beside
 /// another is removed, cells (Atlas pruning).
 const MIN_LEN: f64 = 0.15;
@@ -1348,11 +1349,13 @@ fn course_guide(
 }
 
 /// Canyon networks (Atlas ~3427; landmark reference "Canyon network"; user, 6 Dec: canyons
-/// may cut below the 100 m surface). On raised dry plateaus every stream draining more than
-/// `CANYON_AREA` cuts a narrow canyon, deeper downstream with the log of its catchment: depth
-/// (relief/2 + 80 m, 80 to 260 m) × strength, half-width 40 to 150 m, a floor a third as
-/// wide, laid along a gently warped copy of the stream paths so canyons wind and their
-/// junctions curve, walls stepped on 32 m beds. Water cells are never cut: a canyon reaching a
+/// may cut below the 100 m surface; canyon rework, user 6 Dec). On raised dry plateaus in mild
+/// country, streams draining more than `CANYON_AREA` (side canyons from `BRANCH_AREA` near a
+/// main one) cut a canyon as deep as the cut has climbed up the world's drainage
+/// (`dry::canyon_cut`), carried up each branch until it ends at a head wall. The walls rise from
+/// a flat floor through the beds, hard beds standing as cliffs and soft ones weathered back to
+/// slopes, the rim rock marked as a cliff; laid along a gently warped copy of the stream paths
+/// so canyons wind and their junctions curve. Water cells are never cut: a canyon reaching a
 /// river or lake is a hollow that the next step fills up to the water. Returns the cells cut.
 #[allow(clippy::too_many_arguments)]
 fn canyons(
@@ -1422,26 +1425,67 @@ fn canyons(
             }
         }
     }
-    // distance to the nearest canyon stream (km) and its catchment (km²): two chamfer sweeps
-    let mut dc = vec![1e9f64; n];
-    let mut ac = vec![0.0f64; n];
+    // the canyon streams, and how deep each cuts (canyon rework, user 6 Dec: canyons too
+    // aggressive): the depth the cut has reached nearby comes from the whole world's drainage
+    // (`dry::canyon_cut`, the knickpoint climbing upstream); a small stream carries it up its
+    // own branch, fading over a length that grows with its catchment (about 1 km at 0.12 km²,
+    // 2 km at 0.4 km²); where it falls under 12 m the canyon ends at a head wall and the
+    // plateau above stays whole. No cut goes below the water near (below).
+    // the depth the canyons reached here, from the whole world's drainage (the sheet's own
+    // streams only carry it up their branches, so sheets agree)
+    let pot = |k: usize, _kk: f64| -> f64 {
+        let (x, y) = pos(k);
+        super::dry::canyon_cut_near(&lf.dry, g, x, y)
+    };
+    let mut seed = vec![false; n];
+    let mut river = vec![false; n];
     for k in 0..n {
         let ak = f64::from(a[k]) * cell_km2;
         if out[k] == 0
             && (ak > CANYON_AREA || (ak > BRANCH_AREA && to_main[k] < BRANCH_LEN))
             && ck_at(k) > 0.15
         {
-            dc[k] = 0.0;
-            ac[k] = ak;
+            seed[k] = true;
         }
         // a river lowered into canyon country (Network::incise) runs in a canyon too, cut down
         // to its water (the water floor below keeps the cut at its level)
         if matches!(cells[k].water, STREAM | SEASONAL | tile::RIVER) && ck_at(k) > 0.15 {
-            dc[k] = 0.0;
-            ac[k] = 10.0;
+            seed[k] = true;
+            river[k] = true;
         }
     }
-    chamfer(&mut dc, &mut ac, nx, ny);
+    let mut dep = vec![0.0f64; n];
+    let mut reach = vec![0.0f64; n];
+    for &k in &rt.ord {
+        let k = k as usize;
+        if !seed[k] {
+            continue;
+        }
+        let p = pot(k, ck_at(k));
+        let d = rt.r[k] as usize;
+        reach[k] = if river[k] || d == k || !seed[d] {
+            1.0
+        } else {
+            let ak = f64::from(a[k]) * cell_km2;
+            let l = (3.0 * ak.sqrt()).clamp(0.3, 12.0);
+            reach[d] * (-dist(k, d, nx) * CELL_KM / l).exp()
+        };
+        dep[k] = p * reach[k];
+        if dep[k] < 0.012 && !river[k] {
+            dep[k] = 0.0;
+            seed[k] = false;
+        }
+    }
+    // distance to the nearest canyon stream (km), carrying the stream cell: two chamfer sweeps
+    let mut dc = vec![1e9f64; n];
+    let mut src = vec![-1.0f64; n];
+    for k in 0..n {
+        if seed[k] {
+            dc[k] = 0.0;
+            src[k] = k as f64;
+        }
+    }
+    chamfer(&mut dc, &mut src, nx, ny);
     // the water near (rivers, lakes, the sea): within 300 m no cut goes below its level, easing
     // off by 600 m, so a river crossing canyon country never stands on a causeway over a canyon
     let mut dw = vec![1e9f64; n];
@@ -1453,8 +1497,8 @@ fn canyons(
         }
     }
     chamfer(&mut dw, &mut wl, nx, ny);
-    // the warped copy: canyons wind (150 m displacement over 600 m, a little over 150 m; the
-    // Atlas's 70 m left long straight legs on the even 100 m slopes)
+    // the warped copy: canyons wind (150 m displacement over 600 m; less fine wobble, so the
+    // walls do not writhe)
     let amp = 0.15;
     let read = |v: &[f64], fx: f64, fy: f64| {
         let fx = fx.clamp(0.0, nx as f64 - 1.001);
@@ -1465,15 +1509,15 @@ fn canyons(
         (v[k] * (1.0 - u) + v[k + 1] * u) * (1.0 - w)
             + (v[k + nx] * (1.0 - u) + v[k + nx + 1] * u) * w
     };
-    let warped: Vec<(f64, f64)> = (0..n)
+    let warped: Vec<(f64, i64)> = (0..n)
         .map(|k| {
             let (x, y) = pos(k);
             let wx = x
                 + amp * 2.0 * (fbm(x / 0.6, y / 0.6, sd + 1125.0, 3) - 0.5)
-                + 0.4 * amp * 2.0 * (fbm(x / 0.15, y / 0.15, sd + 1127.0, 2) - 0.5);
+                + 0.15 * amp * 2.0 * (fbm(x / 0.15, y / 0.15, sd + 1127.0, 2) - 0.5);
             let wy = y
                 + amp * 2.0 * (fbm(x / 0.6 + 9.0, y / 0.6, sd + 1126.0, 3) - 0.5)
-                + 0.4 * amp * 2.0 * (fbm(x / 0.15 + 9.0, y / 0.15, sd + 1128.0, 2) - 0.5);
+                + 0.15 * amp * 2.0 * (fbm(x / 0.15 + 9.0, y / 0.15, sd + 1128.0, 2) - 0.5);
             let (fx, fy) = (
                 (wx - cx0 as f64 * CELL_KM) / CELL_KM - 0.5,
                 (wy - cy0 as f64 * CELL_KM) / CELL_KM - 0.5,
@@ -1481,47 +1525,86 @@ fn canyons(
             let d = read(&dc, fx, fy);
             let q = (fy.round().clamp(0.0, ny as f64 - 1.0) as usize) * nx
                 + fx.round().clamp(0.0, nx as f64 - 1.0) as usize;
-            (d, ac[q])
+            (d, src[q] as i64)
         })
         .collect();
+    // the walls from the beds (canyon rework): beds of 15 to 40 m, the same at a given height
+    // across the whole sheet, each hard (a cliff, about 80°) or soft (a slope of about 33°,
+    // weathered back); the harder the rock the more hard beds (limestone, basalt and granite
+    // stand in walls, soft basin beds open out). The top bed is always the rim rock, so the
+    // rim is a sharp edge. A cell's height is where the stepped wall, rising from a flat floor,
+    // reaches its distance from the canyon's axis.
+    let bed_lo = |m: i64| -> f64 {
+        // bed m spans [bed_lo(m), bed_lo(m + 1)), km; thickness 15 to 40 m by a hash
+        (m as f64) * 0.0275 + 0.006 * (h2(m as f64, 3.0, sd + 1131.0) - 0.5)
+    };
     for k in 0..n {
-        let (d, ak) = warped[k];
-        if d > 0.6 || cells[k].water != DRY || cells[k].ice != 0 {
+        let (d, sk) = warped[k];
+        if d > 0.6 || sk < 0 || cells[k].water != DRY || cells[k].ice != 0 {
             continue;
         }
-        let kk = ck_at(k);
-        if kk <= 0.15 {
+        let sk = sk as usize;
+        let dp = dep[sk];
+        if dp <= 0.0 {
             continue;
         }
         let (x, y) = pos(k);
-        let rel = 1000.0
-            * cubic(
-                &g.relief,
-                g.n,
-                x / (g.m / 1000.0) - 0.5,
-                y / (g.m / 1000.0) - 0.5,
-            );
-        let d0 = (rel * 0.5 + 80.0).clamp(80.0, 260.0) * kk / 1000.0;
+        let ak = f64::from(a[sk]) * cell_km2;
         let la = (1.0 + ak / CANYON_AREA).log10();
-        let wc = 0.04 + 0.045 * la;
-        let dep = d0 * (0.4 + 0.3 * la).min(1.0);
-        let dn = d * (1.0 + 0.3 * (fbm(x / 0.1, y / 0.1, sd + 1124.0, 2) - 0.5));
-        let c = dep * (1.0 - smoothc(wc * 0.3, wc, dn));
-        if c <= 0.0005 {
+        let geo = g.geo.at(x, y);
+        let hard_frac =
+            (0.75 * geo.limestone + 0.3 * geo.soft + 0.85 * geo.crystalline + 0.75 * geo.volcanic)
+                .clamp(0.2, 0.9);
+        // the floor: about 10 m each side of the axis, wider downstream
+        let fw = 0.008 + 0.014 * la;
+        // alcoves and spurs: the walls wander in and out by a quarter
+        let dn = d * (1.0 + 0.5 * (fbm(x / 0.12, y / 0.12, sd + 1124.0, 2) - 0.5));
+        // the floor is the stream's ground less the canyon's depth; the wall rises from it and
+        // cuts the ground only where it passes under it
+        let rim = e0[k];
+        let fl = e0[sk] - dp;
+        if fl >= rim {
             continue;
         }
-        // stepped walls: the cut ground keeps ledges on 32 m beds (Atlas strata), faded in
-        // over the first 8 m of the cut so the plateau keeps its ground
-        let h = (e0[k] - c) * 1000.0;
-        let hb = 32.0 + 6.0 * (fbm(x / 0.5, y / 0.5, sd + 1129.0, 2) - 0.5);
-        let t = h / hb;
-        let fl = t.floor();
-        let st = (fl + smoothc(0.45, 0.85, t - fl)) * hb;
-        let m = smoothc(0.0, 8.0, c * 1000.0) * smoothc(0.0, 0.4 * wc, dn);
-        let h = h + (st - h) * m;
+        let mut z = fl;
+        let mut r = fw;
+        let mut h = rim;
+        let mut on_cliff = false;
+        if dn <= fw {
+            h = fl;
+        } else {
+            let mut m = ((z / 0.0275).floor() as i64) - 1;
+            while bed_lo(m + 1) <= z {
+                m += 1;
+            }
+            while z < rim {
+                let top = bed_lo(m + 1).min(rim);
+                let cap = rim - z < 0.012;
+                let hard = cap || h2(m as f64, 7.0, sd + 1132.0) < hard_frac;
+                let cot = if hard { 0.18 } else { 1.5 };
+                let tz = top - z;
+                if r + cot * tz >= dn {
+                    h = z + (dn - r) / cot;
+                    on_cliff = cap;
+                    break;
+                }
+                r += cot * tz;
+                z = top;
+                m += 1;
+            }
+        }
+        if h >= rim - 0.0005 {
+            continue;
+        }
         let floor = wl[k] - smoothc(0.3, 0.6, dw[k]);
-        cells[k].e = (h / 1000.0).max(floor).min(e0[k]) as f32;
+        cells[k].e = h.max(floor).min(e0[k]) as f32;
         cut[k] = true;
+        // the rim rock is drawn as a cliff (Atlas: cliff hachures on both rims): a cliff under
+        // a 20 m cell stays below the slope threshold, so the cell is marked as a cap's cliff
+        if on_cliff && h > floor + 0.002 {
+            cells[k].cliff = true;
+            cells[k].cap = cells[k].e;
+        }
     }
     cut
 }
