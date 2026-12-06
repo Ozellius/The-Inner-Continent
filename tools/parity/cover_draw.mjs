@@ -562,7 +562,37 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   };
   const rad = (w) => Math.max(0.6 * sc, w / mPx / 2);
-  for (const rv of rivers) {
+  // the routed streams follow 20 m cell centres in 45-degree legs: round the corners (Chaikin,
+  // ends kept so junctions stay joined), then let the line wander a few metres across its cell
+  // by noise read at the world position, so a line meets itself across window edges; the wander
+  // fades to nothing within 30 m of each end (user, 6 Dec)
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + ((b[2] ?? a[2]) - a[2]) * t, a[3]];
+  const smoothLine = (rv) => {
+    let l = rv;
+    for (let it = 0; it < 3 && l.length > 2; it++) {
+      const o = [l[0]];
+      for (let s = 0; s < l.length - 1; s++) { o.push(lerp(l[s], l[s + 1], 0.25), lerp(l[s], l[s + 1], 0.75)); }
+      o.push(l[l.length - 1]); l = o;
+    }
+    // resample to ~4 m so the wander has room on long straight legs
+    const r = [l[0]];
+    for (let s = 1; s < l.length; s++) {
+      const a = l[s - 1], b = l[s], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.004);
+      for (let t = 1; t <= n; t++) r.push(lerp(a, b, t / n));
+    }
+    const cum = [0];
+    for (let s = 1; s < r.length; s++) cum.push(cum[s - 1] + Math.hypot(r[s][0] - r[s - 1][0], r[s][1] - r[s - 1][1]));
+    const L = cum[cum.length - 1];
+    return r.map((p, s) => {
+      const fade = Math.min(1, Math.min(cum[s], L - cum[s]) / 0.03);
+      if (fade <= 0) return p;
+      const a = r[Math.max(0, s - 1)], b = r[Math.min(r.length - 1, s + 1)], dl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const wx = cv.x0 + p[0], wy = cv.y0 + p[1], d = (fbm(wx / 0.06, wy / 0.06, 1301) - 0.5) * 2 * 0.0045 * fade;
+      return [p[0] - (b[1] - a[1]) / dl * d, p[1] + (b[0] - a[0]) / dl * d, p[2], p[3]];
+    });
+  };
+  for (const rv0 of rivers) {
+    const rv = smoothLine(rv0);
     let run = 0;
     for (let s = 1; s < rv.length; s++) {
       const [ax, ay, aw, dry] = rv[s - 1], [bx, by, bw] = rv[s];
