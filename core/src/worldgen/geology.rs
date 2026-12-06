@@ -22,6 +22,7 @@
 //! table (Proposed values, see `allow`).
 
 use super::js::smoothc;
+use super::noise::fbm;
 
 /// Land cells draining at least this much are a base level, km².
 const BASE_AREA: f64 = 2.0;
@@ -275,4 +276,17 @@ impl Geology {
             hand: r(&self.hand),
         }
     }
+}
+
+/// The kind of soft beds (Proposed, user 6 Dec: soft beds come in kinds that colour the
+/// badlands): 0 clay and shale (grey and cream), 1 marl (pink and cream), 2 red beds of
+/// sandstone and siltstone (red and ochre). A slow field, so one badland country keeps one
+/// family of colours and changes over kilometres; red beds lean to warm dry country (iron
+/// oxidised under a hot sun), marl to cool, wetter basins. Returns the three weights.
+pub fn soft_beds(x: f64, y: f64, t: f64, p: f64, sd: f64) -> [f64; 3] {
+    let n = |o: f64| fbm(x / 7.0, y / 7.0, sd + o, 3);
+    let clay = n(1170.0);
+    let marl = n(1171.0) + 0.25 * smoothc(10.0, 4.0, t) * smoothc(350.0, 600.0, p);
+    let red = n(1172.0) + 0.3 * smoothc(11.0, 18.0, t) * smoothc(700.0, 400.0, p);
+    [clay, marl, red]
 }

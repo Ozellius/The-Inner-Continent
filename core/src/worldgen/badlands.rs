@@ -309,6 +309,17 @@ pub fn build(
         });
         res.zone[k] = true;
     }
+    // the water near: no cut goes below the nearest water's level (the gullies must drain to
+    // it, and the hollows step would fill them as ponds); the beds open around it
+    let mut dw = vec![1e9f64; n];
+    let mut wl = vec![0.0f64; n];
+    for k in 0..n {
+        if cells[k].water != DRY {
+            dw[k] = 0.0;
+            wl[k] = e_in[k];
+        }
+    }
+    chamfer(&mut dw, &mut wl, nx, ny);
     // 1. the cap: the upland above the rim flattened
     for k in 0..n {
         let Some(a) = &at[k] else { continue };
@@ -340,8 +351,10 @@ pub fn build(
                     badu[k] = u as f32;
                 }
             }
-            f[k] += a.bz * hh * lift;
-            hard[k] = a.bz * hd;
+            // the beds die out towards the rivers, which cross where the beds open
+            let open = smoothc(0.06, 0.25, dw[k]);
+            f[k] += a.bz * hh * lift * open;
+            hard[k] = a.bz * hd * open;
         }
         if a.w[3] > 0.0 && a.bz >= 0.2 {
             let dl = a.lcq - f[k];
@@ -355,18 +368,21 @@ pub fn build(
             }
         }
     }
-    // the water near: no cut goes below the nearest water's level (the gullies must drain to
-    // it, and the hollows step would fill them as ponds)
-    let mut dw = vec![1e9f64; n];
-    let mut wl = vec![0.0f64; n];
+    let floor = |k: usize| (wl[k] + 0.0005).min(e_in[k]);
+    // the rivers through the badlands run in open valleys (geology model, user 6 Dec: the water
+    // is led by the relief, not cut through it): within about 250 m of the water the ground is
+    // held under a floor 30 m each side of the channel and walls of about 1 in 3, so the river
+    // seems to have found its way along the low ground
     for k in 0..n {
-        if cells[k].water != DRY {
-            dw[k] = 0.0;
-            wl[k] = e_in[k];
+        if at[k].is_some() && dw[k] < 0.3 {
+            let wall = wl[k] + 0.001 + 0.33 * (dw[k] - 0.03).max(0.0);
+            if f[k] > wall {
+                let (x, y) = pos(k);
+                let w = wall + 0.002 * (fbm(x / 0.12, y / 0.12, sd + 1152.0, 2) - 0.5);
+                f[k] = w.max(floor(k)).min(f[k]);
+            }
         }
     }
-    chamfer(&mut dw, &mut wl, nx, ny);
-    let floor = |k: usize| (wl[k] + 0.0005).min(e_in[k]);
     for k in 0..n {
         if at[k].is_some() {
             f[k] = f[k].max(floor(k));
@@ -533,16 +549,32 @@ pub fn build(
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|v| v.0)
             .unwrap_or_else(|| region(0, 0, sd));
-        cells[k].bad = if rg.kind == 0 && p > 480.0 && t < 9.0 && rg.r12 < 0.6 {
-            PINK
-        } else if t > 15.0 || rg.kind == 3 {
-            if rg.r13 < 0.6 { RED } else { OCHRE }
-        } else if rg.kind == 2 {
-            if rg.r13 < 0.5 { RED } else { OCHRE }
-        } else if rg.r4 < 0.5 {
-            GREY
-        } else {
-            CREAM
+        // the family from the kind of soft beds (geology model), the shade within it from the
+        // Atlas region values
+        let kb = super::geology::soft_beds(x, y, t, p, sd);
+        let kind = (0..3).max_by(|&a, &b| kb[a].total_cmp(&kb[b])).unwrap_or(0);
+        cells[k].bad = match kind {
+            2 => {
+                if rg.r13 < 0.6 {
+                    RED
+                } else {
+                    OCHRE
+                }
+            }
+            1 => {
+                if t < 11.0 && rg.r12 < 0.65 {
+                    PINK
+                } else {
+                    CREAM
+                }
+            }
+            _ => {
+                if rg.r4 < 0.6 {
+                    GREY
+                } else {
+                    CREAM
+                }
+            }
         };
     }
     // rills: the small gullies as fine lines, only where the ground is hollowed

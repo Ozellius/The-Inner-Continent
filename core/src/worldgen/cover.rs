@@ -198,6 +198,8 @@ pub struct Site {
     pub dune: f64,
     /// Distance to today's ice, km (large when none near).
     pub ice_d: f64,
+    /// Below a rock wall: the talus of fallen blocks at its foot (geology model).
+    pub talus: bool,
 }
 
 /// The cover of one cell.
@@ -253,7 +255,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         .min(if t < 3.0 || s.rock == 1 { 1.0 } else { -1.0 });
     // dryness: rain against warmth, drier on slopes facing south, wetter facing north and by water
     let dry0 = (350.0 + 28.0 * t.max(0.0) - p) / 120.0 - 1.6 * north
-        + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
+        + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5)
+        // ecotones (user, 6 Dec: biomes blend progressively): wide lobes and small patches move
+        // the limit, so near it the two covers interfinger over a few hundred metres
+        + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5)
+        + 1.0 * (fbm(x / 0.09, y / 0.09, sd + 772.0, 2) - 0.5);
     let dry = dry0 - 1.2 * f64::from(u8::from(by_stream));
     // marsh: flat, wet (or cold and not too dry), near water or in damp hollows, not frozen hard.
     // In hot lands with a dry season (savanna, Claude's decision on the user's request, 4 Dec)
@@ -315,6 +321,19 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // volcanic sand on lahar floors and the ash flats of an active vent (steep faces stay rock)
     let fresh_lava = super::volcano::lava(&g.volc, x, y, sd).1;
     let ash = s.lahar || super::volcano::ash_m(&g.volc, x, y, s.slope, sd) > 0.0;
+    // the deposits of the geology model (Proposed, 6 Dec): a volcanic apron shows bare grey ash
+    // in patches where the cover is thin: near young vents, and on older aprons only in dry or
+    // cold country; glacial till strews boulders
+    // over the gentle ground it covers
+    let geo = g.geo.at(x, y);
+    let apron = !covered
+        && s.slope < 0.35
+        && geo.ash + 0.4 * (fbm(x / 0.3, y / 0.3, sd + 775.0, 3) - 0.5)
+            > 1.0 - 0.22 * smoothc(0.0, 1.5, dry0).max(smoothc(0.0, -4.0, t));
+    let till_b = !covered
+        && s.slope < 0.2
+        && geo.till > 0.35
+        && fbm(x / 0.12, y / 0.12, sd + 776.0, 2) > 0.62 - 0.12 * smoothc(0.35, 0.8, geo.till);
     let ground = if fresh_lava {
         G_LAVA
     } else if s.beach {
@@ -325,6 +344,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_LAP
     } else if rock_m > 0.0 {
         G_ROCK
+    } else if s.talus && !covered && !s.wet_cell {
+        G_SCREE
     } else if ash && !covered {
         G_ASH
     } else if s.pan {
@@ -347,7 +368,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_FAN
     } else if s.polygons {
         G_POLYGONS
-    } else if s.boulder {
+    } else if apron {
+        G_ASH
+    } else if s.boulder || till_b {
         G_BOULDERS
     } else {
         G_SOIL

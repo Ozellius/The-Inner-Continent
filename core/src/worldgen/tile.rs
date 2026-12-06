@@ -142,6 +142,45 @@ pub fn window_with(
             f64::from(cell(cx, cy).e)
         }
     };
+    // the heights with a margin of 4 cells and their 20 m slopes, for the talus below walls
+    const M: i64 = 4;
+    let (px, py) = (nx as i64 + 2 * M, ny as i64 + 2 * M);
+    let ep: Vec<f64> = (0..px * py).map(|q| e_at(q % px - M, q / px - M)).collect();
+    let slp = |a: i64, b: i64| -> f64 {
+        let (i, j) = (a + M, b + M);
+        if i < 1 || j < 1 || i >= px - 1 || j >= py - 1 {
+            return 0.0;
+        }
+        let e = |i: i64, j: i64| ep[(j * px + i) as usize];
+        hypot(
+            (e(i + 1, j) - e(i - 1, j)) / (2.0 * CELL_KM),
+            (e(i, j + 1) - e(i, j - 1)) / (2.0 * CELL_KM),
+        )
+    };
+    // talus (geology model, Proposed 6 Dec): a cell on a slope gentler than a wall, with a wall
+    // above it within 40 to 60 m (the reach wavers), is covered by the blocks fallen from it
+    let talus_at = |a: i64, b: i64, sl: f64| -> bool {
+        if !(0.25..1.25).contains(&sl) {
+            return false;
+        }
+        let x = (cx0 as f64 + a as f64 + 0.5) * CELL_KM;
+        let y = (cy0 as f64 + b as f64 + 0.5) * CELL_KM;
+        let reach = 2.0 + 1.2 * fbm(x / 0.2, y / 0.2, sd + 1580.0, 2);
+        let e0 = ep[((b + M) * px + a + M) as usize];
+        for dj in -3i64..=3 {
+            for di in -3i64..=3 {
+                let r = ((di * di + dj * dj) as f64).sqrt();
+                if r == 0.0 || r > reach {
+                    continue;
+                }
+                let (i, j) = (a + di, b + dj);
+                if ep[((j + M) * px + i + M) as usize] - e0 > 0.005 && slp(i, j) > 1.25 {
+                    return true;
+                }
+            }
+        }
+        false
+    };
     for b in 0..ny {
         for a in 0..nx {
             let o = outs[b * nx + a].clone();
@@ -183,6 +222,7 @@ pub fn window_with(
             if w == DRY && o.ice == 0 && sl20 > 1.25 {
                 s.lf_rock = s.lf_rock.max(0.3 + 0.3 * smoothc(1.25, 1.6, sl20));
             }
+            s.talus = w == DRY && o.ice == 0 && talus_at(ai, bi, sl20);
             let cv = cover::cover(g, &s, sd);
             c.ground[k] = cv.ground;
             c.veg[k] = cv.veg;
@@ -266,6 +306,7 @@ pub fn site(
         outwash: false,
         dune: 0.0,
         ice_d: lf.cold.ice_dist(g, x, y),
+        talus: false,
     }
 }
 

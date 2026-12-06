@@ -185,6 +185,31 @@ export function drawCover(cv, rivers, count, opts = {}) {
       K[q] = best >= 0 ? kc[best] : cell0(px, py);
     }
   }
+  // badland edges blended (user, 6 Dec): the share of bare clay around each cell (about 80 m),
+  // the mean clay colour there and the mean colour of the other ground, so the clay fades into
+  // its surroundings instead of stopping at a line
+  let BF = null, BC = null, BO = null;
+  if (cv.BAD) {
+    const R = 4, isB = (k) => !isWater(k) && !isIce(k) && G[landOf[k]] === G_BAD;
+    BF = new Float32Array(N * N); BC = new Float32Array(N * N * 3); BO = new Float32Array(N * N * 3);
+    let any = false;
+    for (let k = 0; k < N * N; k++) if (isB(k)) { any = true; break; }
+    if (!any) BF = null;
+    else for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      let nb = 0, nt = 0, no = 0; const cs = [0, 0, 0], os = [0, 0, 0];
+      for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+        const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue;
+        const w = 1 - Math.hypot(di, dj) / (R + 1); if (w <= 0) continue;
+        const k = b * N + a; if (isWater(k) || isIce(k)) continue;
+        nt += w;
+        if (isB(k)) { nb += w; const p = badPal(landOf[k])[0]; for (let c = 0; c < 3; c++) cs[c] += w * p[c]; }
+        else { no += w; const p = base(k, cv.x0 + (a + 0.5) / N * count, cv.y0 + (b + 0.5) / N * count); for (let c = 0; c < 3; c++) os[c] += w * p[c]; }
+      }
+      const k = j * N + i;
+      BF[k] = nt > 0 ? nb / nt : 0;
+      for (let c = 0; c < 3; c++) { BC[k * 3 + c] = nb > 0 ? cs[c] / nb : 0; BO[k * 3 + c] = no > 0 ? os[c] / no : 0; }
+    }
+  }
   // signed distance to the shore, px (positive in the water), from the water weight's slope
   const SD = new Float32Array(PX * PX);
   for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
@@ -207,6 +232,19 @@ export function drawCover(cv, rivers, count, opts = {}) {
         const k2 = cellAt(px + f2(31), py + f2(33)), g1 = G[landOf[k]], g2 = G[landOf[k2]];
         const rk = (g) => g === G_ROCK || g === G_SCREE;
         if (k2 !== k && !isWater(k2) && !isForest(k2) && !isIce(k2) && rk(g1) !== rk(g2)) c = mix(c, base(k2, wx, wy), 0.5);
+        // open covers blended (user, 6 Dec): four more samples about 40 m around, each frayed by
+        // its own noise, averaged in, so grass, steppe, scrub, tundra and bare ground meet in a
+        // short noisy gradient instead of at a line
+        else if (G[landOf[k]] !== G_BAD) {
+          const acc = [c[0], c[1], c[2]]; let nw = 1;
+          for (let t4 = 0; t4 < 4; t4++) {
+            const an = t4 * Math.PI / 2 + 0.6, r4 = scale * (1.2 + 0.8 * vnoise(px / (scale * 0.9), py / (scale * 0.9), 40 + t4));
+            const k3 = cellAt(px + Math.cos(an) * r4 + f2(41 + t4) * 0.5, py + Math.sin(an) * r4 + f2(45 + t4) * 0.5);
+            if (k3 === k || isWater(k3) || isForest(k3) || isIce(k3) || G[landOf[k3]] === G_BAD || G[landOf[k3]] === G_ROCK) continue;
+            const b3 = base(k3, wx, wy); acc[0] += b3[0]; acc[1] += b3[1]; acc[2] += b3[2]; nw++;
+          }
+          if (nw > 1) c = mix(c, acc.map((v) => v / nw), 0.6);
+        }
       }
       // badland beds: coloured bands following the levels across the bare slopes, or along the
       // dipping beds where they are tilted (Atlas badBeds)
@@ -227,6 +265,22 @@ export function drawCover(cv, rivers, count, opts = {}) {
           if (Math.min(v - lo, hi - v) > 0 && slp > 0.18 && fbm(wx / 0.275, wy / 0.275, 155 + bi, 2) > 0.42) cls = bi;
         }
         if (cls) c = mix(c, pal[cls], 0.85);
+      }
+      // the clay share read smoothly, frayed by a two-scale noise so the edge interfingers: the
+      // clay pales into the ground beside it, and the ground beside takes a tint of the clay
+      if (BF) {
+        const fb0 = cellBil(px, py, (q) => BF[q]);
+        if (fb0 > 0.01 && fb0 < 0.99) {
+          const fb = Math.min(1, Math.max(0, fb0 + 0.22 * (fbm(wx / 0.18, wy / 0.18, 157, 2) - 0.5) + 0.12 * (vnoise(px / (scale * 0.7), py / (scale * 0.7), 158) - 0.5)));
+          const ss = (a, b, t) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+          if (G[landOf[k]] === G_BAD) {
+            const o = [0, 1, 2].map((ci3) => cellBil(px, py, (q) => BO[q * 3 + ci3] || c[ci3]));
+            c = mix(c, o, 0.7 * (1 - ss(0.3, 0.8, fb)));
+          } else if (!isForest(k)) {
+            const cl = [0, 1, 2].map((ci3) => cellBil(px, py, (q) => BC[q * 3 + ci3] || c[ci3]));
+            c = mix(c, cl, 0.6 * ss(0.04, 0.55, fb));
+          }
+        }
       }
       // dunes: barchan bodies outlined; slip faces in darker sand
       let crest = false;
@@ -366,6 +420,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const [cx, cy] = toPx([x, y]), r = Math.max(0.9, (0.6 + s / 4) * sc);
       tri(cx, cy + r * 0.6, r / 2.2, [74, 67, 60]);
     }
+    // boulder ground (glacial till, geology model): erratic blocks strewn about
+    grid(28, 590, (k, r, px, py) => {
+      if (isWater(k) || isForest(k) || G[landOf[k]] !== 3 || r > 0.3) return;
+      tri(px, py, (0.35 + 0.35 * r) * sc, [74, 67, 60]);
+    });
   }
   // rock drawn the survey way (final Atlas detail sheet, biomes.html 4084-4086, design "rock
   // hatching"): short strokes down the fall line, denser and longer where the rock is steeper,
