@@ -42,6 +42,10 @@ Add items as they are found. Do not remove an item without recording what happen
 | W32 | Mesa cliff bands are long and regular where the 100 m slope is even (stepped benches more than tables); the Atlas's erosion slowed on caps, which isolates buttes, is not ported | mesa windows, `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` windows 62 36, 30 62 | First pass |
 | W33 | Washes crossing mesa steps show bright notched banks | same windows | Stream banks cut the stair; minor. Detail pass (TRANSMISSION 257): washes are routed on the eroded ground, no banks are cut; to confirm |
 | W34 | Edges, colours and relief show the 20 m cells as blocks at close zoom (ground colour squares, stepped glacier and water edges, blocky shading) | 1 km windows, e.g. `G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5` window 41 72 | User, 261: to address later in step 2. Drawing side done 6 Dec (TRANSMISSION 262: smooth heights and borders, vector-like water); real data steps (W25) remain |
+| W35 | Tilted badland beds: the colour strips stop abruptly where a tilted region meets another kind | `G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5` window 27 69 | Regions blend their relief, but the bed coordinate is taken from one region only (TRANSMISSION 268) |
+| W36 | Badland ridge tops above the rim show as narrow light rock bands, heavier than the Atlas's thin rim cliff | same world, windows 27 69, 52 82 | The flattened cap stays steep on narrow crests; kept as the rim cliff for now |
+| W37 | Badland details of the Atlas not built: darker solid washes (v36), hoodoos under pink rims, turf and pines on badland flats where rain allows | badland windows | Next badland pass |
+| W38 | Badlands not yet seen on the wetter test world (T20 W1, about 570 km² of badland country near window 52 96) | `G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5` | Needs a rebake (4 min) |
 
 ## Process
 
