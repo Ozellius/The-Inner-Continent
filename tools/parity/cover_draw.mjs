@@ -595,9 +595,13 @@ export function drawCover(cv, rivers, count, opts = {}) {
   }
   // rivers as smooth lines (OSM, user 6 Dec): each segment a capsule whose radius follows the
   // width between its ends, covered by distance (anti-aliased, round joins and ends); seasonal
-  // streams dashed by true length with round dash ends; nothing drawn inside lakes or the sea
-  const DRYC = [127, 167, 196], RIV = [63, 134, 194];
-  const covP = new Float32Array(PX * PX), covS = new Float32Array(PX * PX);
+  // streams dashed by true length with round dash ends. Rivers and lakes are one water (user,
+  // 6 Dec): the same fill and border colours, in a strict order (land, lakes with their shore
+  // line, river borders, river fills, seasonal dashes), so a river's fill runs over the shore
+  // line where it enters a lake and the two waters merge; a stream too thin for a fill is drawn
+  // in the border colour
+  const DRYC = [127, 167, 196], RBW = 1.3; // river border width, px (as the lakes' shore line)
+  const covP = new Float32Array(PX * PX), covF = new Float32Array(PX * PX), covS = new Float32Array(PX * PX);
   const capsule = (cov, ax, ay, bx, by, ra, rb) => {
     const r = Math.max(ra, rb), x0 = Math.max(0, Math.floor(Math.min(ax, bx) - r - 1)), x1 = Math.min(PX - 1, Math.ceil(Math.max(ax, bx) + r + 1));
     const y0 = Math.max(0, Math.floor(Math.min(ay, by) - r - 1)), y1 = Math.min(PX - 1, Math.ceil(Math.max(ay, by) + r + 1));
@@ -662,7 +666,13 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const [x1, y1, x2, y2] = [ax / kmPx, ay / kmPx, bx / kmPx, by / kmPx]; // river lines are in km from the window's corner
       const seg = Math.hypot(x2 - x1, y2 - y1);
       if (x1 < -20 && x2 < -20 || y1 < -20 && y2 < -20 || x1 > PX + 20 && x2 > PX + 20 || y1 > PX + 20 && y2 > PX + 20) { run += seg; continue; }
-      if (!dry) { capsule(covP, x1, y1, x2, y2, rad(aw), rad(bw ?? aw)); run += seg; continue; }
+      if (!dry) {
+        const ra = rad(aw), rb = rad(bw ?? aw);
+        capsule(covP, x1, y1, x2, y2, ra, rb);
+        if (Math.max(ra, rb) > RBW + 0.3) capsule(covF, x1, y1, x2, y2, Math.max(0, ra - RBW), Math.max(0, rb - RBW));
+        run += seg;
+        continue;
+      }
       // dashes: on for `on` px, off for `off` px, along the line's whole length
       const wash = aw >= 6, on = (wash ? 6 : 3) * sc, off = (wash ? 3 : 2) * sc, per = on + off, r = wash ? 1.0 * sc : 0.6 * sc;
       let t = 0;
@@ -677,12 +687,16 @@ export function drawCover(cv, rivers, count, opts = {}) {
       run += seg;
     }
   }
-  for (let q = 0; q < PX * PX; q++) {
-    if (!covP[q] && !covS[q]) continue;
-    if (isWater(K[q]) && SD[q] > 1.5) continue; // inside a lake: the water fill shows it
-    const o = q * 3;
-    for (const [cov, col] of [[covS[q], DRYC], [covP[q], RIV]]) if (cov > 0) for (let t = 0; t < 3; t++) rgb[o + t] = rgb[o + t] + (col[t] - rgb[o + t]) * cov;
-  }
+  const paint = (cov, col, inLakes) => {
+    for (let q = 0; q < PX * PX; q++) {
+      if (!cov[q] || (!inLakes && isWater(K[q]) && SD[q] > 1.5)) continue;
+      const o = q * 3;
+      for (let t = 0; t < 3; t++) rgb[o + t] = rgb[o + t] + (col[t] - rgb[o + t]) * cov[q];
+    }
+  };
+  paint(covP, C.waterLine, false); // river borders (none inside a lake: its fill shows there)
+  paint(covF, C.water, true); // river fills, over the lake shore line at a mouth
+  paint(covS, DRYC, false); // seasonal streams
   // dolines (2c-4c, Atlas ~4087): a small ellipse outline (0.7 × 0.5 of the radius); where a
   // stream sinks, a blue funnel and a dark dot (swallow hole)
   if (cv.DOL) {

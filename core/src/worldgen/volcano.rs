@@ -565,10 +565,16 @@ pub fn lava(vo: &Volc, x: f64, y: f64, sd: f64) -> (f64, bool) {
             {
                 continue;
             }
-            let rr = v.r
-                * if v.age == 0 { 0.4 } else { 0.22 }
-                * (0.8 + 0.4 * fbm(x / 0.1, y / 0.1, sd + 1364.0, 2));
-            if hypot(x - v.x, y - v.y) < rr {
+            // a ragged edge (user, 6 Dec: not a circle): lobes of a few km, a wobble of a few
+            // hundred metres, and a speckled fringe where lava and the ground around it mix
+            let r0 = v.r * if v.age == 0 { 0.4 } else { 0.22 };
+            let rr = r0
+                * (1.0
+                    + 0.8 * (fbm(x / (0.5 * r0), y / (0.5 * r0), sd + 1365.0, 3) - 0.5)
+                    + 0.3 * (fbm(x / 0.35, y / 0.35, sd + 1366.0, 3) - 0.5)
+                    + 0.2 * (fbm(x / 0.1, y / 0.1, sd + 1364.0, 2) - 0.5));
+            let p = smoothc(rr * 1.25, rr * 0.8, hypot(x - v.x, y - v.y));
+            if p > 0.0 && fbm(x / 0.025, y / 0.025, sd + 1367.0, 2) < 0.15 + 0.9 * p {
                 fresh = true;
                 break;
             }
