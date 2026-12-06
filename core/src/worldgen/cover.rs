@@ -40,6 +40,8 @@ pub const G_BOG: u8 = 20;
 pub const G_FAN: u8 = 22;
 /// A salt pan (2c-4b): the flat white floor of a closed hollow in dry country.
 pub const G_SALT: u8 = 23;
+/// Bare badland clay (2c-4b): gullied soft beds below a rim.
+pub const G_BAD: u8 = 24;
 
 /// Vegetation codes (rows of vegetation_types.csv).
 pub const V_NONE: u8 = 0;
@@ -170,6 +172,8 @@ pub struct Site {
     pub drained: bool,
     /// On a salt pan floor (2c-4b).
     pub pan: bool,
+    /// On bare badland clay (2c-4b).
+    pub bad: bool,
     pub polygons: bool,
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
@@ -267,7 +271,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let desert_m = ((p_sand - p) / 40.0).max((s.dune - 2.0) / 2.0).min(-rock_m);
 
     // ground, in the prototype's order
-    let ground = if rock_m > 0.0 {
+    // bare badland clay covers the slope rock (Atlas: the badland fill is laid over the rock and
+    // no cliff is drawn below the rim); a mesa cap's cliff stays rock
+    let ground = if s.bad && s.lf_rock < 0.5 {
+        G_BAD
+    } else if rock_m > 0.0 {
         G_ROCK
     } else if s.pan {
         G_SALT
@@ -294,7 +302,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         G_SOIL
     };
-    if matches!(ground, G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT) || s.wet_cell {
+    if matches!(
+        ground,
+        G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT | G_BAD
+    ) || s.wet_cell
+    {
         return Cover::bare(ground);
     }
     // tree form (prototype kindFn): tropical in hot wet lands, conifers in the cold and in warm

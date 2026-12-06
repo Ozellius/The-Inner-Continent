@@ -21,7 +21,7 @@ const CLIFF = 1.68, CLIFF_V = 2.0;
 // rock hatching slopes, absolute so tiles stay seamless: the Atlas uses sheet quantiles (s50, s85 = q88 >= 0.55, s95 = q96 >= 0.8,
 // cliffs above 1.05 s95, no contours above q98.5); these are those quantiles measured on 20 m mountain windows (T14, T20, 5 Dec)
 const S50 = 0.7, S85 = 1.3, S95 = 1.6;
-const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 23;
+const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 23, G_BAD = 24;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
 const F_CONIFER = 1, F_TROPICAL = 2;
 
@@ -101,6 +101,19 @@ export function drawCover(cv, rivers, count, opts = {}) {
       landOf[k] = b * N + a; break search;
     }
   }
+  // badlands (2c-4b, Atlas ~3984): colour sets [clay, bed 1, bed 2, rill ink] (pink, red, grey,
+  // cream, ochre), the set of each cell from the detail pass
+  const hx = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+  const BADP = [null, ["#EFD2BE", "#F4E6D6", "#E7B898", "#B9705A"], ["#E6BFA4", "#D49A7C", "#EFD9C4", "#A35E48"], ["#E4DDD2", "#D3C2AE", "#EAD3C6", "#8F8274"], ["#EEE5D2", "#DCCAA9", "#F5EFE3", "#9A8B74"], ["#EAD7B4", "#DDB98A", "#F1E6CF", "#9C7A52"]].map((p) => p && p.map(hx));
+  const badPal = (k) => BADP[(cv.BAD && cv.BAD[k]) || 4] || BADP[4];
+  // the tilted-bed coordinate read bilinearly, where all four cells around hold one
+  const badU = (px, py) => {
+    if (!cv.BU) return null;
+    const fx = px / scale - 0.5, fy = py / scale - 0.5, i = Math.max(0, Math.min(N - 2, Math.floor(fx))), j = Math.max(0, Math.min(N - 2, Math.floor(fy))), tx = Math.min(1, Math.max(0, fx - i)), ty = Math.min(1, Math.max(0, fy - j));
+    const a = cv.BU[j * N + i], b = cv.BU[j * N + i + 1], c2 = cv.BU[(j + 1) * N + i], d = cv.BU[(j + 1) * N + i + 1];
+    if (a < -1e5 || b < -1e5 || c2 < -1e5 || d < -1e5 || Math.abs(a - d) > 3 || Math.abs(b - c2) > 3) return null;
+    return (a * (1 - tx) + b * tx) * (1 - ty) + (c2 * (1 - tx) + d * tx) * ty;
+  };
   function base(k0, wx, wy) {
     const k = landOf[k0], g = G[k], v = V[k], d = VD[k] / 255;
     if (v === V_FOREST || v === V_KRUMM || v === V_SWAMP) {
@@ -116,6 +129,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_BOG) return C.bog;
     if (v === V_GRASS) return C.meadow;
     if (g === G_SALT) return C.salt; // salt pan floor (as drawn on the Atlas render)
+    if (g === G_BAD) return badPal(k)[0]; // bare badland clay, in its colour set (Atlas pals)
     if (g === G_SAND || g === G_BEACH) return C.sand;
     if (g === G_ROCK || g === G_SCREE) return cv.A && cv.A[k] > 64 ? C.rockHi : C.rock; // high-mountain rock is warmer (Atlas hiMtn)
     if (g === G_GRAVEL) return C.gravel;
@@ -190,6 +204,26 @@ export function drawCover(cv, rivers, count, opts = {}) {
         const k2 = cellAt(px + f2(31), py + f2(33)), g1 = G[landOf[k]], g2 = G[landOf[k2]];
         const rk = (g) => g === G_ROCK || g === G_SCREE;
         if (k2 !== k && !isWater(k2) && !isForest(k2) && !isIce(k2) && rk(g1) !== rk(g2)) c = mix(c, base(k2, wx, wy), 0.5);
+      }
+      // badland beds: coloured bands following the levels across the bare slopes, or along the
+      // dipping beds where they are tilted (Atlas badBeds)
+      if (G[landOf[k]] === G_BAD) {
+        const pal = badPal(landOf[k]), hm = h * 1000;
+        const slp = Math.hypot(hp(px + 1, py) - hp(px - 1, py), hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx);
+        let cls = 0;
+        const u = badU(px, py);
+        if (u !== null) {
+          const m = Math.floor(u), f = u - m, cr = hash(m + 300, 0, 152), cl = cr < 0.3 ? 1 : cr < 0.55 ? 2 : 0;
+          if (cl) {
+            const w0 = (0.12 + 0.3 * hash(m + 300, 0, 153)) * (0.4 + 0.9 * fbm(wx / 0.4, wy / 0.4, 154 + m, 2));
+            if (Math.min(f - 0.03, w0 - f) > 0 && fbm(wx / 0.45, wy / 0.45, 156 + m, 2) > 0.35) cls = cl;
+          }
+        } else for (const bi of [1, 2]) {
+          let v = (hm + 9 * (fbm(wx / 0.225, wy / 0.225, 151, 2) - 0.5)) / 13; v -= Math.floor(v);
+          const lo = bi === 1 ? 0.1 : 0.55, hi = lo + 0.1 + 0.22 * fbm(wx / 0.35, wy / 0.35, 153 + bi, 2);
+          if (Math.min(v - lo, hi - v) > 0 && slp > 0.18 && fbm(wx / 0.275, wy / 0.275, 155 + bi, 2) > 0.42) cls = bi;
+        }
+        if (cls) c = mix(c, pal[cls], 0.85);
       }
       // dunes: barchan bodies outlined; slip faces in darker sand
       let crest = false;
@@ -562,6 +596,22 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   };
   const rad = (w) => Math.max(0.6 * sc, w / mPx / 2);
+  // badland rills (Atlas: rill ink of the colour set, 0.55 px at 75%): fine lines, under the streams
+  if (cv.RILLS) {
+    const covR = new Float32Array(PX * PX);
+    for (const l of cv.RILLS) {
+      for (let s = 1; s < l.length; s++) {
+        const [x1, y1, x2, y2] = [l[s - 1][0] / kmPx, l[s - 1][1] / kmPx, l[s][0] / kmPx, l[s][1] / kmPx];
+        if (x1 < -5 && x2 < -5 || y1 < -5 && y2 < -5 || x1 > PX + 5 && x2 > PX + 5 || y1 > PX + 5 && y2 > PX + 5) continue;
+        capsule(covR, x1, y1, x2, y2, 0.35 * sc, 0.35 * sc);
+      }
+    }
+    for (let q = 0; q < PX * PX; q++) {
+      if (!covR[q] || isWater(K[q])) continue;
+      const ink = badPal(landOf[K[q]])[3], o = q * 3;
+      for (let t = 0; t < 3; t++) rgb[o + t] = rgb[o + t] + (ink[t] - rgb[o + t]) * covR[q] * 0.75;
+    }
+  }
   // the routed streams follow 20 m cell centres in 45-degree legs: round the corners (Chaikin,
   // ends kept so junctions stay joined), then let the line wander a few metres across its cell
   // by noise read at the world position, so a line meets itself across window edges; the wander

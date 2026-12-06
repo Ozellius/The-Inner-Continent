@@ -62,6 +62,31 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("boulders {}", lf.boulders.len());
+                // badland country (strength over 0.12) on a 100 m grid: km², then the 1 km
+                // squares that hold the most
+                {
+                    let mut tot = 0.0;
+                    let mut sq: std::collections::BTreeMap<(usize, usize), f64> =
+                        std::collections::BTreeMap::new();
+                    let nn = (settings.size_km * 10.0) as usize;
+                    for j in 0..nn {
+                        for i in 0..nn {
+                            let (x, y) = (i as f64 * 0.1 + 0.05, j as f64 * 0.1 + 0.05);
+                            if game_core::worldgen::dry::badland_k(&lf.dry, &g, x, y) > 0.12 {
+                                tot += 0.01;
+                                *sq.entry((i / 10, j / 10)).or_default() += 0.01;
+                            }
+                        }
+                    }
+                    let mut v: Vec<_> = sq.into_iter().collect();
+                    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    let top: Vec<String> = v
+                        .iter()
+                        .take(8)
+                        .map(|((i, j), a)| format!("{i} {j} ({a:.2})"))
+                        .collect();
+                    println!("badlands {tot:.1} km2; squares {}", top.join(", "));
+                }
                 // valley styles: km of river in each, then oxbows and fans (x y km)
                 let v = &lf.valleys;
                 for (s, l) in v.lengths().iter().enumerate() {

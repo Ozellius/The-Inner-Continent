@@ -107,6 +107,8 @@ pub struct Sheet {
     /// 0.5 seasonal). A line ends at a junction (on the other line's point), a trunk, a lake,
     /// the sea or the sheet's edge.
     pub streams: Vec<Vec<RPoint>>,
+    /// Badland rills (2c-4b): the small gullies as lines, world km.
+    pub rills: Vec<Vec<(f64, f64)>>,
 }
 
 impl Sheet {
@@ -174,16 +176,16 @@ fn okey(v: f64) -> u64 {
 
 /// A grid for routing: priority-flood filled heights, receivers, an order in which every cell
 /// comes after its receiver.
-struct Route {
-    h: Vec<f64>,
-    r: Vec<u32>,
-    ord: Vec<u32>,
+pub(super) struct Route {
+    pub(super) h: Vec<f64>,
+    pub(super) r: Vec<u32>,
+    pub(super) ord: Vec<u32>,
 }
 
 /// Atlas `route`: priority flood from the outlets (flats rise by `EPS`; cells raised in a
 /// hollow go through a plain queue, Barnes' Priority-Flood+ε, which spares the heap), descent
 /// over the 8 neighbours on the filled heights weighed by `wt(k, q)`, else the flood's parent.
-fn route(
+pub(super) fn route(
     f: &[f64],
     out: &[u8],
     nx: usize,
@@ -286,7 +288,7 @@ fn route(
 }
 
 /// Drainage area in cells, from the routing.
-fn area(rt: &Route) -> Vec<f32> {
+pub(super) fn area(rt: &Route) -> Vec<f32> {
     let mut a = vec![1.0f32; rt.r.len()];
     for &k in rt.ord.iter().rev() {
         let d = rt.r[k as usize] as usize;
@@ -626,6 +628,9 @@ pub fn build_from(
     // routed along the canyon floors)
     let cany = canyons(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt);
     tick("canyons");
+    // 3c. badlands under a rim (soft rock, dry, some relief), on the ground as the canyons left it
+    let bad = super::badlands::build(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt, &cany);
+    tick("badlands");
     // 4. hollows
     let out: Vec<u8> = (0..n)
         .map(|k| {
@@ -698,7 +703,12 @@ pub fn build_from(
                                 STREAM | tile::RIVER
                             )
                     });
-                    c.dune < 0.5 && c.ice == 0 && c.water == DRY && !river_by && !cany[k]
+                    c.dune < 0.5
+                        && c.ice == 0
+                        && c.water == DRY
+                        && !river_by
+                        && !cany[k]
+                        && !bad.zone[k]
                 })
                 && grp.iter().step_by(7).all(|&k| {
                     let (x, y) = pos(k as usize);
@@ -1165,6 +1175,7 @@ pub fn build_from(
         cells,
         eroded,
         streams,
+        rills: bad.rills,
     }
 }
 
@@ -1454,7 +1465,7 @@ fn canyons(
 
 /// Distance to the nearest seed (`d` 0 at seeds, large elsewhere), km, and the seed's value
 /// carried along (`v`): two chamfer sweeps over the 8 neighbours.
-fn chamfer(d: &mut [f64], v: &mut [f64], nx: usize, ny: usize) {
+pub(super) fn chamfer(d: &mut [f64], v: &mut [f64], nx: usize, ny: usize) {
     let n = nx * ny;
     let (s1, s2) = (CELL_KM, CELL_KM * std::f64::consts::SQRT_2);
     for pass in 0..2 {
@@ -1492,6 +1503,8 @@ fn clear_flags(c: &mut CellOut) {
     c.moraine = false;
     c.drained = false;
     c.pan = false;
+    c.bad = 0;
+    c.badu = super::badlands::NO_BED;
     c.polygons = false;
     c.debris = false;
     c.outwash = false;
@@ -1510,6 +1523,11 @@ pub struct Baked {
     pub water: Vec<u8>,
     /// Salt pan cells (1), from the hollow step; absent in older bakes.
     pub pan: Vec<u8>,
+    /// Badland colour set (0 none) and tilted-bed coordinate, and the rills; absent in older
+    /// bakes.
+    pub bad: Vec<u8>,
+    pub badu: Vec<f32>,
+    pub rills: Vec<Vec<(f64, f64)>>,
     pub streams: Vec<Vec<RPoint>>,
 }
 
@@ -1537,6 +1555,19 @@ impl Baked {
         std::fs::write(dir.join("water.u8"), w)?;
         let pan: Vec<u8> = s.cells.iter().map(|c| u8::from(c.pan)).collect();
         std::fs::write(dir.join("pan.u8"), pan)?;
+        let bad: Vec<u8> = s.cells.iter().map(|c| c.bad).collect();
+        std::fs::write(dir.join("bad.u8"), bad)?;
+        let badu: Vec<f32> = s.cells.iter().map(|c| c.badu).collect();
+        std::fs::write(dir.join("badu.f32"), f32s(&badu))?;
+        // rills: per line, point count, then x, y per point
+        let mut rl: Vec<f32> = vec![s.rills.len() as f32];
+        for l in &s.rills {
+            rl.push(l.len() as f32);
+            for p in l {
+                rl.extend([p.0 as f32, p.1 as f32]);
+            }
+        }
+        std::fs::write(dir.join("rills.f32"), f32s(&rl))?;
         let mut st: Vec<f32> = vec![s.streams.len() as f32];
         for l in &s.streams {
             st.push(l.len() as f32);
@@ -1604,6 +1635,28 @@ impl Baked {
             e: read_f32s(&std::fs::read(dir.join("e.f32"))?),
             water: std::fs::read(dir.join("water.u8"))?,
             pan: std::fs::read(dir.join("pan.u8")).unwrap_or_default(),
+            bad: std::fs::read(dir.join("bad.u8")).unwrap_or_default(),
+            badu: std::fs::read(dir.join("badu.f32"))
+                .map(|b| read_f32s(&b))
+                .unwrap_or_default(),
+            rills: std::fs::read(dir.join("rills.f32"))
+                .map(|b| {
+                    let v = read_f32s(&b);
+                    let mut out = Vec::new();
+                    let mut i = 1;
+                    for _ in 0..v.first().map_or(0, |&c| c as usize) {
+                        let m = v[i] as usize;
+                        i += 1;
+                        out.push(
+                            (0..m)
+                                .map(|j| (f64::from(v[i + 2 * j]), f64::from(v[i + 2 * j + 1])))
+                                .collect(),
+                        );
+                        i += 2 * m;
+                    }
+                    out
+                })
+                .unwrap_or_default(),
             streams,
         })
     }
@@ -1640,6 +1693,8 @@ impl Baked {
             c.e = self.e[k];
             c.water = self.water[k];
             c.pan = self.pan.get(k).is_some_and(|&v| v != 0);
+            c.bad = self.bad.get(k).copied().unwrap_or(0);
+            c.badu = self.badu.get(k).copied().unwrap_or(super::badlands::NO_BED);
             c
         });
         let eroded = (0..nx * ny)
@@ -1653,6 +1708,7 @@ impl Baked {
             cells,
             eroded,
             streams: self.streams.clone(),
+            rills: self.rills.clone(),
         }
     }
 }

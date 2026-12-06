@@ -146,6 +146,37 @@ pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     dry * rock * hilly * sand * smoothc(0.8, 1.4, base + 0.3 * rel)
 }
 
+/// Badland strength at (x, y) (Atlas badK, ~3198: soft rock × dry × some relief; the full
+/// build runs above 0.12). Soft-rock share read over 5 points 300 m apart, as for canyons;
+/// none in dune fields, and it gives way to canyon country where that is strong, so a raised
+/// plateau is cut by canyons and the softer lower ground breaks into badlands.
+pub fn badland_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    let n = g.n;
+    let ci = ((x / gk).max(0.0) as usize).min(n - 1);
+    let cj = ((y / gk).max(0.0) as usize).min(n - 1);
+    let p = f64::from(g.p[cj * n + ci]);
+    let dry = smoothc(700.0, 350.0, p);
+    if dry <= 0.0 {
+        return 0.0;
+    }
+    let mut soft = 0.0;
+    for (dx, dy) in [(0.0, 0.0), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)] {
+        let i = (((x + dx) / gk).max(0.0) as usize).min(n - 1);
+        let j = (((y + dy) / gk).max(0.0) as usize).min(n - 1);
+        if g.lith[j * n + i] == v2::SOFT {
+            soft += 0.2;
+        }
+    }
+    if soft <= 0.0 {
+        return 0.0;
+    }
+    let rel = 1000.0 * cubic(&g.relief, n, x / gk - 0.5, y / gk - 0.5);
+    let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0);
+    let cany = 1.0 - smoothc(0.15, 0.3, canyon_k(d, g, x, y));
+    soft * dry * smoothc(40.0, 200.0, rel) * sand * cany
+}
+
 /// How deep canyons cut at (x, y), km (Atlas: relief/2 + 80 m, 80 to 260 m, × strength).
 pub fn canyon_depth(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     let k = canyon_k(d, g, x, y);

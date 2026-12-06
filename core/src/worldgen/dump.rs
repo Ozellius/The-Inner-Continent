@@ -240,6 +240,43 @@ pub fn write_tiles(
     fs::write(dir.join("slip.u8"), &slip)?;
     fs::write(dir.join("cliff.u8"), &cliff)?;
     write_f32(&dir.join("cap.f32"), &cap)?;
+    // badlands (detail pass only): colour set, tilted-bed coordinate, rills (km from the corner)
+    if let Some(sh) = &sheet {
+        let mut bad = vec![0u8; m * m];
+        let mut badu = vec![super::badlands::NO_BED; m * m];
+        for j in 0..m {
+            for i in 0..m {
+                if let Some(c) = sh.at(ti0 * CELLS + i, tj0 * CELLS + j) {
+                    bad[j * m + i] = c.bad;
+                    badu[j * m + i] = c.badu;
+                }
+            }
+        }
+        fs::write(dir.join("bad.u8"), &bad)?;
+        write_f32(&dir.join("badu.f32"), &badu)?;
+        let (bx0, by0, bx1, by1) = (
+            ti0 as f64 - 0.05,
+            tj0 as f64 - 0.05,
+            (ti0 + count) as f64 + 0.05,
+            (tj0 + count) as f64 + 0.05,
+        );
+        let rl: Vec<String> = sh
+            .rills
+            .iter()
+            .filter(|l| {
+                l.iter()
+                    .any(|p| p.0 > bx0 && p.1 > by0 && p.0 < bx1 && p.1 < by1)
+            })
+            .map(|l| {
+                let pts: Vec<String> = l
+                    .iter()
+                    .map(|p| format!("[{:.4},{:.4}]", p.0 - ti0 as f64, p.1 - tj0 as f64))
+                    .collect();
+                format!("[{}]", pts.join(","))
+            })
+            .collect();
+        fs::write(dir.join("rills.json"), format!("[{}]", rl.join(",")))?;
+    }
     write_landforms(g, net, lf, ti0, tj0, count, sd, dir)?;
     let mut seen = std::collections::BTreeSet::new();
     for tj in tj0..tj0 + count {

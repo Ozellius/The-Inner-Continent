@@ -5,6 +5,7 @@
 // its literals: the exact constants would change every world.
 #![allow(clippy::approx_constant)]
 
+pub mod badlands;
 pub mod biomes;
 pub mod cold;
 pub mod cover;
