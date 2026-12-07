@@ -57,6 +57,17 @@ Add items as they are found. Do not remove an item without recording what happen
 | W47 | Karst pavement joints keep their Atlas size on screen, so at 1 m per pixel they are packed every 5 m | W1 T20 window 49 54 (count 1) | Screen symbols |
 | W48 | A blind valley swallow hole is drawn only where a routed stream ends at it; a hole whose brook is pruned shows no symbol (how many is not counted yet) | W1 bake | Stream pruning |
 | W49 | Cones the world map put on steep slopes or in deep valleys read only as bulges; their craters open downhill and streams cross them | `G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5` windows 76 54 and 51 45 (count 4) | World-map vent placement (frozen v2) |
+| W50 | Knickpoint ledges added by the waterfalls step barely show at 8 km per sheet | `G2_S100_R3_T8_P1800_C1_W1_Acollision_D0.6_Y0.5` window 30 30 (count 8) | Waterfalls |
+| W51 | Plunge pools are drawn as plain blobs | Same, zoom on any fall | Waterfalls drawing |
+| W52 | Cold worlds with seasonal rivers get few falls (only perennial streams build knickpoints) | Cold seasonal worlds | Waterfalls |
+| W53 | Wet glacial country gets about 50 falls per 64 km², dense next to other worlds | Wet glacial worlds | Waterfalls (density kept by the user, 288) |
+| W54 | Fall height labels need the client hover; the review renders show them only with `--labels` | Any falls render | Client (M2+) |
+| W55 | Thorn trees are tiny at 8 km per sheet | `G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5` window 84 36 (count 8) | Screen symbols |
+| W56 | Sand rivers are rare where rivers rise in wet highlands: flow only grows downstream, so those stay perennial through the savanna | Savanna worlds next to wet uplands | Savanna |
+| W57 | Mangrove belt edge follows an fbm and creeks look regular | `G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5` window 14 46 (count 8) | Coasts |
+| W58 | The 100 m global view does not show seasonal rivers | Any savanna world, global.mjs | Global drawing |
+| W59 | Few waterholes (about 6 per 8 km sheet; about half of the candidates fall too near other water) | `G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5` window 84 36 (count 8) | Savanna |
+| W60 | Gallery breaches and flood widening come from noise, not from bank height or meander bends | `G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5` windows 90 41 (count 2) and 84 36 (count 8) | Savanna |
 
 ## Process
 

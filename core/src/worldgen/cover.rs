@@ -469,8 +469,13 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         ty.density_min + (ty.density_max - ty.density_min) * ((z - 0.3) / 0.4).clamp(0.0, 1.0)
     };
     // gallery forest along the savanna's sand rivers and rivers (Atlas galleryM: a belt from
-    // the bed's edge out to about 130 m from the channel, with a ragged outer edge)
-    let reach = 0.06 + 0.04 * fbm(x / 0.2, y / 0.2, sd + 1655.0, 2);
+    // the bed's edge out to about 130 m from the channel, with a ragged outer edge). Flat
+    // banks flood in the wet season, so the belt widens there (up to ~350 m); breaches
+    // (grass glades) cut through it from the edge, sometimes down to the bed.
+    let flat = smoothc(0.06, 0.01, s.slope);
+    let rag = fbm(x / 0.2, y / 0.2, sd + 1655.0, 2) + 0.5 * fbm(x / 0.05, y / 0.05, sd + 1657.0, 2);
+    let reach = (0.03 + 0.05 * rag + flat * 0.24 * fbm(x / 0.4, y / 0.4, sd + 1658.0, 3))
+        * smoothc(0.32, 0.44, fbm(x / 0.22, y / 0.22, sd + 1656.0, 3)).max(0.15);
     let gallery = sav > 0.5
         && matches!(ground, G_SOIL | G_MARSH)
         && s.slope < 0.2
