@@ -76,6 +76,8 @@ pub struct Landforms {
     pub valleys: super::valleys::Valleys,
     /// Glaciers, moraines, cirques, tarns and permafrost basins (2c-4a).
     pub cold: super::cold::Cold,
+    /// High rugged mountains: sharpened crests, towers, horns, couloirs (2c-4a, high mountains).
+    pub rugged: super::rugged::Rugged,
     nt: usize,
     index: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
@@ -100,6 +102,7 @@ impl Landforms {
             boulders: Vec::new(),
             valleys: super::valleys::Valleys::none(nt),
             cold: super::cold::Cold::none(nt),
+            rugged: super::rugged::Rugged::none(nt),
             nt,
             index: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
@@ -443,12 +446,15 @@ pub fn place(g: &Global, net: &Network, sd: f64) -> Landforms {
         boulders.push([x, y, 2.0 + 4.0 * h2(i, j, s + 3.0)]);
     }
 
-    // the index by tile
+    // the index by tile; the cold features first: the valley styles keep gorges and
+    // floodplains out from under the glaciers
+    let cold = super::cold::build(g, net, sd);
     let mut lfs = Landforms {
         items,
         boulders,
-        valleys: super::valleys::build(g, net, sd),
-        cold: super::cold::build(g, net, sd),
+        valleys: super::valleys::build(g, net, &cold, sd),
+        cold,
+        rugged: super::rugged::build(g, sd),
         nt,
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],

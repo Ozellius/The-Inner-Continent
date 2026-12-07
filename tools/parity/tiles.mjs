@@ -118,7 +118,7 @@ if (atlas) {
   // the Atlas look (cover_draw.mjs): pale tints, tree and ground symbols
   const rd = (f) => new Uint8Array(readFileSync(join(dir, f)));
   const lfPath = join(dir, "landforms.json"), lf = existsSync(lfPath) ? JSON.parse(readFileSync(lfPath, "utf8")) : null;
-  const drawn = drawCover({ N, x0, y0, E, W, G, V, VD, T: rd("trees.u8"), F: rd("form.u8"), lf }, rivers, count, { mpp: count * 1000 / PX, symbols: opt("symbols") || "screen" });
+  const drawn = drawCover({ N, x0, y0, E, W, G, V, VD, T: rd("trees.u8"), F: rd("form.u8"), A: rd("alp.u8"), R: rd("rock.u8"), lf }, rivers, count, { mpp: count * 1000 / PX, symbols: opt("symbols") || "screen" });
   right = drawn.rgb;
 } else {
   right = drawTerrain(E, (k) => W[k], N, 0.02, true, coverColour);

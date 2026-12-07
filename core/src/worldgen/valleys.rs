@@ -261,7 +261,7 @@ pub fn braid_score(g: &Global, x: f64, y: f64, w: f64, grad: f64) -> f64 {
 }
 
 /// Decides the valleys of a world (`sd`: the world's stream base).
-pub fn build(g: &Global, net: &Network, sd: f64) -> Valleys {
+pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Valleys {
     let nt = net.nt;
     let mut v = Valleys::none(nt);
     v.at = vec![Vec::new(); net.reaches.len()];
@@ -316,6 +316,11 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Valleys {
             } else {
                 1.0
             };
+            // under today's glaciers no river shapes the valley; in the last cold age's troughs
+            // there is no gorge
+            let (under_ice, old_trough) = cold.ice_at(g, q.x, q.y);
+            let dry_land = if under_ice { 0.0 } else { dry_land };
+            let gorge = gorge * (1.0 - old_trough);
             let (gorge, trough, braided, flood) = (
                 gorge * dry_land,
                 trough * dry_land,

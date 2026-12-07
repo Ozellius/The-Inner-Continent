@@ -1,0 +1,328 @@
+//! High rugged mountains (M1 step 2c-4a, high mountains), ported from the Biome Atlas ("Glaciers and horns",
+//! step 2: `alpK`, crests that sharpen with height, horns with radiating arêtes, ~3213–3223) and
+//! the design's mountain styles (sheet 28, jagged massif: a crystalline core of uneven arêtes
+//! rising out of smoother ground, scree aprons around it).
+//!
+//! Where: crystalline rock with a large relief and high summits, or any rock but soft beds where
+//! frost and ice sharpen cold high ground; not the worn mid-mountains, which the Atlas rounds
+//! instead (`midK`). Old (worn) relief is sharpened less.
+//!
+//! The 100 m pass already holds the mountains' crests and valleys (validated), so the Atlas's
+//! large crest noise is not added again. The detail map sharpens what is there: crests and spurs
+//! rise into knife edges and the hollows between them deepen, more so the higher the ground
+//! stands in its relief; a jagged ridged texture breaks the crests into towers and notches; a few
+//! prominent summits rise as horns with three or four arêtes. Nothing changes near streams,
+//! drainage lines, lakes or the sea (the landforms' water gaps), so no water is blocked or left
+//! perched.
+//!
+//! Placement and the strength field are decided once for the world on the 100 m grid; tiles
+//! only read them, so they stay seamless.
+
+use super::global::{Global, cubic};
+use super::js::{atan2, hypot, smoothc};
+use super::landforms::gap;
+use super::noise::{fbm, h2, rid, steer};
+use super::rivers::Network;
+
+/// How much the crests and hollows of the 100 m surface are deepened (1: their curvature is
+/// doubled at the top of the relief).
+const SHARP: f64 = 2.0;
+/// Height of the jagged texture, part of the local relief (the Atlas adds 0.3 of it over smooth
+/// ground; the 100 m relief already holds the large forms).
+const JAG: f64 = 0.07;
+/// Local relief window: half-width in 100 m cells.
+const WIN: usize = 12;
+/// Depth of the couloirs down steep walls, km (Atlas avalanche gullies: 35 to 65 m before its
+/// 0.75 relief scaling).
+const GULLY: f64 = 0.06;
+
+/// A horn: a summit sharpened into a pyramid with radiating arêtes.
+#[derive(Clone, Debug)]
+pub struct Horn {
+    pub x: f64,
+    pub y: f64,
+    /// Radius and height, km.
+    pub r: f64,
+    pub h: f64,
+    /// Number of arêtes and the first one's direction, rad.
+    pub arms: f64,
+    pub ph: f64,
+}
+
+pub struct Rugged {
+    /// 100 m fields: strength (0 to 1), local floor and relief, km.
+    alp: Vec<f32>,
+    lo: Vec<f32>,
+    rel: Vec<f32>,
+    pub horns: Vec<Horn>,
+    nt: usize,
+    hindex: Vec<Vec<u32>>,
+    sd: f64,
+}
+
+/// What the rugged mountains give one point: height added (km) and bare rock (0 to 1).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RAt {
+    pub add: f64,
+    pub rock: f64,
+    /// The couloirs' part of `add` (km, negative or nil), which the tile fades out by the ice.
+    pub gully: f64,
+}
+
+impl Rugged {
+    pub fn none(nt: usize) -> Rugged {
+        Rugged {
+            alp: Vec::new(),
+            lo: Vec::new(),
+            rel: Vec::new(),
+            horns: Vec::new(),
+            nt,
+            hindex: vec![Vec::new(); nt * nt],
+            sd: 0.0,
+        }
+    }
+
+    /// Strength at a point, 0 to 1.
+    pub fn strength(&self, g: &Global, x: f64, y: f64) -> f64 {
+        if self.alp.is_empty() {
+            return 0.0;
+        }
+        let gk = g.m / 1000.0;
+        cubic(&self.alp, g.n, x / gk - 0.5, y / gk - 0.5).clamp(0.0, 1.0)
+    }
+}
+
+/// Builds the rugged mountains of a world.
+pub fn build(g: &Global, sd: f64) -> Rugged {
+    let n = g.n;
+    let nn = n * n;
+    let gk = g.m / 1000.0;
+    let nt = (n as f64 * gk).ceil() as usize;
+    let mut r = Rugged::none(nt);
+    r.sd = sd;
+    // local floor and top over the window: separable running min and max
+    let sweep = |v: &[f32], f: fn(f32, f32) -> f32| -> Vec<f32> {
+        let mut a = vec![0f32; nn];
+        for j in 0..n {
+            for i in 0..n {
+                let mut m = v[j * n + i];
+                for q in i.saturating_sub(WIN)..=(i + WIN).min(n - 1) {
+                    m = f(m, v[j * n + q]);
+                }
+                a[j * n + i] = m;
+            }
+        }
+        let mut b = vec![0f32; nn];
+        for j in 0..n {
+            for i in 0..n {
+                let mut m = a[j * n + i];
+                for q in j.saturating_sub(WIN)..=(j + WIN).min(n - 1) {
+                    m = f(m, a[q * n + i]);
+                }
+                b[j * n + i] = m;
+            }
+        }
+        b
+    };
+    let land: Vec<f32> = (0..nn)
+        .map(|k| if g.sea[k] != 0 { 0.0 } else { g.e[k] })
+        .collect();
+    let lo = sweep(&land, f32::min);
+    let hi = sweep(&land, f32::max);
+    // rock shares around (crystalline, soft), a 7-cell box
+    let share = |want: u8| -> Vec<f32> {
+        let ind: Vec<f32> = (0..nn)
+            .map(|k| f32::from(u8::from(g.lith[k] == want)))
+            .collect();
+        let mut out = vec![0f32; nn];
+        for j in 0..n {
+            for i in 0..n {
+                let (mut s, mut w) = (0.0, 0.0);
+                for b in j.saturating_sub(3)..=(j + 3).min(n - 1) {
+                    for q in i.saturating_sub(3)..=(i + 3).min(n - 1) {
+                        s += ind[b * n + q];
+                        w += 1.0;
+                    }
+                }
+                out[j * n + i] = s / w;
+            }
+        }
+        out
+    };
+    let cryst = share(0);
+    let soft = share(2);
+    r.alp = (0..nn)
+        .map(|k| {
+            if g.sea[k] != 0 {
+                return 0.0;
+            }
+            let (l, h) = (f64::from(lo[k]), f64::from(hi[k]));
+            let rel = h - l;
+            let top = l + 0.5 * rel;
+            // the temperature on the highest ground around
+            let t_top = f64::from(g.t[k]) - 6.5 * (h - f64::from(g.t_at[k]));
+            let cold = smoothc(1.0, -5.0, t_top);
+            let cr = f64::from(cryst[k]);
+            let mid = cr
+                * smoothc(0.3, 0.65, rel)
+                * smoothc(0.9, 1.5, top)
+                * smoothc(3.1, 2.4, top)
+                * (1.0 - cold);
+            let alp = (cr * smoothc(0.45, 1.0, rel) * smoothc(0.7, 1.6, top) * (1.0 - 0.75 * mid))
+                .max(cold * smoothc(0.3, 0.8, rel) * (1.0 - f64::from(soft[k])));
+            // worn relief is sharpened less
+            (alp * (0.55 + 0.45 * (1.0 - f64::from(g.age[k])))) as f32
+        })
+        .collect();
+    r.lo = lo.clone();
+    r.rel = (0..nn).map(|k| (hi[k] - lo[k]).max(0.0)).collect();
+
+    // ---- horns: prominent summits of strong rugged ground, at least 1.6 km apart ----
+    let xy = |k: usize| (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
+    let mut cand: Vec<usize> = (0..nn)
+        .filter(|&k| {
+            if r.alp[k] < 0.35 || g.sea[k] != 0 || g.lake[k] != 0 {
+                return false;
+            }
+            let (i, j) = ((k % n) as i64, (k / n) as i64);
+            let e = g.e[k];
+            for dj in -6i64..=6 {
+                for di in -6i64..=6 {
+                    let (a, b) = (i + di, j + dj);
+                    if (di, dj) == (0, 0) || a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
+                        continue;
+                    }
+                    if g.e[(b * n as i64 + a) as usize] >= e {
+                        return false;
+                    }
+                }
+            }
+            f64::from(e - lo[k]) > 0.6 * f64::from(r.rel[k]) && r.rel[k] > 0.3
+        })
+        .collect();
+    cand.sort_by(|&a, &b| g.e[b].total_cmp(&g.e[a]).then(a.cmp(&b)));
+    for k in cand {
+        let (x, y) = xy(k);
+        if r.horns.iter().any(|h| hypot(h.x - x, h.y - y) < 1.6) {
+            continue;
+        }
+        let u = h2(x, y, sd + 1300.0);
+        if u > 0.8 {
+            continue;
+        }
+        let rel = f64::from(r.rel[k]);
+        let a = f64::from(r.alp[k]);
+        let hz = Horn {
+            x,
+            y,
+            r: 0.35 + 0.35 * h2(x, y, sd + 1301.0),
+            h: rel * (0.06 + 0.06 * h2(x, y, sd + 1302.0)) * a,
+            arms: 3.0 + (h2(x, y, sd + 1303.0) * 2.0).floor(),
+            ph: h2(x, y, sd + 1304.0) * std::f64::consts::TAU,
+        };
+        let q = r.horns.len() as u32;
+        let c = |v: f64| (v.max(0.0) as usize).min(nt - 1);
+        for tj in c(y - hz.r)..=c(y + hz.r) {
+            for ti in c(x - hz.r)..=c(x + hz.r) {
+                r.hindex[tj * nt + ti].push(q);
+            }
+        }
+        r.horns.push(hz);
+    }
+    r
+}
+
+/// The rugged mountains at a point.
+pub fn at(r: &Rugged, g: &Global, net: &Network, x: f64, y: f64) -> RAt {
+    let a = r.strength(g, x, y);
+    if a < 0.03 {
+        return RAt::default();
+    }
+    let gk = g.m / 1000.0;
+    let n = g.n;
+    let e100 = |x: f64, y: f64| cubic(&g.e, n, x / gk - 0.5, y / gk - 0.5);
+    let e0 = e100(x, y);
+    let lo = cubic(&r.lo, n, x / gk - 0.5, y / gk - 0.5);
+    let rel = cubic(&r.rel, n, x / gk - 0.5, y / gk - 0.5).max(0.05);
+    // how high the point stands in its relief (Atlas: between the 35th and 90th percentiles)
+    let hr = smoothc(0.35, 0.9, (e0 - lo) / rel);
+    let t = ((y.max(0.0)) as usize).min(r.nt - 1) * r.nt + ((x.max(0.0)) as usize).min(r.nt - 1);
+    // the 100 m slope: steep walls carry couloirs and bare rock
+    let (sx, sy) = (
+        (e100(x + 0.05, y) - e100(x - 0.05, y)) / 0.1,
+        (e100(x, y + 0.05) - e100(x, y - 0.05)) / 0.1,
+    );
+    let sl = hypot(sx, sy);
+    let wall = smoothc(0.35, 0.75, sl) * a;
+    if hr <= 0.0 && wall <= 0.01 && r.hindex[t].is_empty() {
+        return RAt::default();
+    }
+    // crests and hollows of the 100 m surface: the point against the mean of two rings
+    let mut m = 0.0;
+    for (rad, w) in [(0.12, 0.6), (0.24, 0.4)] {
+        let mut s = 0.0;
+        for q in 0..8 {
+            let t = q as f64 / 8.0 * std::f64::consts::TAU;
+            s += e100(x + rad * t.cos(), y + rad * t.sin());
+        }
+        m += w * s / 8.0;
+    }
+    let conv = e0 - m;
+    let sharp = SHARP * conv * a * hr;
+    // towers and notches along the crests (Atlas: warped ridged noise at two scales)
+    let wx = x + 0.15 * (fbm(x / 0.4, y / 0.4, r.sd + 1310.0, 3) - 0.5);
+    let wy = y + 0.15 * (fbm(x / 0.4 + 5.0, y / 0.4, r.sd + 1311.0, 3) - 0.5);
+    let ch = rid(wx / 0.35, wy / 0.35, r.sd + 1312.0, 4).powf(1.6)
+        + 0.35 * rid(wx / 0.13, wy / 0.13, r.sd + 1313.0, 3).powi(2)
+        - 0.55;
+    let jag = JAG * a * rel * hr * ch * smoothc(-0.002, 0.01, conv);
+    // horns: a pyramid with arêtes (Atlas: (1 - d/r)^1.3 × (0.4 + 0.6 arm²))
+    let mut horn = 0.0;
+    let mut arm_rock: f64 = 0.0;
+    for &q in &r.hindex[t] {
+        let h = &r.horns[q as usize];
+        let (dx, dy) = (x - h.x, y - h.y);
+        let d = hypot(dx, dy);
+        if d >= h.r {
+            continue;
+        }
+        let ang = (atan2(dy, dx) - h.ph
+            + 0.5 * (fbm(d / 0.2, f64::from(q), r.sd + 1314.0, 2) - 0.5))
+            * h.arms
+            / std::f64::consts::TAU;
+        let fr = ang - ang.floor();
+        let arm = 1.0 - (2.0 * fr - 1.0).abs();
+        let k = (1.0 - d / h.r).powf(1.3);
+        horn += h.h * k * (0.4 + 0.6 * arm * arm);
+        arm_rock = arm_rock.max(k * (0.5 + 0.5 * arm));
+    }
+    // couloirs (Atlas avalanche gullies, ridged noise stretched down the walls): grooves along
+    // the fall line with spurs left between them, oriented with `steer` so they bend with the
+    // wall without turning to grit
+    let mut gully = 0.0;
+    if wall > 0.01 {
+        let g4 = steer(atan2(sy, sx), 0.15, |c, s| {
+            let along = x * c + y * s;
+            let across = -x * s + y * c;
+            let wa = across + 0.06 * (fbm(along / 0.3, across / 0.3, r.sd + 1326.0, 2) - 0.5);
+            rid(wa / 0.12, along / 1.0, r.sd + 1320.0, 2).powi(4)
+        });
+        gully = -GULLY * wall * (0.6 + 0.8 * fbm(x / 0.5, y / 0.5, r.sd + 1327.0, 2)) * (g4 - 0.15);
+    }
+    let add = sharp + jag + horn + gully;
+    if add.abs() < 1e-5 {
+        return RAt::default();
+    }
+    // water first: nothing changes by streams, drainage lines, lakes and the sea
+    let open = gap(g, net, x, y, add.abs());
+    let add = add * (1.0 - open);
+    let gully = gully * (1.0 - open);
+    // bare rock: steep faces (the slope of the 100 m surface, a lower threshold than elsewhere),
+    // knife-edge crests and the horns' arêtes; broad tops keep their cover
+    let steep = smoothc(0.45, 0.8, sl);
+    let rock = (a * steep)
+        .max(a * hr * smoothc(0.012, 0.03, conv + jag))
+        .max(arm_rock * a)
+        * (1.0 - open);
+    RAt { add, rock, gully }
+}

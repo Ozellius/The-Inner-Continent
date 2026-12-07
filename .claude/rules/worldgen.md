@@ -8,6 +8,7 @@ paths:
 # World generation rules
 
 - The reference is the Biome Atlas prototype, `reference/prototypes/biomes.html` (v71). Its guide is `docs/DEV_GUIDE_prototype.md`. Read the relevant part of the guide before porting a step.
+- Landmarks (glaciers, gorges, horns, dunes...): read their entry in `docs/landmarks/LANDMARKS.md` and the Atlas build lines it cites before writing one, and put the render beside `docs/landmarks/renders/` (or `regression/`) before showing it.
 - M1 ports first, improves after. Steps 1 to 4 must match the prototype on fixed seeds (heights, masks, placements within tolerance, same picture). Generator v2 comes only after parity, behind a version bump.
 - Never add a draw to an existing random stream: it shifts every later value and changes all existing worlds. In the prototype this means no new `rnd()` calls in `genWorld` (use `rnd2()` or `fbm` with a new seed offset). In Rust, give each subsystem its own seeded stream.
 - Sheet codes (`S_R_B_T_P_C_W_A_D_X_Y`) and world codes are the debug currency. Every test failure prints the code that reproduces it.

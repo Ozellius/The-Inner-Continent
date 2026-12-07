@@ -42,7 +42,7 @@ M1 moves the Atlas generator into the Rust core and proves it makes the same wor
 
 **Gate:** 20 fixed seeds match the Atlas, a 100 km world bakes and pans smoothly, and you review a set of sample worlds.
 
-**Review at the end of M1:** every item of `docs/design/M1_REVIEW_LIST.md` is fixed, dropped, or moved to a later milestone with a reason (user, TRANSMISSION 246 and 247).
+**Review at the end of step 2, before step 4:** every item of `docs/design/M1_REVIEW_LIST.md` is fixed, dropped, or moved to a later milestone with a reason (user, TRANSMISSION 246, 247 and 251).
 
 ## M2 Game menu and sandbox
 

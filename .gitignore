@@ -21,3 +21,6 @@ Thumbs.db
 # Python
 __pycache__/
 *.pyc
+
+# Landmark reference: the patched Atlas is generated (docs/landmarks/README.md)
+docs/landmarks/tools/atlas_patched.html

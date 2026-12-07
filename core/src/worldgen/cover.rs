@@ -167,6 +167,11 @@ pub struct Site {
     pub moraine: bool,
     pub drained: bool,
     pub polygons: bool,
+    /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
+    pub debris: bool,
+    pub outwash: bool,
+    /// Distance to today's ice, km (large when none near).
+    pub ice_d: f64,
 }
 
 /// The cover of one cell.
@@ -176,6 +181,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     }
     // glacier ice carries nothing (2c-4a)
     match s.ice {
+        1 if s.debris => return Cover::bare(G_MORAINE),
         1 => return Cover::bare(G_ICE),
         2 => return Cover::bare(G_ICEFALL),
         _ => {}
@@ -256,7 +262,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // ground, in the prototype's order
     let ground = if rock_m > 0.0 {
         G_ROCK
-    } else if s.bed {
+    } else if s.bed || s.outwash {
         G_GRAVEL
     } else if s.moraine {
         G_MORAINE
@@ -307,7 +313,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     .min(-bare - 0.2)
     .min(-dry)
     .min((fbm(x / 0.55, y / 0.55, sd + 710.0, 3) - 0.16) / 0.05)
-    .min(if s.stream_d < 0.0125 { -1.0 } else { 1.0 });
+    .min(if s.stream_d < 0.0125 { -1.0 } else { 1.0 })
+    // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
+    // from about 250 m off the ice, thin at first
+    .min((s.ice_d - 0.25) / 0.15);
     let tundra_m = ((0.5 - 4.0 * smoothc(0.0, 3.0, t0) - t) / 0.8).min(-for_m);
     let veg_d = |v: u8, so: f64| {
         let ty = &veg_types()[v as usize];
@@ -382,6 +391,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if !matches!(v, V_STEPPE | V_GRASS | V_SCRUB | V_TUNDRA) {
         trees = 0.0;
     }
+    trees *= smoothc(0.1, 0.35, s.ice_d);
     Cover {
         ground,
         veg: v,

@@ -1,0 +1,3845 @@
+{
+ "source": "Biome Atlas prototype v71 (reference/prototypes/biomes.html)",
+ "sheet": {
+  "width_px": 1040,
+  "height_px": 560,
+  "m_per_px": 5,
+  "cell_px": 4,
+  "grid": [
+   261,
+   141
+  ]
+ },
+ "landmarks": [
+  {
+   "n": 1,
+   "kind": "linear",
+   "label": "Linear dunes (seif)",
+   "family": "dunes",
+   "viewer_seed": 1000,
+   "render": "renders/01_linear.png",
+   "regression_sheet": "regression/syn_dLin.png",
+   "caption": "Linear dunes (seif) (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 Linear dunes: long ridges along the wind, joining in Y \u00b7 a modest flat floor along the river",
+   "input_at_centre": {
+    "baseCentre": 270,
+    "T": 27.5,
+    "P": 91,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": "linear",
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Rock ridges",
+      0.4,
+      "3 narrow ridges of tilted hard beds over the plain"
+     ],
+     [
+      "Dunes",
+      1,
+      "Linear dunes: long ridges along the wind, joining in Y"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.05909523162613775,
+     "ice": 0,
+     "sand": 0.9406330661594892,
+     "marsh": 0,
+     "bare": 0.0002717022143730471
+    },
+    "Tmean": 27.365197647670453,
+    "P": 90.9897501533851,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 2,
+   "kind": "transverse",
+   "label": "Transverse dunes",
+   "family": "dunes",
+   "viewer_seed": 1000,
+   "render": "renders/02_transverse.png",
+   "regression_sheet": "regression/syn_dTra.png",
+   "caption": "Transverse dunes (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 Transverse dunes: crescent crests across the wind \u00b7 a modest flat floor along the river",
+   "input_at_centre": {
+    "baseCentre": 270,
+    "T": 27.5,
+    "P": 91,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": "transverse",
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Rock ridges",
+      0.4,
+      "3 narrow ridges of tilted hard beds over the plain"
+     ],
+     [
+      "Dunes",
+      1,
+      "Transverse dunes: crescent crests across the wind"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.05434044287460943,
+     "ice": 0,
+     "sand": 0.945523706018204,
+     "marsh": 0,
+     "bare": 0.00013585110718652356
+    },
+    "Tmean": 27.40958059378405,
+    "P": 90.9897501533851,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 3,
+   "kind": "draa",
+   "label": "Megadunes with small dunes on them",
+   "family": "dunes",
+   "viewer_seed": 1000,
+   "render": "renders/03_draa.png",
+   "regression_sheet": "regression/syn_dDra.png",
+   "caption": "Megadunes with small dunes on them (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 Megadunes: giant ridges with small dunes riding on them \u00b7 a modest flat floor along the river",
+   "input_at_centre": {
+    "baseCentre": 270,
+    "T": 27.5,
+    "P": 91,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": "draa",
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Rock ridges",
+      0.4,
+      "3 narrow ridges of tilted hard beds over the plain"
+     ],
+     [
+      "Dunes",
+      1,
+      "Megadunes: giant ridges with small dunes riding on them"
+     ],
+     [
+      "Climbing ways",
+      0.08333333333333333,
+      "1 climbing way on the cliffs (0 long climbs), grades 3 to 3"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.0622198070914278,
+     "ice": 0,
+     "sand": 0.9299008286917538,
+     "marsh": 0,
+     "bare": 0.007879364216818367
+    },
+    "Tmean": 27.30203780367657,
+    "P": 90.9897501533851,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 4,
+   "kind": "star",
+   "label": "Star dunes",
+   "family": "dunes",
+   "viewer_seed": 1000,
+   "render": "renders/04_star.png",
+   "regression_sheet": "regression/syn_dSta.png",
+   "caption": "Star dunes (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 Star dunes: sharp crest arms meeting at high peaks \u00b7 a modest flat floor along the river",
+   "input_at_centre": {
+    "baseCentre": 270,
+    "T": 27.5,
+    "P": 91,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": "star",
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Rock ridges",
+      0.4,
+      "3 narrow ridges of tilted hard beds over the plain"
+     ],
+     [
+      "Dunes",
+      1,
+      "Star dunes: sharp crest arms meeting at high peaks"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.06982746909387312,
+     "ice": 0,
+     "sand": 0.9281347642983291,
+     "marsh": 0,
+     "bare": 0.0020377666077978536
+    },
+    "Tmean": 27.275958219791107,
+    "P": 90.9897501533851,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 5,
+   "kind": "dome",
+   "label": "Dome dunes",
+   "family": "dunes",
+   "viewer_seed": 1000,
+   "render": "renders/05_dome.png",
+   "regression_sheet": "regression/syn_dDom.png",
+   "caption": "Dome dunes (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 Dome dunes: rounded mounds without slip faces \u00b7 a modest flat floor along the river",
+   "input_at_centre": {
+    "baseCentre": 270,
+    "T": 27.5,
+    "P": 91,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": "dome",
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Rock ridges",
+      0.4,
+      "3 narrow ridges of tilted hard beds over the plain"
+     ],
+     [
+      "Dunes",
+      1,
+      "Dome dunes: rounded mounds without slip faces"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.05434044287460943,
+     "ice": 0,
+     "sand": 0.8815378345333514,
+     "marsh": 0,
+     "bare": 0.06412172259203913
+    },
+    "Tmean": 27.413540862068185,
+    "P": 90.9897501533851,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 6,
+   "kind": "barchan",
+   "label": "Barchans on a gravel plain",
+   "family": "dunes",
+   "viewer_seed": 1000,
+   "render": "renders/06_barchan.png",
+   "regression_sheet": "regression/syn_dBar.png",
+   "caption": "Barchans on a gravel plain (seed 1000) \u00b7 3 narrow ridges of tilted hard beds over the plain \u00b7 a modest flat floor along the river \u00b7 granite weathered into stacks of blocks on the uplands",
+   "input_at_centre": {
+    "baseCentre": 270,
+    "T": 27.5,
+    "P": 91,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": "barchan",
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.3,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Tors",
+      0.5,
+      "granite weathered into stacks of blocks on the uplands"
+     ],
+     [
+      "Rock ridges",
+      1,
+      "3 narrow ridges of tilted hard beds over the plain"
+     ],
+     [
+      "Dunes",
+      0.2,
+      "Barchans: lone crescents crossing a gravel plain"
+     ],
+     [
+      "Climbing ways",
+      0.16666666666666666,
+      "2 climbing ways on the cliffs (0 long climbs), grades 3 to 6"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.055291400624915096,
+     "ice": 0,
+     "sand": 0.9140062491509305,
+     "marsh": 0,
+     "bare": 0.030702350224154327
+    },
+    "Tmean": 27.415185351942263,
+    "P": 90.9897501533851,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 7,
+   "kind": "braided",
+   "label": "Braided river",
+   "family": "rivers",
+   "viewer_seed": 32878,
+   "render": "renders/07_braided.png",
+   "regression_sheet": "regression/syn_braided.png",
+   "caption": "Braided river (seed 32878) \u00b7 river 199 km\u00b2 upstream \u00b7 a steep, loaded river spreads into channels over a gravel bed \u00b7 7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them \u00b7 rock smoothed by ice, boulders it left behind",
+   "input_at_centre": {
+    "baseCentre": 793.7,
+    "T": 3.6,
+    "P": 900,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 746.4583750581369,
+    "trend": 0.4,
+    "inflow": [
+     [
+      1040,
+      208.85847448559502,
+      198.93367937766016
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.6776735989337744,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Cirques and tarns",
+      0.5364955661845487,
+      "glaciers carved bowls under the peaks, open to the north"
+     ],
+     [
+      "Horns and sharp crests",
+      0.16363948774657588,
+      "4 pyramidal peaks with aretes; crests sharpen with height"
+     ],
+     [
+      "Worn crystalline mountains",
+      0.8576168821676645,
+      "old rounded summits and grassy shoulders; rock only on the steepest faces and the cirque walls; small lakes in the high hollows"
+     ],
+     [
+      "Braided gravel floor",
+      1,
+      "a steep, loaded river spreads into channels over a gravel bed"
+     ],
+     [
+      "Passages",
+      1,
+      "7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Ice-polished knobs and erratics",
+      1,
+      "rock smoothed by ice, boulders it left behind"
+     ],
+     [
+      "Braid channels",
+      0.1,
+      "1 side channels around gravel bars, leaving and rejoining the main channel"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "114 climbing ways on the cliffs (40 long climbs), grades 3 to 8"
+     ]
+    ],
+    "cover": {
+     "forest": 0.7006442376521117,
+     "grass": 0.09706513958482463,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.11639226914817466,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.08589835361488905
+    },
+    "Tmean": 3.3887346482641236,
+    "P": 900,
+    "style": "braided",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 8,
+   "kind": "fans",
+   "label": "Alluvial fans",
+   "family": "rivers",
+   "viewer_seed": 26858,
+   "render": "renders/08_fans.png",
+   "regression_sheet": "regression/syn_patagonia.png",
+   "caption": "Alluvial fans (seed 26858) \u00b7 rounded hills, quickly cut by streams \u00b7 a steep, loaded river spreads into channels over a gravel bed \u00b7 4 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them",
+   "input_at_centre": {
+    "baseCentre": 919.7,
+    "T": 8.6,
+    "P": 1000,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 837.7359092934057,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      256.3915998309301,
+      174.09479919821024
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Braided gravel floor",
+      1,
+      "a steep, loaded river spreads into channels over a gravel bed"
+     ],
+     [
+      "Alluvial and debris fans",
+      0.5,
+      "2 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above"
+     ],
+     [
+      "Passages",
+      1,
+      "4 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "41 climbing ways on the cliffs (36 long climbs), grades 4 to 8"
+     ]
+    ],
+    "cover": {
+     "forest": 0.7973909498573176,
+     "grass": 0.05693708384291344,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.11903791275988586,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.026634053539883136
+    },
+    "Tmean": 8.15708139083177,
+    "P": 1000,
+    "style": "braided",
+    "coast": "",
+    "holes": 0,
+    "fans": [
+     [
+      576,
+      348,
+      92,
+      614,
+      0.08,
+      685
+     ],
+     [
+      256,
+      112,
+      58,
+      344,
+      0.05,
+      165
+     ]
+    ]
+   }
+  },
+  {
+   "n": 9,
+   "kind": "meander",
+   "label": "Meanders and oxbows",
+   "family": "rivers",
+   "viewer_seed": 1000,
+   "render": "renders/09_meander.png",
+   "regression_sheet": "regression/syn_meander.png",
+   "caption": "Meanders and oxbows (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 the low floodplain holds marsh, backswamp pools and flats flooded in spring \u00b7 a slow river wanders over a flat floor, leaving oxbow lakes",
+   "input_at_centre": {
+    "baseCentre": 48.2,
+    "T": 13.9,
+    "P": 839.6,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 50,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      297.1404093192221,
+      465.5758932698518
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": "meander",
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Small lakes and ponds",
+      0.794376740001196,
+      "16 lakes on flat wet ground"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ],
+     [
+      "Floodplain marsh",
+      0.9728333333333333,
+      "the low floodplain holds marsh, backswamp pools and flats flooded in spring"
+     ],
+     [
+      "Oxbow lakes",
+      0.5,
+      "4 old loops cut off"
+     ]
+    ],
+    "cover": {
+     "forest": 0.3920011148272018,
+     "grass": 0.08709587513935341,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.002787068004459309,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.5181159420289855
+    },
+    "Tmean": 13.943907620537956,
+    "P": 839.5661320537329,
+    "style": "meander",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 10,
+   "kind": "gorge",
+   "label": "Gorge",
+   "family": "rivers",
+   "viewer_seed": 1000,
+   "render": "renders/10_gorge.png",
+   "regression_sheet": null,
+   "caption": "Gorge (seed 1000) \u00b7 beds, steps, dolines \u00b7 7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them \u00b7 145 climbing ways on the cliffs (102 long climbs), grades 3 to 9",
+   "input_at_centre": {
+    "baseCentre": 999.7,
+    "T": 11.6,
+    "P": 929.7,
+    "lith": 1,
+    "seaCentre": -1,
+    "relief": 582.7879466349259,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      297.1404093192221,
+      253.59052252024412
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": "gorge",
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Limestone plateau",
+      1,
+      "beds, steps, dolines"
+     ],
+     [
+      "Gorge",
+      0.7,
+      "a big river cut down into a high plateau: cliffs face each other across it, side valleys hang above its floor"
+     ],
+     [
+      "Passages",
+      1,
+      "7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Karst drainage",
+      0.4,
+      "the limestone drains underground: hollows hold no lakes"
+     ],
+     [
+      "Swallow holes",
+      0.3333333333333333,
+      "2 streams sink into the limestone through swallow holes and run on underground, towards caves and springs"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "145 climbing ways on the cliffs (102 long climbs), grades 3 to 9"
+     ]
+    ],
+    "cover": {
+     "forest": 0.7720418421410135,
+     "grass": 0.05800842276864557,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.12077163428881946,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.04917810080152153
+    },
+    "Tmean": 12.244130983653386,
+    "P": 929.6745990402997,
+    "style": "gorge",
+    "coast": "",
+    "holes": 36,
+    "fans": []
+   }
+  },
+  {
+   "n": 11,
+   "kind": "canyon",
+   "label": "Canyon network",
+   "family": "dry",
+   "viewer_seed": 1000,
+   "render": "renders/11_canyon.png",
+   "regression_sheet": "regression/syn_canyonland.png",
+   "caption": "Canyon network (seed 1000) \u00b7 beds, steps, dolines \u00b7 dry flat-lying beds: hard caps over soft slopes \u00b7 every stream cut a narrow canyon into the raised dry plateau",
+   "input_at_centre": {
+    "baseCentre": 1728.1,
+    "T": 11.4,
+    "P": 283.1,
+    "lith": 1,
+    "seaCentre": -1,
+    "relief": 388.84644594509155,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Limestone plateau",
+      1,
+      "beds, steps, dolines"
+     ],
+     [
+      "Mesas and buttes",
+      1,
+      "dry flat-lying beds: hard caps over soft slopes"
+     ],
+     [
+      "Tablelands",
+      0.23851285971247324,
+      "low flat-topped plateaus with ragged scarps over a dry plain"
+     ],
+     [
+      "Braided gravel floor",
+      0.3472605382860388,
+      "a steep, loaded river spreads into channels over a gravel bed"
+     ],
+     [
+      "Canyon network",
+      1,
+      "every stream cut a narrow canyon into the raised dry plateau"
+     ],
+     [
+      "Passages",
+      1,
+      "5 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "174 climbing ways on the cliffs (123 long climbs), grades 3 to 9"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0.8828963456052167,
+     "tundra": 0,
+     "rock": 0.11710365439478332,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0
+    },
+    "Tmean": 11.219543422965463,
+    "P": 283.11517865397036,
+    "style": "braided",
+    "coast": "",
+    "holes": 44,
+    "fans": []
+   }
+  },
+  {
+   "n": 12,
+   "kind": "mesa",
+   "label": "Mesas and buttes",
+   "family": "dry",
+   "viewer_seed": 1000,
+   "render": "renders/12_mesa.png",
+   "regression_sheet": "regression/syn_mesa.png",
+   "caption": "Mesas and buttes (seed 1000) \u00b7 beds, steps, dolines \u00b7 7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them \u00b7 177 climbing ways on the cliffs (134 long climbs), grades 3 to 9",
+   "input_at_centre": {
+    "baseCentre": 1524.8,
+    "T": 12.4,
+    "P": 307.6,
+    "lith": 1,
+    "seaCentre": -1,
+    "relief": 415.84694943157956,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      330,
+      60
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Limestone plateau",
+      1,
+      "beds, steps, dolines"
+     ],
+     [
+      "Mesas and buttes",
+      0.9981091670054674,
+      "dry flat-lying beds: hard caps over soft slopes"
+     ],
+     [
+      "Braided gravel floor",
+      0.4608084107923262,
+      "a steep, loaded river spreads into channels over a gravel bed"
+     ],
+     [
+      "Canyon network",
+      0.8315158176232424,
+      "every stream cut a narrow canyon into the raised dry plateau"
+     ],
+     [
+      "Passages",
+      1,
+      "7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Karst drainage",
+      0.4,
+      "the limestone drains underground: hollows hold no lakes"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "177 climbing ways on the cliffs (134 long climbs), grades 3 to 9"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0.8746094280668387,
+     "tundra": 0,
+     "rock": 0.11886971878820812,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.006520853144953131
+    },
+    "Tmean": 12.449086575416825,
+    "P": 307.59598221164197,
+    "style": "braided",
+    "coast": "",
+    "holes": 45,
+    "fans": []
+   }
+  },
+  {
+   "n": 13,
+   "kind": "badlands",
+   "label": "Badlands under a rim",
+   "family": "dry",
+   "viewer_seed": 1000,
+   "render": "renders/13_badlands.png",
+   "regression_sheet": "regression/syn_badlands.png",
+   "caption": "Badlands under a rim (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 a capped upland breaks off at a scalloped rim; the beds dip: hard layers stand as parallel ridges with gullies between, the colours run along them; bare slopes show the coloured beds \u00b7 5 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them",
+   "input_at_centre": {
+    "baseCentre": 601,
+    "T": 9.8,
+    "P": 314.7,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 242.67755954526365,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": "tilted"
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Mesas and buttes",
+      0.9876229823217741,
+      "dry flat-lying beds: hard caps over soft slopes"
+     ],
+     [
+      "Tablelands",
+      0.8267860682594609,
+      "low flat-topped plateaus with ragged scarps over a dry plain"
+     ],
+     [
+      "Badlands",
+      1,
+      "a capped upland breaks off at a scalloped rim; the beds dip: hard layers stand as parallel ridges with gullies between, the colours run along them; bare slopes show the coloured beds"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Passages",
+      1,
+      "5 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "28 climbing ways on the cliffs (2 long climbs), grades 3 to 8"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0.3492731965765521,
+     "tundra": 0,
+     "rock": 0.11859801657383508,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.5321287868496128
+    },
+    "Tmean": 9.864290543151043,
+    "P": 314.7440765751526,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 14,
+   "kind": "saltpan",
+   "label": "Salt pan",
+   "family": "dry",
+   "viewer_seed": 1000,
+   "render": "renders/14_saltpan.png",
+   "regression_sheet": "regression/syn_saltpan.png",
+   "caption": "Salt pan (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 Megadunes: giant ridges with small dunes riding on them \u00b7 a capped upland breaks off at a scalloped rim; below it soft clays are cut into a dense net of gullies with knife-edge ridges, joining into flat-floored dry washes; bare slopes show the coloured beds",
+   "input_at_centre": {
+    "baseCentre": 396.5,
+    "T": 21.9,
+    "P": 97.9,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 120,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Mesas and buttes",
+      0.1400366374923672,
+      "dry flat-lying beds: hard caps over soft slopes"
+     ],
+     [
+      "Badlands",
+      0.5,
+      "a capped upland breaks off at a scalloped rim; below it soft clays are cut into a dense net of gullies with knife-edge ridges, joining into flat-floored dry washes; bare slopes show the coloured beds"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Dunes",
+      1,
+      "Megadunes: giant ridges with small dunes riding on them"
+     ],
+     [
+      "Climbing ways",
+      0.4166666666666667,
+      "5 climbing ways on the cliffs (0 long climbs), grades 4 to 5"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.09251460399402255,
+     "ice": 0,
+     "sand": 0.37888873794321426,
+     "marsh": 0,
+     "bare": 0.5285966580627632
+    },
+    "Tmean": 22.128994352746286,
+    "P": 97.91322641074657,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 15,
+   "kind": "glacier",
+   "label": "Glaciers and horns",
+   "family": "cold",
+   "viewer_seed": 8919,
+   "render": "renders/15_glacier.png",
+   "regression_sheet": "regression/syn_highgran.png",
+   "caption": "Glaciers and horns (seed 8919) \u00b7 granite and schist: crests follow the structural grain \u00b7 glaciers carved bowls under the peaks, open to the north \u00b7 3 pyramidal peaks with aretes; crests sharpen with height",
+   "input_at_centre": {
+    "baseCentre": 2474.4,
+    "T": -4.4,
+    "P": 1422.1,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 1638.1948345340788,
+    "trend": 1.1353502003476024,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      1,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Cirques and tarns",
+      1,
+      "glaciers carved bowls under the peaks, open to the north"
+     ],
+     [
+      "Horns and sharp crests",
+      1,
+      "3 pyramidal peaks with aretes; crests sharpen with height"
+     ],
+     [
+      "Glacial troughs",
+      1,
+      "old glaciers carved U-shaped valleys with flat floors and steep walls; side valleys hang above the main one"
+     ],
+     [
+      "Alluvial and debris fans",
+      1,
+      "4 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above"
+     ],
+     [
+      "Passages",
+      1,
+      "7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Ice-polished knobs and erratics",
+      1,
+      "rock smoothed by ice, boulders it left behind"
+     ],
+     [
+      "Icefalls and seracs",
+      1,
+      "where a glacier pours over a rock step it breaks into seracs: towers of ice over the rock, a danger zone"
+     ],
+     [
+      "Glacier snouts",
+      1,
+      "terminal moraines just beyond the ice, 1 meltwater lake behind them; gravel outwash below"
+     ],
+     [
+      "Moraines",
+      0.8153333333333334,
+      "rubble ridges along the glacier tongues and around their ends; the meltwater stream breaks through"
+     ],
+     [
+      "Glaciers",
+      1,
+      "snow fields above the snow line, tongues down the valleys, streams from the snouts"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "289 climbing ways on the cliffs (256 long climbs), grades 3 to 9"
+     ]
+    ],
+    "cover": {
+     "forest": 0.11395159097090019,
+     "grass": 0.012102257274952406,
+     "steppe": 0,
+     "tundra": 0.1422355180853957,
+     "rock": 0.5345390263802012,
+     "ice": 0.1843894479194996,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.012782159369050857
+    },
+    "Tmean": -3.599757008249943,
+    "P": 1422.1155172213912,
+    "style": "none",
+    "coast": "",
+    "holes": 0,
+    "fans": [
+     [
+      1008,
+      328,
+      112,
+      540,
+      1.8,
+      231
+     ],
+     [
+      456,
+      372,
+      120,
+      714,
+      0.76,
+      528
+     ],
+     [
+      168,
+      408,
+      120,
+      1328,
+      0.15,
+      805
+     ],
+     [
+      308,
+      524,
+      120,
+      827,
+      0.28,
+      523
+     ]
+    ]
+   }
+  },
+  {
+   "n": 16,
+   "kind": "icecap",
+   "label": "Ice cap, outlet glaciers and nunataks",
+   "family": "cold",
+   "viewer_seed": 1000,
+   "render": "renders/16_icecap.png",
+   "regression_sheet": null,
+   "caption": "Ice cap, outlet glaciers and nunataks (seed 1000) \u00b7 granite and schist: crests follow the structural grain \u00b7 old glaciers carved U-shaped valleys with flat floors and steep walls; side valleys hang above the main one \u00b7 7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them",
+   "input_at_centre": {
+    "baseCentre": 2718.7,
+    "T": -8.6,
+    "P": 2412,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 550,
+    "trend": 1.262801799690351,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      1,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Cirques and tarns",
+      0.68359375,
+      "glaciers carved bowls under the peaks, open to the north"
+     ],
+     [
+      "Horns and sharp crests",
+      0.5,
+      "2 pyramidal peaks with aretes; crests sharpen with height"
+     ],
+     [
+      "Glacial troughs",
+      1,
+      "old glaciers carved U-shaped valleys with flat floors and steep walls; side valleys hang above the main one"
+     ],
+     [
+      "Alluvial and debris fans",
+      0.5,
+      "2 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above"
+     ],
+     [
+      "Passages",
+      1,
+      "7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Ice-polished knobs and erratics",
+      1,
+      "rock smoothed by ice, boulders it left behind"
+     ],
+     [
+      "Icefalls and seracs",
+      1,
+      "where a glacier pours over a rock step it breaks into seracs: towers of ice over the rock, a danger zone"
+     ],
+     [
+      "Glacier snouts",
+      1,
+      "terminal moraines just beyond the ice, 2 meltwater lakes behind them; gravel outwash below"
+     ],
+     [
+      "Moraines",
+      0.7453333333333333,
+      "rubble ridges along the glacier tongues and around their ends; the meltwater stream breaks through"
+     ],
+     [
+      "Glaciers",
+      1,
+      "snow fields above the snow line, tongues down the valleys, streams from the snouts"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "234 climbing ways on the cliffs (183 long climbs), grades 3 to 9"
+     ]
+    ],
+    "cover": {
+     "forest": 0.09063649993185226,
+     "grass": 0.003679978192721821,
+     "steppe": 0,
+     "tundra": 0.20825950661033119,
+     "rock": 0.43260188087774293,
+     "ice": 0.2507836990595611,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.01403843532779065
+    },
+    "Tmean": -4.526284354108595,
+    "P": 2411.957576405257,
+    "style": "none",
+    "coast": "",
+    "holes": 0,
+    "fans": [
+     [
+      1004,
+      396,
+      94,
+      572,
+      0.29,
+      239
+     ],
+     [
+      52,
+      288,
+      88,
+      551,
+      0.2,
+      218
+     ]
+    ]
+   }
+  },
+  {
+   "n": 17,
+   "kind": "vstrato",
+   "label": "Stratovolcano flank: radial ravines",
+   "family": "volcanic",
+   "viewer_seed": 1000,
+   "render": "renders/17_vstrato.png",
+   "regression_sheet": null,
+   "caption": "Stratovolcano flank: radial ravines (seed 1000) \u00b7 11 climbing ways on the cliffs (7 long climbs), grades 3 to 6 \u00b7 a flank of the volcano collapsed: a horseshoe scar near the top and a field of hummocks at the foot \u00b7 radial ravines cut the volcano flanks, deeper on old and wet volcanoes, branching as they descend",
+   "input_at_centre": {
+    "baseCentre": 352,
+    "T": 13.8,
+    "P": 1615.2,
+    "lith": 3,
+    "seaCentre": -1,
+    "relief": 120,
+    "trend": 0,
+    "inflow": [],
+    "vol": [
+     {
+      "x": 595.5951026757248,
+      "y": 135.60951884835958,
+      "r": 1093.1718754814938,
+      "h": 1910.7715675607324,
+      "k": "strato",
+      "a": 2
+     }
+    ],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Volcanic edifices",
+      0.3333333333333333,
+      "strato"
+     ],
+     [
+      "Volcanic ravines",
+      0.5,
+      "radial ravines cut the volcano flanks, deeper on old and wet volcanoes, branching as they descend"
+     ],
+     [
+      "Debris avalanche",
+      0.6,
+      "a flank of the volcano collapsed: a horseshoe scar near the top and a field of hummocks at the foot"
+     ],
+     [
+      "Climbing ways",
+      0.9166666666666666,
+      "11 climbing ways on the cliffs (7 long climbs), grades 3 to 6"
+     ]
+    ],
+    "cover": {
+     "forest": 0.7647058823529411,
+     "grass": 0.11180546121450889,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.12213014536068469,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0.00013585110718652356,
+     "bare": 0.0012226599646787122
+    },
+    "Tmean": 11.096287576393747,
+    "P": 1615.2132648974657,
+    "style": "none",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 18,
+   "kind": "vcaldera",
+   "label": "Caldera lake with young cones",
+   "family": "volcanic",
+   "viewer_seed": 1000,
+   "render": "renders/18_vcaldera.png",
+   "regression_sheet": null,
+   "caption": "Caldera lake with young cones (seed 1000) \u00b7 6 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them \u00b7 radial ravines cut the volcano flanks, deeper on old and wet volcanoes, branching as they descend \u00b7 a modest flat floor along the river",
+   "input_at_centre": {
+    "baseCentre": 1355.4,
+    "T": 19.7,
+    "P": 1689.1,
+    "lith": 3,
+    "seaCentre": -1,
+    "relief": 250,
+    "trend": 0,
+    "inflow": [],
+    "vol": [
+     {
+      "x": 532.5502404756844,
+      "y": 263.9566132053733,
+      "r": 598.6343750962988,
+      "h": 563.9908063458279,
+      "k": "caldera",
+      "a": 1
+     }
+    ],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Volcanic edifices",
+      0.3333333333333333,
+      "caldera"
+     ],
+     [
+      "Volcanic ravines",
+      0.5,
+      "radial ravines cut the volcano flanks, deeper on old and wet volcanoes, branching as they descend"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Passages",
+      1,
+      "6 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Lava flows",
+      0.5,
+      "fresh flows run down from the young vents"
+     ],
+     [
+      "Lahar valleys",
+      0.5,
+      "valleys below the volcano carry broad floors of grey volcanic sand and boulders left by mudflows"
+     ],
+     [
+      "Climbing ways",
+      0.3333333333333333,
+      "4 climbing ways on the cliffs (0 long climbs), grades 3 to 7"
+     ]
+    ],
+    "cover": {
+     "forest": 0.8938662991040661,
+     "grass": 0.04203997243280496,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.06202618883528601,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.002067539627842867
+    },
+    "Tmean": 17.85643262437298,
+    "P": 1689.1279589384794,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 19,
+   "kind": "vcones",
+   "label": "Cinder cone field",
+   "family": "volcanic",
+   "viewer_seed": 1000,
+   "render": "renders/19_vcones.png",
+   "regression_sheet": "regression/syn_lava.png",
+   "caption": "Cinder cone field (seed 1000) \u00b7 cone, maar, cone, cone, maar, cone, cone, cone, cone, cone \u00b7 wide craters blasted below the ground by steam explosions, ringed by low tuff rims, holding round lakes \u00b7 fresh flows run down from the young vents",
+   "input_at_centre": {
+    "baseCentre": 3253.2,
+    "T": 13.4,
+    "P": 441.1,
+    "lith": 3,
+    "seaCentre": -1,
+    "relief": 150,
+    "trend": 0,
+    "inflow": [],
+    "vol": [
+     {
+      "x": 167.04549051821232,
+      "y": 181.42232173122466,
+      "r": 111.07715675607324,
+      "h": 168.12381946947426,
+      "k": "cone",
+      "a": 1
+     },
+     {
+      "x": 718.742664270103,
+      "y": 330.4920046310872,
+      "r": 147.60321866720915,
+      "h": 101.86022522393614,
+      "k": "maar",
+      "a": 2
+     },
+     {
+      "x": 319.0103395283222,
+      "y": 346.57159832306206,
+      "r": 181.88234625384212,
+      "h": 130.84738883655518,
+      "k": "cone",
+      "a": 2
+     },
+     {
+      "x": 882.5226672366261,
+      "y": 245.21093062125146,
+      "r": 114.9533399939537,
+      "h": 126.0118579538539,
+      "k": "cone",
+      "a": 2
+     },
+     {
+      "x": 351.0642223805189,
+      "y": 391.24887467361987,
+      "r": 139.17800413444638,
+      "h": 171.60338712390512,
+      "k": "maar",
+      "a": 2
+     },
+     {
+      "x": 687.7366995438933,
+      "y": 348.7740575801581,
+      "r": 173.29005111008883,
+      "h": 119.09420690033585,
+      "k": "cone",
+      "a": 2
+     },
+     {
+      "x": 683.7132158875465,
+      "y": 154.20751725323498,
+      "r": 121.32523154839873,
+      "h": 94.26646433304995,
+      "k": "cone",
+      "a": 0
+     },
+     {
+      "x": 373.17498717457056,
+      "y": 231.63328408263624,
+      "r": 188.01569767296314,
+      "h": 127.08012000191957,
+      "k": "cone",
+      "a": 2
+     },
+     {
+      "x": 873.862017467618,
+      "y": 391.1825514677912,
+      "r": 151.00504541769624,
+      "h": 85.14405549969524,
+      "k": "cone",
+      "a": 1
+     },
+     {
+      "x": 463.0913181230426,
+      "y": 342.0192867796868,
+      "r": 128.32641806453466,
+      "h": 199.24986402038485,
+      "k": "cone",
+      "a": 1
+     }
+    ],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Volcanic edifices",
+      1,
+      "cone, maar, cone, cone, maar, cone, cone, cone, cone, cone"
+     ],
+     [
+      "Maars",
+      1,
+      "wide craters blasted below the ground by steam explosions, ringed by low tuff rims, holding round lakes"
+     ],
+     [
+      "Tablelands",
+      0.7599365202494505,
+      "low flat-topped plateaus with ragged scarps over a dry plain"
+     ],
+     [
+      "Alluvial and debris fans",
+      0.25,
+      "1 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above"
+     ],
+     [
+      "Lava flows",
+      1,
+      "fresh flows run down from the young vents"
+     ],
+     [
+      "Climbing ways",
+      0.4166666666666667,
+      "5 climbing ways on the cliffs (1 long climbs), grades 3 to 5"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0.8601989371849026,
+     "tundra": 0,
+     "rock": 0.07248943997819866,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.06731162283689876
+    },
+    "Tmean": 13.02437533182037,
+    "P": 441.13368787802756,
+    "style": "none",
+    "coast": "",
+    "holes": 0,
+    "fans": [
+     [
+      448,
+      492,
+      43,
+      60,
+      0.85,
+      125
+     ]
+    ]
+   }
+  },
+  {
+   "n": 20,
+   "kind": "vgeo",
+   "label": "Geothermal field: geysers, hot pools",
+   "family": "volcanic",
+   "viewer_seed": 1000,
+   "render": "renders/20_vgeo.png",
+   "regression_sheet": null,
+   "caption": "Geothermal field: geysers, hot pools (seed 1000) \u00b7 a geyser basin: 7 fields of white sinter crust with hot pools, geysers, fumaroles and mud pots; warm streams stained orange; never camp on the crust \u00b7 a modest flat floor along the river \u00b7 9 lakes on flat wet ground",
+   "input_at_centre": {
+    "baseCentre": 1309.2,
+    "T": 5.9,
+    "P": 688.5,
+    "lith": 3,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      323.57007939368486,
+      410.4341223835945
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": 1,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Small lakes and ponds",
+      0.3261039022415622,
+      "9 lakes on flat wet ground"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ],
+     [
+      "Floodplain marsh",
+      0.27366666666666667,
+      "the low floodplain holds marsh, backswamp pools and flats flooded in spring"
+     ],
+     [
+      "Geothermal zone",
+      1,
+      "a geyser basin: 7 fields of white sinter crust with hot pools, geysers, fumaroles and mud pots; warm streams stained orange; never camp on the crust"
+     ]
+    ],
+    "cover": {
+     "forest": 0.37772263578715193,
+     "grass": 0.07968017645437,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.5425971877584781
+    },
+    "Tmean": 5.873665933474215,
+    "P": 688.4644594509155,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 21,
+   "kind": "pflobed",
+   "label": "Permafrost: rounded thaw lakes, pingos",
+   "family": "cold",
+   "viewer_seed": 1000,
+   "render": "renders/21_pflobed.png",
+   "regression_sheet": "regression/syn_thermo.png",
+   "caption": "Permafrost: rounded thaw lakes, pingos (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 7 rounded lakes with scalloped shores, some merged, 8 drained basins, 5 pingos \u00b7 a slow river wanders over a flat floor, leaving oxbow lakes",
+   "input_at_centre": {
+    "baseCentre": 47.3,
+    "T": -8.4,
+    "P": 261.4,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 14.589763063006103,
+    "trend": 2.4250628081010657,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Small lakes and ponds",
+      0.6589134597784881,
+      "14 lakes on flat wet ground"
+     ],
+     [
+      "Thaw lakes",
+      1,
+      "7 rounded lakes with scalloped shores, some merged, 8 drained basins, 5 pingos"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0.996311010215664,
+     "rock": 0.0036889897843359817,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0
+    },
+    "Tmean": -8.399181956212512,
+    "P": 784.1819199523889,
+    "style": "meander",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 22,
+   "kind": "pforient",
+   "label": "Permafrost: oriented thaw lakes",
+   "family": "cold",
+   "viewer_seed": 1000,
+   "render": "renders/22_pforient.png",
+   "regression_sheet": null,
+   "caption": "Permafrost: oriented thaw lakes (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 15 lakes stretched along one axis, 10 drained basins, 6 pingos \u00b7 a slow river wanders over a flat floor, leaving oxbow lakes",
+   "input_at_centre": {
+    "baseCentre": 47.3,
+    "T": -8.4,
+    "P": 261.4,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 14.589763063006103,
+    "trend": 2.4250628081010657,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Small lakes and ponds",
+      0.6589134597784881,
+      "14 lakes on flat wet ground"
+     ],
+     [
+      "Thaw lakes",
+      1,
+      "15 lakes stretched along one axis, 10 drained basins, 6 pingos"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0.9961734693877551,
+     "rock": 0.003826530612244898,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0
+    },
+    "Tmean": -8.400467216881722,
+    "P": 784.1819199523889,
+    "style": "meander",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 23,
+   "kind": "pfshield",
+   "label": "Cold shield: lakes in rock basins",
+   "family": "cold",
+   "viewer_seed": 1000,
+   "render": "renders/23_pfshield.png",
+   "regression_sheet": null,
+   "caption": "Cold shield: lakes in rock basins (seed 1000) \u00b7 11 ragged lakes with rocky islands in basins scoured along the grain \u00b7 a slow river wanders over a flat floor, leaving oxbow lakes \u00b7 a bare dome of hard rock rising alone from the plain",
+   "input_at_centre": {
+    "baseCentre": 47.3,
+    "T": -8.4,
+    "P": 261.4,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 30,
+    "trend": 0.8131856017839164,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.3,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Tors",
+      0.5,
+      "granite weathered into stacks of blocks on the uplands"
+     ],
+     [
+      "Inselberg",
+      0.6,
+      "a bare dome of hard rock rising alone from the plain"
+     ],
+     [
+      "Thaw lakes",
+      1,
+      "11 ragged lakes with rocky islands in basins scoured along the grain"
+     ],
+     [
+      "Climbing ways",
+      0.16666666666666666,
+      "2 climbing ways on the cliffs (0 long climbs), grades 3 to 4"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0.9892991710625471,
+     "rock": 0.0107008289374529,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0
+    },
+    "Tmean": -8.39918205098705,
+    "P": 784.1819199523889,
+    "style": "meander",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 24,
+   "kind": "jhills",
+   "label": "Rainforest multi-convex hills",
+   "family": "tropical",
+   "viewer_seed": 1000,
+   "render": "renders/24_jhills.png",
+   "regression_sheet": "regression/syn_junglehill.png",
+   "caption": "Rainforest multi-convex hills (seed 1000) \u00b7 deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees \u00b7 a modest flat floor along the river \u00b7 granite weathered into stacks of blocks on the uplands",
+   "input_at_centre": {
+    "baseCentre": 100.5,
+    "T": 25.2,
+    "P": 2631.2,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 274.4625992421061,
+    "trend": 1.651907860711217,
+    "inflow": [
+     [
+      1040,
+      316.13502986729145,
+      768.8527335878462
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.3,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Multi-convex hills",
+      1,
+      "deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Tors",
+      0.5,
+      "granite weathered into stacks of blocks on the uplands"
+     ],
+     [
+      "Boulder chaos",
+      0.5,
+      "heaps of rounded blocks: passable, but a slow scramble"
+     ],
+     [
+      "Climbing ways",
+      0.3333333333333333,
+      "4 climbing ways on the cliffs (0 long climbs), grades 3 to 6"
+     ]
+    ],
+    "cover": {
+     "forest": 0.9338405108001631,
+     "grass": 0.05488384730335552,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.011275641896481456,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0
+    },
+    "Tmean": 25.004181075294426,
+    "P": 2631.1517865397036,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 25,
+   "kind": "jriver",
+   "label": "Big rainforest river with islands",
+   "family": "tropical",
+   "viewer_seed": 1000,
+   "render": "renders/25_jriver.png",
+   "regression_sheet": null,
+   "caption": "Big rainforest river with islands (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees \u00b7 the river splits into many channels around long islands of swamp forest",
+   "input_at_centre": {
+    "baseCentre": 51.8,
+    "T": 26,
+    "P": 2679.1,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 122.07678576931357,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      295.6878005946055,
+      30359.052252024412
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Multi-convex hills",
+      1,
+      "deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Forested river islands",
+      1,
+      "the river splits into many channels around long islands of swamp forest"
+     ]
+    ],
+    "cover": {
+     "forest": 0.9346556174432822,
+     "grass": 0.0645292759135987,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.0002717022143730471,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0.0005434044287460942,
+     "bare": 0
+    },
+    "Tmean": 25.979677607887623,
+    "P": 2679.1322641074657,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 26,
+   "kind": "janast",
+   "label": "Many-channel rainforest river",
+   "family": "tropical",
+   "viewer_seed": 1000,
+   "render": "renders/26_janast.png",
+   "regression_sheet": null,
+   "caption": "Many-channel rainforest river (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees \u00b7 side channels leave the big river and come back, cutting off long islands of swamp forest",
+   "input_at_centre": {
+    "baseCentre": 20.9,
+    "T": 27,
+    "P": 2600,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 42.967459904029965,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      296.2751202378422,
+      510383.92884656787
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Multi-convex hills",
+      1,
+      "deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Small lakes and ponds",
+      0.9823066299462738,
+      "18 lakes on flat wet ground"
+     ],
+     [
+      "Forested river islands",
+      1,
+      "side channels leave the big river and come back, cutting off long islands of swamp forest"
+     ],
+     [
+      "Oxbow lakes",
+      0.5,
+      "4 old loops cut off"
+     ]
+    ],
+    "cover": {
+     "forest": 0.9457856256035315,
+     "grass": 0.05117947303076286,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.0030349013657056147,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0
+    },
+    "Tmean": 26.9978148283065,
+    "P": 2600,
+    "style": "meander",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 27,
+   "kind": "jdrown",
+   "label": "Drowned rainforest valleys",
+   "family": "tropical",
+   "viewer_seed": 1000,
+   "render": "renders/27_jdrown.png",
+   "regression_sheet": null,
+   "caption": "Drowned rainforest valleys (seed 1000) \u00b7 deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees \u00b7 side channels leave the big river and come back, cutting off long islands of swamp forest \u00b7 the big river stands high: the creek valleys between the low hills are flooded far up their branches, a net of black-water arms between forested spurs",
+   "input_at_centre": {
+    "baseCentre": 35.2,
+    "T": 26,
+    "P": 2659.3,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 106.55758932698518,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      299.4126803567633,
+      20179.526126012206
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": true,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.3,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Multi-convex hills",
+      1,
+      "deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Tors",
+      0.5,
+      "granite weathered into stacks of blocks on the uplands"
+     ],
+     [
+      "Forested river islands",
+      1,
+      "side channels leave the big river and come back, cutting off long islands of swamp forest"
+     ],
+     [
+      "Drowned valleys",
+      1,
+      "the big river stands high: the creek valleys between the low hills are flooded far up their branches, a net of black-water arms between forested spurs"
+     ]
+    ],
+    "cover": {
+     "forest": 0.9560170045781556,
+     "grass": 0.04169391759319817,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.0009810333551340746,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0.0013080444735120995,
+     "bare": 0
+    },
+    "Tmean": 25.971713240790187,
+    "P": 2659.3491980805993,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 28,
+   "kind": "wpripri",
+   "label": "Coastal swamp with hill islands",
+   "family": "tropical",
+   "viewer_seed": 1000,
+   "render": "renders/28_wpripri.png",
+   "regression_sheet": null,
+   "caption": "Coastal swamp with hill islands (seed 1000) \u00b7 deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees \u00b7 behind the coast the low ground is one wide swamp of reeds and drowned forest; the old hills stand out of it as forested islands \u00b7 waves undercut the hard coast into cliffs",
+   "input_at_centre": {
+    "baseCentre": 6.5,
+    "T": 26,
+    "P": 3025.5,
+    "lith": 0,
+    "seaCentre": -10.2,
+    "relief": 26.483729952014983,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": "pripri",
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.3,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Multi-convex hills",
+      1,
+      "deep weathering under rainforest rounds the ground into countless small domes, with a dense net of creeks between them; the creeks run on flat swampy floors under the trees"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Tors",
+      0.5,
+      "granite weathered into stacks of blocks on the uplands"
+     ],
+     [
+      "Sea cliffs",
+      0.7,
+      "waves undercut the hard coast into cliffs"
+     ],
+     [
+      "Coastal swamp and hill islands",
+      1,
+      "behind the coast the low ground is one wide swamp of reeds and drowned forest; the old hills stand out of it as forested islands"
+     ],
+     [
+      "Boulder chaos",
+      0.5,
+      "heaps of rounded blocks: passable, but a slow scramble"
+     ]
+    ],
+    "cover": {
+     "forest": 0.4774173521651405,
+     "grass": 0.38149930156759276,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.0024833152258264784,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0.13860003104144034,
+     "bare": 0
+    },
+    "Tmean": 25.918120665923617,
+    "P": 3025.502404756844,
+    "style": "valley",
+    "coast": "cliff",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 29,
+   "kind": "prealps",
+   "label": "Folded limestone mid-mountains",
+   "family": "rock",
+   "viewer_seed": 1000,
+   "render": "renders/29_prealps.png",
+   "regression_sheet": "regression/syn_limehigh.png",
+   "caption": "Folded limestone mid-mountains (seed 1000) \u00b7 beds, steps, dolines \u00b7 long cliff bands of thick limestone along the folds, forested dip slopes behind, marl combes below; rivers cross the cliff bands in narrow gorges (cluses) \u00b7 a steep, loaded river spreads into channels over a gravel bed",
+   "input_at_centre": {
+    "baseCentre": 1213.4,
+    "T": 6.4,
+    "P": 1238,
+    "lith": 1,
+    "seaCentre": -1,
+    "relief": 629.4881531503052,
+    "trend": 2.4250628081010657,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Limestone plateau",
+      1,
+      "beds, steps, dolines"
+     ],
+     [
+      "Folded limestone",
+      0.1096506351409241,
+      "folded beds: anticline ridges, perched synclines, tilted cliff bands"
+     ],
+     [
+      "Folded limestone ranges",
+      1,
+      "long cliff bands of thick limestone along the folds, forested dip slopes behind, marl combes below; rivers cross the cliff bands in narrow gorges (cluses)"
+     ],
+     [
+      "Braided gravel floor",
+      1,
+      "a steep, loaded river spreads into channels over a gravel bed"
+     ],
+     [
+      "Alluvial and debris fans",
+      0.25,
+      "1 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above"
+     ],
+     [
+      "Passages",
+      1,
+      "5 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Karst drainage",
+      0.4,
+      "the limestone drains underground: hollows hold no lakes, except one flooded basin at the lowest point"
+     ],
+     [
+      "Swallow holes",
+      0.16666666666666666,
+      "1 stream sinks into the limestone through swallow holes and run on underground, towards caves and springs"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "34 climbing ways on the cliffs (15 long climbs), grades 3 to 8"
+     ]
+    ],
+    "cover": {
+     "forest": 0.732094695834582,
+     "grass": 0.041953850764159424,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.1027869343721906,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.12316451902906803
+    },
+    "Tmean": 6.658275326120622,
+    "P": 1237.9799110582098,
+    "style": "braided",
+    "coast": "",
+    "holes": 44,
+    "fans": [
+     [
+      692,
+      124,
+      43,
+      139,
+      0.35,
+      138
+     ]
+    ]
+   }
+  },
+  {
+   "n": 30,
+   "kind": "midcrys",
+   "label": "Worn crystalline mid-mountains",
+   "family": "rock",
+   "viewer_seed": 1000,
+   "render": "renders/30_midcrys.png",
+   "regression_sheet": "regression/syn_alpine.png",
+   "caption": "Worn crystalline mid-mountains (seed 1000) \u00b7 granite and schist: crests follow the structural grain \u00b7 old rounded summits and grassy shoulders; rock only on the steepest faces and the cirque walls; small lakes in the high hollows \u00b7 7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them",
+   "input_at_centre": {
+    "baseCentre": 1837.5,
+    "T": 2,
+    "P": 1138,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 653.5905225202441,
+    "trend": 2.4250628081010657,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      1,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Cirques and tarns",
+      0.6440321413247778,
+      "glaciers carved bowls under the peaks, open to the north"
+     ],
+     [
+      "Worn crystalline mountains",
+      1,
+      "old rounded summits and grassy shoulders; rock only on the steepest faces and the cirque walls; small lakes in the high hollows"
+     ],
+     [
+      "Glacial trough",
+      0.4368737965965822,
+      "ice widened the valley into a U, flat floor and steep walls"
+     ],
+     [
+      "Passages",
+      1,
+      "7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Ice-polished knobs and erratics",
+      1,
+      "rock smoothed by ice, boulders it left behind"
+     ],
+     [
+      "Boulder chaos",
+      0.5,
+      "heaps of rounded blocks: passable, but a slow scramble"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "106 climbing ways on the cliffs (35 long climbs), grades 3 to 9"
+     ]
+    ],
+    "cover": {
+     "forest": 0.6216534274786703,
+     "grass": 0.22124154162989115,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.13298028832009415,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.024124742571344514
+    },
+    "Tmean": 2.072810796686884,
+    "P": 1137.9799110582098,
+    "style": "trough",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 31,
+   "kind": "tower",
+   "label": "Tower karst",
+   "family": "rock",
+   "viewer_seed": 1000,
+   "render": "renders/31_tower.png",
+   "regression_sheet": "regression/syn_tower.png",
+   "caption": "Tower karst (seed 1000) \u00b7 beds, steps, dolines \u00b7 limestone under hot heavy rain \u00b7 7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them",
+   "input_at_centre": {
+    "baseCentre": 60,
+    "T": 26,
+    "P": 2079.1,
+    "lith": 1,
+    "seaCentre": -1,
+    "relief": 200,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Limestone plateau",
+      1,
+      "beds, steps, dolines"
+     ],
+     [
+      "Tower karst",
+      1,
+      "limestone under hot heavy rain"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Passages",
+      1,
+      "7 steep grassy gullies break the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Climbing ways",
+      1,
+      "197 climbing ways on the cliffs (101 long climbs), grades 3 to 9"
+     ]
+    ],
+    "cover": {
+     "forest": 0.9415840239097949,
+     "grass": 0.052030974052438526,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.006385002037766607,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0
+    },
+    "Tmean": 25.80166989214448,
+    "P": 2079.1322641074657,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 32,
+   "kind": "volcano",
+   "label": "Volcanic cones and lava",
+   "family": "volcanic",
+   "viewer_seed": 1000,
+   "render": "renders/32_volcano.png",
+   "regression_sheet": "regression/syn_lava.png",
+   "caption": "Volcanic cones and lava (seed 1000) \u00b7 a geyser basin: 3 fields of white sinter crust with hot pools, geysers, fumaroles and mud pots; warm streams stained orange; never camp on the crust \u00b7 cone, caldera \u00b7 radial ravines cut the volcano flanks, deeper on old and wet volcanoes, branching as they descend",
+   "input_at_centre": {
+    "baseCentre": 623,
+    "T": 13.2,
+    "P": 1109.4,
+    "lith": 3,
+    "seaCentre": -1,
+    "relief": 200,
+    "trend": 0,
+    "inflow": [],
+    "vol": [
+     {
+      "x": 304.4034315738827,
+      "y": 221.74955375026911,
+      "r": 65.53857837803662,
+      "h": 192.67755954526365,
+      "k": "cone",
+      "a": 1
+     },
+     {
+      "x": 649.2141651688144,
+      "y": 309.83618455473334,
+      "r": 234.64450613409278,
+      "h": 149.46821235399693,
+      "k": "caldera",
+      "a": 2
+     }
+    ],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Volcanic edifices",
+      0.6666666666666666,
+      "cone, caldera"
+     ],
+     [
+      "Volcanic ravines",
+      0.5,
+      "radial ravines cut the volcano flanks, deeper on old and wet volcanoes, branching as they descend"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Alluvial and debris fans",
+      0.25,
+      "1 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above"
+     ],
+     [
+      "Passages",
+      0.25,
+      "1 steep grassy gully breaks the cliff bands: ways up through the rocks with no stream in them"
+     ],
+     [
+      "Dike",
+      0.4,
+      "a wall of hard volcanic rock along an old crack"
+     ],
+     [
+      "Lava flows",
+      0.5,
+      "fresh flows run down from the young vents"
+     ],
+     [
+      "Small lakes and ponds",
+      0.12417490158348653,
+      "6 lakes on flat wet ground"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ],
+     [
+      "Floodplain marsh",
+      0.3125,
+      "the low floodplain holds marsh, backswamp pools and flats flooded in spring"
+     ],
+     [
+      "Geothermal zone",
+      0.85,
+      "a geyser basin: 3 fields of white sinter crust with hot pools, geysers, fumaroles and mud pots; warm streams stained orange; never camp on the crust"
+     ],
+     [
+      "Climbing ways",
+      0.16666666666666666,
+      "2 climbing ways on the cliffs (2 long climbs), grades 4 to 5"
+     ]
+    ],
+    "cover": {
+     "forest": 0.5459672870840383,
+     "grass": 0.04483925549915398,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.030879864636209814,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.37831359278059784
+    },
+    "Tmean": 13.094823030225752,
+    "P": 1109.4117312692106,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": [
+     [
+      224,
+      236,
+      40,
+      195,
+      0.06,
+      110
+     ]
+    ]
+   }
+  },
+  {
+   "n": 33,
+   "kind": "rockdesert",
+   "label": "Rocky desert: rock ridges and sand tails",
+   "family": "dry",
+   "viewer_seed": 1000,
+   "render": "renders/33_rockdesert.png",
+   "regression_sheet": null,
+   "caption": "Rocky desert: rock ridges and sand tails (seed 1000) \u00b7 low flat-topped plateaus with ragged scarps over a dry plain \u00b7 6 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above \u00b7 2 narrow ridges of tilted hard beds over the plain",
+   "input_at_centre": {
+    "baseCentre": 270,
+    "T": 27.5,
+    "P": 73.7,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 1.4554520132951438,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": true,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.3,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Tablelands",
+      1,
+      "low flat-topped plateaus with ragged scarps over a dry plain"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Alluvial and debris fans",
+      1,
+      "6 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above"
+     ],
+     [
+      "Tors",
+      0.5,
+      "granite weathered into stacks of blocks on the uplands"
+     ],
+     [
+      "Rock ridges",
+      1,
+      "2 narrow ridges of tilted hard beds over the plain"
+     ],
+     [
+      "Dunes",
+      0.2,
+      "Dome dunes: rounded mounds without slip faces"
+     ],
+     [
+      "Climbing ways",
+      0.3333333333333333,
+      "4 climbing ways on the cliffs (0 long climbs), grades 3 to 5"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.059502784947697326,
+     "ice": 0,
+     "sand": 0.7792419508218992,
+     "marsh": 0,
+     "bare": 0.16125526423040348
+    },
+    "Tmean": 27.233734330564058,
+    "P": 73.70242858771235,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": [
+     [
+      252,
+      356,
+      35,
+      85,
+      0.29,
+      105
+     ],
+     [
+      624,
+      144,
+      33,
+      98,
+      0.17,
+      42
+     ],
+     [
+      500,
+      436,
+      33,
+      83,
+      0.2,
+      76
+     ],
+     [
+      692,
+      196,
+      28,
+      97,
+      0.06,
+      48
+     ],
+     [
+      288,
+      396,
+      29,
+      63,
+      0.15,
+      60
+     ],
+     [
+      340,
+      52,
+      23,
+      64,
+      0.04,
+      49
+     ]
+    ]
+   }
+  },
+  {
+   "n": 34,
+   "kind": "ring",
+   "label": "Eroded ring structure",
+   "family": "dry",
+   "viewer_seed": 1000,
+   "render": "renders/34_ring.png",
+   "regression_sheet": null,
+   "caption": "Eroded ring structure (seed 1000) \u00b7 low flat-topped plateaus with ragged scarps over a dry plain \u00b7 6 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above \u00b7 2 narrow ridges of tilted hard beds over the plain, an eroded ring structure",
+   "input_at_centre": {
+    "baseCentre": 270,
+    "T": 27.5,
+    "P": 73.7,
+    "lith": 0,
+    "seaCentre": -1,
+    "relief": 60,
+    "trend": 1.4554520132951438,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": "ring",
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.3,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Tablelands",
+      1,
+      "low flat-topped plateaus with ragged scarps over a dry plain"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Alluvial and debris fans",
+      1,
+      "6 fans where steep gullies or side valleys open onto flatter ground; size follows the drop above"
+     ],
+     [
+      "Tors",
+      0.5,
+      "granite weathered into stacks of blocks on the uplands"
+     ],
+     [
+      "Rock ridges",
+      1,
+      "2 narrow ridges of tilted hard beds over the plain, an eroded ring structure"
+     ],
+     [
+      "Dunes",
+      0.2,
+      "Dome dunes: rounded mounds without slip faces"
+     ],
+     [
+      "Climbing ways",
+      0.25,
+      "3 climbing ways on the cliffs (0 long climbs), grades 3 to 5"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.09482407281619346,
+     "ice": 0,
+     "sand": 0.7406602363809265,
+     "marsh": 0,
+     "bare": 0.16451569080288003
+    },
+    "Tmean": 27.21588698077783,
+    "P": 73.70242858771235,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": [
+     [
+      252,
+      356,
+      35,
+      85,
+      0.29,
+      105
+     ],
+     [
+      624,
+      144,
+      33,
+      98,
+      0.17,
+      42
+     ],
+     [
+      500,
+      436,
+      33,
+      83,
+      0.2,
+      76
+     ],
+     [
+      692,
+      196,
+      28,
+      97,
+      0.06,
+      48
+     ],
+     [
+      288,
+      396,
+      29,
+      63,
+      0.15,
+      60
+     ],
+     [
+      340,
+      52,
+      23,
+      64,
+      0.04,
+      49
+     ]
+    ]
+   }
+  },
+  {
+   "n": 35,
+   "kind": "wcoast",
+   "label": "Lagoon marsh by the sea",
+   "family": "wetlands",
+   "viewer_seed": 1000,
+   "render": "renders/35_wcoast.png",
+   "regression_sheet": null,
+   "caption": "Lagoon marsh by the sea (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 by the sea the land breaks into marsh islands among shallow lagoons, salt flats flooded in winter, tidal creeks branching inland \u00b7 waves built a sand bar off a low coast; a shallow lagoon lies behind it",
+   "input_at_centre": {
+    "baseCentre": 4.3,
+    "T": 15.6,
+    "P": 789.6,
+    "lith": 2,
+    "seaCentre": -5.4,
+    "relief": 6.16347795445472,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": "coast",
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Sand barrier and lagoon",
+      0.8,
+      "waves built a sand bar off a low coast; a shallow lagoon lies behind it"
+     ],
+     [
+      "Small lakes and ponds",
+      0.6728538405470714,
+      "14 lakes on flat wet ground"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ],
+     [
+      "Lagoon marsh",
+      1,
+      "by the sea the land breaks into marsh islands among shallow lagoons, salt flats flooded in winter, tidal creeks branching inland"
+     ]
+    ],
+    "cover": {
+     "forest": 0.05338705615713926,
+     "grass": 0.02190883908335432,
+     "steppe": 0.04759506421556283,
+     "tundra": 0,
+     "rock": 0,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.8771090405439436
+    },
+    "Tmean": 15.634490751936717,
+    "P": 789.5661320537329,
+    "style": "valley",
+    "coast": "lagoon",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 36,
+   "kind": "wflood",
+   "label": "Floodplain marsh",
+   "family": "wetlands",
+   "viewer_seed": 1000,
+   "render": "renders/36_wflood.png",
+   "regression_sheet": "regression/syn_ponds.png",
+   "caption": "Floodplain marsh (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 the low floodplain holds marsh, backswamp pools and flats flooded in spring \u00b7 a slow river wanders over a flat floor, leaving oxbow lakes",
+   "input_at_centre": {
+    "baseCentre": 60.4,
+    "T": 10.8,
+    "P": 777.7,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 6.16347795445472,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      280,
+      531.6938988631591
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": "flood",
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Small lakes and ponds",
+      0.6419491615981313,
+      "13 lakes on flat wet ground"
+     ],
+     [
+      "Floodplain marsh",
+      1,
+      "the low floodplain holds marsh, backswamp pools and flats flooded in spring"
+     ],
+     [
+      "Oxbow lakes",
+      0.5,
+      "4 old loops cut off"
+     ]
+    ],
+    "cover": {
+     "forest": 0.21051060017915796,
+     "grass": 0.2246939384891012,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.5647954613317409
+    },
+    "Tmean": 10.834686108163126,
+    "P": 777.6928918901831,
+    "style": "meander",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 37,
+   "kind": "wbog",
+   "label": "Peat mire",
+   "family": "wetlands",
+   "viewer_seed": 1000,
+   "render": "renders/37_wbog.png",
+   "regression_sheet": null,
+   "caption": "Peat mire (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 flat peat mires: strings of pools across the slope, between ridges and strips of forest \u00b7 a modest flat floor along the river",
+   "input_at_centre": {
+    "baseCentre": 159.6,
+    "T": 1.8,
+    "P": 664,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 6.16347795445472,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": "bog",
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Small lakes and ponds",
+      0.3363410708813195,
+      "9 lakes on flat wet ground"
+     ],
+     [
+      "Peat mire",
+      1,
+      "flat peat mires: strings of pools across the slope, between ridges and strips of forest"
+     ]
+    ],
+    "cover": {
+     "forest": 0.04702102803738318,
+     "grass": 0.03227219626168224,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.9207067757009346
+    },
+    "Tmean": 1.8202517588026579,
+    "P": 663.9908063458279,
+    "style": "valley",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 38,
+   "kind": "wswamp",
+   "label": "Swamp with tree islands",
+   "family": "wetlands",
+   "viewer_seed": 1000,
+   "render": "renders/38_wswamp.png",
+   "regression_sheet": null,
+   "caption": "Swamp with tree islands (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 18 lakes on flat wet ground \u00b7 open marsh with islands of trees drawn out along the slow flow, dark pools",
+   "input_at_centre": {
+    "baseCentre": 6.4,
+    "T": 23.2,
+    "P": 1545.9,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 6.16347795445472,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": "swamp",
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Small lakes and ponds",
+      1,
+      "18 lakes on flat wet ground"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ],
+     [
+      "Swamp and tree islands",
+      1,
+      "open marsh with islands of trees drawn out along the slow flow, dark pools"
+     ]
+    ],
+    "cover": {
+     "forest": 0.4351495410127332,
+     "grass": 0.4084986674563222,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0.1563517915309446,
+     "bare": 0
+    },
+    "Tmean": 23.183206310863753,
+    "P": 1545.9018223918974,
+    "style": "meander",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 39,
+   "kind": "wilmen",
+   "label": "Long lakes between ridges",
+   "family": "wetlands",
+   "viewer_seed": 1000,
+   "render": "renders/39_wilmen.png",
+   "regression_sheet": null,
+   "caption": "Long lakes between ridges (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 long narrow lakes lie in rows between low ridges, all the same way \u00b7 17 lakes on flat wet ground",
+   "input_at_centre": {
+    "baseCentre": 1.6,
+    "T": 12.7,
+    "P": 909.8,
+    "lith": 2,
+    "seaCentre": -1,
+    "relief": 6.16347795445472,
+    "trend": 0,
+    "inflow": [
+     [
+      1040,
+      300,
+      666.6579753626138
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": "ilmen",
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Small lakes and ponds",
+      0.9281343692320769,
+      "17 lakes on flat wet ground"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ],
+     [
+      "Long lakes between ridges",
+      1,
+      "long narrow lakes lie in rows between low ridges, all the same way"
+     ],
+     [
+      "Oxbow lakes",
+      0.5,
+      "4 old loops cut off"
+     ]
+    ],
+    "cover": {
+     "forest": 0.2345921203204185,
+     "grass": 0.1510544384502207,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.6143534412293608
+    },
+    "Tmean": 12.698590334782098,
+    "P": 909.8003217484802,
+    "style": "meander",
+    "coast": "",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 40,
+   "kind": "delta",
+   "label": "Delta",
+   "family": "coast",
+   "viewer_seed": 3000,
+   "render": "renders/40_delta.png",
+   "regression_sheet": "regression/syn_delta.png",
+   "caption": "Delta (seed 3000) \u00b7 rounded hills, quickly cut by streams \u00b7 18 lakes on flat wet ground \u00b7 by the sea the land breaks into marsh islands among shallow lagoons, salt flats flooded in winter, tidal creeks branching inland",
+   "input_at_centre": {
+    "baseCentre": 9.4,
+    "T": 19.1,
+    "P": 1031.9,
+    "lith": 2,
+    "seaCentre": -4.4,
+    "relief": 30,
+    "trend": 0,
+    "inflow": [
+     [
+      0,
+      284.93873867671937,
+      510.4106543585658
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Meanders and floodplain",
+      0.8,
+      "a slow river wanders over a flat floor, leaving oxbow lakes"
+     ],
+     [
+      "Sand barrier and lagoon",
+      0.8,
+      "waves built a sand bar off a low coast; a shallow lagoon lies behind it"
+     ],
+     [
+      "Delta",
+      0.8,
+      "the river drops its load into calm water and splits into channels"
+     ],
+     [
+      "Small lakes and ponds",
+      1,
+      "18 lakes on flat wet ground"
+     ],
+     [
+      "Lake outlets",
+      0.3,
+      "big hollows drain through notches in their rims, leaving lakes of mountain size"
+     ],
+     [
+      "Lagoon marsh",
+      1,
+      "by the sea the land breaks into marsh islands among shallow lagoons, salt flats flooded in winter, tidal creeks branching inland"
+     ],
+     [
+      "Oxbow lakes",
+      0.5,
+      "4 old loops cut off"
+     ]
+    ],
+    "cover": {
+     "forest": 0.3025123025123025,
+     "grass": 0.25097125097125095,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.4465164465164465
+    },
+    "Tmean": 19.169793199615718,
+    "P": 1031.8797594867647,
+    "style": "meander",
+    "coast": "lagoon, delta",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 41,
+   "kind": "estuary",
+   "label": "Estuary",
+   "family": "coast",
+   "viewer_seed": 1000,
+   "render": "renders/41_estuary.png",
+   "regression_sheet": "regression/syn_estuary.png",
+   "caption": "Estuary (seed 1000) \u00b7 the tide widened the river mouth into a funnel \u00b7 waves undercut the hard coast into cliffs \u00b7 a bare dome of hard rock rising alone from the plain",
+   "input_at_centre": {
+    "baseCentre": 19.2,
+    "T": 12.3,
+    "P": 849.5,
+    "lith": 0,
+    "seaCentre": -4,
+    "relief": 60,
+    "trend": 0,
+    "inflow": [
+     [
+      0,
+      246.55758932698518,
+      377.6928918901831
+     ]
+    ],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Crystalline crests",
+      0.3,
+      "granite and schist: crests follow the structural grain"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Tors",
+      0.5,
+      "granite weathered into stacks of blocks on the uplands"
+     ],
+     [
+      "Inselberg",
+      0.6,
+      "a bare dome of hard rock rising alone from the plain"
+     ],
+     [
+      "Sea cliffs",
+      0.7,
+      "waves undercut the hard coast into cliffs"
+     ],
+     [
+      "Estuary",
+      0.8,
+      "the tide widened the river mouth into a funnel"
+     ],
+     [
+      "Lagoon marsh",
+      0.09233333333333334,
+      "by the sea the land breaks into marsh islands among shallow lagoons, salt flats flooded in winter, tidal creeks branching inland"
+     ],
+     [
+      "Climbing ways",
+      0.16666666666666666,
+      "2 climbing ways on the cliffs (0 long climbs), grades 3 to 4"
+     ]
+    ],
+    "cover": {
+     "forest": 0.7393617021276596,
+     "grass": 0.0711189913317573,
+     "steppe": 0,
+     "tundra": 0,
+     "rock": 0.017336485421591805,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.17218282111899133
+    },
+    "Tmean": 12.29353251184292,
+    "P": 849.4576650671661,
+    "style": "valley",
+    "coast": "cliff, estuary",
+    "holes": 0,
+    "fans": []
+   }
+  },
+  {
+   "n": 42,
+   "kind": "lagoon",
+   "label": "Sand barrier and lagoon",
+   "family": "coast",
+   "viewer_seed": 1000,
+   "render": "renders/42_lagoon.png",
+   "regression_sheet": "regression/syn_lagoon.png",
+   "caption": "Sand barrier and lagoon (seed 1000) \u00b7 rounded hills, quickly cut by streams \u00b7 waves built a sand bar off a low coast; a shallow lagoon lies behind it \u00b7 2 shallow lagunas, full after rain, dry in summer",
+   "input_at_centre": {
+    "baseCentre": 8.8,
+    "T": 18.9,
+    "P": 539.6,
+    "lith": 2,
+    "seaCentre": -4.5,
+    "relief": 40,
+    "trend": 0,
+    "inflow": [],
+    "vol": [],
+    "duneType": null,
+    "forceStyle": null,
+    "wetKind": null,
+    "rockDesert": null,
+    "jgDrown": false,
+    "geoForce": null,
+    "badKind": null
+   },
+   "report": {
+    "blocks": [
+     [
+      "Soft hills",
+      1,
+      "rounded hills, quickly cut by streams"
+     ],
+     [
+      "Tablelands",
+      0.3842336096799619,
+      "low flat-topped plateaus with ragged scarps over a dry plain"
+     ],
+     [
+      "Valley floor",
+      0.5,
+      "a modest flat floor along the river"
+     ],
+     [
+      "Sand barrier and lagoon",
+      0.8,
+      "waves built a sand bar off a low coast; a shallow lagoon lies behind it"
+     ],
+     [
+      "Seasonal lakes",
+      0.6086898157388294,
+      "2 shallow lagunas, full after rain, dry in summer"
+     ]
+    ],
+    "cover": {
+     "forest": 0,
+     "grass": 0.0001768972227136034,
+     "steppe": 0.9679816026888378,
+     "tundra": 0,
+     "rock": 0,
+     "ice": 0,
+     "sand": 0,
+     "marsh": 0,
+     "bare": 0.03184150008844861
+    },
+    "Tmean": 18.929207647437405,
+    "P": 539.5661320537329,
+    "style": "valley",
+    "coast": "lagoon",
+    "holes": 0,
+    "fans": []
+   }
+  }
+ ]
+}
