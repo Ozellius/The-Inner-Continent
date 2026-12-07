@@ -188,6 +188,8 @@ pub fn erode(
     age: &[f32],
     sd: f64,
     opts: &ErodeOpts,
+    inflow: &[(usize, f64)],
+    open_edges: bool,
 ) {
     let nn = n * n;
     let iters = opts.iters.unwrap_or(if n > 250 { 10 } else { 16 });
@@ -211,6 +213,10 @@ pub fn erode(
         // water: rain over each cell's area, added up from the top down
         for k in 0..nn {
             acc[k] = kmpp * kmpp * rain[k].max(0.05);
+        }
+        // rivers from beyond the map (generator v3) bring their water in at their entry
+        for &(k, a) in inflow {
+            acc[k] += a;
         }
         for &k in order.iter().rev() {
             if down[k] >= 0 {
@@ -256,6 +262,38 @@ pub fn erode(
                     - 4.0 * f64::from(e2[k]);
                 let ek = f64::from(e2[k]);
                 e[k] = (ek + c * lap - wear * 0.003 * soft[k] * (1.0 + a) * ek.max(0.0)) as f32;
+            }
+        }
+        // generator v3 (user, 7 Dec): the map's edge is not a rim. Each land edge cell goes
+        // no higher than the ground inside it continued outward, so valleys run out of the map
+        // instead of along a ridge left uneroded at the border
+        if open_edges {
+            for k in 0..nn {
+                let (i, j) = (k % n, k / n);
+                if sea[k] != 0 || !(i == 0 || j == 0 || i == n - 1 || j == n - 1) {
+                    continue;
+                }
+                let step = |c: usize, s: usize| -> usize {
+                    let (ci, cj) = (c % n, c / n);
+                    let ni = if ci == 0 {
+                        s
+                    } else if ci == n - 1 {
+                        n - 1 - s
+                    } else {
+                        ci
+                    };
+                    let nj = if cj == 0 {
+                        s
+                    } else if cj == n - 1 {
+                        n - 1 - s
+                    } else {
+                        cj
+                    };
+                    nj * n + ni
+                };
+                let (a, b) = (f64::from(e[step(k, 1)]), f64::from(e[step(k, 2)]));
+                let ext = (2.0 * a - b).max(0.001);
+                e[k] = f64::from(e[k]).min(ext) as f32;
             }
         }
     }

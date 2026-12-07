@@ -525,7 +525,13 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
             let step = ((lam / 0.02) as usize).max(8);
             let o = vp[i];
             let hh = |s: f64| h2(ri as f64 * 7.0 + i as f64, sd, 970.0 + s);
-            if o.style == FLOODPLAIN && o.k > 0.7 && q.f >= 1.0 && hh(0.0) < 0.7 {
+            // none among rainforest domes, where rivers do not meander (user, 7 Dec)
+            if o.style == FLOODPLAIN
+                && o.k > 0.7
+                && q.f >= 1.0
+                && hh(0.0) < 0.7
+                && super::tropical::k(g, q.x, q.y) < 0.15
+            {
                 let side = if hh(1.0) < 0.5 { 1.0 } else { -1.0 };
                 let room = f64::from(if side > 0.0 { o.fl } else { o.fr });
                 let hw = q.w / 2000.0;
@@ -1044,7 +1050,8 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
         if u > 1.0 {
             continue;
         }
-        let w = o.hw * sin(std::f64::consts::PI * u).sqrt();
+        // blunt, rounded ends, not pointed tips (user, 7 Dec)
+        let w = o.hw * (0.65 + 0.35 * sin(std::f64::consts::PI * u));
         if (dc - o.r).abs() <= w.max(0.0145) {
             out.oxbow = Some(o.level);
         }

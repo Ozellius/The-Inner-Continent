@@ -18,7 +18,7 @@ use super::global::{Global, cubic};
 use super::js::{hypot, smoothc};
 use super::landforms::{self, Landforms};
 use super::noise::{fbm, rid};
-use super::rivers::{BANK, Network};
+use super::rivers::{Network, bank};
 use super::v2;
 use super::valleys;
 
@@ -206,6 +206,7 @@ pub fn window_with(
             s.pan = o.pan;
             s.kdry = o.kdry;
             s.trampled = o.trampled;
+            s.swamp = o.swamp;
             s.lahar = o.lahar;
             s.delta = o.delta;
             s.beach = o.beach;
@@ -307,6 +308,7 @@ pub fn site(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,
@@ -418,6 +420,18 @@ fn streams_near(
     (pd, pw, ad, sdd, sw)
 }
 
+/// The bank profile of a channel `w` m wide: height above the water at `b` km from the edge is
+/// `b × k + kq × b²` (km). A brook cuts a steep notch (k 0.7), a river a wide valley (0.3); a
+/// big river (from about 40 m) a low, soft bank rising gently (k 0.06, kq 1 at 200 m), where
+/// sand bars and beaches lie (user, 7 Dec).
+fn bank_shape(w: f64) -> (f64, f64) {
+    let big = smoothc(40.0, 200.0, w);
+    (
+        (0.3 + 0.4 * smoothc(30.0, 3.0, w)) * (1.0 - big) + 0.06 * big,
+        4.0 * (1.0 - big) + 1.0 * big,
+    )
+}
+
 /// The nearest channel within its banks' reach: (distance km, water level km, width m, flow,
 /// reach).
 fn nearest_river(
@@ -456,7 +470,7 @@ pub(super) fn nearest_channel(
             let d = hypot(x - (p.x + dx * t), y - (p.y + dy * t));
             let w = p.w + (q.w - p.w) * t;
             // reach of this channel's influence
-            if d > w / 2000.0 + BANK {
+            if d > w / 2000.0 + bank(w) {
                 continue;
             }
             let z = p.z + (q.z - p.z) * t;
@@ -506,6 +520,8 @@ pub struct CellOut {
     pub kdry: bool,
     /// Trampled bare ground around a savanna waterhole (2c-4f).
     pub trampled: bool,
+    /// A swampy creek floor between rainforest domes (2c-4g, Atlas JSW).
+    pub swamp: bool,
     /// On a lahar floor (detail pass, 2c-4d).
     pub lahar: bool,
     /// On a delta's new land (detail pass, 2c-4e): marsh where wet enough, never beach.
@@ -582,6 +598,7 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,
@@ -773,7 +790,7 @@ pub fn cell_stage(
             let riv = nearest_river(net, ti, tj, x, y);
             let calm = riv.map_or(1.0, |(d, _, w, _, _)| {
                 let hw = w / 2000.0;
-                smoothc(hw, hw + BANK, d)
+                smoothc(hw, hw + bank(w), d)
             });
             e = (e + 2.0 * amp * tex * calm).max(va.lo).min(va.hi);
             (e, ms, va, riv)
@@ -804,7 +821,7 @@ pub fn cell_stage(
                     let tex = tex * (1.0 - va.flat);
                     let calm = riv.map_or(1.0, |(d, _, w, _, _)| {
                         let hw = w / 2000.0;
-                        smoothc(hw, hw + BANK, d)
+                        smoothc(hw, hw + bank(w), d)
                     });
                     (
                         base + ra_add + vfine(rav_k(&riv)) + 2.0 * amp * tex * calm,
@@ -837,9 +854,9 @@ pub fn cell_stage(
                     STREAM
                 };
             } else {
-                let k = 0.3 + 0.4 * smoothc(30.0, 3.0, w);
+                let (k, kq) = bank_shape(w);
                 let b = d - hw;
-                e = e.min(z + b * (k + 3.7 * va.gorge) + 4.0 * b * b);
+                e = e.min(z + b * (k + 3.7 * va.gorge) + kq * b * b);
             }
         }
         if lake_level < f64::MAX && water == DRY {
@@ -894,9 +911,9 @@ pub fn cell_stage(
             // banks down to the water, shaped by the stream's size: a brook cuts a narrow
             // notch with steep sides, a river a wide valley with gentle ones; curved, never a
             // straight V (gorges keep their walls)
-            let k = 0.3 + 0.4 * smoothc(30.0, 3.0, w);
+            let (k, kq) = bank_shape(w);
             let b = d - hw;
-            e = e.min(z + b * (k + 3.7 * va.gorge) + 4.0 * b * b);
+            e = e.min(z + b * (k + 3.7 * va.gorge) + kq * b * b);
         }
     }
     // oxbow lakes and braid threads, where no channel runs
@@ -930,6 +947,7 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,

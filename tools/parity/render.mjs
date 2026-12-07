@@ -29,6 +29,14 @@ export function overviewPixels(d, colours) {
       for (const [w, c] of top) { r += col[c][0] * w; g += col[c][1] * w; b += col[c][2] * w; s += w; }
       c3 = [r / s, g / s, b / s];
       if (d.acc[k] > d.accT * 4) c3 = RIVER;
+      // big rivers drawn wider (from 40 times the river threshold), so their size shows
+      else {
+        const i0 = k % N, j0 = (k / N) | 0;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const ii = i0 + di, jj = j0 + dj;
+          if (ii >= 0 && jj >= 0 && ii < N && jj < N && !d.sea[jj * N + ii] && d.acc[jj * N + ii] > d.accT * 40) c3 = RIVER;
+        }
+      }
       const i = k % N, j = (k / N) | 0;
       const ex = d.E[Math.min(N - 1, i + 1) + j * N] - d.E[Math.max(0, i - 1) + j * N];
       const ey = d.E[i + Math.min(N - 1, j + 1) * N] - d.E[i + Math.max(0, j - 1) * N];

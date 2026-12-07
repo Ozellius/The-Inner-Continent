@@ -191,6 +191,8 @@ pub struct Site {
     pub kdry: bool,
     /// Trampled bare ground around a savanna waterhole (2c-4f).
     pub trampled: bool,
+    /// A swampy creek floor between rainforest domes (2c-4g).
+    pub swamp: bool,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
     pub lahar: bool,
     /// On a delta's new land (2c-4e): marsh where wet enough, never beach.
@@ -322,7 +324,16 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         )
         .min((t + 6.0) / 1.0)
         .min(if s.kdry { -1.0 } else { 1.0 })
-        .min(-rock_m);
+        .min(-rock_m)
+        // multi-convex rainforest country (2c-4g, Atlas: no wetland block where the creek
+        // floors are swampy): marsh only on those floors
+        .min(
+            if super::tropical::k(g, x, y) > super::tropical::K_MIN && !s.swamp {
+                -1.0
+            } else {
+                1.0
+            },
+        );
     let beach_m = if s.beach || (s.near_sea && !s.delta && s.e < 0.004 && s.slope < 0.12) {
         1.0
     } else {
@@ -383,9 +394,18 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if s.trampled {
         return Cover::bare(G_SOIL);
     }
+    // sand banks and bars along big rivers (from 40 m wide; user, 7 Dec): on low, gentle banks,
+    // wider by bigger rivers (up to about 35 m), on some reaches, not in cold country
+    let bar_w = 0.012 + 0.025 * smoothc(40.0, 300.0, s.perm_w);
+    let river_sand = s.perm_w >= 40.0
+        && !s.wet_cell
+        && s.slope < 0.12
+        && t0 > 8.0
+        && s.perm_d < bar_w * (0.6 + 0.8 * fbm(x / 0.08, y / 0.08, sd + 1691.0, 2))
+        && fbm(x / 0.3, y / 0.3, sd + 1690.0, 2) > 0.4;
     let ground = if fresh_lava {
         G_LAVA
-    } else if s.beach {
+    } else if s.beach || river_sand {
         G_BEACH
     } else if s.bad && s.lf_rock < 0.5 {
         G_BAD
@@ -405,7 +425,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_GRAVEL
     } else if s.moraine {
         G_MORAINE
-    } else if s.drained {
+    } else if s.drained || s.swamp {
         G_MARSH
     } else if marsh_m > 0.0 {
         if t0 < 4.0 { G_BOG } else { G_MARSH }

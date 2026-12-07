@@ -59,7 +59,15 @@ for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const sh = Math.max(0.35, Math.min(1.45, dot / L[2]));
     c = c.map((v) => v * sh);
     const w = 1.6 * Math.sqrt(Math.max(0, Q[k])); // channel width, m
-    if (A[k] >= 1) {
+    // big rivers drawn wider (1 cell either side from 35 m, 2 from 80 m), so their size shows
+    let big = false;
+    for (let dj = -2; dj <= 2 && !big; dj++) for (let di = -2; di <= 2 && !big; di++) {
+      const ii = gi + di, jj = gj + dj; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue;
+      const k2 = jj * N + ii, w2 = 1.6 * Math.sqrt(Math.max(0, Q[k2])), r = w2 >= 80 ? 2 : w2 >= 35 ? 1 : 0;
+      if (A[k2] >= 1 && !sea[k2] && r > 0 && Math.hypot(di, dj) <= r + 0.2) big = true;
+    }
+    if (big) c = [40, 90, 170];
+    else if (A[k] >= 1) {
       if (w >= 35) c = [40, 90, 170];
       else if (w >= 6) c = [60, 120, 200];
       else if (A[k] >= 4) c = c.map((v, t) => v * 0.55 + [90, 150, 220][t] * 0.45);

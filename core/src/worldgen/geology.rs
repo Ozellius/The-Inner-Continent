@@ -65,6 +65,7 @@ pub enum Feature {
     Canyon,
     Doline,
     TowerKarst,
+    MultiConvex,
 }
 
 /// How far a landform may form on this geology, 0 to 1 (Proposed, user 6 Dec):
@@ -89,6 +90,8 @@ pub fn allow(f: Feature, s: &Geo) -> f64 {
                 * (1.0 - 0.6 * smoothc(0.3, 0.7, s.till))
         }
         Feature::TowerKarst => s.limestone * no_ash,
+        // multi-convex hills (2c-4g): deep weathering of any rock but limestone (Atlas jgK)
+        Feature::MultiConvex => 1.0 - s.limestone,
     }
 }
 

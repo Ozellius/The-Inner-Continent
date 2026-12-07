@@ -381,7 +381,7 @@ fn evolve(
 }
 
 /// Box blur of radius r (cells), edges clamped.
-fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
+pub(super) fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
     let mut t = vec![0.0; v.len()];
     for j in 0..ny {
         for i in 0..nx {
@@ -660,6 +660,13 @@ pub fn build_from(
     // 3c. badlands under a rim (soft rock, dry, some relief), on the ground as the canyons left it
     let bad = super::badlands::build(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt, &cany);
     tick("badlands");
+    // 3c2. multi-convex hills and swampy creek floors in the humid tropics (2c-4g)
+    let swamp = super::tropical::hills(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    for (c, s) in cells.iter_mut().zip(&swamp) {
+        c.swamp = *s && c.water == DRY;
+    }
+    drop(swamp);
+    tick("multi-convex hills");
     // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
     let mut dol = super::karst::dolines(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
     tick("dolines");
@@ -1894,6 +1901,7 @@ fn clear_flags(c: &mut CellOut) {
     c.pan = false;
     c.kdry = false;
     c.trampled = false;
+    c.swamp = false;
     c.lahar = false;
     c.beach = false;
     c.coast = 0;
@@ -1953,7 +1961,8 @@ impl Baked {
         let w: Vec<u8> = s.cells.iter().map(|c| c.water).collect();
         std::fs::write(dir.join("water.u8"), w)?;
         // 1 salt pan, 2 limestone hollow filled dry, 3 lahar floor, 4 delta land, 5 barrier sand,
-        // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole
+        // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole,
+        // 11 swampy creek floor under rainforest
         let pan: Vec<u8> = s
             .cells
             .iter()
@@ -1970,6 +1979,8 @@ impl Baked {
                     5
                 } else if c.trampled {
                     10
+                } else if c.swamp {
+                    11
                 } else if c.coast != 0 {
                     6 + c.coast
                 } else if c.cliff && c.water == DRY && c.mk == 0.0 {
@@ -2155,6 +2166,7 @@ impl Baked {
             c.delta = self.pan.get(k).is_some_and(|&v| v == 4);
             c.beach = self.pan.get(k).is_some_and(|&v| v == 5);
             c.trampled = self.pan.get(k).is_some_and(|&v| v == 10);
+            c.swamp = self.pan.get(k).is_some_and(|&v| v == 11);
             c.coast = match self.pan.get(k) {
                 Some(&v) if (7..=9).contains(&v) => v - 6,
                 _ => 0,
