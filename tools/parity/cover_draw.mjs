@@ -23,7 +23,7 @@ const CLIFF = 1.68, CLIFF_V = 2.0;
 const S50 = 0.7, S85 = 1.3, S95 = 1.6;
 const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23, G_LAVA = 8, G_ASH = 11;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10, V_MANG = 11, G_MUD = 24;
-const F_CONIFER = 1, F_TROPICAL = 2;
+const F_CONIFER = 1, F_TROPICAL = 2, F_THORN = 3;
 
 function hash(i, j, s) {
   let h = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(s | 0, 2246822519)) | 0;
@@ -94,6 +94,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   for (let k = 0; k < N * N; k++) {
     landOf[k] = k;
     if (W[k] !== 1 && W[k] !== 2 && W[k] !== 5 && W[k] !== 6) continue; // streams, rivers, seasonal beds, oxbows: drawn as lines
+    if (W[k] === 5 && G[k] === G_SAND) continue; // a sand river's bed shows its sand (2c-4f)
     const i = k % N, j = (k / N) | 0;
     search: for (let r = 1; r <= 4; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       const a = i + di, b = j + dj;
@@ -121,8 +122,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       return dd > 0.64 ? C.forestDense : dd < 0.34 ? C.forestOpen : C.forest;
     }
     if (v === V_MANG) return [169, 203, 166]; // mangrove (Atlas #A9CBA6)
+    if (g === 0 && v === 0) return [227, 215, 190]; // trampled ground by a waterhole (2c-4f, Atlas #E3D7BE)
     if (g === G_MUD) return [220, 213, 195]; // tidal mud (Atlas C.mud #DCD5C3)
     if (v === V_RAIN) return fbm(wx / 0.4, wy / 0.4, 18) > 0.55 ? C.rainDeep : C.rain;
+    // wooded savanna (2c-4f, Atlas woodedSavanna #DFE2B2): the thorn-tree patches
+    if (F[k] === F_THORN && T[k] > 38 && (v === V_STEPPE || v === V_GRASS || v === V_SCRUB)) return [223, 226, 178];
     if (v === V_STEPPE) { if (fbm(wx / 0.45, wy / 0.45, 110) > 0.56) return C.steppeDark; if (fbm(wx / 0.35, wy / 0.35, 111) < 0.4) return C.steppeLight; return C.steppe; }
     if (v === V_SCRUB) return C.scrub;
     if (v === V_TUNDRA) return C.tundra;
@@ -339,6 +343,14 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const treeSym = (px, py, form, scattered) => {
     if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree, 0.88);
     else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic, 0.88);
+    else if (form === F_THORN) {
+      // a flat-topped thorn tree (Atlas acacia: fill #8A9A55, edge #5E6B37): a wide, low crown
+      const w = 2.3 * sc, h = 1.05 * sc;
+      for (let dy = -Math.ceil(h) - 1; dy <= Math.ceil(h) + 1; dy++) for (let dx = -Math.ceil(w) - 1; dx <= Math.ceil(w) + 1; dx++) {
+        const q = Math.hypot(dx / w, dy / h);
+        if (q <= 1.15) put(px + dx, py + dy, q > 0.8 ? [94, 107, 55] : [138, 154, 85], 0.9);
+      }
+    }
     else if (scattered) disc(px, py, sc * 1.1, C.savTree, 0.9);
     else ring(px, py, sc * 1.25, C.tree, 0.8);
   };
@@ -364,6 +376,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
   }
   // scattered trees (lone trees, savanna, gallery)
   grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true); });
+  // termite mounds on the open savanna (Atlas: brown dots on a 65 m grid, about 1 in 8)
+  grid(65, 708, (k, r, px, py) => { if (F[k] !== F_THORN || T[k] > 38 || isWater(k) || r > 0.12) return; disc(px, py, 0.8 * sc, [176, 138, 90], 0.95); });
   // shrubs on scrub
   grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.035 + 0.35 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub, 0.9); });
   // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser

@@ -985,16 +985,30 @@ pub fn build_from(
     // (x, y, old level, new level) points, for the gorge cut once the lines are drawn.
     let flow_need = |k: usize| {
         let (x, y) = pos(k);
-        let (p, _) = climate(g, x, y);
+        let (p, t) = climate(g, x, y);
         // limestone and volcanic rock soak water up (volcanic: user, 6 Dec)
         let porous = matches!(cells[k].rock, v2::LIMESTONE | v2::VOLCANIC);
-        (if porous { 1.0 } else { 0.15 }) + 1.6 * dry_k(p)
+        // the savanna's long dry season: its smaller rivers are sand rivers (2c-4f)
+        (if porous { 1.0 } else { 0.15 }) + 1.6 * dry_k(p) + super::savanna::dry_season_need(t, p)
     };
     // running all year: enough water, and (user, 7 Dec: water to find and to cross) a
     // catchment of at least `PERM_AREA`, so short headwater branches are seasonal even in
-    // wet country (Proposed); both only grow downstream
-    let perennial =
-        |k: usize| qk(k) / flow_need(k) >= 1.0 && f64::from(a[k]) * cell_km2 >= PERM_AREA;
+    // wet country (Proposed); once a stream runs all year, it does downstream too (design:
+    // flow only grows downstream)
+    let mut perm = vec![false; n];
+    for &k in rt.ord.iter().rev() {
+        let k = k as usize;
+        if !inn[k] {
+            continue;
+        }
+        perm[k] =
+            perm[k] || (qk(k) / flow_need(k) >= 1.0 && f64::from(a[k]) * cell_km2 >= PERM_AREA);
+        let d = rr(k);
+        if perm[k] && d != k && inn[d] {
+            perm[d] = true;
+        }
+    }
+    let perennial = |k: usize| perm[k];
     // (points, ledges)
     let mut knick: Vec<(Knick, usize)> = Vec::new();
     for s in &stems {
@@ -1432,6 +1446,8 @@ pub fn build_from(
             }
         }
     }
+    // 5c. waterholes beside the savanna's sand rivers (2c-4f)
+    super::savanna::waterholes(g, &mut cells, cx0, cy0, nx, ny, &streams, sd);
     tick("streams");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
     super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
@@ -1877,6 +1893,7 @@ fn clear_flags(c: &mut CellOut) {
     c.drained = false;
     c.pan = false;
     c.kdry = false;
+    c.trampled = false;
     c.lahar = false;
     c.beach = false;
     c.coast = 0;
@@ -1936,7 +1953,7 @@ impl Baked {
         let w: Vec<u8> = s.cells.iter().map(|c| c.water).collect();
         std::fs::write(dir.join("water.u8"), w)?;
         // 1 salt pan, 2 limestone hollow filled dry, 3 lahar floor, 4 delta land, 5 barrier sand,
-        // 6 sea cliff face
+        // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole
         let pan: Vec<u8> = s
             .cells
             .iter()
@@ -1951,6 +1968,8 @@ impl Baked {
                     4
                 } else if c.beach {
                     5
+                } else if c.trampled {
+                    10
                 } else if c.coast != 0 {
                     6 + c.coast
                 } else if c.cliff && c.water == DRY && c.mk == 0.0 {
@@ -2135,6 +2154,7 @@ impl Baked {
             c.lahar = self.pan.get(k).is_some_and(|&v| v == 3);
             c.delta = self.pan.get(k).is_some_and(|&v| v == 4);
             c.beach = self.pan.get(k).is_some_and(|&v| v == 5);
+            c.trampled = self.pan.get(k).is_some_and(|&v| v == 10);
             c.coast = match self.pan.get(k) {
                 Some(&v) if (7..=9).contains(&v) => v - 6,
                 _ => 0,
