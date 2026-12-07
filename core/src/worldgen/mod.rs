@@ -25,6 +25,7 @@ pub mod rivers;
 pub mod rugged;
 pub mod savanna;
 pub mod tile;
+pub mod tropical;
 pub mod v2;
 pub mod valleys;
 pub mod volcano;

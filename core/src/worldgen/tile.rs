@@ -206,6 +206,7 @@ pub fn window_with(
             s.pan = o.pan;
             s.kdry = o.kdry;
             s.trampled = o.trampled;
+            s.swamp = o.swamp;
             s.lahar = o.lahar;
             s.delta = o.delta;
             s.beach = o.beach;
@@ -307,6 +308,7 @@ pub fn site(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,
@@ -506,6 +508,8 @@ pub struct CellOut {
     pub kdry: bool,
     /// Trampled bare ground around a savanna waterhole (2c-4f).
     pub trampled: bool,
+    /// A swampy creek floor between rainforest domes (2c-4g, Atlas JSW).
+    pub swamp: bool,
     /// On a lahar floor (detail pass, 2c-4d).
     pub lahar: bool,
     /// On a delta's new land (detail pass, 2c-4e): marsh where wet enough, never beach.
@@ -582,6 +586,7 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,
@@ -930,6 +935,7 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,

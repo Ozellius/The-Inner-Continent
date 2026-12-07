@@ -191,6 +191,8 @@ pub struct Site {
     pub kdry: bool,
     /// Trampled bare ground around a savanna waterhole (2c-4f).
     pub trampled: bool,
+    /// A swampy creek floor between rainforest domes (2c-4g).
+    pub swamp: bool,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
     pub lahar: bool,
     /// On a delta's new land (2c-4e): marsh where wet enough, never beach.
@@ -322,7 +324,16 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         )
         .min((t + 6.0) / 1.0)
         .min(if s.kdry { -1.0 } else { 1.0 })
-        .min(-rock_m);
+        .min(-rock_m)
+        // multi-convex rainforest country (2c-4g, Atlas: no wetland block where the creek
+        // floors are swampy): marsh only on those floors
+        .min(
+            if super::tropical::k(g, x, y) > super::tropical::K_MIN && !s.swamp {
+                -1.0
+            } else {
+                1.0
+            },
+        );
     let beach_m = if s.beach || (s.near_sea && !s.delta && s.e < 0.004 && s.slope < 0.12) {
         1.0
     } else {
@@ -405,7 +416,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_GRAVEL
     } else if s.moraine {
         G_MORAINE
-    } else if s.drained {
+    } else if s.drained || s.swamp {
         G_MARSH
     } else if marsh_m > 0.0 {
         if t0 < 4.0 { G_BOG } else { G_MARSH }

@@ -237,6 +237,17 @@ pub fn write_tiles(
     fs::write(dir.join("vden.u8"), &vden)?;
     fs::write(dir.join("trees.u8"), &trees)?;
     fs::write(dir.join("form.u8"), &form)?;
+    // 5 m contours (index 20 m) in low rainforest country (2c-4g, Atlas: relief under 160 m),
+    // read on a 100 m grid
+    let fine: Vec<u8> = (0..m * m)
+        .map(|k| {
+            let (i, j) = ((k % m) / 5 * 5 + 2, (k / m) / 5 * 5 + 2);
+            let x = (ti0 * CELLS + i) as f64 * super::tile::CELL_KM;
+            let y = (tj0 * CELLS + j) as f64 * super::tile::CELL_KM;
+            u8::from(super::tropical::fine_contours(g, x, y))
+        })
+        .collect();
+    fs::write(dir.join("fine.u8"), &fine)?;
     fs::write(dir.join("alp.u8"), &alp)?;
     fs::write(dir.join("dune.u8"), &dune)?;
     fs::write(dir.join("slip.u8"), &slip)?;
