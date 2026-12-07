@@ -72,6 +72,11 @@ Add items as they are found. Do not remove an item without recording what happen
 | W62 | Lagoon marsh has no tidal creeks yet, and the Atlas coastal swamp with hill islands (pripri) is not ported | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 8 95 (count 4) | Wetlands part 2 |
 | W63 | Long lakes between ridges need a river of 30 m or more in country under 750 mm: rare on 100 km worlds (a through river helps) | `G3_S100_R1_T12_P700_C1_W6_Astable_D0.6_Y0.5` window 64 43 (count 4), `WET_KIND=ilmen` | Wetlands |
 | W64 | Wetland kinds change along a sharp line where the climate crosses a threshold (the Atlas has one kind per sheet) | Worlds with a cold or hot gradient across wet lowland | Wetlands |
+| W65 | Oxbow lakes overlap other lakes and ponds instead of merging with them (user, 7 Dec) | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 93 72 (count 4) | Oxbows |
+| W66 | Oxbow arcs are always about two thirds of a circle: the arc length should vary (user, 7 Dec) | Same | Oxbows |
+| W67 | Big oxbows should keep their old banks (scroll bars, the old channel's edges) (user, 7 Dec) | `G3_S100_R1_T12_P700_C1_W6_Astable_D0.6_Y0.5` window 64 43 (count 4) | Oxbows |
+| W68 | Oxbow lakes are as wide as the river that cut them; a cut-off loop silts up, so it should be narrower (user, 7 Dec) | Same | Oxbows |
+| W69 | Lagoon marsh must keep to low ground (care with height), and lagoons beside sea cliffs look wrong (user, 7 Dec; tidal creeks and the coastal swamp may fix part of it) | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 8 95 (count 4) | Wetlands part 2 |
 
 ## Process
 
