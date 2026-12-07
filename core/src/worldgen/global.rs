@@ -723,7 +723,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 1.0
             } else {
                 0.15
-            } + 1.6 * dry_k(f64::from(p[k]));
+            } + 1.6 * dry_k(f64::from(p[k]))
+                // the savanna's long dry season: its smaller rivers are sand rivers (2c-4f)
+                + super::savanna::dry_season_need(f64::from(t[k]), f64::from(p[k]));
             (f64::from(q[k]) / perm) as f32
         })
         .collect();

@@ -48,6 +48,8 @@ pub const G_LAP: u8 = 23;
 pub const G_LAVA: u8 = 8;
 /// Volcanic sand and ash (2c-4d): lahar floors and the ash flats around an active vent.
 pub const G_ASH: u8 = 11;
+/// Tidal mud (mangrove coasts and mudflats, 2c-4e part 2).
+pub const G_MUD: u8 = 24;
 
 /// Vegetation codes (rows of vegetation_types.csv).
 pub const V_NONE: u8 = 0;
@@ -61,6 +63,7 @@ pub const V_REEDS: u8 = 7;
 pub const V_HEATH: u8 = 8;
 pub const V_KRUMMHOLZ: u8 = 9;
 pub const V_SWAMPFOREST: u8 = 10;
+pub const V_MANGROVE: u8 = 11;
 
 /// A vegetation type, as the data gives it.
 #[derive(Clone, Debug, Deserialize)]
@@ -106,6 +109,8 @@ pub fn ground_types() -> &'static [GroundType] {
 pub const F_BROADLEAF: u8 = 0;
 pub const F_CONIFER: u8 = 1;
 pub const F_TROPICAL: u8 = 2;
+/// Flat-topped thorn trees of the savanna (2c-4f, Atlas acacia).
+pub const F_THORN: u8 = 3;
 
 /// The cover of one cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,6 +167,10 @@ pub struct Site {
     pub perm_w: f64,
     /// Distance to the nearest stream of any kind (intermittent too), km, searched to 0.25 km.
     pub any_d: f64,
+    /// Distance to the nearest seasonal stream beyond its half-width, km (1.0 when none within
+    /// 0.25 km), and its width, m.
+    pub seas_d: f64,
+    pub seas_w: f64,
     /// Lake or sea within about 60 m, and sea within about 40 m.
     pub near_still: bool,
     pub near_sea: bool,
@@ -180,12 +189,16 @@ pub struct Site {
     pub pan: bool,
     /// On a limestone hollow filled dry: its water sinks away, so no marsh (2c-4c, Atlas KDRY).
     pub kdry: bool,
+    /// Trampled bare ground around a savanna waterhole (2c-4f).
+    pub trampled: bool,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
     pub lahar: bool,
     /// On a delta's new land (2c-4e): marsh where wet enough, never beach.
     pub delta: bool,
     /// Sand of a barrier bar (2c-4e).
     pub beach: bool,
+    /// Hot coasts (2c-4e part 2): 1 mangrove, 2 mudflat, 3 reef, 0 none.
+    pub coast: u8,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
@@ -213,6 +226,21 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         1 => return Cover::bare(G_ICE),
         2 => return Cover::bare(G_ICEFALL),
         _ => {}
+    }
+    // hot coasts (2c-4e part 2): mangrove forest on tidal mud, bare mudflats
+    if s.coast == 2 {
+        return Cover::bare(G_MUD);
+    }
+    if s.coast == 1 {
+        let ty = &veg_types()[V_MANGROVE as usize];
+        let z = fbm(s.x / 0.2, s.y / 0.2, sd + 790.0, 3);
+        return Cover {
+            ground: G_MUD,
+            veg: V_MANGROVE,
+            density: ty.density_min + (ty.density_max - ty.density_min) * z.clamp(0.0, 1.0),
+            trees: 0.0,
+            form: F_TROPICAL,
+        };
     }
     let (x, y) = (s.x, s.y);
     let n = g.n;
@@ -274,7 +302,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // the heat dries the open ground: marsh needs more rain away from water, and gathers along
     // the drainage lines, seasonal streams included.
     let hot = smoothc(14.0, 20.0, t);
-    let near_w = near_w || (hot > 0.5 && s.any_d < 0.06);
+    // (2c-4f, Proposed: only in the wetter savanna, from about 900 mm, where such wet hollows
+    // (dambos) belong; in drier savanna the drainage lines are dry sand most of the year)
+    let near_w = near_w || (hot > 0.5 && s.any_d < 0.06 && p > 900.0);
     let p_need = 550.0 + 300.0 * hot * smoothc(1600.0, 1100.0, p);
     let marsh_m = ((0.05 - s.slope) / 0.012)
         .min(
@@ -342,6 +372,17 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         && s.slope < 0.2
         && geo.till > 0.35
         && fbm(x / 0.12, y / 0.12, sd + 776.0, 2) > 0.62 - 0.12 * smoothc(0.35, 0.8, geo.till);
+    // savanna (2c-4f): a seasonal stream from 1 m wide is a sand river, its sand bed reaching
+    // a channel's width, at least 20 m, beyond each bank (Atlas sandBed: about 45 m wide);
+    // trampled bare ground by a waterhole
+    let sav = super::savanna::mask(t0, p);
+    let sand_bed = sav > 0.5
+        && s.seas_w >= super::savanna::SAND_RIVER_W
+        && s.seas_d < (s.seas_w / 1000.0).max(0.02)
+        && (s.wet_cell || s.slope < 0.2);
+    if s.trampled {
+        return Cover::bare(G_SOIL);
+    }
     let ground = if fresh_lava {
         G_LAVA
     } else if s.beach {
@@ -358,6 +399,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_ASH
     } else if s.pan {
         G_SALT
+    } else if sand_bed {
+        G_SAND
     } else if s.bed || s.outwash {
         G_GRAVEL
     } else if s.moraine {
@@ -425,6 +468,30 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         let z = fbm(x / 0.2, y / 0.2, sd + 740.0 + so, 3);
         ty.density_min + (ty.density_max - ty.density_min) * ((z - 0.3) / 0.4).clamp(0.0, 1.0)
     };
+    // gallery forest along the savanna's sand rivers and rivers (Atlas galleryM: a belt from
+    // the bed's edge out to about 130 m from the channel, with a ragged outer edge). Flat
+    // banks flood in the wet season, so the belt widens there (up to ~350 m); breaches
+    // (grass glades) cut through it from the edge, sometimes down to the bed.
+    let flat = smoothc(0.06, 0.01, s.slope);
+    let rag = fbm(x / 0.2, y / 0.2, sd + 1655.0, 2) + 0.5 * fbm(x / 0.05, y / 0.05, sd + 1657.0, 2);
+    let reach = (0.03 + 0.05 * rag + flat * 0.24 * fbm(x / 0.4, y / 0.4, sd + 1658.0, 3))
+        * smoothc(0.32, 0.44, fbm(x / 0.22, y / 0.22, sd + 1656.0, 3)).max(0.15);
+    let gallery = sav > 0.5
+        && matches!(ground, G_SOIL | G_MARSH)
+        && s.slope < 0.2
+        && ((s.seas_w >= super::savanna::SAND_RIVER_W
+            && s.seas_d < (s.seas_w / 1000.0).max(0.02) + reach)
+            || (s.perm_w >= super::savanna::SAND_RIVER_W && s.perm_d < reach));
+    if gallery {
+        let ty = &veg_types()[V_FOREST as usize];
+        return Cover {
+            ground: G_SOIL,
+            veg: V_FOREST,
+            density: 0.75f64.clamp(ty.density_min, ty.density_max),
+            trees: 0.0,
+            form: F_BROADLEAF,
+        };
+    }
     if for_m > 0.0 || (marsh_m > 0.0 && for_m > -0.5 && t > 16.0 && p > 1400.0) {
         // density falls towards the edge: the outer belt is open woodland
         let d0 = ((p - 250.0) / 750.0).clamp(0.3, 1.0)
@@ -496,12 +563,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         trees = 0.0;
     }
     trees *= smoothc(0.1, 0.35, s.ice_d);
+    // the savanna's open ground: flat-topped thorn trees (the drawing also strews termite
+    // mounds over it)
+    let open_sav = sav > 0.3 && matches!(v, V_STEPPE | V_GRASS | V_SCRUB);
     Cover {
         ground,
         veg: v,
         density: veg_d(v, f64::from(v) * 7.0),
         trees: trees.clamp(0.0, 1.0),
-        form,
+        form: if open_sav { F_THORN } else { form },
     }
 }
 
@@ -535,6 +605,7 @@ mod tests {
             (G_SAND, "sand"),
             (G_WATER, "water"),
             (G_BEACH, "beach"),
+            (G_MUD, "mud"),
             (G_BOG, "bog"),
             (G_ICE, "ice"),
             (G_ICEFALL, "icefall"),
@@ -561,6 +632,7 @@ mod tests {
             (V_HEATH, "heath"),
             (V_KRUMMHOLZ, "krummholz"),
             (V_SWAMPFOREST, "swampforest"),
+            (V_MANGROVE, "mangrove"),
         ] {
             assert_eq!(v[code as usize].id, id, "vegetation code {code}");
         }

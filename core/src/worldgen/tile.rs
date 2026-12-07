@@ -70,6 +70,8 @@ pub struct Cells {
     pub cliff: Vec<u8>,
     /// On a cap's cliff: the height of its top edge, km (0 elsewhere).
     pub cap: Vec<f32>,
+    /// Hot coasts (2c-4e part 2): 1 mangrove, 2 mudflat, 3 reef (see `CellOut::coast`).
+    pub coast: Vec<u8>,
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
@@ -125,6 +127,7 @@ pub fn window_with(
         dune: vec![0; nx * ny],
         slip: vec![0; nx * ny],
         cliff: vec![0; nx * ny],
+        coast: vec![0; nx * ny],
         cap: vec![0.0; nx * ny],
     };
     let outs: Vec<CellOut> = (0..nx * ny)
@@ -202,9 +205,11 @@ pub fn window_with(
             s.drained = o.drained;
             s.pan = o.pan;
             s.kdry = o.kdry;
+            s.trampled = o.trampled;
             s.lahar = o.lahar;
             s.delta = o.delta;
             s.beach = o.beach;
+            s.coast = o.coast;
             s.bad = o.bad != 0;
             s.polygons = o.polygons;
             s.debris = o.debris;
@@ -213,6 +218,7 @@ pub fn window_with(
             c.dune[k] = o.dune.round().clamp(0.0, 255.0) as u8;
             c.slip[k] = o.slip;
             c.cliff[k] = u8::from(o.cliff);
+            c.coast[k] = o.coast;
             c.cap[k] = o.cap;
             if o.cliff {
                 s.lf_rock = 1.0;
@@ -263,7 +269,8 @@ pub fn site(
         None => (1.0, 0.0),
     };
     let lfa = landforms::at(lf, g, net, x, y, sd);
-    let (perm_d, perm_w, any_d) = streams_near(wnet, cx / CELLS, cy / CELLS, x, y, 0.25);
+    let (perm_d, perm_w, any_d, seas_d, seas_w) =
+        streams_near(wnet, cx / CELLS, cy / CELLS, x, y, 0.25);
     let near = |r: f64, f: &dyn Fn(usize) -> bool| {
         [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
             .iter()
@@ -283,6 +290,8 @@ pub fn site(
         perm_d,
         perm_w,
         any_d,
+        seas_d,
+        seas_w,
         near_still: near(0.06, &|k| g.sea[k] != 0 || g.lake[k] != 0),
         near_sea: near(0.04, &|k| g.sea[k] != 0),
         lf_rock: lfa
@@ -297,9 +306,11 @@ pub fn site(
         drained: false,
         pan: false,
         kdry: false,
+        trampled: false,
         lahar: false,
         delta: false,
         beach: false,
+        coast: 0,
         bad: false,
         polygons: false,
         debris: false,
@@ -342,8 +353,19 @@ fn mask(g: &Global, m: impl Fn(usize) -> bool, fx: f64, fy: f64) -> f64 {
 /// Distances to stream lines within `r` km, searched over the 3 × 3 tiles around (their lists
 /// hold every reach passing within about 90 m of them): (nearest stream running all year,
 /// beyond its half-width, km; its width, m; nearest stream of any kind, km). 1.0 when none.
-fn streams_near(net: &Network, ti: usize, tj: usize, x: f64, y: f64, r: f64) -> (f64, f64, f64) {
+/// (distance and width of the nearest stream running all year, distance to any stream, distance
+/// and width of the seasonal one whose bed comes nearest): km and m, 1 km and 0 m when none
+/// within `r`.
+fn streams_near(
+    net: &Network,
+    ti: usize,
+    tj: usize,
+    x: f64,
+    y: f64,
+    r: f64,
+) -> (f64, f64, f64, f64, f64) {
     let (mut pd, mut pw, mut ad) = (1.0f64, 0.0f64, 1.0f64);
+    let (mut sdd, mut sw) = (1.0f64, 0.0f64);
     let mut seen: Vec<u32> = Vec::new();
     for dj in -1i64..=1 {
         for di in -1i64..=1 {
@@ -378,15 +400,22 @@ fn streams_near(net: &Network, ti: usize, tj: usize, x: f64, y: f64, r: f64) -> 
                         continue;
                     }
                     ad = ad.min(d);
-                    if p.f + (q.f - p.f) * t >= 1.0 && d < pd {
-                        pd = d;
-                        pw = w;
+                    if p.f + (q.f - p.f) * t >= 1.0 {
+                        if d < pd {
+                            pd = d;
+                            pw = w;
+                        }
+                    } else if d - (w / 1000.0).max(0.02) < sdd - (sw / 1000.0).max(0.02) {
+                        // the seasonal stream whose bed (a channel's width, at least 20 m,
+                        // beyond each bank: a savanna sand river) comes nearest
+                        sdd = d;
+                        sw = w;
                     }
                 }
             }
         }
     }
-    (pd, pw, ad)
+    (pd, pw, ad, sdd, sw)
 }
 
 /// The nearest channel within its banks' reach: (distance km, water level km, width m, flow,
@@ -475,12 +504,17 @@ pub struct CellOut {
     pub pan: bool,
     /// On a limestone hollow filled dry (detail pass, Atlas KDRY): no marsh.
     pub kdry: bool,
+    /// Trampled bare ground around a savanna waterhole (2c-4f).
+    pub trampled: bool,
     /// On a lahar floor (detail pass, 2c-4d).
     pub lahar: bool,
     /// On a delta's new land (detail pass, 2c-4e): marsh where wet enough, never beach.
     pub delta: bool,
     /// Beach sand laid by the coast step (a sand barrier, 2c-4e).
     pub beach: bool,
+    /// Hot coasts (coast step, 2c-4e part 2): 1 mangrove forest on tidal mud, 2 bare mudflat,
+    /// 3 a fringing reef (a sea cell); 0 none.
+    pub coast: u8,
     /// Bare badland clay (detail pass): its colour set, 0 none (see `badlands`).
     pub bad: u8,
     /// Tilted-bed coordinate on badland clay, or `badlands::NO_BED`.
@@ -547,9 +581,11 @@ pub fn cell_stage(
         drained: false,
         pan: false,
         kdry: false,
+        trampled: false,
         lahar: false,
         delta: false,
         beach: false,
+        coast: 0,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: false,
@@ -893,9 +929,11 @@ pub fn cell_stage(
         drained: ca.drained && water == DRY,
         pan: false,
         kdry: false,
+        trampled: false,
         lahar: false,
         delta: false,
         beach: false,
+        coast: 0,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,

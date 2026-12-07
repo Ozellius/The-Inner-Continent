@@ -33,6 +33,13 @@
 //!   the sea it takes that slope; the Atlas lays it flat at sea level there). 3 to 5
 //!   distributaries fan out from the apex to the sea, and the river itself carries on from its
 //!   old mouth to the new front. The new land is marsh where the climate is wet enough.
+//!
+//! **Fjords** (part 2, Proposed; landmark reference "Fjord and hanging valleys"): a river of
+//! 3 km² or more reaching the sea in a trough of the last cold age, among mountains (ground
+//! above 600 m within 3 km), is drowned along the trough for up to 3 + 0.5 √A km (14 km at
+//! most): a sill at the mouth (30 % of the depth), a basin 80 to 220 m deep inside, shoaling at
+//! the head; about 120 m + 12 m √A wide each side at the mouth, narrowing inland; walls of
+//! about 55 degrees above the water. Estuaries and deltas keep the 20 km² threshold.
 
 use super::detail::{area, chamfer, route};
 use super::global::Global;
@@ -161,7 +168,7 @@ struct Mouth {
     w: f64,
 }
 
-/// The trunks that reach the sea near the box (km), each with about 4 km of its course.
+/// The trunks that reach the sea near the box (km), each with about 14 km of its course.
 fn mouths(g: &Global, net: &Network, bx: (f64, f64, f64, f64)) -> Vec<Mouth> {
     let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
     let gk = g.m / 1000.0;
@@ -192,7 +199,7 @@ fn mouths(g: &Global, net: &Network, bx: (f64, f64, f64, f64)) -> Vec<Mouth> {
                 .sum::<f64>()
         };
         let mut guard = 0;
-        while len(&pts) < 4.0 && guard < 60 {
+        while len(&pts) < 14.0 && guard < 200 {
             guard += 1;
             let Some(up) = ends.get(&key(&pts[0])) else {
                 break;
@@ -220,6 +227,27 @@ fn mouths(g: &Global, net: &Network, bx: (f64, f64, f64, f64)) -> Vec<Mouth> {
         });
     }
     out
+}
+
+/// The highest ground within 3 km of (x, y), km.
+pub fn relief_near(g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    let r = (3.0 / gk) as i64;
+    let (ci, cj) = ((x / gk) as i64, (y / gk) as i64);
+    let mut m = 0.0f64;
+    for dj in (-r..=r).step_by(2) {
+        for di in (-r..=r).step_by(2) {
+            let (i, j) = (ci + di, cj + dj);
+            if i < 0 || j < 0 || i >= g.n as i64 || j >= g.n as i64 || di * di + dj * dj > r * r {
+                continue;
+            }
+            let k = j as usize * g.n + i as usize;
+            if g.sea[k] == 0 {
+                m = m.max(f64::from(g.e[k]));
+            }
+        }
+    }
+    m
 }
 
 /// The soft-rock share of the land within 2 km (volcanic counts half), from the 100 m grid.
@@ -307,6 +335,7 @@ pub fn build(
     ny: usize,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+    lf: &super::landforms::Landforms,
 ) -> Vec<Vec<RPoint>> {
     let n = nx * ny;
     let ck = CELL_KM;
@@ -490,7 +519,7 @@ pub fn build(
     for (mi, m) in mo.iter().enumerate() {
         let p = &m.pts;
         let last = p.len() - 1;
-        if last < 8 || m.area < 20.0 {
+        if last < 8 || m.area < 3.0 {
             continue;
         }
         let mouth = p[last];
@@ -499,6 +528,77 @@ pub fn build(
         let delta = h2(sa, 1.0, sd + 1526.0) < chance && st.at(g, mouth.x, mouth.y).0 != CLIFF;
         let spc = 0.02; // the traced points are 20 m apart
         let sqa = m.area.sqrt();
+        // fjord (2c-4e part 2; landmark reference "Fjord and hanging valleys", Proposed): a
+        // trough the glaciers of the last cold age cut down to the sea is drowned. The glacier
+        // dug its floor below sea level and left a sill of rock and moraine at its mouth, so the
+        // fjord is shallow at the mouth, deep inside, and shoals at its head where the river
+        // comes in; its walls stay steep. It runs up the trough as long as the trough lasts,
+        // at most 3 + 0.5 √A km (A in km²), 14 km.
+        // only among mountains: glaciers confined in deep valleys dig below sea level, while
+        // ice spreading over low country leaves a low, broken coast instead
+        let tr0 = lf.cold.ice_at(g, mouth.x, mouth.y).1;
+        if tr0 > 0.4 && relief_near(g, mouth.x, mouth.y) > 0.6 {
+            let mut lf_n = 0usize;
+            let mut acc = 0.0;
+            let lmax = (3.0 + 0.5 * sqa).min(14.0);
+            while lf_n < last {
+                let a = p[last - lf_n];
+                let b = p[last - lf_n - 1];
+                acc += hypot(a.x - b.x, a.y - b.y);
+                if acc > lmax || lf.cold.ice_at(g, b.x, b.y).1 < 0.3 {
+                    break;
+                }
+                lf_n += 1;
+            }
+            if std::env::var("COAST_DBG").is_ok() {
+                eprintln!(
+                    "fjord mouth ({:.2},{:.2}) A {:.0} trough {tr0:.2} length {acc:.1} km",
+                    mouth.x, mouth.y, m.area
+                );
+            }
+            if acc > 1.0 {
+                let dmax = (80.0 + 160.0 * tr0).min(220.0) / 1000.0;
+                let mut jj = last - lf_n;
+                while jj <= last {
+                    let pp = p[jj];
+                    // s: 0 at the mouth, 1 at the head
+                    let s4 = (last - jj) as f64 / lf_n.max(1) as f64;
+                    let depth =
+                        dmax * (0.3 + 0.7 * smoothc(0.0, 0.2, s4)) * (1.0 - smoothc(0.7, 1.0, s4))
+                            + 0.003;
+                    let half = (0.12 + 0.012 * sqa) * (1.0 - 0.55 * s4);
+                    for k in around(pp.x, pp.y, half * 3.0) {
+                        let (x, y) = pos(k);
+                        let c = &cells[k];
+                        if matches!(c.water, SEA | LAKE) || c.ice != 0 {
+                            continue;
+                        }
+                        let w = half * (0.85 + 0.3 * fbm(x / 0.4, y / 0.4, sd + 1540.0, 2));
+                        let d = hypot(x - pp.x, y - pp.y);
+                        // under water a rounded floor; above, walls of about 55 degrees
+                        let target = if d < w {
+                            -depth * (1.0 - (d / w) * (d / w))
+                        } else {
+                            (d - w) * 1.4
+                        };
+                        if target < f64::from(c.e) {
+                            let c = &mut cells[k];
+                            c.e = target as f32;
+                            if target <= 0.0 {
+                                c.water = SEA;
+                                c.e = c.e.min(-0.0015);
+                                c.beach = false;
+                            }
+                        }
+                    }
+                    jj += 2;
+                }
+                continue;
+            }
+        }
+        if m.area < 20.0 {
+            continue;
+        }
         if std::env::var("COAST_DBG").is_ok() && !delta {
             eprintln!(
                 "estuary mouth ({:.2},{:.2}) A {:.0} w {:.1}",
@@ -690,5 +790,227 @@ pub fn build(
             lines.push(pts);
         }
     }
+    hot_coasts(g, &st, cells, cx0, cy0, nx, ny, sd, wt);
     lines
+}
+
+/// The farthest the mangrove reaches inland, km.
+const MANGROVE_MAX: f64 = 15.0;
+
+/// Hot coasts (2c-4e part 2; landmark reference "Mangrove coast and reef flat", Atlas test
+/// sheet ~1990; Proposed): on hot (19 to 22 °C and up), wet (700 to 1000 mm and up), low coasts
+/// that are not cliff coasts, mudflats about 170 m wide on the sea side, mangrove forest over
+/// all the low ground the spring tides reach (kilometres wide on a flat coast or delta, a
+/// fringe on a steeper shore), salt flats in patches just above it (not on the wettest
+/// coasts), tidal creeks branching through mud and mangrove, and a fringing reef about 470 m
+/// offshore where the sea is warmest (22 °C and up), never off a river mouth (river silt
+/// kills coral).
+#[allow(clippy::too_many_arguments)]
+fn hot_coasts(
+    g: &Global,
+    st: &Styles,
+    cells: &mut [CellOut],
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+) {
+    let n = nx * ny;
+    let ck = CELL_KM;
+    let (x0, y0) = (cx0 as f64 * ck, cy0 as f64 * ck);
+    let pos = |k: usize| {
+        (
+            x0 + ((k % nx) as f64 + 0.5) * ck,
+            y0 + ((k / nx) as f64 + 0.5) * ck,
+        )
+    };
+    let gk = g.m / 1000.0;
+    let clim = |x: f64, y: f64| {
+        let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+        (
+            super::cover::lin(&g.t, g.n, fx, fy),
+            super::cover::lin(&g.p, g.n, fx, fy),
+        )
+    };
+    let mk: Vec<f64> = (0..n)
+        .map(|k| {
+            let (x, y) = pos(k);
+            if st.at(g, x, y).0 == CLIFF {
+                return 0.0;
+            }
+            let (t, p) = clim(x, y);
+            smoothc(19.0, 22.0, t) * smoothc(700.0, 1000.0, p)
+        })
+        .collect();
+    if mk.iter().all(|&v| v < 0.5) {
+        return;
+    }
+    let dist = |cells: &[CellOut], seed: &dyn Fn(&CellOut) -> bool| {
+        let mut d: Vec<f64> = cells
+            .iter()
+            .map(|c| if seed(c) { 0.0 } else { 1e9 })
+            .collect();
+        let mut v = vec![0.0; n];
+        chamfer(&mut d, &mut v, nx, ny);
+        d
+    };
+    let dl = dist(cells, &|c: &CellOut| c.water == SEA);
+    let ds = dist(cells, &|c: &CellOut| c.water != SEA);
+    let dr = dist(cells, &|c: &CellOut| c.water == RIVER);
+    // 1. mudflats on the sea side of the shore
+    for k in 0..n {
+        let (x, y) = pos(k);
+        if cells[k].water == SEA
+            && mk[k] > 0.5
+            && ds[k] < 0.17 * (0.7 + 0.6 * fbm(x / 0.4, y / 0.4, sd + 1560.0, 2))
+        {
+            let c = &mut cells[k];
+            c.water = DRY;
+            c.e = 0.0001;
+            c.coast = 2;
+            c.beach = false;
+        }
+    }
+    // 2. mangrove (user, 7 Dec: kilometres wide where the land allows): the forest fills the
+    // ground the spring tides reach (TD2: high spring water about 2.1 m above the sea on an
+    // open coast, up to 3.5 m within 2 km of a river, where the estuary raises the tide),
+    // filled from the sea over the low land, up to `MANGROVE_MAX` km; on a steeper shore a
+    // fringe up to about 550 m from the sea on land under 4 m (Proposed)
+    let hw = |k: usize| {
+        let (x, y) = pos(k);
+        0.0021
+            + 0.0014 * smoothc(2.0, 0.5, dr[k])
+            + 0.0004 * (fbm(x / 0.5, y / 0.5, sd + 1561.0, 2) - 0.5)
+    };
+    let open = |c: &CellOut| c.water == DRY && c.coast == 0 && c.ice == 0 && !c.cliff;
+    let mut tide = vec![false; n];
+    let mut queue: Vec<usize> = cells
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.water == SEA || c.coast == 2)
+        .map(|(k, _)| k)
+        .collect();
+    let mut qi = 0;
+    while qi < queue.len() {
+        let k = queue[qi];
+        qi += 1;
+        let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+        for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let (ii, jj) = (i + di, j + dj);
+            if ii < 0 || jj < 0 || ii >= nx as i64 || jj >= ny as i64 {
+                continue;
+            }
+            let q = jj as usize * nx + ii as usize;
+            let c = &cells[q];
+            if tide[q]
+                || !open(c)
+                || mk[q] <= 0.5
+                || f64::from(c.e) >= hw(q)
+                || dl[q] > MANGROVE_MAX
+            {
+                continue;
+            }
+            tide[q] = true;
+            queue.push(q);
+        }
+    }
+    for k in 0..n {
+        let c = &cells[k];
+        let (x, y) = pos(k);
+        let fringe =
+            c.e < 0.004 && dl[k] < 0.55 * (0.75 + 0.5 * fbm(x / 0.45, y / 0.45, sd + 1564.0, 2));
+        if open(c) && mk[k] > 0.5 && (tide[k] || fringe) {
+            let c = &mut cells[k];
+            c.coast = 1;
+            c.beach = false;
+            if fringe {
+                c.e = c.e.min((0.0003 + 0.0025 * dl[k] / 0.55) as f32);
+            }
+            c.e = c.e.max(0.0003);
+        }
+    }
+    // 3. salt flats on the land just above the spring tides beside the mangrove, flooded only
+    // by the highest tides
+    let dm = dist(cells, &|c: &CellOut| c.coast == 1);
+    for k in 0..n {
+        let (x, y) = pos(k);
+        let c = &cells[k];
+        if open(c)
+            && mk[k] > 0.5
+            && dm[k] < 0.35
+            && f64::from(c.e) < hw(k) + 0.0015
+            && clim(x, y).1 < 2200.0
+            && fbm(x / 0.4, y / 0.4, sd + 1562.0, 2) > 0.45
+        {
+            cells[k].pan = true;
+        }
+    }
+    // 4. tidal creeks: the drainage of the mud and mangrove, with a little noise so it
+    // branches; a creek where it passes 0.008 km², wider from 0.04 km²
+    let zone = |c: &CellOut| matches!(c.coast, 1 | 2) && c.water == DRY;
+    let h: Vec<f64> = (0..n)
+        .map(|k| {
+            let (x, y) = pos(k);
+            let e = f64::from(cells[k].e);
+            if zone(&cells[k]) {
+                e + 0.0008 * fbm(x / 0.07, y / 0.07, sd + 1563.0, 3)
+            } else {
+                e
+            }
+        })
+        .collect();
+    let out: Vec<u8> = cells
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            let (i, j) = (k % nx, k / nx);
+            u8::from(c.water != DRY || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
+        })
+        .collect();
+    let rt = route(&h, &out, nx, ny, wt);
+    let a = area(&rt);
+    let mut creek = vec![false; n];
+    for k in 0..n {
+        if !zone(&cells[k]) {
+            continue;
+        }
+        let ak = f64::from(a[k]) * ck * ck;
+        if ak < 0.008 {
+            continue;
+        }
+        creek[k] = true;
+        if ak >= 0.04 {
+            let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+            for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (ii, jj) = (i + di, j + dj);
+                if ii >= 0 && jj >= 0 && ii < nx as i64 && jj < ny as i64 {
+                    let q = jj as usize * nx + ii as usize;
+                    if zone(&cells[q]) {
+                        creek[q] = true;
+                    }
+                }
+            }
+        }
+    }
+    for k in 0..n {
+        if creek[k] {
+            let c = &mut cells[k];
+            c.water = SEA;
+            c.e = -0.0008;
+            c.coast = 0;
+        }
+    }
+    // 5. a fringing reef offshore, never within 1.5 km of a river
+    for k in 0..n {
+        let (x, y) = pos(k);
+        if cells[k].water != SEA || mk[k] < 0.5 || dr[k] < 1.5 || clim(x, y).0 < 22.0 {
+            continue;
+        }
+        let at = 0.47 + 0.08 * (fbm(x / 0.5, y / 0.5, sd + 1564.0, 2) - 0.5);
+        if (ds[k] - at).abs() < 0.012 {
+            cells[k].coast = 3;
+        }
+    }
 }

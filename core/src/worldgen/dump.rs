@@ -177,6 +177,7 @@ pub fn write_tiles(
     let (mut trees, mut form) = (vec![0u8; m * m], vec![0u8; m * m]);
     let (mut dune, mut slip) = (vec![0u8; m * m], vec![0u8; m * m]);
     let mut cliff = vec![0u8; m * m];
+    let mut coast = vec![0u8; m * m];
     let mut cap = vec![0f32; m * m];
     // high mountains, for the drawing (Atlas `hiMtn`: alpine ground or glaciers near): the
     // rugged strength, or 1 near ice
@@ -222,6 +223,7 @@ pub fn write_tiles(
                     dune[k] = t.dune[b * CELLS + a];
                     slip[k] = t.slip[b * CELLS + a];
                     cliff[k] = t.cliff[b * CELLS + a];
+                    coast[k] = t.coast[b * CELLS + a];
                     cap[k] = t.cap[b * CELLS + a];
                 }
             }
@@ -239,6 +241,9 @@ pub fn write_tiles(
     fs::write(dir.join("dune.u8"), &dune)?;
     fs::write(dir.join("slip.u8"), &slip)?;
     fs::write(dir.join("cliff.u8"), &cliff)?;
+    if coast.iter().any(|&v| v != 0) {
+        fs::write(dir.join("coast.u8"), &coast)?;
+    }
     write_f32(&dir.join("cap.f32"), &cap)?;
     // the tectonic strike, radians (karst pavement joints run along it, Atlas lapiaz)
     if ground.contains(&super::cover::G_LAP) {
@@ -434,6 +439,60 @@ pub fn write_tiles(
         dir.join("rivers.json"),
         format!("[{}]\n", lines.join(",\n")),
     )?;
+    // waterfalls along the streams routed on the 20 m surface, off the ice (the trunks keep
+    // the 100 m profile, which holds no ledge): [lip x, lip y, foot x, foot y (km from the
+    // corner), height m, tiers, kind (0 free fall, 1 tiered, 2 cascade, 3 dry fall), channel
+    // width m, labelled 1]
+    let flines: Vec<&[super::rivers::RPoint]> = sheet
+        .as_ref()
+        .map(|sh| sh.streams.iter().map(|l| l.as_slice()).collect())
+        .unwrap_or_default();
+    // the ledges the detail pass built first, then the falls over cliffs already there
+    let built = sheet
+        .as_ref()
+        .map(|sh| sh.falls.clone())
+        .unwrap_or_default();
+    let fl: Vec<String> = super::falls::merge(built, super::falls::find(flines.iter().copied()))
+        .iter()
+        .filter(|f| {
+            let (x, y) = (f.lip.0 - ti0 as f64, f.lip.1 - tj0 as f64);
+            x >= 0.0
+                && y >= 0.0
+                && x < count as f64
+                && y < count as f64
+                && ice_at(
+                    (f.lip.0 / super::tile::CELL_KM) as usize,
+                    (f.lip.1 / super::tile::CELL_KM) as usize,
+                ) == 0
+        })
+        .map(|f| {
+            use super::falls::Kind;
+            format!(
+                "[{:.4},{:.4},{:.4},{:.4},{:.0},{},{},{:.1},{}]",
+                f.lip.0 - ti0 as f64,
+                f.lip.1 - tj0 as f64,
+                f.foot.0 - ti0 as f64,
+                f.foot.1 - tj0 as f64,
+                f.h,
+                f.tiers,
+                match f.kind {
+                    Kind::Plunge => 0,
+                    Kind::Tiered => 1,
+                    Kind::Cascade => 2,
+                    Kind::Dry => 3,
+                },
+                f.w,
+                u8::from(f.label)
+            )
+        })
+        .collect();
+    if std::env::var("FALLS_DBG").is_ok() {
+        eprintln!("falls {}", fl.len());
+        for f in &fl {
+            eprintln!("  {f}");
+        }
+    }
+    fs::write(dir.join("falls.json"), format!("[{}]\n", fl.join(",\n")))?;
     fs::write(
         dir.join("meta.json"),
         format!("{{\"n\":{m},\"cell\":20,\"x0\":{ti0},\"y0\":{tj0}}}\n"),

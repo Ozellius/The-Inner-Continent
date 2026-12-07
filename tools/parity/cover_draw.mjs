@@ -22,8 +22,8 @@ const CLIFF = 1.68, CLIFF_V = 2.0;
 // cliffs above 1.05 s95, no contours above q98.5); these are those quantiles measured on 20 m mountain windows (T14, T20, 5 Dec)
 const S50 = 0.7, S85 = 1.3, S95 = 1.6;
 const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23, G_LAVA = 8, G_ASH = 11;
-const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
-const F_CONIFER = 1, F_TROPICAL = 2;
+const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10, V_MANG = 11, G_MUD = 24;
+const F_CONIFER = 1, F_TROPICAL = 2, F_THORN = 3;
 
 function hash(i, j, s) {
   let h = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(s | 0, 2246822519)) | 0;
@@ -94,6 +94,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   for (let k = 0; k < N * N; k++) {
     landOf[k] = k;
     if (W[k] !== 1 && W[k] !== 2 && W[k] !== 5 && W[k] !== 6) continue; // streams, rivers, seasonal beds, oxbows: drawn as lines
+    if (W[k] === 5 && G[k] === G_SAND) continue; // a sand river's bed shows its sand (2c-4f)
     const i = k % N, j = (k / N) | 0;
     search: for (let r = 1; r <= 4; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       const a = i + di, b = j + dj;
@@ -120,7 +121,12 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const dd = v === V_KRUMM ? Math.min(d, 0.3) : d;
       return dd > 0.64 ? C.forestDense : dd < 0.34 ? C.forestOpen : C.forest;
     }
+    if (v === V_MANG) return [169, 203, 166]; // mangrove (Atlas #A9CBA6)
+    if (g === 0 && v === 0) return [227, 215, 190]; // trampled ground by a waterhole (2c-4f, Atlas #E3D7BE)
+    if (g === G_MUD) return [220, 213, 195]; // tidal mud (Atlas C.mud #DCD5C3)
     if (v === V_RAIN) return fbm(wx / 0.4, wy / 0.4, 18) > 0.55 ? C.rainDeep : C.rain;
+    // wooded savanna (2c-4f, Atlas woodedSavanna #DFE2B2): the thorn-tree patches
+    if (F[k] === F_THORN && T[k] > 38 && (v === V_STEPPE || v === V_GRASS || v === V_SCRUB)) return [223, 226, 178];
     if (v === V_STEPPE) { if (fbm(wx / 0.45, wy / 0.45, 110) > 0.56) return C.steppeDark; if (fbm(wx / 0.35, wy / 0.35, 111) < 0.4) return C.steppeLight; return C.steppe; }
     if (v === V_SCRUB) return C.scrub;
     if (v === V_TUNDRA) return C.tundra;
@@ -337,13 +343,41 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const treeSym = (px, py, form, scattered) => {
     if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree, 0.88);
     else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic, 0.88);
+    else if (form === F_THORN) {
+      // a flat-topped thorn tree (Atlas acacia: fill #8A9A55, edge #5E6B37): a wide, low crown
+      const w = 2.3 * sc, h = 1.05 * sc;
+      for (let dy = -Math.ceil(h) - 1; dy <= Math.ceil(h) + 1; dy++) for (let dx = -Math.ceil(w) - 1; dx <= Math.ceil(w) + 1; dx++) {
+        const q = Math.hypot(dx / w, dy / h);
+        if (q <= 1.15) put(px + dx, py + dy, q > 0.8 ? [94, 107, 55] : [138, 154, 85], 0.9);
+      }
+    }
     else if (scattered) disc(px, py, sc * 1.1, C.savTree, 0.9);
     else ring(px, py, sc * 1.25, C.tree, 0.8);
   };
   // forest trees: density sets how many of the 25 m squares hold a symbol
   grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  // mangrove (2c-4e part 2, Atlas mangrove sheet): a crown over two arched stilt roots, on
+  // three of four 40 m squares; mudflats dotted
+  {
+    const MG = [63, 110, 74], u = sc * 0.5;
+    const q = (ax, ay, cx, cy, bx, by) => { let px0 = ax, py0 = ay; for (let t = 1; t <= 6; t++) { const s = t / 6, a = (1 - s) * (1 - s), b = 2 * s * (1 - s), c = s * s; const x = a * ax + b * cx + c * bx, y = a * ay + b * cy + c * by; line(px0, py0, x, y, MG, 0.85); px0 = x; py0 = y; } };
+    grid(40, 795, (k, r, px, py) => {
+      if (V[landOf[k]] !== V_MANG || r > 0.75) return;
+      const x = px - 2.2 * u, y = py + 1.6 * u;
+      q(x, y, x + u, y - 2.6 * u, x + 2.2 * u, y - 1.6 * u);
+      q(x + 2.2 * u, y - 1.6 * u, x + 3.4 * u, y - 2.6 * u, x + 4.4 * u, y);
+    });
+    grid(20, 796, (k, r, px, py) => { if (G[landOf[k]] === G_MUD && V[landOf[k]] !== V_MANG && r < 0.3) disc(px, py, 0.45 * sc, [168, 156, 130], 0.8); });
+    // the fringing reef: a dashed line of coral (Atlas #C98F7A)
+    if (cv.CO) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (cv.CO[j * N + i] !== 3 || hash(i + Math.round(cv.x0 * 50), j + Math.round(cv.y0 * 50), 797) > 0.45) continue;
+      disc((i + 0.5) * scale, (j + 0.5) * scale, 0.75 * sc, [201, 143, 122], 0.9);
+    }
+  }
   // scattered trees (lone trees, savanna, gallery)
   grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true); });
+  // termite mounds on the open savanna (Atlas: brown dots on a 65 m grid, about 1 in 8)
+  grid(65, 708, (k, r, px, py) => { if (F[k] !== F_THORN || T[k] > 38 || isWater(k) || r > 0.12) return; disc(px, py, 0.8 * sc, [176, 138, 90], 0.95); });
   // shrubs on scrub
   grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.035 + 0.35 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub, 0.9); });
   // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser
@@ -780,6 +814,49 @@ export function drawCover(cv, rivers, count, opts = {}) {
         line(cx - rr, cy - rr, cx, cy + rr * 0.6, SWC, 1); line(cx, cy + rr * 0.6, cx + rr, cy - rr, SWC, 1);
         disc(cx, cy + 1.6 * sc, 1.1 * sc, SWD);
       }
+    }
+  }
+  // waterfalls (Atlas ~663 to ~672): bars across the stream at the lip (free fall two, tiered
+  // one per tier, cascade three short ones), a plunge pool below a fall that does not end in
+  // water (a dashed rock pool below a dry fall), and the height in metres beside the lip
+  if (cv.FALLS) {
+    const FB = [31, 95, 153], FD = [122, 106, 88], LB = [42, 99, 160], LD = [106, 90, 72], POOL = [63, 134, 194];
+    // a 3 × 5 bitmap font for the digits and "m"
+    const GL = { 0: "111101101101111", 1: "010110010010111", 2: "111001111100111", 3: "111001111001111", 4: "101101111001001", 5: "111100111001111", 6: "111100111101111", 7: "111001001001001", 8: "111101111101111", 9: "111101111001111", m: "000000111111101" };
+    const text = (s, x, y, col) => {
+      const u = Math.max(1, Math.round(1.3 * sc));
+      const glyph = (c, ox, halo) => { const g = GL[c]; for (let r = 0; r < 5; r++) for (let q = 0; q < 3; q++) if (g[r * 3 + q] === "1") for (let a = 0; a < u; a++) for (let b = 0; b < u; b++) { const X = ox + q * u + a, Y = y + r * u + b; if (halo) { for (let hy = -1; hy <= 1; hy++) for (let hx = -1; hx <= 1; hx++) put(X + hx, Y + hy, [250, 250, 245], 0.85); } else put(X, Y, col); } };
+      for (const halo of [true, false]) { let ox = Math.round(x); for (const c of s) { if (c === " ") { ox += 2 * u; continue; } glyph(c, ox, halo); ox += 4 * u; } }
+    };
+    const placed = [];
+    for (const [lx, ly, fx, fy, h, tiers, kind, w, lab] of cv.FALLS) {
+      const px = lx / kmPx, py = ly / kmPx, qx = fx / kmPx, qy = fy / kmPx;
+      if (px < -20 || py < -20 || px > PX + 20 || py > PX + 20) continue;
+      const dx = qx - px, dy = qy - py, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, nx = -uy, ny = ux;
+      const hl = Math.max(3.2 * sc, w / 1000 / kmPx / 2 + 2.4 * sc), dry = kind === 3;
+      const offs = kind === 0 ? [0, 1.8 * sc] : kind === 2 ? [0, Math.min(dl, 6 * sc) / 2, Math.min(dl, 6 * sc)] : kind === 1 ? Array.from({ length: Math.min(tiers, 4) }, (_, t) => t * Math.max(dl, 3 * sc) / Math.min(tiers, 4)) : [0];
+      const sw = kind === 2 ? 0.75 : 1;
+      for (const o of offs) {
+        const cx = px + ux * o, cy = py + uy * o, hh = kind === 2 ? hl * 0.75 : hl;
+        for (const t of kind === 2 ? [0] : [-0.5, 0.5]) line(cx - nx * hh + ux * t, cy - ny * hh + uy * t, cx + nx * hh + ux * t, cy + ny * hh + uy * t, dry ? FD : FB, sw);
+      }
+      // the pool, unless the foot lies in a lake, the sea or a river
+      const rr = Math.min(Math.max(1.1 * sc + h / (kmPx * 1000 * 14), 1.3 * sc), 3.5 * sc), ox = qx + ux * rr * 0.5, oy = qy + uy * rr * 0.5;
+      const fi = Math.min(N - 1, Math.max(0, Math.floor(oy / scale))), fj = Math.min(N - 1, Math.max(0, Math.floor(ox / scale)));
+      const wetFoot = isWater(W[fi * N + fj]);
+      if (kind !== 2 && h >= 15 && !wetFoot) {
+        const nseg = 20;
+        for (let a = 0; a < nseg; a++) {
+          if (dry && a % 2) continue;
+          const t0 = a / nseg * 6.2832, t1 = (a + 1) / nseg * 6.2832;
+          line(ox + rr * Math.cos(t0), oy + rr * 0.75 * Math.sin(t0), ox + rr * Math.cos(t1), oy + rr * 0.75 * Math.sin(t1), dry ? FD : POOL, 0.8);
+        }
+        if (!dry) disc(ox, oy, rr * 0.6, C.water, 0.7);
+      }
+      // labels give way to a taller fall's label close by (the list comes tallest first)
+      const tx = px + nx * (hl + 3 * sc) + 1, ty = py + ny * (hl + 3 * sc) - 3 * sc;
+      // the height shows only on hover in the game (user, 7 Dec); review renders show it with --labels
+      if (opts.labels && lab && placed.every(([ax, ay]) => Math.hypot(ax - tx, ay - ty) > 40 * sc)) { placed.push([tx, ty]); text(`${Math.round(h)} m`, tx, ty, dry ? LD : LB); }
     }
   }
   return { rgb, PX };

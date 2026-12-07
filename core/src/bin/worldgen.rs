@@ -95,6 +95,50 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code] if cmd == "fjords" => {
+            // trunk rivers reaching the sea in a trough of the last cold age (fjord candidates)
+            let run = || -> Result<(), String> {
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let sd = settings.seed * 101.0;
+                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
+                let gk = g.m / 1000.0;
+                for (ri, r) in net.reaches.iter().enumerate() {
+                    let last = r.pts[r.pts.len() - 1];
+                    if !net.trunk.get(ri).copied().unwrap_or(false) || last.z != 0.0 {
+                        continue;
+                    }
+                    let k = ((last.y / gk) as usize).min(g.n - 1) * g.n
+                        + ((last.x / gk) as usize).min(g.n - 1);
+                    if g.sea[k] == 0 {
+                        continue;
+                    }
+                    let tr = lf.cold.ice_at(&g, last.x, last.y).1;
+                    if tr > 0.2 {
+                        println!(
+                            "{:.1} {:.1} trough {tr:.2} w {:.0} t {:.1} p {:.0} rel {:.0}",
+                            last.x,
+                            last.y,
+                            last.w,
+                            g.t[k],
+                            g.p[k],
+                            game_core::worldgen::coast::relief_near(&g, last.x, last.y) * 1000.0
+                        );
+                    }
+                }
+                Ok(())
+            };
+            match run() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code] if cmd == "landforms" => {
             let run = || -> Result<(), String> {
                 let settings = world::WorldSettings::parse(code)?;
