@@ -643,7 +643,7 @@ pub fn build_from(
     drop(sinks);
     tick("blind valleys");
     // 3f. coasts (2c-4e, Atlas stage 7): cliffs, sand barriers and lagoons, estuaries, deltas
-    let delta_lines = super::coast::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    let delta_lines = super::coast::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt, lf);
     tick("coasts");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)

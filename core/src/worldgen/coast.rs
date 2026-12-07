@@ -33,6 +33,13 @@
 //!   the sea it takes that slope; the Atlas lays it flat at sea level there). 3 to 5
 //!   distributaries fan out from the apex to the sea, and the river itself carries on from its
 //!   old mouth to the new front. The new land is marsh where the climate is wet enough.
+//!
+//! **Fjords** (part 2, Proposed; landmark reference "Fjord and hanging valleys"): a river of
+//! 3 km² or more reaching the sea in a trough of the last cold age, among mountains (ground
+//! above 600 m within 3 km), is drowned along the trough for up to 3 + 0.5 √A km (14 km at
+//! most): a sill at the mouth (30 % of the depth), a basin 80 to 220 m deep inside, shoaling at
+//! the head; about 120 m + 12 m √A wide each side at the mouth, narrowing inland; walls of
+//! about 55 degrees above the water. Estuaries and deltas keep the 20 km² threshold.
 
 use super::detail::{area, chamfer, route};
 use super::global::Global;
@@ -161,7 +168,7 @@ struct Mouth {
     w: f64,
 }
 
-/// The trunks that reach the sea near the box (km), each with about 4 km of its course.
+/// The trunks that reach the sea near the box (km), each with about 14 km of its course.
 fn mouths(g: &Global, net: &Network, bx: (f64, f64, f64, f64)) -> Vec<Mouth> {
     let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
     let gk = g.m / 1000.0;
@@ -192,7 +199,7 @@ fn mouths(g: &Global, net: &Network, bx: (f64, f64, f64, f64)) -> Vec<Mouth> {
                 .sum::<f64>()
         };
         let mut guard = 0;
-        while len(&pts) < 4.0 && guard < 60 {
+        while len(&pts) < 14.0 && guard < 200 {
             guard += 1;
             let Some(up) = ends.get(&key(&pts[0])) else {
                 break;
@@ -220,6 +227,27 @@ fn mouths(g: &Global, net: &Network, bx: (f64, f64, f64, f64)) -> Vec<Mouth> {
         });
     }
     out
+}
+
+/// The highest ground within 3 km of (x, y), km.
+pub fn relief_near(g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    let r = (3.0 / gk) as i64;
+    let (ci, cj) = ((x / gk) as i64, (y / gk) as i64);
+    let mut m = 0.0f64;
+    for dj in (-r..=r).step_by(2) {
+        for di in (-r..=r).step_by(2) {
+            let (i, j) = (ci + di, cj + dj);
+            if i < 0 || j < 0 || i >= g.n as i64 || j >= g.n as i64 || di * di + dj * dj > r * r {
+                continue;
+            }
+            let k = j as usize * g.n + i as usize;
+            if g.sea[k] == 0 {
+                m = m.max(f64::from(g.e[k]));
+            }
+        }
+    }
+    m
 }
 
 /// The soft-rock share of the land within 2 km (volcanic counts half), from the 100 m grid.
@@ -307,6 +335,7 @@ pub fn build(
     ny: usize,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+    lf: &super::landforms::Landforms,
 ) -> Vec<Vec<RPoint>> {
     let n = nx * ny;
     let ck = CELL_KM;
@@ -490,7 +519,7 @@ pub fn build(
     for (mi, m) in mo.iter().enumerate() {
         let p = &m.pts;
         let last = p.len() - 1;
-        if last < 8 || m.area < 20.0 {
+        if last < 8 || m.area < 3.0 {
             continue;
         }
         let mouth = p[last];
@@ -499,6 +528,77 @@ pub fn build(
         let delta = h2(sa, 1.0, sd + 1526.0) < chance && st.at(g, mouth.x, mouth.y).0 != CLIFF;
         let spc = 0.02; // the traced points are 20 m apart
         let sqa = m.area.sqrt();
+        // fjord (2c-4e part 2; landmark reference "Fjord and hanging valleys", Proposed): a
+        // trough the glaciers of the last cold age cut down to the sea is drowned. The glacier
+        // dug its floor below sea level and left a sill of rock and moraine at its mouth, so the
+        // fjord is shallow at the mouth, deep inside, and shoals at its head where the river
+        // comes in; its walls stay steep. It runs up the trough as long as the trough lasts,
+        // at most 3 + 0.5 √A km (A in km²), 14 km.
+        // only among mountains: glaciers confined in deep valleys dig below sea level, while
+        // ice spreading over low country leaves a low, broken coast instead
+        let tr0 = lf.cold.ice_at(g, mouth.x, mouth.y).1;
+        if tr0 > 0.4 && relief_near(g, mouth.x, mouth.y) > 0.6 {
+            let mut lf_n = 0usize;
+            let mut acc = 0.0;
+            let lmax = (3.0 + 0.5 * sqa).min(14.0);
+            while lf_n < last {
+                let a = p[last - lf_n];
+                let b = p[last - lf_n - 1];
+                acc += hypot(a.x - b.x, a.y - b.y);
+                if acc > lmax || lf.cold.ice_at(g, b.x, b.y).1 < 0.3 {
+                    break;
+                }
+                lf_n += 1;
+            }
+            if std::env::var("COAST_DBG").is_ok() {
+                eprintln!(
+                    "fjord mouth ({:.2},{:.2}) A {:.0} trough {tr0:.2} length {acc:.1} km",
+                    mouth.x, mouth.y, m.area
+                );
+            }
+            if acc > 1.0 {
+                let dmax = (80.0 + 160.0 * tr0).min(220.0) / 1000.0;
+                let mut jj = last - lf_n;
+                while jj <= last {
+                    let pp = p[jj];
+                    // s: 0 at the mouth, 1 at the head
+                    let s4 = (last - jj) as f64 / lf_n.max(1) as f64;
+                    let depth =
+                        dmax * (0.3 + 0.7 * smoothc(0.0, 0.2, s4)) * (1.0 - smoothc(0.7, 1.0, s4))
+                            + 0.003;
+                    let half = (0.12 + 0.012 * sqa) * (1.0 - 0.55 * s4);
+                    for k in around(pp.x, pp.y, half * 3.0) {
+                        let (x, y) = pos(k);
+                        let c = &cells[k];
+                        if matches!(c.water, SEA | LAKE) || c.ice != 0 {
+                            continue;
+                        }
+                        let w = half * (0.85 + 0.3 * fbm(x / 0.4, y / 0.4, sd + 1540.0, 2));
+                        let d = hypot(x - pp.x, y - pp.y);
+                        // under water a rounded floor; above, walls of about 55 degrees
+                        let target = if d < w {
+                            -depth * (1.0 - (d / w) * (d / w))
+                        } else {
+                            (d - w) * 1.4
+                        };
+                        if target < f64::from(c.e) {
+                            let c = &mut cells[k];
+                            c.e = target as f32;
+                            if target <= 0.0 {
+                                c.water = SEA;
+                                c.e = c.e.min(-0.0015);
+                                c.beach = false;
+                            }
+                        }
+                    }
+                    jj += 2;
+                }
+                continue;
+            }
+        }
+        if m.area < 20.0 {
+            continue;
+        }
         if std::env::var("COAST_DBG").is_ok() && !delta {
             eprintln!(
                 "estuary mouth ({:.2},{:.2}) A {:.0} w {:.1}",
