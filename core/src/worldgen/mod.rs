@@ -13,6 +13,7 @@ pub mod cover;
 pub mod detail;
 pub mod dry;
 pub mod dump;
+pub mod falls;
 pub mod geology;
 pub mod global;
 pub mod ground;

@@ -47,6 +47,8 @@ const EPS: f64 = 1e-6;
 const KEEP_PIT: f64 = 1e-5;
 /// Stream heads: discharge (area km² × runoff) from this (Atlas tile sheets).
 const HEAD: f64 = 0.07;
+/// The rain factor of the stream heads stops growing here (p / 1500 mm; the Atlas: 1.5).
+const WET_HEAD_CAP: f64 = 0.55;
 /// A pond: a hollow deeper than this (km) over at least `POND_CELLS` cells, in wet country.
 const POND_DEPTH: f64 = 0.001;
 const POND_CELLS: usize = 8;
@@ -63,6 +65,26 @@ const CANYON_AREA: f64 = 1.0;
 /// Side canyons: streams over 0.25 km² that join a main canyon within 700 m.
 const BRANCH_AREA: f64 = 0.25;
 const BRANCH_LEN: f64 = 0.7;
+/// Knickpoints (waterfalls, TRANSMISSION 285): a stream stretch steeper than this (drop over
+/// run) can gather its drop into ledges: on hard rock, and down the wall of a trough of the
+/// last cold age (a hanging valley).
+const KNICK_SLOPE: f64 = 0.45;
+const KNICK_SLOPE_TROUGH: f64 = 0.15;
+/// The longest run one knickpoint gathers, km.
+const KNICK_RUN: f64 = 0.12;
+/// The least distance between two ledges along a stream, km.
+const KNICK_GAP: f64 = 0.4;
+/// The least drop of such a stretch, m.
+const KNICK_MIN: f64 = 25.0;
+/// The least catchment above a ledge, km².
+const KNICK_AREA: f64 = 0.03;
+/// Slope of the bench between two ledges.
+const KNICK_BENCH: f64 = 0.03;
+/// A knickpoint stretch: (cell, old level, new level) along the stream, km.
+type Knick = Vec<(usize, f64, f64)>;
+/// Half-width of the gorge floor below a ledge (km), and the slope of its walls.
+const KNICK_FLOOR: f64 = 0.01;
+const KNICK_WALL: f64 = 2.7;
 /// Shortest first-order brook kept, km, and the distance under which a brook running beside
 /// another is removed, cells (Atlas pruning).
 const MIN_LEN: f64 = 0.15;
@@ -112,6 +134,8 @@ pub struct Sheet {
     pub rills: Vec<Vec<(f64, f64)>>,
     /// Dolines (2c-4c): centre and radius, km, and 1 where a stream sinks (swallow hole).
     pub dolines: Vec<[f64; 4]>,
+    /// Waterfalls made by the knickpoints (lip and foot in world km).
+    pub falls: Vec<super::falls::Fall>,
 }
 
 impl Sheet {
@@ -802,7 +826,9 @@ pub fn build_from(
         let (x, y) = pos(k);
         let (p, t) = climate(g, x, y);
         q[k] = (cell_km2 * runoff_m(p, t)) as f32;
-        hq[k] = (cell_km2 * (p / 1500.0).clamp(0.08, 1.5)) as f32;
+        // flow over number (user, 7 Dec, Proposed): past about 800 mm more rain no longer
+        // starts more streams (forest and deep soil take it in); the streams carry it
+        hq[k] = (cell_km2 * (p / 1500.0).clamp(0.08, WET_HEAD_CAP)) as f32;
     }
     for &k in rt.ord.iter().rev() {
         let (k, d) = (k as usize, rr(k as usize));
@@ -946,6 +972,138 @@ pub fn build_from(
             let d = rr(k);
             if d != k && inn[d] {
                 z[ix(d)] = z[ix(d)].min(z[ix(k)]);
+            }
+        }
+    }
+    // 5a. knickpoints (waterfalls, user 7 Dec, TRANSMISSION 285): where a stream runs steeply
+    // over hard rock, or comes down the wall of a trough of the last cold age (a hanging
+    // valley), its drop gathers into one or a few ledges with a gentle bench between them
+    // (layered rock gives tiers). The bed is only lowered, never raised: below each ledge the
+    // stream runs in a short gorge where the fall has worn back. `knick`: the stretches, as
+    // (x, y, old level, new level) points, for the gorge cut once the lines are drawn.
+    let flow_need = |k: usize| {
+        let (x, y) = pos(k);
+        let (p, _) = climate(g, x, y);
+        // limestone and volcanic rock soak water up (volcanic: user, 6 Dec)
+        let porous = matches!(cells[k].rock, v2::LIMESTONE | v2::VOLCANIC);
+        (if porous { 1.0 } else { 0.15 }) + 1.6 * dry_k(p)
+    };
+    // (points, ledges)
+    let mut knick: Vec<(Knick, usize)> = Vec::new();
+    for s in &stems {
+        let l = s.len();
+        if l < 3 {
+            continue;
+        }
+        let zs: Vec<f64> = s.iter().map(|&k| z[ix(k as usize)]).collect();
+        let mut sacc = vec![0.0; l];
+        for t in 1..l {
+            let (p, q) = (pos(s[t - 1] as usize), pos(s[t] as usize));
+            sacc[t] = sacc[t - 1] + hypot(q.0 - p.0, q.1 - p.1);
+        }
+        let mut last_ledge = -1e9;
+        let len = |i: usize| {
+            let (p, q) = (pos(s[i] as usize), pos(s[i + 1] as usize));
+            hypot(q.0 - p.0, q.1 - p.1)
+        };
+        // the gentler test where the stream comes down into a trough
+        let tr_at = |i: usize| {
+            let (x, y) = pos(s[i] as usize);
+            lf.cold.ice_at(g, x, y).1
+        };
+        let steep = |i: usize| {
+            let lim = if tr_at(i + 1) > 0.3 {
+                KNICK_SLOPE_TROUGH
+            } else {
+                KNICK_SLOPE
+            };
+            (zs[i] - zs[i + 1]) / len(i) >= lim
+        };
+        let mut i = 0;
+        while i + 1 < l {
+            if !steep(i) {
+                i += 1;
+                continue;
+            }
+            let (i0, mut j, mut gap, mut i1) = (i, i, 0, i + 1);
+            while j + 1 < l {
+                if steep(j) {
+                    i1 = j + 1;
+                    gap = 0;
+                } else {
+                    gap += 1;
+                    if gap > 1 {
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            i = i1 + 1;
+            let (run0, run1) = (i0, i1);
+            // a knickpoint is local: a long steep run is taken in pieces of at most
+            // `KNICK_RUN`, each with its own ledges
+            let mut i0 = run0;
+            while i0 < run1 {
+                let mut i1 = i0 + 1;
+                let mut run = len(i0);
+                while i1 < run1 && run + len(i1) <= KNICK_RUN {
+                    run += len(i1);
+                    i1 += 1;
+                }
+                let w0 = i0;
+                i0 = i1;
+                let i0 = w0;
+                let d = zs[i0] - zs[i1];
+                let k0 = s[i0] as usize;
+                if d * 1000.0 < KNICK_MIN || f64::from(a[k0]) * cell_km2 < KNICK_AREA {
+                    continue;
+                }
+                // only streams that run all year wear ledges (a seasonal one falls only over
+                // the cliffs already there), at most one every `KNICK_GAP` along a stream
+                if qk(k0) / flow_need(k0) < 1.0 || sacc[i0] - last_ledge < KNICK_GAP {
+                    continue;
+                }
+                let (x0, y0) = pos(k0);
+                let trough = tr_at(i1);
+                let rock = cells[k0].rock;
+                let hard = matches!(rock, v2::CRYSTALLINE | v2::LIMESTONE | v2::VOLCANIC);
+                let r = h2(x0 * 50.0, y0 * 50.0, sd + 1640.0);
+                // broken rock and soft beds mostly keep a cascading torrent
+                let hanging = trough > 0.3 && tr_at(i0) < 0.5;
+                if !(hanging || (hard && r < 0.4) || (d > 0.05 && r < 0.12)) {
+                    continue;
+                }
+                let layered = matches!(rock, v2::LIMESTONE | v2::SOFT | v2::VOLCANIC);
+                let r2 = h2(x0 * 50.0, y0 * 50.0, sd + 1641.0);
+                let tiers = if layered {
+                    (1 + (d * 1000.0 / 70.0 * (0.4 + 0.8 * r2)) as usize).min(3)
+                } else if d > 0.16 {
+                    2
+                } else {
+                    1
+                };
+                let total: f64 = (i0..i1).map(len).sum();
+                let span = total / tiers as f64;
+                let mut st = Vec::with_capacity(i1 - i0 + 1);
+                let mut c = 0.0;
+                for t in i0..=i1 {
+                    if t > i0 {
+                        c += len(t - 1);
+                    }
+                    let zn = if t == i0 {
+                        zs[i0]
+                    } else {
+                        // ledges passed: one at each `span` from the lip, the first at the lip
+                        let m = (((c - 1e-9) / span).floor() as usize + 1).min(tiers);
+                        let bench = zs[i0] - m as f64 * d / tiers as f64;
+                        let next = (m as f64 * span).min(total);
+                        (bench + KNICK_BENCH * (next - c).max(0.0)).min(zs[t])
+                    };
+                    z[ix(s[t] as usize)] = zn;
+                    st.push((s[t] as usize, zs[t], zn));
+                }
+                knick.push((st, tiers));
+                last_ledge = sacc[i0];
             }
         }
     }
@@ -1123,13 +1281,6 @@ pub fn build_from(
     let ps = pf;
     // the lines, and their cells cut by the channel's depth
     let mut streams = Vec::new();
-    let flow_need = |k: usize| {
-        let (x, y) = pos(k);
-        let (p, _) = climate(g, x, y);
-        // limestone and volcanic rock soak water up (volcanic: user, 6 Dec)
-        let porous = matches!(cells[k].rock, v2::LIMESTONE | v2::VOLCANIC);
-        (if porous { 1.0 } else { 0.15 }) + 1.6 * dry_k(p)
-    };
     for s in &stems {
         let last = last_of(s);
         let tail = rr(last);
@@ -1164,6 +1315,29 @@ pub fn build_from(
             streams.push(pts);
         }
     }
+    // the falls the knickpoints made: one free fall at the lip, or a tiered fall down the
+    // stretch (all on streams running all year)
+    let falls: Vec<super::falls::Fall> = knick
+        .iter()
+        .map(|(st, tiers)| {
+            use super::falls::{Fall, Kind};
+            let (k0, o0, _) = st[0];
+            let (kf, of, _) = st[st.len() - 1];
+            let (kind, h, foot) = match *tiers {
+                1 => (Kind::Plunge, (o0 - st[1].2) * 1000.0, pos(st[1].0)),
+                _ => (Kind::Tiered, (o0 - of) * 1000.0, pos(kf)),
+            };
+            Fall {
+                lip: pos(k0),
+                foot,
+                h,
+                tiers: *tiers as u32,
+                kind,
+                w: channel_width(qk(k0)),
+                label: true,
+            }
+        })
+        .collect();
     drop(idx);
     let mut routed = vec![false; n];
     for line in &streams {
@@ -1206,6 +1380,55 @@ pub fn build_from(
             }
         }
     }
+    // 5b. the gorge below each ledge: a floor at the new level, about 20 m wide, walls of
+    // about 70 degrees up to the old ground (only dry ground is cut)
+    for (st, _) in &knick {
+        for w2 in st.windows(2) {
+            let ((ka, oa, na), (kb, ob, nb)) = (w2[0], w2[1]);
+            let (pa, pb) = (pos(ka), pos(kb));
+            for sub in 0..=4 {
+                let t = f64::from(sub) / 4.0;
+                let (x, y) = (pa.0 + (pb.0 - pa.0) * t, pa.1 + (pb.1 - pa.1) * t);
+                let (zo, zn) = (oa + (ob - oa) * t, na + (nb - na) * t);
+                let deep = zo - zn;
+                if deep < 0.002 {
+                    continue;
+                }
+                let rad = KNICK_FLOOR + deep / KNICK_WALL + CELL_KM;
+                let (ci, cj) = (
+                    (x / CELL_KM) as i64 - cx0 as i64,
+                    (y / CELL_KM) as i64 - cy0 as i64,
+                );
+                let rc = (rad / CELL_KM).ceil() as i64;
+                for dj in -rc..=rc {
+                    for di in -rc..=rc {
+                        let (i, j) = (ci + di, cj + dj);
+                        if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
+                            continue;
+                        }
+                        let k = j as usize * nx + i as usize;
+                        let (kx, ky) = pos(k);
+                        let dd = hypot(kx - x, ky - y);
+                        let c = &mut cells[k];
+                        if dd > rad || c.water != DRY {
+                            continue;
+                        }
+                        let tg = zn + 0.0004 + (dd - KNICK_FLOOR).max(0.0) * KNICK_WALL;
+                        if f64::from(c.e) > tg {
+                            let top = c.e;
+                            c.e = tg as f32;
+                            clear_flags(c);
+                            // the wall a ledge has worn back is bare rock, drawn as a cliff
+                            if dd > KNICK_FLOOR && f64::from(top) - tg > 0.006 {
+                                c.cliff = true;
+                                c.cap = top;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     tick("streams");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
     super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
@@ -1240,6 +1463,7 @@ pub fn build_from(
         streams,
         rills: bad.rills,
         dolines,
+        falls,
     }
 }
 
@@ -1681,6 +1905,8 @@ pub struct Baked {
     pub rills: Vec<Vec<(f64, f64)>>,
     /// Dolines (x, y, r km, swallow); absent in older bakes.
     pub dolines: Vec<[f64; 4]>,
+    /// Waterfalls of the knickpoints; absent in older bakes.
+    pub falls: Vec<super::falls::Fall>,
     pub streams: Vec<Vec<RPoint>>,
 }
 
@@ -1747,6 +1973,13 @@ impl Baked {
         std::fs::write(dir.join("rills.f32"), f32s(&rl))?;
         let dl: Vec<f32> = s.dolines.iter().flatten().map(|&v| v as f32).collect();
         std::fs::write(dir.join("dolines.f32"), f32s(&dl))?;
+        let fl: Vec<f32> = s
+            .falls
+            .iter()
+            .flat_map(|f| f.row())
+            .map(|v| v as f32)
+            .collect();
+        std::fs::write(dir.join("falls.f32"), f32s(&fl))?;
         let mut st: Vec<f32> = vec![s.streams.len() as f32];
         for l in &s.streams {
             st.push(l.len() as f32);
@@ -1846,6 +2079,19 @@ impl Baked {
                         .collect()
                 })
                 .unwrap_or_default(),
+            falls: std::fs::read(dir.join("falls.f32"))
+                .map(|b| {
+                    read_f32s(&b)
+                        .as_chunks::<9>()
+                        .0
+                        .iter()
+                        .map(|c| {
+                            let r: Vec<f64> = c.iter().map(|&v| f64::from(v)).collect();
+                            super::falls::Fall::from_row(&r)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
             streams,
         })
     }
@@ -1911,6 +2157,7 @@ impl Baked {
             streams: self.streams.clone(),
             rills: self.rills.clone(),
             dolines: self.dolines.clone(),
+            falls: self.falls.clone(),
         }
     }
 }

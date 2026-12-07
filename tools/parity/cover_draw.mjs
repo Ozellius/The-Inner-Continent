@@ -802,5 +802,47 @@ export function drawCover(cv, rivers, count, opts = {}) {
       }
     }
   }
+  // waterfalls (Atlas ~663 to ~672): bars across the stream at the lip (free fall two, tiered
+  // one per tier, cascade three short ones), a plunge pool below a fall that does not end in
+  // water (a dashed rock pool below a dry fall), and the height in metres beside the lip
+  if (cv.FALLS) {
+    const FB = [31, 95, 153], FD = [122, 106, 88], LB = [42, 99, 160], LD = [106, 90, 72], POOL = [63, 134, 194];
+    // a 3 × 5 bitmap font for the digits and "m"
+    const GL = { 0: "111101101101111", 1: "010110010010111", 2: "111001111100111", 3: "111001111001111", 4: "101101111001001", 5: "111100111001111", 6: "111100111101111", 7: "111001001001001", 8: "111101111101111", 9: "111101111001111", m: "000000111111101" };
+    const text = (s, x, y, col) => {
+      const u = Math.max(1, Math.round(1.3 * sc));
+      const glyph = (c, ox, halo) => { const g = GL[c]; for (let r = 0; r < 5; r++) for (let q = 0; q < 3; q++) if (g[r * 3 + q] === "1") for (let a = 0; a < u; a++) for (let b = 0; b < u; b++) { const X = ox + q * u + a, Y = y + r * u + b; if (halo) { for (let hy = -1; hy <= 1; hy++) for (let hx = -1; hx <= 1; hx++) put(X + hx, Y + hy, [250, 250, 245], 0.85); } else put(X, Y, col); } };
+      for (const halo of [true, false]) { let ox = Math.round(x); for (const c of s) { if (c === " ") { ox += 2 * u; continue; } glyph(c, ox, halo); ox += 4 * u; } }
+    };
+    const placed = [];
+    for (const [lx, ly, fx, fy, h, tiers, kind, w, lab] of cv.FALLS) {
+      const px = lx / kmPx, py = ly / kmPx, qx = fx / kmPx, qy = fy / kmPx;
+      if (px < -20 || py < -20 || px > PX + 20 || py > PX + 20) continue;
+      const dx = qx - px, dy = qy - py, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, nx = -uy, ny = ux;
+      const hl = Math.max(3.2 * sc, w / 1000 / kmPx / 2 + 2.4 * sc), dry = kind === 3;
+      const offs = kind === 0 ? [0, 1.8 * sc] : kind === 2 ? [0, Math.min(dl, 6 * sc) / 2, Math.min(dl, 6 * sc)] : kind === 1 ? Array.from({ length: Math.min(tiers, 4) }, (_, t) => t * Math.max(dl, 3 * sc) / Math.min(tiers, 4)) : [0];
+      const sw = kind === 2 ? 0.75 : 1;
+      for (const o of offs) {
+        const cx = px + ux * o, cy = py + uy * o, hh = kind === 2 ? hl * 0.75 : hl;
+        for (const t of kind === 2 ? [0] : [-0.5, 0.5]) line(cx - nx * hh + ux * t, cy - ny * hh + uy * t, cx + nx * hh + ux * t, cy + ny * hh + uy * t, dry ? FD : FB, sw);
+      }
+      // the pool, unless the foot lies in a lake, the sea or a river
+      const rr = Math.min(Math.max(1.1 * sc + h / (kmPx * 1000 * 14), 1.3 * sc), 3.5 * sc), ox = qx + ux * rr * 0.5, oy = qy + uy * rr * 0.5;
+      const fi = Math.min(N - 1, Math.max(0, Math.floor(oy / scale))), fj = Math.min(N - 1, Math.max(0, Math.floor(ox / scale)));
+      const wetFoot = isWater(W[fi * N + fj]);
+      if (kind !== 2 && h >= 15 && !wetFoot) {
+        const nseg = 20;
+        for (let a = 0; a < nseg; a++) {
+          if (dry && a % 2) continue;
+          const t0 = a / nseg * 6.2832, t1 = (a + 1) / nseg * 6.2832;
+          line(ox + rr * Math.cos(t0), oy + rr * 0.75 * Math.sin(t0), ox + rr * Math.cos(t1), oy + rr * 0.75 * Math.sin(t1), dry ? FD : POOL, 0.8);
+        }
+        if (!dry) disc(ox, oy, rr * 0.6, C.water, 0.7);
+      }
+      // labels give way to a taller fall's label close by (the list comes tallest first)
+      const tx = px + nx * (hl + 3 * sc) + 1, ty = py + ny * (hl + 3 * sc) - 3 * sc;
+      if (lab && placed.every(([ax, ay]) => Math.hypot(ax - tx, ay - ty) > 40 * sc)) { placed.push([tx, ty]); text(`${Math.round(h)} m`, tx, ty, dry ? LD : LB); }
+    }
+  }
   return { rgb, PX };
 }
