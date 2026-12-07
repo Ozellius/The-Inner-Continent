@@ -394,9 +394,18 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if s.trampled {
         return Cover::bare(G_SOIL);
     }
+    // sand banks and bars along big rivers (from 40 m wide; user, 7 Dec): on low, gentle banks,
+    // wider by bigger rivers (up to about 35 m), on some reaches, not in cold country
+    let bar_w = 0.012 + 0.025 * smoothc(40.0, 300.0, s.perm_w);
+    let river_sand = s.perm_w >= 40.0
+        && !s.wet_cell
+        && s.slope < 0.12
+        && t0 > 8.0
+        && s.perm_d < bar_w * (0.6 + 0.8 * fbm(x / 0.08, y / 0.08, sd + 1691.0, 2))
+        && fbm(x / 0.3, y / 0.3, sd + 1690.0, 2) > 0.4;
     let ground = if fresh_lava {
         G_LAVA
-    } else if s.beach {
+    } else if s.beach || river_sand {
         G_BEACH
     } else if s.bad && s.lf_rock < 0.5 {
         G_BAD

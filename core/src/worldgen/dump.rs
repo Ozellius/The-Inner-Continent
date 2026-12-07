@@ -409,8 +409,8 @@ pub fn write_tiles(
             .map(|a| {
                 let u = a as f64 / 24.0;
                 let ang = o.a0 + o.span * u;
-                // the crescent tapers to its tips
-                let w = 2000.0 * o.hw * (std::f64::consts::PI * u).sin().sqrt();
+                // the crescent narrows a little to blunt, rounded ends (user, 7 Dec: not pointed)
+                let w = 2000.0 * o.hw * (0.65 + 0.35 * (std::f64::consts::PI * u).sin());
                 format!(
                     "[{:.4},{:.4},{:.1},0]",
                     o.x + o.r * ang.cos() - ti0 as f64,

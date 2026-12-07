@@ -23,6 +23,13 @@ pub const MIN_AREA: f64 = 1.0;
 /// How far a channel's banks reach beyond its half-width, km.
 pub const BANK: f64 = 0.06;
 
+/// How far the banks of a channel `w` m wide reach beyond its half-width, km: 60 m for a
+/// stream, more for a big river, whose banks are low and gentle (user, 7 Dec: soft banks where
+/// the floor allows), up to 260 m.
+pub fn bank(w: f64) -> f64 {
+    BANK + (0.35 * w / 1000.0).min(0.2)
+}
+
 /// A point of a river line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RPoint {
@@ -245,7 +252,9 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
         let bend = (phase / PI).floor();
         let drift = 0.75 + 0.5 * fbm(s / (6.0 * lam), seed, 31.0, 2);
         let own = 0.6 + 0.8 * h2(bend, seed, 43.0);
-        let lam_e = lam * drift * own;
+        // never under 200 m: shorter bends drew as zigzags on the 20 m points (user, 7 Dec: too
+        // pointy)
+        let lam_e = (lam * drift * own).max(0.2);
         phase += 2.0 * PI * (s - s_at[i - 1]) / lam_e;
         // open floor: the 100 m surface is nearly flat across a few hundred metres
         let h = 0.15;
@@ -283,7 +292,8 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
         let ends = smoothc(0.0, 1.5 * lam, s.min(total - s));
         let mut off = amp
             * ends
-            * (sin(phase) * (0.5 + 0.5 * open)
+            // (a third harmonic broadens the crests: round bends, not pointed ones)
+            * ((sin(phase) + 0.15 * sin(3.0 * phase)) * (0.5 + 0.5 * open)
                 + 0.2 * sin(2.3 * phase + 1.0) * open * (1.0 - loopy)
                 + 1.2 * (1.0 - 0.7 * loopy) * (fbm(s / (1.5 * lam), seed, 37.0, 2) - 0.5))
             // every stream also drifts gently with the ground, on a few hundred metres
@@ -351,10 +361,19 @@ pub fn trace(g: &Global, sd: f64) -> Network {
                 break;
             }
             let z = f64::from(fz[d]).min(pts[pts.len() - 1].z);
-            pts.push(point(d, z));
             if up_n[d] != 1 {
-                break; // a junction: the next reach starts here
+                // a junction: the next reach starts here. This reach keeps its own width to
+                // the junction (user, 7 Dec: a side stream flared to the main river's width
+                // over its last 100 m)
+                let RPoint { w, f, .. } = pts[pts.len() - 1];
+                pts.push(RPoint {
+                    w,
+                    f,
+                    ..point(d, z)
+                });
+                break;
             }
+            pts.push(point(d, z));
             cur = d;
         }
         if pts.len() < 2 {
@@ -603,7 +622,7 @@ fn index_of(reaches: &[Reach], nt: usize) -> Vec<Vec<u32>> {
     let mut index: Vec<Vec<u32>> = vec![Vec::new(); nt * nt];
     for (ri, r) in reaches.iter().enumerate() {
         for s in r.pts.windows(2) {
-            let rad = s[0].w.max(s[1].w) / 2000.0 + BANK + 0.03;
+            let rad = s[0].w.max(s[1].w) / 2000.0 + bank(s[0].w.max(s[1].w)) + 0.03;
             let (x0, x1) = (s[0].x.min(s[1].x) - rad, s[0].x.max(s[1].x) + rad);
             let (y0, y1) = (s[0].y.min(s[1].y) - rad, s[0].y.max(s[1].y) + rad);
             let ti0 = (x0.floor().max(0.0) as usize).min(nt - 1);
