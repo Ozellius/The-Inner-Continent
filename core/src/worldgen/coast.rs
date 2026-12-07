@@ -886,12 +886,12 @@ fn hot_coasts(
     };
     let open = |c: &CellOut| c.water == DRY && c.coast == 0 && c.ice == 0 && !c.cliff;
     let mut tide = vec![false; n];
-    let mut queue: Vec<usize> = Vec::new();
-    for k in 0..n {
-        if cells[k].water == SEA || cells[k].coast == 2 {
-            queue.push(k);
-        }
-    }
+    let mut queue: Vec<usize> = cells
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.water == SEA || c.coast == 2)
+        .map(|(k, _)| k)
+        .collect();
     let mut qi = 0;
     while qi < queue.len() {
         let k = queue[qi];
