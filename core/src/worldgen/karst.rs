@@ -1,0 +1,521 @@
+//! Karst (M1 step 2c-4c), ported from the Biome Atlas prototype.
+//!
+//! Tower karst (Atlas ~3201, landmark reference "Tower karst"): limestone under hot, heavy
+//! rain, `towK = limestone × smooth(16, 21, T) × smooth(1100, 1700, P)` above 0.08: a field of
+//! towers every 310 m, each jittered by up to ±125 m, 80 to 160 m across in radius, (70 to
+//! 190 m) × towK high, steep-sided over flat floors. The Atlas adds them before its erosion and
+//! lets them resist it; here they stand on the eroded ground (like the other landforms), so
+//! erosion cannot wear them, and they open at every stream (water gaps).
+//!
+//! Dolines (Atlas ~3507, landmark reference "Limestone plateau with dolines and dry valleys"):
+//! on limestone outside tower karst, about 3.4 per km² (the Atlas: 50 × limestone share per
+//! sheet of 14.6 km², 110 m apart at least), 20 to 50 m across in radius, 8 m deep, on gentle
+//! ground (slope under 0.25), never on a stream draining 1 km² or more, nor within 400 m of a
+//! river. A doline is a sink: the hollows step leaves it open and the routed streams end in
+//! it. One that would swallow more than 0.12 km² is filled back, so real streams carry on at
+//! the surface (Atlas ~3758). A stream that ends in a doline sinks there: a swallow hole.
+
+use super::global::{Global, cubic};
+use super::js::smoothc;
+use super::noise::h2;
+use super::rivers::Network;
+use super::v2;
+
+/// Tower spacing, km (Atlas: 62 px of 5 m).
+const TOWER_STEP: f64 = 0.31;
+/// Doline candidate grid, km: one try per cell (Atlas: 900 random tries per sheet, 110 m
+/// apart at least); kept with `DOLINE_KEEP`, so about 3.4 per km² on full limestone.
+pub const DOLINE_STEP: f64 = 0.15;
+pub const DOLINE_KEEP: f64 = 0.077 * DOLINE_GATHER;
+/// More candidates, then most of those off the low ground dropped (dolines gather in hollows):
+/// tuned so the count stays near the Atlas density.
+const DOLINE_GATHER: f64 = 4.0;
+/// The ring that tells a low spot, cells (Atlas: 18 px of 5 m = 90 m; 4.5 cells, rounded).
+const LOW_CELLS: usize = 5;
+/// Doline depth, km (Atlas: 8 m, Gaussian in the distance over the radius).
+pub const DOLINE_DEPTH: f64 = 0.008;
+
+/// Limestone share around a point, with no volcanic apron over it (the geology model).
+fn lime_share(g: &Global, x: f64, y: f64) -> f64 {
+    super::geology::allow(super::geology::Feature::TowerKarst, &g.geo.at(x, y))
+}
+
+/// Tower karst strength at (x, y) (Atlas towK).
+pub fn tower_k(g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let t = cubic(&g.t, g.n, fx, fy);
+    let p = cubic(&g.p, g.n, fx, fy);
+    let k = smoothc(16.0, 21.0, t) * smoothc(1100.0, 1700.0, p);
+    if k <= 0.0 {
+        return 0.0;
+    }
+    lime_share(g, x, y) * k
+}
+
+/// The height the towers add at (x, y), km, on limestone (`rock`), with the water gaps.
+pub fn tower(g: &Global, net: &Network, x: f64, y: f64, rock: u8, sd: f64) -> f64 {
+    if rock != v2::LIMESTONE {
+        return 0.0;
+    }
+    let tk = tower_k(g, x, y);
+    if tk <= 0.08 {
+        return 0.0;
+    }
+    let s = sd + 1200.0;
+    let (gi, gj) = ((x / TOWER_STEP).floor(), (y / TOWER_STEP).floor());
+    let mut add = 0.0f64;
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
+            let tx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.8) * TOWER_STEP;
+            let ty = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.8) * TOWER_STEP;
+            let r = 0.08 + 0.08 * h2(i, j, s + 2.0);
+            let d = (x - tx).hypot(y - ty);
+            if d < r {
+                let th = (0.07 + 0.12 * h2(i, j, s + 3.0)) * tk;
+                add = add.max(th * (1.0 - d / r).powf(0.55));
+            }
+        }
+    }
+    if add > 0.0 {
+        add *= 1.0 - super::landforms::gap(g, net, x, y, add);
+    }
+    add
+}
+
+/// A doline candidate of the grid cell (i, j): centre and radius, km, if one is drawn there
+/// (limestone share and tower karst decide; the ground checks come in the detail pass).
+pub fn doline_at(g: &Global, i: f64, j: f64, sd: f64) -> Option<(f64, f64, f64)> {
+    let s = sd + 1210.0;
+    let x = (i + 0.15 + 0.7 * h2(i, j, s)) * DOLINE_STEP;
+    let y = (j + 0.15 + 0.7 * h2(i, j, s + 1.0)) * DOLINE_STEP;
+    // limestone with the water table well down, no apron (the geology model)
+    let ls = super::geology::allow(super::geology::Feature::Doline, &g.geo.at(x, y));
+    if ls <= 0.1 || h2(i, j, s + 2.0) > DOLINE_KEEP * ls || tower_k(g, x, y) >= 0.3 {
+        return None;
+    }
+    Some((x, y, 0.02 + 0.03 * h2(i, j, s + 3.0)))
+}
+
+/// A doline dug by the detail pass: centre and radius, km; the sink cell (index in the
+/// sheet); whether a stream ends in it (a swallow hole).
+#[derive(Clone, Copy, Debug)]
+pub struct Doline {
+    pub x: f64,
+    pub y: f64,
+    pub r: f64,
+    pub sink: usize,
+    pub swallow: bool,
+}
+
+/// The doline step of the detail pass: digs the dolines into the cells and returns them.
+#[allow(clippy::too_many_arguments)]
+pub fn dolines(
+    g: &Global,
+    cells: &mut [super::tile::CellOut],
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+) -> Vec<Doline> {
+    use super::detail::{area, chamfer, route};
+    use super::tile::{CELL_KM, DRY, RIVER, STREAM};
+    let n = nx * ny;
+    let ck = CELL_KM;
+    let (x0, y0) = (cx0 as f64 * ck, cy0 as f64 * ck);
+    let (x1, y1) = (x0 + nx as f64 * ck, y0 + ny as f64 * ck);
+    let cell = |x: f64, y: f64| -> Option<usize> {
+        let (i, j) = (((x - x0) / ck).floor(), ((y - y0) / ck).floor());
+        (i >= 0.0 && j >= 0.0 && i < nx as f64 && j < ny as f64)
+            .then(|| j as usize * nx + i as usize)
+    };
+    let e = |cells: &[super::tile::CellOut], k: usize| f64::from(cells[k].e);
+    // candidates on limestone, gentle and dry ground
+    let mut cand: Vec<(f64, f64, f64, usize)> = Vec::new();
+    let (i0, j0) = (
+        (x0 / DOLINE_STEP).floor() as i64,
+        (y0 / DOLINE_STEP).floor() as i64,
+    );
+    let (i1, j1) = (
+        (x1 / DOLINE_STEP).ceil() as i64,
+        (y1 / DOLINE_STEP).ceil() as i64,
+    );
+    for j in j0..j1 {
+        for i in i0..i1 {
+            let Some((x, y, r)) = doline_at(g, i as f64, j as f64, sd) else {
+                continue;
+            };
+            let Some(k) = cell(x, y) else { continue };
+            let (ci, cj) = (k % nx, k / nx);
+            if ci < LOW_CELLS || cj < LOW_CELLS || ci + LOW_CELLS >= nx || cj + LOW_CELLS >= ny {
+                continue;
+            }
+            let c = &cells[k];
+            if c.rock != v2::LIMESTONE || c.water != DRY || c.ice != 0 || c.dune > 0.5 {
+                continue;
+            }
+            let sx = (e(cells, k + 1) - e(cells, k - 1)) / (2.0 * ck);
+            let sy = (e(cells, k + nx) - e(cells, k - nx)) / (2.0 * ck);
+            if sx.hypot(sy) > 0.25 {
+                continue;
+            }
+            // near sea level the water table is at the surface: no doline on ground less than
+            // 15 m above the sea (user, 6 Dec: no holes at sea level)
+            if e(cells, k) < 0.015 {
+                continue;
+            }
+            // dolines gather in the hollows and combe floors (Atlas limestone massif): a spot not
+            // 2 m below the ground 90 m around is kept one time in five
+            let ring = (e(cells, k - LOW_CELLS)
+                + e(cells, k + LOW_CELLS)
+                + e(cells, k - LOW_CELLS * nx)
+                + e(cells, k + LOW_CELLS * nx))
+                / 4.0;
+            if e(cells, k) - ring > -0.002 && h2(i as f64, j as f64, sd + 1214.0) < 0.8 {
+                continue;
+            }
+            cand.push((x, y, r, k));
+        }
+    }
+    if cand.is_empty() {
+        return Vec::new();
+    }
+    // never within 400 m of a river (a big river crosses karst; it does not vanish into a hole)
+    let mut dr = vec![1e9f64; n];
+    let mut dummy = vec![0.0f64; n];
+    for k in 0..n {
+        if matches!(cells[k].water, RIVER | STREAM) {
+            dr[k] = 0.0;
+        }
+    }
+    chamfer(&mut dr, &mut dummy, nx, ny);
+    // never on a stream that already drains 1 km² (the doline swallows only local rain)
+    let out: Vec<u8> = (0..n)
+        .map(|k| {
+            let (i, j) = (k % nx, k / nx);
+            u8::from(cells[k].water != DRY || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
+        })
+        .collect();
+    let ev: Vec<f64> = (0..n).map(|k| e(cells, k)).collect();
+    let a0 = area(&route(&ev, &out, nx, ny, wt));
+    let cell_km2 = ck * ck;
+    let big = |a: &[f32], k: usize, rr: i64| {
+        let (ci, cj) = ((k % nx) as i64, (k / nx) as i64);
+        let mut m = 0.0f64;
+        for dj in -rr..=rr {
+            for di in -rr..=rr {
+                let (ii, jj) = (ci + di, cj + dj);
+                if ii >= 0 && jj >= 0 && ii < nx as i64 && jj < ny as i64 {
+                    m = m.max(f64::from(a[jj as usize * nx + ii as usize]) * cell_km2);
+                }
+            }
+        }
+        m
+    };
+    cand.retain(|&(_, _, _, k)| dr[k] >= 0.4 && big(&a0, k, 1) < 1.0);
+    // dig
+    let dig = |cells: &mut [super::tile::CellOut], x: f64, y: f64, r: f64, sgn: f64| {
+        let rr = (r * 2.5 / ck).ceil() as i64;
+        let Some(k) = cell(x, y) else { return };
+        let (ci, cj) = ((k % nx) as i64, (k / nx) as i64);
+        for dj in -rr..=rr {
+            for di in -rr..=rr {
+                let (ii, jj) = (ci + di, cj + dj);
+                if ii < 0 || jj < 0 || ii >= nx as i64 || jj >= ny as i64 {
+                    continue;
+                }
+                let q = jj as usize * nx + ii as usize;
+                let (qx, qy) = (x0 + (ii as f64 + 0.5) * ck, y0 + (jj as f64 + 0.5) * ck);
+                let d = (qx - x).hypot(qy - y);
+                if d < r * 2.5 && cells[q].water == DRY {
+                    let v = DOLINE_DEPTH * (-(d / r).powi(2)).exp();
+                    cells[q].e = (f64::from(cells[q].e) - sgn * v) as f32;
+                }
+            }
+        }
+    };
+    for &(x, y, r, _) in &cand {
+        dig(cells, x, y, r, 1.0);
+    }
+    // the sink: the lowest cell within the radius
+    let sink_of = |cells: &[super::tile::CellOut], x: f64, y: f64, r: f64| -> usize {
+        let k = cell(x, y).unwrap_or(0);
+        let rr = (r / ck).ceil() as i64;
+        let (ci, cj) = ((k % nx) as i64, (k / nx) as i64);
+        let mut best = k;
+        for dj in -rr..=rr {
+            for di in -rr..=rr {
+                let (ii, jj) = (ci + di, cj + dj);
+                if ii >= 0 && jj >= 0 && ii < nx as i64 && jj < ny as i64 {
+                    let q = jj as usize * nx + ii as usize;
+                    if cells[q].e < cells[best].e {
+                        best = q;
+                    }
+                }
+            }
+        }
+        best
+    };
+    let mut dol: Vec<Doline> = cand
+        .iter()
+        .map(|&(x, y, r, _)| Doline {
+            x,
+            y,
+            r,
+            sink: sink_of(cells, x, y, r),
+            swallow: false,
+        })
+        .collect();
+    // a doline that would swallow more than 0.12 km² is filled back: real streams carry on
+    let mut out2 = out.clone();
+    for d in &dol {
+        out2[d.sink] = 1;
+    }
+    let ev: Vec<f64> = (0..n).map(|k| e(cells, k)).collect();
+    let a1 = area(&route(&ev, &out2, nx, ny, wt));
+    let mut keep = Vec::with_capacity(dol.len());
+    for d in dol.drain(..) {
+        let rr = ((d.r * 1.6) / ck).ceil() as i64;
+        if big(&a1, d.sink, rr) < 0.12 {
+            keep.push(d);
+        } else {
+            dig(cells, d.x, d.y, d.r, -1.0);
+        }
+    }
+    keep
+}
+
+/// Blind valleys (Atlas cave zone sheet ~1013, landmark reference "Limestone plateau with
+/// dolines and dry valleys"): a stream that comes off other rock onto a limestone mass sinks a
+/// little way in, at a swallow hole. Its floor falls to the hole from upstream (6 m/km) and
+/// rises gently beyond it (2 m/km) until it meets the old valley, which carries on dry.
+/// Streams draining 0.25 to 2.5 km² (larger ones follow the 100 m courses and cross the
+/// karst), on a limestone mass (share 0.6 or more, outside tower karst), at least 300 m from
+/// any river, where the limestone holds the next 600 m of the course; one in 0.6 kept, 600 m
+/// apart at least.
+const BLIND_MIN: f64 = 0.25;
+const BLIND_MAX: f64 = 2.5;
+const BLIND_KEEP: f64 = 0.6;
+/// Lengths along the course, km: the run onto the limestone before the hole, the old valley
+/// that must stay on limestone, the dug reach upstream and downstream.
+const BLIND_IN: usize = 3;
+const BLIND_HOLD: f64 = 0.6;
+const BLIND_UP: f64 = 1.0;
+const BLIND_DOWN: f64 = 0.6;
+
+/// The blind valley step of the detail pass: digs each valley and returns its swallow hole
+/// cells (indices in the sheet). `sinks` are the dolines' sink cells (already outlets).
+#[allow(clippy::too_many_arguments)]
+pub fn blind_valleys(
+    g: &Global,
+    cells: &mut [super::tile::CellOut],
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+    sinks: &[usize],
+) -> Vec<usize> {
+    use super::detail::{area, chamfer, route};
+    use super::noise::fbm;
+    use super::tile::{CELL_KM, DRY, RIVER, STREAM};
+    let n = nx * ny;
+    let ck = CELL_KM;
+    let s = sd + 1220.0;
+    let pos = |k: usize| {
+        (
+            (cx0 + k % nx) as f64 * ck + ck / 2.0,
+            (cy0 + k / nx) as f64 * ck + ck / 2.0,
+        )
+    };
+    let mut out: Vec<u8> = (0..n)
+        .map(|k| {
+            let (i, j) = (k % nx, k / nx);
+            u8::from(cells[k].water != DRY || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
+        })
+        .collect();
+    for &k in sinks {
+        out[k] = 1;
+    }
+    let ev: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
+    let rt = route(&ev, &out, nx, ny, wt);
+    let a = area(&rt);
+    let cell_km2 = ck * ck;
+    let r = |k: usize| rt.r[k] as usize;
+    // the main upstream cell of each cell (the donor draining most)
+    let mut up = vec![u32::MAX; n];
+    for k in 0..n {
+        let d = r(k);
+        if d != k && (up[d] == u32::MAX || a[k] > a[up[d] as usize]) {
+            up[d] = k as u32;
+        }
+    }
+    let mut dr = vec![1e9f64; n];
+    let mut dummy = vec![0.0f64; n];
+    for k in 0..n {
+        if matches!(cells[k].water, RIVER | STREAM) {
+            dr[k] = 0.0;
+        }
+    }
+    chamfer(&mut dr, &mut dummy, nx, ny);
+    drop(dummy);
+    let lime = |k: usize| cells[k].rock == v2::LIMESTONE;
+    let step = |k: usize, d: usize| {
+        if (k % nx).abs_diff(d % nx) + (k / nx).abs_diff(d / nx) == 2 {
+            ck * std::f64::consts::SQRT_2
+        } else {
+            ck
+        }
+    };
+    // contacts: a limestone cell whose main upstream cell is on other rock
+    let mut cand: Vec<(usize, usize)> = Vec::new();
+    let margin = 10;
+    for k in 0..n {
+        let (ci, cj) = (k % nx, k / nx);
+        if ci < margin || cj < margin || ci + margin >= nx || cj + margin >= ny {
+            continue;
+        }
+        let ak = f64::from(a[k]) * cell_km2;
+        if !(BLIND_MIN..=BLIND_MAX).contains(&ak) || !lime(k) || out[k] != 0 {
+            continue;
+        }
+        let u = up[k];
+        if u == u32::MAX || lime(u as usize) || dr[k] < 0.3 {
+            continue;
+        }
+        let (wi, wj) = ((cx0 + ci) as f64, (cy0 + cj) as f64);
+        if h2(wi, wj, s) > BLIND_KEEP {
+            continue;
+        }
+        let (x, y) = pos(k);
+        if lime_share(g, x, y) < 0.6 || tower_k(g, x, y) >= 0.3 {
+            continue;
+        }
+        // the hole, a little way in; the old valley below it holds on limestone
+        let mut c = k;
+        let mut ok = true;
+        for _ in 0..BLIND_IN {
+            let d = r(c);
+            if d == c || out[d] != 0 || !lime(d) {
+                ok = false;
+                break;
+            }
+            c = d;
+        }
+        if !ok {
+            continue;
+        }
+        let sink = c;
+        let mut run = 0.0;
+        while run < BLIND_HOLD {
+            let d = r(c);
+            if d == c || out[d] != 0 || !lime(d) {
+                ok = false;
+                break;
+            }
+            run += step(c, d);
+            c = d;
+        }
+        if ok {
+            cand.push((k, sink));
+        }
+    }
+    // the largest streams first, 600 m apart
+    cand.sort_by(|p, q| a[q.0].total_cmp(&a[p.0]).then(p.0.cmp(&q.0)));
+    let mut holes: Vec<usize> = Vec::new();
+    for &(_, sink) in &cand {
+        let (x, y) = pos(sink);
+        if holes.iter().any(|&h| {
+            let (hx, hy) = pos(h);
+            (hx - x).hypot(hy - y) < 0.6
+        }) {
+            continue;
+        }
+        holes.push(sink);
+    }
+    // dig: the floor along the course (s > 0 upstream of the hole, s < 0 beyond it), with
+    // straight walls over a narrow flat floor, the valley's width wavering
+    for &sink in &holes {
+        let e0 = f64::from(cells[sink].e);
+        let depth = 0.008 + 0.006 * h2((cx0 + sink % nx) as f64, (cy0 + sink / nx) as f64, s + 1.0);
+        let zs = e0 - depth;
+        let mut path: Vec<(f64, f64, f64, f64)> = vec![(pos(sink).0, pos(sink).1, 0.0, e0)];
+        let mut c = sink;
+        let mut sd_up = 0.0;
+        while sd_up < BLIND_UP {
+            let u = up[c];
+            if u == u32::MAX {
+                break;
+            }
+            let u = u as usize;
+            sd_up += step(c, u);
+            c = u;
+            path.push((pos(c).0, pos(c).1, sd_up, f64::from(cells[c].e)));
+        }
+        let len_up = sd_up;
+        let (mut c, mut sd_dn) = (sink, 0.0);
+        while sd_dn < BLIND_DOWN {
+            let d = r(c);
+            if d == c || out[d] != 0 {
+                break;
+            }
+            sd_dn += step(c, d);
+            c = d;
+            path.push((pos(c).0, pos(c).1, -sd_dn, f64::from(cells[c].e)));
+        }
+        let floor = |sa: f64, ep: f64| {
+            let f = if sa >= 0.0 {
+                zs + 0.006 * sa
+            } else {
+                zs - 0.002 * sa
+            };
+            // back up to the ground at the head of the dug reach
+            f + (ep - f).max(0.0) * smoothc(len_up * 0.75, len_up, sa)
+        };
+        let wmax = 0.14;
+        let (px0, py0, px1, py1) = path
+            .iter()
+            .fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
+                (b.0.min(p.0), b.1.min(p.1), b.2.max(p.0), b.3.max(p.1))
+            });
+        let ci0 = (((px0 - wmax) / ck).floor() as i64 - cx0 as i64).max(1);
+        let cj0 = (((py0 - wmax) / ck).floor() as i64 - cy0 as i64).max(1);
+        let ci1 = (((px1 + wmax) / ck).ceil() as i64 - cx0 as i64).min(nx as i64 - 2);
+        let cj1 = (((py1 + wmax) / ck).ceil() as i64 - cy0 as i64).min(ny as i64 - 2);
+        for jj in cj0..=cj1 {
+            for ii in ci0..=ci1 {
+                let q = jj as usize * nx + ii as usize;
+                if cells[q].water != DRY {
+                    continue;
+                }
+                let (qx, qy) = pos(q);
+                let (mut bd, mut bp) = (f64::MAX, path[0]);
+                for p in &path {
+                    let d = (p.0 - qx).hypot(p.1 - qy);
+                    if d < bd {
+                        bd = d;
+                        bp = *p;
+                    }
+                }
+                let w = 0.07 + 0.07 * fbm(bp.2 / 0.25, 0.5, s + 2.0 + sink as f64 % 97.0, 2);
+                if bd >= w {
+                    continue;
+                }
+                let fl = floor(bp.2, bp.3);
+                let t = ((bd / w - 0.25) / 0.75).clamp(0.0, 1.0);
+                let eq = f64::from(cells[q].e);
+                let target = fl + (eq - fl) * t;
+                if target < eq {
+                    cells[q].e = target as f32;
+                }
+            }
+        }
+        // the hole is the lowest point of its valley
+        cells[sink].e = (zs - 0.0005) as f32;
+    }
+    holes
+}

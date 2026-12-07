@@ -45,6 +45,7 @@ impl RPoint {
 }
 
 /// A river between two nodes (source, junction, outlet). Points run downstream.
+#[derive(Clone)]
 pub struct Reach {
     pub pts: Vec<RPoint>,
 }
@@ -56,11 +57,74 @@ pub struct Network {
     pub nt: usize,
     /// For each tile (row by row), the reaches whose channel or banks may touch it.
     pub index: Vec<Vec<u32>>,
+    /// Trunks (detail pass, TRANSMISSION 256): reaches at least `TRUNK_W` wide somewhere, and
+    /// every reach downstream of one. Their valleys are resolved at 100 m, so they stay as
+    /// traced; smaller streams are routed again on the 20 m surface.
+    pub trunk: Vec<bool>,
+}
+
+/// Width from which a reach is a trunk, m (the Atlas's river class; brooks are narrower).
+pub const TRUNK_W: f64 = 6.0;
+
+/// The trunk flag of each reach: wide enough, or downstream of one that is (a reach ends where
+/// the next one starts, at the very same point).
+fn trunks(reaches: &[Reach]) -> Vec<bool> {
+    let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
+    let mut start = std::collections::HashMap::new();
+    for (ri, r) in reaches.iter().enumerate() {
+        start.entry(key(&r.pts[0])).or_insert(ri);
+    }
+    let mut t: Vec<bool> = reaches
+        .iter()
+        .map(|r| r.pts.iter().any(|p| p.w >= TRUNK_W))
+        .collect();
+    for ri in 0..reaches.len() {
+        if !t[ri] {
+            continue;
+        }
+        let mut cur = ri;
+        let mut guard = 0;
+        while let Some(&nx) = start.get(&key(reaches[cur].pts.last().unwrap())) {
+            if nx == cur || guard > 100_000 {
+                break;
+            }
+            t[nx] = true;
+            cur = nx;
+            guard += 1;
+        }
+    }
+    t
 }
 
 impl Network {
     pub fn near(&self, ti: usize, tj: usize) -> &[u32] {
         &self.index[tj.min(self.nt - 1) * self.nt + ti.min(self.nt - 1)]
+    }
+
+    /// The water as finally drawn (detail pass): this network's trunks and the streams routed
+    /// at 20 m. The cover reads its banks, green bands and oases from it, so the vegetation
+    /// follows the rivers on the map (user, 6 Dec, TRANSMISSION 262).
+    pub fn with_routed(&self, routed: &[Vec<RPoint>]) -> Network {
+        let mut reaches: Vec<Reach> = Vec::new();
+        let mut trunk = Vec::new();
+        for (ri, r) in self.reaches.iter().enumerate() {
+            if self.trunk.get(ri).copied().unwrap_or(false) {
+                reaches.push(r.clone());
+                trunk.push(true);
+            }
+        }
+        for l in routed {
+            if l.len() >= 2 {
+                reaches.push(Reach { pts: l.clone() });
+                trunk.push(false);
+            }
+        }
+        Network {
+            index: index_of(&reaches, self.nt),
+            reaches,
+            nt: self.nt,
+            trunk,
+        }
     }
 }
 
@@ -302,6 +366,7 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         index: index_of(&lines, nt),
         reaches: lines,
         nt,
+        trunk: Vec::new(),
     };
     // the wander, with its room measured to the other streams before any of them wanders
     let mut moved = Vec::with_capacity(net.reaches.len());
@@ -315,8 +380,183 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         });
     }
     net.index = index_of(&moved, nt);
+    net.trunk = trunks(&moved);
     net.reaches = moved;
     net
+}
+
+/// The least gradient a river keeps where it is lowered into a canyon (1 m per km).
+const INCISE_GRAD: f64 = 0.001;
+/// How far below a gorge its river must be back at its old level, km.
+const GORGE_RUN: f64 = 3.0;
+
+/// The gradient a river of width `w` m keeps when graded to its base level: about 1% for a
+/// 6 m stream, 0.3% for 20 m, 0.1% for 60 m and more.
+fn graded_slope(w: f64) -> f64 {
+    (0.06 / w.max(1.0)).clamp(0.001, 0.03)
+}
+
+impl Network {
+    /// Lowers the rivers where `depth(x, y)` (km) asks for it: canyon country, where the
+    /// rivers run deep below the plateau (Atlas: canyons 80 to 260 m deep). A river may sink
+    /// at most `depth`, and never below its graded profile: the gentle slope a river of its
+    /// size keeps, followed up from its base level (the sea, a lake, the world's edge). A pass
+    /// downstream then keeps every river running downhill (at least `INCISE_GRAD`): below
+    /// canyon country the lowered river runs on until it meets its old level again, and at a
+    /// junction a side stream lowered less hangs above the main one (a step, as the Atlas's
+    /// hanging side valleys). A lake keeps its level. Only river levels change: the 100 m
+    /// heights stay.
+    ///
+    /// `depth(reach, point index, point)` gives two depths, km: one free (canyon country,
+    /// held only by the graded profile) and one bounded (gorges): a gorge sinks only as far as
+    /// the river falls within `GORGE_RUN` below it, so the lowered river meets its old level
+    /// again within that run instead of cutting a trench far down the valley.
+    pub fn incise(&mut self, g: &Global, depth: &dyn Fn(usize, usize, &RPoint) -> (f64, f64)) {
+        let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
+        let m = self.reaches.len();
+        let mut start = std::collections::HashMap::new();
+        for (ri, r) in self.reaches.iter().enumerate() {
+            start.entry(key(&r.pts[0])).or_insert(ri);
+        }
+        let down: Vec<Option<usize>> = self
+            .reaches
+            .iter()
+            .enumerate()
+            .map(|(ri, r)| {
+                start
+                    .get(&key(r.pts.last().unwrap()))
+                    .copied()
+                    .filter(|&d| d != ri)
+            })
+            .collect();
+        let mut ups: Vec<Vec<usize>> = vec![Vec::new(); m];
+        for (ri, d) in down.iter().enumerate() {
+            if let Some(d) = *d {
+                ups[d].push(ri);
+            }
+        }
+        let gk = g.m / 1000.0;
+        let n = g.n;
+        let lake = |p: &RPoint| {
+            let i = ((p.x / gk).max(0.0) as usize).min(n - 1);
+            let j = ((p.y / gk).max(0.0) as usize).min(n - 1);
+            g.lake[j * n + i] != 0 || g.sea[j * n + i] != 0
+        };
+        // the order from the outlets up (every reach after the one below it)
+        let mut order: Vec<usize> = (0..m).filter(|&r| down[r].is_none()).collect();
+        let mut i = 0;
+        while i < order.len() {
+            let r = order[i];
+            order.extend_from_slice(&ups[r]);
+            i += 1;
+        }
+        // 1. the graded profile, up from the base level
+        let mut zg: Vec<Vec<f64>> = vec![Vec::new(); m];
+        for &ri in &order {
+            let p = &self.reaches[ri].pts;
+            let k = p.len();
+            let mut v = vec![0.0; k];
+            v[k - 1] = match down[ri] {
+                Some(d) if !zg[d].is_empty() => zg[d][0],
+                _ => p[k - 1].z,
+            }
+            .min(p[k - 1].z);
+            for i in (0..k - 1).rev() {
+                let len = hypot(p[i].x - p[i + 1].x, p[i].y - p[i + 1].y);
+                v[i] = if lake(&p[i]) {
+                    p[i].z
+                } else {
+                    (v[i + 1] + graded_slope(p[i].w) * len).min(p[i].z)
+                };
+            }
+            zg[ri] = v;
+        }
+        // the fall within `GORGE_RUN` below each point (down this reach and the ones below)
+        let run_fall = |ri: usize, i: usize| -> f64 {
+            let z0 = self.reaches[ri].pts[i].z;
+            let (mut r, mut j, mut len, mut best) = (ri, i, 0.0, 0.0f64);
+            loop {
+                let p = &self.reaches[r].pts;
+                while j + 1 < p.len() {
+                    len += hypot(p[j + 1].x - p[j].x, p[j + 1].y - p[j].y);
+                    if len > GORGE_RUN {
+                        return best;
+                    }
+                    j += 1;
+                    best = best.max(z0 - p[j].z - INCISE_GRAD * len);
+                }
+                match down[r] {
+                    Some(d) => {
+                        r = d;
+                        j = 0;
+                    }
+                    None => return best,
+                }
+            }
+        };
+        // 2. the wanted level: down by the canyon depth, not below the graded profile
+        let want: Vec<Vec<f64>> = (0..m)
+            .map(|ri| {
+                self.reaches[ri]
+                    .pts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, q)| {
+                        if lake(q) {
+                            return q.z;
+                        }
+                        let (free, bounded) = depth(ri, i, q);
+                        let bounded = if bounded > 0.0 {
+                            bounded.min(run_fall(ri, i))
+                        } else {
+                            0.0
+                        };
+                        (q.z - free.max(bounded)).max(zg[ri][i]).min(q.z)
+                    })
+                    .collect()
+            })
+            .collect();
+        // 3. downstream, always descending; a junction takes the lowest arrival
+        let mut lev: Vec<Vec<f64>> = vec![Vec::new(); m];
+        for &ri in order.iter().rev() {
+            let p = &self.reaches[ri].pts;
+            let k = p.len();
+            let mut v = want[ri].clone();
+            for &u in &ups[ri] {
+                if let Some(&e) = lev[u].last() {
+                    v[0] = v[0].min(e);
+                }
+            }
+            for i in 1..k {
+                let len = hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+                if !lake(&p[i]) {
+                    // a river already lowered keeps a gentle fall; one at its own level only
+                    // never climbs (flat floodplains stay as traced)
+                    let fall = if v[i - 1] < p[i - 1].z - 1e-4 {
+                        INCISE_GRAD * len
+                    } else {
+                        0.0
+                    };
+                    v[i] = v[i].min(v[i - 1] - fall);
+                }
+            }
+            lev[ri] = v;
+        }
+        // the side streams end at the level the main river finally has at the junction
+        for ri in 0..m {
+            if let Some(d) = down[ri] {
+                let j = lev[d][0];
+                if let Some(e) = lev[ri].last_mut() {
+                    *e = e.min(j);
+                }
+            }
+        }
+        for (r, v) in self.reaches.iter_mut().zip(lev) {
+            for (q, z) in r.pts.iter_mut().zip(v) {
+                q.z = z.min(q.z);
+            }
+        }
+    }
 }
 
 /// Distance from (x, y) to the nearest other reach, km (at most 1 km).
@@ -448,6 +688,27 @@ mod tests {
             let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
             let net = trace(&g, sd);
             let c = crossings(&net);
+            if std::env::var("CROSS_DBG").is_ok() {
+                for &(a, b, x, y) in &c {
+                    for r in [a, b] {
+                        let pts: Vec<String> = net.reaches[r]
+                            .pts
+                            .iter()
+                            .filter(|p| (p.x - x).hypot(p.y - y) < 0.15)
+                            .map(|p| format!("({:.3},{:.3} w{:.1})", p.x, p.y, p.w))
+                            .collect();
+                        let n = net.reaches[r].pts.len();
+                        eprintln!(
+                            "reach {r} n={n} first ({:.2},{:.2}) last ({:.2},{:.2}): {}",
+                            net.reaches[r].pts[0].x,
+                            net.reaches[r].pts[0].y,
+                            net.reaches[r].pts[n - 1].x,
+                            net.reaches[r].pts[n - 1].y,
+                            pts.join(" ")
+                        );
+                    }
+                }
+            }
             assert!(
                 c.is_empty(),
                 "{code}: {} river crossings, first: reaches {} and {} at ({:.3}, {:.3}) km",

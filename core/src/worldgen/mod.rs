@@ -5,13 +5,19 @@
 // its literals: the exact constants would change every world.
 #![allow(clippy::approx_constant)]
 
+pub mod badlands;
 pub mod biomes;
+pub mod coast;
 pub mod cold;
 pub mod cover;
+pub mod detail;
+pub mod dry;
 pub mod dump;
+pub mod geology;
 pub mod global;
 pub mod ground;
 pub mod js;
+pub mod karst;
 pub mod landforms;
 pub mod noise;
 pub mod rivers;
@@ -19,6 +25,7 @@ pub mod rugged;
 pub mod tile;
 pub mod v2;
 pub mod valleys;
+pub mod volcano;
 pub mod world;
 
 /// Version of the world generator. Part of every world code (GM3): any change to what the

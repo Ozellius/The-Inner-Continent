@@ -38,6 +38,16 @@ pub const G_WATER: u8 = 13;
 pub const G_BEACH: u8 = 18;
 pub const G_BOG: u8 = 20;
 pub const G_FAN: u8 = 22;
+/// A salt pan (2c-4b): the flat white floor of a closed hollow in dry country.
+pub const G_SALT: u8 = 10;
+/// Bare badland clay (2c-4b): gullied soft beds below a rim.
+pub const G_BAD: u8 = 9;
+/// Karst pavement (2c-4c): bare limestone cut by joints (lapiaz).
+pub const G_LAP: u8 = 23;
+/// Rough young lava (2c-4d): flows and the tops of young vents.
+pub const G_LAVA: u8 = 8;
+/// Volcanic sand and ash (2c-4d): lahar floors and the ash flats around an active vent.
+pub const G_ASH: u8 = 11;
 
 /// Vegetation codes (rows of vegetation_types.csv).
 pub const V_NONE: u8 = 0;
@@ -166,12 +176,30 @@ pub struct Site {
     pub ice: u8,
     pub moraine: bool,
     pub drained: bool,
+    /// On a salt pan floor (2c-4b).
+    pub pan: bool,
+    /// On a limestone hollow filled dry: its water sinks away, so no marsh (2c-4c, Atlas KDRY).
+    pub kdry: bool,
+    /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
+    pub lahar: bool,
+    /// On a delta's new land (2c-4e): marsh where wet enough, never beach.
+    pub delta: bool,
+    /// Sand of a barrier bar (2c-4e).
+    pub beach: bool,
+    /// On bare badland clay (2c-4b).
+    pub bad: bool,
+    /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
+    pub tail: f64,
     pub polygons: bool,
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
+    /// Dune height, m (2c-4b).
+    pub dune: f64,
     /// Distance to today's ice, km (large when none near).
     pub ice_d: f64,
+    /// Below a rock wall: the talus of fallen blocks at its foot (geology model).
+    pub talus: bool,
 }
 
 /// The cover of one cell.
@@ -226,9 +254,21 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         .min((s.slope - s50) / 0.05)
         .min(if t < 3.0 || s.rock == 1 { 1.0 } else { -1.0 });
     // dryness: rain against warmth, drier on slopes facing south, wetter facing north and by water
-    let dry0 = (350.0 + 28.0 * t.max(0.0) - p) / 120.0 - 1.6 * north
-        + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
-    let dry = dry0 - 1.2 * f64::from(u8::from(by_stream));
+    // the regional climate sets the cover; slope aspect and patch noise only tip it near the
+    // climatic limit, where microclimates matter (forest islands on north slopes in a forest
+    // steppe), and fade to 40 % far from it (user, 6 Dec: cells must not decide their biome
+    // apart from their context). Wide lobes (about 1.6 km) move the limit itself, so the two
+    // covers interfinger along it.
+    let t_flat = t0 - 6.5 * (s.e - at(&g.t_at));
+    let zonal = (350.0 + 28.0 * t_flat.max(0.0) - p) / 120.0
+        + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5);
+    let local = -1.6 * north + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
+    let dry0 = zonal + local * (1.0 - 0.6 * smoothc(0.6, 2.0, zonal.abs()));
+    // in dry or cold country only streams of some size keep green banks (user, 7 Dec: the
+    // strips along every brook were too many): from 3 m wide where it is dry or cold, any
+    // brook in mild, moist country
+    let harsh = smoothc(0.0, 1.5, dry0).max(smoothc(3.0, -2.0, t0));
+    let dry = dry0 - 1.2 * f64::from(u8::from(by_stream && s.stream_w >= 3.0 * harsh));
     // marsh: flat, wet (or cold and not too dry), near water or in damp hollows, not frozen hard.
     // In hot lands with a dry season (savanna, Claude's decision on the user's request, 4 Dec)
     // the heat dries the open ground: marsh needs more rain away from water, and gathers along
@@ -245,23 +285,79 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
             }),
         )
         .min(
-            (fbm(x / 0.25, y / 0.25, sd + 711.0, 2) - 0.58 + 0.2 * f64::from(u8::from(near_w)))
-                / 0.04,
+            ((fbm(x / 0.25, y / 0.25, sd + 711.0, 2) - 0.58 + 0.2 * f64::from(u8::from(near_w)))
+                / 0.04)
+                // a delta's new land is marsh where wet enough (Atlas marshM: DELm)
+                .max(if s.delta { 1.0 } else { -1.0 }),
         )
         .min((t + 6.0) / 1.0)
+        .min(if s.kdry { -1.0 } else { 1.0 })
         .min(-rock_m);
-    let beach_m = if s.near_sea && s.e < 0.004 && s.slope < 0.12 {
+    let beach_m = if s.beach || (s.near_sea && !s.delta && s.e < 0.004 && s.slope < 0.12) {
         1.0
     } else {
         -1.0
     };
     // the desert edge wavers (the rain field is smooth, so a plain threshold draws a straight line)
     let p_sand = 150.0 + 120.0 * (fbm(x / 0.6, y / 0.6, sd + 718.0, 3) - 0.5);
-    let desert_m = ((p_sand - p) / 40.0).min(-rock_m);
+    // sand: very dry ground, or a dune (Atlas desertM: dune height over 2 m)
+    // or a sand tail behind a rock ridge (Atlas desertM: tail over 1 m)
+    let desert_m = ((p_sand - p) / 40.0)
+        .max((s.dune - 2.0) / 2.0)
+        .max((s.tail - 1.0) / 0.8)
+        .min(-rock_m);
+
+    // karst pavement (Atlas limestone massif sheet: a bare dip-slope plateau with lapiaz):
+    // limestone that holds no soil, above the tree line, on ground gentler than a face, out of
+    // the drainage lines (the combe floors keep their turf), in patches; never under glacial or
+    // river deposits
+    let tl0 = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
+    let covered = s.moraine || s.bed || s.outwash || s.fan || s.drained || s.polygons || s.pan;
+    let lap_m = if s.rock == super::v2::LIMESTONE && !covered && !s.kdry {
+        ((tl0 - 0.2 - t) / 0.6)
+            .min((0.45 - s.slope) / 0.08)
+            .min((s.any_d - 0.03) / 0.01)
+            .min((fbm(x / 0.35, y / 0.35, sd + 760.0, 3) - 0.47) / 0.05)
+    } else {
+        -1.0
+    };
 
     // ground, in the prototype's order
-    let ground = if rock_m > 0.0 {
+    // bare badland clay covers the slope rock (Atlas: the badland fill is laid over the rock and
+    // no cliff is drawn below the rim); a mesa cap's cliff stays rock
+    // volcanoes (2c-4d, Atlas lavaM, lahM): fresh lava on the flows and young vent tops; grey
+    // volcanic sand on lahar floors and the ash flats of an active vent (steep faces stay rock)
+    let fresh_lava = super::volcano::lava(&g.volc, x, y, sd).1;
+    let ash = s.lahar || super::volcano::ash_m(&g.volc, x, y, s.slope, sd) > 0.0;
+    // the deposits of the geology model (Proposed, 6 Dec): a volcanic apron shows bare grey ash
+    // in patches where the cover is thin: near young vents, and on older aprons only in dry or
+    // cold country; glacial till strews boulders
+    // over the gentle ground it covers
+    let geo = g.geo.at(x, y);
+    let apron = !covered
+        && s.slope < 0.35
+        && geo.ash + 0.4 * (fbm(x / 0.3, y / 0.3, sd + 775.0, 3) - 0.5)
+            > 1.0 - 0.22 * smoothc(0.0, 1.5, dry0).max(smoothc(0.0, -4.0, t));
+    let till_b = !covered
+        && s.slope < 0.2
+        && geo.till > 0.35
+        && fbm(x / 0.12, y / 0.12, sd + 776.0, 2) > 0.62 - 0.12 * smoothc(0.35, 0.8, geo.till);
+    let ground = if fresh_lava {
+        G_LAVA
+    } else if s.beach {
+        G_BEACH
+    } else if s.bad && s.lf_rock < 0.5 {
+        G_BAD
+    } else if lap_m > 0.0 {
+        G_LAP
+    } else if rock_m > 0.0 {
         G_ROCK
+    } else if s.talus && !covered && !s.wet_cell {
+        G_SCREE
+    } else if ash && !covered {
+        G_ASH
+    } else if s.pan {
+        G_SALT
     } else if s.bed || s.outwash {
         G_GRAVEL
     } else if s.moraine {
@@ -280,12 +376,18 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_FAN
     } else if s.polygons {
         G_POLYGONS
-    } else if s.boulder {
+    } else if apron {
+        G_ASH
+    } else if s.boulder || till_b {
         G_BOULDERS
     } else {
         G_SOIL
     };
-    if matches!(ground, G_ROCK | G_BEACH | G_SAND | G_GRAVEL) || s.wet_cell {
+    if matches!(
+        ground,
+        G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT | G_BAD | G_LAP | G_LAVA | G_ASH
+    ) || s.wet_cell
+    {
         return Cover::bare(ground);
     }
     // tree form (prototype kindFn): tropical in hot wet lands, conifers in the cold and in warm
@@ -353,7 +455,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         && s.perm_d < 0.11 + 0.05 * fbm(x / 0.25, y / 0.25, sd + 719.0, 2)
         && s.slope < 0.15
         && dry0 > -0.3;
-    let meadow = oasis || (s.perm_d < 0.045 && s.slope < 0.07 && dry0 > -0.8);
+    // the same limit for the meadow strips along brooks
+    let meadow =
+        oasis || (s.perm_d < 0.045 && s.slope < 0.07 && dry0 > -0.8 && s.perm_w >= 3.0 * harsh);
     let v = if ground == G_BOG {
         V_HEATH
     } else if ground == G_MARSH {
@@ -402,7 +506,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
 }
 
 /// Bilinear read of a grid of the global pass.
-fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
+pub(super) fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
     let fx = fx.clamp(0.0, n as f64 - 1.0);
     let fy = fy.clamp(0.0, n as f64 - 1.0);
     let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
@@ -436,6 +540,11 @@ mod tests {
             (G_ICEFALL, "icefall"),
             (G_MORAINE, "moraine"),
             (G_POLYGONS, "polygons"),
+            (G_SALT, "salt"),
+            (G_BAD, "badlands"),
+            (G_LAP, "lapiaz"),
+            (G_LAVA, "lava"),
+            (G_ASH, "ash"),
         ] {
             assert_eq!(g[code as usize].id, id, "ground code {code}");
         }

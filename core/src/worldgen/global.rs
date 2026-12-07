@@ -36,6 +36,8 @@ pub enum Fabric {
 
 /// The world at about 100 m.
 pub struct Global {
+    /// The geology model: rock shares, deposits, base level, landform rules (`geology`).
+    pub geo: super::geology::Geology,
     /// Cells per side.
     pub n: usize,
     /// Metres per cell.
@@ -85,6 +87,11 @@ pub struct Global {
     pub tex_none: Vec<f32>,
     pub tex_bal: Vec<f32>,
     pub tex_amp: Vec<f32>,
+    /// Volcanoes at their real size and the lava flows of the young ones (2c-4d).
+    pub volc: super::volcano::Volc,
+    /// The volcanoes' radial ravines sampled at 100 m, km deep: in the surface, so rivers are
+    /// traced down them; the tiles swap this sampling for the exact ravines.
+    pub vrav: Vec<f32>,
 }
 
 impl Global {
@@ -189,7 +196,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                     if ii < 0 || jj < 0 || ii >= nw as i64 || jj >= nw as i64 {
                         continue;
                     }
-                    let v = f64::from(w.e[jj as usize * nw + ii as usize]).max(0.0);
+                    // without the volcanoes: they are stamped below at their real size
+                    let kk = jj as usize * nw + ii as usize;
+                    let v = f64::from(w.e[kk] - w.vh[kk]).max(0.0);
                     lo = lo.min(v);
                     hi = hi.max(v);
                 }
@@ -209,7 +218,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                     if w.sea[kk] != 0 {
                         continue;
                     }
-                    let v = f64::from(w.e[kk]);
+                    let v = f64::from(w.e[kk] - w.vh[kk]);
                     lo = lo.min(v);
                     hi = hi.max(v);
                 }
@@ -267,9 +276,16 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let mut t = vec![0f32; nn];
     let mut age = vec![0f32; nn];
     let mut lake_hint = vec![0f32; nn];
+    let mut vb = vec![0f32; nn];
+    let mut vrav = vec![0f32; nn];
+    let mut vrav_post = vec![0f32; nn];
     let mut kf = vec![1f64; nn]; // erodibility factor of the inner ground
     let mut fab_c = vec![0f32; nn];
     let mut fab_s = vec![0f32; nn];
+    // volcanoes at their real size (2c-4d, Atlas `EB = E - VH`): the sheet's 1 km shape is
+    // taken off and each vent's own body stamped, before the erosion
+    let vents = super::volcano::vents(w, sd);
+    let reach: Vec<f64> = vents.iter().map(super::volcano::reach).collect();
     for j in 0..n {
         for i in 0..n {
             let k = j * n + i;
@@ -286,10 +302,31 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 let wy = 0.45 * (fbm(x / 3.0 + 5.0, y / 3.0, sd + 432.0, 3) - 0.5)
                     + 0.25 * (fbm(x / 1.2 + 5.0, y / 1.2, sd + 433.0, 2) - 0.5);
                 let ws = 2.0 / w.kmpp; // fbm - 0.5 spans about ±0.25: ±0.35 km
-                let b = cubic(&w.e, nw, fx + wx * ws, fy + wy * ws);
+                let ground = |ax: f64, ay: f64| cubic(&w.e, nw, ax, ay) - cubic(&w.vh, nw, ax, ay);
+                let b = ground(fx + wx * ws, fy + wy * ws);
                 // the coast stays where the sheet put it
-                if b > 0.0 { b } else { cubic(&w.e, nw, fx, fy) }
+                if b > 0.0 { b } else { ground(fx, fy) }
             };
+            // (large edifices before the erosion, small vents and calderas after it)
+            let (mut vbody, mut vbody_pre, mut rav_pre) = (0.0, 0.0, 0.0);
+            let mut near = false;
+            for (v, &rv) in vents.iter().zip(&reach) {
+                if (x - v.x).abs() < rv && (y - v.y).abs() < rv {
+                    let hh = super::volcano::body(v, x, y).0;
+                    vbody += hh;
+                    if super::volcano::is_large(v) {
+                        vbody_pre += hh;
+                    }
+                    near = true;
+                }
+            }
+            if near {
+                use super::volcano::{is_large, ravine_cell};
+                rav_pre = ravine_cell(&vents, &reach, x, y, gk / 2.0, is_large);
+                let post = ravine_cell(&vents, &reach, x, y, gk / 2.0, |v| !is_large(v));
+                vrav[k] = rav_pre.max(post) as f32;
+                vrav_post[k] = post as f32;
+            }
             if sf > 0.5 {
                 sea[k] = 1;
                 e[k] = base.min(-0.01) as f32;
@@ -302,7 +339,11 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             let jy = y + 0.8 * (fbm(x / 2.0 + 7.0, y / 2.0, sd + 402.0, 3) - 0.5) * 2.0;
             let wi = ((jx / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
             let wj = ((jy / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
-            let rock = w.lith[wj * nw + wi];
+            let rock = if vbody.abs() > 0.01 {
+                v2::VOLCANIC
+            } else {
+                w.lith[wj * nw + wi]
+            };
             lith[k] = rock;
             // mid-scale relief, oriented along the grain where it is clear
             let rel = linear(&rel_w, nw, fx, fy);
@@ -336,7 +377,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 base + hills + 0.7 * amp * (tex - 0.5) * 2.0 + bump * hd.clamp(-1.2, 1.2) / 1.2;
             kf[k] = 1.0 + (exp(-hd).clamp(0.25, 4.0) - 1.0) * relief;
             h -= 0.012 * lk; // a lake keeps a basin so it fills again at 100 m
-            e[k] = h.max(0.002) as f32;
+            e[k] = (h + vbody_pre - rav_pre).max(0.002) as f32;
+            vb[k] = (vbody - vbody_pre) as f32;
             p[k] = linear(&p_w, nw, fx, fy) as f32;
             t[k] = linear(&t_w, nw, fx, fy) as f32;
             t_at[k] = linear(&e_w, nw, fx, fy) as f32;
@@ -357,6 +399,123 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         if p[k] <= 0.0 {
             p[k] = 300.0;
         }
+    }
+    // sea cells near land take the climate of the nearest land (up to 3 km out), so the shore
+    // reads no false cold or drought from them, and land the coast step builds on the sea (bars,
+    // deltas, 2c-4e) has a climate: rings outward, each cell the mean of its climate neighbours
+    {
+        let mut has: Vec<bool> = sea.iter().map(|&s| s == 0).collect();
+        for _ in 0..30 {
+            let mut add: Vec<(usize, f32, f32, f32)> = Vec::new();
+            for k in 0..nn {
+                if has[k] {
+                    continue;
+                }
+                let (i, j) = ((k % n) as i64, (k / n) as i64);
+                let (mut sp, mut st, mut sa, mut c) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                for (di, dj) in v2::NEIGH {
+                    let (i2, j2) = (i + di, j + dj);
+                    if i2 < 0 || j2 < 0 || i2 >= n as i64 || j2 >= n as i64 {
+                        continue;
+                    }
+                    let q = j2 as usize * n + i2 as usize;
+                    if has[q] {
+                        sp += p[q];
+                        st += t[q];
+                        sa += t_at[q];
+                        c += 1.0;
+                    }
+                }
+                if c > 0.0 {
+                    add.push((k, sp / c, st / c, sa / c));
+                }
+            }
+            if add.is_empty() {
+                break;
+            }
+            for (k, a, b, d) in add {
+                p[k] = a;
+                t[k] = b;
+                t_at[k] = d;
+                has[k] = true;
+            }
+        }
+    }
+
+    // rock contacts follow the ground (geology model, user 6 Dec): where soft basin beds meet a
+    // harder rock within about 800 m, the harder rock holds the high ground and the soft beds
+    // fill the low ground, so the contact runs along the foot of the high ground instead of
+    // along the world sheet's straight province borders. The level is set so each rock keeps
+    // about its share of the ground around.
+    {
+        const R: usize = 8;
+        let m = n + 1;
+        let mut ps = vec![[0f64; 6]; m * m]; // land, soft, crystalline, limestone, e, e²
+        for j in 0..n {
+            for i in 0..n {
+                let k = j * n + i;
+                let mut v = [0f64; 6];
+                if sea[k] == 0 && lith[k] != v2::VOLCANIC {
+                    let h = f64::from(e[k]);
+                    v = [
+                        1.0,
+                        f64::from(u8::from(lith[k] == v2::SOFT)),
+                        f64::from(u8::from(lith[k] == v2::CRYSTALLINE)),
+                        f64::from(u8::from(lith[k] == v2::LIMESTONE)),
+                        h,
+                        h * h,
+                    ];
+                }
+                let q = (j + 1) * m + i + 1;
+                for c in 0..6 {
+                    ps[q][c] = v[c] + ps[q - 1][c] + ps[q - m][c] - ps[q - m - 1][c];
+                }
+            }
+        }
+        let mut lith2 = lith.clone();
+        for j in 0..n {
+            for i in 0..n {
+                let k = j * n + i;
+                if sea[k] != 0 || lith[k] == v2::VOLCANIC {
+                    continue;
+                }
+                let (i0, i1) = (i.saturating_sub(R), (i + R + 1).min(n));
+                let (j0, j1) = (j.saturating_sub(R), (j + R + 1).min(n));
+                let box_sum = |c: usize| {
+                    ps[j1 * m + i1][c] - ps[j0 * m + i1][c] - ps[j1 * m + i0][c]
+                        + ps[j0 * m + i0][c]
+                };
+                let land = box_sum(0);
+                let (so, cr, li) = (box_sum(1), box_sum(2), box_sum(3));
+                if land < 1.0 || so < 0.5 || cr + li < 0.5 {
+                    continue;
+                }
+                let mean = box_sum(4) / land;
+                let sdv = (box_sum(5) / land - mean * mean).max(0.0).sqrt();
+                if sdv < 0.005 {
+                    continue; // flat ground: the sheet's border stays
+                }
+                let hard = if cr >= li {
+                    v2::CRYSTALLINE
+                } else {
+                    v2::LIMESTONE
+                };
+                let share = (cr + li) / (so + cr + li);
+                let level = mean + sdv * (2.5 * (0.5 - share)).clamp(-1.6, 1.6);
+                let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+                let rag = 0.35 * sdv * (fbm(x / 0.6, y / 0.6, sd + 1540.0, 3) - 0.5) * 2.0;
+                // a hard cell keeps its own rock; a soft one above the level takes the hard
+                // rock most present around
+                lith2[k] = if f64::from(e[k]) + rag <= level {
+                    v2::SOFT
+                } else if lith[k] == v2::SOFT {
+                    hard
+                } else {
+                    lith[k]
+                };
+            }
+        }
+        lith = lith2;
     }
 
     // erosion once, with rain and rock, at 100 m
@@ -382,6 +541,15 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         sd + 420.0,
         &opts,
     );
+    // small vents and calderas stand on the eroded ground (Proposed): the 100 m erosion runs on
+    // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
+    // Atlas ravines, deeper with age. A cone in a valley dams it (lakes below). Their ravines
+    // are in the 100 m surface too, so the rivers are traced down them, not across their ribs.
+    for k in 0..nn {
+        if sea[k] == 0 {
+            e[k] = (e[k] + vb[k] - vrav_post[k]).max(0.002);
+        }
+    }
 
     // lakes
     let fz = priority_flood(&e, &sea, n);
@@ -463,6 +631,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let mut order: Vec<usize> = (0..nn).collect();
     order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
     let mut down = vec![-1i32; nn];
+    let mut done = vec![false; nn];
     let cell = gk * gk;
     let mut area = vec![0f32; nn];
     let mut q = vec![0f32; nn];
@@ -509,8 +678,34 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             }
             if best.1 >= 0 {
                 d = best.1;
+            } else {
+                // no other way down: the other diagonal's upper cell drains to this cell's
+                // receiver instead (one step along its column or row, downhill since that cell
+                // is above this one), and its water moves with it
+                let du = d as usize;
+                let (i, j) = ((k % n) as i64, (k / n) as i64);
+                let (i2, j2) = ((du % n) as i64, (du / n) as i64);
+                let a = (j * n as i64 + i2) as usize;
+                let b = (j2 * n as i64 + i) as usize;
+                let (up, lo) = if down[a] == b as i32 { (a, b) } else { (b, a) };
+                if fz[up] > fz[du] {
+                    let (wa, wq) = (area[up], q[up]);
+                    let mut c = lo;
+                    loop {
+                        area[c] -= wa;
+                        q[c] -= wq;
+                        if !done[c] || down[c] < 0 {
+                            break;
+                        }
+                        c = down[c] as usize;
+                    }
+                    down[up] = d as i32;
+                    area[du] += wa;
+                    q[du] += wq;
+                }
             }
         }
+        done[k] = true;
         down[k] = d as i32;
         if d >= 0 {
             let d = d as usize;
@@ -519,11 +714,16 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
     // flow all year: discharge over what a stream needs to run all year (prototype: 0.15, or 1
-    // on limestone, + 1.6 × dryness). Flow only grows downstream (user, 4 Dec): no bed losses,
+    // on limestone, + 1.6 × dryness). Volcanic rock (scoria, ash, jointed lava) soaks water up
+    // like limestone (user, 6 Dec): its brooks run part of the year unless rain is heavy. Flow only grows downstream (user, 4 Dec): no bed losses,
     // and a stream that runs all year never turns intermittent further down.
     let mut flow: Vec<f32> = (0..nn)
         .map(|k| {
-            let perm = if lith[k] == 1 { 1.0 } else { 0.15 } + 1.6 * dry_k(f64::from(p[k]));
+            let perm = if lith[k] == v2::LIMESTONE || lith[k] == v2::VOLCANIC {
+                1.0
+            } else {
+                0.15
+            } + 1.6 * dry_k(f64::from(p[k]));
             (f64::from(q[k]) / perm) as f32
         })
         .collect();
@@ -554,7 +754,24 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             })
             .collect()
     };
+    // lava flows of the young vents, traced on the final surface
+    let flows = super::volcano::flows(
+        &vents,
+        size_km,
+        sd,
+        |x, y| cubic(&e, n, x / gk - 0.5, y / gk - 0.5),
+        |x, y| {
+            let (i, j) = ((x / gk) as usize, (y / gk) as usize);
+            sea[j.min(n - 1) * n + i.min(n - 1)] != 0
+        },
+    );
+    // the geology model: bedrock shares, deposits, base level (user, 6 Dec)
+    let geo = super::geology::Geology::build(
+        n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &vents,
+    );
     Global {
+        geo,
+        volc: super::volcano::Volc::new(vents, flows),
         n,
         m: gk * 1000.0,
         e,
@@ -578,6 +795,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         tex_none,
         tex_bal,
         tex_amp,
+        vrav,
     }
 }
 

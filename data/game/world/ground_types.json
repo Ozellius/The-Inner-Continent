@@ -117,5 +117,10 @@
   "id": "fan",
   "name": "alluvial fan (coarse gravel)",
   "mobility_weight": 0.85
+ },
+ {
+  "id": "lapiaz",
+  "name": "karst pavement (lapiaz): bare limestone cut by deep cracks",
+  "mobility_weight": 0.3
  }
 ]

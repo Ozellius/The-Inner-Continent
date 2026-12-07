@@ -44,6 +44,57 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, x0, y0, x1, y1, steps] if cmd == "geo" => {
+            // the geology model along a line, for debugging: worldgen geo <code> x0 y0 x1 y1 n
+            let run = || -> Result<(), String> {
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let sd = settings.seed * 101.0;
+                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
+                let f = |s: &String| s.parse::<f64>().map_err(|e| e.to_string());
+                let (x0, y0, x1, y1, m) = (f(x0)?, f(y0)?, f(x1)?, f(y1)?, f(steps)? as usize);
+                println!(
+                    "x y | crys lime soft volc | ash till alluv coast hand_m | p t e_m rel_m | badK canK"
+                );
+                for i in 0..=m {
+                    let t = i as f64 / m.max(1) as f64;
+                    let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+                    let s = g.geo.at(x, y);
+                    let gk = g.m / 1000.0;
+                    let k =
+                        ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
+                    println!(
+                        "{x:.2} {y:.2} | {:.2} {:.2} {:.2} {:.2} | {:.2} {:.2} {:.2} {:.2} {:.0} | {:.0} {:.1} {:.0} {:.0} | {:.2} {:.2}",
+                        s.crystalline,
+                        s.limestone,
+                        s.soft,
+                        s.volcanic,
+                        s.ash,
+                        s.till,
+                        s.alluvium,
+                        s.coastal,
+                        s.hand * 1000.0,
+                        g.p[k],
+                        g.t[k],
+                        g.e[k] * 1000.0,
+                        g.relief[k] * 1000.0,
+                        game_core::worldgen::dry::badland_k(&lf.dry, &g, x, y),
+                        game_core::worldgen::dry::canyon_k(&lf.dry, &g, x, y),
+                    );
+                }
+                Ok(())
+            };
+            match run() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code] if cmd == "landforms" => {
             let run = || -> Result<(), String> {
                 let settings = world::WorldSettings::parse(code)?;
@@ -51,8 +102,8 @@ fn main() -> ExitCode {
                 let w = world::generate(&settings, &table);
                 let sd = settings.seed * 101.0;
                 let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &net, sd);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
                 for it in &lf.items {
                     println!(
                         "{} {:.2} {:.2}",
@@ -62,6 +113,97 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("boulders {}", lf.boulders.len());
+                // badland country (strength over 0.12) on a 100 m grid: km², then the 1 km
+                // squares that hold the most
+                {
+                    let mut tot = 0.0;
+                    let mut sq: std::collections::BTreeMap<(usize, usize), f64> =
+                        std::collections::BTreeMap::new();
+                    let nn = (settings.size_km * 10.0) as usize;
+                    for j in 0..nn {
+                        for i in 0..nn {
+                            let (x, y) = (i as f64 * 0.1 + 0.05, j as f64 * 0.1 + 0.05);
+                            if game_core::worldgen::dry::badland_k(&lf.dry, &g, x, y) > 0.12 {
+                                tot += 0.01;
+                                *sq.entry((i / 10, j / 10)).or_default() += 0.01;
+                            }
+                        }
+                    }
+                    let mut v: Vec<_> = sq.into_iter().collect();
+                    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    let top: Vec<String> = v
+                        .iter()
+                        .take(8)
+                        .map(|((i, j), a)| format!("{i} {j} ({a:.2})"))
+                        .collect();
+                    println!("badlands {tot:.1} km2; squares {}", top.join(", "));
+                }
+                // karst: limestone, tower karst (towK over 0.08) and doline candidates, km²
+                {
+                    let nn = (settings.size_km * 10.0) as usize;
+                    let (mut lime, mut tow) = (0.0, 0.0);
+                    let mut tsq: std::collections::BTreeMap<(usize, usize), f64> =
+                        std::collections::BTreeMap::new();
+                    let gk = g.m / 1000.0;
+                    for j in 0..nn {
+                        for i in 0..nn {
+                            let (x, y) = (i as f64 * 0.1 + 0.05, j as f64 * 0.1 + 0.05);
+                            let c = ((y / gk) as usize).min(g.n - 1) * g.n
+                                + ((x / gk) as usize).min(g.n - 1);
+                            if g.lith[c] == game_core::worldgen::v2::LIMESTONE && g.sea[c] == 0 {
+                                lime += 0.01;
+                                if game_core::worldgen::karst::tower_k(&g, x, y) > 0.08 {
+                                    tow += 0.01;
+                                    *tsq.entry((i / 10, j / 10)).or_default() += 0.01;
+                                }
+                            }
+                        }
+                    }
+                    let st = game_core::worldgen::karst::DOLINE_STEP;
+                    let m = (settings.size_km / st) as usize;
+                    let mut dol = 0;
+                    for j in 0..m {
+                        for i in 0..m {
+                            if game_core::worldgen::karst::doline_at(&g, i as f64, j as f64, sd)
+                                .is_some()
+                            {
+                                dol += 1;
+                            }
+                        }
+                    }
+                    let mut v: Vec<_> = tsq.into_iter().collect();
+                    // the fullest squares, away from the map's edges
+                    v.retain(|((i, j), _)| (5..95).contains(i) && (5..95).contains(j));
+                    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    let top: Vec<String> = v
+                        .iter()
+                        .take(6)
+                        .map(|((i, j), a)| format!("{i} {j} ({a:.2})"))
+                        .collect();
+                    println!(
+                        "karst: limestone {lime:.0} km2, tower karst {tow:.1} km2 ({}), doline candidates {dol}",
+                        top.join(", ")
+                    );
+                }
+                // volcanoes (2c-4d): each vent, and the lava flows
+                for v in &g.volc.vents {
+                    println!(
+                        "vent {:?} age {} at {:.1} {:.1}, r {:.2} km, h {:.0} m{}{}",
+                        v.kind,
+                        v.age,
+                        v.x,
+                        v.y,
+                        v.r,
+                        v.h * 1000.0,
+                        if v.brk.is_some() { ", breached" } else { "" },
+                        if v.hum.is_some() {
+                            ", collapsed flank"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+                println!("lava flows {}", g.volc.flows.len());
                 // valley styles: km of river in each, then oxbows and fans (x y km)
                 let v = &lf.valleys;
                 for (s, l) in v.lengths().iter().enumerate() {
@@ -72,6 +214,54 @@ fn main() -> ExitCode {
                 }
                 for o in &v.oxbows {
                     println!("oxbow {:.2} {:.2}", o.x, o.y);
+                }
+                // gorge stretches (style held, k > 0.5) of 0.5 km or more: start, middle, length
+                let gi = game_core::worldgen::valleys::NAMES
+                    .iter()
+                    .position(|&s| s == "gorge")
+                    .unwrap_or(0) as u8;
+                for (ri, r) in v.at.iter().enumerate() {
+                    let pts = &net.reaches[ri].pts;
+                    let mut i = 0;
+                    while i < r.len() {
+                        if r[i].style == gi && r[i].k > 0.5 {
+                            let s0 = i;
+                            while i < r.len() && r[i].style == gi && r[i].k > 0.5 {
+                                i += 1;
+                            }
+                            let len = (s0..i - 1)
+                                .map(|j| {
+                                    let (a, b) = (
+                                        pts[j.min(pts.len() - 1)],
+                                        pts[(j + 1).min(pts.len() - 1)],
+                                    );
+                                    (b.x - a.x).hypot(b.y - a.y)
+                                })
+                                .sum::<f64>();
+                            if len >= 0.5 {
+                                let m = pts[((s0 + i) / 2).min(pts.len() - 1)];
+                                let fl = r[((s0 + i) / 2).min(r.len() - 1)].fl;
+                                // mean wall height: the lower rim over the water
+                                let wall = (s0..i)
+                                    .map(|j| {
+                                        f64::from(r[j].rl.min(r[j].rr))
+                                            - pts[j.min(pts.len() - 1)].z
+                                    })
+                                    .sum::<f64>()
+                                    * 1000.0
+                                    / (i - s0) as f64;
+                                println!(
+                                    "gorge {:.2} {:.2} length {len:.2} km width {:.1} m floor {:.0} m walls {wall:.0} m",
+                                    m.x,
+                                    m.y,
+                                    m.w,
+                                    m.w + 2000.0 * f64::from(fl)
+                                );
+                            }
+                        } else {
+                            i += 1;
+                        }
+                    }
                 }
                 for f in &v.fans {
                     // the most the fan raises the ground along its axis, m
@@ -176,12 +366,12 @@ fn main() -> ExitCode {
                 let w = world::generate(&settings, &table);
                 let sd = settings.seed * 101.0;
                 let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let net = rivers::trace(&g, sd);
+                let mut net = rivers::trace(&g, sd);
                 // NO_LANDFORMS=1: the tiles without landforms, for before/after pictures
                 let mut lf = if std::env::var("NO_LANDFORMS").is_ok_and(|v| v == "1") {
                     landforms::Landforms::none(net.nt)
                 } else {
-                    landforms::place(&g, &net, sd)
+                    landforms::place(&g, &mut net, sd)
                 };
                 // NO_VALLEYS=1: the tiles without valley styles (2c-3), for before/after pictures
                 if std::env::var("NO_VALLEYS").is_ok_and(|v| v == "1") {
@@ -200,8 +390,55 @@ fn main() -> ExitCode {
                     num(count)?,
                     sd,
                     Path::new(dir),
+                    code,
                 )
                 .map_err(|e| e.to_string())
+            };
+            match run() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, dir, rest @ ..] if cmd == "bake" && rest.len() <= 2 => {
+            // the detail pass on the whole world, kept in a folder (read by `tiles` with
+            // BAKE=<folder>); [x y]: the start point (km), whose area is eroded first
+            let run = || -> Result<(), String> {
+                let t = std::time::Instant::now();
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let sd = settings.seed * 101.0;
+                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
+                eprintln!(
+                    "world, global pass, rivers, landforms: {:.1} s",
+                    t.elapsed().as_secs_f64()
+                );
+                let start = match rest {
+                    [x, y] => Some((
+                        x.parse::<f64>().map_err(|_| format!("not a number: {x}"))?,
+                        y.parse::<f64>().map_err(|_| format!("not a number: {y}"))?,
+                    )),
+                    _ => None,
+                };
+                let side = net.nt * game_core::worldgen::tile::CELLS;
+                let t1 = std::time::Instant::now();
+                let s = game_core::worldgen::detail::build_from(
+                    &g, &net, &lf, 0, 0, side, side, sd, start,
+                );
+                eprintln!(
+                    "detail pass, {side} x {side} cells: {:.1} s, {} streams",
+                    t1.elapsed().as_secs_f64(),
+                    s.streams.len()
+                );
+                game_core::worldgen::detail::Baked::write(&s, code, Path::new(dir))
+                    .map_err(|e| e.to_string())?;
+                eprintln!("total {:.1} s", t.elapsed().as_secs_f64());
+                Ok(())
             };
             match run() {
                 Ok(()) => ExitCode::SUCCESS,
@@ -214,7 +451,8 @@ fn main() -> ExitCode {
         _ => {
             eprintln!(
                 "usage: worldgen dump|global <world settings> <folder> [contour]
-       worldgen tiles <world settings> <folder> <x0 km> <y0 km> <count>"
+       worldgen tiles <world settings> <folder> <x0 km> <y0 km> <count>
+       worldgen bake <world settings> <folder> [start x km] [start y km]"
             );
             ExitCode::FAILURE
         }

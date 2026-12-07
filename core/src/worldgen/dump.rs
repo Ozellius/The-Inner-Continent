@@ -118,13 +118,66 @@ pub fn write_tiles(
     count: usize,
     sd: f64,
     dir: &Path,
+    code: &str,
 ) -> std::io::Result<()> {
-    use super::tile::{CELLS, tile};
+    use super::tile::{CELLS, tile, window_with};
     fs::create_dir_all(dir)?;
     let m = count * CELLS;
+    // DETAIL=1: the detail pass (TRANSMISSION 256) on the square and a 3 km margin (a preview)
+    // BAKE=<folder>: the square read from the world baked there (`worldgen bake`)
+    let baked = match std::env::var("BAKE") {
+        Ok(b) => Some(super::detail::Baked::read(Path::new(&b), code)?),
+        Err(_) => None,
+    };
+    let sheet = if let Some(bk) = &baked {
+        let t = std::time::Instant::now();
+        // one cell more on each side: the cover reads each cell's slope from its neighbours
+        let world = net.nt * CELLS;
+        let (x0, y0) = (
+            (ti0 * CELLS).saturating_sub(1),
+            (tj0 * CELLS).saturating_sub(1),
+        );
+        let (x1, y1) = (
+            ((ti0 + count) * CELLS + 1).min(world),
+            ((tj0 + count) * CELLS + 1).min(world),
+        );
+        let s = bk.sheet(g, net, lf, sd, x0, y0, x1 - x0, y1 - y0);
+        eprintln!("baked square read in {:.1} s", t.elapsed().as_secs_f64());
+        Some(s)
+    } else {
+        std::env::var("DETAIL").is_ok_and(|v| v == "1").then(|| {
+            let halo = 150;
+            let world = net.nt * CELLS;
+            let (x0, y0) = (
+                (ti0 * CELLS).saturating_sub(halo),
+                (tj0 * CELLS).saturating_sub(halo),
+            );
+            let x1 = ((ti0 + count) * CELLS + halo).min(world);
+            let y1 = ((tj0 + count) * CELLS + halo).min(world);
+            let t = std::time::Instant::now();
+            let s = super::detail::build(g, net, lf, x0, y0, x1 - x0, y1 - y0, sd);
+            eprintln!(
+                "detail sheet {}x{} cells in {:.1} s, {} streams",
+                s.nx,
+                s.ny,
+                t.elapsed().as_secs_f64(),
+                s.streams.len()
+            );
+            s
+        })
+    };
+    // with a detail sheet the cover follows the water finally drawn (trunks and routed streams)
+    let wnet = sheet.as_ref().map(|s| net.with_routed(&s.streams));
+    let ice_at = |cx: usize, cy: usize| match &sheet {
+        Some(s) => s.at(cx, cy).map_or(0, |c| c.ice),
+        None => super::tile::cell_full(g, net, lf, cx, cy, sd).ice,
+    };
     let (mut e, mut water, mut rock) = (vec![0f32; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut ground, mut veg, mut vden) = (vec![0u8; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut trees, mut form) = (vec![0u8; m * m], vec![0u8; m * m]);
+    let (mut dune, mut slip) = (vec![0u8; m * m], vec![0u8; m * m]);
+    let mut cliff = vec![0u8; m * m];
+    let mut cap = vec![0f32; m * m];
     // high mountains, for the drawing (Atlas `hiMtn`: alpine ground or glaciers near): the
     // rugged strength, or 1 near ice
     let mut alp = vec![0u8; m * m];
@@ -140,7 +193,21 @@ pub fn write_tiles(
     }
     for tj in 0..count {
         for ti in 0..count {
-            let t = tile(g, net, lf, ti0 + ti, tj0 + tj, sd);
+            let t = match &sheet {
+                Some(sh) => window_with(
+                    g,
+                    net,
+                    wnet.as_ref().unwrap_or(net),
+                    lf,
+                    (ti0 + ti) * CELLS,
+                    (tj0 + tj) * CELLS,
+                    CELLS,
+                    CELLS,
+                    sd,
+                    |cx, cy| sh.at(cx, cy).expect("inside the sheet").clone(),
+                ),
+                None => tile(g, net, lf, ti0 + ti, tj0 + tj, sd),
+            };
             for b in 0..CELLS {
                 for a in 0..CELLS {
                     let k = (tj * CELLS + b) * m + ti * CELLS + a;
@@ -152,6 +219,10 @@ pub fn write_tiles(
                     vden[k] = t.vden[b * CELLS + a];
                     trees[k] = t.trees[b * CELLS + a];
                     form[k] = t.form[b * CELLS + a];
+                    dune[k] = t.dune[b * CELLS + a];
+                    slip[k] = t.slip[b * CELLS + a];
+                    cliff[k] = t.cliff[b * CELLS + a];
+                    cap[k] = t.cap[b * CELLS + a];
                 }
             }
         }
@@ -165,6 +236,81 @@ pub fn write_tiles(
     fs::write(dir.join("trees.u8"), &trees)?;
     fs::write(dir.join("form.u8"), &form)?;
     fs::write(dir.join("alp.u8"), &alp)?;
+    fs::write(dir.join("dune.u8"), &dune)?;
+    fs::write(dir.join("slip.u8"), &slip)?;
+    fs::write(dir.join("cliff.u8"), &cliff)?;
+    write_f32(&dir.join("cap.f32"), &cap)?;
+    // the tectonic strike, radians (karst pavement joints run along it, Atlas lapiaz)
+    if ground.contains(&super::cover::G_LAP) {
+        let gk = g.m / 1000.0;
+        let mut strike = vec![0f32; m * m];
+        for j in 0..m {
+            for i in 0..m {
+                let (x, y) = (
+                    (ti0 * CELLS + i) as f64 * 0.02 + 0.01,
+                    (tj0 * CELLS + j) as f64 * 0.02 + 0.01,
+                );
+                let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+                let c = super::cover::lin(&g.fab_c, g.n, fx, fy);
+                let s = super::cover::lin(&g.fab_s, g.n, fx, fy);
+                strike[j * m + i] = (0.5 * s.atan2(c)) as f32;
+            }
+        }
+        write_f32(&dir.join("strike.f32"), &strike)?;
+    }
+    // badlands (detail pass only): colour set, tilted-bed coordinate, rills (km from the corner)
+    if let Some(sh) = &sheet {
+        let mut bad = vec![0u8; m * m];
+        let mut badu = vec![super::badlands::NO_BED; m * m];
+        for j in 0..m {
+            for i in 0..m {
+                if let Some(c) = sh.at(ti0 * CELLS + i, tj0 * CELLS + j) {
+                    bad[j * m + i] = c.bad;
+                    badu[j * m + i] = c.badu;
+                }
+            }
+        }
+        fs::write(dir.join("bad.u8"), &bad)?;
+        write_f32(&dir.join("badu.f32"), &badu)?;
+        let (bx0, by0, bx1, by1) = (
+            ti0 as f64 - 0.05,
+            tj0 as f64 - 0.05,
+            (ti0 + count) as f64 + 0.05,
+            (tj0 + count) as f64 + 0.05,
+        );
+        let rl: Vec<String> = sh
+            .rills
+            .iter()
+            .filter(|l| {
+                l.iter()
+                    .any(|p| p.0 > bx0 && p.1 > by0 && p.0 < bx1 && p.1 < by1)
+            })
+            .map(|l| {
+                let pts: Vec<String> = l
+                    .iter()
+                    .map(|p| format!("[{:.4},{:.4}]", p.0 - ti0 as f64, p.1 - tj0 as f64))
+                    .collect();
+                format!("[{}]", pts.join(","))
+            })
+            .collect();
+        fs::write(dir.join("rills.json"), format!("[{}]", rl.join(",")))?;
+        // dolines (2c-4c): x, y (km from the corner), radius km, swallow hole 1
+        let dl: Vec<String> = sh
+            .dolines
+            .iter()
+            .filter(|d| d[0] > bx0 && d[1] > by0 && d[0] < bx1 && d[1] < by1)
+            .map(|d| {
+                format!(
+                    "[{:.4},{:.4},{:.4},{}]",
+                    d[0] - ti0 as f64,
+                    d[1] - tj0 as f64,
+                    d[2],
+                    d[3]
+                )
+            })
+            .collect();
+        fs::write(dir.join("dolines.json"), format!("[{}]", dl.join(",")))?;
+    }
     write_landforms(g, net, lf, ti0, tj0, count, sd, dir)?;
     let mut seen = std::collections::BTreeSet::new();
     for tj in tj0..tj0 + count {
@@ -174,6 +320,10 @@ pub fn write_tiles(
     }
     // river lines, broken where they run under glacier ice (2c-4a)
     let mut lines: Vec<String> = Vec::new();
+    // with the detail pass only the trunks are drawn from the 100 m network
+    if sheet.is_some() {
+        seen.retain(|&ri| net.trunk[ri as usize]);
+    }
     for &ri in &seen {
         let mut run: Vec<String> = Vec::new();
         for p in &net.reaches[ri as usize].pts {
@@ -181,7 +331,7 @@ pub fn write_tiles(
                 (p.x.max(0.0) / super::tile::CELL_KM) as usize,
                 (p.y.max(0.0) / super::tile::CELL_KM) as usize,
             );
-            if super::tile::cell_full(g, net, lf, cx, cy, sd).ice > 0 {
+            if ice_at(cx, cy) > 0 {
                 if run.len() > 1 {
                     lines.push(format!("[{}]", run.join(",")));
                 }
@@ -198,6 +348,36 @@ pub fn write_tiles(
         }
         if run.len() > 1 {
             lines.push(format!("[{}]", run.join(",")));
+        }
+    }
+    // the streams routed by the detail pass
+    if let Some(sh) = &sheet {
+        let (bx0, by0, bx1, by1) = (
+            ti0 as f64 - 0.05,
+            tj0 as f64 - 0.05,
+            (ti0 + count) as f64 + 0.05,
+            (tj0 + count) as f64 + 0.05,
+        );
+        for line in &sh.streams {
+            if !line
+                .iter()
+                .any(|p| p.x > bx0 && p.y > by0 && p.x < bx1 && p.y < by1)
+            {
+                continue;
+            }
+            let pts: Vec<String> = line
+                .iter()
+                .map(|p| {
+                    format!(
+                        "[{:.4},{:.4},{:.1},{}]",
+                        p.x - ti0 as f64,
+                        p.y - tj0 as f64,
+                        p.w,
+                        u8::from(p.intermittent())
+                    )
+                })
+                .collect();
+            lines.push(format!("[{}]", pts.join(",")));
         }
     }
     // oxbow lakes (2c-3) are drawn as crescents of still water, like channels
