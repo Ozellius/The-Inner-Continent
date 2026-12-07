@@ -155,7 +155,11 @@ fn threads() -> usize {
 }
 
 /// Runs `f(a, b)` on every cell of an nx × ny block, rows shared among the cores.
-fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(nx: usize, ny: usize, f: F) -> Vec<T> {
+pub(super) fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(
+    nx: usize,
+    ny: usize,
+    f: F,
+) -> Vec<T> {
     let rows_per = ny.div_ceil(threads()).max(1);
     let f = &f;
     let mut parts: Vec<Vec<T>> = Vec::new();
@@ -1455,6 +1459,8 @@ pub fn build_from(
     }
     // 5c. waterholes beside the savanna's sand rivers (2c-4f)
     super::savanna::waterholes(g, &mut cells, cx0, cy0, nx, ny, &streams, sd);
+    // 5d. wetlands (2c-4h): drawn on the finished ground, ponds as open water
+    super::wetlands::build(g, net, &mut cells, cx0, cy0, nx, ny, sd);
     tick("streams");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
     super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
@@ -1905,6 +1911,7 @@ fn clear_flags(c: &mut CellOut) {
     c.lahar = false;
     c.beach = false;
     c.coast = 0;
+    c.wet = 0;
     c.bad = 0;
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
@@ -1926,6 +1933,8 @@ pub struct Baked {
     /// Salt pan cells (1), limestone hollows filled dry (2) and lahar floors (3); absent
     /// in older bakes.
     pub pan: Vec<u8>,
+    /// Wetlands (kind × 4 + part); absent in older bakes.
+    pub wet: Vec<u8>,
     /// Badland colour set (0 none) and tilted-bed coordinate, and the rills; absent in older
     /// bakes.
     pub bad: Vec<u8>,
@@ -1991,6 +2000,8 @@ impl Baked {
             })
             .collect();
         std::fs::write(dir.join("pan.u8"), pan)?;
+        let wet: Vec<u8> = s.cells.iter().map(|c| c.wet).collect();
+        std::fs::write(dir.join("wet.u8"), wet)?;
         let bad: Vec<u8> = s.cells.iter().map(|c| c.bad).collect();
         std::fs::write(dir.join("bad.u8"), bad)?;
         let badu: Vec<f32> = s.cells.iter().map(|c| c.badu).collect();
@@ -2080,6 +2091,7 @@ impl Baked {
             e: read_f32s(&std::fs::read(dir.join("e.f32"))?),
             water: std::fs::read(dir.join("water.u8"))?,
             pan: std::fs::read(dir.join("pan.u8")).unwrap_or_default(),
+            wet: std::fs::read(dir.join("wet.u8")).unwrap_or_default(),
             bad: std::fs::read(dir.join("bad.u8")).unwrap_or_default(),
             badu: std::fs::read(dir.join("badu.f32"))
                 .map(|b| read_f32s(&b))
@@ -2176,6 +2188,7 @@ impl Baked {
                 c.cap = c.e;
             }
             c.bad = self.bad.get(k).copied().unwrap_or(0);
+            c.wet = self.wet.get(k).copied().unwrap_or(0);
             c.badu = self.badu.get(k).copied().unwrap_or(super::badlands::NO_BED);
             c
         });

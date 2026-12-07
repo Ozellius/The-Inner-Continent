@@ -178,6 +178,7 @@ pub fn write_tiles(
     let (mut dune, mut slip) = (vec![0u8; m * m], vec![0u8; m * m]);
     let mut cliff = vec![0u8; m * m];
     let mut coast = vec![0u8; m * m];
+    let mut wet = vec![0u8; m * m];
     let mut cap = vec![0f32; m * m];
     // high mountains, for the drawing (Atlas `hiMtn`: alpine ground or glaciers near): the
     // rugged strength, or 1 near ice
@@ -224,6 +225,7 @@ pub fn write_tiles(
                     slip[k] = t.slip[b * CELLS + a];
                     cliff[k] = t.cliff[b * CELLS + a];
                     coast[k] = t.coast[b * CELLS + a];
+                    wet[k] = t.wet[b * CELLS + a];
                     cap[k] = t.cap[b * CELLS + a];
                 }
             }
@@ -254,6 +256,9 @@ pub fn write_tiles(
     fs::write(dir.join("cliff.u8"), &cliff)?;
     if coast.iter().any(|&v| v != 0) {
         fs::write(dir.join("coast.u8"), &coast)?;
+    }
+    if wet.iter().any(|&v| v != 0) {
+        fs::write(dir.join("wet.u8"), &wet)?;
     }
     write_f32(&dir.join("cap.f32"), &cap)?;
     // the tectonic strike, radians (karst pavement joints run along it, Atlas lapiaz)

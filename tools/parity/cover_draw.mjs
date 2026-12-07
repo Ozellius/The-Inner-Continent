@@ -88,8 +88,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   const isIce = (k) => isIce0(k) || medial[k] === 1;
-  const swampT = (k0) => V[landOf[k0]] === V_SWAMP && F[landOf[k0]] === F_TROPICAL;
-  const isForest = (k0) => { const v = V[landOf[k0]]; return v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP; };
+  const swampT = (k0) => V[landOf[k0]] === V_SWAMP && F[landOf[k0]] === F_TROPICAL && wetPart(k0) !== 3;
+  // wetlands (2c-4h, Atlas ~4063): kind x 4 + part (1 marsh, 2 seasonal flat, 3 tree island)
+  const WET = cv.WET;
+  const wetPart = (k0) => WET ? WET[landOf[k0]] & 3 : 0, wetKind = (k0) => WET ? WET[landOf[k0]] >> 2 : 0;
+  const isForest = (k0) => { const v = V[landOf[k0]]; return (v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP) && wetPart(k0) !== 3; };
   // stream and seasonal bed cells take the cover of the dry land beside them
   const landOf = new Int32Array(N * N);
   for (let k = 0; k < N * N; k++) {
@@ -118,6 +121,12 @@ export function drawCover(cv, rivers, count, opts = {}) {
   };
   function base(k0, wx, wy) {
     const k = landOf[k0], g = G[k], v = V[k], d = VD[k] / 255;
+    // wetlands (Atlas fills): tree islands #BCD3A2 (bog #C9D7B0), seasonal flats #EDF0EA, marsh
+    // #D6E5CC (bog #E6E4CC, by the sea #DCE6D2)
+    const wp = wetPart(k0), wk = wetKind(k0);
+    if (wp === 3) return wk === 2 ? [201, 215, 176] : [188, 211, 162];
+    if (wp === 2) return [237, 240, 234];
+    if (wp === 1) return wk === 2 ? [230, 228, 204] : wk === 1 ? [220, 230, 210] : [214, 229, 204];
     if (v === V_SWAMP && F[k] === F_TROPICAL) return C.rain; // tropical swamp forest: closed canopy (2c-4g)
     if (v === V_FOREST || v === V_KRUMM || v === V_SWAMP) {
       const dd = v === V_KRUMM ? Math.min(d, 0.3) : d;
@@ -301,6 +310,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       }
       // forest edge line
       if (isForest(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return !isForest(k2) && !isWater(k2); })) c = C.forestEdge;
+      // seasonal flats (Atlas): blue hatching every 16 m, a dashed shore #8FB2CC
+      if (WET && wetPart(k) === 2) {
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return wetPart(k2) !== 2 && !isWater(k2); })) { if ((px + py) % 5 < 3) c = [143, 178, 204]; }
+        else { const fr = ((wy / 0.016) % 1 + 1) % 1; if (Math.min(fr, 1 - fr) * 0.016 < 0.4 * kmPx) c = mix(c, [169, 196, 216], 0.9); }
+      }
       // glacier edge line (2c-4a)
       const ice = isIce(k);
       if (ice && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isIce(cellAt(px + dx * 1.6 * sc, py + dy * 1.6 * sc)))) c = C.iceLine;
@@ -404,7 +418,25 @@ export function drawCover(cv, rivers, count, opts = {}) {
       }
     }
   }
-  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS) || swampT(k)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
+  // wetlands (Atlas ~4068): tree dots #4F7A40 on the islands (23 m grid, 70% kept); short blue
+  // dashes #5E93C4 over the marsh (16 m long, rows 22 m apart, one every 35 m, every other row
+  // shifted half a step, 5 m of jitter, 80% kept)
+  if (WET) {
+    grid(23, 167, (k, r, px, py) => { if (wetPart(k) !== 3 || r > 0.7) return; disc(px, py, 1.2 * sc, [79, 122, 64], 0.9); });
+    const yS = 0.022, xS = 0.035, rj0 = Math.floor(cv.y0 / yS) - 1, rj1 = Math.ceil((cv.y0 + count) / yS) + 1;
+    for (let row = rj0; row < rj1; row++) {
+      const wy = row * yS, off = (((row % 2) + 2) % 2) * xS / 2;
+      for (let i = Math.floor(cv.x0 / xS) - 1; i < Math.ceil((cv.x0 + count) / xS) + 1; i++) {
+        if (hash(row, i, 169) >= 0.8) continue;
+        const wx = i * xS + off + (hash(row, i, 168) - 0.5) * 0.01, px = (wx - cv.x0) / kmPx, py = (wy - cv.y0) / kmPx;
+        if (px < 0 || py < 0 || px >= PX || py >= PX) continue;
+        const k = cellAt(px, py);
+        if (isWater(k) || wetPart(k) !== 1) continue;
+        line(px - 0.008 / kmPx, py, px + 0.008 / kmPx, py, [94, 147, 196], 1);
+      }
+    }
+  }
+  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS) || swampT(k) || wetPart(k) !== 0) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
   // karst pavement (Atlas lapiaz): short joints along the strike, on a 25 m grid, 55% kept
   grid(25, 91, (k, r, px, py) => {
     if (G[k] !== G_LAP || r > 0.55) return;

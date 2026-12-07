@@ -37,6 +37,8 @@ pub const G_POLYGONS: u8 = 21;
 pub const G_WATER: u8 = 13;
 pub const G_BEACH: u8 = 18;
 pub const G_BOG: u8 = 20;
+/// A seasonal flat: clay flooded part of the year (wetlands, 2c-4h).
+pub const G_CLAYFLAT: u8 = 19;
 pub const G_FAN: u8 = 22;
 /// A salt pan (2c-4b): the flat white floor of a closed hollow in dry country.
 pub const G_SALT: u8 = 10;
@@ -201,6 +203,8 @@ pub struct Site {
     pub beach: bool,
     /// Hot coasts (2c-4e part 2): 1 mangrove, 2 mudflat, 3 reef, 0 none.
     pub coast: u8,
+    /// Wetlands (2c-4h): kind × 4 + part (see `wetlands`), 0 none.
+    pub wet: u8,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
@@ -403,6 +407,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         && t0 > 8.0
         && s.perm_d < bar_w * (0.6 + 0.8 * fbm(x / 0.08, y / 0.08, sd + 1691.0, 2))
         && fbm(x / 0.3, y / 0.3, sd + 1690.0, 2) > 0.4;
+    let wet_part = super::wetlands::part(s.wet);
     let ground = if fresh_lava {
         G_LAVA
     } else if s.beach || river_sand {
@@ -425,6 +430,14 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_GRAVEL
     } else if s.moraine {
         G_MORAINE
+    } else if wet_part == super::wetlands::FLAT {
+        G_CLAYFLAT
+    } else if wet_part == super::wetlands::MARSH {
+        if super::wetlands::kind(s.wet) == super::wetlands::BOG {
+            G_BOG
+        } else {
+            G_MARSH
+        }
     } else if s.drained || s.swamp {
         G_MARSH
     } else if marsh_m > 0.0 {
@@ -452,6 +465,35 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     ) || s.wet_cell
     {
         return Cover::bare(ground);
+    }
+    // wetlands (2c-4h, Atlas): seasonal flats bare but for thin grass; tree islands are swamp
+    // forest; the marsh holds no forest
+    if ground == G_CLAYFLAT {
+        let ty = &veg_types()[V_GRASS as usize];
+        return Cover {
+            ground,
+            veg: V_GRASS,
+            density: ty.density_min,
+            trees: 0.0,
+            form: F_BROADLEAF,
+        };
+    }
+    if wet_part == super::wetlands::ISLAND {
+        let ty = &veg_types()[V_SWAMPFOREST as usize];
+        let d = 0.6 + 0.4 * fbm(x / 0.1, y / 0.1, sd + 1705.0, 2);
+        return Cover {
+            ground,
+            veg: V_SWAMPFOREST,
+            density: d.clamp(ty.density_min, ty.density_max),
+            trees: 0.0,
+            form: if t > 20.0 && p > 1500.0 {
+                F_TROPICAL
+            } else if t < 7.0 {
+                F_CONIFER
+            } else {
+                F_BROADLEAF
+            },
+        };
     }
     // tree form (prototype kindFn): tropical in hot wet lands, conifers in the cold and in warm
     // dry lands (not hot ones: savanna trees are broadleaf), broadleaf elsewhere
@@ -481,7 +523,12 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     .min(if s.stream_d < 0.0125 { -1.0 } else { 1.0 })
     // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
     // from about 250 m off the ice, thin at first
-    .min((s.ice_d - 0.25) / 0.15);
+    .min((s.ice_d - 0.25) / 0.15)
+    .min(if wet_part == super::wetlands::MARSH {
+        -1.0
+    } else {
+        1.0
+    });
     let tundra_m = ((0.5 - 4.0 * smoothc(0.0, 3.0, t0) - t) / 0.8).min(-for_m);
     let veg_d = |v: u8, so: f64| {
         let ty = &veg_types()[v as usize];
@@ -627,6 +674,7 @@ mod tests {
             (G_BEACH, "beach"),
             (G_MUD, "mud"),
             (G_BOG, "bog"),
+            (G_CLAYFLAT, "clayflat"),
             (G_ICE, "ice"),
             (G_ICEFALL, "icefall"),
             (G_MORAINE, "moraine"),

@@ -72,6 +72,8 @@ pub struct Cells {
     pub cap: Vec<f32>,
     /// Hot coasts (2c-4e part 2): 1 mangrove, 2 mudflat, 3 reef (see `CellOut::coast`).
     pub coast: Vec<u8>,
+    /// Wetlands (2c-4h): kind × 4 + part (see `wetlands`), 0 none.
+    pub wet: Vec<u8>,
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
@@ -128,6 +130,7 @@ pub fn window_with(
         slip: vec![0; nx * ny],
         cliff: vec![0; nx * ny],
         coast: vec![0; nx * ny],
+        wet: vec![0; nx * ny],
         cap: vec![0.0; nx * ny],
     };
     let outs: Vec<CellOut> = (0..nx * ny)
@@ -211,6 +214,7 @@ pub fn window_with(
             s.delta = o.delta;
             s.beach = o.beach;
             s.coast = o.coast;
+            s.wet = o.wet;
             s.bad = o.bad != 0;
             s.polygons = o.polygons;
             s.debris = o.debris;
@@ -220,6 +224,7 @@ pub fn window_with(
             c.slip[k] = o.slip;
             c.cliff[k] = u8::from(o.cliff);
             c.coast[k] = o.coast;
+            c.wet[k] = o.wet;
             c.cap[k] = o.cap;
             if o.cliff {
                 s.lf_rock = 1.0;
@@ -313,6 +318,7 @@ pub fn site(
         delta: false,
         beach: false,
         coast: 0,
+        wet: 0,
         bad: false,
         polygons: false,
         debris: false,
@@ -531,6 +537,8 @@ pub struct CellOut {
     /// Hot coasts (coast step, 2c-4e part 2): 1 mangrove forest on tidal mud, 2 bare mudflat,
     /// 3 a fringing reef (a sea cell); 0 none.
     pub coast: u8,
+    /// Wetlands (detail pass, 2c-4h): kind × 4 + part (see `wetlands`), 0 none.
+    pub wet: u8,
     /// Bare badland clay (detail pass): its colour set, 0 none (see `badlands`).
     pub bad: u8,
     /// Tilted-bed coordinate on badland clay, or `badlands::NO_BED`.
@@ -603,6 +611,7 @@ pub fn cell_stage(
         delta: false,
         beach: false,
         coast: 0,
+        wet: 0,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: false,
@@ -952,6 +961,7 @@ pub fn cell_stage(
         delta: false,
         beach: false,
         coast: 0,
+        wet: 0,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,
