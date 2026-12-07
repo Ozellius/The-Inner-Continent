@@ -1652,6 +1652,7 @@ fn clear_flags(c: &mut CellOut) {
     c.kdry = false;
     c.lahar = false;
     c.beach = false;
+    c.coast = 0;
     c.bad = 0;
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
@@ -1721,6 +1722,8 @@ impl Baked {
                     4
                 } else if c.beach {
                     5
+                } else if c.coast != 0 {
+                    6 + c.coast
                 } else if c.cliff && c.water == DRY && c.mk == 0.0 {
                     6
                 } else {
@@ -1883,6 +1886,10 @@ impl Baked {
             c.lahar = self.pan.get(k).is_some_and(|&v| v == 3);
             c.delta = self.pan.get(k).is_some_and(|&v| v == 4);
             c.beach = self.pan.get(k).is_some_and(|&v| v == 5);
+            c.coast = match self.pan.get(k) {
+                Some(&v) if (7..=9).contains(&v) => v - 6,
+                _ => 0,
+            };
             if self.pan.get(k).is_some_and(|&v| v == 6) {
                 c.cliff = true;
                 c.cap = c.e;

@@ -790,5 +790,183 @@ pub fn build(
             lines.push(pts);
         }
     }
+    hot_coasts(g, &st, cells, cx0, cy0, nx, ny, sd, wt);
     lines
+}
+
+/// Hot coasts (2c-4e part 2; landmark reference "Mangrove coast and reef flat", Atlas test
+/// sheet ~1990; Proposed): on hot (19 to 22 °C and up), wet (700 to 1000 mm and up), low coasts
+/// that are not cliff coasts, mudflats about 170 m wide on the sea side, mangrove forest on the
+/// low ground (under 4 m) up to about 550 m inland, salt flats in patches behind it (not on
+/// the wettest coasts), tidal creeks branching through mud and mangrove, and a fringing reef
+/// about 470 m offshore where the sea is warmest (22 °C and up), never off a river mouth
+/// (river silt kills coral).
+#[allow(clippy::too_many_arguments)]
+fn hot_coasts(
+    g: &Global,
+    st: &Styles,
+    cells: &mut [CellOut],
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+) {
+    let n = nx * ny;
+    let ck = CELL_KM;
+    let (x0, y0) = (cx0 as f64 * ck, cy0 as f64 * ck);
+    let pos = |k: usize| {
+        (
+            x0 + ((k % nx) as f64 + 0.5) * ck,
+            y0 + ((k / nx) as f64 + 0.5) * ck,
+        )
+    };
+    let gk = g.m / 1000.0;
+    let clim = |x: f64, y: f64| {
+        let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+        (
+            super::cover::lin(&g.t, g.n, fx, fy),
+            super::cover::lin(&g.p, g.n, fx, fy),
+        )
+    };
+    let mk: Vec<f64> = (0..n)
+        .map(|k| {
+            let (x, y) = pos(k);
+            if st.at(g, x, y).0 == CLIFF {
+                return 0.0;
+            }
+            let (t, p) = clim(x, y);
+            smoothc(19.0, 22.0, t) * smoothc(700.0, 1000.0, p)
+        })
+        .collect();
+    if mk.iter().all(|&v| v < 0.5) {
+        return;
+    }
+    let dist = |cells: &[CellOut], seed: &dyn Fn(&CellOut) -> bool| {
+        let mut d: Vec<f64> = cells
+            .iter()
+            .map(|c| if seed(c) { 0.0 } else { 1e9 })
+            .collect();
+        let mut v = vec![0.0; n];
+        chamfer(&mut d, &mut v, nx, ny);
+        d
+    };
+    let dl = dist(cells, &|c: &CellOut| c.water == SEA);
+    let ds = dist(cells, &|c: &CellOut| c.water != SEA);
+    let dr = dist(cells, &|c: &CellOut| c.water == RIVER);
+    // 1. mudflats on the sea side of the shore
+    for k in 0..n {
+        let (x, y) = pos(k);
+        if cells[k].water == SEA
+            && mk[k] > 0.5
+            && ds[k] < 0.17 * (0.7 + 0.6 * fbm(x / 0.4, y / 0.4, sd + 1560.0, 2))
+        {
+            let c = &mut cells[k];
+            c.water = DRY;
+            c.e = 0.0001;
+            c.coast = 2;
+            c.beach = false;
+        }
+    }
+    // 2. the mangrove belt on the low ground behind the shore
+    for k in 0..n {
+        let (x, y) = pos(k);
+        let c = &cells[k];
+        if c.water == DRY
+            && c.coast == 0
+            && c.ice == 0
+            && !c.cliff
+            && mk[k] > 0.5
+            && c.e < 0.004
+            && dl[k] < 0.55 * (0.75 + 0.5 * fbm(x / 0.45, y / 0.45, sd + 1561.0, 2))
+        {
+            let c = &mut cells[k];
+            c.coast = 1;
+            c.beach = false;
+            c.e = c.e.min((0.0003 + 0.0025 * dl[k] / 0.55) as f32);
+        }
+    }
+    // 3. salt flats behind it, flooded only by the spring tides
+    for k in 0..n {
+        let (x, y) = pos(k);
+        let c = &cells[k];
+        let r = (dl[k] - 0.56) / 0.32;
+        if c.water == DRY
+            && c.coast == 0
+            && mk[k] > 0.5
+            && (0.0..1.0).contains(&r)
+            && c.e < 0.006
+            && clim(x, y).1 < 2200.0
+            && fbm(x / 0.4, y / 0.4, sd + 1562.0, 2) > 0.45
+        {
+            cells[k].pan = true;
+        }
+    }
+    // 4. tidal creeks: the drainage of the mud and mangrove, with a little noise so it
+    // branches; a creek where it passes 0.008 km², wider from 0.04 km²
+    let zone = |c: &CellOut| matches!(c.coast, 1 | 2) && c.water == DRY;
+    let h: Vec<f64> = (0..n)
+        .map(|k| {
+            let (x, y) = pos(k);
+            let e = f64::from(cells[k].e);
+            if zone(&cells[k]) {
+                e + 0.0008 * fbm(x / 0.07, y / 0.07, sd + 1563.0, 3)
+            } else {
+                e
+            }
+        })
+        .collect();
+    let out: Vec<u8> = cells
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            let (i, j) = (k % nx, k / nx);
+            u8::from(c.water != DRY || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
+        })
+        .collect();
+    let rt = route(&h, &out, nx, ny, wt);
+    let a = area(&rt);
+    let mut creek = vec![false; n];
+    for k in 0..n {
+        if !zone(&cells[k]) {
+            continue;
+        }
+        let ak = f64::from(a[k]) * ck * ck;
+        if ak < 0.008 {
+            continue;
+        }
+        creek[k] = true;
+        if ak >= 0.04 {
+            let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+            for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (ii, jj) = (i + di, j + dj);
+                if ii >= 0 && jj >= 0 && ii < nx as i64 && jj < ny as i64 {
+                    let q = jj as usize * nx + ii as usize;
+                    if zone(&cells[q]) {
+                        creek[q] = true;
+                    }
+                }
+            }
+        }
+    }
+    for k in 0..n {
+        if creek[k] {
+            let c = &mut cells[k];
+            c.water = SEA;
+            c.e = -0.0008;
+            c.coast = 0;
+        }
+    }
+    // 5. a fringing reef offshore, never within 1.5 km of a river
+    for k in 0..n {
+        let (x, y) = pos(k);
+        if cells[k].water != SEA || mk[k] < 0.5 || dr[k] < 1.5 || clim(x, y).0 < 22.0 {
+            continue;
+        }
+        let at = 0.47 + 0.08 * (fbm(x / 0.5, y / 0.5, sd + 1564.0, 2) - 0.5);
+        if (ds[k] - at).abs() < 0.012 {
+            cells[k].coast = 3;
+        }
+    }
 }

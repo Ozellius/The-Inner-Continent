@@ -122,5 +122,10 @@
   "id": "lapiaz",
   "name": "karst pavement (lapiaz): bare limestone cut by deep cracks",
   "mobility_weight": 0.3
+ },
+ {
+  "id": "mud",
+  "name": "tidal mud",
+  "mobility_weight": 0.3
  }
 ]

@@ -97,5 +97,14 @@
   "movement": 1.6,
   "canopy": 20,
   "sight_dimming": 0.0556
+ },
+ {
+  "id": "mangrove",
+  "name": "mangrove forest",
+  "density_min": 0.6,
+  "density_max": 1,
+  "movement": 2.4,
+  "canopy": 8,
+  "sight_dimming": 0.07
  }
 ]

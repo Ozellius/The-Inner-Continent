@@ -22,7 +22,7 @@ const CLIFF = 1.68, CLIFF_V = 2.0;
 // cliffs above 1.05 s95, no contours above q98.5); these are those quantiles measured on 20 m mountain windows (T14, T20, 5 Dec)
 const S50 = 0.7, S85 = 1.3, S95 = 1.6;
 const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23, G_LAVA = 8, G_ASH = 11;
-const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10;
+const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10, V_MANG = 11, G_MUD = 24;
 const F_CONIFER = 1, F_TROPICAL = 2;
 
 function hash(i, j, s) {
@@ -120,6 +120,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const dd = v === V_KRUMM ? Math.min(d, 0.3) : d;
       return dd > 0.64 ? C.forestDense : dd < 0.34 ? C.forestOpen : C.forest;
     }
+    if (v === V_MANG) return [169, 203, 166]; // mangrove (Atlas #A9CBA6)
+    if (g === G_MUD) return [220, 213, 195]; // tidal mud (Atlas C.mud #DCD5C3)
     if (v === V_RAIN) return fbm(wx / 0.4, wy / 0.4, 18) > 0.55 ? C.rainDeep : C.rain;
     if (v === V_STEPPE) { if (fbm(wx / 0.45, wy / 0.45, 110) > 0.56) return C.steppeDark; if (fbm(wx / 0.35, wy / 0.35, 111) < 0.4) return C.steppeLight; return C.steppe; }
     if (v === V_SCRUB) return C.scrub;
@@ -342,6 +344,24 @@ export function drawCover(cv, rivers, count, opts = {}) {
   };
   // forest trees: density sets how many of the 25 m squares hold a symbol
   grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  // mangrove (2c-4e part 2, Atlas mangrove sheet): a crown over two arched stilt roots, on
+  // three of four 40 m squares; mudflats dotted
+  {
+    const MG = [63, 110, 74], u = sc * 0.5;
+    const q = (ax, ay, cx, cy, bx, by) => { let px0 = ax, py0 = ay; for (let t = 1; t <= 6; t++) { const s = t / 6, a = (1 - s) * (1 - s), b = 2 * s * (1 - s), c = s * s; const x = a * ax + b * cx + c * bx, y = a * ay + b * cy + c * by; line(px0, py0, x, y, MG, 0.85); px0 = x; py0 = y; } };
+    grid(40, 795, (k, r, px, py) => {
+      if (V[landOf[k]] !== V_MANG || r > 0.75) return;
+      const x = px - 2.2 * u, y = py + 1.6 * u;
+      q(x, y, x + u, y - 2.6 * u, x + 2.2 * u, y - 1.6 * u);
+      q(x + 2.2 * u, y - 1.6 * u, x + 3.4 * u, y - 2.6 * u, x + 4.4 * u, y);
+    });
+    grid(20, 796, (k, r, px, py) => { if (G[landOf[k]] === G_MUD && V[landOf[k]] !== V_MANG && r < 0.3) disc(px, py, 0.45 * sc, [168, 156, 130], 0.8); });
+    // the fringing reef: a dashed line of coral (Atlas #C98F7A)
+    if (cv.CO) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (cv.CO[j * N + i] !== 3 || hash(i + Math.round(cv.x0 * 50), j + Math.round(cv.y0 * 50), 797) > 0.45) continue;
+      disc((i + 0.5) * scale, (j + 0.5) * scale, 0.75 * sc, [201, 143, 122], 0.9);
+    }
+  }
   // scattered trees (lone trees, savanna, gallery)
   grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true); });
   // shrubs on scrub

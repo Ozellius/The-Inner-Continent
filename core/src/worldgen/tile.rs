@@ -70,6 +70,8 @@ pub struct Cells {
     pub cliff: Vec<u8>,
     /// On a cap's cliff: the height of its top edge, km (0 elsewhere).
     pub cap: Vec<f32>,
+    /// Hot coasts (2c-4e part 2): 1 mangrove, 2 mudflat, 3 reef (see `CellOut::coast`).
+    pub coast: Vec<u8>,
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
@@ -125,6 +127,7 @@ pub fn window_with(
         dune: vec![0; nx * ny],
         slip: vec![0; nx * ny],
         cliff: vec![0; nx * ny],
+        coast: vec![0; nx * ny],
         cap: vec![0.0; nx * ny],
     };
     let outs: Vec<CellOut> = (0..nx * ny)
@@ -205,6 +208,7 @@ pub fn window_with(
             s.lahar = o.lahar;
             s.delta = o.delta;
             s.beach = o.beach;
+            s.coast = o.coast;
             s.bad = o.bad != 0;
             s.polygons = o.polygons;
             s.debris = o.debris;
@@ -213,6 +217,7 @@ pub fn window_with(
             c.dune[k] = o.dune.round().clamp(0.0, 255.0) as u8;
             c.slip[k] = o.slip;
             c.cliff[k] = u8::from(o.cliff);
+            c.coast[k] = o.coast;
             c.cap[k] = o.cap;
             if o.cliff {
                 s.lf_rock = 1.0;
@@ -300,6 +305,7 @@ pub fn site(
         lahar: false,
         delta: false,
         beach: false,
+        coast: 0,
         bad: false,
         polygons: false,
         debris: false,
@@ -481,6 +487,9 @@ pub struct CellOut {
     pub delta: bool,
     /// Beach sand laid by the coast step (a sand barrier, 2c-4e).
     pub beach: bool,
+    /// Hot coasts (coast step, 2c-4e part 2): 1 mangrove forest on tidal mud, 2 bare mudflat,
+    /// 3 a fringing reef (a sea cell); 0 none.
+    pub coast: u8,
     /// Bare badland clay (detail pass): its colour set, 0 none (see `badlands`).
     pub bad: u8,
     /// Tilted-bed coordinate on badland clay, or `badlands::NO_BED`.
@@ -550,6 +559,7 @@ pub fn cell_stage(
         lahar: false,
         delta: false,
         beach: false,
+        coast: 0,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: false,
@@ -896,6 +906,7 @@ pub fn cell_stage(
         lahar: false,
         delta: false,
         beach: false,
+        coast: 0,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,

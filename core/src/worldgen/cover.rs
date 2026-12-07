@@ -48,6 +48,8 @@ pub const G_LAP: u8 = 23;
 pub const G_LAVA: u8 = 8;
 /// Volcanic sand and ash (2c-4d): lahar floors and the ash flats around an active vent.
 pub const G_ASH: u8 = 11;
+/// Tidal mud (mangrove coasts and mudflats, 2c-4e part 2).
+pub const G_MUD: u8 = 24;
 
 /// Vegetation codes (rows of vegetation_types.csv).
 pub const V_NONE: u8 = 0;
@@ -61,6 +63,7 @@ pub const V_REEDS: u8 = 7;
 pub const V_HEATH: u8 = 8;
 pub const V_KRUMMHOLZ: u8 = 9;
 pub const V_SWAMPFOREST: u8 = 10;
+pub const V_MANGROVE: u8 = 11;
 
 /// A vegetation type, as the data gives it.
 #[derive(Clone, Debug, Deserialize)]
@@ -186,6 +189,8 @@ pub struct Site {
     pub delta: bool,
     /// Sand of a barrier bar (2c-4e).
     pub beach: bool,
+    /// Hot coasts (2c-4e part 2): 1 mangrove, 2 mudflat, 3 reef, 0 none.
+    pub coast: u8,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
@@ -213,6 +218,21 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         1 => return Cover::bare(G_ICE),
         2 => return Cover::bare(G_ICEFALL),
         _ => {}
+    }
+    // hot coasts (2c-4e part 2): mangrove forest on tidal mud, bare mudflats
+    if s.coast == 2 {
+        return Cover::bare(G_MUD);
+    }
+    if s.coast == 1 {
+        let ty = &veg_types()[V_MANGROVE as usize];
+        let z = fbm(s.x / 0.2, s.y / 0.2, sd + 790.0, 3);
+        return Cover {
+            ground: G_MUD,
+            veg: V_MANGROVE,
+            density: ty.density_min + (ty.density_max - ty.density_min) * z.clamp(0.0, 1.0),
+            trees: 0.0,
+            form: F_TROPICAL,
+        };
     }
     let (x, y) = (s.x, s.y);
     let n = g.n;
@@ -535,6 +555,7 @@ mod tests {
             (G_SAND, "sand"),
             (G_WATER, "water"),
             (G_BEACH, "beach"),
+            (G_MUD, "mud"),
             (G_BOG, "bog"),
             (G_ICE, "ice"),
             (G_ICEFALL, "icefall"),
@@ -561,6 +582,7 @@ mod tests {
             (V_HEATH, "heath"),
             (V_KRUMMHOLZ, "krummholz"),
             (V_SWAMPFOREST, "swampforest"),
+            (V_MANGROVE, "mangrove"),
         ] {
             assert_eq!(v[code as usize].id, id, "vegetation code {code}");
         }
