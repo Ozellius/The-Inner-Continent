@@ -753,11 +753,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
         continue;
       }
       // dashes: on for `on` px, off for `off` px, along the line's whole length
-      // in wet country (forest, swamp, meadow, reeds) a seasonal brook is drawn a little
-      // stronger: longer dashes, slightly wider (user, 7 Dec)
-      const vm = V[landOf[cellAt((x1 + x2) / 2, (y1 + y2) / 2)]] ?? 0;
-      const wet = aw < 6 && [V_FOREST, V_RAIN, V_SWAMP, V_GRASS, V_REEDS, V_KRUMM].includes(vm);
-      const wash = aw >= 6, on = (wash ? 6 : wet ? 5 : 3) * sc, off = (wash ? 3 : wet ? 1.5 : 2) * sc, per = on + off, r = wash ? 1.0 * sc : wet ? 0.85 * sc : 0.6 * sc;
+      const wash = aw >= 6, on = (wash ? 6 : 3) * sc, off = (wash ? 3 : 2) * sc, per = on + off, r = wash ? 1.0 * sc : 0.6 * sc;
       let t = 0;
       while (t < seg) {
         const ph = (run + t) % per;
@@ -845,7 +841,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
       }
       // labels give way to a taller fall's label close by (the list comes tallest first)
       const tx = px + nx * (hl + 3 * sc) + 1, ty = py + ny * (hl + 3 * sc) - 3 * sc;
-      if (lab && placed.every(([ax, ay]) => Math.hypot(ax - tx, ay - ty) > 40 * sc)) { placed.push([tx, ty]); text(`${Math.round(h)} m`, tx, ty, dry ? LD : LB); }
+      // the height shows only on hover in the game (user, 7 Dec); review renders show it with --labels
+      if (opts.labels && lab && placed.every(([ax, ay]) => Math.hypot(ax - tx, ay - ty) > 40 * sc)) { placed.push([tx, ty]); text(`${Math.round(h)} m`, tx, ty, dry ? LD : LB); }
     }
   }
   return { rgb, PX };

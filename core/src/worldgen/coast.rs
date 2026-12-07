@@ -794,13 +794,17 @@ pub fn build(
     lines
 }
 
+/// The farthest the mangrove reaches inland, km.
+const MANGROVE_MAX: f64 = 15.0;
+
 /// Hot coasts (2c-4e part 2; landmark reference "Mangrove coast and reef flat", Atlas test
 /// sheet ~1990; Proposed): on hot (19 to 22 °C and up), wet (700 to 1000 mm and up), low coasts
-/// that are not cliff coasts, mudflats about 170 m wide on the sea side, mangrove forest on the
-/// low ground (under 4 m) up to about 550 m inland, salt flats in patches behind it (not on
-/// the wettest coasts), tidal creeks branching through mud and mangrove, and a fringing reef
-/// about 470 m offshore where the sea is warmest (22 °C and up), never off a river mouth
-/// (river silt kills coral).
+/// that are not cliff coasts, mudflats about 170 m wide on the sea side, mangrove forest over
+/// all the low ground the spring tides reach (kilometres wide on a flat coast or delta, a
+/// fringe on a steeper shore), salt flats in patches just above it (not on the wettest
+/// coasts), tidal creeks branching through mud and mangrove, and a fringing reef about 470 m
+/// offshore where the sea is warmest (22 °C and up), never off a river mouth (river silt
+/// kills coral).
 #[allow(clippy::too_many_arguments)]
 fn hot_coasts(
     g: &Global,
@@ -869,34 +873,74 @@ fn hot_coasts(
             c.beach = false;
         }
     }
-    // 2. the mangrove belt on the low ground behind the shore
-    for k in 0..n {
+    // 2. mangrove (user, 7 Dec: kilometres wide where the land allows): the forest fills the
+    // ground the spring tides reach (TD2: high spring water about 2.1 m above the sea on an
+    // open coast, up to 3.5 m within 2 km of a river, where the estuary raises the tide),
+    // filled from the sea over the low land, up to `MANGROVE_MAX` km; on a steeper shore a
+    // fringe up to about 550 m from the sea on land under 4 m (Proposed)
+    let hw = |k: usize| {
         let (x, y) = pos(k);
+        0.0021
+            + 0.0014 * smoothc(2.0, 0.5, dr[k])
+            + 0.0004 * (fbm(x / 0.5, y / 0.5, sd + 1561.0, 2) - 0.5)
+    };
+    let open = |c: &CellOut| c.water == DRY && c.coast == 0 && c.ice == 0 && !c.cliff;
+    let mut tide = vec![false; n];
+    let mut queue: Vec<usize> = Vec::new();
+    for k in 0..n {
+        if cells[k].water == SEA || cells[k].coast == 2 {
+            queue.push(k);
+        }
+    }
+    let mut qi = 0;
+    while qi < queue.len() {
+        let k = queue[qi];
+        qi += 1;
+        let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+        for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let (ii, jj) = (i + di, j + dj);
+            if ii < 0 || jj < 0 || ii >= nx as i64 || jj >= ny as i64 {
+                continue;
+            }
+            let q = jj as usize * nx + ii as usize;
+            let c = &cells[q];
+            if tide[q]
+                || !open(c)
+                || mk[q] <= 0.5
+                || f64::from(c.e) >= hw(q)
+                || dl[q] > MANGROVE_MAX
+            {
+                continue;
+            }
+            tide[q] = true;
+            queue.push(q);
+        }
+    }
+    for k in 0..n {
         let c = &cells[k];
-        if c.water == DRY
-            && c.coast == 0
-            && c.ice == 0
-            && !c.cliff
-            && mk[k] > 0.5
-            && c.e < 0.004
-            && dl[k] < 0.55 * (0.75 + 0.5 * fbm(x / 0.45, y / 0.45, sd + 1561.0, 2))
-        {
+        let (x, y) = pos(k);
+        let fringe =
+            c.e < 0.004 && dl[k] < 0.55 * (0.75 + 0.5 * fbm(x / 0.45, y / 0.45, sd + 1564.0, 2));
+        if open(c) && mk[k] > 0.5 && (tide[k] || fringe) {
             let c = &mut cells[k];
             c.coast = 1;
             c.beach = false;
-            c.e = c.e.min((0.0003 + 0.0025 * dl[k] / 0.55) as f32);
+            if fringe {
+                c.e = c.e.min((0.0003 + 0.0025 * dl[k] / 0.55) as f32);
+            }
+            c.e = c.e.max(0.0003);
         }
     }
-    // 3. salt flats behind it, flooded only by the spring tides
+    // 3. salt flats on the land just above the spring tides beside the mangrove, flooded only
+    // by the highest tides
+    let dm = dist(cells, &|c: &CellOut| c.coast == 1);
     for k in 0..n {
         let (x, y) = pos(k);
         let c = &cells[k];
-        let r = (dl[k] - 0.56) / 0.32;
-        if c.water == DRY
-            && c.coast == 0
+        if open(c)
             && mk[k] > 0.5
-            && (0.0..1.0).contains(&r)
-            && c.e < 0.006
+            && dm[k] < 0.35
+            && f64::from(c.e) < hw(k) + 0.0015
             && clim(x, y).1 < 2200.0
             && fbm(x / 0.4, y / 0.4, sd + 1562.0, 2) > 0.45
         {
