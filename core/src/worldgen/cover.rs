@@ -264,7 +264,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5);
     let local = -1.6 * north + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
     let dry0 = zonal + local * (1.0 - 0.6 * smoothc(0.6, 2.0, zonal.abs()));
-    let dry = dry0 - 1.2 * f64::from(u8::from(by_stream));
+    // in dry or cold country only streams of some size keep green banks (user, 7 Dec: the
+    // strips along every brook were too many): from 3 m wide where it is dry or cold, any
+    // brook in mild, moist country
+    let harsh = smoothc(0.0, 1.5, dry0).max(smoothc(3.0, -2.0, t0));
+    let dry = dry0 - 1.2 * f64::from(u8::from(by_stream && s.stream_w >= 3.0 * harsh));
     // marsh: flat, wet (or cold and not too dry), near water or in damp hollows, not frozen hard.
     // In hot lands with a dry season (savanna, Claude's decision on the user's request, 4 Dec)
     // the heat dries the open ground: marsh needs more rain away from water, and gathers along
@@ -451,7 +455,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         && s.perm_d < 0.11 + 0.05 * fbm(x / 0.25, y / 0.25, sd + 719.0, 2)
         && s.slope < 0.15
         && dry0 > -0.3;
-    let meadow = oasis || (s.perm_d < 0.045 && s.slope < 0.07 && dry0 > -0.8);
+    // the same limit for the meadow strips along brooks
+    let meadow =
+        oasis || (s.perm_d < 0.045 && s.slope < 0.07 && dry0 > -0.8 && s.perm_w >= 3.0 * harsh);
     let v = if ground == G_BOG {
         V_HEATH
     } else if ground == G_MARSH {
