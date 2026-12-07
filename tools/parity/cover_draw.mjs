@@ -385,7 +385,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser
   grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
   // marsh marks: a base line with three stalks
-  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
+  // tropical swamp forest on the creek floors between rainforest domes (2c-4g, Atlas JSW): short
+  // blue dashes in staggered rows, in place of the marsh marks
+  const swampT = (k) => V[k] === V_SWAMP && F[k] === F_TROPICAL;
+  grid(20, 63, (k, r, px, py) => { if (!swampT(k) || r > 0.85) return; const s = sc; line(px - 2 * s, py, px + 2 * s, py, [79, 134, 192], 0.9); });
+  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS) || swampT(k)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
   // karst pavement (Atlas lapiaz): short joints along the strike, on a 25 m grid, 55% kept
   grid(25, 91, (k, r, px, py) => {
     if (G[k] !== G_LAP || r > 0.55) return;

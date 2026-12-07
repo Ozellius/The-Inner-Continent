@@ -246,7 +246,7 @@ pub fn hills(
             * (0.6 + 0.8 * fbm(x / 0.45, y / 0.45, sd + 1670.0, 2));
         if hand < fw {
             f[kk] = ch_h[kk] + hand * 0.25 / 1000.0;
-            if ch_a[kk] >= CREEK_CELLS * 2.0 {
+            if ch_a[kk] >= CREEK_CELLS * 2.0 && hand < 0.35 * fw {
                 swamp[kk] = true;
                 n_sw += 1;
             }
