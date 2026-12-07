@@ -49,6 +49,8 @@ const KEEP_PIT: f64 = 1e-5;
 const HEAD: f64 = 0.07;
 /// The rain factor of the stream heads stops growing here (p / 1500 mm; the Atlas: 1.5).
 const WET_HEAD_CAP: f64 = 0.55;
+/// The least catchment of a stream running all year, km² (headwaters above are seasonal).
+const PERM_AREA: f64 = 0.3;
 /// A pond: a hollow deeper than this (km) over at least `POND_CELLS` cells, in wet country.
 const POND_DEPTH: f64 = 0.001;
 const POND_CELLS: usize = 8;
@@ -988,6 +990,11 @@ pub fn build_from(
         let porous = matches!(cells[k].rock, v2::LIMESTONE | v2::VOLCANIC);
         (if porous { 1.0 } else { 0.15 }) + 1.6 * dry_k(p)
     };
+    // running all year: enough water, and (user, 7 Dec: water to find and to cross) a
+    // catchment of at least `PERM_AREA`, so short headwater branches are seasonal even in
+    // wet country (Proposed); both only grow downstream
+    let perennial =
+        |k: usize| qk(k) / flow_need(k) >= 1.0 && f64::from(a[k]) * cell_km2 >= PERM_AREA;
     // (points, ledges)
     let mut knick: Vec<(Knick, usize)> = Vec::new();
     for s in &stems {
@@ -1060,7 +1067,7 @@ pub fn build_from(
                 }
                 // only streams that run all year wear ledges (a seasonal one falls only over
                 // the cliffs already there), at most one every `KNICK_GAP` along a stream
-                if qk(k0) / flow_need(k0) < 1.0 || sacc[i0] - last_ledge < KNICK_GAP {
+                if !perennial(k0) || sacc[i0] - last_ledge < KNICK_GAP {
                     continue;
                 }
                 let (x0, y0) = pos(k0);
@@ -1293,11 +1300,7 @@ pub fn build_from(
                     y: ps[ix(k)].1,
                     z: z[ix(k)],
                     w: channel_width(qk(k)),
-                    f: if qk(k) / flow_need(k) >= 1.0 {
-                        1.0
-                    } else {
-                        0.5
-                    },
+                    f: if perennial(k) { 1.0 } else { 0.5 },
                 }
             })
             .collect();
