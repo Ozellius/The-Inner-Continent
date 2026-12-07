@@ -251,7 +251,10 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
         let h = 0.15;
         let sx = (height(g, q.x + h, q.y) - height(g, q.x - h, q.y)) / (2.0 * h);
         let sy = (height(g, q.x, q.y + h) - height(g, q.x, q.y - h)) / (2.0 * h);
-        let open = smoothc(0.08, 0.015, hypot(sx, sy));
+        // multi-convex rainforest hills (2c-4g; user, 7 Dec: meanders do not fit a country of
+        // domes): no loops, a lower, irregular winding between the domes
+        let domes = smoothc(0.15, 0.3, super::tropical::k(g, q.x, q.y));
+        let open = smoothc(0.08, 0.015, hypot(sx, sy)) * (1.0 - 0.55 * domes);
         // streams that run all year meander; intermittent beds only sway; braided beds do not
         // wander (design: braided rivers, 2c-3)
         let (ia, ib) = (i.saturating_sub(10), (i + 10).min(n - 1));
@@ -269,7 +272,8 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
                 1.0
             } else {
                 0.0
-            };
+            }
+            * (1.0 - domes);
         let size = 0.45 + 0.85 * h2(bend, seed, 45.0);
         let plain = (0.25 * lam).min(0.15) * size * (0.4 + 0.6 * year);
         // loops too draw their own size, from a shallow horseshoe to a near-closed ring

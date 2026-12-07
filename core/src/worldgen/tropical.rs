@@ -142,22 +142,13 @@ pub fn hills(
             }
         }
     }
-    // a meandering channel keeps its flat meander belt: where the channel line is dense around
-    // a cell (loops, about 260 m across), no domes
-    let wet: Vec<f64> = cells
-        .iter()
-        .map(|c| f64::from(u8::from(c.water != DRY)))
-        .collect();
-    let loops = box_blur(&box_blur(&box_blur(&wet, nx, ny, 6), nx, ny, 5), nx, ny, 5);
     let wgt: Vec<f64> = (0..n)
         .map(|kk| {
             if cells[kk].water != DRY || cells[kk].ice != 0 {
                 return 0.0;
             }
             let kv = at(kk).0;
-            kv * smoothc(K_MIN * 0.5, K_MIN, kv)
-                * smoothc(1.0, 8.0, f64::from(dw[kk]))
-                * smoothc(0.12, 0.05, loops[kk])
+            kv * smoothc(K_MIN * 0.5, K_MIN, kv) * smoothc(1.0, 8.0, f64::from(dw[kk]))
         })
         .collect();
     if wgt.iter().all(|&w| w <= 0.0) {
