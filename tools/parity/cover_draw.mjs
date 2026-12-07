@@ -88,6 +88,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   const isIce = (k) => isIce0(k) || medial[k] === 1;
+  const swampT = (k0) => V[landOf[k0]] === V_SWAMP && F[landOf[k0]] === F_TROPICAL;
   const isForest = (k0) => { const v = V[landOf[k0]]; return v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP; };
   // stream and seasonal bed cells take the cover of the dry land beside them
   const landOf = new Int32Array(N * N);
@@ -117,6 +118,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   };
   function base(k0, wx, wy) {
     const k = landOf[k0], g = G[k], v = V[k], d = VD[k] / 255;
+    if (v === V_SWAMP && F[k] === F_TROPICAL) return C.rain; // tropical swamp forest: closed canopy (2c-4g)
     if (v === V_FOREST || v === V_KRUMM || v === V_SWAMP) {
       const dd = v === V_KRUMM ? Math.min(d, 0.3) : d;
       return dd > 0.64 ? C.forestDense : dd < 0.34 ? C.forestOpen : C.forest;
@@ -357,7 +359,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     else ring(px, py, sc * 1.25, C.tree, 0.8);
   };
   // forest trees: density sets how many of the 25 m squares hold a symbol
-  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = swampT(k) ? Math.max(0.75, VD[k] / 255) : VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
   // mangrove (2c-4e part 2, Atlas mangrove sheet): a crown over two arched stilt roots, on
   // three of four 40 m squares; mudflats dotted
   {
@@ -386,9 +388,22 @@ export function drawCover(cv, rivers, count, opts = {}) {
   grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
   // marsh marks: a base line with three stalks
   // tropical swamp forest on the creek floors between rainforest domes (2c-4g, Atlas JSW): short
-  // blue dashes in staggered rows, in place of the marsh marks
-  const swampT = (k) => V[k] === V_SWAMP && F[k] === F_TROPICAL;
-  grid(20, 63, (k, r, px, py) => { if (!swampT(k) || r > 0.85) return; const s = sc; line(px - 2 * s, py, px + 2 * s, py, [79, 134, 192], 0.9); });
+  // blue dashes (20 m) in aligned rows 18 m apart, one every 30 m, every other row shifted by
+  // half a step, a few metres of jitter, 85% kept; light, over the canopy (user, 7 Dec)
+  {
+    const yS = 0.018, xS = 0.03, rj0 = Math.floor(cv.y0 / yS) - 1, rj1 = Math.ceil((cv.y0 + count) / yS) + 1;
+    for (let row = rj0; row < rj1; row++) {
+      const wy = row * yS, off = (((row % 2) + 2) % 2) * xS / 2;
+      for (let i = Math.floor(cv.x0 / xS) - 1; i < Math.ceil((cv.x0 + count) / xS) + 1; i++) {
+        if (hash(row, i, 199) >= 0.85) continue;
+        const wx = i * xS + off + (hash(row, i, 198) - 0.5) * 0.0075, px = (wx - cv.x0) / kmPx, py = (wy - cv.y0) / kmPx;
+        if (px < 0 || py < 0 || px >= PX || py >= PX) continue;
+        const k = cellAt(px, py);
+        if (isWater(k) || !swampT(k)) continue;
+        line(px - 0.01 / kmPx, py, px + 0.01 / kmPx, py, [79, 134, 192], 0.6);
+      }
+    }
+  }
   grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS) || swampT(k)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
   // karst pavement (Atlas lapiaz): short joints along the strike, on a 25 m grid, 55% kept
   grid(25, 91, (k, r, px, py) => {
