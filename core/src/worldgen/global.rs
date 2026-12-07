@@ -21,7 +21,7 @@
 
 use super::ground;
 use super::js::{cos, exp, sin, smoothc};
-use super::noise::{fbm, rid, steer};
+use super::noise::{fbm, h2, rid, steer};
 use super::v2;
 use super::world::{World, priority_flood};
 
@@ -105,6 +105,106 @@ impl Global {
 /// for 100 km² at 450 mm of runoff, about 100 m for 10,000 km².
 pub fn channel_width(q: f64) -> f64 {
     1.6 * q.max(0.0).sqrt()
+}
+
+/// Through rivers (user, 7 Dec): rivers from beyond the map entering at a land edge. Returns
+/// (entry cell, discharge index, catchment km² from beyond). Half the worlds have none, the
+/// rest one (60%) or two; each enters 20 to 800 m wide (log-uniform, Proposed), on the edge
+/// cell whose course to the sea is among the longest, two at least a quarter of the world
+/// apart. Own seeds (`sd + 1680` on).
+pub fn through_rivers(
+    n: usize,
+    gk: f64,
+    sea: &[u8],
+    down: &[i32],
+    sd: f64,
+) -> Vec<(usize, f64, f64)> {
+    let r = h2(1.0, 7.0, sd + 1680.0);
+    let count = if r < 0.5 {
+        0
+    } else if r < 0.8 {
+        1
+    } else {
+        2
+    };
+    if count == 0 {
+        return Vec::new();
+    }
+    // candidates: land cells one in from the edge whose course runs inland to the sea
+    let course = |s: usize| -> Option<Vec<usize>> {
+        let mut c = s;
+        let mut path = vec![c];
+        for _ in 0..n * n {
+            if sea[c] != 0 {
+                return Some(path);
+            }
+            if down[c] < 0 {
+                return None;
+            }
+            c = down[c] as usize;
+            path.push(c);
+        }
+        None
+    };
+    let mut cand: Vec<(usize, Vec<usize>)> = Vec::new();
+    for t in 1..n - 1 {
+        for s in [n + t, (n - 2) * n + t, t * n + 1, t * n + n - 2] {
+            if sea[s] != 0 {
+                continue;
+            }
+            if let Some(p) = course(s) {
+                // the course must leave the edge: after 5 km it is at least 3 km inside
+                let inside = |c: usize| {
+                    let (i, j) = (c % n, c / n);
+                    i.min(j).min(n - 1 - i).min(n - 1 - j)
+                };
+                let k5 = ((5.0 / gk) as usize).min(p.len() - 1);
+                if p.len() as f64 * gk >= 0.3 * n as f64 * gk && inside(p[k5]) as f64 * gk >= 3.0 {
+                    cand.push((s, p));
+                }
+            }
+        }
+    }
+    cand.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(&b.0)));
+    if std::env::var("THROUGH_DBG").is_ok() {
+        eprintln!("through rivers: {count} wanted, {} candidates", cand.len());
+    }
+    let mut out: Vec<(usize, f64, f64)> = Vec::new();
+    let mut used: Vec<usize> = Vec::new();
+    for r in 0..count {
+        // among the candidates far enough from the river already chosen (a quarter of the
+        // world), one of the longest tenth
+        let far: Vec<usize> = cand
+            .iter()
+            .map(|c| c.0)
+            .filter(|&c| {
+                used.iter().all(|&u: &usize| {
+                    let (a, b) = ((u % n) as f64, (u / n) as f64);
+                    let (x, y) = ((c % n) as f64, (c / n) as f64);
+                    (a - x).hypot(b - y) >= 0.25 * n as f64
+                })
+            })
+            .collect();
+        let top = (far.len() / 10).max(1);
+        let pick = far
+            .get((h2(r as f64, 2.0, sd + 1681.0) * top as f64) as usize % top.max(1))
+            .copied();
+        let Some(s) = pick else { break };
+        used.push(s);
+        let w = 20.0 * 40f64.powf(h2(r as f64, 3.0, sd + 1682.0));
+        let qin = (w / 1.6).powi(2);
+        // a catchment from beyond with about 500 mm of runoff
+        out.push((s, qin, qin / 0.5));
+        if std::env::var("THROUGH_DBG").is_ok() {
+            eprintln!(
+                "through river: enters at {:.1} {:.1} km, {w:.0} m wide, course {:.0} km",
+                (s % n) as f64 * gk,
+                (s / n) as f64 * gk,
+                cand.iter().find(|c| c.0 == s).map_or(0, |c| c.1.len()) as f64 * gk
+            );
+        }
+    }
+    out
 }
 
 /// River class from channel width, as in the design's water table: 0 none, 1 brook (< 6 m),
@@ -711,6 +811,23 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             let d = d as usize;
             area[d] += area[k];
             q[d] += q[k];
+        }
+    }
+    // through rivers (user, 7 Dec): the continent goes on past the map, and on some worlds a
+    // river from beyond enters at a land edge, at least 20 m wide, and widens as it gathers
+    // this world's water (Proposed: none on half the worlds, else one or two)
+    for (start, qin, ain) in through_rivers(n, gk, &sea, &down, sd) {
+        let mut c = start;
+        for _ in 0..nn {
+            if sea[c] != 0 {
+                break;
+            }
+            q[c] += qin as f32;
+            area[c] += ain as f32;
+            if down[c] < 0 {
+                break;
+            }
+            c = down[c] as usize;
         }
     }
     // flow all year: discharge over what a stream needs to run all year (prototype: 0.15, or 1
