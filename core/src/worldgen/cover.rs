@@ -376,7 +376,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let tl0 = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
     let covered = s.moraine || s.bed || s.outwash || s.fan || s.drained || s.polygons || s.pan;
     let lap_m = if s.rock == super::v2::LIMESTONE && !covered && !s.kdry {
-        ((tl0 - 0.2 - t) / 0.6)
+        // (the high folded plateaus are bare lower down too, among open forest: the Vercors)
+        ((tl0 - 0.2 + 3.0 * super::midmtn::fold_k(g, x, y) - t) / 0.6)
             .min((0.45 - s.slope) / 0.08)
             .min((s.any_d - 0.03) / 0.01)
             .min((fbm(x / 0.35, y / 0.35, sd + 760.0, 3) - 0.47) / 0.05)

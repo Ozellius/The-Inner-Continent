@@ -392,7 +392,12 @@ pub fn blind_valleys(
             continue;
         }
         let (x, y) = pos(k);
-        if lime_share(g, x, y) < 0.6 || tower_k(g, x, y) >= 0.3 {
+        // (nor in folded limestone: the soft ground there is the marl under the bed's edge, and
+        // its streams run away from the bed, not onto it)
+        if lime_share(g, x, y) < 0.6
+            || tower_k(g, x, y) >= 0.3
+            || super::midmtn::fold_k(g, x, y) > 0.15
+        {
             continue;
         }
         // the hole, a little way in; the old valley below it holds on limestone

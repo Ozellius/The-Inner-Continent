@@ -1165,43 +1165,58 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         });
         let rb = r * 2.4;
         mark(&mut c.cindex, nt, q, [cx - rb, cy - rb, cx + rb, cy + rb]);
-        // a tarn in the floor, below the lowest point of its rim
-        let ci = c.cirques.last().unwrap();
-        let (tx, ty) = (cx - r * 0.1 * ox, cy - r * 0.1 * oy);
-        let a = r * 0.28 * (1.0 + 0.4 * h2(px, py, sd + 813.0));
-        let b = r * 0.2;
-        let ang = h2(px, py, sd + 814.0) * std::f64::consts::PI;
-        let mut rim = f64::MAX;
-        for s in 0..16 {
-            let t = s as f64 / 16.0 * std::f64::consts::TAU;
-            let (u, v) = (1.1 * a * cos(t), 1.1 * b * sin(t));
-            let (x, y) = (
-                tx + u * cos(ang) - v * sin(ang),
-                ty + u * sin(ang) + v * cos(ang),
-            );
-            let e0 = height(g, x, y);
-            rim = rim.min(cut(bowl(ci, x, y, sd), e0));
+        // tarns on its floor: one under the headwall, and often one or two more, smaller, on
+        // the rock steps below it (user, 10 Dec; chains as at Lac Blanc), each 100 to 260 m
+        // long, below the lowest point of its rim
+        for s in 0..3 {
+            let hs = |o: f64| h2(px + 3.1 * s as f64, py, sd + 813.0 + o);
+            if hs(4.0) > [1.0, 0.65, 0.45][s] {
+                break;
+            }
+            let ci = c.cirques.last().unwrap();
+            let along = r * CIRQUE_TREADS[s];
+            let off = r * 0.5 * (hs(3.0) - 0.5);
+            let (tx, ty) = (cx + along * ox - off * oy, cy + along * oy + off * ox);
+            let a = r * (0.24 - 0.04 * s as f64) * (0.8 + 0.4 * hs(0.0));
+            let b = a * (0.6 + 0.25 * hs(2.0));
+            let ang = hs(1.0) * std::f64::consts::PI;
+            let (mut rim, mut rim_top) = (f64::MAX, f64::MIN);
+            for s in 0..16 {
+                let t = s as f64 / 16.0 * std::f64::consts::TAU;
+                let (u, v) = (1.1 * a * cos(t), 1.1 * b * sin(t));
+                let (x, y) = (
+                    tx + u * cos(ang) - v * sin(ang),
+                    ty + u * sin(ang) + v * cos(ang),
+                );
+                let e0 = cut(bowl(ci, x, y, sd), height(g, x, y));
+                rim = rim.min(e0);
+                rim_top = rim_top.max(e0);
+            }
+            // a cirque still holding ice has no tarn; nor has a step the bowl does not reach
+            let level = rim - 0.0008;
+            if at(&c, g, tx, ty, level, f64::MIN, 0.0).ice > 0
+                || at(&c, g, tx, ty, height(g, tx, ty), f64::MIN, 0.0).ice > 0
+                || rim_top - rim > 0.035
+                || (s > 0
+                    && (stream_distance(net, tx, ty, 1.0) < 2.0 * a
+                        || water_near(g, tx, ty, 2.0 * a)))
+            {
+                continue;
+            }
+            let q = c.basins.len() as u32;
+            c.basins.push(Basin {
+                kind: TARN,
+                x: tx,
+                y: ty,
+                a,
+                b,
+                ang,
+                level,
+                pingo: 0.0,
+            });
+            let rb = a * 2.2;
+            mark(&mut c.bindex, nt, q, [tx - rb, ty - rb, tx + rb, ty + rb]);
         }
-        // a cirque still holding ice has no tarn
-        let level = rim - 0.0008;
-        if at(&c, g, tx, ty, level, f64::MIN, 0.0).ice > 0
-            || at(&c, g, tx, ty, height(g, tx, ty), f64::MIN, 0.0).ice > 0
-        {
-            continue;
-        }
-        let q = c.basins.len() as u32;
-        c.basins.push(Basin {
-            kind: TARN,
-            x: tx,
-            y: ty,
-            a,
-            b,
-            ang,
-            level,
-            pingo: 0.0,
-        });
-        let rb = a * 1.5;
-        mark(&mut c.bindex, nt, q, [tx - rb, ty - rb, tx + rb, ty + rb]);
     }
 
     // ---- distance to today's ice (tongues to their reach, firn where the snow outlasts the
@@ -1352,6 +1367,9 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     c
 }
 
+/// Where a cirque's tarns lie along its axis, in radii from its centre towards the open side.
+const CIRQUE_TREADS: [f64; 3] = [-0.1, 0.85, 1.75];
+
 /// A cirque's bowl surface at a point, km, and how fully it replaces the ground (it fades out
 /// at the rim); None outside it.
 fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
@@ -1369,12 +1387,20 @@ fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
     if d > 1.25 {
         return None;
     }
-    // the walls stand behind and at the sides; the open side is a low rock bar
+    // the walls stand behind and at the sides
     let open = v / rr;
-    let wall = 1.0 - 0.94 * smoothc(0.35, 0.9, open);
-    let tg = ci.fl
+    let wall = 1.0 - smoothc(0.35, 0.85, open);
+    // the floor: rock steps down to the open side, each tread falling a little that way, so
+    // the water runs out (a level floor behind a bar would drown to a lake a kilometre long)
+    // (a wavy edge to each step)
+    let w = v / ci.r + 1.1 * (fbm(x / 0.22, y / 0.22, sd + 833.0, 3) - 0.5);
+    let drop = (0.07 * (ci.pk - ci.fl)).min(0.022);
+    let fl = ci.fl
+        + drop * (smoothc(0.6, 0.25, w) + smoothc(1.5, 1.15, w))
+        + 0.025 * ci.r * (2.0 - w).clamp(0.0, 3.0);
+    let tg = fl
         + (ci.pk - ci.fl) * d.powf(2.4) * wall
-        + 0.008 * (fbm(x / 0.1, y / 0.1, sd + 832.0, 2) - 0.5);
+        + 0.012 * (fbm(x / 0.1, y / 0.1, sd + 832.0, 3) - 0.5);
     Some((tg, smoothc(1.25, 0.95, d)))
 }
 

@@ -78,9 +78,9 @@ Add items as they are found. Do not remove an item without recording what happen
 | W68 | Oxbow lakes are as wide as the river that cut them; a cut-off loop silts up, so it should be narrower (user, 7 Dec) | Same | Oxbows |
 | W69 | Lagoon marsh must keep to low ground (care with height), and lagoons beside sea cliffs look wrong (user, 7 Dec; tidal creeks and the coastal swamp may fix part of it) | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 8 95 (count 4) | Wetlands part 2 |
 | W70 | On very flat hot plains the rainforest domes stand apart as round knolls ringed by rock hatching (cliff rims), not packed half-oranges (2c-4g, seen 10 Dec, before the wetlands) | `G3_S100_R1_T25_P2400_C1_W6_Astable_D0.6_Y0.5` window 37 50 (count 4) | Humid tropics |
-| W71 | Folded limestone: some valleys between the strips hold lakes (200 and 121 km² of lake on the two test worlds, 194 and 105 before 2c-4i); check they are not too many (2c-4i) | `G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tiles 39 88 (6) | Perched lakes are in the Atlas render; frequency not yet tuned |
+| W71 | Folded limestone: valleys now drain, but for long lakes between the outer ridges (187 and 82 km² of lake on the two test worlds, 194 and 105 before 2c-4i); check there are enough (2c-4i) | `G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tiles 39 88 (6) | Drained 10 Dec (TRANSMISSION 303) |
 | W72 | Tarns are dug where the 20 m ground has a hollow with a rim close to its floor; few qualify on current worlds, most cold tops lie near today's glaciers; 12 cirque tarns on each test world (2c-4i) | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` tiles 15 55 (5): 2 tarns | Placement kept to real hollows (user, 10 Dec) |
-| W73 | A cirque tarn can fill most of its bowl (about 500 × 1000 m; the user's maps show 150 to 400 m) (2c-4i) | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` tiles 2 47 (3) | To tune if the user finds it too big |
+| W73 | Cirque tarns made smaller, in chains of one to three (2c-4i): check their size and number | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` tiles 2 47 (3) | Done 10 Dec (TRANSMISSION 303) |
 
 ## Process
 
