@@ -1460,7 +1460,7 @@ pub fn build_from(
     // 5c. waterholes beside the savanna's sand rivers (2c-4f)
     super::savanna::waterholes(g, &mut cells, cx0, cy0, nx, ny, &streams, sd);
     // 5d. wetlands (2c-4h): drawn on the finished ground, ponds as open water
-    super::wetlands::build(g, net, &mut cells, cx0, cy0, nx, ny, sd);
+    let creeks = super::wetlands::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt);
     tick("streams");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
     super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
@@ -1485,6 +1485,7 @@ pub fn build_from(
         }))
         .collect();
     streams.extend(delta_lines);
+    streams.extend(creeks);
     Sheet {
         cx0,
         cy0,

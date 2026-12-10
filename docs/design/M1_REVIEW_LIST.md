@@ -69,7 +69,7 @@ Add items as they are found. Do not remove an item without recording what happen
 | W59 | Few waterholes (about 6 per 8 km sheet; about half of the candidates fall too near other water) | `G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5` window 84 36 (count 8) | Savanna |
 | W60 | Gallery breaches and flood widening come from noise, not from bank height or meander bends | `G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5` windows 90 41 (count 2) and 84 36 (count 8) | Savanna |
 | W61 | On very flat cold plains the peat mire covers nearly all the ground (83%), with twice the Atlas share of open water; the Atlas mire sheet has more relief | `G3_S100_R1_T2_P700_C1_W1_Astable_D0.6_Y0.5` window 93 72 (count 4) | Wetlands |
-| W62 | Lagoon marsh has no tidal creeks yet, and the Atlas coastal swamp with hill islands (pripri) is not ported | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 8 95 (count 4) | Wetlands part 2 |
+| W62 | (Part 2 built 10 Dec: tidal creeks, coastal swamp.) The coastal swamp with hill islands almost never appears: hot coasts have tidal mud and mangrove on the low strip and domes just behind it, with little ground under the 8 m cap | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 8 95 (count 4) | Wetlands part 2 |
 | W63 | Long lakes between ridges need a river of 30 m or more in country under 750 mm: rare on 100 km worlds (a through river helps) | `G3_S100_R1_T12_P700_C1_W6_Astable_D0.6_Y0.5` window 64 43 (count 4), `WET_KIND=ilmen` | Wetlands |
 | W64 | Wetland kinds change along a sharp line where the climate crosses a threshold (the Atlas has one kind per sheet) | Worlds with a cold or hot gradient across wet lowland | Wetlands |
 | W65 | Oxbow lakes overlap other lakes and ponds instead of merging with them (user, 7 Dec) | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 93 72 (count 4) | Oxbows |
@@ -77,6 +77,7 @@ Add items as they are found. Do not remove an item without recording what happen
 | W67 | Big oxbows should keep their old banks (scroll bars, the old channel's edges) (user, 7 Dec) | `G3_S100_R1_T12_P700_C1_W6_Astable_D0.6_Y0.5` window 64 43 (count 4) | Oxbows |
 | W68 | Oxbow lakes are as wide as the river that cut them; a cut-off loop silts up, so it should be narrower (user, 7 Dec) | Same | Oxbows |
 | W69 | Lagoon marsh must keep to low ground (care with height), and lagoons beside sea cliffs look wrong (user, 7 Dec; tidal creeks and the coastal swamp may fix part of it) | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 8 95 (count 4) | Wetlands part 2 |
+| W70 | On very flat hot plains the rainforest domes stand apart as round knolls ringed by rock hatching (cliff rims), not packed half-oranges (2c-4g, seen 10 Dec, before the wetlands) | `G3_S100_R1_T25_P2400_C1_W6_Astable_D0.6_Y0.5` window 37 50 (count 4) | Humid tropics |
 
 ## Process
 
