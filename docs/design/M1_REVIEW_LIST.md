@@ -78,6 +78,8 @@ Add items as they are found. Do not remove an item without recording what happen
 | W68 | Oxbow lakes are as wide as the river that cut them; a cut-off loop silts up, so it should be narrower (user, 7 Dec) | Same | Oxbows |
 | W69 | Lagoon marsh must keep to low ground (care with height), and lagoons beside sea cliffs look wrong (user, 7 Dec; tidal creeks and the coastal swamp may fix part of it) | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` window 8 95 (count 4) | Wetlands part 2 |
 | W70 | On very flat hot plains the rainforest domes stand apart as round knolls ringed by rock hatching (cliff rims), not packed half-oranges (2c-4g, seen 10 Dec, before the wetlands) | `G3_S100_R1_T25_P2400_C1_W6_Astable_D0.6_Y0.5` window 37 50 (count 4) | Humid tropics |
+| W71 | Folded limestone: on steep 100 m relief the bands follow the valley sides closely, so some valleys read as rim-lined canyons rather than combes under long bands (2c-4i) | `G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tiles 39 88 (6) | The Atlas moves such streams elsewhere; the world's rivers are fixed |
+| W72 | Mid-mountain tarns are rare: the 100 m surface holds few level hollows, and cold tops mostly lie near today's glaciers (2c-4i) | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` (1 tarn, at 13.5 52.8 km) | Placement kept strict (no tarns dammed on slopes) |
 
 ## Process
 

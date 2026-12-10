@@ -20,6 +20,7 @@ pub mod ground;
 pub mod js;
 pub mod karst;
 pub mod landforms;
+pub mod midmtn;
 pub mod noise;
 pub mod rivers;
 pub mod rugged;

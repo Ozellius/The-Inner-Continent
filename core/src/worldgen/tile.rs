@@ -326,6 +326,11 @@ pub fn site(
         dune: 0.0,
         ice_d: lf.cold.ice_dist(g, x, y),
         talus: false,
+        worn: if rock == v2::CRYSTALLINE {
+            lf.rugged.mid_at(g, x, y).0
+        } else {
+            0.0
+        },
     }
 }
 
@@ -751,6 +756,9 @@ pub fn cell_stage(
     // slope transitions: how fast the slope changes (threshold chosen by the user, 4 Dec)
     let lw = 0.9 - 0.4 * smoothc(1.0, 4.0, turn);
     let tex = m_bal * (0.7 * large + 0.3 * small) + m_slope * (lw * large + (1.0 - lw) * small);
+    // worn crystalline mid-mountains (2c-4i): rounded summits, the bumps flattened up high
+    let (worn, _) = super::midmtn::worn(lf, g, x, y, rock);
+    let tex = if tex > 0.0 { tex * (1.0 - worn) } else { tex };
 
     // rivers: the channel at its water level, banks down to it, detail fading near it
     // landforms that break the slope (2c-2), with their water gaps
@@ -778,6 +786,20 @@ pub fn cell_stage(
         })
     };
     let lava_th = || super::volcano::lava(&g.volc, x, y, sd).0 - crat;
+    // the nearest traced stream as the folds read it (any reach: the Atlas cuts cluses for
+    // streams from about 0.06 km²): distance, water level, width
+    let trunk = |r: &Option<(f64, f64, f64, f64, u32)>| r.map(|(d, z, w, _, ri)| (d, z, w, ri));
+    let riv_all = if st == Stage::Pre || super::midmtn::fold_k(lf, g, x, y) <= 0.05 {
+        None
+    } else {
+        nearest_channel(net, ti, tj, x, y, false)
+    };
+    let riv_t = if st == Stage::Pre {
+        None
+    } else {
+        nearest_channel(net, ti, tj, x, y, true)
+    };
+    let mut marl = false;
     let (mut e, ms, va, riv) = match st {
         Stage::Legacy => {
             let tex = tex * (1.0 - smoothc(1.0, 5.0, da.dune));
@@ -791,7 +813,11 @@ pub fn cell_stage(
             // mesas and buttes (2c-4b): the height goes through the beds' stair; caps stay smooth
             let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
             e = ms.e;
-            let tex = tex * (1.0 - 0.8 * ms.k);
+            // folded limestone (2c-4i): the bed caps the ground, cut by the trunks' cluses
+            let fo = super::midmtn::fold(lf, g, net, x, y, e, rock, trunk(&riv_all), sd);
+            e = fo.e;
+            marl = fo.k > 0.4 && fo.cut < 0.3;
+            let tex = tex * (1.0 - 0.8 * ms.k) * (1.0 - 0.8 * fo.k * fo.cut);
             // valley styles (2c-3): floors and walls cut, gorge sides and fans raised; the
             // texture calms on valley floors
             let va = valleys::at(&lf.valleys, g, net, x, y, e);
@@ -807,7 +833,11 @@ pub fn cell_stage(
         Stage::Pre | Stage::Post(_) => {
             // the solid relief: rugged mountains and the texture (calm by the trunks, on valley
             // floors, under dunes and on mesa caps)
-            let riv = nearest_channel(net, ti, tj, x, y, true);
+            let riv = if st == Stage::Pre {
+                nearest_channel(net, ti, tj, x, y, true)
+            } else {
+                riv_t
+            };
             match st {
                 Stage::Post(er) => {
                     // the surface features on the eroded ground (the Atlas order); mesa beds
@@ -819,7 +849,11 @@ pub fn cell_stage(
                         + super::karst::tower(g, net, x, y, rock, sd)
                         + lava_th();
                     let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
-                    let e = ms.e + da.add;
+                    // folded limestone (2c-4i): the bed caps the eroded ground, cut by the
+                    // trunks' cluses
+                    let fo = super::midmtn::fold(lf, g, net, x, y, ms.e, rock, trunk(&riv_all), sd);
+                    marl = fo.k > 0.4 && fo.cut < 0.3;
+                    let e = fo.e + da.add;
                     let va = valleys::at(&lf.valleys, g, net, x, y, e);
                     (e.max(va.lo).min(va.hi), ms, va, riv)
                 }
@@ -842,6 +876,8 @@ pub fn cell_stage(
             }
         }
     };
+    // below a strong fold's bed the ground is soft marl (Atlas: limestone becomes soft rock)
+    let rock = if marl { v2::SOFT } else { rock };
     if st == Stage::Pre {
         // the trunks cut in before erosion: they are its fixed outlets; never under today's
         // ice, which lies on its own bed (as in the single-step cell)

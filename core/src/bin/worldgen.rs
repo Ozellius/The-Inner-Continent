@@ -157,6 +157,14 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("boulders {}", lf.boulders.len());
+                let tarns: Vec<String> = lf
+                    .cold
+                    .basins
+                    .iter()
+                    .filter(|b| b.kind == game_core::worldgen::cold::TARN)
+                    .map(|b| format!("{:.1} {:.1}", b.x, b.y))
+                    .collect();
+                println!("tarns {}: {}", tarns.len(), tarns.join(", "));
                 // badland country (strength over 0.12) on a 100 m grid: km², then the 1 km
                 // squares that hold the most
                 {
@@ -181,6 +189,47 @@ fn main() -> ExitCode {
                         .map(|((i, j), a)| format!("{i} {j} ({a:.2})"))
                         .collect();
                     println!("badlands {tot:.1} km2; squares {}", top.join(", "));
+                }
+                // mid-mountains (2c-4i): folded limestone (strength over 0.35) and worn
+                // crystalline (over 0.3), km², then the 1 km squares that hold the most
+                for (name, which) in [("folded limestone", 0), ("worn crystalline", 1)] {
+                    let nn = (settings.size_km * 10.0) as usize;
+                    let gk = g.m / 1000.0;
+                    let mut tot = 0.0;
+                    let mut sq: std::collections::BTreeMap<(usize, usize), f64> =
+                        std::collections::BTreeMap::new();
+                    for j in 0..nn {
+                        for i in 0..nn {
+                            let (x, y) = (i as f64 * 0.1 + 0.05, j as f64 * 0.1 + 0.05);
+                            let c = ((y / gk) as usize).min(g.n - 1) * g.n
+                                + ((x / gk) as usize).min(g.n - 1);
+                            let on = if which == 0 {
+                                g.lith[c] == game_core::worldgen::v2::LIMESTONE
+                                    && game_core::worldgen::midmtn::fold_k(&lf, &g, x, y) > 0.35
+                            } else {
+                                g.lith[c] == game_core::worldgen::v2::CRYSTALLINE
+                                    && lf.rugged.mid_at(&g, x, y).0 > 0.3
+                            };
+                            if on && g.sea[c] == 0 {
+                                tot += 0.01;
+                                *sq.entry((i / 10, j / 10)).or_default() += 0.01;
+                            }
+                        }
+                    }
+                    let mut v: Vec<_> = sq.into_iter().collect();
+                    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    let top: Vec<String> = v
+                        .iter()
+                        .filter(|(_, a)| *a > 0.9)
+                        .step_by((v.len() / 12).max(1))
+                        .take(12)
+                        .map(|((i, j), a)| {
+                            let c = ((*j as f64 + 0.5) / gk) as usize * g.n
+                                + ((*i as f64 + 0.5) / gk) as usize;
+                            format!("{i} {j} ({a:.2}, {:.0} m)", g.e[c] * 1000.0)
+                        })
+                        .collect();
+                    println!("{name} {tot:.1} km2; squares {}", top.join(", "));
                 }
                 // karst: limestone, tower karst (towK over 0.08) and doline candidates, km²
                 {

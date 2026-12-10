@@ -54,6 +54,10 @@ pub struct Rugged {
     alp: Vec<f32>,
     lo: Vec<f32>,
     rel: Vec<f32>,
+    /// Mid-mountain strengths (2c-4i, Atlas `midK` and `preK` before its mesa and tower terms):
+    /// worn crystalline and folded limestone, 0 to 1.
+    mid: Vec<f32>,
+    pre: Vec<f32>,
     pub horns: Vec<Horn>,
     nt: usize,
     hindex: Vec<Vec<u32>>,
@@ -75,6 +79,8 @@ impl Rugged {
             alp: Vec::new(),
             lo: Vec::new(),
             rel: Vec::new(),
+            mid: Vec::new(),
+            pre: Vec::new(),
             horns: Vec::new(),
             nt,
             hindex: vec![Vec::new(); nt * nt],
@@ -89,6 +95,26 @@ impl Rugged {
         }
         let gk = g.m / 1000.0;
         cubic(&self.alp, g.n, x / gk - 0.5, y / gk - 0.5).clamp(0.0, 1.0)
+    }
+
+    /// Mid-mountains at a point (2c-4i): worn crystalline strength, folded limestone strength
+    /// (before the mesa and tower terms), how high the point's 100 m height stands in its local
+    /// relief (0 at the floor, 1 at the top), and that relief, km.
+    pub fn mid_at(&self, g: &Global, x: f64, y: f64) -> (f64, f64, f64, f64) {
+        if self.mid.is_empty() {
+            return (0.0, 0.0, 0.0, 0.0);
+        }
+        let gk = g.m / 1000.0;
+        let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+        let rel = cubic(&self.rel, g.n, fx, fy).max(0.05);
+        let lo = cubic(&self.lo, g.n, fx, fy);
+        let e0 = cubic(&g.e, g.n, fx, fy);
+        (
+            cubic(&self.mid, g.n, fx, fy).clamp(0.0, 1.0),
+            cubic(&self.pre, g.n, fx, fy).clamp(0.0, 1.0),
+            ((e0 - lo) / rel).clamp(0.0, 1.0),
+            rel,
+        )
     }
 }
 
@@ -151,6 +177,8 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
     };
     let cryst = share(0);
     let soft = share(2);
+    let lime = share(1);
+    let mut mid_pre = vec![(0f32, 0f32); nn];
     r.alp = (0..nn)
         .map(|k| {
             if g.sea[k] != 0 {
@@ -170,10 +198,20 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
                 * (1.0 - cold);
             let alp = (cr * smoothc(0.45, 1.0, rel) * smoothc(0.7, 1.6, top) * (1.0 - 0.75 * mid))
                 .max(cold * smoothc(0.3, 0.8, rel) * (1.0 - f64::from(soft[k])));
+            // folded limestone (Atlas `preK` ~3228, without its mesa and tower terms, which the
+            // tile reads where it stands): limestone of medium relief and height, not alpine
+            let pre = f64::from(lime[k])
+                * smoothc(0.25, 0.5, rel)
+                * smoothc(0.5, 1.0, top)
+                * smoothc(3.8, 2.8, top)
+                * (1.0 - (alp * 1.6).min(1.0));
+            mid_pre[k] = (mid as f32, pre as f32);
             // worn relief is sharpened less
             (alp * (0.55 + 0.45 * (1.0 - f64::from(g.age[k])))) as f32
         })
         .collect();
+    r.mid = mid_pre.iter().map(|v| v.0).collect();
+    r.pre = mid_pre.iter().map(|v| v.1).collect();
     r.lo = lo.clone();
     r.rel = (0..nn).map(|k| (hi[k] - lo[k]).max(0.0)).collect();
 

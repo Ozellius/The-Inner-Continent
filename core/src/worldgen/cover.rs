@@ -219,6 +219,8 @@ pub struct Site {
     pub ice_d: f64,
     /// Below a rock wall: the talus of fallen blocks at its foot (geology model).
     pub talus: bool,
+    /// Worn crystalline mid-mountains (2c-4i), 0 to 1: bare rock needs a steeper face.
+    pub worn: f64,
 }
 
 /// The cover of one cell.
@@ -270,7 +272,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
 
     // rock: steep faces (steeper still in hot, wet country, where plants hold on), and frost
     // shattered ground in the cold. The steepness limit wavers, so rock comes in patches.
-    let s85 = 0.6 * (1.0 + 0.5 * (fbm(x / 0.15, y / 0.15, sd + 700.0, 2) - 0.5));
+    // (on worn mid-mountains only the steepest faces: Atlas s85 at least 0.55 + 0.35 midK)
+    let s85 =
+        0.6 * (1.0 + 0.5 * (fbm(x / 0.15, y / 0.15, sd + 700.0, 2) - 0.5)) * (1.0 + 0.64 * s.worn);
     let warm_wet = smoothc(18.0, 22.0, t) * smoothc(1300.0, 1800.0, p);
     // cold lowlands (permafrost plains) stay covered far colder than cold mountains
     let pf_low = smoothc(-1.5, -5.0, t0) * smoothc(0.6, 0.25, at(&g.relief));
