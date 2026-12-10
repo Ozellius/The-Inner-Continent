@@ -660,7 +660,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = (e[k] + vb[k] - vrav_post[k]).max(0.002);
         }
     }
-    super::midmtn::drain(&folds, &mut e, &sea, n, gk);
+    super::midmtn::drain(&folds, &mut e, &sea, n, gk, sd);
 
     // lakes
     let fz = priority_flood(&e, &sea, n);

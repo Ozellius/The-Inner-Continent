@@ -432,15 +432,28 @@ fn streams_near(
 }
 
 /// The bank profile of a channel `w` m wide: height above the water at `b` km from the edge is
-/// `b × k + kq × b²` (km). A brook cuts a steep notch (k 0.7), a river a wide valley (0.3); a
+/// `b × k + kq × b²` (km). A brook cuts a V (k 0.45), a river a wide valley (0.28); a
 /// big river (from about 40 m) a low, soft bank rising gently (k 0.06, kq 1 at 200 m), where
 /// sand bars and beaches lie (user, 7 Dec).
 fn bank_shape(w: f64) -> (f64, f64) {
     let big = smoothc(40.0, 200.0, w);
     (
-        (0.3 + 0.4 * smoothc(30.0, 3.0, w)) * (1.0 - big) + 0.06 * big,
-        4.0 * (1.0 - big) + 1.0 * big,
+        (0.28 + 0.17 * smoothc(30.0, 3.0, w)) * (1.0 - big) + 0.06 * big,
+        2.0 * (1.0 - big) + 1.0 * big,
     )
+}
+
+/// The ground `e` cut down to a bank at height `side`, the brink rounded over about 25 m of
+/// height so the valley is a smooth V (user, 10 Dec), sharp in a gorge.
+fn bank_cut(e: f64, z: f64, side: f64, gorge: f64, d: f64, w: f64) -> f64 {
+    // (gone at the end of the channel's reach, so no brink stands there)
+    let reach = bank(w);
+    let k = smoothc(w / 2000.0 + reach, w / 2000.0 + 0.6 * reach, d);
+    // (no more than the valley's own depth, so flat ground by the water stays as it is)
+    let r = (0.5 * (e - z).max(0.0)).min(0.025) * (1.0 - gorge.min(1.0));
+    let h = ((r - (e - side).abs()) / r.max(1e-9)).max(0.0);
+    let cut = e.min(side) - 0.25 * r * h * h;
+    e + k * (cut - e)
 }
 
 /// The nearest channel within its banks' reach: (distance km, water level km, width m, flow,
@@ -890,7 +903,14 @@ pub fn cell_stage(
             } else {
                 let (k, kq) = bank_shape(w);
                 let b = d - hw;
-                e = e.min(z + b * (k + 3.7 * va.gorge) + kq * b * b);
+                e = bank_cut(
+                    e,
+                    z,
+                    z + b * (k + 3.7 * va.gorge) + kq * b * b,
+                    va.gorge,
+                    d,
+                    w,
+                );
             }
         }
         if lake_level < f64::MAX && water == DRY {
@@ -947,7 +967,14 @@ pub fn cell_stage(
             // straight V (gorges keep their walls)
             let (k, kq) = bank_shape(w);
             let b = d - hw;
-            e = e.min(z + b * (k + 3.7 * va.gorge) + kq * b * b);
+            e = bank_cut(
+                e,
+                z,
+                z + b * (k + 3.7 * va.gorge) + kq * b * b,
+                va.gorge,
+                d,
+                w,
+            );
         }
     }
     // oxbow lakes and braid threads, where no channel runs

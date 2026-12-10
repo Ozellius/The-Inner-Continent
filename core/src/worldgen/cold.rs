@@ -25,7 +25,7 @@
 use super::global::{Global, cubic};
 use super::js::{atan2, cos, hypot, sin, smoothc};
 use super::landforms::stream_distance;
-use super::noise::{fbm, h2};
+use super::noise::{fbm, h2, rid};
 use super::rivers::{self, Network, RPoint};
 use super::world::priority_flood;
 
@@ -1141,7 +1141,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             lip = lip.min(height(g, cx + m * ox, cy + m * oy));
         }
         let fl = (pk - relief * 0.4 * k_c).max(lip + 0.004);
-        if pk - fl < 0.08 || pk - lip < 0.15 {
+        if pk - fl < 0.08 || pk - lip < 0.2 {
             continue;
         }
         if stream_distance(net, cx, cy, 1.0) < r * 1.3
@@ -1196,7 +1196,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             let level = rim - 0.0008;
             if at(&c, g, tx, ty, level, f64::MIN, 0.0).ice > 0
                 || at(&c, g, tx, ty, height(g, tx, ty), f64::MIN, 0.0).ice > 0
-                || rim_top - rim > 0.035
+                || rim_top - rim > 0.06
                 || (s > 0
                     && (stream_distance(net, tx, ty, 1.0) < 2.0 * a
                         || water_near(g, tx, ty, 2.0 * a)))
@@ -1382,9 +1382,10 @@ fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
     let rr = hypot(u, v).max(1e-6);
     let d = hypot(u, if v > 0.0 { v * 0.55 } else { v }) / ci.r
         * (1.0
-            + 0.45 * (fbm(v / rr + 7.3 * ci.id, u / rr, sd + 830.0, 3) - 0.5)
-            + 0.2 * (fbm(x / 0.09, y / 0.09, sd + 831.0, 2) - 0.5));
-    if d > 1.25 {
+            + 0.8 * (fbm(0.9 * v / rr + 7.3 * ci.id, 0.9 * u / rr, sd + 830.0, 1) - 0.5)
+            + 0.7 * (fbm(x / 0.25, y / 0.25, sd + 834.0, 3) - 0.5)
+            + 0.15 * (fbm(x / 0.07, y / 0.07, sd + 831.0, 2) - 0.5));
+    if d > 2.4 {
         return None;
     }
     // the walls stand behind and at the sides
@@ -1398,10 +1399,34 @@ fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
     let fl = ci.fl
         + drop * (smoothc(0.6, 0.25, w) + smoothc(1.5, 1.15, w))
         + 0.025 * ci.r * (2.0 - w).clamp(0.0, 3.0);
-    let tg = fl
-        + (ci.pk - ci.fl) * d.powf(2.4) * wall
-        + 0.012 * (fbm(x / 0.1, y / 0.1, sd + 832.0, 3) - 0.5);
-    Some((tg, smoothc(1.25, 0.95, d)))
+    // (user, 10 Dec: not a regular bowl) some sides are not walls but ramps up to the higher
+    // ground, and the floor is bumpy: rock knobs, hollows between them
+    let side = fbm(x / 0.5 + 3.7 * ci.id, y / 0.5, sd + 835.0, 2);
+    let steep = 1.05 + 1.5 * smoothc(0.4, 0.56, side);
+    let bumps = 0.06 * (fbm(x / 0.22, y / 0.22, sd + 832.0, 3) - 0.5)
+        + 0.014 * (rid(x / 0.13, y / 0.13, sd + 836.0, 2) - 0.5);
+    let up = ((d - 0.3) / 0.7).max(0.0);
+    let tg = fl + (ci.pk - ci.fl) * up.powf(steep) * wall + bumps;
+    let k = smoothc(1.25, 0.95, d);
+    // the stream of the higher snow breaches the wall: a narrow V down from the rim, behind or
+    // beside the headwall
+    let a = std::f64::consts::PI + 2.4 * (h2(ci.id, 7.0, sd + 837.0) - 0.5);
+    let (iu, iv) = (sin(a), cos(a));
+    let along = (u * iu + v * iv) / ci.r;
+    let off = (u * iv - v * iu + 0.25 * (fbm(x / 0.25, y / 0.25, sd + 838.0, 2) - 0.5)).abs();
+    if along > 0.2 {
+        let inlet =
+            fl + (ci.pk - ci.fl) * 0.85 * ((along - 0.2) / 1.2).powf(1.3).min(1.1) + 1.0 * off;
+        if off < 0.07 {
+            // (it fades out above the rim, where the stream comes in on the open ground)
+            let ki = smoothc(1.9, 1.3, along) * smoothc(0.07, 0.025, off);
+            if ki > k {
+                return Some((inlet, ki));
+            }
+            return Some((tg.min(inlet), k));
+        }
+    }
+    (d <= 1.25).then_some((tg, k))
 }
 
 /// The ground e cut by a bowl.
@@ -1431,6 +1456,13 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
     for &q in &c.cindex[t] {
         let ci = &c.cirques[q as usize];
         o.hi = o.hi.min(cut(bowl(ci, x, y, c.sd), e));
+        // the ice scoured the ground around too: hollows between rock knobs, dying out away
+        // from the cirque (only dug, so no stream is dammed)
+        let d = hypot(x - ci.x, y - ci.y) / ci.r;
+        let scour = smoothc(2.4, 1.2, d)
+            * (0.03 * (fbm(x / 0.22, y / 0.22, c.sd + 832.0, 3) - 0.4).max(0.0)
+                + 0.012 * (0.5 - rid(x / 0.13, y / 0.13, c.sd + 836.0, 2)).max(0.0));
+        o.hi = o.hi.min(e - scour);
     }
     // ---- the ice lines: troughs cut, today's tongues read ----
     // (Atlas `stampU`: a flat floor over 0.3 of the half-width, walls steepening to the old

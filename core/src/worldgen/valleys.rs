@@ -317,6 +317,8 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 * smoothc(0.1, 0.05, grad);
             let gorge = smoothc(0.3, 0.6, relief)
                 * smoothc(0.005, 0.015, grad)
+                // (a torrent tumbling down a slope cuts a V, not a floor between walls)
+                * smoothc(0.12, 0.07, grad)
                 * smoothc(3.0, 6.0, q.w)
                 * rock
                 * patch
@@ -900,6 +902,17 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
             let fw = f64::from(if left { o.fl } else { o.fr }) * (1.0 - smoothc(0.0, 0.25, ov));
             let soft = 0.4 * ov;
             // a cut of strength k moves the ground k of the way down to its profile
+            // A river floods the low ground beside it: the floor is levelled only where the
+            // ground is already within a few metres of it (full under 5 m, gone at 35 m), and
+            // the valley sides keep their own V (user, 10 Dec: no flat strip cut into slopes)
+            let low = |prof: f64| smoothc(0.035, 0.005, e - prof);
+            let cut_low = |prof: f64| {
+                if e > prof {
+                    e - k * low(prof) * (e - prof)
+                } else {
+                    prof
+                }
+            };
             let cut = |prof: f64| if e > prof { e - k * (e - prof) } else { prof };
             match o.style {
                 GORGE => {
@@ -965,21 +978,23 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                 }
                 BRAIDED => {
                     let x2 = (d - hw - fw).max(0.0);
-                    hi = hi.min(cut(z + 0.0006 + 0.5 * x2 + soft));
-                    if d < hw + fw && k > 0.5 {
+                    let prof = z + 0.0006 + 0.5 * x2 + soft;
+                    hi = hi.min(cut_low(prof));
+                    if d < hw + fw && k > 0.5 && low(prof) > 0.5 {
                         out.bed = true;
                     }
                     out.flat = out
                         .flat
-                        .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
+                        .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
                 }
                 FLOODPLAIN => {
                     let x2 = (d - hw - fw).max(0.0);
                     let rise = 0.002 * ((d - hw).max(0.0) / fw.max(0.02)).min(1.0);
-                    hi = hi.min(cut(z + 0.0015 + rise + 0.4 * x2 + soft));
+                    let prof = z + 0.0015 + rise + 0.4 * x2 + soft;
+                    hi = hi.min(cut_low(prof));
                     out.flat = out
                         .flat
-                        .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
+                        .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
                 }
                 _ => {}
             }

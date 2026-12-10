@@ -7,7 +7,7 @@
 //! bed, with soft marl valleys on both sides.
 //!
 //! 1. In the 100 m pass, before its erosion and the river tracing (`build`): the strips are
-//!    counted by the smoothed distance to the nearest massif. Rivers that drained 5 km² or more
+//!    counted by the smoothed distance to the nearest massif. Rivers that drained 8 km² or more
 //!    before the folding keep their way through them (cluses). A great valley lies between
 //!    the massif and the first strip; the outer ridges are closer and lower. The rims are
 //!    cliffs mostly on the high side: elsewhere they have collapsed into slopes, stream heads
@@ -32,8 +32,9 @@ use super::v2;
 
 /// Seed offset of this module's noises.
 const SEED: f64 = 1900.0;
-/// Rivers that keep their way through the folds (antecedent), km² drained before the folding.
-const ANTECEDENT: f64 = 5.0;
+/// The old rivers, that keep their way through the folds (antecedent), km² drained before the
+/// folding; the new, smaller ones follow the folds and hardly cut them (user, 10 Dec).
+const ANTECEDENT: f64 = 8.0;
 /// Mean width (km) of the great valley along the massif's front, from its foot (Proposed).
 const TROUGH: f64 = 3.4;
 
@@ -439,7 +440,7 @@ pub fn build(
         let slope = base
             + zf * (1.0 - (out + bite).max(0.0) / (reach + bite))
                 .max(0.0)
-                .powf(1.4);
+                .powf(1.15);
         let ground = slope + (top - vale - slope).max(0.0) * smoothc(ew, -bite, out);
         // a col: the bed worn through, a rounded saddle
         let ground = ground - 0.55 * col * (ground - base).max(0.0);
@@ -483,7 +484,7 @@ pub fn build(
     let in_folds: Vec<bool> = (0..nn)
         .map(|k| (around[k] > 0.05 || kt[k] > 0.1) && lake_hint[k] <= 0.3)
         .collect();
-    breach(e, sea, &in_folds, n, gk);
+    breach(e, sea, &in_folds, n, gk, sd);
     (f.drains, f.pools) = (in_folds, pools);
     // the cliffs fade out towards other rocks (no wall along a rock border)
     let kk: Vec<f64> = f.k.iter().map(|&v| f64::from(v)).collect();
@@ -500,20 +501,22 @@ pub fn build(
 }
 
 /// After the erosion: drains the hollows it left in the folds, and digs the long lakes' basins.
-pub fn drain(f: &Folds, e: &mut [f32], sea: &[u8], n: usize, gk: f64) {
+pub fn drain(f: &Folds, e: &mut [f32], sea: &[u8], n: usize, gk: f64, sd: f64) {
     if f.drains.is_empty() {
         return;
     }
-    breach(e, sea, &f.drains, n, gk);
+    breach(e, sea, &f.drains, n, gk, sd);
     for &(k, pl) in &f.pools {
         e[k] = (f64::from(e[k]) - 0.045 * pl).max(0.002) as f32;
     }
 }
 
-/// Drains the hollows of the marked cells: from each, the way the water would spill is cut down
-/// to the hollow's level as a narrow valley (a cluse where it goes through a ridge), up to 10 km
-/// long and 300 m deep. The lowest hollows first.
-fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64) {
+/// Drains the hollows of the marked cells, after their rivers' age (user, 10 Dec). Where 8 km² or
+/// more drain into a hollow, an old river has cut the way its water spills: a valley in a
+/// rounded V, falling evenly, up to 10 km long and 300 m deep (a cluse where it goes through a
+/// ridge). A smaller one (a new river's) is filled with a floor sloping to its outlet, or, one in
+/// three where it is large, left to hold a lake.
+fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64, sd: f64) {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
     let nn = n * n;
@@ -522,6 +525,7 @@ fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64) {
     let mut par = vec![usize::MAX; nn];
     let mut fill = vec![0f32; nn];
     let mut done = vec![false; nn];
+    let mut order = Vec::with_capacity(nn);
     let mut heap = BinaryHeap::new();
     for k in 0..nn {
         let (i, j) = (k % n, k / n);
@@ -539,6 +543,7 @@ fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64) {
         })
     };
     while let Some(Reverse((_, k))) = heap.pop() {
+        order.push(k);
         for q in around(k) {
             if !done[q] {
                 done[q] = true;
@@ -548,10 +553,56 @@ fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64) {
             }
         }
     }
+    let mut area = vec![gk * gk; nn];
+    for &k in order.iter().rev() {
+        if par[k] != usize::MAX {
+            let a = area[k];
+            area[par[k]] += a;
+        }
+    }
+    // the hollows: joined flooded cells, each old, filled or left
     let mut pits: Vec<usize> = (0..nn).filter(|&k| on[k] && fill[k] > e[k]).collect();
     pits.sort_by(|&a, &b| e[a].total_cmp(&e[b]).then(a.cmp(&b)));
+    const OLD: u8 = 1;
+    const FILLED: u8 = 2;
+    const LEFT: u8 = 3;
+    let mut what = vec![0u8; nn];
+    for &start in &pits {
+        if what[start] != 0 {
+            continue;
+        }
+        what[start] = LEFT;
+        let mut cells = vec![start];
+        let mut at = 0;
+        while at < cells.len() {
+            let k = cells[at];
+            at += 1;
+            for q in around(k) {
+                if what[q] == 0 && fill[q] > e[q] {
+                    what[q] = LEFT;
+                    cells.push(q);
+                }
+            }
+        }
+        let most = cells.iter().map(|&k| area[k]).fold(0.0, f64::max);
+        let km2 = cells.len() as f64 * gk * gk;
+        let luck = h2((start % n) as f64, (start / n) as f64, sd + SEED + 30.0);
+        let w = if most >= ANTECEDENT {
+            OLD
+        } else if km2 < 0.3 || luck > 0.33 {
+            FILLED
+        } else {
+            LEFT
+        };
+        for k in cells {
+            what[k] = w;
+        }
+    }
     let far = (10.0 / gk) as usize;
-    for start in pits {
+    for &start in &pits {
+        if what[start] != OLD {
+            continue;
+        }
         let z = e[start];
         let mut path = Vec::new();
         let mut k = par[start];
@@ -560,12 +611,41 @@ fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64) {
             k = par[k];
         }
         let top = path.iter().map(|&k| e[k]).fold(z, f32::max);
-        if path.len() > far || k == usize::MAX || top - z > 0.3 {
+        if path.len() > far || path.is_empty() || k == usize::MAX || top - z > 0.3 {
             continue;
         }
+        let (z0, z1) = (f64::from(z), f64::from(e[k]));
+        let l = path.len() as f64 + 1.0;
         for (s, &k) in path.iter().enumerate() {
-            e[k] = e[k].min((z - 1e-5 * (s + 1) as f32).max(0.001));
+            let zs = (z0 + (z1 - z0) * (s as f64 + 1.0) / l).max(0.001);
+            let (i, j) = ((k % n) as i64, (k / n) as i64);
+            for dj in -4i64..=4 {
+                for di in -4i64..=4 {
+                    let (a, b) = (i + di, j + dj);
+                    if a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
+                        continue;
+                    }
+                    let q = b as usize * n + a as usize;
+                    if sea[q] != 0 {
+                        continue;
+                    }
+                    let d = ((di * di + dj * dj) as f64).sqrt() * gk;
+                    let side = zs + 0.16 * d + 0.9 * d * d;
+                    if side < f64::from(e[q]) {
+                        e[q] = side as f32;
+                    }
+                }
+            }
         }
+    }
+    // the new rivers' floors, from their outlets up
+    for &k in &order {
+        let p = par[k];
+        if p == usize::MAX || what[k] != FILLED {
+            continue;
+        }
+        let rise = 0.006 * gk as f32;
+        e[k] = e[k].max(e[p].min(fill[k]) + rise);
     }
 }
 
@@ -640,66 +720,56 @@ pub fn fold(g: &Global, x: f64, y: f64, e: f64, rock: u8, slope: f64, sd: f64) -
     let tb = cubic(&g.fold_t, g.n, fx, fy).max(0.09);
     let c = cubic(&g.fold_c, g.n, fx, fy).clamp(0.0, 1.0);
     let nz = |sc: f64, o: f64| 2.0 * fbm(x / sc, y / sc, sd + SEED + o, 3) - 1.0;
-    // the rim is notched by couloirs and ribs: the bed's level wavers along it
-    let hb = hb + tb * (0.25 * nz(0.45, 9.0) + 0.16 * nz(0.18, 10.0));
+    // the cliff's place in the bed wavers along it: couloirs and ribs (the bed's top does not:
+    // a wavering top left a shelf and a second rise behind the rim; user, 10 Dec)
+    let uc = 0.36 + 0.1 * nz(0.45, 9.0) + 0.07 * nz(0.18, 10.0);
     let cut = smoothc(hb - 0.004, hb + 0.004, e);
     // the band's strength wavers a little along the edge (the bed is not as hard everywhere)
-    // (the second bed dies out on gentle ground: no step across a valley floor)
-    let steep = smoothc(0.08, 0.2, slope);
     let ks = k
         * c
         * smoothc(0.15, 0.35, slope)
         * (0.75 + 0.5 * fbm(x / 0.5, y / 0.5, sd + SEED + 8.0, 2)).min(1.0);
-    let (lo, hi) = (hb - 0.5 * tb, hb + tb);
+    let (lo, hi) = (hb - 0.5 * tb, hb + 1.1 * tb);
     let u = (e - lo) / (hi - lo);
     if u > 1.0 {
         // the plateau: bare beds breaking in low steps and shallow dry dells
-        let f = smoothc(1.0, 1.3, u) * k;
+        let f = smoothc(1.0, 1.4, u) * k;
         let dell = nz(0.5, 11.0).abs();
         let step = 0.012;
         let (a, p) = ((e / step).floor(), e / step - (e / step).floor());
         let st = (a + smoothc(0.55, 0.95, p)) * step;
         let rough = smoothc(-0.1, 0.3, nz(0.8, 12.0));
         return Fold {
-            e: e + f * (0.4 * rough * (st - e) + 0.02 * smoothc(0.0, 0.35, dell) - 0.012),
+            // (only the dells are lowered: lowering the whole top left a bank along the rim)
+            e: e + f * (0.4 * rough * (st - e) - 0.015 * smoothc(0.3, 0.0, dell)),
             k,
             cut,
             ..none
         };
     }
     if u < 0.0 {
-        // a second, thinner bed under the first in places: a low cliff across the slope
-        let tb2 = 0.3 * tb;
-        let hb2 = hb - 1.25 * tb;
-        let k2 = k * c * steep * smoothc(0.0, 0.35, nz(1.6, 13.0));
-        let (lo, hi) = (hb2 - tb2, hb2 + tb2);
-        let u = (e - lo) / (hi - lo);
-        if k2 <= 0.03 || !(0.0..=1.0).contains(&u) {
-            return Fold { k, cut, ..none };
-        }
-        let m = profile(u);
-        return Fold {
-            e: e + k2 * (lo + m * (hi - lo) - e),
-            k,
-            cut: if u > 0.4 { 1.0 } else { cut },
-            cliff: k2 > 0.35 && (0.4..=0.53).contains(&u) && slope > 0.03,
-            top: lo + 0.9 * (hi - lo),
-        };
+        return Fold { k, cut, ..none };
     }
     Fold {
-        e: e + ks * (lo + profile(u) * (hi - lo) - e),
+        e: e + ks * (lo + profile(u, uc) * (hi - lo) - e),
         k,
         cut,
-        cliff: ks > 0.35 && (0.4..=0.53).contains(&u) && slope > 0.03,
-        top: lo + 0.9 * (hi - lo),
+        cliff: ks > 0.35 && (uc - 0.06..=uc + 0.06).contains(&u) && slope > 0.03,
+        top: lo + (uc + 0.06 + 0.55 * (CAP - uc)) * (hi - lo),
     }
 }
 
+/// Where the cliff's rise has gone again, in shares of the band.
+const CAP: f64 = 0.74;
+
 /// The cliff profile over a band (0 to 1 both ways): the slope as it is up to the cliff's foot
-/// at 0.4, the cliff to 0.9, the cap above. It never lowers the ground, so where the cliff dies
-/// out it leaves no trench in the slope.
-fn profile(u: f64) -> f64 {
-    u.min(0.4) + 0.5 * smoothc(0.4, 0.52, u) + 0.1 * ((u - 0.52) / 0.48).max(0.0)
+/// just under `uc`, the cliff, then the slope again, eased up to the bed's top. It never lowers
+/// the ground, so where the cliff dies out it leaves no trench in the slope, and no shelf.
+fn profile(u: f64, uc: f64) -> f64 {
+    // the rise of the cliff over the slope, gone again well under the plateau: a raised rim
+    // would stand as a bank along its edge
+    let room = 0.55 * (CAP - uc);
+    u + room * smoothc(uc - 0.06, uc + 0.06, u) * ((CAP - u) / (CAP - uc - 0.06)).clamp(0.0, 1.0)
 }
 
 /// Worn crystalline mountains at (x, y) on `rock`: how much the 20 m bumps are flattened on the
