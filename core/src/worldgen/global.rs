@@ -651,6 +651,10 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             .collect::<Vec<_>>(),
         w.version >= 3,
     );
+    // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
+    let ice_lakes = super::glacial::carve(
+        &mut e, &mut ice, &sea, &lith, &folds.k, &t, &t_at, n, gk, sd,
+    );
     // small vents and calderas stand on the eroded ground (Proposed): the 100 m erosion runs on
     // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
     // Atlas ravines, deeper with age. A cone in a valley dams it (lakes below). Their ravines
@@ -683,8 +687,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             }
         }
     }
-    // a lake under 0.3 km² is left to the detail maps (tarns, ponds): here it is silted up,
-    // unless the sheet has a lake there; a lake kept gets one flat water level
+    // a lake under 0.3 km² is left to the detail maps (ponds): here it is silted up,
+    // unless it is a glacial valley's or the sheet has a lake there; a lake kept gets one flat water level
     let mut lake_level = vec![0f32; nn];
     {
         let mut seen = vec![false; nn];
@@ -716,7 +720,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             }
             let km2 = cells.len() as f64 * gk * gk;
             let sheet = cells.iter().any(|&k| lake_hint[k] > 0.3);
-            if km2 < 0.3 && !sheet {
+            let glacial = cells.len() > 6 && cells.iter().any(|&k| ice_lakes[k]);
+            if km2 < 0.3 && !sheet && !glacial {
                 for k in cells {
                     lake[k] = 0;
                 }

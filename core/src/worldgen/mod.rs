@@ -15,6 +15,7 @@ pub mod dry;
 pub mod dump;
 pub mod falls;
 pub mod geology;
+pub mod glacial;
 pub mod global;
 pub mod ground;
 pub mod js;

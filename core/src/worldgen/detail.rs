@@ -38,6 +38,8 @@ const ITERS: usize = 20;
 const K: f64 = 0.02;
 const M: f64 = 0.5;
 const D: f64 = 0.12;
+/// Creep steps a round.
+const CREEP: usize = 2;
 /// Erosion blocks: core side and overlap on each side, cells (5 km and 1 km).
 pub const BLOCK: usize = 250;
 pub const OVER: usize = 50;
@@ -371,15 +373,20 @@ fn evolve(
             let fk = K * ek[k] * f64::from(a[k]).powf(M) / dist(k, rk, nx);
             h[k] = (h[k] + fk * h[rk]) / (1.0 + fk);
         }
-        for j in 1..ny - 1 {
-            for i in 1..nx - 1 {
-                let k = j * nx + i;
-                if out[k] != 0 {
-                    continue;
+        // the slopes creep twice a round, so the brooks run in soft V's and not in sharp
+        // notches (user, 10 Dec)
+        for _ in 0..CREEP {
+            for j in 1..ny - 1 {
+                for i in 1..nx - 1 {
+                    let k = j * nx + i;
+                    if out[k] != 0 {
+                        continue;
+                    }
+                    let lap = h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx] - 4.0 * h[k];
+                    f[k] = h[k] + dk[k] * lap;
                 }
-                let lap = h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx] - 4.0 * h[k];
-                f[k] = h[k] + dk[k] * lap;
             }
+            h.copy_from_slice(f);
         }
     }
 }
@@ -682,10 +689,6 @@ pub fn build_from(
     // 3f. coasts (2c-4e, Atlas stage 7): cliffs, sand barriers and lagoons, estuaries, deltas
     let delta_lines = super::coast::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt, lf);
     tick("coasts");
-    // 3g. tarns in the high hollows of crystalline mountains (2c-4i): bowls dug in the 20 m
-    // ground's own hollows, which the hollow step fills
-    super::midmtn::tarns(g, lf, &mut cells, cx0, cy0, nx, ny, sd);
-    tick("tarns");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)
         .map(|k| {

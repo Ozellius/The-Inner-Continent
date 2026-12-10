@@ -27,7 +27,6 @@ use super::global::{Global, cubic};
 use super::js::smoothc;
 use super::landforms::Landforms;
 use super::noise::{fbm, h2};
-use super::tile::{CELL_KM, CellOut, DRY};
 use super::v2;
 
 /// Seed offset of this module's noises.
@@ -53,7 +52,7 @@ pub struct Folds {
 }
 
 /// Separable running min or max over `r` cells each side.
-fn sweep(v: &[f32], n: usize, r: usize, f: fn(f32, f32) -> f32) -> Vec<f32> {
+pub(super) fn sweep(v: &[f32], n: usize, r: usize, f: fn(f32, f32) -> f32) -> Vec<f32> {
     let mut a = vec![0f32; n * n];
     for j in 0..n {
         for i in 0..n {
@@ -786,165 +785,4 @@ pub fn worn(lf: &Landforms, g: &Global, x: f64, y: f64, rock: u8) -> (f64, f64) 
         0.75 * mid * smoothc(0.15, 0.25, mid) * smoothc(0.55, 0.95, hr),
         mid,
     )
-}
-
-/// Tarns in the high hollows of crystalline mountains whose tops were cold enough for the
-/// glaciers of the last cold age (Atlas ~3676: worn mid-mountains, and rugged ones at 0.6; under
-/// 7 °C at the local top, full under 3 °C). The Atlas deepens real hollows of its ground: here,
-/// one candidate in each 0.8 km square of the world (more where the strength is high) looks for
-/// the deepest hollow of the 20 m ground within 120 m (2 to 14 m under the ground around, on
-/// gentle ground, more on shaded slopes, its rim no more than 12 m under its floor) and digs a
-/// bowl there, 40 to 110 m across, down from the rim's lowest point (its outlet) to 5 m under
-/// it; the hollow step fills it to its spill point. Only the bowl is dug: the ground around is
-/// not raised or flattened (user, 10 Dec).
-#[allow(clippy::too_many_arguments)]
-pub fn tarns(
-    g: &Global,
-    lf: &Landforms,
-    cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
-    sd: f64,
-) {
-    const SQ: f64 = 0.8;
-    const M: i64 = 12;
-    let s = sd + SEED + 20.0;
-    let gk = g.m / 1000.0;
-    let (x0, y0) = (cx0 as f64 * CELL_KM, cy0 as f64 * CELL_KM);
-    let (x1, y1) = ((cx0 + nx) as f64 * CELL_KM, (cy0 + ny) as f64 * CELL_KM);
-    let e = |i: i64, j: i64| f64::from(cells[j as usize * nx + i as usize].e);
-    // mean over 5 × 5 cells (the Atlas reads its hollows against a blur of about 30 m)
-    let mean = |i: i64, j: i64| {
-        let mut sum = 0.0;
-        for b in j - 2..=j + 2 {
-            for a in i - 2..=i + 2 {
-                sum += e(a, b);
-            }
-        }
-        sum / 25.0
-    };
-    let mut digs: Vec<(usize, f64)> = Vec::new();
-    for sj in (y0 / SQ).floor() as i64..=(y1 / SQ).floor() as i64 {
-        for si in (x0 / SQ).floor() as i64..=(x1 / SQ).floor() as i64 {
-            let (fi, fj) = (si as f64, sj as f64);
-            let cx = (fi + 0.2 + 0.6 * h2(fi, fj, s)) * SQ;
-            let cy = (fj + 0.2 + 0.6 * h2(fi, fj, s + 1.0)) * SQ;
-            let (ci, cj) = (
-                ((cx - x0) / CELL_KM).floor() as i64,
-                ((cy - y0) / CELL_KM).floor() as i64,
-            );
-            if ci < M || cj < M || ci >= nx as i64 - M || cj >= ny as i64 - M {
-                continue;
-            }
-            let gc = ((cy / gk) as usize).min(g.n - 1) * g.n + ((cx / gk) as usize).min(g.n - 1);
-            if g.lith[gc] != v2::CRYSTALLINE || g.sea[gc] != 0 {
-                continue;
-            }
-            let (mid, _, hr, rel) = lf.rugged.mid_at(g, cx, cy);
-            let tk0 = mid.max(0.6 * lf.rugged.strength(g, cx, cy));
-            if tk0 < 0.2 || hr < 0.5 {
-                continue;
-            }
-            let (fx, fy) = (cx / gk - 0.5, cy / gk - 0.5);
-            let e100 = cubic(&g.e, g.n, fx, fy);
-            let top = e100 - hr * rel + 0.95 * rel;
-            let t_top = cubic(&g.t, g.n, fx, fy) - 6.5 * (top - cubic(&g.t_at, g.n, fx, fy));
-            let tk = tk0 * smoothc(7.0, 3.0, t_top);
-            if tk < 0.2 || h2(fi, fj, s + 2.0) > 0.9 * tk {
-                continue;
-            }
-            let hh = |o: f64| h2(fi, fj, s + 3.0 + o);
-            let r = (9.0 + 14.0 * hh(0.0)) * 0.005;
-            let el = 1.0 + 1.2 * hh(1.0);
-            let an = hh(2.0) * std::f64::consts::PI;
-            let (ca, sa) = (an.cos(), an.sin());
-            // the lowest ground on a ring just outside the bowl (cells, clamped to the sheet)
-            let ring = |i: i64, j: i64| {
-                let mut m = f64::MAX;
-                for q in 0..16 {
-                    let t = q as f64 / 16.0 * std::f64::consts::TAU;
-                    let (u, v) = (1.15 * r * el * t.cos(), 1.15 * r * t.sin());
-                    let (dx, dy) = (u * ca - v * sa, u * sa + v * ca);
-                    let a = (i + (dx / CELL_KM).round() as i64).clamp(0, nx as i64 - 1);
-                    let b = (j + (dy / CELL_KM).round() as i64).clamp(0, ny as i64 - 1);
-                    m = m.min(e(a, b));
-                }
-                m
-            };
-            // the deepest hollow nearby whose rim (the lowest ground just outside the bowl) is
-            // no more than 12 m under its floor: the water stands at the rim, its outlet
-            let mut best: Option<(f64, i64, i64)> = None;
-            for dj in -6i64..=6 {
-                for di in -6i64..=6 {
-                    if di * di + dj * dj > 36 {
-                        continue;
-                    }
-                    let (i, j) = (ci + di, cj + dj);
-                    let c = &cells[j as usize * nx + i as usize];
-                    if c.water != DRY || c.ice != 0 || c.rock != v2::CRYSTALLINE {
-                        continue;
-                    }
-                    let cv = mean(i, j) - e(i, j);
-                    let (gx, gy) = (
-                        (mean(i + 1, j) - mean(i - 1, j)) / (2.0 * CELL_KM),
-                        (mean(i, j + 1) - mean(i, j - 1)) / (2.0 * CELL_KM),
-                    );
-                    let s0 = gx.hypot(gy);
-                    if !(0.002..=0.014).contains(&cv) || s0 > 0.3 || ring(i, j) < e(i, j) - 0.012 {
-                        continue;
-                    }
-                    // shaded: the ground rises to the south
-                    let north = if s0 > 1e-9 {
-                        (gy / s0) * smoothc(0.06, 0.3, s0)
-                    } else {
-                        0.0
-                    };
-                    let score = cv * (1.0 + 0.8 * north.max(0.0)) * (1.0 - s0);
-                    if best.is_none_or(|b| score > b.0) {
-                        best = Some((score, i, j));
-                    }
-                }
-            }
-            let Some((_, bi, bj)) = best else { continue };
-            if std::env::var("MID_DBG").is_ok() {
-                eprintln!(
-                    "tarn at {:.2} {:.2}",
-                    x0 + (bi as f64 + 0.5) * CELL_KM,
-                    y0 + (bj as f64 + 0.5) * CELL_KM
-                );
-            }
-            let (px, py) = (
-                x0 + (bi as f64 + 0.5) * CELL_KM,
-                y0 + (bj as f64 + 0.5) * CELL_KM,
-            );
-            // the water at the rim; the bowl under it 1 m deep at its shore, 5 m in the middle
-            let lv = e(bi, bj).min(ring(bi, bj)) - 0.001;
-            let rc = (r * el * 1.2 / CELL_KM).ceil() as i64;
-            for dj in -rc..=rc {
-                for di in -rc..=rc {
-                    let (i, j) = (bi + di, bj + dj);
-                    if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
-                        continue;
-                    }
-                    let (qx, qy) = (px + di as f64 * CELL_KM, py + dj as f64 * CELL_KM);
-                    let (dx, dy) = (qx - px, qy - py);
-                    let u = (dx * ca + dy * sa) / (r * el);
-                    let v = (-dx * sa + dy * ca) / r;
-                    let d = u.hypot(v)
-                        * (1.0 + 0.8 * (fbm(qx / 0.1, qy / 0.1, s + 7.0, 2) - 0.5).abs());
-                    if d < 1.0 {
-                        digs.push((j as usize * nx + i as usize, lv - 0.004 * (1.0 - d * d)));
-                    }
-                }
-            }
-        }
-    }
-    for (k, bot) in digs {
-        let c = &mut cells[k];
-        if c.water == DRY && c.ice == 0 && f64::from(c.e) > bot {
-            c.e = bot as f32;
-        }
-    }
 }

@@ -1,5 +1,5 @@
 //! Cold features (M1 step 2c-4a): glaciers in their troughs with their moraines, cirques with
-//! tarns, and the permafrost lowland's thaw lakes, drained basins, pingos and ice-wedge polygons.
+//! and the permafrost lowland's thaw lakes, drained basins, pingos and ice-wedge polygons.
 //!
 //! Design (detail sheet table, high mountains v25 to v27, permafrost v47 to v49; Landmark
 //! Reference "Glaciers and horns", "Ice cap", "Permafrost"): old glaciers carved the valleys into
@@ -18,7 +18,7 @@
 //!
 //! Water first: rivers never move. Troughs, cirque bowls and basins only cut the ground, never
 //! below the valley floor; moraines, basin banks and pingos raise it, and every river channel is
-//! cut after them (in `tile`), so no stream is blocked. A tarn or thaw lake is kept clear of
+//! cut after them (in `tile`), so no stream is blocked. A thaw lake is kept clear of
 //! every stream and holds its water behind a bank at least half a metre above it; a meltwater
 //! lake is crossed by its stream and stands at the level the stream leaves it.
 
@@ -30,7 +30,6 @@ use super::rivers::{self, Network, RPoint};
 use super::world::priority_flood;
 
 /// Basin kinds.
-pub const TARN: u8 = 0;
 pub const THAW: u8 = 1;
 pub const DRAINED: u8 = 2;
 /// The ice margin's profile, km: thickness √(MARGIN_K × distance from the edge) (2 τ / ρ g with
@@ -107,7 +106,7 @@ pub struct Cirque {
     pub id: f64,
 }
 
-/// A tarn, thaw lake, drained basin or meltwater lake: an ellipse with a flat level.
+/// A thaw lake, drained basin or meltwater lake: an ellipse with a flat level.
 pub struct Basin {
     pub kind: u8,
     pub x: f64,
@@ -165,7 +164,7 @@ pub struct CAt {
     pub debris: bool,
     /// On the outwash gravel below a snout.
     pub outwash: bool,
-    /// In a tarn, thaw lake or meltwater lake: its level.
+    /// In a thaw lake or meltwater lake: its level.
     pub pond: Option<f64>,
     /// On a drained basin floor; on ice-wedge polygon ground.
     pub drained: bool,
@@ -397,15 +396,14 @@ impl Cold {
             .sum()
     }
 
-    /// Snouts, cirques, tarns, thaw lakes, drained basins, pingos, meltwater lakes, medial
+    /// Snouts, cirques, thaw lakes, drained basins, pingos, meltwater lakes, medial
     /// moraines.
-    pub fn counts(&self) -> [usize; 8] {
+    pub fn counts(&self) -> [usize; 7] {
         let n = |k: u8| self.basins.iter().filter(|b| b.kind == k).count();
         let pingos = self.basins.iter().filter(|b| b.pingo > 0.0).count();
         [
             self.snouts.len(),
             self.cirques.len(),
-            n(TARN),
             n(THAW),
             n(DRAINED),
             pingos,
@@ -841,9 +839,14 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         // the first ground clear of the ice
         let (x0, y0) = (s.x + dx * s.wd, s.y + dy * s.wd);
         let (gx, gy) = grad(g, x0 + dx * 0.06, y0 + dy * 0.06, 0.05);
-        let lake = h2(si as f64, 3.0, sd + 861.0) < 0.45 && hypot(gx, gy) < 0.3;
+        let lake = h2(si as f64, 3.0, sd + 861.0) < 0.75 && hypot(gx, gy) < 0.3;
+        let big = 1.0 + 1.5 * h2(si as f64, 4.0, sd + 863.0);
         let (cx, cy, rl) = if lake {
-            (x0 + dx * wdk * 0.8, y0 + dy * wdk * 0.8, wdk * 0.85)
+            (
+                x0 + dx * wdk * 0.8 * big,
+                y0 + dy * wdk * 0.8 * big,
+                wdk * 0.85 * big,
+            )
         } else {
             (x0, y0, wdk * 0.7)
         };
@@ -1077,7 +1080,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         c.dome = box_blur(&add, 2).iter().map(|&v| v as f32).collect();
     }
 
-    // ---- cirques under cold peaks, open to the north, with tarns ----
+    // ---- cirques under cold peaks, open to the north ----
     let land = |x: f64, y: f64| x > 0.6 && y > 0.6 && x < size - 0.6 && y < size - 0.6;
     let rad = (0.8 / gk).round() as i64;
     let mut cand: Vec<(f64, usize)> = Vec::new();
@@ -1090,8 +1093,10 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
             let tpk = temp(g, x, y, e64[k]);
             let k_c = smoothc(3.0, -1.0, tpk) * smoothc(0.3, 0.7, field(g, &g.relief, x, y));
-            // (not on folded limestone, whose plateaus drain underground)
-            if k_c < 0.1 || !land(x, y) || g.fold_k[k] > 0.2 {
+            // (not on folded limestone, whose plateaus drain underground, nor in the crystalline
+            // massifs, whose glacial valleys have real cirques at their heads: glacial.rs)
+            if k_c < 0.1 || !land(x, y) || g.fold_k[k] > 0.2 || g.lith[k] == super::v2::CRYSTALLINE
+            {
                 continue;
             }
             let mut top = true;
@@ -1129,8 +1134,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 (best, ox, oy) = (h, ux, uy);
             }
         }
-        let cx = px + r * 0.75 * ox;
-        let cy = py + r * 0.75 * oy;
+        let (cx, cy) = (px + r * 0.75 * ox, py + r * 0.75 * oy);
         let relief = field(g, &g.relief, px, py);
         let pk = e64[k];
         // its floor is never below the lowest ground of its open lip, so it drains out that way
@@ -1165,58 +1169,6 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         });
         let rb = r * 2.4;
         mark(&mut c.cindex, nt, q, [cx - rb, cy - rb, cx + rb, cy + rb]);
-        // tarns on its floor: one under the headwall, and often one or two more, smaller, on
-        // the rock steps below it (user, 10 Dec; chains as at Lac Blanc), each 100 to 260 m
-        // long, below the lowest point of its rim
-        for s in 0..3 {
-            let hs = |o: f64| h2(px + 3.1 * s as f64, py, sd + 813.0 + o);
-            if hs(4.0) > [1.0, 0.65, 0.45][s] {
-                break;
-            }
-            let ci = c.cirques.last().unwrap();
-            let along = r * CIRQUE_TREADS[s];
-            let off = r * 0.5 * (hs(3.0) - 0.5);
-            let (tx, ty) = (cx + along * ox - off * oy, cy + along * oy + off * ox);
-            let a = r * (0.24 - 0.04 * s as f64) * (0.8 + 0.4 * hs(0.0));
-            let b = a * (0.6 + 0.25 * hs(2.0));
-            let ang = hs(1.0) * std::f64::consts::PI;
-            let (mut rim, mut rim_top) = (f64::MAX, f64::MIN);
-            for s in 0..16 {
-                let t = s as f64 / 16.0 * std::f64::consts::TAU;
-                let (u, v) = (1.1 * a * cos(t), 1.1 * b * sin(t));
-                let (x, y) = (
-                    tx + u * cos(ang) - v * sin(ang),
-                    ty + u * sin(ang) + v * cos(ang),
-                );
-                let e0 = cut(bowl(ci, x, y, sd), height(g, x, y));
-                rim = rim.min(e0);
-                rim_top = rim_top.max(e0);
-            }
-            // a cirque still holding ice has no tarn; nor has a step the bowl does not reach
-            let level = rim - 0.0008;
-            if at(&c, g, tx, ty, level, f64::MIN, 0.0).ice > 0
-                || at(&c, g, tx, ty, height(g, tx, ty), f64::MIN, 0.0).ice > 0
-                || rim_top - rim > 0.06
-                || (s > 0
-                    && (stream_distance(net, tx, ty, 1.0) < 2.0 * a
-                        || water_near(g, tx, ty, 2.0 * a)))
-            {
-                continue;
-            }
-            let q = c.basins.len() as u32;
-            c.basins.push(Basin {
-                kind: TARN,
-                x: tx,
-                y: ty,
-                a,
-                b,
-                ang,
-                level,
-                pingo: 0.0,
-            });
-            let rb = a * 2.2;
-            mark(&mut c.bindex, nt, q, [tx - rb, ty - rb, tx + rb, ty + rb]);
-        }
     }
 
     // ---- distance to today's ice (tongues to their reach, firn where the snow outlasts the
@@ -1367,9 +1319,6 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     c
 }
 
-/// Where a cirque's tarns lie along its axis, in radii from its centre towards the open side.
-const CIRQUE_TREADS: [f64; 3] = [-0.1, 0.85, 1.75];
-
 /// A cirque's bowl surface at a point, km, and how fully it replaces the ground (it fades out
 /// at the rim); None outside it.
 fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
@@ -1390,7 +1339,9 @@ fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
     }
     // the walls stand behind and at the sides
     let open = v / rr;
-    let wall = 1.0 - smoothc(0.35, 0.85, open);
+    // (open over more than half the circle: on one side, by turns, the wall is low or gone)
+    let lean = open + 0.7 * (h2(ci.id, 9.0, sd + 839.0) - 0.5).signum() * u / rr;
+    let wall = 1.0 - smoothc(0.1, 0.65, lean);
     // the floor: rock steps down to the open side, each tread falling a little that way, so
     // the water runs out (a level floor behind a bar would drown to a lake a kilometre long)
     // (a wavy edge to each step)
@@ -1402,7 +1353,7 @@ fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
     // (user, 10 Dec: not a regular bowl) some sides are not walls but ramps up to the higher
     // ground, and the floor is bumpy: rock knobs, hollows between them
     let side = fbm(x / 0.5 + 3.7 * ci.id, y / 0.5, sd + 835.0, 2);
-    let steep = 1.05 + 1.5 * smoothc(0.48, 0.6, side);
+    let steep = 1.05 + 1.2 * smoothc(0.5, 0.64, side);
     let bumps = 0.06 * (fbm(x / 0.22, y / 0.22, sd + 832.0, 3) - 0.5)
         + 0.014 * (rid(x / 0.13, y / 0.13, sd + 836.0, 2) - 0.5);
     let up = ((d - 0.3) / 0.7).max(0.0);
@@ -1456,13 +1407,6 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
     for &q in &c.cindex[t] {
         let ci = &c.cirques[q as usize];
         o.hi = o.hi.min(cut(bowl(ci, x, y, c.sd), e));
-        // the ice scoured the ground around too: hollows between rock knobs, dying out away
-        // from the cirque (only dug, so no stream is dammed)
-        let d = hypot(x - ci.x, y - ci.y) / ci.r;
-        let scour = smoothc(2.4, 1.2, d)
-            * (0.03 * (fbm(x / 0.22, y / 0.22, c.sd + 832.0, 3) - 0.4).max(0.0)
-                + 0.012 * (0.5 - rid(x / 0.13, y / 0.13, c.sd + 836.0, 2)).max(0.0));
-        o.hi = o.hi.min(e - scour);
     }
     // ---- the ice lines: troughs cut, today's tongues read ----
     // (Atlas `stampU`: a flat floor over 0.3 of the half-width, walls steepening to the old
@@ -1567,7 +1511,7 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
         }
     }
     let e1 = e.min(o.hi);
-    // tarns, thaw lakes and meltwater lakes: water inside, a bank around; drained floors and
+    // thaw lakes and meltwater lakes: water inside, a bank around; drained floors and
     // pingos
     for &q in &c.bindex[t] {
         let b = &c.basins[q as usize];
@@ -1579,13 +1523,7 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
         } else {
             0.15
         };
-        let shore = if b.kind == TARN {
-            0.7 * (fbm(x / 0.13, y / 0.13, c.sd + 842.0, 2) - 0.5).max(0.0)
-        } else {
-            0.0
-        };
-        let d =
-            hypot(u, v) * (1.0 + shore + wob * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5));
+        let d = hypot(u, v) * (1.0 + wob * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5));
         if d < 1.0 {
             if b.kind == DRAINED {
                 o.hi = o.hi.min(b.level + 0.0003);
@@ -1696,7 +1634,7 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
                 && s < 0.6 + 0.55 * smoothc(0.0, 8.0, dd) + 0.4 * asp * smoothc(0.5, 3.0, dd)
                 // rock ribs and nunataks stand out of the firn (Atlas)
                 && bare < 0.45 + 0.1 * (fbm(x / 0.08, y / 0.08, c.sd + 870.0, 2) - 0.5);
-            // a tarn or thaw lake keeps its open water (placed where the summer melts it)
+            // a thaw lake keeps its open water (placed where the summer melts it)
             if holds && o.pond.is_none() {
                 o.ice = 1;
                 o.lo = o.lo.max(e1 + dome_at(c, g, x, y));
