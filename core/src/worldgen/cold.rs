@@ -1402,7 +1402,7 @@ fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
     // (user, 10 Dec: not a regular bowl) some sides are not walls but ramps up to the higher
     // ground, and the floor is bumpy: rock knobs, hollows between them
     let side = fbm(x / 0.5 + 3.7 * ci.id, y / 0.5, sd + 835.0, 2);
-    let steep = 1.05 + 1.5 * smoothc(0.4, 0.56, side);
+    let steep = 1.05 + 1.5 * smoothc(0.48, 0.6, side);
     let bumps = 0.06 * (fbm(x / 0.22, y / 0.22, sd + 832.0, 3) - 0.5)
         + 0.014 * (rid(x / 0.13, y / 0.13, sd + 836.0, 2) - 0.5);
     let up = ((d - 0.3) / 0.7).max(0.0);
