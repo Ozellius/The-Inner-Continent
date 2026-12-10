@@ -93,10 +93,13 @@ pub struct Snout {
     pub h: f64,
 }
 
-/// A cirque: a bowl under a peak, open to the north.
+/// A cirque: a bowl under a peak, open down the slope (to the north for choice).
 pub struct Cirque {
     pub x: f64,
     pub y: f64,
+    /// Unit vector towards its open side.
+    pub ox: f64,
+    pub oy: f64,
     pub r: f64,
     /// Peak height and floor height, km.
     pub pk: f64,
@@ -1087,7 +1090,8 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
             let tpk = temp(g, x, y, e64[k]);
             let k_c = smoothc(3.0, -1.0, tpk) * smoothc(0.3, 0.7, field(g, &g.relief, x, y));
-            if k_c < 0.1 || !land(x, y) {
+            // (not on folded limestone, whose plateaus drain underground)
+            if k_c < 0.1 || !land(x, y) || g.fold_k[k] > 0.2 {
                 continue;
             }
             let mut top = true;
@@ -1112,20 +1116,29 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             continue;
         }
         let r = 0.3 + 0.25 * h2(px, py, sd + 811.0);
-        let cx = px + (h2(px, py, sd + 812.0) - 0.5) * 0.15;
-        let cy = py - r * 0.75;
+        // it opens where the ground falls most under the peak, the shaded north for choice
+        // (user, 10 Dec: tarns in coherent places; a bowl opening against a rise is a crater)
+        let (mut best, mut ox, mut oy) = (f64::MAX, 0.0, -1.0);
+        for s in 0..16 {
+            let t = (s as f64 + h2(px, py, sd + 812.0)) / 16.0 * std::f64::consts::TAU;
+            let (ux, uy) = (cos(t), sin(t));
+            let h = height(g, px + 2.2 * r * ux, py + 2.2 * r * uy)
+                + height(g, px + 1.5 * r * ux, py + 1.5 * r * uy)
+                + 0.08 * (1.0 + uy);
+            if h < best {
+                (best, ox, oy) = (h, ux, uy);
+            }
+        }
+        let cx = px + r * 0.75 * ox;
+        let cy = py + r * 0.75 * oy;
         let relief = field(g, &g.relief, px, py);
         let pk = e64[k];
-        // the bowl opens to the north: its floor is never below the lowest ground of its
-        // northern lip, so it drains out that way and is not a pit
+        // its floor is never below the lowest ground of its open lip, so it drains out that way
+        // and is not a pit
         let mut lip = f64::MAX;
-        for s in 0..9 {
-            let t = -std::f64::consts::PI * (0.15 + 0.7 * s as f64 / 8.0);
-            lip = lip.min(height(
-                g,
-                cx + 1.3 * r * cos(t),
-                cy + 1.3 * r * 0.55f64.recip() * sin(t),
-            ));
+        for s in 0..5 {
+            let m = r * (1.1 + 0.2 * s as f64);
+            lip = lip.min(height(g, cx + m * ox, cy + m * oy));
         }
         let fl = (pk - relief * 0.4 * k_c).max(lip + 0.004);
         if pk - fl < 0.08 || pk - lip < 0.15 {
@@ -1143,16 +1156,18 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         c.cirques.push(Cirque {
             x: cx,
             y: cy,
+            ox,
+            oy,
             r,
             pk,
             fl,
             id,
         });
-        let rb = r * 2.0;
+        let rb = r * 2.4;
         mark(&mut c.cindex, nt, q, [cx - rb, cy - rb, cx + rb, cy + rb]);
         // a tarn in the floor, below the lowest point of its rim
         let ci = c.cirques.last().unwrap();
-        let (tx, ty) = (cx, cy + r * 0.1);
+        let (tx, ty) = (cx - r * 0.1 * ox, cy - r * 0.1 * oy);
         let a = r * 0.28 * (1.0 + 0.4 * h2(px, py, sd + 813.0));
         let b = r * 0.2;
         let ang = h2(px, py, sd + 814.0) * std::f64::consts::PI;
@@ -1341,19 +1356,24 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
 /// at the rim); None outside it.
 fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
     let (dx, dy) = (x - ci.x, y - ci.y);
-    if dx.abs() > ci.r * 1.5 || dy.abs() > ci.r * 2.4 {
+    if hypot(dx, dy) > ci.r * 2.4 {
         return None;
     }
-    // stretched to the north (open side), a wavy rim
-    let d = hypot(dx, if dy < 0.0 { dy * 0.55 } else { dy }) / ci.r
+    // v towards the open side (stretched), u across it; a wavy rim
+    let (u, v) = (dx * ci.oy - dy * ci.ox, dx * ci.ox + dy * ci.oy);
+    let rr = hypot(u, v).max(1e-6);
+    let d = hypot(u, if v > 0.0 { v * 0.55 } else { v }) / ci.r
         * (1.0
-            + 0.45 * (fbm(atan2(dy, dx) * 1.6 + ci.id, 3.0, sd + 830.0, 3) - 0.5)
+            + 0.45 * (fbm(v / rr + 7.3 * ci.id, u / rr, sd + 830.0, 3) - 0.5)
             + 0.2 * (fbm(x / 0.09, y / 0.09, sd + 831.0, 2) - 0.5));
     if d > 1.25 {
         return None;
     }
+    // the walls stand behind and at the sides; the open side is a low rock bar
+    let open = v / rr;
+    let wall = 1.0 - 0.94 * smoothc(0.35, 0.9, open);
     let tg = ci.fl
-        + (ci.pk - ci.fl) * d.powf(2.4)
+        + (ci.pk - ci.fl) * d.powf(2.4) * wall
         + 0.008 * (fbm(x / 0.1, y / 0.1, sd + 832.0, 2) - 0.5);
     Some((tg, smoothc(1.25, 0.95, d)))
 }
@@ -1501,7 +1521,13 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
         } else {
             0.15
         };
-        let d = hypot(u, v) * (1.0 + wob * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5));
+        let shore = if b.kind == TARN {
+            0.7 * (fbm(x / 0.13, y / 0.13, c.sd + 842.0, 2) - 0.5).max(0.0)
+        } else {
+            0.0
+        };
+        let d =
+            hypot(u, v) * (1.0 + shore + wob * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5));
         if d < 1.0 {
             if b.kind == DRAINED {
                 o.hi = o.hi.min(b.level + 0.0003);

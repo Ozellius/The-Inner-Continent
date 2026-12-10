@@ -616,9 +616,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         .collect();
     // folded limestone (2c-4i, user 10 Dec: the folding came before the rivers): the folds
     // raise the ground and the bed caps it before the erosion; the bed resists, the marl wears
-    let folds = super::midmtn::build(
-        &mut e, &sea, &lith, &p, &t, &t_at, &fab_c, &fab_s, n, gk, sd,
-    );
+    let folds = super::midmtn::build(&mut e, &sea, &lith, &p, &t, &t_at, n, gk, sd);
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)

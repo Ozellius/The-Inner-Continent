@@ -1255,6 +1255,9 @@ mod tests {
             for q in 1..10 {
                 let d = f.r * q as f64 / 10.0;
                 let c = at(f.x + f.dx * d, f.y + f.dy * d);
+                if c.ice > 0 {
+                    continue; // under today's glacier: the height is the ice's
+                }
                 assert!(
                     f64::from(c.e) <= f.z + 0.002,
                     "{CODE}: fan at ({:.2}, {:.2}) rises above its apex",

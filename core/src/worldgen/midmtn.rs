@@ -2,37 +2,27 @@
 //! Bauges, Saou, Céüse, Dévoluy references; Atlas ~3334–3352) and worn crystalline mountains
 //! (Taillefer, Ariège; Atlas `midK`, ~3224).
 //!
-//! **Folded limestone** is built in two steps, as the rocks were: folding came before today's
-//! rivers.
+//! **Folded limestone** (user's Chartreuse and Bauges maps, 10 Dec) lies in strips parallel to
+//! the front of the high crystalline massifs: each strip a tilted or bent plateau of one hard
+//! bed, with soft marl valleys on both sides.
 //!
-//! 1. In the 100 m pass, before its erosion and the river tracing (`build`): one thick hard bed
-//!    is folded into long waves along the structural grain. The ground rises with the folds
-//!    (anticlines stand up as ridges, the whole range is lifted by up to the fold's amplitude),
-//!    and where the ground stands above the bed's base the bed caps it (Atlas: up to the bed's
-//!    thickness, a broad gently dipping plateau). The bed resists erosion and the marl under it
-//!    wears fast, so the 100 m erosion opens combes along the soft ground and leaves the caps
-//!    as plateaus and ridges. Rivers that drained the ground before the folding (about 5 km² and
-//!    more) keep their way: the folds are not raised along them, so they cross the ridges in
-//!    narrow gaps (cluses). The rivers are then traced on that ground, so they follow the folds.
+//! 1. In the 100 m pass, before its erosion and the river tracing (`build`): the strips are
+//!    counted by the smoothed distance to the nearest massif. Rivers that drained 5 km² or more
+//!    before the folding keep their way through them (cluses).
 //! 2. In the 20 m tiles (`fold`): where the ground crosses the bed's edge, the height goes
-//!    through a cliff profile (a talus slope rising to a cliff, the cap above it). This only
-//!    reorders heights in the band around the edge, so it makes no new hollow and the water's
-//!    ways stay. Below the bed, in strong folds, the ground is soft marl.
+//!    through a cliff profile (talus, cliff, cap). Below the bed the ground is soft marl.
 //!
-//! The Atlas folds one sheet along its trend; here the fold axis follows the local grain (the
-//! 100 m fabric), turned through `steer` so the waves bend with the range without breaking into
-//! grit. The Atlas's plunge (a tilt across the sheet) is a slow wave; the bed's level (a sheet
-//! quantile there) follows the local relief. The bed's base, thickness and the strength are
-//! 100 m fields of the world (`Global::fold_*`), so tiles stay seamless.
+//! The bed's base, thickness and strength are 100 m fields of the world (`Global::fold_*`), so
+//! tiles stay seamless.
 //!
 //! **Worn crystalline.** High crystalline ground of medium relief that was not cold: the summits
 //! are rounded (the 20 m texture's bumps flattened on the upper part of the relief, as the Atlas
 //! pulls its surface towards a blurred copy there), and bare rock needs a steeper face.
 
 use super::global::{Global, cubic};
-use super::js::{atan2, smoothc};
+use super::js::smoothc;
 use super::landforms::Landforms;
-use super::noise::{fbm, h2, steer};
+use super::noise::{fbm, h2};
 use super::tile::{CELL_KM, CellOut, DRY};
 use super::v2;
 
@@ -106,8 +96,6 @@ pub fn build(
     p: &[f32],
     t: &[f32],
     t_at: &[f32],
-    fab_c: &[f32],
-    fab_s: &[f32],
     n: usize,
     gk: f64,
     sd: f64,
@@ -138,8 +126,39 @@ pub fn build(
         .map(|k| if sea[k] != 0 { 0.0 } else { e[k] })
         .collect();
     let (lo, hi) = (sweep(&land, n, w, f32::min), sweep(&land, n, w, f32::max));
-    // strength (Atlas preK): limestone of medium relief and height, not cold and high, not
-    // dry mesa country, not tower karst
+    // the massifs: high rugged crystalline ground, 4 km² or more around. The folds lie in
+    // strips along their fronts (user, 10 Dec: as Chartreuse and Bauges along Belledonne)
+    let massif0: Vec<f64> = (0..nn)
+        .map(|k| {
+            let high = sea[k] == 0
+                && lith[k] == v2::CRYSTALLINE
+                && hi[k] > 1.4
+                && f64::from(hi[k] - lo[k]) > 0.5;
+            f64::from(u8::from(high))
+        })
+        .collect();
+    let mut core = box_mean(&massif0, n, (1.6 / gk).round() as usize);
+    if core.iter().all(|&v| v < 0.6) {
+        // no massif: the folds lie along the world's highest ground instead
+        let h: Vec<f64> = land.iter().map(|&v| f64::from(v)).collect();
+        let h = box_mean(&h, n, (2.0 / gk).round() as usize);
+        let m = h.iter().fold(0.0f64, |a, &b| a.max(b));
+        core = h
+            .iter()
+            .map(|&v| if v > 0.75 * m { 1.0 } else { 0.0 })
+            .collect();
+    }
+    // distance (km) to the massif's front, smoothed so the strips bend gently
+    let mut d: Vec<f64> = core
+        .iter()
+        .map(|&v| if v >= 0.6 { 0.0 } else { 1e6 })
+        .collect();
+    chamfer(&mut d, n, gk);
+    for _ in 0..3 {
+        d = box_mean(&d, n, (2.2 / gk).round() as usize);
+    }
+    // strength: limestone high enough, along the massif (full to 18 km, half from 30 km,
+    // Proposed); not dry mesa country, not tower karst, not the coldest summits (horns)
     let k0: Vec<f64> = (0..nn)
         .map(|k| {
             if sea[k] != 0 || lime[k] < 0.05 {
@@ -147,29 +166,30 @@ pub fn build(
             }
             let (l, h) = (f64::from(lo[k]), f64::from(hi[k]));
             let rel = h - l;
-            let top = l + 0.5 * rel;
             let t_top = f64::from(t[k]) - 6.5 * (h - f64::from(t_at[k]));
-            let alp = smoothc(1.0, -5.0, t_top) * smoothc(0.3, 0.8, rel) * (1.0 - soft[k]);
-            let pre = lime[k]
-                * smoothc(0.25, 0.5, rel)
-                * smoothc(0.5, 1.0, top)
-                * smoothc(3.8, 2.8, top)
-                * (1.0 - (alp * 1.6).min(1.0));
             let pm = f64::from(p[k]);
             let mesa = (soft[k] + lime[k])
                 * smoothc(600.0, 300.0, pm)
                 * smoothc(80.0, 250.0, rel * 1000.0);
             let tow = smoothc(16.0, 21.0, f64::from(t[k])) * smoothc(1100.0, 1700.0, pm) * lime[k];
-            let pre = pre * (1.0 - (2.0 * smoothc(0.08, 0.25, mesa)).min(1.0)) * (1.0 - tow);
-            smoothc(0.15, 0.35, pre) * (pre * 1.5).min(1.0)
+            let near = smoothc(18.0, 8.0, d[k]);
+            let pre = lime[k]
+                * smoothc(0.25 - 0.15 * near, 0.5 - 0.25 * near, rel)
+                * smoothc(0.45, 0.8, l + 0.5 * rel)
+                * smoothc(3.4, 2.6, l + 0.5 * rel)
+                * (1.0 - 0.5 * smoothc(18.0, 30.0, d[k]))
+                * smoothc(-13.0, -9.0, t_top)
+                * (1.0 - (2.0 * smoothc(0.08, 0.25, mesa)).min(1.0))
+                * (1.0 - tow);
+            smoothc(0.15, 0.4, pre)
         })
         .collect();
-    let kf = box_mean(&k0, n, 2);
+    let kf = box_mean(&k0, n, 5);
     if kf.iter().all(|&v| v < 0.01) {
         return f;
     }
     // the rivers before the folding: drainage area on the filled ground, then each cell's
-    // distance (cells) to a channel of ANTECEDENT km² or more, up to 3
+    // distance (cells) to a channel of ANTECEDENT km² or more, up to 7
     let near_river: Vec<f64> = {
         let fz = super::world::priority_flood(e, sea, n);
         let mut order: Vec<usize> = (0..nn).filter(|&k| sea[k] == 0).collect();
@@ -205,7 +225,7 @@ pub fn build(
                 }
             })
             .collect();
-        for _ in 0..3 {
+        for _ in 0..7 {
             let prev = dist.clone();
             for j in 0..n {
                 for i in 0..n {
@@ -222,86 +242,120 @@ pub fn build(
         }
         dist
     };
-    // the world's waves: wavelength (km), phase, the axis' turn from the grain (Atlas: per
-    // sheet, 380 to 800 px at 5 m)
-    let r = |i: f64| h2(i, 170.0, s);
-    let (lam, ph, turn) = (
-        (380.0 + 420.0 * r(2.0)) * 0.005,
-        r(3.0) * std::f64::consts::TAU,
-        (r(1.0) - 0.5) * 0.8,
-    );
-    let wr = (1.0 / gk).round() as i64;
+    // the valleys' floor: the local low ground, smoothed
+    let lof: Vec<f64> = lo.iter().map(|&v| f64::from(v)).collect();
+    let lof = box_mean(&lof, n, w);
+    let rels: Vec<f64> = (0..nn).map(|k| f64::from(hi[k] - lo[k])).collect();
+    let rels = box_mean(&rels, n, w);
+    // one strip every 3.2 to 4.4 km from the front (Chartreuse: about 3 to 4 km)
+    let lam = 3.2 + 1.2 * h2(2.0, 170.0, s);
+    let around = box_mean(&kf, n, 3);
     for k in 0..nn {
         let kk = kf[k];
-        if kk < 0.01 || sea[k] != 0 {
+        // (the bed's level is set a little around the folds too, so the tiles can read between)
+        if around[k] < 1e-6 {
             continue;
         }
         let (i, j) = (k % n, k / n);
         let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
-        let (l, h) = (f64::from(lo[k]), f64::from(hi[k]));
-        let relm = (h - l) * 1000.0;
-        // bed thickness and fold amplitude (Atlas, m), here km
-        let tb = (0.25 * relm + 60.0).clamp(90.0, 300.0) / 1000.0;
-        let af = (0.5 * relm + 80.0).clamp(150.0, 700.0) / 1000.0;
-        // the bed's mean base: 35 to 65 % up the local relief, from range to range, minus half
-        // the bed (Atlas: a sheet quantile), with a slow plunge
-        let qf = 0.35 + 0.3 * fbm(x / 25.0, y / 25.0, s, 2);
-        let plunge = 0.25 * (fbm(x / 12.0, y / 12.0, s + 1.0, 2) - 0.5);
-        let hm = l + qf * (h - l) - 0.5 * tb + plunge;
-        // the grain around (the fabric over about 2 km)
-        let (mut gc, mut gs) = (0.0, 0.0);
-        for (di, dj) in [(0, 0), (wr, 0), (-wr, 0), (0, wr), (0, -wr)] {
-            let a = (i as i64 + di).clamp(0, n as i64 - 1) as usize;
-            let b = (j as i64 + dj).clamp(0, n as i64 - 1) as usize;
-            gc += f64::from(fab_c[b * n + a]);
-            gs += f64::from(fab_s[b * n + a]);
-        }
-        let ax = 0.5 * atan2(gs, gc) + turn;
-        // the waves across the axis, warped (Atlas w: 300 and 110 px), with a slow change of
-        // thickness along it (Atlas: 260 px along, 900 across)
-        let ww = 0.18 * lam * 2.0 * (fbm(x / 1.5, y / 1.5, s + 2.0, 2) - 0.5)
-            + 0.06 * lam * 2.0 * (fbm(x / 0.55, y / 0.55, s + 3.0, 2) - 0.5);
-        let crest = steer(ax, 0.0, |ca, sa| {
-            let u = -x * sa + y * ca;
-            (std::f64::consts::TAU * (u + ww) / lam + ph).cos()
-        });
-        let thick = steer(ax, 0.0, |ca, sa| {
-            let (u, v) = (-x * sa + y * ca, x * ca + y * sa);
-            0.35 * tb * 2.0 * (fbm(v / 1.3, u / 4.5, s + 4.0, 2) - 0.5)
-        });
-        let hb0 = hm + af * crest + thick + 0.03 * (fbm(x / 0.6, y / 0.6, s + 5.0, 2) - 0.5);
-        // the ground rises with the folds, most along the anticlines (Proposed: half the fold's
-        // swing, up to its amplitude); the bed moves with it. Along the old rivers the ground
-        // is not raised: they cut down as it rose (cluses)
-        let lift = kk * 0.5 * af * (1.0 + crest);
-        let keep = smoothc(0.5, 2.5, near_river[k]);
-        let hb = hb0 + lift;
-        let hmf = hm + kk * 0.5 * af;
-        let mut ev = f64::from(e[k]) + lift * keep;
-        // the bed caps the ground standing above its base (Atlas: up to its thickness; the cap
-        // a broad plateau, its top following the fold only weakly; above it the softer cover
-        // stripped back towards the bed top)
-        if lith[k] == v2::LIMESTONE {
-            let top = hb + tb;
-            let cut = smoothc(hb - 0.01, hb + 0.01, ev);
-            let cap_t = hmf + tb + 0.22 * (hb - hmf);
-            let cap_s = cap_t + 0.3 * (top.min(ev + tb) - cap_t).max(0.0);
-            if cut > 0.0 {
-                let up =
-                    ev.max(cap_s.min(ev + tb)) - if ev > cap_s { 0.65 * (ev - cap_s) } else { 0.0 };
-                ev += (up - ev) * cut * kk * keep;
-            }
-            // the bed resists erosion; the marl under it wears fast
-            let inbed = smoothc(hb - 0.01, hb + 0.01, ev) * smoothc(top + 0.02, top, ev);
-            let below = smoothc(hb + 0.005, hb - 0.015, ev);
-            f.hard[k] = (1.0 - 0.6 * kk * inbed) * (1.0 + 0.4 * kk * below);
-        }
-        e[k] = ev as f32;
-        f.k[k] = kk as f32;
+        let nz = |sc: f64, o: f64, oct: u32| 2.0 * fbm(x / sc, y / sc, s + o, oct) - 1.0;
+        // across the strips: 0 and 1 are the soft valleys on each side, 0.5 the middle
+        let q = (d[k] + 0.45 * lam * nz(9.0, 0.0, 2) + 0.1 * lam * nz(2.2, 1.0, 2)) / lam;
+        let (ni, phi) = (q.floor(), q - q.floor());
+        // each strip's own character, changing along it (km 5 to 8): its half-width (tapering
+        // to a point where it ends), its tilt (mostly high towards the massif: a cliff there,
+        // a long back slope away from it) and its bend (a hanging trough or a vault)
+        let own =
+            |sc: f64, o: f64| 2.0 * fbm(x / sc + 31.7 * ni, y / sc - 17.3 * ni, s + o, 2) - 1.0;
+        let width = 0.36 * smoothc(-0.5, -0.12, own(11.0, 2.0)) * (1.0 + 0.22 * nz(0.9, 3.0, 3));
+        let tilt = (2.2 * own(14.0, 4.0) - 0.6).clamp(-1.0, 1.0);
+        let bend = (2.4 * own(12.0, 5.0)).clamp(-1.0, 1.0);
+        let base = lof[k] + 0.03 * rels[k];
+        // crest over the valleys: more near the massif, under 3 km
+        let hc = (0.35 + 0.65 * rels[k].min(1.0))
+            * (0.65 + 0.35 * smoothc(22.0, 5.0, d[k]))
+            * (1.0 + 0.5 * own(8.0, 6.0));
+        let hc = hc.min((3.0 - base).max(0.2));
+        let tb = (0.26 * hc).clamp(0.09, 0.25);
+        let wd = width.max(0.02);
+        let v = (phi - 0.5) / wd;
+        let vc = v.clamp(-1.2, 1.2);
+        // the bed's top
+        let top = base
+            + hc * (0.85
+                + 0.3 * tilt * vc
+                + 0.25
+                    * if bend > 0.0 {
+                        bend * (vc * vc - 0.4)
+                    } else {
+                        bend * 1.4 * vc * vc
+                    });
+        let hb = top - tb;
+        // its edge (about 80 m wide here; the 20 m step makes the cliff), then the soft slope
+        // down to the valley
+        let out = (v.abs() - 1.0) * wd * lam;
+        let reach = ((0.5 - wd) * lam).max(0.3);
+        let zf = (hb - base).max(0.0);
+        let ground = if out <= 0.0 {
+            top
+        } else {
+            let slope = base + zf * (1.0 - out / reach).max(0.0).powf(1.4);
+            slope + (top - slope).max(0.0) * smoothc(0.08, 0.0, out)
+        };
+        // where the strip tapers out, the slopes meet on a low marl spur
+        let a = smoothc(0.03, 0.14, width);
+        let ground = base + (ground - base) * (0.25 + 0.75 * a);
         f.hb[k] = hb as f32;
         f.t[k] = tb as f32;
+        if kk < 0.01 || sea[k] != 0 {
+            continue;
+        }
+        // the old rivers keep their way: gaps 0.5 to 1 km wide through the strips (cluses)
+        let keep = smoothc(0.8, 6.0, near_river[k]);
+        let eo = f64::from(e[k]);
+        let ev = eo + (ground - eo) * kk * (keep + (1.0 - keep) * f64::from(u8::from(ground < eo)));
+        if lith[k] == v2::LIMESTONE {
+            let ks = kk * a;
+            let inbed = smoothc(hb - 0.01, hb + 0.02, ev);
+            f.hard[k] = 1.0 + ks * (0.35 * (1.0 - inbed) - 0.65 * inbed);
+            // no cliff in the valley bottoms, where the next strip's bed takes over
+            let side = smoothc(0.9, 0.6, out / reach);
+            f.k[k] = (ks * side * (0.3 + 0.7 * keep)) as f32;
+        }
+        e[k] = ev.max(0.002) as f32;
+    }
+    // the cliffs fade out towards other rocks (no wall along a rock border)
+    let kk: Vec<f64> = f.k.iter().map(|&v| f64::from(v)).collect();
+    let kk = box_mean(&kk, n, 2);
+    for k in 0..nn {
+        f.k[k] = (1.6 * kk[k] - 0.6).clamp(0.0, 1.0) as f32;
     }
     f
+}
+
+/// Distance (km) to the cells at 0, in place (two-pass chamfer).
+fn chamfer(d: &mut [f64], n: usize, gk: f64) {
+    let (a, b) = (gk, gk * std::f64::consts::SQRT_2);
+    let mut pass = |k: usize, i: usize, j: usize, dj: i64| {
+        let mut m = d[k];
+        let mut see = |di: i64, dj: i64, c: f64| {
+            let (p, q) = (i as i64 + di, j as i64 + dj);
+            if p >= 0 && q >= 0 && p < n as i64 && q < n as i64 {
+                m = m.min(d[q as usize * n + p as usize] + c);
+            }
+        };
+        see(dj, 0, a);
+        see(0, dj, a);
+        see(-1, dj, b);
+        see(1, dj, b);
+        d[k] = m;
+    };
+    for k in 0..n * n {
+        pass(k, k % n, k / n, -1);
+    }
+    for k in (0..n * n).rev() {
+        pass(k, k % n, k / n, 1);
+    }
 }
 
 /// Folded limestone strength at (x, y), 0 to 1.
@@ -348,24 +402,65 @@ pub fn fold(g: &Global, x: f64, y: f64, e: f64, rock: u8, slope: f64, sd: f64) -
     let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
     let hb = cubic(&g.fold_hb, g.n, fx, fy);
     let tb = cubic(&g.fold_t, g.n, fx, fy).max(0.09);
+    let nz = |sc: f64, o: f64| 2.0 * fbm(x / sc, y / sc, sd + SEED + o, 3) - 1.0;
+    // the rim is notched by couloirs and ribs: the bed's level wavers along it
+    let hb = hb + tb * (0.25 * nz(0.45, 9.0) + 0.16 * nz(0.18, 10.0));
     let cut = smoothc(hb - 0.004, hb + 0.004, e);
+    // the band's strength wavers a little along the edge (the bed is not as hard everywhere)
+    // (the second bed dies out on gentle ground: no step across a valley floor)
+    let steep = smoothc(0.08, 0.2, slope);
+    let ks = k * (0.75 + 0.5 * fbm(x / 0.5, y / 0.5, sd + SEED + 8.0, 2)).min(1.0);
     let (lo, hi) = (hb - 0.5 * tb, hb + tb);
     let u = (e - lo) / (hi - lo);
-    if !(0.0..=1.0).contains(&u) {
-        return Fold { k, cut, ..none };
+    if u > 1.0 {
+        // the plateau: bare beds breaking in low steps and shallow dry dells
+        let f = smoothc(1.0, 1.3, u) * k;
+        let dell = nz(0.5, 11.0).abs();
+        let step = 0.012;
+        let (a, p) = ((e / step).floor(), e / step - (e / step).floor());
+        let st = (a + smoothc(0.55, 0.95, p)) * step;
+        let rough = smoothc(-0.1, 0.3, nz(0.8, 12.0));
+        return Fold {
+            e: e + f * (0.4 * rough * (st - e) + 0.02 * smoothc(0.0, 0.35, dell) - 0.012),
+            k,
+            cut,
+            ..none
+        };
     }
-    // the band's strength wavers a little along the edge (the bed is not as hard everywhere)
-    let ks = k * (0.75 + 0.5 * fbm(x / 0.5, y / 0.5, sd + SEED + 8.0, 2)).min(1.0);
-    let m = 0.33 * (u / 0.45).min(1.0).powf(1.6)
-        + 0.57 * smoothc(0.45, 0.55, u)
-        + 0.1 * ((u - 0.55) / 0.45).max(0.0);
+    if u < 0.0 {
+        // a second, thinner bed under the first in places: a low cliff across the slope
+        let tb2 = 0.3 * tb;
+        let hb2 = hb - 1.25 * tb;
+        let k2 = k * steep * smoothc(0.0, 0.35, nz(1.6, 13.0));
+        let (lo, hi) = (hb2 - tb2, hb2 + tb2);
+        let u = (e - lo) / (hi - lo);
+        if k2 <= 0.03 || !(0.0..=1.0).contains(&u) {
+            return Fold { k, cut, ..none };
+        }
+        let m = profile(u);
+        return Fold {
+            e: e + k2 * (lo + m * (hi - lo) - e),
+            k,
+            cut: if u > 0.4 { 1.0 } else { cut },
+            cliff: k2 > 0.35 && (0.42..=0.6).contains(&u) && slope > 0.03,
+            top: lo + 0.9 * (hi - lo),
+        };
+    }
     Fold {
-        e: e + ks * (lo + m * (hi - lo) - e),
+        e: e + ks * (lo + profile(u) * (hi - lo) - e),
         k,
         cut,
         cliff: ks > 0.35 && (0.42..=0.6).contains(&u) && slope > 0.03,
         top: lo + 0.9 * (hi - lo),
     }
+}
+
+/// The cliff profile over a band (0 to 1 both ways): a talus slope to the cliff's foot at a
+/// third of the band, the cliff to nine tenths, the cap above.
+fn profile(u: f64) -> f64 {
+    0.33 * (u / 0.45).min(1.0).powf(1.6)
+        + 0.57 * smoothc(0.45, 0.55, u)
+        + 0.1 * ((u - 0.55) / 0.45).max(0.0)
 }
 
 /// Worn crystalline mountains at (x, y) on `rock`: how much the 20 m bumps are flattened on the
@@ -389,7 +484,7 @@ pub fn worn(lf: &Landforms, g: &Global, x: f64, y: f64, rock: u8) -> (f64, f64) 
 /// 7 °C at the local top, full under 3 °C). The Atlas deepens real hollows of its ground: here,
 /// one candidate in each 0.8 km square of the world (more where the strength is high) looks for
 /// the deepest hollow of the 20 m ground within 120 m (2 to 14 m under the ground around, on
-/// gentle ground, more on shaded slopes, its rim no more than 8 m under its floor) and digs a
+/// gentle ground, more on shaded slopes, its rim no more than 12 m under its floor) and digs a
 /// bowl there, 40 to 110 m across, down from the rim's lowest point (its outlet) to 5 m under
 /// it; the hollow step fills it to its spill point. Only the bowl is dug: the ground around is
 /// not raised or flattened (user, 10 Dec).
@@ -448,12 +543,12 @@ pub fn tarns(
             let top = e100 - hr * rel + 0.95 * rel;
             let t_top = cubic(&g.t, g.n, fx, fy) - 6.5 * (top - cubic(&g.t_at, g.n, fx, fy));
             let tk = tk0 * smoothc(7.0, 3.0, t_top);
-            if tk < 0.2 || h2(fi, fj, s + 2.0) > 0.6 * tk {
+            if tk < 0.2 || h2(fi, fj, s + 2.0) > 0.9 * tk {
                 continue;
             }
             let hh = |o: f64| h2(fi, fj, s + 3.0 + o);
-            let r = (8.0 + 14.0 * hh(0.0)) * 0.005;
-            let el = 1.0 + 0.7 * hh(1.0);
+            let r = (9.0 + 14.0 * hh(0.0)) * 0.005;
+            let el = 1.0 + 1.2 * hh(1.0);
             let an = hh(2.0) * std::f64::consts::PI;
             let (ca, sa) = (an.cos(), an.sin());
             // the lowest ground on a ring just outside the bowl (cells, clamped to the sheet)
@@ -470,7 +565,7 @@ pub fn tarns(
                 m
             };
             // the deepest hollow nearby whose rim (the lowest ground just outside the bowl) is
-            // no more than 8 m under its floor: the water stands at the rim, its outlet
+            // no more than 12 m under its floor: the water stands at the rim, its outlet
             let mut best: Option<(f64, i64, i64)> = None;
             for dj in -6i64..=6 {
                 for di in -6i64..=6 {
@@ -488,7 +583,7 @@ pub fn tarns(
                         (mean(i, j + 1) - mean(i, j - 1)) / (2.0 * CELL_KM),
                     );
                     let s0 = gx.hypot(gy);
-                    if !(0.002..=0.014).contains(&cv) || s0 > 0.3 || ring(i, j) < e(i, j) - 0.008 {
+                    if !(0.002..=0.014).contains(&cv) || s0 > 0.3 || ring(i, j) < e(i, j) - 0.012 {
                         continue;
                     }
                     // shaded: the ground rises to the south
@@ -528,7 +623,8 @@ pub fn tarns(
                     let (dx, dy) = (qx - px, qy - py);
                     let u = (dx * ca + dy * sa) / (r * el);
                     let v = (-dx * sa + dy * ca) / r;
-                    let d = u.hypot(v) * (1.0 + 0.15 * (fbm(qx / 0.1, qy / 0.1, s + 7.0, 2) - 0.5));
+                    let d = u.hypot(v)
+                        * (1.0 + 0.8 * (fbm(qx / 0.1, qy / 0.1, s + 7.0, 2) - 0.5).abs());
                     if d < 1.0 {
                         digs.push((j as usize * nx + i as usize, lv - 0.004 * (1.0 - d * d)));
                     }
