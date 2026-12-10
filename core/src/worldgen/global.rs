@@ -87,6 +87,10 @@ pub struct Global {
     pub tex_none: Vec<f32>,
     pub tex_bal: Vec<f32>,
     pub tex_amp: Vec<f32>,
+    /// Folded limestone (2c-4i): strength (0 to 1), the folded bed's base and thickness, km.
+    pub fold_k: Vec<f32>,
+    pub fold_hb: Vec<f32>,
+    pub fold_t: Vec<f32>,
     /// Volcanoes at their real size and the lava flows of the young ones (2c-4d).
     pub volc: super::volcano::Volc,
     /// The volcanoes' radial ravines sampled at 100 m, km deep: in the surface, so rivers are
@@ -610,11 +614,18 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             )
         })
         .collect();
+    // folded limestone (2c-4i, user 10 Dec: the folding came before the rivers): the folds
+    // raise the ground and the bed caps it before the erosion; the bed resists, the marl wears
+    let folds = super::midmtn::build(
+        &mut e, &sea, &lith, &p, &t, &t_at, &fab_c, &fab_s, n, gk, sd,
+    );
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
         .collect();
-    let soft: Vec<f64> = (0..nn).map(|k| v2::erodibility(lith[k]) * kf[k]).collect();
+    let soft: Vec<f64> = (0..nn)
+        .map(|k| v2::erodibility(lith[k]) * kf[k] * folds.hard[k])
+        .collect();
     // channels start once about 0.3 km² drains in; between them, slopes smooth out
     let opts = v2::ErodeOpts {
         iters: Some(12),
@@ -935,6 +946,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         tex_bal,
         tex_amp,
         vrav,
+        fold_k: folds.k,
+        fold_hb: folds.hb,
+        fold_t: folds.t,
     }
 }
 

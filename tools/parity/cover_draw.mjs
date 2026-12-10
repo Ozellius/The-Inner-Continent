@@ -560,10 +560,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy);
       const g0 = G[landOf[k]], rocky = g0 === G_ROCK || g0 === G_SCREE;
       const cap = capNear(px, py);
-      // W31 (user, 5 Dec): cliffs more present, wider in high mountains: faces from 45° on
-      // high-mountain rock, 50° on other rock
+      // W31 (user, 5 Dec): cliffs more present, wider in high mountains; a little stricter
+      // again (user, 10 Dec: scree takes the rest): faces from 49° on high-mountain rock, 50°
+      // on other rock
       const alp = cv.A && cv.A[k] > 64;
-      if ((rocky && sl >= (alp ? 1.0 : 1.2)) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
+      if ((rocky && sl >= (alp ? 1.15 : 1.2)) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
     }
     // soft borders: the mask blurred over ~10 m, kept above one half
     const rad = Math.max(1, Math.round(5 / mPx));

@@ -157,14 +157,6 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("boulders {}", lf.boulders.len());
-                let tarns: Vec<String> = lf
-                    .cold
-                    .basins
-                    .iter()
-                    .filter(|b| b.kind == game_core::worldgen::cold::TARN)
-                    .map(|b| format!("{:.1} {:.1}", b.x, b.y))
-                    .collect();
-                println!("tarns {}: {}", tarns.len(), tarns.join(", "));
                 // badland country (strength over 0.12) on a 100 m grid: km², then the 1 km
                 // squares that hold the most
                 {
@@ -205,7 +197,7 @@ fn main() -> ExitCode {
                                 + ((x / gk) as usize).min(g.n - 1);
                             let on = if which == 0 {
                                 g.lith[c] == game_core::worldgen::v2::LIMESTONE
-                                    && game_core::worldgen::midmtn::fold_k(&lf, &g, x, y) > 0.35
+                                    && game_core::worldgen::midmtn::fold_k(&g, x, y) > 0.35
                             } else {
                                 g.lith[c] == game_core::worldgen::v2::CRYSTALLINE
                                     && lf.rugged.mid_at(&g, x, y).0 > 0.3

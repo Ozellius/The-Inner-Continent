@@ -590,8 +590,6 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],
     };
-    // small tarns in the high hollows of crystalline mid-mountains (2c-4i)
-    super::cold::mid_tarns(&mut lfs.cold, g, net, &lfs.rugged, sd);
     for (q, lf) in lfs.items.iter().enumerate() {
         let [x0, y0, x1, y1] = lf.bbox;
         let (i0, j0) = (x0.max(0.0) as usize, y0.max(0.0) as usize);

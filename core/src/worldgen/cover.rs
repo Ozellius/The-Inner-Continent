@@ -291,6 +291,19 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let scree_m = (rock_m + 0.8)
         .min((s.slope - s50) / 0.05)
         .min(if t < 3.0 || s.rock == 1 { 1.0 } else { -1.0 });
+    // in the mountains steep faces need a little more slope to be bare rock; the faces left
+    // just under it are scree (user, 10 Dec)
+    let mtn = smoothc(0.5, 1.0, at(&g.relief));
+    let rock_strict = ((s.slope - s85 * (1.0 + 0.6 * warm_wet) * (1.0 + 0.15 * mtn))
+        / (0.12 * s85))
+        .max((frost - t) / 0.6)
+        .max((s.lf_rock - 0.5) / 0.1);
+    let scree_m = if rock_m > 0.0 && rock_strict <= 0.0 {
+        scree_m.max(rock_m.min(1.0))
+    } else {
+        scree_m
+    };
+    let rock_m = rock_strict;
     // dryness: rain against warmth, drier on slopes facing south, wetter facing north and by water
     // the regional climate sets the cover; slope aspect and patch noise only tip it near the
     // climatic limit, where microclimates matter (forest islands on north slopes in a forest

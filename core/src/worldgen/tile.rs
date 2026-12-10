@@ -786,19 +786,6 @@ pub fn cell_stage(
         })
     };
     let lava_th = || super::volcano::lava(&g.volc, x, y, sd).0 - crat;
-    // the nearest traced stream as the folds read it (any reach: the Atlas cuts cluses for
-    // streams from about 0.06 km²): distance, water level, width
-    let trunk = |r: &Option<(f64, f64, f64, f64, u32)>| r.map(|(d, z, w, _, ri)| (d, z, w, ri));
-    let riv_all = if st == Stage::Pre || super::midmtn::fold_k(lf, g, x, y) <= 0.05 {
-        None
-    } else {
-        nearest_channel(net, ti, tj, x, y, false)
-    };
-    let riv_t = if st == Stage::Pre {
-        None
-    } else {
-        nearest_channel(net, ti, tj, x, y, true)
-    };
     let mut marl = false;
     let (mut e, ms, va, riv) = match st {
         Stage::Legacy => {
@@ -811,11 +798,14 @@ pub fn cell_stage(
                 + vfine(rav_k(&nearest_river(net, ti, tj, x, y)))
                 + lava_th();
             // mesas and buttes (2c-4b): the height goes through the beds' stair; caps stay smooth
-            let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
+            let mut ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
             e = ms.e;
-            // folded limestone (2c-4i): the bed caps the ground, cut by the trunks' cluses
-            let fo = super::midmtn::fold(lf, g, net, x, y, e, rock, trunk(&riv_all), sd);
+            // folded limestone (2c-4i): a cliff where the ground crosses the bed's edge
+            let fo = super::midmtn::fold(g, x, y, e, rock, slope, sd);
             e = fo.e;
+            if fo.cliff && !ms.cliff {
+                (ms.cliff, ms.top) = (true, fo.top);
+            }
             marl = fo.k > 0.4 && fo.cut < 0.3;
             let tex = tex * (1.0 - 0.8 * ms.k) * (1.0 - 0.8 * fo.k * fo.cut);
             // valley styles (2c-3): floors and walls cut, gorge sides and fans raised; the
@@ -833,11 +823,7 @@ pub fn cell_stage(
         Stage::Pre | Stage::Post(_) => {
             // the solid relief: rugged mountains and the texture (calm by the trunks, on valley
             // floors, under dunes and on mesa caps)
-            let riv = if st == Stage::Pre {
-                nearest_channel(net, ti, tj, x, y, true)
-            } else {
-                riv_t
-            };
+            let riv = nearest_channel(net, ti, tj, x, y, true);
             match st {
                 Stage::Post(er) => {
                     // the surface features on the eroded ground (the Atlas order); mesa beds
@@ -848,11 +834,14 @@ pub fn cell_stage(
                         + landforms::at(lf, g, net, x, y, sd).add
                         + super::karst::tower(g, net, x, y, rock, sd)
                         + lava_th();
-                    let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
-                    // folded limestone (2c-4i): the bed caps the eroded ground, cut by the
-                    // trunks' cluses
-                    let fo = super::midmtn::fold(lf, g, net, x, y, ms.e, rock, trunk(&riv_all), sd);
+                    let mut ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
+                    // folded limestone (2c-4i): a cliff where the eroded ground crosses the
+                    // bed's edge (the folds themselves are in the 100 m ground)
+                    let fo = super::midmtn::fold(g, x, y, ms.e, rock, slope, sd);
                     marl = fo.k > 0.4 && fo.cut < 0.3;
+                    if fo.cliff && !ms.cliff {
+                        (ms.cliff, ms.top) = (true, fo.top);
+                    }
                     let e = fo.e + da.add;
                     let va = valleys::at(&lf.valleys, g, net, x, y, e);
                     (e.max(va.lo).min(va.hi), ms, va, riv)

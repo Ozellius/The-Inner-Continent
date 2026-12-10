@@ -682,6 +682,10 @@ pub fn build_from(
     // 3f. coasts (2c-4e, Atlas stage 7): cliffs, sand barriers and lagoons, estuaries, deltas
     let delta_lines = super::coast::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt, lf);
     tick("coasts");
+    // 3g. tarns in the high hollows of crystalline mountains (2c-4i): bowls dug in the 20 m
+    // ground's own hollows, which the hollow step fills
+    super::midmtn::tarns(g, lf, &mut cells, cx0, cy0, nx, ny, sd);
+    tick("tarns");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)
         .map(|k| {
