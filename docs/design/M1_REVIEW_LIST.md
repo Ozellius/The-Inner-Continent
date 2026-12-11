@@ -11,7 +11,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | Step | Group | Scale | Terrain | Items |
 |---|---|---|---|---|
 | 0 | Quick checks | all | all | done |
-| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 8 |
+| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 7 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 8 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
@@ -65,7 +65,6 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| A2 | **Landforms on ground that does not suit them.** Rock rings cut by the sea; desert ridges on slopes and among mesas; volcano cones on steep slopes or in deep valleys | desert, coast, volcanoes | Desert G2 30 3, 64 7; Volcano G2 76 54, 51 45 (4 km) | W40, W41, W49 |
 | A3 | Valley styles (gorge, trough, floodplain, gravel) were tuned on a few worlds: check more climates | all | style counts per world | W7 |
 | A4 | Coastal swamp with hill islands almost never appears | hot coast | Flat temperate 8 95 (4 km) | W62 |
 | A5 | Few waterholes, about 6 per 8 km | savanna | Savanna G2 84 36 (8 km) | W59 |
@@ -181,5 +180,6 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | W72, W73 | Tarns dropped for glacial lakes (user, 305) |
 | A0 | Flat rock plates against massifs and in the cold: built 11 Dec, waits for the user to see it |
 | A1 | Sharp lines between regions: badland colour sets, wetland kinds, dune crests at the wind's steps, a sand tail edge (Temperate 0 61.4 81.3): built 11 Dec (318), waits for the user to see it. Kept: two dune types still mix their heights over a narrow band, because the relief must not jump |
+| A2 | Landforms on ground that does not suit them (desert ridges at the sea, on mesas and over each other and over cones; rings cut by the sea; small volcanic cones on steep slopes or sunk in valleys): built 11 Dec (321), waits for the user to see it |
 | C7 | Rivers with sharp corners and dead regular bends; straight valleys and rims; flat stepped canyon floors: built 11 Dec (316), waits for the user to see it |
 | W10, W13, W25, W33, W38, W69 | Fixed by later work: see the quick checks above |

@@ -482,6 +482,47 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             lf.h = 0.020 + 0.045 * rd(8.0);
             lf.w = 0.030 + 0.040 * rd(9.0);
             let bend = (rd(10.0) - 0.5) * 0.4;
+            // only on ground that suits it (A2): kept to its longest stretch at least 350 m
+            // from the sea and lakes, on gentle ground, off mesas and canyons, and clear of the
+            // landforms already placed; dropped if under 800 m are left
+            let ok = |a: f64| {
+                let (u, v) = (a + mid, off + bend * a * a);
+                let (px, py) = (cx + u * rc - v * rs, cy + u * rs + v * rc);
+                land(px, py)
+                    && !water_near(g, px, py, 0.35)
+                    && slope(px, py) < 0.2
+                    && super::dry::mesa_fields(&dry, g, px, py).0 < 0.1
+                    && super::dry::canyon_k(&dry, g, px, py) < 0.15
+                    && !items.iter().any(|it| {
+                        px > it.bbox[0]
+                            && px < it.bbox[2]
+                            && py > it.bbox[1]
+                            && py < it.bbox[3]
+                            && shape(it, px, py, sd).0 > 0.003
+                    })
+            };
+            let n_s = (len / 0.05).round() as usize;
+            let (mut run, mut best) = ((0usize, 0usize), (0usize, 0usize));
+            for q in 0..=n_s {
+                if ok(q as f64 * 0.05 - len / 2.0) {
+                    run = if run.1 == q && q > 0 {
+                        (run.0, q + 1)
+                    } else {
+                        (q, q + 1)
+                    };
+                    if run.1 - run.0 > best.1 - best.0 {
+                        best = run;
+                    }
+                }
+            }
+            let (a_lo, a_hi) = (
+                best.0 as f64 * 0.05 - len / 2.0,
+                (best.1 as f64 - 1.0) * 0.05 - len / 2.0,
+            );
+            if best.1 == best.0 || a_hi - a_lo < 0.8 {
+                continue;
+            }
+            let (mid, len) = (mid + (a_lo + a_hi) / 2.0, a_hi - a_lo);
             lf.par = [mid, off, bend, len];
             lf.seg = 0.3;
             let id = items.len() as f64;
@@ -515,6 +556,13 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
                     cy + ((q / 7) as f64 - 3.0) * 0.6,
                 );
                 if !land(px, py) || super::dry::mesa_fields(&dry, g, px, py).0 >= 0.1 {
+                    continue;
+                }
+                // the whole ring on land, clear of the sea and lakes (A2: rings cut by the sea)
+                if (0..12).any(|t| {
+                    let t = f64::from(t) * std::f64::consts::TAU / 12.0;
+                    !land(px + 1.8 * cos(t), py + 1.8 * sin(t))
+                }) {
                     continue;
                 }
                 let rel = field(g, &g.relief, px, py);
