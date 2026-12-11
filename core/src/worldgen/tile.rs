@@ -65,6 +65,8 @@ pub struct Cells {
     pub form: Vec<u8>,
     /// Forest stand (2c-5): row of forest_stands.csv, 0 where no tree grows.
     pub stand: Vec<u8>,
+    /// Moraine rubble, 0 to 255: how thick it lies (2c-5).
+    pub rub: Vec<u8>,
     /// Dunes (2c-4b): height in m (to 255), and 1 on a slip face plus twice (dune type + 1).
     pub dune: Vec<u8>,
     pub slip: Vec<u8>,
@@ -129,6 +131,7 @@ pub fn window_with(
         trees: vec![0; nx * ny],
         form: vec![0; nx * ny],
         stand: vec![0; nx * ny],
+        rub: vec![0; nx * ny],
         dune: vec![0; nx * ny],
         slip: vec![0; nx * ny],
         cliff: vec![0; nx * ny],
@@ -203,6 +206,9 @@ pub fn window_with(
             c.e[k] = e;
             c.water[k] = w;
             c.rock[k] = r;
+            if o.moraine {
+                c.rub[k] = (o.rub * 255.0) as u8;
+            }
             let mut s = site(g, net, wnet, lf, cx0 + a, cy0 + b, e, w, r, sd);
             s.bed = o.bed;
             s.fan = o.fan;
@@ -551,6 +557,9 @@ pub struct CellOut {
     /// drained thaw basin floor; on ice-wedge polygon ground.
     pub ice: u8,
     pub moraine: bool,
+    /// Rubble of the moraines (0 to 1); ground pushed up by the ice, km (`cold::CAt`).
+    pub rub: f32,
+    pub push: f32,
     pub drained: bool,
     /// On a salt pan: a closed hollow of dry country filled flat (detail pass).
     pub pan: bool,
@@ -633,6 +642,8 @@ pub fn cell_stage(
         bed: false,
         fan: false,
         ice: 0,
+        rub: 0.0,
+        push: 0.0,
         moraine: false,
         drained: false,
         pan: false,
@@ -1011,6 +1022,8 @@ pub fn cell_stage(
         fan: va.fan && water == DRY,
         ice: if water == DRY { ca.ice } else { 0 },
         moraine: ca.moraine && water == DRY,
+        rub: ca.rub as f32,
+        push: if water == DRY { ca.push as f32 } else { 0.0 },
         drained: ca.drained && water == DRY,
         pan: false,
         kdry: false,
@@ -1106,6 +1119,7 @@ mod tests {
                             && t.trees[kt] == block.trees[kb]
                             && t.form[kt] == block.form[kb]
                             && t.stand[kt] == block.stand[kb]
+                            && t.rub[kt] == block.rub[kb]
                             && t.dune[kt] == block.dune[kb]
                             && t.slip[kt] == block.slip[kb]
                             && t.cliff[kt] == block.cliff[kb],

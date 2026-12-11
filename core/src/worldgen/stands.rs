@@ -50,6 +50,7 @@ enum Ground {
     Krummholz,
     Mangrove,
     Volcanic,
+    Foreland,
 }
 
 /// A forest stand, as the data gives it.
@@ -93,6 +94,7 @@ pub fn table() -> &'static [Stand] {
                     "krummholz" => Ground::Krummholz,
                     "mangrove" => Ground::Mangrove,
                     "volcanic" => Ground::Volcanic,
+                    "foreland" => Ground::Foreland,
                     s => panic!("forest_stands.json: unknown site {s} ({})", r.id),
                 };
                 Stand {
@@ -143,6 +145,7 @@ pub fn stand(g: &Global, s: &Site, cv: &Cover, sd: f64) -> u8 {
         cover::V_KRUMMHOLZ => Ground::Krummholz,
         cover::V_MANGROVE => Ground::Mangrove,
         cover::V_SWAMPFOREST => Ground::Wet,
+        _ if s.ice_d < 0.35 && !forest => Ground::Foreland,
         cover::V_FOREST if sav && (s.seas_d < 0.35 || s.perm_d < 0.35) => Ground::Gallery,
         _ if t0 > 16.0 && t0 - t > 5.0 && p > 1300.0 => Ground::Fog,
         _ if bank => Ground::Wet,
@@ -198,6 +201,7 @@ mod tests {
             Ground::Krummholz,
             Ground::Mangrove,
             Ground::Volcanic,
+            Ground::Foreland,
         ] {
             assert!(t.iter().any(|s| s.ground == g), "no stand for {g:?}");
         }

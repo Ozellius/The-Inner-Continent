@@ -64,6 +64,9 @@ pub struct IPoint {
     /// Rubble the tongue carries (0 to 1) and the line's turn (signed, -1 to 1).
     pub load: f64,
     pub turn: f64,
+    /// The glacier's turn over 400 m each way (signed, part of a right angle, -1.3 to 1.3): a big
+    /// turn pushes up a big moraine outside.
+    pub bend: f64,
     /// Outwash gravel half-width below a snout, km (0: none).
     pub ow: f64,
     /// The ice breaks into seracs here.
@@ -161,6 +164,11 @@ pub struct CAt {
     pub surf: f64,
     /// On a moraine ridge (raised by more than 1.5 m); on a debris band on the ice.
     pub moraine: bool,
+    /// How thick the rubble lies, 0 to 1: none beside the upper glacier, thin where the ice
+    /// follows the slope, thick where it pushes the land (user, 11 Dec).
+    pub rub: f64,
+    /// How much the ice has pushed the ground up here, km.
+    pub push: f64,
     pub debris: bool,
     /// On the outwash gravel below a snout.
     pub outwash: bool,
@@ -202,6 +210,8 @@ const RUN_MAX: f64 = 8.0;
 const SNOUT_LOBE: f64 = 0.6;
 /// The convex front: the ice thins to nothing over its last stretch, km.
 const FRONT_L: f64 = 0.2;
+/// How far beside a tongue its moraines reach, km.
+const NEAR_ICE: f64 = 0.42;
 /// How much faster today's ice melts outside the last cold age's glaciers (world sheet `ice`),
 /// °C: today's glaciers stay inside the old ones.
 const OUTSIDE_OLD: f64 = 3.0;
@@ -808,6 +818,87 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         }
     }
 
+    // ---- big turns, read 400 m up and down the glacier, across junctions (up the biggest
+    // feeder) ----
+    {
+        let up = |lines: &[ILine], li: usize, i: usize| -> Option<(usize, usize)> {
+            if i > 0 {
+                return Some((li, i - 1));
+            }
+            ends.get(&key(&lines[li].pts[0]))?
+                .iter()
+                .map(|&l| (l, lines[l].pts.len().saturating_sub(2)))
+                .max_by(|a, b| {
+                    lines[a.0].pts[a.1]
+                        .ft
+                        .total_cmp(&lines[b.0].pts[b.1].ft)
+                        .then(b.0.cmp(&a.0))
+                })
+        };
+        let mut bends: Vec<Vec<f64>> = Vec::new();
+        for li in 0..c.lines.len() {
+            let mut v = vec![0.0; c.lines[li].pts.len()];
+            for (i, v) in v.iter_mut().enumerate() {
+                let p = c.lines[li].pts[i];
+                if p.th <= 0.0 {
+                    continue;
+                }
+                let (mut a, mut b) = ((li, i), (li, i));
+                for _ in 0..20 {
+                    if let Some(q) =
+                        up(&c.lines, a.0, a.1).filter(|q| c.lines[q.0].pts[q.1].th > 0.0)
+                    {
+                        a = q;
+                    }
+                    // (a side glacier's turn into the trunk at its end does not count)
+                    if let Some(q) = next(&c.lines, b.0, b.1)
+                        .filter(|q| q.0 == b.0 || up(&c.lines, q.0, 0).is_some_and(|u| u.0 == b.0))
+                    {
+                        b = q;
+                    }
+                }
+                let (a, b) = (c.lines[a.0].pts[a.1], c.lines[b.0].pts[b.1]);
+                let (ux, uy, wx, wy) = (p.x - a.x, p.y - a.y, b.x - p.x, b.y - p.y);
+                if hypot(ux, uy) > 0.2 && hypot(wx, wy) > 0.2 {
+                    *v = (atan2(ux * wy - uy * wx, ux * wx + uy * wy)
+                        / std::f64::consts::FRAC_PI_2)
+                        .clamp(-1.3, 1.3);
+                }
+            }
+            // (changing smoothly along the glacier)
+            let n = v.len();
+            bends.push(
+                (0..n)
+                    .map(|i| {
+                        let (a, b) = (i.saturating_sub(6), (i + 6).min(n - 1));
+                        v[a..=b].iter().sum::<f64>() / (b - a + 1) as f64
+                    })
+                    .collect(),
+            );
+        }
+        for (l, v) in c.lines.iter_mut().zip(bends) {
+            for (p, b) in l.pts.iter_mut().zip(v) {
+                p.bend = b;
+            }
+            // (so does its rubble: where a line joins another its first points know no head wall,
+            // which would leave a gap across the moraine)
+            let n = l.pts.len();
+            let over =
+                |v: &[f64], i: usize, r: usize| (i.saturating_sub(r), (i + r + 1).min(v.len()));
+            let raw: Vec<f64> = l.pts.iter().map(|p| p.load).collect();
+            let full: Vec<f64> = (0..n)
+                .map(|i| {
+                    let (a, b) = over(&raw, i, 4);
+                    raw[a..b].iter().copied().fold(0.0, f64::max)
+                })
+                .collect();
+            for (i, p) in l.pts.iter_mut().enumerate() {
+                let (a, b) = over(&full, i, 4);
+                p.load = full[a..b].iter().sum::<f64>() / (b - a) as f64;
+            }
+        }
+    }
+
     // ---- openness beside the tongue: ground below its surface at 1.4 and 2.2 half-widths
     // out, both sides ----
     for l in c.lines.iter_mut() {
@@ -1058,7 +1149,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     // the lines by tile
     for (li, l) in c.lines.iter().enumerate() {
         for p in &l.pts {
-            let e = p.wt.max(reach(p) + 0.2).max(p.ow) + 0.02;
+            let e = p.wt.max(reach(p) + NEAR_ICE).max(p.ow) + 0.02;
             mark(
                 &mut c.lindex,
                 nt,
@@ -1463,7 +1554,7 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
         let p = &c.lines[li as usize].pts;
         for s in 0..p.len() - 1 {
             let (a, b) = (p[s], p[s + 1]);
-            let ext = a.wt.max(reach(&a) + 0.2).max(a.ow) + 0.02;
+            let ext = a.wt.max(reach(&a) + NEAR_ICE).max(a.ow) + 0.02;
             if x < a.x.min(b.x) - ext
                 || x > a.x.max(b.x) + ext
                 || y < a.y.min(b.y) - ext
@@ -1512,18 +1603,22 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
                     serac = (a.serac || b.serac) && u < 0.6;
                 }
             }
-            if d < rr + 0.2 && near.is_none_or(|n| d < n.1) {
+            if d < rr + NEAR_ICE && near.is_none_or(|n| d < n.1) {
                 let mut q = a;
                 (q.z, q.wd, q.th, q.s) = (z, rr, th, sf);
                 q.def = lerp(a.def, b.def);
                 q.load = lerp(a.load, b.load);
                 q.turn = lerp(a.turn, b.turn);
+                q.bend = lerp(a.bend, b.bend);
                 let side = dx * (y - a.y) - dy * (x - a.x);
                 near = Some((q, d, side, li as usize));
             }
         }
     }
     let e1 = e.min(o.hi);
+    let mut pushed = false;
+    // (rubble of the moraines; the ground raised by a side moraine alone)
+    let (mut rub, mut side_only) = (0.0f64, false);
     // thaw lakes and meltwater lakes: water inside, a bank around; drained floors and
     // pingos
     for &q in &c.bindex[t] {
@@ -1574,23 +1669,30 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
     // snout is the thin tip)
     // (over a lip the mean of the levels around falls below the ground: there the ice keeps its
     // own thickness, an icefall)
+    // (the ice's border follows the land, not every bump of it: the 20 m bumps are mostly smoothed
+    // under the ice; a crag well over them still stands out; user, 11 Dec)
+    let eb = {
+        let hs = height(g, x, y);
+        let d = e1 - hs;
+        hs + d * (0.2 + 0.8 * smoothc(0.015, 0.045, d.abs()))
+    };
     let top = if ww > 0.0 {
         let mean = sw / ww;
         let own = if wo > 0.0 { so / wo } else { mean };
-        mean + big * (own - mean).max(0.0) * smoothc(0.08, 0.0, mean - e1)
+        mean + big * (own - mean).max(0.0) * smoothc(0.08, 0.0, mean - eb)
     } else {
         f64::MIN
     };
-    if ww > 0.0 && e1 <= top + 0.002 + if un < 0.6 { 0.014 } else { 0.0 } {
+    if ww > 0.0 && eb <= top + 0.002 + 0.014 * smoothc(0.8, 0.45, un) {
         // where no wall stops it, the ice thins to nothing at the end of its reach
         // ice thins to its margin like a plastic sheet: at most √(2 τ x / ρ g) thick at x from
         // its edge (about 20 m at 20 m, 50 m at 100 m in), so a lobe on open ground ends in a
         // convex front, never a cliff
         let xm = ((1.0 - un) * rn).max(0.0);
-        let h = (top - e1).max(0.0).min((MARGIN_K * xm).sqrt());
-        o.surf = e1 + h + dome_at(c, g, x, y);
+        let h = (top - eb).max(0.0).min((MARGIN_K * xm).sqrt());
+        o.surf = eb + h + dome_at(c, g, x, y);
         o.ice = if serac { 2 } else { 1 };
-        o.lo = o.lo.max(o.surf);
+        (o.lo, o.hi) = (o.surf, o.surf);
         o.pond = None;
         // debris bands below glacier junctions
         for &q in &c.mindex[t] {
@@ -1610,17 +1712,20 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
             }
         }
     } else {
-        // lateral moraines: a sharp rubble ridge just outside the melting tongue, higher for a
+        let lo0 = o.lo;
+        // lateral moraines: a rubble ridge just outside the melting tongue, higher for a
         // glacier carrying more rubble, widest on the outside of bends, none high on the walls
         if let Some((p, d, side, li)) = near
             && p.def <= 1.2
             && p.load >= 0.05
         {
+            // none at the top: from the snow line down
+            let low = smoothc(0.2, -2.0, p.def);
             let s_ext = p.s - p.th * convex(p.def) * (d / p.wd).min(1.0).powi(2);
             // read on the smooth ground (the 100 m surface, cut like the cell): the 20 m bumps
             // would break the ridge into chunks
             let rise = height(g, x, y) + (e1 - e) - s_ext;
-            if rise > -0.001 {
+            if rise > -0.001 || d > p.wd {
                 let (ex, ey) = grad(g, x, y, 0.04);
                 let dm = (rise.max(0.0) / hypot(ex, ey).max(0.08)).max(d - p.wd) / 0.02;
                 let bend = 1.0
@@ -1642,13 +1747,53 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
                         o.lo = o.lo.max(e1 + add);
                     }
                 }
+                // a big turn: the ice pushes the land up outside it into one big ridge, an older
+                // lower one behind, broken here and there (user, 11 Dec)
+                let big =
+                    smoothc(0.1, 0.42, p.bend.abs()) * if side * p.bend < 0.0 { 1.0 } else { 0.0 };
+                if big > 0.0 {
+                    let hb = 0.095
+                        * big
+                        * (0.6 + 0.4 * p.load)
+                        * (p.wd / 0.35).min(1.0)
+                        * (0.7 + 0.6 * fbm(x / 0.35, y / 0.35, c.sd + 865.0, 2))
+                        * (0.25
+                            + 0.75 * smoothc(0.28, 0.36, fbm(x / 0.5, y / 0.5, c.sd + 866.0, 2)))
+                        * smoothc(1.2, 0.6, slope);
+                    let x0 = dm * 0.02 + 0.03 * (fbm(x / 0.2, y / 0.2, c.sd + 867.0, 2) - 0.5);
+                    let crest = 0.07 + 0.08 * big;
+                    let out = 0.16 + 0.24 * big;
+                    let ridge = |x0: f64, c0: f64, w: f64| {
+                        if x0 < c0 {
+                            smoothc(0.0, c0, x0)
+                        } else {
+                            smoothc(c0 + w, c0, x0)
+                        }
+                    };
+                    let add = hb
+                        * ridge(x0, crest, out - crest)
+                            .max(0.45 * ridge(x0 - 0.16 * big, 0.08, 0.14));
+                    if add > 0.001 {
+                        o.lo = o.lo.max(e1 + add);
+                        // (its old outer side has grown over)
+                        pushed = x0 > crest * (0.9 + fbm(x / 0.1, y / 0.1, c.sd + 868.0, 2));
+                        o.push = add;
+                        if !pushed {
+                            rub = rub.max(big.sqrt() * smoothc(0.0, 0.012, add));
+                        }
+                    }
+                }
                 // the rubble the ice left on its walls as it thinned
                 let strip = 2.0 + 4.0 * fbm(x / 0.15, y / 0.15, c.sd + 864.0, 2);
                 if dm < strip && rise < 0.06 && slope < 1.3 {
-                    o.moraine = true;
+                    rub = rub.max(0.4 * low);
+                } else if slope < 1.3 && !pushed {
+                    rub = rub.max(0.3 * low * smoothc(0.3, 0.05, d - p.wd));
                 }
+                o.moraine = rub > 0.7 * fbm(x / 0.1, y / 0.1, c.sd + 869.0, 3);
             }
         }
+        let lo1 = o.lo;
         // terminal moraines: an arc beyond the snout
         for &q in &c.sindex[t] {
             let s = &c.snouts[q as usize];
@@ -1658,19 +1803,24 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
                 continue;
             }
             let u = (d - 1.2 * s.r) / (0.2 * s.r);
-            o.lo = o.lo.max(e1 + 1.3 * s.h * (1.0 - u * u).powi(2));
+            let add = 1.3 * s.h * (1.0 - u * u).powi(2);
+            o.lo = o.lo.max(e1 + add);
+            if add > 0.0015 {
+                rub = rub.max(0.8);
+            }
         }
+        side_only = lo1 > lo0 && o.lo <= lo1;
         // firn and snow fields where the snow outlasts the summer (not on steep rock); a dome
         // where the firn is broad
-        if temp(g, x, y, e1) < 4.0 {
-            let dd = c.deficit(g, x, y, e1);
+        if temp(g, x, y, eb) < 4.0 {
+            let dd = c.deficit(g, x, y, eb);
             let (ex, ey) = grad(g, x, y, 0.04);
             let s = hypot(ex, ey);
             let asp = field(g, &c.asp, x, y).max(0.0);
             let holds = dd > 0.0
                 && s < 0.6 + 0.55 * smoothc(0.0, 8.0, dd) + 0.4 * asp * smoothc(0.5, 3.0, dd)
                 // rock ribs and nunataks stand out of the firn (Atlas)
-                && bare < 0.45 + 0.1 * (fbm(x / 0.08, y / 0.08, c.sd + 870.0, 2) - 0.5);
+                && bare < 0.5;
             // a thaw lake keeps its open water (placed where the summer melts it)
             if holds && o.pond.is_none() {
                 o.ice = 1;
@@ -1678,8 +1828,12 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
             }
         }
     }
-    if o.ice == 0 && o.lo > e1 + 0.0015 && !o.drained && o.pond.is_none() {
+    if o.ice == 0 && o.lo > e1 + 0.0015 && !side_only && !o.drained && o.pond.is_none() {
         o.moraine = true;
+        rub = rub.max(0.6);
+    }
+    if o.moraine {
+        o.rub = rub;
     }
     // ice-wedge polygons on flat permafrost (and drained floors)
     if o.ice == 0 && o.pond.is_none() {

@@ -534,6 +534,16 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // tree line: -4.5 °C in cold lands (between tundra, to -3 °C, and taiga, from -6 °C, in the
     // biome table), +1.3 °C in temperate mountains
     let tl = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
+    // the glacier's foreland: how far from the ice a cell counts, its frontier with the forest
+    // ragged at all scales (user, 11 Dec): the forest comes to the ice in some places and stays
+    // half a kilometre off in others
+    let fore = if s.ice_d < 1.2 {
+        s.ice_d
+            + 0.75 * (fbm(x / 0.6, y / 0.6, sd + 1692.0, 3) - 0.5)
+            + 0.3 * (fbm(x / 0.12, y / 0.12, sd + 1693.0, 2) - 0.5)
+    } else {
+        s.ice_d
+    };
     let for_m = ((t - tl + 0.35 * (fbm(x / 0.3, y / 0.3, sd + 731.0, 2) - 0.5))
         / (0.6 - 0.4 * smoothc(0.0, 3.0, t0)))
     .min(-bare - 0.2)
@@ -542,7 +552,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     .min(if s.stream_d < 0.0125 { -1.0 } else { 1.0 })
     // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
     // from about 250 m off the ice, thin at first
-    .min((s.ice_d - 0.25) / 0.15)
+    .min((fore - 0.2) / 0.3)
     .min(if wet_part == super::wetlands::MARSH {
         -1.0
     } else {
@@ -611,7 +621,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // the same limit for the meadow strips along brooks
     let meadow =
         oasis || (s.perm_d < 0.045 && s.slope < 0.07 && dry0 > -0.8 && s.perm_w >= 3.0 * harsh);
-    let v = if ground == G_BOG {
+    let mut v = if ground == G_BOG {
         V_HEATH
     } else if ground == G_MARSH {
         V_REEDS
@@ -648,7 +658,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if !matches!(v, V_STEPPE | V_GRASS | V_SCRUB | V_TUNDRA) {
         trees = 0.0;
     }
-    trees *= smoothc(0.1, 0.35, s.ice_d);
+    // the foreland greens by degrees: pioneer trees and bushes, in patches, thin out to the ice
+    if s.ice_d < 1.0 && t > tl && dry < 0.0 && v == V_GRASS {
+        let patch = smoothc(0.45, 0.62, fbm(x / 0.18, y / 0.18, sd + 1694.0, 3));
+        trees = trees.max((0.06 + 0.5 * patch) * smoothc(-0.1, 0.25, fore));
+        if fbm(x / 0.09, y / 0.09, sd + 1695.0, 2) > 0.72 - 0.25 * smoothc(0.0, 0.25, fore) {
+            v = V_SCRUB;
+        }
+    }
+    trees *= smoothc(0.02, 0.12, s.ice_d);
     // the savanna's open ground: flat-topped thorn trees (the drawing also strews termite
     // mounds over it)
     let open_sav = sav > 0.3 && matches!(v, V_STEPPE | V_GRASS | V_SCRUB);

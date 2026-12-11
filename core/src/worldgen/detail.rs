@@ -704,6 +704,9 @@ pub fn build_from(
     // 3f. coasts (2c-4e, Atlas stage 7): cliffs, sand barriers and lagoons, estuaries, deltas
     let delta_lines = super::coast::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt, lf);
     tick("coasts");
+    // 3g. the ice's borders smoothed (user, 11 Dec)
+    smooth_ice(&mut cells, nx, ny);
+    tick("ice borders");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)
         .map(|k| {
@@ -854,9 +857,16 @@ pub fn build_from(
     }
     // the routing surface: the ground, with a shallow groove along every 100 m course that
     // shapes a valley (not the trunks, already cut), so the routed river keeps to its valley
-    let (guide, floor) = course_guide(g, net, cx0, cy0, nx, ny, &fin);
+    let (guide, floor) = course_guide(g, net, cx0, cy0, nx, ny, &fin, &cells);
     let rsurf: Vec<f64> = (0..n)
-        .map(|k| (fin[k] - GUIDE_DEPTH * f64::from(guide[k])).min(floor[k]))
+        // (no water crosses the land a glacier pushes up: it runs round it, user, 11 Dec)
+        .map(|k| {
+            if cells[k].push > 0.0015 {
+                fin[k] + PUSH_WALL
+            } else {
+                (fin[k] - GUIDE_DEPTH * f64::from(guide[k])).min(floor[k])
+            }
+        })
         .collect();
     drop(guide);
     drop(floor);
@@ -885,7 +895,11 @@ pub fn build_from(
     let a = area(&rt);
     // no channel on ice or on dunes (water soaks into the sand, Atlas `noChan: dunes`), nor on
     // other water (lakes, trunks, ponds), which the flow crosses without a line
-    let no_ch = |k: usize| cells[k].ice > 0 || cells[k].dune >= 2.0 || cells[k].water != DRY;
+    // nor on land pushed up by a glacier: the water the ice holds behind it seeps through the
+    // rubble and comes out at its foot
+    let no_ch = |k: usize| {
+        cells[k].ice > 0 || cells[k].dune >= 2.0 || cells[k].water != DRY || cells[k].push > 0.0015
+    };
     let mut inn: Vec<bool> = (0..n)
         .map(|k| out[k] == 0 && f64::from(hq[k]) >= HEAD && !no_ch(k))
         .collect();
@@ -1531,9 +1545,14 @@ pub fn build_from(
     }
 }
 
+/// How much higher land pushed up by a glacier counts when the water finds its way, km: enough
+/// to send it round the ridge.
+const PUSH_WALL: f64 = 0.06;
+
 /// The guide of each sheet cell, 0 to 1: how close it lies to a 100 m course draining
 /// `GUIDE_AREA` or more that is not a trunk; and the course's floor on the routing surface
 /// (km; infinite off the course): its level never rising downstream, held below small rises.
+#[allow(clippy::too_many_arguments)]
 fn course_guide(
     g: &Global,
     net: &Network,
@@ -1542,6 +1561,7 @@ fn course_guide(
     nx: usize,
     ny: usize,
     fin: &[f64],
+    cells: &[CellOut],
 ) -> (Vec<f32>, Vec<f64>) {
     let mut gd = vec![0f32; nx * ny];
     let mut floor = vec![f64::INFINITY; nx * ny];
@@ -1604,6 +1624,11 @@ fn course_guide(
                         if i >= 0 && j >= 0 && i < nx as i64 && j < ny as i64 {
                             m3 = m3.min(fin[j as usize * nx + i as usize]);
                         }
+                    }
+                    // (nor the land a glacier pushes up)
+                    if cells[k].push > 0.0015 {
+                        lev = f64::INFINITY;
+                        continue;
                     }
                     if fin[k] - lev > GUIDE_HOLD {
                         lev = m3;
@@ -2238,6 +2263,47 @@ impl Baked {
             rills: self.rills.clone(),
             dolines: self.dolines.clone(),
             falls: self.falls.clone(),
+        }
+    }
+}
+
+/// Smooths the borders of the ice over about 60 m: a dry cell is ice where most of the cells
+/// around it are, so ragged edges, specks of rock in the firn and specks of firn on the rock
+/// go, and the real rock islands stay. Heights stay as they are.
+fn smooth_ice(cells: &mut [CellOut], nx: usize, ny: usize) {
+    const R: i64 = 3;
+    if cells.iter().all(|c| c.ice == 0) {
+        return;
+    }
+    for _ in 0..2 {
+        let m: Vec<u8> = cells.iter().map(|c| c.ice).collect();
+        for j in R..ny as i64 - R {
+            for i in R..nx as i64 - R {
+                let k = j as usize * nx + i as usize;
+                // (far from any border: the corners of the window agree)
+                let o = |di: i64, dj: i64| m[(j + dj) as usize * nx + (i + di) as usize];
+                if cells[k].water != DRY {
+                    continue;
+                }
+                let (mut ice, mut all) = (0, 0);
+                for dj in -R..=R {
+                    for di in -R..=R {
+                        if di * di + dj * dj <= R * R + 1 {
+                            all += 1;
+                            ice += i32::from(o(di, dj) != 0);
+                        }
+                    }
+                }
+                let c = &mut cells[k];
+                if m[k] == 0 && ice * 2 > all {
+                    c.ice = 1;
+                    c.cliff = false;
+                    c.moraine = false;
+                } else if m[k] != 0 && ice * 2 < all {
+                    c.ice = 0;
+                    c.debris = false;
+                }
+            }
         }
     }
 }

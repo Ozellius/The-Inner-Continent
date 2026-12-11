@@ -283,5 +283,16 @@
   "p_min": 220,
   "p_max": 620,
   "weight": 0.85
+ },
+ {
+  "id": "pioneer",
+  "name": "pioneer birch and larch",
+  "species_mix": "T08:50; T04:35; T09:15",
+  "site": "foreland",
+  "t_min": -9,
+  "t_max": 16,
+  "p_min": 0,
+  "p_max": 6000,
+  "weight": 1
  }
 ]

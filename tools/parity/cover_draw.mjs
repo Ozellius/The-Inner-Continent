@@ -211,6 +211,25 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const kind = (k) => isWater(k) ? -1 : isIce(k) ? -2 : G[landOf[k]] * 64 + V[landOf[k]];
   const crW = (t) => [(-t * t * t + 2 * t * t - t) / 2, (3 * t * t * t - 5 * t * t + 2) / 2, (-3 * t * t * t + 4 * t * t + t) / 2, (t * t * t - t * t) / 2];
   const fray = (px, py, s) => (vnoise(px / (scale * 0.8), py / (scale * 0.8), s) - 0.5) * scale * 0.6;
+  // the share of ice around each cell (about 40 m)
+  let IS = null;
+  {
+    let any = false;
+    for (let k = 0; k < N * N && !any; k++) any = isIce(k);
+    if (any) {
+      IS = new Float32Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        let s = 0, w = 0;
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+          const a = i + di, b = j + dj, g = Math.exp(-(di * di + dj * dj) / 2.5);
+          if (a < 0 || b < 0 || a >= N || b >= N) continue;
+          w += g; if (isIce(b * N + a)) s += g;
+        }
+        IS[j * N + i] = s / w;
+      }
+    }
+  }
+  const iceShare = (px, py) => cellBil(px, py, (k) => IS[k]);
   K = new Int32Array(PX * PX);
   const WV = new Float32Array(PX * PX); // the water weight, 0 to 1
   {
@@ -230,8 +249,10 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const q = py * PX + px;
       WV[q] = wat;
       if (wat >= 0.5 && bk >= 0) { K[q] = bk; continue; }
+      // ice: its border follows the share of ice around, read smoothly and without the noise
+      const isv = IS ? iceShare(px, py) : 0;
       let best = -1, bv = -1e9;
-      for (let t = 0; t < nk; t++) if (ks[t] !== -1 && kw[t] > bv) { bv = kw[t]; best = t; }
+      for (let t = 0; t < nk; t++) if (ks[t] !== -1 && (!IS || ks[t] !== -2 || isv >= 0.5) && kw[t] + (ks[t] === -2 ? 10 : 0) > bv) { bv = kw[t] + (ks[t] === -2 ? 10 : 0); best = t; }
       K[q] = best >= 0 ? kc[best] : cell0(px, py);
     }
   }
@@ -495,7 +516,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   grid(12, 81, (k, r, px, py) => { if (G[k] === G_GRAVEL && r < 0.5) put(px, py, C.gravelDot, 0.8); });
   grid(20, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.4) put(px, py, C.fanDot, 0.8); });
   // cold features (2c-4a): moraine rubble stipple, crevasses on icefalls, ice-wedge polygon net
-  grid(9, 85, (k, r, px, py) => { if (G[k] === G_MORAINE && r < 0.55) put(px, py, C.moraineDot, 0.85); });
+  grid(9, 85, (k, r, px, py) => { if (G[k] === G_MORAINE && r < (cv.RUB && !medial[k] ? 0.1 + 0.6 * cv.RUB[k] / 255 : 0.55)) put(px, py, C.moraineDot, 0.85); });
   grid(30, 87, (k, r, px, py) => { if (G[k] !== G_ICEFALL || r > 0.7) return; const a = r * 9.7, s = 2.2 * sc; line(px - s * Math.cos(a), py - s * Math.sin(a) * 0.3, px + s * Math.cos(a), py + s * Math.sin(a) * 0.3, C.crev, 0.6); });
   // crevasses (Atlas glacier sheet): short curved blue strokes across the flow where the ice
   // steepens, one chance per ~40 m square, none on flat firn
