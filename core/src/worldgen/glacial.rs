@@ -413,10 +413,24 @@ pub fn carve(
                     let back = -((qx - x) * ax + (qy - y) * ay) / d.max(1e-9);
                     let xw = xw * (1.0 + 0.4 * smoothc(0.6, 0.95, back));
                     let wall = WALL * xw - 0.75 * 0.2 * (1.0 - exp(-xw / 0.2));
-                    if z[i] + 0.55 * wall >= f64::from(out[q]) {
+                    if z[i] + 0.36 * wall - 0.06 >= f64::from(out[q]) {
                         continue;
                     }
-                    let wild = 0.55 + 0.9 * fbm(qx / 1.1, qy / 1.1, s + 3.0, 3);
+                    // no two sides alike (user, 11 Dec): cliffs here, long ramps there, steeper on
+                    // the shaded side; some walls in steps, a ledge under each face
+                    let side = fbm(qx / 1.3, qy / 1.3, s + 3.0, 3);
+                    let shade = (qy - y) / d.max(1e-9);
+                    let wild = (0.4 + 1.1 * smoothc(0.28, 0.72, side)) * (1.0 + 0.2 * shade)
+                        + 0.5 * (fbm(qx / 0.5, qy / 0.5, s + 38.0, 2) - 0.5);
+                    let wild = wild.max(0.4);
+                    let wall = {
+                        let step = 0.13 + 0.14 * fbm(qx / 2.5, qy / 2.5, s + 39.0, 2);
+                        let u = (wall + 0.2 * fbm(qx / 0.7, qy / 0.7, s + 40.0, 2)) / step;
+                        let f = u - u.floor();
+                        let ledge = step * (smoothc(0.35, 1.0, f) - f);
+                        let some = smoothc(0.5, 0.62, fbm(qx / 1.8, qy / 1.8, s + 41.0, 2));
+                        (wall + some * ledge * smoothc(0.05, 0.2, wall)).max(0.0)
+                    };
                     let free = (1.0 - f64::from(keep[q]).min(1.0)) * smoothc(0.3, 0.8, crys[q]);
                     if free <= 0.0 {
                         continue;

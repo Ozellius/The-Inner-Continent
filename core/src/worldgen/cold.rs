@@ -324,9 +324,11 @@ fn reach(p: &IPoint) -> f64 {
     };
     // the snout: in a valley it narrows a little to a rounded end; it spreads into a lobe only
     // where the ground opens beside it (a piedmont, a broad valley floor)
-    let end = smoothc(SNOUT_L, 0.0, p.de);
+    // (over a longer stretch the wider it is)
+    let end = smoothc(SNOUT_L.max(2.0 * p.wd), 0.0, p.de);
+    let thin = 0.3 + 0.25 * smoothc(0.3, 0.7, p.wd);
     let op = smoothc(0.4, 0.9, p.op);
-    r * (1.0 + end * (SNOUT_LOBE * op - 0.3 * (1.0 - op)))
+    r * (1.0 + end * (SNOUT_LOBE * op - thin * (1.0 - op)))
 }
 
 impl Cold {
@@ -503,13 +505,14 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     let mut order: Vec<usize> = (0..nn).filter(|&k| g.sea[k] == 0).collect();
     order.sort_by(|&a, &b| g.e[b].total_cmp(&g.e[a]).then(a.cmp(&b)));
     let cell_a = gk * gk;
-    let route = |cool: f64, outside: f64| {
+    let route = |cool: f64, outside: f64, pass: &[f64]| {
         let mut f = vec![0f64; nn];
         let mut top = vec![f64::MIN; nn];
         let mut peak = vec![0f64; nn];
         // distance run below the snow line along the biggest feeder, km, and that feeder's flux
         let mut run = vec![0f64; nn];
         let mut best = vec![0f64; nn];
+        let mut stop = vec![0f64; nn];
         for &k in &order {
             let d = def[k] + cool - outside * (1.0 - smoothc(0.15, 0.5, f64::from(g.ice[k])));
             if d > 0.0 {
@@ -522,8 +525,15 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             }
             f[k] = f[k].max(0.0);
             peak[k] = peak[k].max(f[k]);
-            // a glacier ends a little below its snow line, further the more ice it carries
-            if run[k] > run_max(peak[k]) {
+            // a glacier ends a little below its snow line, further the more ice it carries (one
+            // that joins another just below runs on to `pass` km of its end)
+            if !pass.is_empty() && pass[k] > 0.0 {
+                run[k] = run[k].min(run_max(peak[k]) - pass[k]);
+                f[k] = f[k].max(0.15 * peak[k]);
+            }
+            // (or where the last of a fair glacier melts)
+            if run[k] > run_max(peak[k]) || f[k] <= 0.0 && peak[k] > 0.5 {
+                stop[k] = run_max(peak[k]);
                 f[k] = 0.0;
             }
             let dn = g.down[k];
@@ -539,10 +549,34 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 peak[dn] = peak[dn].max(peak[k]);
             }
         }
-        (f, top, peak)
+        (f, top, peak, stop)
     };
-    let (ft, top, peak) = route(0.0, OUTSIDE_OLD);
-    let (fp, _, _) = route(PAST_COOL, 0.0);
+    // a glacier that would stop just above another lying in its valley runs on into it (user,
+    // 11 Dec: no cliff of ice above the glacier below), by up to 2.5 km
+    let (f0, _, _, stop) = route(0.0, OUTSIDE_OLD, &[]);
+    let mut pass = vec![0f64; nn];
+    for (k, &long) in stop.iter().enumerate() {
+        if long <= 0.0 {
+            continue;
+        }
+        let (mut q, mut gone, mut way) = (k, 0.0, vec![k]);
+        while gone < (0.6 * long).min(2.5) && g.down[q] >= 0 && g.lake[q] == 0 {
+            let d = g.down[q] as usize;
+            let (a, b) = (xy(q), xy(d));
+            gone += hypot(b.0 - a.0, b.1 - a.1);
+            way.push(d);
+            q = d;
+            if f0[q] >= TMIN {
+                // (and ends a little below the junction)
+                for &w in &way {
+                    pass[w] = 0.08 * long;
+                }
+                break;
+            }
+        }
+    }
+    let (ft, top, peak, _) = route(0.0, OUTSIDE_OLD, &pass);
+    let (fp, _, _, _) = route(PAST_COOL, 0.0, &[]);
 
     // ---- the ice lines: every valley either ice ran down, traced like the rivers ----
     let fz = priority_flood(&g.e, &g.sea, n);
@@ -646,7 +680,18 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             let r = reach(&p);
             let side = |s: f64| height(g, p.x + nx * s * 0.9 * r, p.y + ny * s * 0.9 * r);
             let room = side(1.0).min(side(-1.0)) - p.z;
-            pts[i].th = p.th.min((0.7 * room).max(0.004));
+            // (a big glacier stays whole over the lip of a hanging valley: an icefall, not a gap
+            // of bare rock)
+            let least = 0.004f64.max(0.35 * p.th * smoothc(0.5, 3.0, p.ft));
+            pts[i].th = p.th.min((0.7 * room).max(least));
+        }
+        // (and its thickness changes smoothly down the valley)
+        let th: Vec<f64> = pts.iter().map(|p| p.th).collect();
+        for i in 0..m {
+            let r = 8.min(i).min(m - 1 - i);
+            if th[i - r..=i + r].iter().all(|&v| v > 0.0) {
+                pts[i].th = th[i - r..=i + r].iter().sum::<f64>() / (2 * r + 1) as f64;
+            }
         }
         // the turn over 100 m each way (outside of a bend: more rubble)
         for i in 0..m {
@@ -734,7 +779,9 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     de += hypot(l[i + 1].x - l[i].x, l[i + 1].y - l[i].y);
                 }
                 l[i].de = de;
-                l[i].th *= smoothc(0.0, FRONT_L, de).powf(0.5).max(0.15);
+                l[i].th *= smoothc(0.0, FRONT_L.max(1.6 * l[i].wd), de)
+                    .powf(0.5)
+                    .max(0.15);
                 l[i].s = l[i].z + l[i].th;
             }
             // ease into the trunk at a junction
@@ -1406,6 +1453,8 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
     // (Atlas `stampU`: a flat floor over 0.3 of the half-width, walls steepening to the old
     // ground; today's surface: a weighted mean of the centreline levels around, slightly convex)
     let (mut sw, mut ww) = (0.0, 0.0);
+    // the same for big tongues away from their snouts, the nearest points counting most
+    let (mut so, mut wo, mut big) = (0.0, 0.0, 0.0f64);
     let (mut un, mut serac, mut rn) = (9.0f64, false, 0.0);
     // the nearest tongue point for the moraines: (point, distance, side, line)
     let mut near: Option<(IPoint, f64, f64, usize)> = None;
@@ -1451,6 +1500,12 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
                 // snow line)
                 sw += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
                 ww += w;
+                let part = smoothc(0.4, 0.8, lerp(a.de, b.de).min(9.0))
+                    * smoothc(0.5, 3.0, lerp(a.ft, b.ft));
+                big = big.max(part);
+                let w = w * part / (d * d + 0.015).powi(2);
+                so += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
+                wo += w;
                 if u < un {
                     un = u;
                     rn = rr;
@@ -1517,13 +1572,22 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
     // surface (a little above it in the middle, where rock knobs stay under the ice)
     // (the surface drawn there, the weighted one: never the nearest point's alone, which at the
     // snout is the thin tip)
-    if ww > 0.0 && e1 <= sw / ww + 0.002 + if un < 0.6 { 0.014 } else { 0.0 } {
+    // (over a lip the mean of the levels around falls below the ground: there the ice keeps its
+    // own thickness, an icefall)
+    let top = if ww > 0.0 {
+        let mean = sw / ww;
+        let own = if wo > 0.0 { so / wo } else { mean };
+        mean + big * (own - mean).max(0.0) * smoothc(0.08, 0.0, mean - e1)
+    } else {
+        f64::MIN
+    };
+    if ww > 0.0 && e1 <= top + 0.002 + if un < 0.6 { 0.014 } else { 0.0 } {
         // where no wall stops it, the ice thins to nothing at the end of its reach
         // ice thins to its margin like a plastic sheet: at most √(2 τ x / ρ g) thick at x from
         // its edge (about 20 m at 20 m, 50 m at 100 m in), so a lobe on open ground ends in a
         // convex front, never a cliff
         let xm = ((1.0 - un) * rn).max(0.0);
-        let h = (sw / ww - e1).max(0.0).min((MARGIN_K * xm).sqrt());
+        let h = (top - e1).max(0.0).min((MARGIN_K * xm).sqrt());
         o.surf = e1 + h + dome_at(c, g, x, y);
         o.ice = if serac { 2 } else { 1 };
         o.lo = o.lo.max(o.surf);
