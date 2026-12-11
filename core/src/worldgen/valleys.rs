@@ -840,7 +840,7 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
         let ov = beyond(0, 3.min(m))
             .max(beyond(m, m.saturating_sub(3)))
             .max(0.0);
-        // the water level at the nearest point of the reach: a gorge floor is cut to it, never
+        // the water level at the nearest point of the reach: a floor is cut to it, never
         // to the level of a lower stretch further down that also reaches here (the floor beside
         // the river would sink below it and leave the river on a ridge: user, 6 Dec)
         let mut zn = (f64::MAX, 0.0);
@@ -895,7 +895,8 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                 continue;
             }
             let left = dx * (y - a.y) - dy * (x - a.x) > 0.0;
-            let z = a.z + (b.z - a.z) * t;
+            // (never below the river at the nearest point, for every kind of floor: user, 11 Dec)
+            let z = (a.z + (b.z - a.z) * t).max(zn);
             let hw = (a.w + (b.w - a.w) * t) / 2000.0;
             let k = f64::from(o.k);
             // past a reach end the floor narrows and rises: a rounded valley head
@@ -971,7 +972,11 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                 TROUGH => {
                     let x2 = (d - hw - fw).max(0.0);
                     // a U: the wall curves up from the floor
-                    hi = hi.min(cut(z + 0.002 + 3.0 * x2 * x2 + 0.1 * x2 + soft));
+                    // (the floor leans to a steep river, so side streams come down to it)
+                    let lean = 0.6 * ((a.z - b.z) / l2.sqrt().max(1e-6)).clamp(0.0, 0.1);
+                    let in_floor = (d - hw).clamp(0.0, fw);
+                    let prof = z + 0.002 + lean * in_floor + 3.0 * x2 * x2 + 0.1 * x2;
+                    hi = hi.min(cut(prof + soft));
                     out.flat = out
                         .flat
                         .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.05, d)));

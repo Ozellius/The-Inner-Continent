@@ -61,6 +61,10 @@ const POND_CELLS: usize = 8;
 const PAN_CELLS: usize = 25;
 const PAN_RAIN: f64 = 280.0;
 const PAN_DEPTH: f64 = 0.0005;
+/// Salt pans only form where the year averages at least this, °C.
+const PAN_WARM: f64 = 4.0;
+/// Depth from which a hollow of cold, dry country holds water, km.
+const POND_DEPTH_COLD: f64 = 0.006;
 /// A canyon begins where a stream drains this much, km². The Atlas uses 0.12 on its smoother
 /// sheet; on the eroded 20 m ground that cut nearly every gully. Canyon rework (user, 6 Dec:
 /// canyons too aggressive): main canyons from 1 km², about 1 to 2 km apart as on real canyon
@@ -750,10 +754,19 @@ pub fn build_from(
                 }
             }
             let (x, y) = pos(s);
-            let (p, _) = climate(g, x, y);
+            let (p, t) = climate(g, x, y);
+            // (cold country dries out little: its hollows hold water however little it rains, and
+            // no salt gathers; in cold dry country only their deep parts, the rest is tundra:
+            // user, 11 Dec)
+            let cold = t < PAN_WARM;
+            let deep_min = if cold && dry_k(p) >= 0.5 {
+                POND_DEPTH_COLD
+            } else {
+                POND_DEPTH
+            };
             let n_deep = grp
                 .iter()
-                .filter(|&&k| rt.h[k as usize] - e0[k as usize] > POND_DEPTH)
+                .filter(|&&k| rt.h[k as usize] - e0[k as usize] > deep_min)
                 .count();
             let level = grp
                 .iter()
@@ -774,7 +787,7 @@ pub fn build_from(
                 && cells[s].e > 1.5
                 && g.relief.get(gc).is_some_and(|&r| r > 0.4);
             let in_bad = grp.iter().any(|&k| bad.zone[k as usize]);
-            let pond = dry_k(p) < 0.5
+            let pond = (dry_k(p) < 0.5 || cold)
                 && n_deep >= POND_CELLS
                 && cells[s].ice == 0
                 && !karst
@@ -786,6 +799,7 @@ pub fn build_from(
             // at least half a metre deep, clear of dune fields (Atlas panM: no salt in the
             // corridors between dunes) and of rivers that run all year (no river crosses a pan)
             let pan = p < PAN_RAIN
+                && !cold
                 && grp.len() >= PAN_CELLS
                 && grp
                     .iter()
@@ -818,7 +832,7 @@ pub fn build_from(
                 });
             for &k in &grp {
                 let k = k as usize;
-                if pond && rt.h[k] - e0[k] > POND_DEPTH {
+                if pond && rt.h[k] - e0[k] > deep_min {
                     cells[k].e = level as f32;
                     cells[k].water = POND;
                 } else if cells[k].water == DRY {

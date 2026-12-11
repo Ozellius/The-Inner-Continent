@@ -467,6 +467,49 @@ fn bank_shape(w: f64) -> (f64, f64) {
     )
 }
 
+/// The nearest trunk within `SILT_OUT` of its banks: (distance from the bank, water level, km;
+/// gradient of the river, up to 0.1).
+fn trunk_by(net: &Network, ti: usize, tj: usize, x: f64, y: f64) -> Option<(f64, f64, f64)> {
+    let mut best: Option<(f64, f64, f64)> = None;
+    // (the tiles around too: a tile's own list reaches only to the river's banks)
+    for dj in -1i64..=1 {
+        for di in -1i64..=1 {
+            let (a, b) = (ti as i64 + di, tj as i64 + dj);
+            if a < 0 || b < 0 || a >= net.nt as i64 || b >= net.nt as i64 {
+                continue;
+            }
+            for &ri in net.near(a as usize, b as usize) {
+                if !net.trunk[ri as usize] {
+                    continue;
+                }
+                for s in net.reaches[ri as usize].pts.windows(2) {
+                    let (p, q) = (s[0], s[1]);
+                    if (p.x - x).abs() > 0.6 || (p.y - y).abs() > 0.6 {
+                        continue;
+                    }
+                    let (dx, dy) = (q.x - p.x, q.y - p.y);
+                    let l2 = dx * dx + dy * dy;
+                    let t = if l2 > 0.0 {
+                        (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let w = p.w + (q.w - p.w) * t;
+                    let d = (hypot(x - p.x - dx * t, y - p.y - dy * t) - w / 2000.0).max(0.0);
+                    if d < SILT_OUT && best.is_none_or(|n| d < n.0) {
+                        let grad = ((p.z - q.z) / l2.sqrt().max(1e-6)).clamp(0.0, 0.1);
+                        best = Some((d, p.z + (q.z - p.z) * t, grad));
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+/// How far from its banks a river fills low ground with sediment, km.
+const SILT_OUT: f64 = 0.2;
+
 /// The ground `e` cut down to a bank at height `side`, the brink rounded over about 25 m of
 /// height so the valley is a smooth V (user, 10 Dec), sharp in a gorge.
 fn bank_cut(e: f64, z: f64, side: f64, gorge: f64, d: f64, w: f64) -> f64 {
@@ -995,6 +1038,19 @@ pub fn cell_stage(
                 w,
             );
         }
+    }
+    // a river fills the low ground beside it with its sediment: it never runs perched above its
+    // own valley's bottom, where side streams could not reach it (user, 11 Dec)
+    if matches!(st, Stage::Post(_))
+        && water == DRY
+        && ca.ice == 0
+        && let Some((b, z, grad)) = trunk_by(net, ti, tj, x, y)
+    {
+        // (leaning to the river, more where it is steep: on a level strip beside a steep river
+        // the side streams would run along it and never join)
+        let floor = z + 0.0004 + (0.004 + 0.6 * grad) * b;
+        let near = smoothc(SILT_OUT, 0.6 * SILT_OUT, b);
+        e += (floor - e).max(0.0) * near * smoothc(0.024, 0.012, floor - e);
     }
     // oxbow lakes and braid threads, where no channel runs
     if water == DRY {
