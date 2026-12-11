@@ -133,10 +133,15 @@ pub fn geology(
 /// more on windward slopes; less behind ranges, for longer behind higher ones.
 /// `e` heights in km, `sea` true for sea cells, `kmpp` km per cell.
 pub fn moisture_row(e: &[f64], sea: &[bool], kmpp: f64) -> Vec<f64> {
+    moisture_row_from(e, sea, kmpp, 1.0)
+}
+
+/// `moisture_row` for air that enters carrying `q0` of a full load of moisture.
+pub fn moisture_row_from(e: &[f64], sea: &[bool], kmpp: f64, q0: f64) -> Vec<f64> {
     let rec_land = 1.0 - exp(-kmpp / 150.0);
     let rec_sea = 1.0 - exp(-kmpp / 40.0);
     let mut out = vec![0.0; e.len()];
-    let mut q = 1.0f64; // moisture the air carries, 1 = full
+    let mut q = q0; // moisture the air carries, 1 = full
     let mut air = e.first().map_or(0.0, |v| v.max(0.0)); // height the air was lifted to
     let mut prev = air;
     for i in 0..e.len() {
@@ -167,6 +172,90 @@ pub fn moisture(e: &[f32], sea: &[u8], n: usize, kmpp: f64) -> Vec<f64> {
     let rad = ((4.0 / kmpp).round() as usize).max(1);
     let out = blur_axis(&raw, n, rad, false);
     blur_axis(&out, n, rad, false)
+}
+
+/// Rain factor over the grid for air blowing towards (ax, ay) (a unit vector; x east, y south),
+/// and how far along its way across the map each cell lies (0 at the edge it comes in by, 1 at
+/// the far edge). The air is followed along lines in its own direction, on a grid turned with
+/// it, as `moisture` does along the rows for the west wind; beyond the map the land and sea of
+/// the edge go on. Air that comes in over land carries `q0_land` of a full load, over sea a
+/// full load. Smoothed across its lines as `moisture` (about 8 km).
+pub fn moisture_dir(
+    e: &[f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    ax: f64,
+    ay: f64,
+    q0_land: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let side = n as f64 * kmpp;
+    let corners = [(0.0, 0.0), (side, 0.0), (0.0, side), (side, side)];
+    let along = |x: f64, y: f64| x * ax + y * ay;
+    let across = |x: f64, y: f64| -x * ay + y * ax;
+    let range = |f: &dyn Fn(f64, f64) -> f64| {
+        corners
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &(x, y)| {
+                (lo.min(f(x, y)), hi.max(f(x, y)))
+            })
+    };
+    let (a0, a1) = range(&along);
+    let (c0, c1) = range(&across);
+    // (samples at the middle of the turned cells, as the grid's own cells)
+    let na = (((a1 - a0) / kmpp).ceil() as usize).max(2);
+    let nc = (((c1 - c0) / kmpp).ceil() as usize).max(2);
+    let cell = |x: f64, y: f64| {
+        (
+            (x / kmpp - 0.5).clamp(0.0, n as f64 - 1.0),
+            (y / kmpp - 0.5).clamp(0.0, n as f64 - 1.0),
+        )
+    };
+    let bil = |v: &dyn Fn(usize) -> f64, fx: f64, fy: f64| {
+        let (i, j) = ((fx as usize).min(n - 2), (fy as usize).min(n - 2));
+        let (u, w) = (fx - i as f64, fy - j as f64);
+        (v(j * n + i) * (1.0 - u) + v(j * n + i + 1) * u) * (1.0 - w)
+            + (v((j + 1) * n + i) * (1.0 - u) + v((j + 1) * n + i + 1) * u) * w
+    };
+    let mut raw = vec![0.0f64; na * nc];
+    for j in 0..nc {
+        let cc = c0 + (j as f64 + 0.5) * kmpp;
+        let (mut row, mut wet) = (vec![0.0f64; na], vec![false; na]);
+        for i in 0..na {
+            let aa = a0 + (i as f64 + 0.5) * kmpp;
+            let (x, y) = (aa * ax - cc * ay, aa * ay + cc * ax);
+            let (fx, fy) = cell(x, y);
+            row[i] = bil(&|k| f64::from(e[k]), fx, fy);
+            wet[i] = sea[(fy.round() as usize) * n + fx.round() as usize] != 0;
+        }
+        let q0 = if wet[0] { 1.0 } else { q0_land };
+        raw[j * na..(j + 1) * na].copy_from_slice(&moisture_row_from(&row, &wet, kmpp, q0));
+    }
+    // smoothed across the lines (two box passes of about 4 km)
+    let rad = ((4.0 / kmpp).round() as usize).max(1);
+    for _ in 0..2 {
+        let src = raw.clone();
+        for i in 0..na {
+            for j in 0..nc {
+                let (lo, hi) = (j.saturating_sub(rad), (j + rad).min(nc - 1));
+                let sum: f64 = (lo..=hi).map(|t| src[t * na + i]).sum();
+                raw[j * na + i] = sum / (hi - lo + 1) as f64;
+            }
+        }
+    }
+    let (mut m, mut u) = (vec![0.0f64; n * n], vec![0.0f64; n * n]);
+    for k in 0..n * n {
+        let (x, y) = (((k % n) as f64 + 0.5) * kmpp, ((k / n) as f64 + 0.5) * kmpp);
+        let ta = ((along(x, y) - a0) / kmpp - 0.5).clamp(0.0, na as f64 - 1.0);
+        let tc = ((across(x, y) - c0) / kmpp - 0.5).clamp(0.0, nc as f64 - 1.0);
+        let (i, j) = ((ta as usize).min(na - 2), (tc as usize).min(nc - 2));
+        let (p, q) = (ta - i as f64, tc - j as f64);
+        let r = |i: usize, j: usize| raw[j * na + i];
+        m[k] = (r(i, j) * (1.0 - p) + r(i + 1, j) * p) * (1.0 - q)
+            + (r(i, j + 1) * (1.0 - p) + r(i + 1, j + 1) * p) * q;
+        u[k] = (along(x, y) - a0) / (a1 - a0);
+    }
+    (m, u)
 }
 
 /// Large-scale erosion, v2. Like v1 (fill hollows, route water, cut by stream power, relax

@@ -54,6 +54,89 @@ impl Setting {
     }
 }
 
+/// The season a rain front comes most in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Season {
+    Winter,
+    Spring,
+    Summer,
+    Autumn,
+}
+
+/// A rain front (code field F, Proposed 11 Dec): where it comes from, its share of the year's
+/// rain, and the season it comes most in (none: all year).
+#[derive(Clone, Copy, Debug)]
+pub struct Front {
+    /// The direction it comes from, degrees clockwise from north (270 = from the west).
+    pub from_deg: f64,
+    /// Its share of the rain, the shares adding up to 1.
+    pub share: f64,
+    pub season: Option<Season>,
+}
+
+/// The 16 compass points, as the code writes them, and their bearings.
+const COMPASS: [(&str, f64); 16] = [
+    ("N", 0.0),
+    ("NNE", 22.5),
+    ("NE", 45.0),
+    ("ENE", 67.5),
+    ("E", 90.0),
+    ("ESE", 112.5),
+    ("SE", 135.0),
+    ("SSE", 157.5),
+    ("S", 180.0),
+    ("SSW", 202.5),
+    ("SW", 225.0),
+    ("WSW", 247.5),
+    ("W", 270.0),
+    ("WNW", 292.5),
+    ("NW", 315.0),
+    ("NNW", 337.5),
+];
+
+/// Reads the rain fronts of field F, e.g. `W70+S30w`: compass point, share, and an optional
+/// season letter (w winter, p spring, s summer, a autumn).
+fn parse_fronts(code: &str, v: &str) -> Result<Vec<Front>, String> {
+    let mut out = Vec::new();
+    for tok in v.split('+') {
+        let dir: String = tok.chars().take_while(char::is_ascii_uppercase).collect();
+        let rest = &tok[dir.len()..];
+        let num: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
+        let tail = &rest[num.len()..];
+        let from_deg = COMPASS
+            .iter()
+            .find(|(n, _)| *n == dir)
+            .map(|&(_, d)| d)
+            .ok_or(format!("{code}: F: unknown direction {dir:?}"))?;
+        let share = num
+            .parse::<f64>()
+            .ok()
+            .filter(|&w| w > 0.0)
+            .ok_or(format!("{code}: F: {tok} needs a share"))?;
+        let season = match tail {
+            "" => None,
+            "w" => Some(Season::Winter),
+            "p" => Some(Season::Spring),
+            "s" => Some(Season::Summer),
+            "a" => Some(Season::Autumn),
+            _ => return Err(format!("{code}: F: unknown season {tail:?}")),
+        };
+        out.push(Front {
+            from_deg,
+            share,
+            season,
+        });
+    }
+    let total: f64 = out.iter().map(|f| f.share).sum();
+    for f in &mut out {
+        f.share /= total;
+    }
+    Ok(out)
+}
+
 /// What a world is built from: the Atlas world settings (its sheet code without the tile part).
 #[derive(Clone, Debug)]
 pub struct WorldSettings {
@@ -78,6 +161,9 @@ pub struct WorldSettings {
     /// Age diversity (Y), 0..1, from version 2: 0 all ranges share the setting's age, 1 young
     /// and sharp ranges stand beside old, worn ones. Required in version 2 codes.
     pub age_diversity: f64,
+    /// Rain fronts (F, optional, from version 2). Empty: the rain comes with the west wind
+    /// alone, as in every code written before F.
+    pub fronts: Vec<Front>,
 }
 
 impl WorldSettings {
@@ -114,9 +200,15 @@ impl WorldSettings {
                 .ok_or(format!("{code}: unknown generator version G{v}"))?,
         };
         let age_diversity = if version >= 2 { num("Y")? } else { 0.0 };
+        let fronts = match parts.get("F") {
+            None => Vec::new(),
+            Some(_) if version < 2 => return Err(format!("{code}: F needs version 2 or later")),
+            Some(v) => parse_fronts(code, v)?,
+        };
         Ok(WorldSettings {
             version,
             age_diversity,
+            fronts,
             size_km: num("S")?,
             relief: num("R")?,
             t0: num("T")?,
@@ -307,6 +399,35 @@ struct Tepui {
 const YOUTH: [f64; 3] = [1.0, 0.55, 0.12];
 
 /// Builds the world sheet. `biomes` is the Atlas biome table (data/game/world/atlas_biomes.json).
+/// The rain factor of the fronts (code field F): each front's air followed across the map
+/// from its own side, fanned over ±15° (shares ¼, ½, ¼: a front's track wanders), the fronts
+/// added by share. Returns the factor alone and the factor with the drying inland
+/// (`inland_k` over the whole way across, as the west wind's `x / side`). Air that comes in
+/// over land carries 85% of a full load (Proposed).
+fn fronts_rain(
+    fronts: &[Front],
+    e: &[f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    inland_k: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let (mut m, mut mi) = (vec![0.0f64; n * n], vec![0.0f64; n * n]);
+    for f in fronts {
+        for (turn, w) in [(-15.0, 0.25), (0.0, 0.5), (15.0, 0.25)] {
+            let b = (f.from_deg + turn).to_radians();
+            // it blows away from where it comes from (x east, y south)
+            let (ax, ay) = (-b.sin(), b.cos());
+            let (mf, u) = super::v2::moisture_dir(e, sea, n, kmpp, ax, ay, 0.85);
+            for k in 0..n * n {
+                m[k] += f.share * w * mf[k];
+                mi[k] += f.share * w * mf[k] * (1.0 - inland_k * u[k]);
+            }
+        }
+    }
+    (m, mi)
+}
+
 pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     let s = ws.size_km;
     let n = if s <= 400.0 { s as usize } else { 400 };
@@ -1271,6 +1392,8 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         } else {
             vec![1.0; nn]
         };
+        let fr0 = (!ws.fronts.is_empty())
+            .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).1);
         let runoff = |k: usize| {
             let (x2, y2) = (((k % n) as f64 + 0.5) * kmpp, ((k / n) as f64 + 0.5) * kmpp);
             let e2 = f64::from(e_grid[k]).max(0.0);
@@ -1282,7 +1405,10 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * (fbm(x2 / (s * 0.4), y2 / (s * 0.4), sd + 7.0, 3) - 0.5)
                     * 2.0,
             );
-            let p = ws.p0 * reg * (1.0 + 0.5 * e2) * wind0[k] * (1.0 - inland_k * x2 / s);
+            let p = match &fr0 {
+                Some(fr) => ws.p0 * reg * (1.0 + 0.5 * e2) * fr[k],
+                None => ws.p0 * reg * (1.0 + 0.5 * e2) * wind0[k] * (1.0 - inland_k * x2 / s),
+            };
             let t = ws.t0 + lat * (y2 / s - 0.5) - 6.5 * e2;
             super::global::runoff_m(p, t)
         };
@@ -1304,7 +1430,11 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         Vec::new()
     };
     if v2 {
-        let wind = v2::moisture(&e_grid, &sea, n, kmpp);
+        let wind = if ws.fronts.is_empty() {
+            v2::moisture(&e_grid, &sea, n, kmpp)
+        } else {
+            fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).0
+        };
         let rain: Vec<f64> = (0..nn)
             .map(|k| wind[k] * (1.0 + 0.5 * f64::from(e_grid[k]).max(0.0)))
             .collect();
@@ -1368,6 +1498,9 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     } else {
         Vec::new()
     };
+    // with rain fronts (F): their rain, the drying inland already in
+    let rain_f = (v2 && !ws.fronts.is_empty())
+        .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).1);
     for j in 0..n {
         let mut trail: std::collections::VecDeque<f64> = std::collections::VecDeque::new();
         for i in 0..n {
@@ -1389,7 +1522,9 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * (fbm(x2 / (s * 0.4), y2 / (s * 0.4), sd + 7.0, 3) - 0.5)
                     * 2.0,
             );
-            p_grid[k] = if v2 {
+            p_grid[k] = if let Some(rf) = &rain_f {
+                (ws.p0 * reg * (1.0 + 0.5 * e2) * rf[k]) as f32
+            } else if v2 {
                 (ws.p0 * reg * (1.0 + 0.5 * e2) * rain_v2[k] * (1.0 - inland_k * x2 / s)) as f32
             } else {
                 (ws.p0 * reg * (1.0 + 0.5 * e2) / (1.0 + 0.9 * shadow) * (1.0 - inland_k * x2 / s))
@@ -2435,4 +2570,56 @@ fn edifice_at(g: &Edifice, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
         _ => g.h * exp(-pow((u - 0.85) / 0.18, 2.0)) - if u < 0.8 { g.h * 0.35 } else { 0.0 },
     };
     Some((hh, cov * YOUTH[g.age]))
+}
+
+#[cfg(test)]
+mod fronts_tests {
+    use super::*;
+
+    const BASE: &str = "G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5";
+
+    #[test]
+    fn rain_fronts_read_from_the_code() {
+        assert!(WorldSettings::parse(BASE).unwrap().fronts.is_empty());
+        let ws = WorldSettings::parse(&format!("{BASE}_FW70+S30w")).unwrap();
+        assert_eq!(ws.fronts.len(), 2);
+        assert_eq!(ws.fronts[0].from_deg, 270.0);
+        assert!((ws.fronts[0].share - 0.7).abs() < 1e-9);
+        assert_eq!(ws.fronts[1].from_deg, 180.0);
+        assert_eq!(ws.fronts[1].season, Some(Season::Winter));
+        let ws = WorldSettings::parse(&format!("{BASE}_FWSW1+NNE1")).unwrap();
+        assert_eq!(ws.fronts[0].from_deg, 247.5);
+        assert!((ws.fronts[1].share - 0.5).abs() < 1e-9);
+        for bad in ["FX50", "FW", "FW50q", "FW0"] {
+            assert!(
+                WorldSettings::parse(&format!("{BASE}_{bad}")).is_err(),
+                "{BASE}_{bad} should be refused"
+            );
+        }
+        assert!(WorldSettings::parse("S100_R3_T10_P900_C1_W1_Acollision_D0.6_FW100").is_err());
+    }
+
+    #[test]
+    fn air_followed_from_the_west_matches_the_rows() {
+        // a ridge across the middle: the turned grid must give the rows' answer
+        let (n, kmpp) = (64usize, 1.0);
+        let e: Vec<f32> = (0..n * n)
+            .map(|k| {
+                let i = (k % n) as f32;
+                (1.5 - ((i - 30.0) / 4.0).powi(2)).max(0.0)
+            })
+            .collect();
+        let sea = vec![0u8; n * n];
+        let rows = super::super::v2::moisture(&e, &sea, n, kmpp);
+        let (turned, u) = super::super::v2::moisture_dir(&e, &sea, n, kmpp, 1.0, 0.0, 1.0);
+        for k in 0..n * n {
+            assert!(
+                (rows[k] - turned[k]).abs() < 0.02,
+                "cell {k}: {} {}",
+                rows[k],
+                turned[k]
+            );
+        }
+        assert!(u[0] < 0.02 && u[n - 1] > 0.98);
+    }
 }
