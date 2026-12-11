@@ -1871,10 +1871,12 @@ fn canyons(
             continue;
         }
         let sk = sk as usize;
-        let dp = dep[sk];
-        if dp <= 0.0 {
+        if dep[sk] <= 0.0 {
             continue;
         }
+        // (a river already runs at the bottom of its canyon: digging it again left a wide flat
+        // floor at the water's level, stepped across the river: user, 11 Dec)
+        let dp = if river[sk] { 0.0 } else { dep[sk] };
         let (x, y) = pos(k);
         let ak = f64::from(a[sk]) * cell_km2;
         let la = (1.0 + ak / CANYON_AREA).log10();
@@ -1883,7 +1885,11 @@ fn canyons(
             (0.75 * geo.limestone + 0.3 * geo.soft + 0.85 * geo.crystalline + 0.75 * geo.volcanic)
                 .clamp(0.2, 0.9);
         // the floor: about 10 m each side of the axis, wider downstream
-        let fw = 0.008 + 0.014 * la;
+        let mut fw = 0.008 + 0.014 * la;
+        if river[sk] {
+            // a river's floor opens into flats and closes between walls
+            fw += 0.09 * smoothc(0.4, 0.7, fbm(x / 0.8, y / 0.8, sd + 1134.0, 2));
+        }
         // alcoves and spurs: the walls wander in and out by a quarter
         let dn = d * (1.0 + 0.5 * (fbm(x / 0.12, y / 0.12, sd + 1124.0, 2) - 0.5));
         // the floor is the stream's ground less the canyon's depth; the wall rises from it and

@@ -637,22 +637,59 @@ fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64, sd: f64) {
             continue;
         }
         let (z0, z1) = (f64::from(z), f64::from(e[k]));
-        let l = path.len() as f64 + 1.0;
-        for (s, &k) in path.iter().enumerate() {
-            let zs = (z0 + (z1 - z0) * (s as f64 + 1.0) / l).max(0.001);
-            let (i, j) = ((k % n) as i64, (k / n) as i64);
-            for dj in -4i64..=4 {
-                for di in -4i64..=4 {
-                    let (a, b) = (i + di, j + dj);
-                    if a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
+        // the river's way: the path of cells, eased out of the grid's eight directions and made
+        // to wander, and cut as a valley whose floor, sides and brinks change along it (user,
+        // 11 Dec: no straight trench with the same cliff on both sides)
+        let at = |k: usize| ((k % n) as f64 * gk, (k / n) as f64 * gk);
+        let mut raw = vec![at(start)];
+        raw.extend(path.iter().map(|&k| at(k)));
+        raw.push(at(k));
+        let m = raw.len();
+        let line: Vec<(f64, f64)> = (0..m)
+            .map(|s| {
+                let w = 5.min(s).min(m - 1 - s);
+                let (mut sx, mut sy) = (0.0, 0.0);
+                for q in &raw[s - w..=s + w] {
+                    sx += q.0;
+                    sy += q.1;
+                }
+                let c = (2 * w + 1) as f64;
+                let (x, y) = (sx / c, sy / c);
+                let end = smoothc(0.0, 6.0, s.min(m - 1 - s) as f64);
+                let o = |a: f64| 0.5 * end * (fbm(x / 1.1, y / 1.1, sd + SEED + a, 3) - 0.5);
+                (x + o(31.0), y + o(32.0))
+            })
+            .collect();
+        for s in 0..m - 1 {
+            let (a, b) = (line[s], line[s + 1]);
+            let (i, j) = (
+                ((a.0 + b.0) / (2.0 * gk)).round() as i64,
+                ((a.1 + b.1) / (2.0 * gk)).round() as i64,
+            );
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let l2 = (dx * dx + dy * dy).max(1e-12);
+            for dj in -10i64..=10 {
+                for di in -10i64..=10 {
+                    let (p, q) = (i + di, j + dj);
+                    if p < 0 || q < 0 || p >= n as i64 || q >= n as i64 {
                         continue;
                     }
-                    let q = b as usize * n + a as usize;
-                    if sea[q] != 0 {
+                    let q = q as usize * n + p as usize;
+                    if sea[q] != 0 || q == start {
                         continue;
                     }
-                    let d = ((di * di + dj * dj) as f64).sqrt() * gk;
-                    let side = zs + 0.16 * d + 0.9 * d * d;
+                    let (x, y) = at(q);
+                    let t = (((x - a.0) * dx + (y - a.1) * dy) / l2).clamp(0.0, 1.0);
+                    let d = ((x - a.0 - dx * t).powi(2) + (y - a.1 - dy * t).powi(2)).sqrt();
+                    let zs = (z0 + (z1 - z0) * (s as f64 + t) / (m as f64 - 1.0)).max(0.001);
+                    // (the floor is at least a cell wide each way, so the way stays open)
+                    let o = |l: f64, a: f64, r: i32| {
+                        smoothc(0.25, 0.75, fbm(x / l, y / l, sd + SEED + a, r as _))
+                    };
+                    let far = (d - 0.08 - 0.12 * o(1.4, 33.0, 2)).max(0.0);
+                    let side = zs
+                        + (0.06 + 0.34 * o(0.9, 34.0, 3)) * far
+                        + (0.1 + 0.9 * o(1.7, 35.0, 2)) * far * far;
                     if side < f64::from(e[q]) {
                         e[q] = side as f32;
                     }
@@ -744,13 +781,15 @@ pub fn fold(g: &Global, x: f64, y: f64, e: f64, rock: u8, slope: f64, sd: f64) -
     let nz = |sc: f64, o: f64| 2.0 * fbm(x / sc, y / sc, sd + SEED + o, 3) - 1.0;
     // the cliff's place in the bed wavers along it: couloirs and ribs (the bed's top does not:
     // a wavering top left a shelf and a second rise behind the rim; user, 10 Dec)
-    let uc = 0.36 + 0.1 * nz(0.45, 9.0) + 0.07 * nz(0.18, 10.0);
+    let uc = 0.36 + 0.13 * nz(0.45, 9.0) + 0.08 * nz(0.18, 10.0);
     let cut = smoothc(hb - 0.004, hb + 0.004, e);
     // the band's strength wavers a little along the edge (the bed is not as hard everywhere)
     let ks = k
         * c
         * smoothc(0.15, 0.35, slope)
-        * (0.75 + 0.5 * fbm(x / 0.5, y / 0.5, sd + SEED + 8.0, 2)).min(1.0);
+        * (0.75 + 0.5 * fbm(x / 0.5, y / 0.5, sd + SEED + 8.0, 2)).min(1.0)
+        // (and here and there the rim has worn back to a slope that can be walked: user, 11 Dec)
+        * smoothc(0.33, 0.45, fbm(x / 1.2, y / 1.2, sd + SEED + 36.0, 2));
     let (lo, hi) = (hb - 0.5 * tb, hb + 1.1 * tb);
     let u = (e - lo) / (hi - lo);
     if u > 1.0 {

@@ -1047,11 +1047,15 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                 TROUGH => {
                     // spurs and bays along the walls, steeper here and gentler there
                     let bay = 0.16 * (fbm(x / 0.45, y / 0.45, v.sd + 978.0, 3) - 0.5);
-                    let lean2 = 0.7 + 0.6 * fbm(x / 0.8, y / 0.8, v.sd + 979.0, 2);
+                    let lean2 =
+                        0.3 + 1.4 * smoothc(0.3, 0.7, fbm(x / 0.8, y / 0.8, v.sd + 979.0, 2));
                     let x2 = lean2 * (da - hw - fw + bay * smoothc(0.0, 0.06, fw)).max(0.0);
                     // a U: the wall curves up from the floor
                     // (the floor leans to a steep river, so side streams come down to it)
-                    let lean = 0.6 * ((a.z - b.z) / l2.sqrt().max(1e-6)).clamp(0.0, 0.1);
+                    // (and rises unevenly to the foot of the sides: old banks, slope wash)
+                    let lean = 0.004
+                        + 0.04 * smoothc(0.35, 0.7, fbm(x / 0.5, y / 0.5, v.sd + 982.0, 2))
+                        + 0.6 * ((a.z - b.z) / l2.sqrt().max(1e-6)).clamp(0.0, 0.1);
                     let in_floor = (d - hw).clamp(0.0, fw);
                     let u = f64::from(o.rl);
                     let steep = 0.12 + 0.3 * fbm(x / 0.6, y / 0.6, v.sd + 980.0, 3);
@@ -1060,7 +1064,7 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                         + 0.002
                         + lean * in_floor
                         + u * (3.0 * x2 * x2 + 0.1 * x2)
-                        + (1.0 - u) * (steep * x2 + 4.0 * far * far);
+                        + (1.0 - u) * (steep * x2 * x2 / (x2 + 0.1) + 4.0 * far * far);
                     // its brink rounds into the slope above, no hard edge
                     let prof = prof + soft;
                     let w = 0.06 * smoothc(0.01, 0.1, prof - z);
@@ -1089,9 +1093,10 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                 FLOODPLAIN => {
                     let bay = 0.1 * (fbm(x / 0.45, y / 0.45, v.sd + 978.0, 3) - 0.5);
                     let x2 = (da - hw - fw + bay * smoothc(0.02, 0.1, fw)).max(0.0);
-                    let rise = 0.002 * ((d - hw).max(0.0) / fw.max(0.02)).min(1.0);
+                    let bump = smoothc(0.35, 0.7, fbm(x / 0.5, y / 0.5, v.sd + 982.0, 2));
+                    let rise = (0.002 + 0.006 * bump) * ((d - hw).max(0.0) / fw.max(0.02)).min(1.0);
                     let steep = 0.15 + 0.4 * fbm(x / 0.3, y / 0.3, v.sd + 981.0, 2);
-                    let prof = z + 0.0015 + rise + steep * x2 + soft;
+                    let prof = z + 0.0015 + rise + steep * x2 * x2 / (x2 + 0.06) + soft;
                     hi = hi.min(cut_low(prof));
                     out.flat = out
                         .flat

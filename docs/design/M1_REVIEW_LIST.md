@@ -13,7 +13,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 0 | Quick checks | all | all | done |
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 9 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
-| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 7 |
+| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 8 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
 | 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 8 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands | 5 |
@@ -97,7 +97,8 @@ Valley scale. Mechanic: the course of rivers, and the ground they shape.
 | C4 | Gorge walls have notches where side streams enter | gorges | Temperate 53 49 * | W4 |
 | C5 | Alluvial fans are thin and hard to see under forest; bigger ones may block side streams | valley sides | Temperate 32 34 * | W3 |
 | C6 | Floodplains barely change ground that was already flat (low value) | lowland | Temperate 87 24 * | W6 |
-| C7 | Rivers with sharp corners and dead regular bends | valley floors | Temperate 57 79 (4 km) | new |
+| C8 | A straight rim and wall about 400 m long, and a round hill ringed by a cliff (a limestone summit) | folded limestone | Temperate 60.9 85.8 (3 km); 53.7 89.9 (12 km) | new |
+| C9 | The biggest lowland rivers lost some bends when bends were varied: check against C1 | lowland | Flat temperate 2 64 44 (4 km) | new |
 
 ## D. Glaciers and frozen ground
 
@@ -177,4 +178,5 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | W53 | Waterfall density kept (user, 288) |
 | W72, W73 | Tarns dropped for glacial lakes (user, 305) |
 | A0 | Flat rock plates against massifs and in the cold: built 11 Dec, waits for the user to see it |
+| C7 | Rivers with sharp corners and dead regular bends; straight valleys and rims; flat stepped canyon floors: built 11 Dec (316), waits for the user to see it |
 | W10, W13, W25, W33, W38, W69 | Fixed by later work: see the quick checks above |
