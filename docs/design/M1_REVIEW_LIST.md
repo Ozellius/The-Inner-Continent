@@ -10,13 +10,13 @@ Large scale first, because a change to the relief redoes everything that lies on
 
 | Step | Group | Scale | Terrain | Items |
 |---|---|---|---|---|
-| 0 | Quick checks: probably fixed already | all | all | 9 |
-| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 8 |
+| 0 | Quick checks | all | all | done |
+| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 10 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 6 |
-| 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 5 |
-| 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 7 |
-| 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands | 4 |
+| 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
+| 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 8 |
+| 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands | 5 |
 | 7 | G. Map drawing | drawing only | all | 8 |
 
 For each group: one set of before and after pictures, then one commit. Windows marked * were noted before later changes to the relief: find the place again if nothing shows there.
@@ -41,21 +41,21 @@ For each group: one set of before and after pictures, then one commit. Windows m
 | Flat temperate 2 | `G3_S100_R1_T12_P700_C1_W6_Astable_D0.6_Y0.5` |
 | Flat tropical | `G3_S100_R1_T25_P2400_C1_W6_Astable_D0.6_Y0.5` |
 
-## 0. Quick checks
+## 0. Quick checks (done 11 Dec)
 
-Later work probably fixed these. One picture each: close it, or move it to its group.
+Checked by Claude on one picture each; the user has not reviewed the pictures.
 
-| # | What to check | Why it is probably fixed | Where | Was |
-|---|---|---|---|---|
-| 0.1 | Ice caps with domes and nunataks, hanging glaciers; no open lake under the ice | Built or fixed in the glacier passes (305 to 309) | Temperate 48 75 (8 km) | W10 |
-| 0.2 | No stream line across a glacier | No stream is routed on ice (261) | Temperate 50 82 * | W13 |
-| 0.3 | No bumps through the ice, no stepped ice edge | Ice smoothed (309) | Temperate 53 49 *, 48 75 | W14, W25 |
-| 0.4 | High walls have gullies and spurs, not smooth faces | The 20 m erosion came after the note (257) | Warm G2 40 71 | W19 |
-| 0.5 | Washes crossing mesas show no bright notched banks | The stream routing came after the note (257) | Desert G2 62 36 | W33 |
-| 0.6 | No 20 m blocks at close zoom | Smooth drawing (262) | Warm G2 41 72 (1 km) | W34 |
-| 0.7 | Badlands look right in a wetter world | Never seen there; needs one bake | Warm G2 52 96 * | W38 |
-| 0.8 | Lagoon marsh keeps to low ground; no lagoon beside sea cliffs | Marsh rule built (299) | Flat temperate 8 95 (4 km) | W69 |
-| 0.9 | About 13% of a -2 °C world lies under ice: plausible? | Glaciers rebuilt since | Cold G2, ice counts and 44 86 * | W9 |
+| # | Checked | Result | Was |
+|---|---|---|---|
+| 0.1 | Ice caps with domes and nunataks, hanging glaciers | Fixed, closed | W10 |
+| 0.2 | Stream lines across glaciers | Fixed, closed: one point on ice out of about 8000 on five places | W13 |
+| 0.3 | Bumps through the ice; stepped ice edges | Edges fixed (W25 closed); bumps remain: D5 | W14, W25 |
+| 0.4 | High walls without gullies | Not fixed: E8 | W19 |
+| 0.5 | Notched banks on mesas | Fixed, closed | W33 |
+| 0.6 | 20 m blocks at close zoom | Better; lake shores and forest edges still show steps: G8 | W34 |
+| 0.7 | Badlands in a wetter world | Look right, closed | W38 |
+| 0.8 | Lagoon marsh, lagoons by sea cliffs | Fixed where checked, closed | W69 |
+| 0.9 | Ice share of the -2 °C world | About 35% of the land (16 sample places), not 13%: D6 | W9 |
 
 ## A. Where things go, and how regions meet
 
@@ -63,6 +63,7 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
+| A0 | **First: flat rock plates in the wrong place** (user, 11 Dec). The mesa rule only asks for limestone or soft rock, little rain and some relief. It has no test for warmth, height or nearness of a massif, so it stacks level beds on high, cold slopes against crystalline massifs, and it keeps the folds out of there. Mesas belong in hot, worn-down country; by a massif the beds should be tilted or folded, breached and crumbled | limestone by crystalline massifs | Temperate 50 82 (5 km), 53 49 (5 km) | new |
 | A1 | **Sharp lines between regions.** Wetland kinds change along a line; tilted badland beds stop dead; the wind turns in steps, so two dune patterns overlap in a band | wet lowland, badlands, dunes | Desert G2 27 69 (badlands); any large dune sea | W28, W35, W64 |
 | A2 | **Landforms on ground that does not suit them.** Rock rings cut by the sea; desert ridges on slopes and among mesas; volcano cones on steep slopes or in deep valleys | desert, coast, volcanoes | Desert G2 30 3, 64 7; Volcano G2 76 54, 51 45 (4 km) | W40, W41, W49 |
 | A3 | Valley styles (gorge, trough, floodplain, gravel) were tuned on a few worlds: check more climates | all | style counts per world | W7 |
@@ -71,6 +72,7 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 | A6 | Few sand rivers where rivers rise in wet highlands | savanna | Savanna G2 | W56 |
 | A7 | Few waterfalls in cold worlds with seasonal rivers | cold | Cold | W52 |
 | A8 | Mountains of hot lands may take autumn colours: the season reads temperature only, with no test for the tropics (found in the code, not seen yet) | tropical mountains | to find | new |
+| A9 | A dune face with a straight edge | dunes | Desert G2 65 36 (2 km) | new |
 
 ## B. Lakes
 
@@ -107,7 +109,8 @@ Valley scale. Mechanic: ice, and what it leaves.
 | D2 | Old moraine arcs are often broken pieces, and steep narrow valleys hardly show any | glacial valleys | Temperate 28 62 (5 km), 53 76 (6 km) | new |
 | D3 | No glacier tongues covered in grey rubble | big glaciers | any big loaded glacier | W16 |
 | D4 | Drained basins and pingos are hard to see; a small grey shard shows on the ice at a glacier end (Temperate 48 47 *) | permafrost | Cold G2 | W12 |
-| D5 | Snow is not drawn, so winter shows only bare trees and pale grass. Proposed: move to M5, with weather and seasons | all | any winter picture | new |
+| D5 | Small bumps and dents show on the ice; short bits of river start and stop along the ice edge | glaciers | Temperate 53 49 (5 km); Warm G2 41 72 (1 km) | W14, new |
+| D6 | A -2 °C world has about 35% of its land under ice: to judge | glaciers | Cold G2 44 86 (8 km) | W9 |
 
 ## E. Cliffs and rock
 
@@ -122,6 +125,7 @@ Place scale. Mechanic: one rule turns steep ground into cliffs and bare rock eve
 | E5 | Schist is drawn as granite | mountains | any crystalline massif | W2 (rest) |
 | E6 | Dolines are single 20 m pits that barely show in the relief | karst | Warm G2 19 58 | W43 |
 | E7 | Karst shapes still missing: pitted bare plateaus (polygonal karst), dry valleys cut into the relief | karst | limestone windows | W44 (part) |
+| E8 | High walls are too smooth: few gullies and spurs | high mountains | Warm G2 40 71 (5 km) | W19 |
 
 ## F. Ground cover and seasons
 
@@ -133,6 +137,7 @@ Place scale. Mechanic: what grows where.
 | F2 | Peat mire covers nearly all flat cold plains (83%), with twice the Atlas's open water | mire | Flat cold 93 72 (4 km) | W61 |
 | F3 | The mangrove's edge and creeks look regular | hot coast | Mangrove G2 14 46 (8 km) | W57 |
 | F4 | Badland details not built: dark solid washes, hoodoos, turf and pines on wetter flats | badlands | Desert G2 27 69 | W37 |
+| F5 | Marsh on a slope above sea cliffs | coast | Flat temperate 10 97 (2 km) | new |
 
 ## G. Map drawing
 
@@ -146,8 +151,8 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | G4 | Plunge pools are plain blobs | waterfalls | Falls G2 30 30, close up | W51 |
 | G5 | Gravel dots look brownish | gravel beds | Cold G2 89 20 * | W5 |
 | G6 | The world overview does not show seasonal rivers | all | world overview of Savanna G2 | W58 |
-| G7 | Tint strength was set by eye: look again once map markers are drawn on top. Proposed: move to M3 | all | every picture | W8 |
-| G8 | Pictures are picked by hand from a few worlds: an automatic scan would find odd places sooner | tool | none | P1 |
+| G7 | Pictures are picked by hand from a few worlds: an automatic scan would find odd places sooner | tool | none | P1 |
+| G8 | Lake shores and forest edges show 20 m steps close up | all | Warm G2 41 72 (1 km) | W34 |
 
 ## Moved to a later step
 
@@ -155,6 +160,8 @@ Drawing only: the world does not change. Last, since the groups above change wha
 |---|---|---|
 | Springs and resurgences, shafts | 2d (sites) | W44 (part) |
 | Waterfall height labels on hover | M2 and later (client) | W54 |
+| Tint strength, set by eye: look again once map markers are drawn on top (user, 11 Dec) | M3 | W8 |
+| Snow is not drawn, so winter shows only bare trees and pale grass (user, 11 Dec) | M5 (weather and seasons) | new |
 
 ## Closed
 
@@ -169,3 +176,4 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | W45 | Dry limestone hollows carry no marsh (272) |
 | W53 | Waterfall density kept (user, 288) |
 | W72, W73 | Tarns dropped for glacial lakes (user, 305) |
+| W10, W13, W25, W33, W38, W69 | Fixed by later work: see the quick checks above |
