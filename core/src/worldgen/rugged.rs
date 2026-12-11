@@ -20,7 +20,7 @@
 
 use super::global::{Global, cubic};
 use super::js::{atan2, hypot, smoothc};
-use super::landforms::gap;
+use super::landforms::{gap, gap_dug};
 use super::noise::{fbm, h2, rid, steer};
 use super::rivers::Network;
 
@@ -352,7 +352,11 @@ pub fn at(r: &Rugged, g: &Global, net: &Network, x: f64, y: f64) -> RAt {
         return RAt::default();
     }
     // water first: nothing changes by streams, drainage lines, lakes and the sea
-    let open = gap(g, net, x, y, add.abs());
+    let open = if add < 0.0 {
+        gap_dug(g, net, x, y, -add)
+    } else {
+        gap(g, net, x, y, add)
+    };
     let add = add * (1.0 - open);
     let gully = gully * (1.0 - open);
     // bare rock: steep faces (the slope of the 100 m surface, a lower threshold than elsewhere),

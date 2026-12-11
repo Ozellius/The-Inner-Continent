@@ -266,6 +266,17 @@ pub fn gap(g: &Global, net: &Network, x: f64, y: f64, h: f64) -> f64 {
     1.0 - smoothc(GAP_IN, out, d)
 }
 
+/// The gap for ground that is dug, not raised: on streams, lakes and sea only. A drainage line
+/// may be dug with its sides (left out, it stands as a narrow ridge down the middle of its own
+/// hollow: user, 11 Dec).
+pub fn gap_dug(g: &Global, net: &Network, x: f64, y: f64, h: f64) -> f64 {
+    if water_near(g, x, y, 0.03) {
+        return 1.0;
+    }
+    let out = GAP_IN + (GAP_OUT - GAP_IN).max(3.0 * h);
+    1.0 - smoothc(GAP_IN, out, stream_distance(net, x, y, out))
+}
+
 /// Places the landforms of a world (`sd`: the world's stream base, as for the global pass).
 pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
     let size = g.n as f64 * g.m / 1000.0;

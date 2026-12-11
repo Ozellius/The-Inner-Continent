@@ -93,6 +93,8 @@ pub struct Global {
     pub fold_t: Vec<f32>,
     /// How far the folded bed's rim is a cliff (1) rather than a collapsed slope (0).
     pub fold_c: Vec<f32>,
+    /// Ground carved by the old glaciers (0 to 1): glacial.rs.
+    pub glac: Vec<f32>,
     /// Volcanoes at their real size and the lava flows of the young ones (2c-4d).
     pub volc: super::volcano::Volc,
     /// The volcanoes' radial ravines sampled at 100 m, km deep: in the surface, so rivers are
@@ -652,8 +654,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         w.version >= 3,
     );
     // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
+    let mut glac = vec![0f32; nn];
     let ice_lakes = super::glacial::carve(
-        &mut e, &mut ice, &sea, &lith, &folds.k, &t, &t_at, n, gk, sd,
+        &mut e, &mut ice, &mut glac, &sea, &lith, &folds.k, &t, &t_at, n, gk, sd,
     );
     // small vents and calderas stand on the eroded ground (Proposed): the 100 m erosion runs on
     // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
@@ -958,6 +961,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         fold_hb: folds.hb,
         fold_t: folds.t,
         fold_c: folds.c,
+        glac,
     }
 }
 

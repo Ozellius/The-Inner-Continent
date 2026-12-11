@@ -923,19 +923,7 @@ pub fn cell_stage(
     }
     // cold features (2c-4a): cirques and basins cut, moraines, banks and pingos raised, glacier
     // ice on top; no stream is drawn under the ice
-    let ca = cold::at(
-        &lf.cold,
-        g,
-        x,
-        y,
-        e,
-        if lake_level < f64::MAX {
-            lake_level
-        } else {
-            f64::MIN
-        },
-        ra.rock,
-    );
+    let ca = cold::at(&lf.cold, g, x, y, e, ra.rock);
     // a lake the ice does not reach after all stays open, at the glacier's margin
     if frozen_lake && ca.ice == 0 {
         return plain(lake_level, LAKE, rock);
@@ -989,6 +977,11 @@ pub fn cell_stage(
     }
     // tarns and thaw lakes
     if let (DRY, 0, Some(level)) = (water, ca.ice, ca.pond) {
+        e = level;
+        water = POND;
+    }
+    // (a meltwater lake takes its stream in: no channel is drawn across it)
+    if let (STREAM | SEASONAL | RIVER, 0, Some(level)) = (water, ca.ice, ca.pond) {
         e = level;
         water = POND;
     }

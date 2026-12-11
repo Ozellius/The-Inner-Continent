@@ -434,6 +434,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_BAD
     } else if lap_m > 0.0 {
         G_LAP
+    } else if s.moraine {
+        // (rubble lies over the rock: no cliff is drawn on a moraine, user, 11 Dec)
+        G_MORAINE
     } else if rock_m > 0.0 {
         G_ROCK
     } else if s.talus && !covered && !s.wet_cell {
@@ -446,8 +449,6 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_SAND
     } else if s.bed || s.outwash {
         G_GRAVEL
-    } else if s.moraine {
-        G_MORAINE
     } else if wet_part == super::wetlands::FLAT {
         G_CLAYFLAT
     } else if wet_part == super::wetlands::MARSH {

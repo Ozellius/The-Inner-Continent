@@ -447,7 +447,22 @@ fn erode_block(
             (y0 + j) as f64 * CELL_KM + CELL_KM / 2.0,
         );
         let free = smoothc(0.0, 0.2, lf.cold.ice_dist(g, wx, wy));
-        ek[k] = e * free;
+        // (the walls and heads of glacial valleys are young: ice-smoothed rock, few gullies; user,
+        // 11 Dec: no star of gullies in a cirque)
+        let young = match g
+            .lith
+            .get((wy * 1000.0 / g.m) as usize * g.n + ((wx * 1000.0 / g.m) as usize).min(g.n - 1))
+        {
+            Some(&v2::CRYSTALLINE) => super::global::cubic(
+                &g.glac,
+                g.n,
+                wx * 1000.0 / g.m - 0.5,
+                wy * 1000.0 / g.m - 0.5,
+            )
+            .clamp(0.0, 1.0),
+            _ => 0.0,
+        };
+        ek[k] = e * free * (1.0 - 0.75 * young);
         // in mesa country hillslopes wear slowly (Atlas: caps last, buttes stand alone);
         // explicit diffusion is stable under 0.25
         dk[k] = (D * (1.0 - 0.6 * f64::from(c.mk)) * e).min(0.24) * free;
@@ -750,9 +765,18 @@ pub fn build_from(
                 .count();
             let karst = lime * 10 > grp.len() * 4 && grp.len() < 700;
             // no pond in badlands: the clay sheds water and the washes drain (geology model)
+            // nor on high crystalline crests: their lakes are the glacial valleys' (user, 11 Dec)
+            let gc = (y * 1000.0 / g.m) as usize * g.n + (x * 1000.0 / g.m) as usize;
+            let high = cells[s].rock == v2::CRYSTALLINE
+                && cells[s].e > 1.5
+                && g.relief.get(gc).is_some_and(|&r| r > 0.4);
             let in_bad = grp.iter().any(|&k| bad.zone[k as usize]);
-            let pond =
-                dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0 && !karst && !in_bad;
+            let pond = dry_k(p) < 0.5
+                && n_deep >= POND_CELLS
+                && cells[s].ice == 0
+                && !karst
+                && !in_bad
+                && !high;
             // a salt pan: the flat floor of a closed hollow in desert, away from the dunes
             // (Atlas panM: no salt in the corridors between dunes)
             // a salt pan (design: closed hollows become pans where washes end): a real basin,

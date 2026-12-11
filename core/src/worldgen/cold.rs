@@ -297,11 +297,6 @@ fn run_max(peak: f64) -> f64 {
     (RUN_K * peak.max(0.0).powf(0.6)).clamp(0.15, RUN_MAX)
 }
 
-/// The last cold age's ice thickness from its flux, km (today's law, without the snout cut).
-fn old_thick(fp: f64) -> f64 {
-    (4.0 + 3.2 * (fp / C20).powf(0.35)).min(150.0) / 1000.0
-}
-
 fn tongue(ft: f64) -> (f64, f64) {
     let i = ft / C20;
     let wd = WD_K * ft.max(1e-6).powf(0.3);
@@ -881,7 +876,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 x: cx,
                 y: cy,
                 a: rl,
-                b: rl * 0.85,
+                b: rl * (0.55 + 0.35 * h2(si as f64, 5.0, sd + 865.0)),
                 ang: atan2(dy, dx),
                 level: pt(out).z,
                 pingo: 0.0,
@@ -1388,11 +1383,10 @@ fn cut(b: Option<(f64, f64)>, e: f64) -> f64 {
     }
 }
 
-/// The cold features at a point with ground height e (km, after the valleys). `keep` is the
-/// lowest level a trough may cut to there (a lake's level nearby), km.
+/// The cold features at a point with ground height e (km, after the valleys).
 /// `bare`: bare rock of the rugged mountains there (0 to 1): arêtes, horns and knife-edge crests
 /// are too steep to hold snow.
-pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) -> CAt {
+pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
     let mut o = CAt {
         lo: f64::MIN,
         hi: f64::MAX,
@@ -1415,12 +1409,7 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
     let (mut un, mut serac, mut rn) = (9.0f64, false, 0.0);
     // the nearest tongue point for the moraines: (point, distance, side, line)
     let mut near: Option<(IPoint, f64, f64, usize)> = None;
-    // the trough: its floor level from the line points nearest the point, weighted
-    // e^(-(d - dmin) / 5 m) over all lines (never the lowest segment in reach: on a steep
-    // valley the floor a little downstream lies far lower, and would cut the whole valley
-    // side), its shape from the nearest one
-    let (mut fw, mut fs) = (0.0, 0.0);
-    let mut tn: Option<(f64, f64, f64, f64)> = None; // (d, wt, kt, fp)
+    // (the old ice's valleys are in the 100 m ground: glacial.rs)
     for &li in &c.lindex[t] {
         let p = &c.lines[li as usize].pts;
         for s in 0..p.len() - 1 {
@@ -1443,24 +1432,6 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
             let d = hypot(x - a.x - dx * tt, y - a.y - dy * tt);
             let lerp = |u: f64, v: f64| u + (v - u) * tt;
             let z = lerp(a.z, b.z);
-            let (wt, kt) = (lerp(a.wt, b.wt), lerp(a.kt, b.kt));
-            if kt > 0.0 && d < wt {
-                let d0 = tn.map_or(d, |q| q.0.min(d));
-                if let Some(q) = tn
-                    && d < q.0
-                {
-                    // a nearer point: the weights so far shrink
-                    let k = ((d - q.0) / 0.005).exp();
-                    fw *= k;
-                    fs *= k;
-                }
-                let w = (-(d - d0) / 0.005).exp() * l2.sqrt();
-                fw += w;
-                fs += w * z;
-                if tn.is_none_or(|q| d < q.0) {
-                    tn = Some((d, wt, kt, lerp(a.fp, b.fp)));
-                }
-            }
             let ow = lerp(a.ow, b.ow);
             if ow > 0.0 && d < ow {
                 o.outwash = true;
@@ -1497,19 +1468,6 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
             }
         }
     }
-    if let Some((d, wt, kt, fp)) = tn
-        && fw > 0.0
-    {
-        let fl = (fs / fw + 0.001).max(keep + 0.0005);
-        if e > fl {
-            let u = ((d / wt - 0.3) / 0.7).max(0.0);
-            // no deeper than the old ice could carve (about 0.6 of its thickness): a small old
-            // glacier leaves a shallow trough, not a trench
-            let deep = (e - fl).min(0.6 * old_thick(fp));
-            let tg = e - deep * (1.0 - u.powf(2.2).min(1.0));
-            o.hi = o.hi.min(e + kt * (tg - e));
-        }
-    }
     let e1 = e.min(o.hi);
     // thaw lakes and meltwater lakes: water inside, a bank around; drained floors and
     // pingos
@@ -1521,9 +1479,16 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
         let wob = if b.kind == THAW || b.kind == DRAINED {
             0.1
         } else {
-            0.15
+            0.0
         };
-        let d = hypot(u, v) * (1.0 + wob * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5));
+        // (a meltwater lake has bays and points, not a round shore)
+        let bays = if b.kind == PROGLACIAL {
+            1.1 * (fbm(x / (1.1 * b.a), y / (1.1 * b.a), c.sd + 843.0, 3) - 0.5)
+        } else {
+            0.0
+        };
+        let d = hypot(u, v)
+            * (1.0 + bays.max(-0.25) + wob * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5));
         if d < 1.0 {
             if b.kind == DRAINED {
                 o.hi = o.hi.min(b.level + 0.0003);
@@ -1597,10 +1562,13 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
                 let bend = 1.0
                     + smoothc(0.15, 0.7, p.turn.abs())
                         * if side * p.turn < 0.0 { 1.1 } else { -0.35 };
-                let wm = (0.8 + 2.6 * p.load) * bend.max(0.6);
+                // (wide and low: a ridge, not a wall; none piled on a steep wall, only rubble)
+                let wm = (2.0 + 2.6 * p.load) * bend.max(0.6);
+                let slope = hypot(ex, ey);
                 let u = (dm - 0.5 - wm) / wm;
                 if u.abs() < 1.0 {
-                    let hm = (3.0 + 30.0 * p.load)
+                    let hm = (4.0 + 14.0 * p.load)
+                        * smoothc(1.0, 0.45, slope)
                         * bend
                         * (0.8 + 0.4 * h2(li as f64, 7.0, c.sd + 863.0))
                         / 1000.0;
@@ -1609,6 +1577,11 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
                     if add > 0.0 {
                         o.lo = o.lo.max(e1 + add);
                     }
+                }
+                // the rubble the ice left on its walls as it thinned
+                let strip = 2.0 + 4.0 * fbm(x / 0.15, y / 0.15, c.sd + 864.0, 2);
+                if dm < strip && rise < 0.06 && slope < 1.3 {
+                    o.moraine = true;
                 }
             }
         }
