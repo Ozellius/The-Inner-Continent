@@ -1,0 +1,24 @@
+ID,Name,Species mix,Site,T min (°C),T max (°C),P min (mm),P max (mm),Weight
+none,no shrubs,,none,0,0,0,0,0
+creepingbirch,creeping birch and willow,S16:60; S17:20; S01:20,tundra,-14,4,200,4000,1.1
+crowheather,crow heather and leather berry,S15:45; S18:40; S02:15,tundra,-16,6,200,4000,1
+deermoss,deer moss,G18:60; S18:25; S17:15,tundra,-16,2,100,900,0.8
+groundwillow,ground willow,S17:65; S16:20; S15:15,tundra,-16,3,250,4000,0.9
+bluestain,bluestain and keeping berry,S01:65; S02:25; S04:10,tundra,-5,8,400,4000,0.9
+bogcranberry,bog cranberry and marsh tea,S23:45; S13:35; H24:20,heath,-12,9,200,6000,1
+cloudberry,cloudberry and false marsh tea,S12:50; S14:25; H24:25,heath,-12,5,200,6000,0.9
+gale,gale myrtle,S22:65; S23:20; H24:15,heath,3,18,300,6000,1
+coldscrub,bluestain and juniper scrub,S01:40; S04:30; S16:30,scrub,-12,4,150,4000,1
+juniper,smoke juniper and rose,S04:50; S05:25; S03:25,scrub,0,10,300,4000,1
+hazel,fat hazel and elder,T10:60; S06:25; S08:15,scrub,4,13,600,4000,1
+thornscrub,hedge thorn and bramble,S09:45; S11:35; S10:20,scrub,6,15,500,4000,1
+gorse,honey gorse,S24:65; S11:20; S09:15,scrub,8,15,650,4000,0.8
+peashrub,pea shrub and dwarf almond,S21:45; S19:30; S20:25,scrub,0,14,120,600,1
+mastic,gum mastic and bride myrtle,S27:40; S26:25; S25:20; S29:15,scrub,12,21,300,1300,1
+saltbush,salt bush and camel thorn,S30:55; S31:45,scrub,8,36,0,320,1
+hookthorn,hook thorn and tick bean,S33:60; S34:40,scrub,18,36,250,1500,1
+seedbanana,seed banana and tick bean,S35:55; S34:45,scrub,18,36,1300,6000,1
+woolmonk,wool monk and cloud blueberry,S36:55; S37:45,highland,-6,18,700,6000,1
+huskcherry,husk cherry and cloud blueberry,S38:50; S37:50,highland,8,22,700,6000,0.8
+tola,tola bush,S32:100,highland,-6,20,50,800,1
+lavaberry,lava berry,S41:100,volcanic,-4,32,200,6000,0.9

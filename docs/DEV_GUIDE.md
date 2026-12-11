@@ -101,5 +101,5 @@ Design entry → data rows and schema → core → client → tests → sandbox 
 
 ## Forest stands and seasons (2c-5)
 
-- Core: `stands.rs` gives each wooded cell its stand, a row of `data/source/world/forest_stands.csv` (its row order is the code: only append). Trees' colour calendar: `tree_calendar.csv`.
+- Core: `stands.rs` gives each wooded cell its stand, a row of `data/source/world/forest_stands.csv` (its row order is the code: only append). Trees' colour calendar: `tree_calendar.csv`. Shrub stands of tundra, heath and scrub: `shrub_stands.csv` and `shrub_calendar.csv`, on their own random streams. Grass colours: `ground_calendar.csv`; how the seasons shift with warmth and facing: `season_rules.csv`.
 - Review pictures: `node tools/parity/tiles.mjs <code> <x> <y> <count> --day=285` draws the season of that day of the year (196 by default; `--day=none` without stands). Colours: `tools/parity/season.mjs`.

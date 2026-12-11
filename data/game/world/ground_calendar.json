@@ -1,0 +1,58 @@
+[
+ {
+  "id": "grass-1",
+  "cover": "grass",
+  "day": 100,
+  "days_moved_per_day_late": 1,
+  "colour": "#CEC8B0"
+ },
+ {
+  "id": "grass-2",
+  "cover": "grass",
+  "day": 130,
+  "days_moved_per_day_late": 1,
+  "colour": "#D6E8B4"
+ },
+ {
+  "id": "grass-3",
+  "cover": "grass",
+  "day": 160,
+  "days_moved_per_day_late": 1,
+  "colour": "#C6DEA0"
+ },
+ {
+  "id": "grass-4",
+  "cover": "grass",
+  "day": 225,
+  "days_moved_per_day_late": -0.3,
+  "colour": "#C6DEA0"
+ },
+ {
+  "id": "grass-5",
+  "cover": "grass",
+  "day": 250,
+  "days_moved_per_day_late": -0.3,
+  "colour": "#D4DEA4"
+ },
+ {
+  "id": "grass-6",
+  "cover": "grass",
+  "day": 280,
+  "days_moved_per_day_late": -1,
+  "colour": "#D4DEA4"
+ },
+ {
+  "id": "grass-7",
+  "cover": "grass",
+  "day": 320,
+  "days_moved_per_day_late": -1,
+  "colour": "#D6C696"
+ },
+ {
+  "id": "grass-8",
+  "cover": "grass",
+  "day": 350,
+  "days_moved_per_day_late": -1,
+  "colour": "#CEC8B0"
+ }
+]

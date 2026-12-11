@@ -95,6 +95,21 @@ pub struct Snout {
     pub h: f64,
 }
 
+/// An arc the glacier left when it was longer: a low ridge across the valley, grown over, with a
+/// gap where each stream runs out (user, 11 Dec).
+pub struct OldArc {
+    /// Centre of the arc, downstream direction (unit), radius km.
+    pub x: f64,
+    pub y: f64,
+    pub dx: f64,
+    pub dy: f64,
+    pub r: f64,
+    /// Ridge height and half-width, km; a number of its own for its noises.
+    pub h: f64,
+    pub w: f64,
+    pub id: f64,
+}
+
 /// A cirque: a bowl under a peak, open down the slope (to the north for choice).
 pub struct Cirque {
     pub x: f64,
@@ -127,6 +142,8 @@ pub struct Basin {
 pub struct Cold {
     pub lines: Vec<ILine>,
     pub snouts: Vec<Snout>,
+    /// Old moraine arcs down the valley from today's glaciers.
+    pub olds: Vec<OldArc>,
     /// Medial moraines: debris bands on the ice below glacier junctions.
     pub medials: Vec<Vec<[f64; 2]>>,
     pub cirques: Vec<Cirque>,
@@ -148,6 +165,7 @@ pub struct Cold {
     lindex: Vec<Vec<u32>>,
     mindex: Vec<Vec<u32>>,
     sindex: Vec<Vec<u32>>,
+    oindex: Vec<Vec<u32>>,
     cindex: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
 }
@@ -208,6 +226,8 @@ const RUN_K: f64 = 1.2;
 const RUN_MAX: f64 = 8.0;
 /// How much wider the snout's lobe is than the tongue, at its very end.
 const SNOUT_LOBE: f64 = 0.6;
+/// How far down the valley the old moraine arcs reach, km.
+const OLD_FAR: f64 = 7.0;
 /// The convex front: the ice thins to nothing over its last stretch, km.
 const FRONT_L: f64 = 0.2;
 /// How far beside a tongue its moraines reach, km.
@@ -346,6 +366,7 @@ impl Cold {
         Cold {
             lines: Vec::new(),
             snouts: Vec::new(),
+            olds: Vec::new(),
             medials: Vec::new(),
             cirques: Vec::new(),
             basins: Vec::new(),
@@ -360,6 +381,7 @@ impl Cold {
             lindex: vec![Vec::new(); nt * nt],
             mindex: vec![Vec::new(); nt * nt],
             sindex: vec![Vec::new(); nt * nt],
+            oindex: vec![Vec::new(); nt * nt],
             cindex: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
         }
@@ -1022,6 +1044,56 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             let rb = rl * 1.5;
             mark(&mut c.bindex, nt, q, [cx - rb, cy - rb, cx + rb, cy + rb]);
         }
+        // the arcs left when the glacier was longer: one to three down the valley, at uneven
+        // distances, the far ones older and lower
+        let (mut far, mut k, mut cur) = (0.0, 0, path[0]);
+        let r1 = |q: f64| h2(si as f64 * 7.0 + q, 11.0, sd + 1860.0);
+        let mut want = 0.45 + 0.9 * r1(1.0);
+        while k < 3 {
+            let Some(nx) = next(&c.lines, cur.0, cur.1) else {
+                break;
+            };
+            let (a, b) = (pt(cur), pt(nx));
+            far += hypot(b.x - a.x, b.y - a.y);
+            cur = nx;
+            // (only down the valley the old ice filled, on land today's ice left)
+            if far > OLD_FAR || b.wt <= 0.0 || b.fp < PMIN {
+                break;
+            }
+            if far < want || b.th > 0.0 {
+                continue;
+            }
+            let q = k as f64 * 10.0;
+            want = far + 0.7 + 1.8 * r1(q + 2.0);
+            k += 1;
+            // (nor two glaciers' arcs at one place)
+            if r1(q + 3.0) < 0.2
+                || c.olds
+                    .iter()
+                    .any(|o| hypot(o.x + o.dx * o.r - b.x, o.y + o.dy * o.r - b.y) < 0.5)
+            {
+                continue;
+            }
+            let l = hypot(b.x - a.x, b.y - a.y).max(1e-9);
+            let (ux, uy) = ((b.x - a.x) / l, (b.y - a.y) / l);
+            let r = (b.wt * (0.4 + 0.6 * r1(q + 4.0))).clamp(0.16, 1.0);
+            let h = (0.012 + 0.034 * r1(q + 5.0)) * (0.6 + 0.4 * load) * (1.0 - 0.2 * k as f64);
+            let w = 0.04 + 0.06 * r1(q + 6.0);
+            let (ox, oy) = (b.x - ux * r, b.y - uy * r);
+            let id = c.olds.len() as u32;
+            c.olds.push(OldArc {
+                x: ox,
+                y: oy,
+                dx: ux,
+                dy: uy,
+                r,
+                h,
+                w,
+                id: f64::from(id),
+            });
+            let rb = r + w + 0.15;
+            mark(&mut c.oindex, nt, id, [ox - rb, oy - rb, ox + rb, oy + rb]);
+        }
         // the meltwater spreads gravel over the floor below
         for (j, &(lj, pj)) in path.iter().enumerate().skip(1).take(45) {
             let w = (wdk * 0.9).min(0.025 + 0.0025 * j as f64) * smoothc(45.0, 25.0, j as f64);
@@ -1524,7 +1596,15 @@ fn cut(b: Option<(f64, f64)>, e: f64) -> f64 {
 /// The cold features at a point with ground height e (km, after the valleys).
 /// `bare`: bare rock of the rugged mountains there (0 to 1): arêtes, horns and knife-edge crests
 /// are too steep to hold snow.
-pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
+pub fn at(
+    c: &Cold,
+    g: &Global,
+    x: f64,
+    y: f64,
+    e: f64,
+    bare: f64,
+    stream: impl Fn() -> f64,
+) -> CAt {
     let mut o = CAt {
         lo: f64::MIN,
         hi: f64::MAX,
@@ -1834,6 +1914,33 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, bare: f64) -> CAt {
     }
     if o.moraine {
         o.rub = rub;
+    }
+    // the arcs of the longer glacier: grown over, so no rubble shows
+    if o.ice == 0 && o.pond.is_none() {
+        for &q in &c.oindex[t] {
+            let m = &c.olds[q as usize];
+            let (dx, dy) = (x - m.x, y - m.y);
+            let d = hypot(dx, dy);
+            // (its arms die out up the valley)
+            let arm = smoothc(0.0, 0.45, (dx * m.dx + dy * m.dy) / d.max(1e-9));
+            let s = c.sd + m.id * 3.0;
+            let wob = 0.14 * (fbm(x / 0.3, y / 0.3, s + 1870.0, 3) - 0.5);
+            let u = (d + wob - m.r) / m.w;
+            if arm <= 0.0 || u.abs() >= 1.0 {
+                continue;
+            }
+            let (ex, ey) = grad(g, x, y, 0.06);
+            let worn = 0.5 + fbm(x / 0.2, y / 0.2, s + 1871.0, 2);
+            let add = m.h
+                * (1.0 - u * u).powi(2)
+                * arm
+                * worn.min(1.2)
+                * smoothc(0.7, 0.3, hypot(ex, ey));
+            if add > 0.0005 {
+                let add = add * smoothc(0.012, 0.06, stream());
+                o.lo = o.lo.max(e1 + add);
+            }
+        }
     }
     // ice-wedge polygons on flat permafrost (and drained floors)
     if o.ice == 0 && o.pond.is_none() {

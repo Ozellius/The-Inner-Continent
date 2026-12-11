@@ -177,6 +177,7 @@ pub fn write_tiles(
     let (mut trees, mut form) = (vec![0u8; m * m], vec![0u8; m * m]);
     let mut stand = vec![0u8; m * m];
     let mut rub = vec![0u8; m * m];
+    let mut shrub = vec![0u8; m * m];
     let (mut dune, mut slip) = (vec![0u8; m * m], vec![0u8; m * m]);
     let mut cliff = vec![0u8; m * m];
     let mut coast = vec![0u8; m * m];
@@ -225,6 +226,7 @@ pub fn write_tiles(
                     form[k] = t.form[b * CELLS + a];
                     stand[k] = t.stand[b * CELLS + a];
                     rub[k] = t.rub[b * CELLS + a];
+                    shrub[k] = t.shrub[b * CELLS + a];
                     dune[k] = t.dune[b * CELLS + a];
                     slip[k] = t.slip[b * CELLS + a];
                     cliff[k] = t.cliff[b * CELLS + a];
@@ -245,6 +247,7 @@ pub fn write_tiles(
     fs::write(dir.join("form.u8"), &form)?;
     fs::write(dir.join("stand.u8"), &stand)?;
     fs::write(dir.join("rub.u8"), &rub)?;
+    fs::write(dir.join("shrub.u8"), &shrub)?;
     // mean yearly temperature at each cell's height (flat ground), for the colours of the
     // seasons: (°C + 30) × 4
     let temp: Vec<u8> = (0..m * m)

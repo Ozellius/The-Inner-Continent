@@ -65,6 +65,8 @@ pub struct Cells {
     pub form: Vec<u8>,
     /// Forest stand (2c-5): row of forest_stands.csv, 0 where no tree grows.
     pub stand: Vec<u8>,
+    /// Shrub stand (2c-5): row of shrub_stands.csv, 0 outside tundra, heath and scrub.
+    pub shrub: Vec<u8>,
     /// Moraine rubble, 0 to 255: how thick it lies (2c-5).
     pub rub: Vec<u8>,
     /// Dunes (2c-4b): height in m (to 255), and 1 on a slip face plus twice (dune type + 1).
@@ -131,6 +133,7 @@ pub fn window_with(
         trees: vec![0; nx * ny],
         form: vec![0; nx * ny],
         stand: vec![0; nx * ny],
+        shrub: vec![0; nx * ny],
         rub: vec![0; nx * ny],
         dune: vec![0; nx * ny],
         slip: vec![0; nx * ny],
@@ -256,6 +259,7 @@ pub fn window_with(
             } else {
                 super::stands::stand(g, &s, &cv, sd)
             };
+            c.shrub[k] = super::stands::shrub(g, &s, &cv, sd);
             c.form[k] = if c.stand[k] != 0 && cv.form != cover::F_THORN {
                 super::stands::table()[c.stand[k] as usize].form
             } else {
@@ -948,7 +952,9 @@ pub fn cell_stage(
     }
     // cold features (2c-4a): cirques and basins cut, moraines, banks and pingos raised, glacier
     // ice on top; no stream is drawn under the ice
-    let ca = cold::at(&lf.cold, g, x, y, e, ra.rock);
+    let ca = cold::at(&lf.cold, g, x, y, e, ra.rock, || {
+        landforms::stream_distance(net, x, y, 0.2)
+    });
     // a lake the ice does not reach after all stays open, at the glacier's margin
     if frozen_lake && ca.ice == 0 {
         return plain(lake_level, LAKE, rock);
@@ -1120,6 +1126,7 @@ mod tests {
                             && t.form[kt] == block.form[kb]
                             && t.stand[kt] == block.stand[kb]
                             && t.rub[kt] == block.rub[kb]
+                            && t.shrub[kt] == block.shrub[kb]
                             && t.dune[kt] == block.dune[kb]
                             && t.slip[kt] == block.slip[kb]
                             && t.cliff[kt] == block.cliff[kb],

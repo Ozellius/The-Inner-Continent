@@ -1,0 +1,413 @@
+[
+ {
+  "id": "T10",
+  "evergreen": false,
+  "bud": 95,
+  "turn": 280,
+  "peak": 298,
+  "fall": 318,
+  "spring_colour": "#B4CF78",
+  "summer_colour": "#7E9A52",
+  "autumn_colour": "#CDB04A",
+  "bare_colour": "#9A8B72",
+  "show_from": 40,
+  "show_to": 80,
+  "show_colour": "#D8C45E"
+ },
+ {
+  "id": "S01",
+  "evergreen": false,
+  "bud": 125,
+  "turn": 270,
+  "peak": 288,
+  "fall": 308,
+  "spring_colour": "#A9C66C",
+  "summer_colour": "#76924F",
+  "autumn_colour": "#AE4830",
+  "bare_colour": "#8E7F70",
+  "show_from": 215,
+  "show_to": 255,
+  "show_colour": "#3F4C78"
+ },
+ {
+  "id": "S02",
+  "evergreen": true,
+  "summer_colour": "#6C8750",
+  "bare_colour": "#64794C",
+  "show_from": 230,
+  "show_to": 290,
+  "show_colour": "#B8382F"
+ },
+ {
+  "id": "S03",
+  "evergreen": false,
+  "bud": 110,
+  "turn": 285,
+  "peak": 305,
+  "fall": 350,
+  "spring_colour": "#A8C56E",
+  "summer_colour": "#72904E",
+  "autumn_colour": "#9A6A44",
+  "bare_colour": "#857A66",
+  "show_from": 150,
+  "show_to": 185,
+  "show_colour": "#E8DCE0"
+ },
+ {
+  "id": "S04",
+  "evergreen": true,
+  "summer_colour": "#6E8A6C",
+  "bare_colour": "#687F68"
+ },
+ {
+  "id": "S05",
+  "evergreen": false,
+  "bud": 118,
+  "turn": 270,
+  "peak": 290,
+  "fall": 310,
+  "spring_colour": "#B2CC7C",
+  "summer_colour": "#84985A",
+  "autumn_colour": "#C08A4A",
+  "bare_colour": "#93846F",
+  "show_from": 160,
+  "show_to": 205,
+  "show_colour": "#E0A6B4"
+ },
+ {
+  "id": "S06",
+  "evergreen": false,
+  "bud": 100,
+  "turn": 282,
+  "peak": 298,
+  "fall": 315,
+  "spring_colour": "#AECB6E",
+  "summer_colour": "#78964F",
+  "autumn_colour": "#C7B65C",
+  "bare_colour": "#93866F",
+  "show_from": 155,
+  "show_to": 180,
+  "show_colour": "#F2EFDC"
+ },
+ {
+  "id": "S08",
+  "evergreen": false,
+  "bud": 110,
+  "turn": 285,
+  "peak": 302,
+  "fall": 320,
+  "spring_colour": "#AFC873",
+  "summer_colour": "#7B9056",
+  "autumn_colour": "#BFA04E",
+  "bare_colour": "#7F7468",
+  "show_from": 75,
+  "show_to": 105,
+  "show_colour": "#F4F0EA"
+ },
+ {
+  "id": "S09",
+  "evergreen": false,
+  "bud": 100,
+  "turn": 285,
+  "peak": 305,
+  "fall": 325,
+  "spring_colour": "#A9C768",
+  "summer_colour": "#728C4C",
+  "autumn_colour": "#B0743A",
+  "bare_colour": "#857768",
+  "show_from": 130,
+  "show_to": 155,
+  "show_colour": "#F2EFE4"
+ },
+ {
+  "id": "S10",
+  "evergreen": false,
+  "bud": 108,
+  "turn": 280,
+  "peak": 300,
+  "fall": 322,
+  "spring_colour": "#AEC974",
+  "summer_colour": "#7F9656",
+  "autumn_colour": "#C29A48",
+  "bare_colour": "#90826E",
+  "show_from": 155,
+  "show_to": 185,
+  "show_colour": "#E6AFBC"
+ },
+ {
+  "id": "S11",
+  "evergreen": false,
+  "bud": 105,
+  "turn": 300,
+  "peak": 325,
+  "fall": 365,
+  "spring_colour": "#A6C36C",
+  "summer_colour": "#6E8A4C",
+  "autumn_colour": "#8E5A42",
+  "bare_colour": "#7F7260",
+  "show_from": 160,
+  "show_to": 190,
+  "show_colour": "#ECE2E4"
+ },
+ {
+  "id": "S12",
+  "evergreen": false,
+  "bud": 145,
+  "turn": 270,
+  "peak": 288,
+  "fall": 308,
+  "spring_colour": "#B0C67C",
+  "summer_colour": "#8C9C5C",
+  "autumn_colour": "#C0603A",
+  "bare_colour": "#94866F",
+  "show_from": 215,
+  "show_to": 240,
+  "show_colour": "#E2A13C"
+ },
+ {
+  "id": "S13",
+  "evergreen": true,
+  "summer_colour": "#7F8A5C",
+  "bare_colour": "#80795A",
+  "show_from": 160,
+  "show_to": 185,
+  "show_colour": "#F0ECDC"
+ },
+ {
+  "id": "S14",
+  "evergreen": true,
+  "summer_colour": "#7F957C",
+  "bare_colour": "#7A8872",
+  "show_from": 140,
+  "show_to": 170,
+  "show_colour": "#DDA0B2"
+ },
+ {
+  "id": "S15",
+  "evergreen": true,
+  "summer_colour": "#68804A",
+  "bare_colour": "#6A6C4C"
+ },
+ {
+  "id": "S16",
+  "evergreen": false,
+  "bud": 145,
+  "turn": 270,
+  "peak": 288,
+  "fall": 308,
+  "spring_colour": "#A8BE62",
+  "summer_colour": "#7F9450",
+  "autumn_colour": "#B4502C",
+  "bare_colour": "#8A7A6A"
+ },
+ {
+  "id": "S17",
+  "evergreen": false,
+  "bud": 148,
+  "turn": 270,
+  "peak": 288,
+  "fall": 308,
+  "spring_colour": "#B4C86E",
+  "summer_colour": "#8A9E5C",
+  "autumn_colour": "#D9B23C",
+  "bare_colour": "#94866F",
+  "show_from": 155,
+  "show_to": 180,
+  "show_colour": "#D9D2A0"
+ },
+ {
+  "id": "S18",
+  "evergreen": false,
+  "bud": 140,
+  "turn": 270,
+  "peak": 288,
+  "fall": 325,
+  "spring_colour": "#8FA65A",
+  "summer_colour": "#73894C",
+  "autumn_colour": "#A04C30",
+  "bare_colour": "#7A5A48",
+  "show_from": 220,
+  "show_to": 260,
+  "show_colour": "#B8382F"
+ },
+ {
+  "id": "S19",
+  "evergreen": false,
+  "bud": 112,
+  "turn": 270,
+  "peak": 288,
+  "fall": 306,
+  "spring_colour": "#B2C87C",
+  "summer_colour": "#86965C",
+  "autumn_colour": "#C2A858",
+  "bare_colour": "#96886F",
+  "show_from": 100,
+  "show_to": 122,
+  "show_colour": "#E8A8BC"
+ },
+ {
+  "id": "S20",
+  "evergreen": false,
+  "bud": 108,
+  "turn": 290,
+  "peak": 312,
+  "fall": 335,
+  "spring_colour": "#B6C49A",
+  "summer_colour": "#9CAA86",
+  "autumn_colour": "#AFAA7C",
+  "bare_colour": "#948A78",
+  "show_from": 235,
+  "show_to": 365,
+  "show_colour": "#DE9440"
+ },
+ {
+  "id": "S21",
+  "evergreen": false,
+  "bud": 112,
+  "turn": 265,
+  "peak": 285,
+  "fall": 305,
+  "spring_colour": "#B8CC7A",
+  "summer_colour": "#8FA060",
+  "autumn_colour": "#CDBB58",
+  "bare_colour": "#94886E",
+  "show_from": 130,
+  "show_to": 155,
+  "show_colour": "#E8D04C"
+ },
+ {
+  "id": "S22",
+  "evergreen": false,
+  "bud": 120,
+  "turn": 275,
+  "peak": 292,
+  "fall": 312,
+  "spring_colour": "#AFC274",
+  "summer_colour": "#82945C",
+  "autumn_colour": "#B88A44",
+  "bare_colour": "#8F6E54"
+ },
+ {
+  "id": "S23",
+  "evergreen": true,
+  "summer_colour": "#80895A",
+  "bare_colour": "#83705A",
+  "show_from": 240,
+  "show_to": 300,
+  "show_colour": "#A8323A"
+ },
+ {
+  "id": "S24",
+  "evergreen": true,
+  "summer_colour": "#70874A",
+  "bare_colour": "#6E8250",
+  "show_from": 60,
+  "show_to": 180,
+  "show_colour": "#E6C83C"
+ },
+ {
+  "id": "S25",
+  "evergreen": true,
+  "summer_colour": "#66824A",
+  "bare_colour": "#627A48",
+  "show_from": 285,
+  "show_to": 340,
+  "show_colour": "#C2452F"
+ },
+ {
+  "id": "S26",
+  "evergreen": true,
+  "summer_colour": "#6A8650",
+  "bare_colour": "#667F4E",
+  "show_from": 155,
+  "show_to": 190,
+  "show_colour": "#EFEBDC"
+ },
+ {
+  "id": "S27",
+  "evergreen": true,
+  "summer_colour": "#6F864A",
+  "bare_colour": "#6C8049"
+ },
+ {
+  "id": "S29",
+  "evergreen": true,
+  "summer_colour": "#647F48",
+  "bare_colour": "#617A48"
+ },
+ {
+  "id": "S30",
+  "evergreen": true,
+  "summer_colour": "#A7AE92",
+  "bare_colour": "#A3A88E"
+ },
+ {
+  "id": "S31",
+  "evergreen": true,
+  "summer_colour": "#95A068",
+  "bare_colour": "#A09C74",
+  "show_from": 170,
+  "show_to": 220,
+  "show_colour": "#D88CA0"
+ },
+ {
+  "id": "S32",
+  "evergreen": true,
+  "summer_colour": "#8A9460",
+  "bare_colour": "#8A8E60"
+ },
+ {
+  "id": "S33",
+  "evergreen": true,
+  "summer_colour": "#8C9658",
+  "bare_colour": "#8C9658"
+ },
+ {
+  "id": "S34",
+  "evergreen": true,
+  "summer_colour": "#7C9454",
+  "bare_colour": "#7C9454"
+ },
+ {
+  "id": "S35",
+  "evergreen": true,
+  "summer_colour": "#6E9C50",
+  "bare_colour": "#6E9C50"
+ },
+ {
+  "id": "S36",
+  "evergreen": true,
+  "summer_colour": "#A8AE8C",
+  "bare_colour": "#A8AE8C"
+ },
+ {
+  "id": "S37",
+  "evergreen": true,
+  "summer_colour": "#74904E",
+  "bare_colour": "#74904E"
+ },
+ {
+  "id": "S38",
+  "evergreen": true,
+  "summer_colour": "#809A56",
+  "bare_colour": "#809A56"
+ },
+ {
+  "id": "S41",
+  "evergreen": true,
+  "summer_colour": "#86945A",
+  "bare_colour": "#86945A"
+ },
+ {
+  "id": "G18",
+  "evergreen": true,
+  "summer_colour": "#C6C9B4",
+  "bare_colour": "#C6C9B4"
+ },
+ {
+  "id": "H24",
+  "evergreen": true,
+  "summer_colour": "#99985C",
+  "bare_colour": "#A06A4E"
+ }
+]

@@ -164,10 +164,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const delayAt = (k, wx, wy) => {
     const j = (k / N) | 0, a = Math.max(0, j - 1), b = Math.min(N - 1, j + 1), i = k % N;
     const north = Math.max(-1, Math.min(1, (E[b * N + i] - E[a * N + i]) / ((b - a) * 0.02) / 0.3));
-    return ssn.delay(cv.TEMP[k] / 4 - 30, north) + 16 * (fbm(wx / 0.25, wy / 0.25, 171, 3) - 0.5);
+    return ssn.delay(cv.TEMP[k] / 4 - 30, north) + ssn.rule.days_place * (fbm(wx / 0.25, wy / 0.25, 171, 3) - 0.5);
   };
   // forest ground takes its stand's mix, read at five frayed points about 35 m apart so stands
-  // meet in a short noisy gradient; temperate and cold meadows follow the grass calendar
+  // meet in a short noisy gradient; temperate and cold meadows follow the grass calendar,
+  // tundra, heath and scrub their shrubs'
   function seasonal(c, k, px, py, wx, wy) {
     if (!ssn) return c;
     const d = [0, 0, 0];
@@ -185,9 +186,24 @@ export function drawCover(cv, rivers, count, opts = {}) {
       if (!n) return c;
       return c.map((v, q) => Math.max(0, Math.min(255, v + d[q] / n)));
     }
-    if (V[k] === V_GRASS && cv.TEMP[k] / 4 - 30 < 15) {
+    if (V[k] === V_GRASS && cv.TEMP[k] / 4 - 30 < ssn.rule.grass_warmth_max) {
       const g = ssn.grass(delayAt(k, wx, wy));
-      return c.map((v, q) => Math.max(0, Math.min(255, v + 0.8 * g[q])));
+      return c.map((v, q) => Math.max(0, Math.min(255, v + ssn.rule.share_grass * g[q])));
+    }
+    // tundra, heath and scrub take their shrubs' mix the same way, over their grass
+    if (cv.SHRUB && cv.SHRUB[k]) {
+      let n = 0;
+      for (let t = 0; t < 5; t++) {
+        const r = t ? scale * 1.7 : 0, an = t * Math.PI / 2 + 0.5;
+        const f = (s) => (vnoise(px / (scale * 1.4), py / (scale * 1.4), s) - 0.5) * 2 * scale;
+        const k2 = landOf[cell0(px + r * Math.cos(an) + f(176), py + r * Math.sin(an) + f(177))];
+        if (!cv.SHRUB[k2]) continue;
+        const late = delayAt(k2, wx, wy), u = ssn.scrub(cv.SHRUB[k2], late);
+        const g = V[k2] !== V_SCRUB && cv.TEMP[k2] / 4 - 30 < ssn.rule.grass_warmth_max ? ssn.grass(late) : [0, 0, 0];
+        for (let q = 0; q < 3; q++) { const b = c[q] + g[q] * ssn.rule.share_tussock; d[q] += b + (u[0][q] - b) * u[1]; }
+        n++;
+      }
+      if (n) return c.map((v, q) => Math.max(0, Math.min(255, d[q] / n)));
     }
     return c;
   }
@@ -420,7 +436,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (ssn && k !== undefined && form !== F_THORN && cv.STAND[k]) {
       const wi = Math.round((cv.x0 + px * kmPx) * 1e4), wj = Math.round((cv.y0 + py * kmPx) * 1e4);
       const t = ssn.pick(cv.STAND[k], hash(wi, wj, 174));
-      if (t) { form = t.form; col = ssn.symbol(t, delayAt(k, cv.x0 + px * kmPx, cv.y0 + py * kmPx) + 12 * (hash(wi, wj, 175) - 0.5)); }
+      if (t) { form = t.form; col = ssn.symbol(t, delayAt(k, cv.x0 + px * kmPx, cv.y0 + py * kmPx) + ssn.rule.days_plant * (hash(wi, wj, 175) - 0.5)); }
     }
     if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), col || C.tree, 0.88);
     else if (form === F_TROPICAL) disc(px, py, sc * 1.0, col || C.tropic, 0.88);
@@ -459,10 +475,17 @@ export function drawCover(cv, rivers, count, opts = {}) {
   grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true, k); });
   // termite mounds on the open savanna (Atlas: brown dots on a 65 m grid, about 1 in 8)
   grid(65, 708, (k, r, px, py) => { if (F[k] !== F_THORN || T[k] > 38 || isWater(k) || r > 0.12) return; disc(px, py, 0.8 * sc, [176, 138, 90], 0.95); });
+  // a shrub of the place's stand, in its colour of the day
+  const bushAt = (k, px, py) => {
+    if (!ssn || !cv.SHRUB || !cv.SHRUB[k]) return null;
+    const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx, wi = Math.round(wx * 1e4), wj = Math.round(wy * 1e4);
+    const t = ssn.pick(cv.SHRUB[k], hash(wi, wj, 178), true);
+    return t && ssn.bush(t, delayAt(k, wx, wy) + ssn.rule.days_plant * (hash(wi, wj, 179) - 0.5), hash(wi, wj, 180));
+  };
   // shrubs on scrub
-  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.035 + 0.35 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub, 0.9); });
+  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.035 + 0.35 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, bushAt(k, px, py) || C.shrub, 0.9); });
   // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser
-  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
+  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc, bush = r * 97 % 1 < 0.5 ? bushAt(k, px, py) : null, col = bush || C.tussock; line(px - s, py - s * 0.8, px, py + s * 0.1, col); line(px, py + s * 0.1, px + s, py - s * 0.8, col); });
   // marsh marks: a base line with three stalks
   // tropical swamp forest on the creek floors between rainforest domes (2c-4g, Atlas JSW): short
   // blue dashes (20 m) in aligned rows 18 m apart, one every 30 m, every other row shifted by

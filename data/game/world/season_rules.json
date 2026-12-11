@@ -1,0 +1,67 @@
+[
+ {
+  "id": "reference_warmth",
+  "value": 8,
+  "meaning": "Mean yearly temperature (°C) of the places whose dates are the ones in the calendars."
+ },
+ {
+  "id": "days_per_degree",
+  "value": 5.1,
+  "meaning": "Days that spring comes later and autumn earlier for each °C colder (4 days per 120 m of height)."
+ },
+ {
+  "id": "days_early_max",
+  "value": 32,
+  "meaning": "Most days that a warm place runs ahead."
+ },
+ {
+  "id": "days_late_max",
+  "value": 40,
+  "meaning": "Most days that a cold place runs behind."
+ },
+ {
+  "id": "days_north",
+  "value": 7,
+  "meaning": "Days that a north slope runs behind (a south slope runs ahead)."
+ },
+ {
+  "id": "days_place",
+  "value": 16,
+  "meaning": "Spread between neighbouring places, days (half each way)."
+ },
+ {
+  "id": "days_plant",
+  "value": 12,
+  "meaning": "Spread between neighbouring trees or shrubs, days (half each way)."
+ },
+ {
+  "id": "grass_warmth_max",
+  "value": 15,
+  "meaning": "Mean yearly temperature (°C) above which grass keeps its colour."
+ },
+ {
+  "id": "share_forest",
+  "value": 0.36,
+  "meaning": "How far the ground under trees follows the colour of its stand (0 to 1)."
+ },
+ {
+  "id": "share_grass",
+  "value": 0.8,
+  "meaning": "How far meadows follow the grass calendar (0 to 1)."
+ },
+ {
+  "id": "share_shrub",
+  "value": 0.7,
+  "meaning": "How far tundra, heath and scrub follow the colour of their shrubs (0 to 1)."
+ },
+ {
+  "id": "share_tussock",
+  "value": 0.4,
+  "meaning": "How far the grass of tundra and heath follows the grass calendar (0 to 1)."
+ },
+ {
+  "id": "share_show",
+  "value": 0.1,
+  "meaning": "How far flowers and berries colour the ground when they show (0 to 1)."
+ }
+]
