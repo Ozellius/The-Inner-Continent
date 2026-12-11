@@ -11,8 +11,9 @@
 //! The Atlas builds one sheet with one wind and one dune type, drawn by seed. Here the world is
 //! continuous, so the sand supply, the wind and the type are smooth fields (Proposed): supply
 //! and duneK from the rain and the rock shares around (about 3 km), the number of winds from a
-//! slow noise, and the wind from the west (the world's rain wind) turning slowly by region.
-//! Where two types meet, both are built and blended. Crest spacing is fixed per world, as the
+//! slow noise, and the wind from the west (the world's rain wind) turning slowly by region:
+//! the pattern is drawn in a smoothly bent frame, so its crests turn with the wind
+//! continuously (11 Dec; before, fixed 7.5° steps blended in bands). Where two types meet, both are built and blended. Crest spacing is fixed per world, as the
 //! Atlas fixes it per sheet, so the crests stay regular.
 //!
 //! Water first (user, 5 Dec: streams go around dunes, never carve through them): rivers are
@@ -109,9 +110,33 @@ impl Dry {
         smoothc(0.32, 0.68, fbm(x / 22.0, y / 22.0, self.sd + 1402.0, 3))
     }
 
-    /// The wind, the way it blows (rad): from the west, turning by up to about 25° by region.
+    /// The wind, the way it blows (rad): from the west, turning by up to about 20° by region.
+    /// It is the direction across the transverse crests of `frame`, so the dunes, their slip
+    /// faces and the barchans agree everywhere.
     pub fn wind(&self, x: f64, y: f64) -> f64 {
-        0.45 * 2.0 * (fbm(x / 35.0, y / 35.0, self.sd + 1403.0, 2) - 0.5)
+        let h = 0.2;
+        let px = (self.phi(x + h, y) - self.phi(x - h, y)) / (2.0 * h);
+        let py = (self.phi(x, y + h) - self.phi(x, y - h)) / (2.0 * h);
+        py.atan2(1.0 + px)
+    }
+
+    /// The offsets that bend the dune pattern, km: slow along the wind and faster across it
+    /// (about 100 and 30 km), so the crests turn smoothly by up to about 20° while their
+    /// spacing stays within about 10%.
+    fn phi(&self, x: f64, y: f64) -> f64 {
+        4.5 * 2.0 * (fbm(x / 100.0, y / 30.0, self.sd + 1660.0, 3) - 0.5)
+    }
+
+    fn psi(&self, x: f64, y: f64) -> f64 {
+        4.5 * 2.0 * (fbm(x / 30.0, y / 100.0, self.sd + 1661.0, 3) - 0.5)
+    }
+
+    /// The dune pattern's frame at a point, km: `u` grows down the wind (its level lines are
+    /// the transverse crests), `v` across it (its level lines are the linear ridges). Both are
+    /// smooth bends of x and y, so the pattern turns continuously with the wind: no steps, no
+    /// two patterns laid over each other (W28).
+    fn frame(&self, x: f64, y: f64) -> (f64, f64) {
+        (x + self.phi(x, y), y + self.psi(x, y))
     }
 }
 
@@ -498,33 +523,11 @@ pub fn weights(sand: f64, winds: f64) -> [f64; 6] {
     w
 }
 
-/// An oriented dune pattern that turns with the wind: evaluated at the two fixed directions
-/// (every 7.5°) on either side of `ang` and blended over a narrow band, so most of the field
-/// shows one clean pattern. `ang` must stay within ±90° of east.
-fn turn(ang: f64, f: impl Fn(f64, f64) -> f64) -> f64 {
-    const N: f64 = 24.0;
-    let step = std::f64::consts::PI / N;
-    let t = (ang + std::f64::consts::FRAC_PI_2).clamp(0.0, std::f64::consts::PI - 1e-9) / step;
-    let i0 = t.floor();
-    let w = smoothc(0.3, 0.7, t - i0);
-    let at = |i: f64| {
-        let a = i * step - std::f64::consts::FRAC_PI_2;
-        f(cos(a), sin(a))
-    };
-    if w <= 0.0 {
-        at(i0)
-    } else if w >= 1.0 {
-        at(i0 + 1.0)
-    } else {
-        at(i0) * (1.0 - w) + at(i0 + 1.0) * w
-    }
-}
-
-/// The shape (0 to 1) of an oriented dune type at a point, wind blowing along (c, s).
-fn oriented(d: &Dry, t: usize, x: f64, y: f64, sp: f64, c: f64, s: f64) -> f64 {
+/// The shape (0 to 1) of an oriented dune type at a point, in the wind's frame.
+fn oriented(d: &Dry, t: usize, x: f64, y: f64, sp: f64) -> f64 {
     let l = d.lam[t];
     let sd = d.sd + 1410.0 + 40.0 * t as f64;
-    let (u, v) = (x * c + y * s, -x * s + y * c);
+    let (u, v) = d.frame(x, y);
     let wq = fbm(x / (l * 3.0), y / (l * 3.0), sd + 3.0, 3) - 0.5;
     if t == LINEAR {
         let ph = v / l + 1.6 * (fbm(u / (l * 4.5), v / (l * 2.5), sd, 3) - 0.5) + 0.35 * wq;
@@ -747,7 +750,7 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
         let z = if t == STAR || t == DOME {
             round(d, t, x, y, sp)
         } else {
-            turn(wind, |c, s| oriented(d, t, x, y, sp, c, s))
+            oriented(d, t, x, y, sp)
         };
         let z = w[t] * amp * z * (0.35 + 0.65 * sp);
         h += z * gentle;

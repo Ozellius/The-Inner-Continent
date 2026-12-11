@@ -523,7 +523,19 @@ pub fn build(
         let (x, y) = pos(k);
         let (p, t) = clim_t[k];
         // the kind
-        let tw = t + 0.8 * (fbm(x / 2.0, y / 2.0, sd + 1.0, 2) - 0.5);
+        // the climate read through a noise at three scales (2 km, 600 m, 150 m), so where it
+        // crosses a kind's threshold the kinds meet in scattered, interfingering patches, never
+        // along one line (W64; unblended patches: user, 11 Dec)
+        let tw = t
+            + 0.8 * (fbm(x / 2.0, y / 2.0, sd + 1.0, 2) - 0.5)
+            + 0.6 * (fbm(x / 0.6, y / 0.6, sd + 180.0, 3) - 0.5)
+            + 0.3 * (fbm(x / 0.15, y / 0.15, sd + 181.0, 2) - 0.5);
+        let pw = p
+            + 300.0 * (fbm(x / 0.6, y / 0.6, sd + 182.0, 3) - 0.5)
+            + 150.0 * (fbm(x / 0.15, y / 0.15, sd + 183.0, 2) - 0.5);
+        let iw = fbm(x / 8.0, y / 8.0, sd + 2.0, 2)
+            + 0.12 * (fbm(x / 0.6, y / 0.6, sd + 184.0, 3) - 0.5)
+            + 0.06 * (fbm(x / 0.15, y / 0.15, sd + 185.0, 2) - 0.5);
         let kind = if let Some(f) = forced {
             f
         } else if pri[k] {
@@ -532,9 +544,9 @@ pub fn build(
             COAST
         } else if tw < 4.0 {
             BOG
-        } else if tw > 15.0 && p > 1100.0 {
+        } else if tw > 15.0 && pw > 1100.0 {
             SWAMP
-        } else if p < 750.0 && d30[k] < 100.0 && fbm(x / 8.0, y / 8.0, sd + 2.0, 2) < 0.55 {
+        } else if pw < 750.0 && d30[k] < 100.0 && iw < 0.55 {
             ILMEN
         } else {
             FLOOD

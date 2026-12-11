@@ -378,7 +378,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // or a sand tail behind a rock ridge (Atlas desertM: tail over 1 m)
     let desert_m = ((p_sand - p) / 40.0)
         .max((s.dune - 2.0) / 2.0)
-        .max((s.tail - 1.0) / 0.8)
+        .max((s.tail - 1.0 - 1.6 * (fbm(x / 0.12, y / 0.12, sd + 719.0, 3) - 0.5)) / 0.8)
         .min(-rock_m);
 
     // karst pavement (Atlas limestone massif sheet: a bare dip-slope plateau with lapiaz):

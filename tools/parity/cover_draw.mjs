@@ -111,6 +111,17 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const hx = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
   const BADP = [null, ["#EFD2BE", "#F4E6D6", "#E7B898", "#B9705A"], ["#E6BFA4", "#D49A7C", "#EFD9C4", "#A35E48"], ["#E4DDD2", "#D3C2AE", "#EAD3C6", "#8F8274"], ["#EEE5D2", "#DCCAA9", "#F5EFE3", "#9A8B74"], ["#EAD7B4", "#DDB98A", "#F1E6CF", "#9C7A52"]].map((p) => p && p.map(hx));
   const badPal = (k) => BADP[(cv.BAD && cv.BAD[k]) || 4] || BADP[4];
+  // the colour set read at a point shifted by a two-scale noise (up to about 50 m): where two
+  // sets meet, their patches scatter into each other instead of joining along the cell grid
+  // (unblended patches, as a printed map: user, 11 Dec)
+  const badPalAt = (k, wx, wy) => {
+    const jx = 0.04 * (fbm(wx / 0.12, wy / 0.12, 186, 3) - 0.5) * 2 + 0.012 * (fbm(wx / 0.03, wy / 0.03, 188, 2) - 0.5) * 2;
+    const jy = 0.04 * (fbm(wx / 0.12, wy / 0.12, 187, 3) - 0.5) * 2 + 0.012 * (fbm(wx / 0.03, wy / 0.03, 189, 2) - 0.5) * 2;
+    const i = Math.floor((wx + jx - cv.x0) / count * N), j = Math.floor((wy + jy - cv.y0) / count * N);
+    if (i < 0 || j < 0 || i >= N || j >= N) return badPal(k);
+    const k2 = landOf[j * N + i];
+    return G[k2] === G_BAD ? badPal(k2) : badPal(k);
+  };
   // the tilted-bed coordinate read bilinearly, where all four cells around hold one
   const badU = (px, py) => {
     if (!cv.BU) return null;
@@ -146,7 +157,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_BOG) return C.bog;
     if (v === V_GRASS) return C.meadow;
     if (g === G_SALT) return C.salt; // salt pan floor (as drawn on the Atlas render)
-    if (g === G_BAD) return badPal(k)[0]; // bare badland clay, in its colour set (Atlas pals)
+    if (g === G_BAD) return badPalAt(k, wx, wy)[0]; // bare badland clay, in its colour set (Atlas pals)
     if (g === G_SAND || g === G_BEACH) return C.sand;
     if (g === G_LAP) return C.rock; // karst pavement: bare limestone (Atlas rock fill)
     if (g === G_LAVA) return [201, 193, 186]; // fresh lava (Atlas #C9C1BA)
@@ -338,7 +349,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // badland beds: coloured bands following the levels across the bare slopes, or along the
       // dipping beds where they are tilted (Atlas badBeds)
       if (G[landOf[k]] === G_BAD) {
-        const pal = badPal(landOf[k]), hm = h * 1000;
+        const pal = badPalAt(landOf[k], wx, wy), hm = h * 1000;
         const slp = Math.hypot(hp(px + 1, py) - hp(px - 1, py), hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx);
         let cls = 0;
         const u = badU(px, py);
@@ -348,10 +359,15 @@ export function drawCover(cv, rivers, count, opts = {}) {
             const w0 = (0.12 + 0.3 * hash(m + 300, 0, 153)) * (0.4 + 0.9 * fbm(wx / 0.4, wy / 0.4, 154 + m, 2));
             if (Math.min(f - 0.03, w0 - f) > 0 && fbm(wx / 0.45, wy / 0.45, 156 + m, 2) > 0.35) cls = cl;
           }
-        } else for (const bi of [1, 2]) {
-          let v = (hm + 9 * (fbm(wx / 0.225, wy / 0.225, 151, 2) - 0.5)) / 13; v -= Math.floor(v);
-          const lo = bi === 1 ? 0.1 : 0.55, hi = lo + 0.1 + 0.22 * fbm(wx / 0.35, wy / 0.35, 153 + bi, 2);
-          if (Math.min(v - lo, hi - v) > 0 && slp > 0.18 && fbm(wx / 0.275, wy / 0.275, 155 + bi, 2) > 0.42) cls = bi;
+        } else {
+          // the beds thin out as the slope eases (from about 0.25 down to 0.1, the limit frayed
+          // by a noise), so they taper off instead of stopping along one slope value
+          const sk = Math.min(1, Math.max(0, (slp - 0.1 - 0.08 * (fbm(wx / 0.3, wy / 0.3, 190, 2) - 0.5) * 2) / 0.15));
+          if (sk > 0) for (const bi of [1, 2]) {
+            let v = (hm + 9 * (fbm(wx / 0.225, wy / 0.225, 151, 2) - 0.5)) / 13; v -= Math.floor(v);
+            const lo = bi === 1 ? 0.1 : 0.55, hi = lo + (0.1 + 0.22 * fbm(wx / 0.35, wy / 0.35, 153 + bi, 2)) * sk;
+            if (Math.min(v - lo, hi - v) > 0 && fbm(wx / 0.275, wy / 0.275, 155 + bi, 2) > 0.42 + 0.12 * (1 - sk)) cls = bi;
+          }
         }
         if (cls) c = mix(c, pal[cls], 0.85);
       }

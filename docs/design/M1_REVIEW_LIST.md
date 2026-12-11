@@ -11,7 +11,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | Step | Group | Scale | Terrain | Items |
 |---|---|---|---|---|
 | 0 | Quick checks | all | all | done |
-| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 9 |
+| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 8 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 8 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
@@ -40,6 +40,7 @@ For each group: one set of before and after pictures, then one commit. Windows m
 | Flat temperate | `G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5` |
 | Flat temperate 2 | `G3_S100_R1_T12_P700_C1_W6_Astable_D0.6_Y0.5` |
 | Flat tropical | `G3_S100_R1_T25_P2400_C1_W6_Astable_D0.6_Y0.5` |
+| Cool flat | `G3_S100_R1_T7_P900_C1_W1_Astable_D0.6_Y0.5` |
 
 ## 0. Quick checks (done 11 Dec)
 
@@ -63,7 +64,6 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| A1 | **Sharp lines between regions.** Wetland kinds change along a line; the wind turns in steps, so two dune patterns overlap in a band | wet lowland, badlands, dunes | Desert G2 27 69 (badlands); any large dune sea | W28, W35, W64 |
 | A2 | **Landforms on ground that does not suit them.** Rock rings cut by the sea; desert ridges on slopes and among mesas; volcano cones on steep slopes or in deep valleys | desert, coast, volcanoes | Desert G2 30 3, 64 7; Volcano G2 76 54, 51 45 (4 km) | W40, W41, W49 |
 | A3 | Valley styles (gorge, trough, floodplain, gravel) were tuned on a few worlds: check more climates | all | style counts per world | W7 |
 | A4 | Coastal swamp with hill islands almost never appears | hot coast | Flat temperate 8 95 (4 km) | W62 |
@@ -138,7 +138,7 @@ Place scale. Mechanic: what grows where.
 | F1 | No grass above the tree line (alpine pasture) | high mountains | any temperate mountain | W1 |
 | F2 | Peat mire covers nearly all flat cold plains (83%), with twice the Atlas's open water | mire | Flat cold 93 72 (4 km) | W61 |
 | F3 | The mangrove's edge and creeks look regular | hot coast | Mangrove G2 14 46 (8 km) | W57 |
-| F4 | Badland details not built: dark solid washes, hoodoos, turf and pines on wetter flats | badlands | Desert G2 27 69 | W37 |
+| F4 | Badland details not built: dark solid washes, hoodoos, turf and pines on wetter flats. A straight dark band about 150 m wide runs 1.5 km down to the south-east | badlands | Desert G2 27 69; the band at 27.4 69.6 (2 km) | W37 |
 | F5 | Marsh on a slope above sea cliffs | coast | Flat temperate 10 97 (2 km) | new |
 
 ## G. Map drawing
@@ -179,5 +179,6 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | W53 | Waterfall density kept (user, 288) |
 | W72, W73 | Tarns dropped for glacial lakes (user, 305) |
 | A0 | Flat rock plates against massifs and in the cold: built 11 Dec, waits for the user to see it |
+| A1 | Sharp lines between regions: badland colour sets, wetland kinds, dune crests at the wind's steps, a sand tail edge (Temperate 61.4 81.3): built 11 Dec (318), waits for the user to see it. Kept: two dune types still mix their heights over a narrow band, because the relief must not jump |
 | C7 | Rivers with sharp corners and dead regular bends; straight valleys and rims; flat stepped canyon floors: built 11 Dec (316), waits for the user to see it |
 | W10, W13, W25, W33, W38, W69 | Fixed by later work: see the quick checks above |

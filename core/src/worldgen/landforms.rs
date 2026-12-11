@@ -664,17 +664,17 @@ fn ring_keep(t: f64, n: f64, id: f64, sd: f64) -> f64 {
     (vary * gaps * breach).min(1.0)
 }
 
-/// Bare rock of the rocky-desert ridges and rings at a point (Atlas RKX), before the gaps.
-fn rkx(lfs: &Landforms, x: f64, y: f64, sd: f64) -> f64 {
+/// Height of the rocky-desert ridges and rings at a point, km, before the gaps.
+fn rkh(lfs: &Landforms, x: f64, y: f64, sd: f64) -> f64 {
     let (ti, tj) = (x.max(0.0) as usize, y.max(0.0) as usize);
-    let mut r = 0.0f64;
+    let mut h = 0.0f64;
     for &q in lfs.near(ti, tj) {
         let it = &lfs.items[q as usize];
         if matches!(it.kind, RIDGE | RING) {
-            r = r.max(shape(it, x, y, sd).1);
+            h = h.max(shape(it, x, y, sd).0);
         }
     }
-    r
+    h
 }
 
 /// The shape of one landform at a point, before the water gaps: (height km, bare rock 0 to 1).
@@ -815,23 +815,49 @@ pub fn at(lfs: &Landforms, g: &Global, net: &Network, x: f64, y: f64, sd: f64) -
         rock = rock.max(r);
     }
     // sand tails (Atlas SHD): off the rock, sand gathers behind the first ridge met upwind
-    // within 1.3 km, deeper the closer it is (up to 6 m)
+    // within 1.3 km, deeper the closer it is (up to 6 m). Nine rays fanned out, averaged, so
+    // the tail thins out at its sides and behind the ridge's ends instead of stopping on the
+    // wind's line, and cast from a point scattered by up to about 200 m, so its edge wanders
+    // (user, 11 Dec: no straight edges between regions)
     let mut tail = 0.0;
-    if desert && rock <= 0.3 {
-        let w = lfs.dry.wind(x, y);
-        let (wx, wy) = (cos(w), sin(w));
-        let mut ds = 0.04;
-        while ds < TAIL {
-            let rv = rkx(lfs, x - wx * ds, y - wy * ds, sd);
-            if rv > 0.4 {
-                let best = (1.0 - ds / TAIL) * rv;
-                if best > 0.05 {
-                    tail = 6.0 * best;
+    if desert && rock < 0.5 {
+        let w0 = lfs.dry.wind(x, y);
+        let jx = 0.2 * (fbm(x / 0.45, y / 0.45, sd + 1197.0, 3) - 0.5) * 2.0
+            + 0.05 * (fbm(x / 0.1, y / 0.1, sd + 1199.0, 2) - 0.5) * 2.0;
+        let jy = 0.2 * (fbm(x / 0.45, y / 0.45, sd + 1198.0, 3) - 0.5) * 2.0
+            + 0.05 * (fbm(x / 0.1, y / 0.1, sd + 1199.5, 2) - 0.5) * 2.0;
+        let (xs, ys) = (x + jx, y + jy);
+        let mut sum = 0.0;
+        // (the rays fan out, so the tail widens and frays downwind, as eddies spread the sand)
+        for (turn, wt) in [
+            (-0.32, 0.3),
+            (-0.24, 0.6),
+            (-0.16, 0.9),
+            (-0.08, 1.0),
+            (0.0, 1.0),
+            (0.08, 1.0),
+            (0.16, 0.9),
+            (0.24, 0.6),
+            (0.32, 0.3),
+        ] {
+            let (wx, wy) = (cos(w0 + turn), sin(w0 + turn));
+            let mut ds = 0.04;
+            let mut best = 0.0f64;
+            while ds < TAIL {
+                // (the ridge's height, which tapers to its ends, not its rock, which stops)
+                let rv = rkh(lfs, xs - wx * ds, ys - wy * ds, sd);
+                best = best.max((1.0 - ds / TAIL) * smoothc(0.002, 0.02, rv));
+                if rv > 0.02 {
+                    break;
                 }
-                break;
+                ds += 0.04;
             }
-            ds += 0.04;
+            sum += wt * best / 6.6;
         }
+        // (deeper and shallower patches)
+        sum *= 0.5 + fbm(x / 0.4, y / 0.4, sd + 1196.0, 2);
+        // (and the sand thins out over the last metres to the rock's foot)
+        tail = 6.0 * sum * smoothc(0.5, 0.15, rock);
         add += tail / 1000.0;
     }
     if add > 0.0 || rock > 0.0 {

@@ -566,10 +566,12 @@ pub fn build(
     for k in 0..n {
         let Some(a) = &at[k] else { continue };
         cells[k].e = f[k] as f32;
-        if a.w[2] > 0.3 {
+        let (x, y) = pos(k);
+        // the tilted beds end where their region fades, at a frayed place (W35), not along the
+        // line where its weight crosses one value
+        if a.w[2] > 0.3 + 0.5 * (fbm(x / 0.25, y / 0.25, sd + 1270.0, 3) - 0.5) {
             cells[k].badu = badu[k];
         }
-        let (x, y) = pos(k);
         // the clay breaks into patches at its edge (geology model: a progressive transition)
         let patch = 0.45 + 0.3 * (fbm(x / 0.15, y / 0.15, sd + 1151.0, 2) - 0.5) * 2.0;
         if bare[k] <= patch * (1.0 + 0.6 * (1.0 - a.bz)) {
@@ -581,16 +583,27 @@ pub fn build(
             let j = ((y / gk) as usize).min(g.n - 1);
             (f64::from(g.p[j * g.n + i]), f64::from(g.t[j * g.n + i]))
         };
-        // the colour set of the strongest region (Atlas ~3331)
+        // the colour set of the strongest region (Atlas ~3331), the weights shaken by a
+        // two-scale noise so neighbouring sets interfinger over a band, never meet on a line
+        let shake = |q: f64| {
+            0.6 * (fbm(x / 0.6, y / 0.6, sd + 1230.0 + q, 4) - 0.5)
+                + 0.4 * (fbm(x / 0.15, y / 0.15, sd + 1250.0 + q, 3) - 0.5)
+        };
         let rg = regions(x, y, sd)
             .into_iter()
+            .enumerate()
+            .map(|(q, (r, w))| (r, w + 2.6 * shake(q as f64)))
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|v| v.0)
             .unwrap_or_else(|| region(0, 0, sd));
         // the family from the kind of soft beds (geology model), the shade within it from the
-        // Atlas region values
+        // Atlas region values; the kinds' shares shaken the same way
         let kb = super::geology::soft_beds(x, y, t, p, sd);
-        let kind = (0..3).max_by(|&a, &b| kb[a].total_cmp(&kb[b])).unwrap_or(0);
+        let ks = (kb[0] + kb[1] + kb[2]).max(1e-6);
+        let kind = (0..3)
+            .map(|a| (a, kb[a] / ks + 0.7 * shake(10.0 + a as f64)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(0, |v| v.0);
         cells[k].bad = match kind {
             2 => {
                 if rg.r13 < 0.6 {
