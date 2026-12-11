@@ -25,8 +25,9 @@ For each group: one set of before and after pictures, then one commit. Windows m
 
 | Name | Code |
 |---|---|
-| Temperate | `G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` |
-| Temperate 2 | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` |
+| Temperate | `G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5_FW70+S30w` (rain fronts, from 11 Dec: TRANSMISSION 320) |
+| Temperate 0 | `G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` (the same world before rain fronts; the items found on it keep its windows) |
+| Temperate 0 2 | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` |
 | Cold | `G3_S100_R3_T0_P700_C1_W1_Acollision_D0.6_Y0.5` |
 | Cold G2 | `G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5` |
 | Warm G2 | `G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5` |
@@ -79,10 +80,10 @@ Valley scale. Mechanic: which hollows hold water, and the shape of the shore.
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| B1 | **Lakes against folds and earth ridges: smaller, with smoother shores** (user, 11 Dec). Now long and wide, filling the whole strip between two ridges. Also check how many there are: about 150 km² on each temperate world, while the lowland kind is rare | folded limestone, tundra, lowland | Cold 70 30 (5 km); Temperate 39 88 (6 km); Flat temperate 2 64 43 (4 km) | W63, W71, new |
+| B1 | **Lakes against folds and earth ridges: smaller, with smoother shores** (user, 11 Dec). Now long and wide, filling the whole strip between two ridges. Also check how many there are: about 150 km² on each temperate world, while the lowland kind is rare | folded limestone, tundra, lowland | Cold 70 30 (5 km); Temperate 0 39 88 (6 km); Flat temperate 2 64 43 (4 km) | W63, W71, new |
 | B2 | **A small lake inside a bigger one**, its bank showing as a ring | tundra | Cold 70 30 (5 km) | new |
 | B3 | Thaw lakes are plain ellipses: the Atlas has three looks (lobed, aligned, ragged) | permafrost | Cold G2 85 15 * | W11 |
-| B4 | Streams fan into a few round lakes at valley heads | low crystalline massif | Temperate 2 82 64 (10 km) | W75 |
+| B4 | Streams fan into a few round lakes at valley heads | low crystalline massif | Temperate 0 2 82 64 (10 km) | W75 |
 | B5 | Oxbow lakes overlap other lakes instead of joining them | lowland | Flat temperate 93 72 (4 km) | W65 |
 
 ## C. Rivers and valley floors
@@ -94,10 +95,10 @@ Valley scale. Mechanic: the course of rivers, and the ground they shape.
 | C1 | **Meanders and oxbows too regular.** Vary their size and direction; vary the length of oxbow arcs (always two thirds of a circle); make oxbows narrower than their river; show old banks on the big ones | lowland | Flat temperate 93 72, Flat temperate 2 64 43 (4 km) | W30, W66, W67, W68 |
 | C2 | Washes in sand should follow the relief between dunes, not a trough. Drowning the dunes was tried and was worse (254) | dunes | Desert G2 80 30, 60 55 | W29 |
 | C3 | Gallery forest gaps and flood widening come from noise: use the height of the banks and the bends | savanna | Savanna G2 90 41 (2 km), 84 36 (8 km) | W60 |
-| C4 | Gorge walls have notches where side streams enter | gorges | Temperate 53 49 * | W4 |
-| C5 | Alluvial fans are thin and hard to see under forest; bigger ones may block side streams | valley sides | Temperate 32 34 * | W3 |
-| C6 | Floodplains barely change ground that was already flat (low value) | lowland | Temperate 87 24 * | W6 |
-| C8 | A straight rim and wall about 400 m long, and a round hill ringed by a cliff (a limestone summit) | folded limestone | Temperate 60.9 85.8 (3 km); 53.7 89.9 (12 km) | new |
+| C4 | Gorge walls have notches where side streams enter | gorges | Temperate 0 53 49 * | W4 |
+| C5 | Alluvial fans are thin and hard to see under forest; bigger ones may block side streams | valley sides | Temperate 0 32 34 * | W3 |
+| C6 | Floodplains barely change ground that was already flat (low value) | lowland | Temperate 0 87 24 * | W6 |
+| C8 | A straight rim and wall about 400 m long, and a round hill ringed by a cliff (a limestone summit) | folded limestone | Temperate 0 60.9 85.8 (3 km); 53.7 89.9 (12 km) | new |
 | C9 | The biggest lowland rivers lost some bends when bends were varied: check against C1 | lowland | Flat temperate 2 64 44 (4 km) | new |
 
 ## D. Glaciers and frozen ground
@@ -106,11 +107,11 @@ Valley scale. Mechanic: ice, and what it leaves.
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| D1 | **Icefalls.** No seracs or crevasse fields on steep ice; a short grey icefall stays where a big glacier comes down on a smaller one | glaciers | Temperate 52 76 (4 km) | W17, W74 |
-| D2 | Old moraine arcs are often broken pieces, and steep narrow valleys hardly show any | glacial valleys | Temperate 28 62 (5 km), 53 76 (6 km) | new |
+| D1 | **Icefalls.** No seracs or crevasse fields on steep ice; a short grey icefall stays where a big glacier comes down on a smaller one | glaciers | Temperate 0 52 76 (4 km) | W17, W74 |
+| D2 | Old moraine arcs are often broken pieces, and steep narrow valleys hardly show any | glacial valleys | Temperate 0 28 62 (5 km), 53 76 (6 km) | new |
 | D3 | No glacier tongues covered in grey rubble | big glaciers | any big loaded glacier | W16 |
-| D4 | Drained basins and pingos are hard to see; a small grey shard shows on the ice at a glacier end (Temperate 48 47 *) | permafrost | Cold G2 | W12 |
-| D5 | Small bumps and dents show on the ice; short bits of river start and stop along the ice edge | glaciers | Temperate 53 49 (5 km); Warm G2 41 72 (1 km) | W14, new |
+| D4 | Drained basins and pingos are hard to see; a small grey shard shows on the ice at a glacier end (Temperate 0 48 47 *) | permafrost | Cold G2 | W12 |
+| D5 | Small bumps and dents show on the ice; short bits of river start and stop along the ice edge | glaciers | Temperate 0 53 49 (5 km); Warm G2 41 72 (1 km) | W14, new |
 | D6 | A -2 °C world has about 35% of its land under ice: to judge | glaciers | Cold G2 44 86 (8 km) | W9 |
 
 ## E. Cliffs and rock
@@ -127,7 +128,7 @@ Place scale. Mechanic: one rule turns steep ground into cliffs and bare rock eve
 | E6 | Dolines are single 20 m pits that barely show in the relief | karst | Warm G2 19 58 | W43 |
 | E7 | Karst shapes still missing: pitted bare plateaus (polygonal karst), dry valleys cut into the relief | karst | limestone windows | W44 (part) |
 | E8 | High walls are too smooth: few gullies and spurs | high mountains | Warm G2 40 71 (5 km) | W19 |
-| E9 | Scree cones: rounded rather than fan-shaped; none under the biggest walls, whose foot is too steep | cliffs | Temperate 60 81 (2 km); Temperate 2 70 60 (8 km) | new |
+| E9 | Scree cones: rounded rather than fan-shaped; none under the biggest walls, whose foot is too steep | cliffs | Temperate 0 60 81 (2 km); Temperate 0 2 70 60 (8 km) | new |
 
 ## F. Ground cover and seasons
 
@@ -179,6 +180,6 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | W53 | Waterfall density kept (user, 288) |
 | W72, W73 | Tarns dropped for glacial lakes (user, 305) |
 | A0 | Flat rock plates against massifs and in the cold: built 11 Dec, waits for the user to see it |
-| A1 | Sharp lines between regions: badland colour sets, wetland kinds, dune crests at the wind's steps, a sand tail edge (Temperate 61.4 81.3): built 11 Dec (318), waits for the user to see it. Kept: two dune types still mix their heights over a narrow band, because the relief must not jump |
+| A1 | Sharp lines between regions: badland colour sets, wetland kinds, dune crests at the wind's steps, a sand tail edge (Temperate 0 61.4 81.3): built 11 Dec (318), waits for the user to see it. Kept: two dune types still mix their heights over a narrow band, because the relief must not jump |
 | C7 | Rivers with sharp corners and dead regular bends; straight valleys and rims; flat stepped canyon floors: built 11 Dec (316), waits for the user to see it |
 | W10, W13, W25, W33, W38, W69 | Fixed by later work: see the quick checks above |
