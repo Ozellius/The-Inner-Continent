@@ -178,6 +178,7 @@ pub fn write_tiles(
     let (mut dune, mut slip) = (vec![0u8; m * m], vec![0u8; m * m]);
     let mut cliff = vec![0u8; m * m];
     let mut coast = vec![0u8; m * m];
+    let mut wet = vec![0u8; m * m];
     let mut cap = vec![0f32; m * m];
     // high mountains, for the drawing (Atlas `hiMtn`: alpine ground or glaciers near): the
     // rugged strength, or 1 near ice
@@ -224,6 +225,7 @@ pub fn write_tiles(
                     slip[k] = t.slip[b * CELLS + a];
                     cliff[k] = t.cliff[b * CELLS + a];
                     coast[k] = t.coast[b * CELLS + a];
+                    wet[k] = t.wet[b * CELLS + a];
                     cap[k] = t.cap[b * CELLS + a];
                 }
             }
@@ -237,12 +239,26 @@ pub fn write_tiles(
     fs::write(dir.join("vden.u8"), &vden)?;
     fs::write(dir.join("trees.u8"), &trees)?;
     fs::write(dir.join("form.u8"), &form)?;
+    // 5 m contours (index 20 m) in low rainforest country (2c-4g, Atlas: relief under 160 m),
+    // read on a 100 m grid
+    let fine: Vec<u8> = (0..m * m)
+        .map(|k| {
+            let (i, j) = ((k % m) / 5 * 5 + 2, (k / m) / 5 * 5 + 2);
+            let x = (ti0 * CELLS + i) as f64 * super::tile::CELL_KM;
+            let y = (tj0 * CELLS + j) as f64 * super::tile::CELL_KM;
+            u8::from(super::tropical::fine_contours(g, x, y))
+        })
+        .collect();
+    fs::write(dir.join("fine.u8"), &fine)?;
     fs::write(dir.join("alp.u8"), &alp)?;
     fs::write(dir.join("dune.u8"), &dune)?;
     fs::write(dir.join("slip.u8"), &slip)?;
     fs::write(dir.join("cliff.u8"), &cliff)?;
     if coast.iter().any(|&v| v != 0) {
         fs::write(dir.join("coast.u8"), &coast)?;
+    }
+    if wet.iter().any(|&v| v != 0) {
+        fs::write(dir.join("wet.u8"), &wet)?;
     }
     write_f32(&dir.join("cap.f32"), &cap)?;
     // the tectonic strike, radians (karst pavement joints run along it, Atlas lapiaz)
@@ -398,8 +414,8 @@ pub fn write_tiles(
             .map(|a| {
                 let u = a as f64 / 24.0;
                 let ang = o.a0 + o.span * u;
-                // the crescent tapers to its tips
-                let w = 2000.0 * o.hw * (std::f64::consts::PI * u).sin().sqrt();
+                // the crescent narrows a little to blunt, rounded ends (user, 7 Dec: not pointed)
+                let w = 2000.0 * o.hw * (0.65 + 0.35 * (std::f64::consts::PI * u).sin());
                 format!(
                     "[{:.4},{:.4},{:.1},0]",
                     o.x + o.r * ang.cos() - ti0 as f64,

@@ -211,6 +211,11 @@ pub struct World {
     pub edifices: Vec<Edifice>,
     /// Main structural trend, radians.
     pub trend: f64,
+    /// Generator version of the code that built this world.
+    pub version: u32,
+    /// Rivers from beyond the map (v3, user 7 Dec): entry cell (one in from the edge),
+    /// catchment beyond the map (km²) and discharge index (km² × m of runoff a year).
+    pub inflow: Vec<(usize, f64, f64)>,
 }
 
 struct Belt {
@@ -1256,12 +1261,62 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         Vec::new()
     };
     let mut ice_g = vec![0f32; v2n];
+    // v3: rivers from beyond the map, chosen before erosion so they carve their valleys
+    let inflow = if ws.version >= 3 {
+        let mut f = through_rivers(&e_grid, &sea, n, kmpp, sd);
+        // the climate at the edge, estimated as the rain and temperature below will be
+        // (on the ground before erosion): streams come in only where the land beyond is wet
+        let wind0 = if v2 {
+            v2::moisture(&e_grid, &sea, n, kmpp)
+        } else {
+            vec![1.0; nn]
+        };
+        let runoff = |k: usize| {
+            let (x2, y2) = (((k % n) as f64 + 0.5) * kmpp, ((k / n) as f64 + 0.5) * kmpp);
+            let e2 = f64::from(e_grid[k]).max(0.0);
+            let reg = pow(
+                10.0,
+                spread
+                    * (0.2 + 0.8 * dv)
+                    * 0.7
+                    * (fbm(x2 / (s * 0.4), y2 / (s * 0.4), sd + 7.0, 3) - 0.5)
+                    * 2.0,
+            );
+            let p = ws.p0 * reg * (1.0 + 0.5 * e2) * wind0[k] * (1.0 - inland_k * x2 / s);
+            let t = ws.t0 + lat * (y2 / s - 0.5) - 6.5 * e2;
+            super::global::runoff_m(p, t)
+        };
+        let more = edge_streams(&e_grid, &sea, n, kmpp, sd, &runoff, &f);
+        if std::env::var("THROUGH_DBG").is_ok() {
+            eprintln!("edge streams: {} (world grid {n}, {kmpp} km)", more.len());
+            for &(k, _, q) in &more {
+                eprintln!(
+                    "  {:.1} {:.1} km, {:.1} m",
+                    (k % n) as f64 * kmpp,
+                    (k / n) as f64 * kmpp,
+                    1.6 * q.sqrt()
+                );
+            }
+        }
+        f.extend(more);
+        f
+    } else {
+        Vec::new()
+    };
     if v2 {
         let wind = v2::moisture(&e_grid, &sea, n, kmpp);
         let rain: Vec<f64> = (0..nn)
             .map(|k| wind[k] * (1.0 + 0.5 * f64::from(e_grid[k]).max(0.0)))
             .collect();
         let soft: Vec<f64> = geo_lith.iter().map(|&l| v2::erodibility(l)).collect();
+        // their water in the erosion's units (km² × the land's mean rain index)
+        let land = (0..nn).filter(|&k| sea[k] == 0).count().max(1) as f64;
+        let rain_m = (0..nn)
+            .filter(|&k| sea[k] == 0)
+            .map(|k| rain[k].max(0.05))
+            .sum::<f64>()
+            / land;
+        let inflow_e: Vec<(usize, f64)> = inflow.iter().map(|&(k, a, _)| (k, a * rain_m)).collect();
         v2::erode(
             &mut e_grid,
             &sea,
@@ -1273,6 +1328,8 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             &age_g,
             sd,
             &v2::ErodeOpts::WORLD,
+            &inflow_e,
+            ws.version >= 3,
         );
         ice_g = v2::glaciate(&mut e_grid, &sea, n, kmpp, s, sd, ws.t0, lat);
         v2::carve_hollows(
@@ -1374,8 +1431,17 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let mut down = vec![-1i32; nn];
+    // v3: rivers from beyond bring their water (km² × 1 m of rain a year)
+    for &(k, a, _) in &inflow {
+        acc[k] += a as f32;
+    }
     for &k3 in &ord {
         if sea[k3] != 0 {
+            continue;
+        }
+        // v3: water that reaches a land edge leaves the map (user, 7 Dec)
+        let (i3e, j3e) = (k3 % n, k3 / n);
+        if ws.version >= 3 && (i3e == 0 || j3e == 0 || i3e == n - 1 || j3e == n - 1) {
             continue;
         }
         let i3 = (k3 % n) as i64;
@@ -1727,7 +1793,195 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         volc: vpn,
         edifices: eds,
         trend: trend1,
+        version: ws.version,
+        inflow,
     }
+}
+
+/// Streams from beyond the map (generator v3; user, 7 Dec: the hydrology kept away from the
+/// borders, as if the land stopped there). Along each land edge, in slots of 2 to 5 km, 70%
+/// of the slots let a stream in where the ground falls from the edge into the map (its course
+/// is at least 1 km inside after 2 km), at the slot's cell with the longest course; 1 to 20 m
+/// wide, most of them small; fewer and smaller where the edge is dry (almost none in deserts;
+/// user, 7 Dec). None within 3 km of a through river's entry.
+/// Own seeds (`sd + 1685` on). Returns (cell, catchment km² beyond, discharge index).
+fn edge_streams(
+    e: &[f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    sd: f64,
+    runoff: &dyn Fn(usize) -> f64,
+    through: &[(usize, f64, f64)],
+) -> Vec<(usize, f64, f64)> {
+    if n < 8 {
+        return Vec::new();
+    }
+    let fz = priority_flood(e, sea, n);
+    let edge = |k: usize| {
+        let (i, j) = (k % n, k / n);
+        i == 0 || j == 0 || i == n - 1 || j == n - 1
+    };
+    let inside = |c: usize| {
+        let (i, j) = (c % n, c / n);
+        i.min(j).min(n - 1 - i).min(n - 1 - j)
+    };
+    // the course length of a cell's water until it leaves (km), if it goes inland
+    let inland = |s0: usize| -> Option<usize> {
+        let (mut c, mut len, mut ok) = (s0, 0usize, false);
+        while len <= n * n {
+            if sea[c] != 0 || edge(c) {
+                break;
+            }
+            let d = v2::receiver(&fz, n, c, kmpp, sd).0;
+            if d < 0 {
+                break;
+            }
+            c = d as usize;
+            len += 1;
+            if (len as f64) * kmpp >= 2.0 && inside(c) as f64 * kmpp >= 1.0 {
+                ok = true;
+            }
+        }
+        ok.then_some(len)
+    };
+    let mut out = Vec::new();
+    for side in 0..4usize {
+        let cell = |t: usize| match side {
+            0 => n + t,
+            1 => (n - 2) * n + t,
+            2 => t * n + 1,
+            _ => t * n + n - 2,
+        };
+        let mut t = 2usize;
+        let mut slot = 0.0;
+        while t < n - 2 {
+            let len_km = 2.0 + 3.0 * h2(side as f64, slot, sd + 1685.0);
+            let t1 = (t + (len_km / kmpp).ceil() as usize).min(n - 2);
+            // the slot's runoff (m a year): from about 30 mm a stream may come in, 70% of the
+            // slots from 250 mm (almost none in deserts)
+            let mid = cell((t + t1) / 2);
+            let ro = runoff(mid);
+            if h2(side as f64, slot, sd + 1686.0) < 0.7 * smoothc(0.03, 0.25, ro) {
+                let best = (t..t1)
+                    .map(cell)
+                    .filter(|&c| sea[c] == 0)
+                    .filter(|&c| {
+                        through.iter().all(|&(u, _, _)| {
+                            let (a, b) = ((u % n) as f64, (u / n) as f64);
+                            let (x, y) = ((c % n) as f64, (c / n) as f64);
+                            hypot(a - x, b - y) * kmpp >= 3.0
+                        })
+                    })
+                    .filter_map(|c| inland(c).map(|l| (c, l)))
+                    .max_by_key(|&(c, l)| (l, std::cmp::Reverse(c)));
+                if let Some((c, _)) = best {
+                    let u = h2(side as f64, slot, sd + 1687.0);
+                    // wider where the land beyond is wetter (a 1 m stream at 0.1 m of runoff)
+                    let w = (20f64.powf(u.powf(1.6)) * (ro / 0.5).sqrt().clamp(0.3, 1.5))
+                        .clamp(1.0, 20.0);
+                    let q = (w / 1.6) * (w / 1.6);
+                    out.push((c, q / 0.5, q));
+                }
+            }
+            t = t1;
+            slot += 1.0;
+        }
+    }
+    out
+}
+
+/// Rivers from beyond the map (generator v3; user, 7 Dec): the continent goes on past the
+/// map, and on some worlds a river from beyond enters at a land edge, 20 to 50 m wide, and
+/// crosses to the sea or another edge. Not forced: none on half the worlds, else one (60%) or
+/// two, at least a quarter of the world apart. The entry is one cell in from the edge, on a
+/// course (on the ground before erosion, which then follows the river) that leaves the edge
+/// and is among the longest tenth. Own seeds (`sd + 1680` on). Returns (cell, catchment km²
+/// beyond, discharge index).
+fn through_rivers(e: &[f32], sea: &[u8], n: usize, kmpp: f64, sd: f64) -> Vec<(usize, f64, f64)> {
+    let r = h2(1.0, 7.0, sd + 1680.0);
+    let count = if r < 0.5 {
+        0
+    } else if r < 0.8 {
+        1
+    } else {
+        2
+    };
+    if count == 0 || n < 8 {
+        return Vec::new();
+    }
+    let fz = priority_flood(e, sea, n);
+    let edge = |k: usize| {
+        let (i, j) = (k % n, k / n);
+        i == 0 || j == 0 || i == n - 1 || j == n - 1
+    };
+    let down: Vec<i64> = (0..n * n)
+        .map(|k| {
+            if sea[k] != 0 || edge(k) {
+                -1
+            } else {
+                v2::receiver(&fz, n, k, kmpp, sd).0
+            }
+        })
+        .collect();
+    let inside = |c: usize| {
+        let (i, j) = (c % n, c / n);
+        i.min(j).min(n - 1 - i).min(n - 1 - j)
+    };
+    let mut cand: Vec<(usize, usize)> = Vec::new();
+    for t in 2..n - 2 {
+        for s0 in [n + t, (n - 2) * n + t, t * n + 1, t * n + n - 2] {
+            if sea[s0] != 0 {
+                continue;
+            }
+            let mut c = s0;
+            let mut len = 1usize;
+            let mut at5 = None;
+            while down[c] >= 0 && len <= n * n {
+                c = down[c] as usize;
+                len += 1;
+                if (len as f64) * kmpp >= 5.0 && at5.is_none() {
+                    at5 = Some(c);
+                }
+            }
+            // it ends in the sea, or leaves by another edge (not back out where it came in)
+            let side = |k: usize| {
+                let (i, j) = (k % n, k / n);
+                let d = [j, n - 1 - j, i, n - 1 - i];
+                (0..4).min_by_key(|&q| d[q]).unwrap_or(0)
+            };
+            let ends_ok = sea[c] != 0 || (edge(c) && side(c) != side(s0));
+            let leaves = at5.is_some_and(|c5| inside(c5) as f64 * kmpp >= 3.0);
+            if ends_ok && leaves && len as f64 >= 0.3 * n as f64 {
+                cand.push((s0, len));
+            }
+        }
+    }
+    cand.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut out: Vec<(usize, f64, f64)> = Vec::new();
+    for r in 0..count {
+        let far: Vec<usize> = cand
+            .iter()
+            .map(|c| c.0)
+            .filter(|&c| {
+                out.iter().all(|&(u, _, _)| {
+                    let (a, b) = ((u % n) as f64, (u / n) as f64);
+                    let (x, y) = ((c % n) as f64, (c / n) as f64);
+                    hypot(a - x, b - y) >= 0.25 * n as f64
+                })
+            })
+            .collect();
+        if far.is_empty() {
+            break;
+        }
+        let top = (far.len() / 10).max(1);
+        let s0 = far[((h2(r as f64, 2.0, sd + 1681.0) * top as f64) as usize).min(top - 1)];
+        let w = 20.0 + 30.0 * h2(r as f64, 3.0, sd + 1682.0);
+        let q = (w / 1.6) * (w / 1.6);
+        // a catchment beyond with about 500 mm of runoff
+        out.push((s0, q / 0.5, q));
+    }
+    out
 }
 
 /// Fills the hollows of a height grid so all water can flow out (priority flood from the

@@ -38,6 +38,8 @@ const ITERS: usize = 20;
 const K: f64 = 0.02;
 const M: f64 = 0.5;
 const D: f64 = 0.12;
+/// Creep steps a round.
+const CREEP: usize = 2;
 /// Erosion blocks: core side and overlap on each side, cells (5 km and 1 km).
 pub const BLOCK: usize = 250;
 pub const OVER: usize = 50;
@@ -155,7 +157,11 @@ fn threads() -> usize {
 }
 
 /// Runs `f(a, b)` on every cell of an nx × ny block, rows shared among the cores.
-fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(nx: usize, ny: usize, f: F) -> Vec<T> {
+pub(super) fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(
+    nx: usize,
+    ny: usize,
+    f: F,
+) -> Vec<T> {
     let rows_per = ny.div_ceil(threads()).max(1);
     let f = &f;
     let mut parts: Vec<Vec<T>> = Vec::new();
@@ -367,21 +373,26 @@ fn evolve(
             let fk = K * ek[k] * f64::from(a[k]).powf(M) / dist(k, rk, nx);
             h[k] = (h[k] + fk * h[rk]) / (1.0 + fk);
         }
-        for j in 1..ny - 1 {
-            for i in 1..nx - 1 {
-                let k = j * nx + i;
-                if out[k] != 0 {
-                    continue;
+        // the slopes creep twice a round, so the brooks run in soft V's and not in sharp
+        // notches (user, 10 Dec)
+        for _ in 0..CREEP {
+            for j in 1..ny - 1 {
+                for i in 1..nx - 1 {
+                    let k = j * nx + i;
+                    if out[k] != 0 {
+                        continue;
+                    }
+                    let lap = h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx] - 4.0 * h[k];
+                    f[k] = h[k] + dk[k] * lap;
                 }
-                let lap = h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx] - 4.0 * h[k];
-                f[k] = h[k] + dk[k] * lap;
             }
+            h.copy_from_slice(f);
         }
     }
 }
 
 /// Box blur of radius r (cells), edges clamped.
-fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
+pub(super) fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
     let mut t = vec![0.0; v.len()];
     for j in 0..ny {
         for i in 0..nx {
@@ -436,7 +447,22 @@ fn erode_block(
             (y0 + j) as f64 * CELL_KM + CELL_KM / 2.0,
         );
         let free = smoothc(0.0, 0.2, lf.cold.ice_dist(g, wx, wy));
-        ek[k] = e * free;
+        // (the walls and heads of glacial valleys are young: ice-smoothed rock, few gullies; user,
+        // 11 Dec: no star of gullies in a cirque)
+        let young = match g
+            .lith
+            .get((wy * 1000.0 / g.m) as usize * g.n + ((wx * 1000.0 / g.m) as usize).min(g.n - 1))
+        {
+            Some(&v2::CRYSTALLINE) => super::global::cubic(
+                &g.glac,
+                g.n,
+                wx * 1000.0 / g.m - 0.5,
+                wy * 1000.0 / g.m - 0.5,
+            )
+            .clamp(0.0, 1.0),
+            _ => 0.0,
+        };
+        ek[k] = e * free * (1.0 - 0.75 * young);
         // in mesa country hillslopes wear slowly (Atlas: caps last, buttes stand alone);
         // explicit diffusion is stable under 0.25
         dk[k] = (D * (1.0 - 0.6 * f64::from(c.mk)) * e).min(0.24) * free;
@@ -660,6 +686,13 @@ pub fn build_from(
     // 3c. badlands under a rim (soft rock, dry, some relief), on the ground as the canyons left it
     let bad = super::badlands::build(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt, &cany);
     tick("badlands");
+    // 3c2. multi-convex hills and swampy creek floors in the humid tropics (2c-4g)
+    let swamp = super::tropical::hills(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    for (c, s) in cells.iter_mut().zip(&swamp) {
+        c.swamp = *s && c.water == DRY;
+    }
+    drop(swamp);
+    tick("multi-convex hills");
     // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
     let mut dol = super::karst::dolines(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
     tick("dolines");
@@ -732,9 +765,18 @@ pub fn build_from(
                 .count();
             let karst = lime * 10 > grp.len() * 4 && grp.len() < 700;
             // no pond in badlands: the clay sheds water and the washes drain (geology model)
+            // nor on high crystalline crests: their lakes are the glacial valleys' (user, 11 Dec)
+            let gc = (y * 1000.0 / g.m) as usize * g.n + (x * 1000.0 / g.m) as usize;
+            let high = cells[s].rock == v2::CRYSTALLINE
+                && cells[s].e > 1.5
+                && g.relief.get(gc).is_some_and(|&r| r > 0.4);
             let in_bad = grp.iter().any(|&k| bad.zone[k as usize]);
-            let pond =
-                dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0 && !karst && !in_bad;
+            let pond = dry_k(p) < 0.5
+                && n_deep >= POND_CELLS
+                && cells[s].ice == 0
+                && !karst
+                && !in_bad
+                && !high;
             // a salt pan: the flat floor of a closed hollow in desert, away from the dunes
             // (Atlas panM: no salt in the corridors between dunes)
             // a salt pan (design: closed hollows become pans where washes end): a real basin,
@@ -1448,6 +1490,8 @@ pub fn build_from(
     }
     // 5c. waterholes beside the savanna's sand rivers (2c-4f)
     super::savanna::waterholes(g, &mut cells, cx0, cy0, nx, ny, &streams, sd);
+    // 5d. wetlands (2c-4h): drawn on the finished ground, ponds as open water
+    let creeks = super::wetlands::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt);
     tick("streams");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
     super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
@@ -1472,6 +1516,7 @@ pub fn build_from(
         }))
         .collect();
     streams.extend(delta_lines);
+    streams.extend(creeks);
     Sheet {
         cx0,
         cy0,
@@ -1894,9 +1939,11 @@ fn clear_flags(c: &mut CellOut) {
     c.pan = false;
     c.kdry = false;
     c.trampled = false;
+    c.swamp = false;
     c.lahar = false;
     c.beach = false;
     c.coast = 0;
+    c.wet = 0;
     c.bad = 0;
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
@@ -1918,6 +1965,8 @@ pub struct Baked {
     /// Salt pan cells (1), limestone hollows filled dry (2) and lahar floors (3); absent
     /// in older bakes.
     pub pan: Vec<u8>,
+    /// Wetlands (kind × 4 + part); absent in older bakes.
+    pub wet: Vec<u8>,
     /// Badland colour set (0 none) and tilted-bed coordinate, and the rills; absent in older
     /// bakes.
     pub bad: Vec<u8>,
@@ -1953,7 +2002,8 @@ impl Baked {
         let w: Vec<u8> = s.cells.iter().map(|c| c.water).collect();
         std::fs::write(dir.join("water.u8"), w)?;
         // 1 salt pan, 2 limestone hollow filled dry, 3 lahar floor, 4 delta land, 5 barrier sand,
-        // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole
+        // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole,
+        // 11 swampy creek floor under rainforest
         let pan: Vec<u8> = s
             .cells
             .iter()
@@ -1970,6 +2020,8 @@ impl Baked {
                     5
                 } else if c.trampled {
                     10
+                } else if c.swamp {
+                    11
                 } else if c.coast != 0 {
                     6 + c.coast
                 } else if c.cliff && c.water == DRY && c.mk == 0.0 {
@@ -1980,6 +2032,8 @@ impl Baked {
             })
             .collect();
         std::fs::write(dir.join("pan.u8"), pan)?;
+        let wet: Vec<u8> = s.cells.iter().map(|c| c.wet).collect();
+        std::fs::write(dir.join("wet.u8"), wet)?;
         let bad: Vec<u8> = s.cells.iter().map(|c| c.bad).collect();
         std::fs::write(dir.join("bad.u8"), bad)?;
         let badu: Vec<f32> = s.cells.iter().map(|c| c.badu).collect();
@@ -2069,6 +2123,7 @@ impl Baked {
             e: read_f32s(&std::fs::read(dir.join("e.f32"))?),
             water: std::fs::read(dir.join("water.u8"))?,
             pan: std::fs::read(dir.join("pan.u8")).unwrap_or_default(),
+            wet: std::fs::read(dir.join("wet.u8")).unwrap_or_default(),
             bad: std::fs::read(dir.join("bad.u8")).unwrap_or_default(),
             badu: std::fs::read(dir.join("badu.f32"))
                 .map(|b| read_f32s(&b))
@@ -2155,6 +2210,7 @@ impl Baked {
             c.delta = self.pan.get(k).is_some_and(|&v| v == 4);
             c.beach = self.pan.get(k).is_some_and(|&v| v == 5);
             c.trampled = self.pan.get(k).is_some_and(|&v| v == 10);
+            c.swamp = self.pan.get(k).is_some_and(|&v| v == 11);
             c.coast = match self.pan.get(k) {
                 Some(&v) if (7..=9).contains(&v) => v - 6,
                 _ => 0,
@@ -2164,6 +2220,7 @@ impl Baked {
                 c.cap = c.e;
             }
             c.bad = self.bad.get(k).copied().unwrap_or(0);
+            c.wet = self.wet.get(k).copied().unwrap_or(0);
             c.badu = self.badu.get(k).copied().unwrap_or(super::badlands::NO_BED);
             c
         });

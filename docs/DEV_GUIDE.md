@@ -43,6 +43,7 @@ All from the repository root.
 | Same, with pictures (Atlas, Rust, differences) | `node tools/parity/world.mjs --pictures [settings ...]`, written to `target/parity/` |
 | Draw worlds side by side for review (any version) | `node tools/parity/look.mjs <name.png> <settings> [settings ...]` |
 | Draw the global pass (100 m terrain) of a world, optionally a window in km | `node tools/parity/global.mjs <settings> [x0 y0 size]` (`--compare`: oriented by the old contour grain, then by the strike; `--before=<other worldgen.exe>`: another build's pass, then this one) |
+| Review sheets with a scale bar: one place at several scales (needs numpy and Pillow) | `py tools/parity/review.py <settings> <x km> <y km> --sizes=40,12,4` (`--world [--rock]`: the whole map; `--bar <png> <km> <title>`: a scale bar on any picture) |
 | Draw a square of 20 m tiles, each built on its own (contours, rivers as lines) | `node tools/parity/tiles.mjs <settings> <x0 km> <y0 km> <count> [--grid] [--compare]` (`--grid`: tile edges in red; `--compare`: the 100 m pass of the same square on the left; `WORLDGEN_EXE=<other worldgen.exe>` draws another build, for before/after pictures; intermittent streams dashed; the cover drawn like the Atlas at 5 m per pixel up to 6 km, `--px=<n>` to choose the size, `--debug-cover` for plain cover colours, `--relief` for height tints) |
 
 ## Data export

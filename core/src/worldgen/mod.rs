@@ -15,22 +15,26 @@ pub mod dry;
 pub mod dump;
 pub mod falls;
 pub mod geology;
+pub mod glacial;
 pub mod global;
 pub mod ground;
 pub mod js;
 pub mod karst;
 pub mod landforms;
+pub mod midmtn;
 pub mod noise;
 pub mod rivers;
 pub mod rugged;
 pub mod savanna;
 pub mod tile;
+pub mod tropical;
 pub mod v2;
 pub mod valleys;
 pub mod volcano;
+pub mod wetlands;
 pub mod world;
 
 /// Version of the world generator. Part of every world code (GM3): any change to what the
 /// generator makes raises it, and old versions stay available so old codes rebuild old worlds.
 /// Version 1 is the Atlas v71 port.
-pub const GENERATOR_VERSION: u32 = 2;
+pub const GENERATOR_VERSION: u32 = 3;

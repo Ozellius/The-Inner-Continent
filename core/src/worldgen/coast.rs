@@ -151,7 +151,7 @@ pub fn styles(g: &Global, sd: f64) -> Styles {
 
 impl Styles {
     /// The style and coast height (m) at world point (x, y), km.
-    fn at(&self, g: &Global, x: f64, y: f64) -> (u8, f64) {
+    pub(super) fn at(&self, g: &Global, x: f64, y: f64) -> (u8, f64) {
         let gk = g.m / 1000.0;
         let i = ((x / gk).max(0.0) as usize).min(g.n - 1);
         let j = ((y / gk).max(0.0) as usize).min(g.n - 1);

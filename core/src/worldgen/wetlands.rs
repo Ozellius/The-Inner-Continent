@@ -1,0 +1,783 @@
+//! Wetlands (M1 2c-4h; landmark reference "Wetlands", Atlas ~3814). Flat wet ground, low over
+//! its surroundings or near water, in a wet (or cold) climate. One kind of wetland holds in each
+//! place and decides its pattern of open water, seasonal flats, marsh and tree islands: lagoon
+//! marsh by the sea, peat mire in the cold, swamp with tree islands in hot wet lowland, long
+//! lakes between ridges by big rivers in drier country, floodplain marsh elsewhere.
+//!
+//! Drawn only, as in the Atlas: the ground keeps its heights and the rivers their courses; the
+//! ponds are open water on the ground as it lies.
+//!
+//! The Atlas decides the kind once per sheet from sheet-wide measures (its height quantiles, its
+//! share of wet ground by the sea, its main river). The world has no sheets: each measure is
+//! read in a window around the cell instead (about 2.4 km, inside the detail sheet's margin), so
+//! tiles join without seams.
+
+use super::cover::lin;
+use super::global::{Global, cubic};
+use super::js::smoothc;
+use super::noise::fbm;
+use super::rivers::{Network, RPoint};
+use super::tile::{CELL_KM, CELLS, CellOut, DRY, LAKE, OXBOW, POND, SEA};
+
+/// The parts of a wetland (`CellOut::wet` = kind × 4 + part).
+pub const MARSH: u8 = 1;
+pub const FLAT: u8 = 2;
+pub const ISLAND: u8 = 3;
+/// The kinds.
+pub const COAST: u8 = 1;
+pub const BOG: u8 = 2;
+pub const SWAMP: u8 = 3;
+pub const ILMEN: u8 = 4;
+pub const FLOOD: u8 = 5;
+/// Coastal swamp with hill islands (Atlas `pripri`): behind hot, very wet, low coasts the low
+/// ground is one wide swamp and the old hills stand out of it.
+pub const PRIPRI: u8 = 6;
+
+pub fn kind(w: u8) -> u8 {
+    w >> 2
+}
+pub fn part(w: u8) -> u8 {
+    w & 3
+}
+
+/// Atlas pixels per km (5 m a pixel): the pattern scales below are the Atlas's, in pixels.
+const PX: f64 = 200.0;
+/// The window of the sheet-wide measures, in cells either side (2.4 km across).
+const WIN: usize = 60;
+
+/// The Atlas blur (`blurF`): passes of a 4-1-1-1-1 cross.
+fn blur5(v: &[f64], nx: usize, ny: usize, passes: usize) -> Vec<f64> {
+    let mut a = v.to_vec();
+    for _ in 0..passes {
+        let mut b = a.clone();
+        for j in 1..ny - 1 {
+            for i in 1..nx - 1 {
+                let k = j * nx + i;
+                b[k] = (4.0 * a[k] + a[k - 1] + a[k + 1] + a[k - nx] + a[k + nx]) / 8.0;
+            }
+        }
+        a = b;
+    }
+    a
+}
+
+/// Distance in cells to the nearest source (8-neighbour chamfer, nearly Euclidean), and the
+/// value the nearest source carries.
+fn chamfer(src: &[Option<f32>], nx: usize, ny: usize) -> (Vec<f32>, Vec<f32>) {
+    let n = nx * ny;
+    let mut d = vec![f32::INFINITY; n];
+    let mut v = vec![0f32; n];
+    for k in 0..n {
+        if let Some(w) = src[k] {
+            d[k] = 0.0;
+            v[k] = w;
+        }
+    }
+    let s2 = std::f32::consts::SQRT_2;
+    let fwd: [(i64, i64, f32); 4] = [(-1, 0, 1.0), (-1, -1, s2), (0, -1, 1.0), (1, -1, s2)];
+    for pass in 0..2 {
+        let rows: Vec<usize> = if pass == 0 {
+            (0..ny).collect()
+        } else {
+            (0..ny).rev().collect()
+        };
+        for &j in &rows {
+            let cols: Vec<usize> = if pass == 0 {
+                (0..nx).collect()
+            } else {
+                (0..nx).rev().collect()
+            };
+            for &i in &cols {
+                let k = j * nx + i;
+                for &(di, dj, c) in &fwd {
+                    let (di, dj) = if pass == 0 { (di, dj) } else { (-di, -dj) };
+                    let (a, b) = (i as i64 + di, j as i64 + dj);
+                    if a < 0 || b < 0 || a >= nx as i64 || b >= ny as i64 {
+                        continue;
+                    }
+                    let q = b as usize * nx + a as usize;
+                    if d[q] + c < d[k] {
+                        d[k] = d[q] + c;
+                        v[k] = v[q];
+                    }
+                }
+            }
+        }
+    }
+    (d, v)
+}
+
+/// Sums over a (2 WIN + 1)² window, from an integral image.
+fn window_sum(v: &[f64], nx: usize, ny: usize) -> Vec<f64> {
+    let mut s = vec![0.0; (nx + 1) * (ny + 1)];
+    for j in 0..ny {
+        let mut row = 0.0;
+        for i in 0..nx {
+            row += v[j * nx + i];
+            s[(j + 1) * (nx + 1) + i + 1] = s[j * (nx + 1) + i + 1] + row;
+        }
+    }
+    let mut o = vec![0.0; nx * ny];
+    for j in 0..ny {
+        let (b0, b1) = (j.saturating_sub(WIN), (j + WIN + 1).min(ny));
+        for i in 0..nx {
+            let (a0, a1) = (i.saturating_sub(WIN), (i + WIN + 1).min(nx));
+            o[j * nx + i] = s[b1 * (nx + 1) + a1] - s[b0 * (nx + 1) + a1] - s[b1 * (nx + 1) + a0]
+                + s[b0 * (nx + 1) + a0];
+        }
+    }
+    o
+}
+
+/// Height quantiles (m) of the 100 m ground within 2 km, on a 0.5 km lattice of world points
+/// (the Atlas: the sheet's 50% and 8% heights), read bilinearly.
+struct Quant {
+    i0: i64,
+    j0: i64,
+    m: usize,
+    q50: Vec<f64>,
+    q08: Vec<f64>,
+    /// Land only: the 50% and 65% heights.
+    q65: Vec<f64>,
+    q65l: Vec<f64>,
+}
+
+const QSTEP: f64 = 0.5;
+
+impl Quant {
+    fn new(g: &Global, x0: f64, y0: f64, x1: f64, y1: f64) -> Quant {
+        let gk = g.m / 1000.0;
+        let i0 = (x0 / QSTEP).floor() as i64 - 1;
+        let j0 = (y0 / QSTEP).floor() as i64 - 1;
+        let m = ((x1 - x0).max(y1 - y0) / QSTEP).ceil() as usize + 3;
+        let r = (2.0 / gk).round() as i64;
+        let (mut q50, mut q08) = (vec![0.0; m * m], vec![0.0; m * m]);
+        let (mut q65, mut q65l) = (vec![0.0; m * m], vec![0.0; m * m]);
+        let mut buf: Vec<f32> = Vec::new();
+        for b in 0..m {
+            for a in 0..m {
+                let (x, y) = (
+                    (i0 + a as i64) as f64 * QSTEP,
+                    (j0 + b as i64) as f64 * QSTEP,
+                );
+                let (ci, cj) = ((x / gk) as i64, (y / gk) as i64);
+                buf.clear();
+                for jj in (cj - r).max(0)..(cj + r + 1).min(g.n as i64) {
+                    for ii in (ci - r).max(0)..(ci + r + 1).min(g.n as i64) {
+                        buf.push(g.e[jj as usize * g.n + ii as usize]);
+                    }
+                }
+                if buf.is_empty() {
+                    continue;
+                }
+                // the land alone, for the coastal swamp's level
+                let mut land: Vec<f32> = buf.iter().copied().filter(|&e| e > 0.0).collect();
+                let at = |buf: &mut Vec<f32>, q: f64| {
+                    let k = ((buf.len() - 1) as f64 * q).round() as usize;
+                    *buf.select_nth_unstable_by(k, f32::total_cmp).1 as f64 * 1000.0
+                };
+                q50[b * m + a] = at(&mut buf, 0.5);
+                q08[b * m + a] = at(&mut buf, 0.08);
+                if land.is_empty() {
+                    continue;
+                }
+                q65[b * m + a] = at(&mut land, 0.5);
+                q65l[b * m + a] = at(&mut land, 0.65);
+            }
+        }
+        Quant {
+            i0,
+            j0,
+            m,
+            q50,
+            q08,
+            q65,
+            q65l,
+        }
+    }
+
+    fn at(&self, x: f64, y: f64) -> (f64, f64, f64, f64) {
+        let fx = (x / QSTEP - self.i0 as f64).clamp(0.0, self.m as f64 - 1.001);
+        let fy = (y / QSTEP - self.j0 as f64).clamp(0.0, self.m as f64 - 1.001);
+        let (a, b) = (fx.floor() as usize, fy.floor() as usize);
+        let (tx, ty) = (fx - a as f64, fy - b as f64);
+        let m = self.m;
+        let l = |v: &[f64]| {
+            let p = v[b * m + a] * (1.0 - tx) + v[b * m + a + 1] * tx;
+            let q = v[(b + 1) * m + a] * (1.0 - tx) + v[(b + 1) * m + a + 1] * tx;
+            p * (1.0 - ty) + q * ty
+        };
+        (l(&self.q50), l(&self.q08), l(&self.q65), l(&self.q65l))
+    }
+}
+
+/// The Atlas pattern scales (along × across, px) and threshold of each kind.
+fn spec(kind: u8) -> (f64, f64, f64) {
+    match kind {
+        COAST => (70.0, 70.0, 0.5),
+        BOG => (10.0, 34.0, 0.62),
+        SWAMP => (40.0, 40.0, 0.66),
+        ILMEN => (110.0, 16.0, 0.6),
+        PRIPRI => (55.0, 55.0, 0.7),
+        _ => (45.0, 45.0, 0.64),
+    }
+}
+
+/// The pattern noises of a kind at a point (px), in a frame turned by `a`: the open-water noise
+/// and the tree-island noise.
+fn noises(kind: u8, xp: f64, yp: f64, a: f64, sd: f64) -> (f64, f64) {
+    let (ca, sa) = (a.cos(), a.sin());
+    let (u, v) = (xp * ca + yp * sa, -xp * sa + yp * ca);
+    let wx = 18.0 * (fbm(xp / 60.0, yp / 60.0, sd + 161.0, 2) - 0.5);
+    let wy = 18.0 * (fbm(xp / 60.0, yp / 60.0, sd + 162.0, 2) - 0.5);
+    let (s0, s1, _) = spec(kind);
+    let nz = 0.75 * fbm((u + wx) / s0, (v + wy) / s1, sd + 163.0, 3)
+        + 0.25 * fbm((u + wx) / (s0 * 0.3), (v + wy) / (s1 * 0.3), sd + 164.0, 2);
+    let (t0, t1) = if kind == BOG {
+        (30.0, 110.0)
+    } else {
+        (110.0, 30.0)
+    };
+    let tn = fbm(u / t0, v / t1, sd + 165.0, 3);
+    (nz, tn)
+}
+
+/// Wetlands on the sheet: sets `wet` on the cells and turns the ponds to open water. Runs after
+/// the streams (drawn only: no stream is rerouted). Returns the tidal creeks, as stream lines.
+#[allow(clippy::too_many_arguments)]
+pub fn build(
+    g: &Global,
+    net: &Network,
+    cells: &mut [CellOut],
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+) -> Vec<Vec<RPoint>> {
+    let n = nx * ny;
+    if nx < 3 || ny < 3 {
+        return Vec::new();
+    }
+    let sd0 = sd;
+    let sd = sd + 1700.0;
+    let pos = |k: usize| {
+        (
+            (cx0 + k % nx) as f64 * CELL_KM + CELL_KM / 2.0,
+            (cy0 + k / nx) as f64 * CELL_KM + CELL_KM / 2.0,
+        )
+    };
+    let gk = g.m / 1000.0;
+    let at = |v: &[f32], x: f64, y: f64| lin(v, g.n, x / gk - 0.5, y / gk - 0.5);
+    // a quick exit: no wet climate anywhere near (samples every 200 m)
+    let wet_climate = (0..n).step_by(10).any(|k| {
+        let (x, y) = pos(k);
+        let (p, t) = (at(&g.p, x, y), at(&g.t, x, y));
+        t > -6.0 && p > if t < 4.0 { 300.0 } else { 400.0 }
+    });
+    if !wet_climate {
+        return Vec::new();
+    }
+    // heights, m, and the Atlas smoothed surface
+    let f: Vec<f64> = cells.iter().map(|c| f64::from(c.e) * 1000.0).collect();
+    let bf = blur5(&f, nx, ny, 9);
+    // distances: to the sea, to lakes, to rivers of the network (any size from 3 m, from 10 m
+    // with their width, and from 30 m)
+    let src = |f: &dyn Fn(&CellOut) -> bool| -> Vec<Option<f32>> {
+        cells.iter().map(|c| f(c).then_some(0.0)).collect()
+    };
+    let ds = chamfer(&src(&|c| c.water == SEA), nx, ny).0;
+    let dl = chamfer(&src(&|c| matches!(c.water, LAKE | OXBOW)), nx, ny).0;
+    let (mut r3, mut r10, mut r30) = (vec![None; n], vec![None; n], vec![None; n]);
+    {
+        let mut seen = std::collections::HashSet::new();
+        let (t0, t1) = (cx0 / CELLS, (cx0 + nx).div_ceil(CELLS));
+        let (u0, u1) = (cy0 / CELLS, (cy0 + ny).div_ceil(CELLS));
+        for tj in u0..u1.min(net.nt) {
+            for ti in t0..t1.min(net.nt) {
+                for &ri in net.near(ti, tj) {
+                    if !seen.insert(ri) {
+                        continue;
+                    }
+                    for s in net.reaches[ri as usize].pts.windows(2) {
+                        let (p, q) = (s[0], s[1]);
+                        if p.w < 3.0 {
+                            continue;
+                        }
+                        let l = (q.x - p.x).hypot(q.y - p.y);
+                        let steps = (l / 0.01).ceil().max(1.0) as usize;
+                        for st in 0..=steps {
+                            let t = st as f64 / steps as f64;
+                            let (x, y) = (p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
+                            let (i, j) = (
+                                (x / CELL_KM).floor() as i64 - cx0 as i64,
+                                (y / CELL_KM).floor() as i64 - cy0 as i64,
+                            );
+                            if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
+                                continue;
+                            }
+                            let k = j as usize * nx + i as usize;
+                            let w = (p.w + (q.w - p.w) * t) as f32;
+                            r3[k] = Some(r3[k].map_or(w, |v: f32| v.max(w)));
+                            if w >= 10.0 {
+                                r10[k] = Some(r10[k].map_or(w, |v: f32| v.max(w)));
+                            }
+                            if w >= 30.0 {
+                                r30[k] = Some(0.0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let (d3, w3) = chamfer(&r3, nx, ny);
+    let (d10, w10) = chamfer(&r10, nx, ny);
+    let d30 = chamfer(&r30, nx, ny).0;
+    drop((r3, r10, r30));
+    let (x0, y0) = pos(0);
+    let (x1, y1) = pos(n - 1);
+    let quant = Quant::new(g, x0, y0, x1, y1);
+    // low, soft coasts (the coast step's beach and lagoon styles): lagoon marsh and the coastal
+    // swamp only there, never by sea cliffs (user, 7 Dec), and only on low ground
+    let styles = super::coast::styles(g, sd0);
+    let soft: Vec<bool> = (0..n)
+        .map(|k| {
+            let (x, y) = pos(k);
+            matches!(
+                styles.at(g, x, y).0,
+                super::coast::BEACH | super::coast::LAGOON
+            )
+        })
+        .collect();
+    // the wet ground (Atlas Wg)
+    let mut clim_t = vec![(0.0, 0.0); n];
+    let mut wg = vec![0.0; n];
+    let mut ok = vec![false; n];
+    let mut jungle = vec![false; n];
+    let dbg = std::env::var("WET_DBG").is_ok();
+    let mut st = [0usize; 5];
+    for k in 0..n {
+        let c = &cells[k];
+        let (i, j) = (k % nx, k / nx);
+        let (x, y) = pos(k);
+        let p = at(&g.p, x, y);
+        let t = at(&g.t, x, y) - 6.5 * (f64::from(c.e) - at(&g.t_at, x, y)).max(0.0);
+        clim_t[k] = (p, t);
+        if c.water == SEA
+            || c.kdry
+            || c.ice != 0
+            || c.pan
+            || c.beach
+            || c.coast != 0
+            || c.bad != 0
+            || c.dune > 2.0
+            || c.swamp
+            || c.lahar
+            || i == 0
+            || j == 0
+            || i == nx - 1
+            || j == ny - 1
+        {
+            continue;
+        }
+        ok[k] = true;
+        let sl =
+            ((bf[k + 1] - bf[k - 1]).hypot(bf[k + nx] - bf[k - nx])) / (2.0 * CELL_KM * 1000.0);
+        let flat = smoothc(0.035, 0.01, sl);
+        let hol = smoothc(-1.0, 3.0, bf[k] - f[k]);
+        // distances in Atlas pixels (4 a cell), widths in pixels (5 m)
+        let (dp10, wp10) = (f64::from(d10[k]) * 4.0, f64::from(w10[k]) / 5.0);
+        let (dp3, wp3) = (f64::from(d3[k]) * 4.0, f64::from(w3[k]) / 5.0);
+        let by_sea = if soft[k] { 1.0 } else { 0.0 };
+        let near_w = (by_sea * smoothc(60.0, 10.0, f64::from(ds[k])) * smoothc(12.0, 3.0, f[k]))
+            .max(smoothc(wp10 + 70.0, wp10 + 10.0, dp10) * if wp10 > 3.0 { 1.0 } else { 0.4 })
+            .max(0.4 * smoothc(wp3 + 70.0, wp3 + 10.0, dp3))
+            .max(if dl[k] <= 2.0 { 1.0 } else { 0.0 });
+        let clim = if t < 4.0 {
+            smoothc(300.0, 550.0, p)
+        } else {
+            smoothc(400.0, 800.0, p)
+        };
+        let (q50, q08, _, _) = quant.at(x, y);
+        let low_r = smoothc(q50, q08, f[k]);
+        let relief = 1000.0 * at(&g.relief, x, y);
+        if dbg {
+            st[0] += 1;
+            st[1] += usize::from(flat > 0.5);
+            st[2] += usize::from(near_w > 0.5);
+            st[3] += usize::from(clim > 0.5);
+            st[4] += usize::from(low_r > 0.5);
+        }
+        wg[k] = flat
+            * clim
+            * (0.3 + (0.28 + 0.2 * smoothc(600.0, 1200.0, p)) * smoothc(70.0, 25.0, relief))
+                .max(near_w)
+                .max(hol)
+                .max(0.85 * low_r)
+            * smoothc(-6.0, -2.0, t);
+        // multi-convex rainforest country has its swampy creek floors instead (Atlas: no
+        // wetland block where the jungle swamps are)
+        jungle[k] = super::tropical::k(g, x, y) > super::tropical::K_MIN;
+    }
+    if dbg {
+        eprintln!(
+            "wetlands: land {} flat {} near water {} wet climate {} low {}",
+            st[0], st[1], st[2], st[3], st[4]
+        );
+    }
+    // enough wet ground around (Atlas: 500 wet cells on a sheet), and the share of it by the sea
+    let wet: Vec<f64> = wg.iter().map(|&v| f64::from(u8::from(v > 0.5))).collect();
+    let by_sea: Vec<f64> = (0..n)
+        .map(|k| wet[k] * f64::from(u8::from(ds[k] < 60.0 && soft[k] && f[k] < 8.0)))
+        .collect();
+    // low ground by a soft coast (the coastal swamp's long wet coastal strip; the Atlas counts
+    // flat wet ground, which the rainforest's domes leave little of)
+    let low: Vec<f64> = (0..n)
+        .map(|k| f64::from(u8::from(ok[k] && ds[k] < 60.0 && soft[k] && f[k] < 8.0)))
+        .collect();
+    let n_wet = window_sum(&wet, nx, ny);
+    let n_sea = window_sum(&by_sea, nx, ny);
+    let n_low = window_sum(&low, nx, ny);
+    drop((wet, by_sea, low));
+    // the coastal swamp (Atlas pripri: over 19 °C, 1500 mm, relief under 120 m, wet ground by
+    // the sea, 150 cells on a sheet): the ground under a level between the region's 50% and 65%
+    // heights (Atlas: per sheet), at most 8 m above the sea (user, 7 Dec: care with height), is
+    // one swamp; it takes the place of the rainforest's domes and creek swamps there
+    let mut pri = vec![false; n];
+    let mut pc = [0usize; 5];
+    for k in 0..n {
+        if !ok[k] {
+            continue;
+        }
+        let (x, y) = pos(k);
+        let (p, t) = clim_t[k];
+        let relief = 1000.0 * at(&g.relief, x, y);
+        if dbg {
+            pc[0] += usize::from(t > 19.0);
+            pc[1] += usize::from(p > 1500.0);
+            pc[2] += usize::from(relief < 120.0);
+            pc[3] += usize::from(n_low[k] > 60.0);
+            pc[4] += usize::from(soft[k]);
+        }
+        if t > 19.0 && p > 1500.0 && relief < 120.0 && n_low[k] > 60.0 && soft[k] {
+            pri[k] = true;
+            let (_, _, q50, q65) = quant.at(x, y);
+            let r = ((fbm(x / 10.0, y / 10.0, sd + 7.0, 2) - 0.3) / 0.4).clamp(0.0, 1.0);
+            let lv = (q50 + (q65 - q50) * r).min(8.0);
+            let z = f[k] + 1.2 * (fbm(x * PX / 50.0, y * PX / 50.0, sd + 168.0, 2) - 0.5);
+            wg[k] = smoothc(lv + 1.5, lv - 0.5, z);
+        } else if jungle[k] {
+            // multi-convex rainforest country has its swampy creek floors instead (Atlas: no
+            // wetland block where the jungle swamps are)
+            wg[k] = 0.0;
+        }
+    }
+    drop(jungle);
+    if dbg {
+        eprintln!("wetlands: coastal swamp tests (hot, wet, low relief, low coast, soft) {pc:?}");
+        let c = |v: &[bool]| v.iter().filter(|&&b| b).count();
+        let near_sea = (0..n).filter(|&k| ok[k] && ds[k] < 60.0).count();
+        let low_sea = (0..n)
+            .filter(|&k| ok[k] && ds[k] < 60.0 && f[k] < 8.0)
+            .count();
+        let wet_sea = (0..n)
+            .filter(|&k| ok[k] && ds[k] < 60.0 && wg[k] > 0.5)
+            .count();
+        eprintln!(
+            "wetlands: soft {} near sea {near_sea} low {low_sea} wet {wet_sea} coastal swamp {}",
+            c(&soft),
+            c(&pri)
+        );
+    }
+    let wg = blur5(&wg, nx, ny, 4);
+    // the regional fall of the ground, for the pattern's direction
+    let down = |x: f64, y: f64| {
+        let h = 0.4;
+        let e = |x: f64, y: f64| cubic(&g.e, g.n, x / gk - 0.5, y / gk - 0.5);
+        let (gx, gy) = (e(x + h, y) - e(x - h, y), e(x, y + h) - e(x, y - h));
+        // a gentle regional drift where the ground is level
+        let a0 = 6.283 * fbm(x / 6.0, y / 6.0, sd + 6.0, 2);
+        let s = 1e-4;
+        (-gy + s * a0.sin()).atan2(-gx + s * a0.cos())
+    };
+    // WET_KIND=coast|bog|swamp|ilmen|flood|pripri forces the kind, for review (the Atlas `o.wetKind`)
+    let forced = std::env::var("WET_KIND").ok().and_then(|v| {
+        ["coast", "bog", "swamp", "ilmen", "flood", "pripri"]
+            .iter()
+            .position(|&s| s == v)
+            .map(|i| i as u8 + 1)
+    });
+    let parts = super::detail::par_cells(nx, ny, |i, j| -> (u8, bool, f32, bool) {
+        let k = j * nx + i;
+        let gate = if pri[k] {
+            1.0
+        } else {
+            smoothc(120.0, 280.0, n_wet[k])
+        };
+        let wv = (wg[k] - 0.5) / 0.1 + 10.0 * (gate - 1.0);
+        if wv < -2.0 {
+            return (0, false, -9.0, false);
+        }
+        let (x, y) = pos(k);
+        let (p, t) = clim_t[k];
+        // the kind
+        let tw = t + 0.8 * (fbm(x / 2.0, y / 2.0, sd + 1.0, 2) - 0.5);
+        let kind = if let Some(f) = forced {
+            f
+        } else if pri[k] {
+            PRIPRI
+        } else if n_sea[k] > 0.3 * n_wet[k] && soft[k] && f[k] < 8.0 {
+            COAST
+        } else if tw < 4.0 {
+            BOG
+        } else if tw > 15.0 && p > 1100.0 {
+            SWAMP
+        } else if p < 750.0 && d30[k] < 100.0 && fbm(x / 8.0, y / 8.0, sd + 2.0, 2) < 0.55 {
+            ILMEN
+        } else {
+            FLOOD
+        };
+        // its direction: down the regional slope, near west-east for the long lakes; turned
+        // in steps of π/8 and blended, so each step's pattern is the same over the world
+        let a = if kind == ILMEN {
+            1.4 * (fbm(x / 10.0, y / 10.0, sd + 3.0, 2) - 0.5)
+        } else {
+            down(x, y)
+        };
+        let st = std::f64::consts::PI / 8.0;
+        let s = a.rem_euclid(std::f64::consts::PI) / st;
+        let (a0, tw1) = (s.floor(), s - s.floor());
+        let (xp, yp) = (x * PX, y * PX);
+        let (n0, m0) = noises(kind, xp, yp, a0 * st, sd);
+        let (n1, m1) = noises(kind, xp, yp, (a0 + 1.0) * st, sd);
+        let nrm = ((1.0 - tw1).powi(2) + tw1.powi(2)).sqrt();
+        let nz = 0.5 + ((1.0 - tw1) * (n0 - 0.5) + tw1 * (n1 - 0.5)) / nrm;
+        let tn = 0.5 + ((1.0 - tw1) * (m0 - 0.5) + tw1 * (m1 - 0.5)) / nrm;
+        let (_, _, thr0) = spec(kind);
+        let thr = thr0
+            - if kind == COAST {
+                0.11 * smoothc(45.0, 0.0, f64::from(ds[k]))
+            } else {
+                0.0
+            };
+        let (dp10, wp10) = (f64::from(d10[k]) * 4.0, f64::from(w10[k]) / 5.0);
+        let big = wp10 > 2.0 && dp10 < 200.0;
+        let off_r = if big {
+            (dp10 - wp10 / 2.0 - 10.0) / 4.0
+        } else {
+            1.0
+        };
+        let wpf = ((nz - thr) / 0.025).min(wv).min(off_r);
+        let wsf = if matches!(kind, BOG | ILMEN | PRIPRI) {
+            -1.0
+        } else {
+            ((nz - thr + 0.07) / 0.02)
+                .min((thr - nz) / 0.02 + 1.0)
+                .min(wv)
+        };
+        let mut wtf = if matches!(kind, SWAMP | FLOOD | BOG) {
+            ((tn - if kind == BOG { 0.52 } else { 0.6 }) / 0.03)
+                .min(wv + 1.0)
+                .min(-wpf)
+        } else {
+            -1.0
+        };
+        // wooded levees along a big river
+        if kind != COAST && kind != BOG && big {
+            let dlv = dp10 - wp10 / 2.0;
+            if dlv > 1.0 && dlv < 9.0 && wv > -1.0 {
+                wtf = wtf.max(((9.0 - dlv) / 2.0).min((dlv - 1.0) / 1.5));
+            }
+        }
+        let wmf = wv.min(-wpf).min(-wtf).min(if kind == ILMEN {
+            (nz - thr + 0.09) / 0.02
+        } else {
+            1.0
+        });
+        let part = if wpf > 0.0 {
+            0
+        } else if wsf > 0.25 {
+            FLAT
+        } else if wtf > 0.25 {
+            ISLAND
+        } else if wmf > 0.0 {
+            MARSH
+        } else {
+            return (0, false, wpf as f32, matches!(kind, COAST | PRIPRI));
+        };
+        (
+            kind * 4 + part,
+            wpf > 0.0,
+            wpf as f32,
+            matches!(kind, COAST | PRIPRI),
+        )
+    });
+    let creeks = tidal_creeks(
+        cells, &parts, &wg, &ds, &d10, &w10, cx0, cy0, nx, ny, sd, wt,
+    );
+    let (mut n_pond, mut n_part) = (0usize, 0usize);
+    for (c, &(w, pond, _, _)) in cells.iter_mut().zip(&parts) {
+        if c.water != DRY {
+            continue;
+        }
+        if pond {
+            c.water = POND;
+            n_pond += 1;
+        }
+        if w != 0 {
+            c.wet = w;
+            n_part += 1;
+        }
+    }
+    if std::env::var("WET_DBG").is_ok() {
+        eprintln!(
+            "wetlands: {n_part} wet cells, {n_pond} pond cells, {} tidal creeks",
+            creeks.len()
+        );
+    }
+    creeks
+}
+
+/// Tidal creeks (Atlas ~3841): on lagoon marsh and the coastal swamp, from the sea into the
+/// marsh, branching, meandering, wider toward the sea. Routed on the ground roughened by a few
+/// metres; a creek starts where 30 cells (1.2 ha) drain to it and runs down to the sea, the
+/// big river or dry ground; widths 3.5 m to 45 m; drawn only. Pieces crossing ponds, lakes or
+/// the sea are left out.
+#[allow(clippy::too_many_arguments)]
+fn tidal_creeks(
+    cells: &[CellOut],
+    parts: &[(u8, bool, f32, bool)],
+    wg: &[f64],
+    ds: &[f32],
+    d10: &[f32],
+    w10: &[f32],
+    cx0: usize,
+    cy0: usize,
+    nx: usize,
+    ny: usize,
+    sd: f64,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+) -> Vec<Vec<RPoint>> {
+    let n = nx * ny;
+    if !parts.iter().any(|p| p.3) {
+        return Vec::new();
+    }
+    let pos = |k: usize| {
+        (
+            (cx0 + k % nx) as f64 * CELL_KM + CELL_KM / 2.0,
+            (cy0 + k / nx) as f64 * CELL_KM + CELL_KM / 2.0,
+        )
+    };
+    let fz: Vec<f64> = (0..n)
+        .map(|k| {
+            let (x, y) = pos(k);
+            f64::from(cells[k].e)
+                + 0.0025 * (fbm(x * PX / 22.0, y * PX / 22.0, sd + 166.0, 3) - 0.5)
+        })
+        .collect();
+    let out: Vec<u8> = (0..n)
+        .map(|k| {
+            let (i, j) = (k % nx, k / nx);
+            u8::from(cells[k].water == SEA || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
+        })
+        .collect();
+    let rt = super::detail::route(&fz, &out, nx, ny, wt);
+    let a = super::detail::area(&rt);
+    let ca = 30.0f32;
+    // a cell feeds `q` when it routes there with a creek's catchment
+    let mut fed = vec![false; n];
+    for k in 0..n {
+        let r = rt.r[k] as usize;
+        if r != k && a[k] >= ca {
+            fed[r] = true;
+        }
+    }
+    let near_big = |k: usize| {
+        let wp = f64::from(w10[k]) / 5.0;
+        wp > 2.0 && f64::from(d10[k]) * 4.0 < wp / 2.0 + 1.0
+    };
+    let mut seen = vec![false; n];
+    let mut creeks = Vec::new();
+    for q in 0..n {
+        if a[q] < ca || wg[q] < 0.55 || !parts[q].3 || ds[q] > 90.0 || fed[q] {
+            continue;
+        }
+        let mut pts: Vec<(f64, f64, f64)> = Vec::new();
+        let mut c = q;
+        for _ in 0..300 {
+            let (x, y) = pos(c);
+            pts.push((x * PX, y * PX, f64::from(a[c])));
+            if seen[c] || cells[c].water == SEA || wg[c] < 0.3 || near_big(c) {
+                break;
+            }
+            seen[c] = true;
+            let r = rt.r[c] as usize;
+            if r == c {
+                break;
+            }
+            c = r;
+        }
+        if pts.len() < 6 {
+            continue;
+        }
+        let m = pts.len();
+        for _ in 0..4 {
+            pts = (0..m)
+                .map(|i| {
+                    if i == 0 || i == m - 1 {
+                        pts[i]
+                    } else {
+                        (
+                            (pts[i - 1].0 + 2.0 * pts[i].0 + pts[i + 1].0) / 4.0,
+                            (pts[i - 1].1 + 2.0 * pts[i].1 + pts[i + 1].1) / 4.0,
+                            pts[i].2,
+                        )
+                    }
+                })
+                .collect();
+        }
+        // the line moved sideways in slow bends, more for wider creeks (px)
+        let mut acc = 0.0;
+        let mut run: Vec<RPoint> = Vec::new();
+        for i in 0..m {
+            let (pa, pb) = (pts[i.saturating_sub(1)], pts[(i + 1).min(m - 1)]);
+            let (dx, dy) = (pb.0 - pa.0, pb.1 - pa.1);
+            let dl = dx.hypot(dy).max(1e-9);
+            let w = (0.7 + 0.55 * (pts[i].2 / f64::from(ca) + 1.0).log2()).min(9.0);
+            if i > 0 {
+                acc += (pts[i].0 - pts[i - 1].0).hypot(pts[i].1 - pts[i - 1].1);
+            }
+            let off = w.max(0.9) * 1.6 * (acc / (9.0 + 5.0 * w)).sin() * smoothc(0.0, 8.0, acc);
+            let (x, y) = (
+                (pts[i].0 - dy / dl * off) / PX,
+                (pts[i].1 + dx / dl * off) / PX,
+            );
+            let (ci, cj) = (
+                ((x / CELL_KM).floor() as i64 - cx0 as i64).clamp(0, nx as i64 - 1) as usize,
+                ((y / CELL_KM).floor() as i64 - cy0 as i64).clamp(0, ny as i64 - 1) as usize,
+            );
+            let ck = cj * nx + ci;
+            let wc = cells[ck].water;
+            if parts[ck].1 || wc == SEA || wc == LAKE {
+                if run.len() > 4 {
+                    creeks.push(std::mem::take(&mut run));
+                }
+                run.clear();
+            } else {
+                run.push(RPoint {
+                    x,
+                    y,
+                    z: f64::from(cells[ck].e),
+                    w: w * 5.0,
+                    f: 1.0,
+                });
+            }
+        }
+        if run.len() > 4 {
+            creeks.push(run);
+        }
+    }
+    creeks
+}

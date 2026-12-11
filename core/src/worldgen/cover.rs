@@ -37,6 +37,8 @@ pub const G_POLYGONS: u8 = 21;
 pub const G_WATER: u8 = 13;
 pub const G_BEACH: u8 = 18;
 pub const G_BOG: u8 = 20;
+/// A seasonal flat: clay flooded part of the year (wetlands, 2c-4h).
+pub const G_CLAYFLAT: u8 = 19;
 pub const G_FAN: u8 = 22;
 /// A salt pan (2c-4b): the flat white floor of a closed hollow in dry country.
 pub const G_SALT: u8 = 10;
@@ -191,6 +193,8 @@ pub struct Site {
     pub kdry: bool,
     /// Trampled bare ground around a savanna waterhole (2c-4f).
     pub trampled: bool,
+    /// A swampy creek floor between rainforest domes (2c-4g).
+    pub swamp: bool,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
     pub lahar: bool,
     /// On a delta's new land (2c-4e): marsh where wet enough, never beach.
@@ -199,6 +203,8 @@ pub struct Site {
     pub beach: bool,
     /// Hot coasts (2c-4e part 2): 1 mangrove, 2 mudflat, 3 reef, 0 none.
     pub coast: u8,
+    /// Wetlands (2c-4h): kind × 4 + part (see `wetlands`), 0 none.
+    pub wet: u8,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
@@ -213,6 +219,8 @@ pub struct Site {
     pub ice_d: f64,
     /// Below a rock wall: the talus of fallen blocks at its foot (geology model).
     pub talus: bool,
+    /// Worn crystalline mid-mountains (2c-4i), 0 to 1: bare rock needs a steeper face.
+    pub worn: f64,
 }
 
 /// The cover of one cell.
@@ -264,7 +272,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
 
     // rock: steep faces (steeper still in hot, wet country, where plants hold on), and frost
     // shattered ground in the cold. The steepness limit wavers, so rock comes in patches.
-    let s85 = 0.6 * (1.0 + 0.5 * (fbm(x / 0.15, y / 0.15, sd + 700.0, 2) - 0.5));
+    // (on worn mid-mountains only the steepest faces: Atlas s85 at least 0.55 + 0.35 midK)
+    let s85 =
+        0.6 * (1.0 + 0.5 * (fbm(x / 0.15, y / 0.15, sd + 700.0, 2) - 0.5)) * (1.0 + 0.64 * s.worn);
     let warm_wet = smoothc(18.0, 22.0, t) * smoothc(1300.0, 1800.0, p);
     // cold lowlands (permafrost plains) stay covered far colder than cold mountains
     let pf_low = smoothc(-1.5, -5.0, t0) * smoothc(0.6, 0.25, at(&g.relief));
@@ -281,6 +291,19 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let scree_m = (rock_m + 0.8)
         .min((s.slope - s50) / 0.05)
         .min(if t < 3.0 || s.rock == 1 { 1.0 } else { -1.0 });
+    // in the mountains steep faces need a little more slope to be bare rock; the faces left
+    // just under it are scree (user, 10 Dec)
+    let mtn = smoothc(0.5, 1.0, at(&g.relief));
+    let rock_strict = ((s.slope - s85 * (1.0 + 0.6 * warm_wet) * (1.0 + 0.15 * mtn))
+        / (0.12 * s85))
+        .max((frost - t) / 0.6)
+        .max((s.lf_rock - 0.5) / 0.1);
+    let scree_m = if rock_m > 0.0 && rock_strict <= 0.0 {
+        scree_m.max(rock_m.min(1.0))
+    } else {
+        scree_m
+    };
+    let rock_m = rock_strict;
     // dryness: rain against warmth, drier on slopes facing south, wetter facing north and by water
     // the regional climate sets the cover; slope aspect and patch noise only tip it near the
     // climatic limit, where microclimates matter (forest islands on north slopes in a forest
@@ -322,7 +345,16 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         )
         .min((t + 6.0) / 1.0)
         .min(if s.kdry { -1.0 } else { 1.0 })
-        .min(-rock_m);
+        .min(-rock_m)
+        // multi-convex rainforest country (2c-4g, Atlas: no wetland block where the creek
+        // floors are swampy): marsh only on those floors
+        .min(
+            if super::tropical::k(g, x, y) > super::tropical::K_MIN && !s.swamp {
+                -1.0
+            } else {
+                1.0
+            },
+        );
     let beach_m = if s.beach || (s.near_sea && !s.delta && s.e < 0.004 && s.slope < 0.12) {
         1.0
     } else {
@@ -344,7 +376,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let tl0 = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
     let covered = s.moraine || s.bed || s.outwash || s.fan || s.drained || s.polygons || s.pan;
     let lap_m = if s.rock == super::v2::LIMESTONE && !covered && !s.kdry {
-        ((tl0 - 0.2 - t) / 0.6)
+        // (the high folded plateaus are bare lower down too, among open forest: the Vercors)
+        ((tl0 - 0.2 + 3.0 * super::midmtn::fold_k(g, x, y) - t) / 0.6)
             .min((0.45 - s.slope) / 0.08)
             .min((s.any_d - 0.03) / 0.01)
             .min((fbm(x / 0.35, y / 0.35, sd + 760.0, 3) - 0.47) / 0.05)
@@ -383,14 +416,27 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if s.trampled {
         return Cover::bare(G_SOIL);
     }
+    // sand banks and bars along big rivers (from 40 m wide; user, 7 Dec): on low, gentle banks,
+    // wider by bigger rivers (up to about 35 m), on some reaches, not in cold country
+    let bar_w = 0.012 + 0.025 * smoothc(40.0, 300.0, s.perm_w);
+    let river_sand = s.perm_w >= 40.0
+        && !s.wet_cell
+        && s.slope < 0.12
+        && t0 > 8.0
+        && s.perm_d < bar_w * (0.6 + 0.8 * fbm(x / 0.08, y / 0.08, sd + 1691.0, 2))
+        && fbm(x / 0.3, y / 0.3, sd + 1690.0, 2) > 0.4;
+    let wet_part = super::wetlands::part(s.wet);
     let ground = if fresh_lava {
         G_LAVA
-    } else if s.beach {
+    } else if s.beach || river_sand {
         G_BEACH
     } else if s.bad && s.lf_rock < 0.5 {
         G_BAD
     } else if lap_m > 0.0 {
         G_LAP
+    } else if s.moraine {
+        // (rubble lies over the rock: no cliff is drawn on a moraine, user, 11 Dec)
+        G_MORAINE
     } else if rock_m > 0.0 {
         G_ROCK
     } else if s.talus && !covered && !s.wet_cell {
@@ -403,9 +449,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_SAND
     } else if s.bed || s.outwash {
         G_GRAVEL
-    } else if s.moraine {
-        G_MORAINE
-    } else if s.drained {
+    } else if wet_part == super::wetlands::FLAT {
+        G_CLAYFLAT
+    } else if wet_part == super::wetlands::MARSH {
+        if super::wetlands::kind(s.wet) == super::wetlands::BOG {
+            G_BOG
+        } else {
+            G_MARSH
+        }
+    } else if s.drained || s.swamp {
         G_MARSH
     } else if marsh_m > 0.0 {
         if t0 < 4.0 { G_BOG } else { G_MARSH }
@@ -432,6 +484,35 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     ) || s.wet_cell
     {
         return Cover::bare(ground);
+    }
+    // wetlands (2c-4h, Atlas): seasonal flats bare but for thin grass; tree islands are swamp
+    // forest; the marsh holds no forest
+    if ground == G_CLAYFLAT {
+        let ty = &veg_types()[V_GRASS as usize];
+        return Cover {
+            ground,
+            veg: V_GRASS,
+            density: ty.density_min,
+            trees: 0.0,
+            form: F_BROADLEAF,
+        };
+    }
+    if wet_part == super::wetlands::ISLAND {
+        let ty = &veg_types()[V_SWAMPFOREST as usize];
+        let d = 0.6 + 0.4 * fbm(x / 0.1, y / 0.1, sd + 1705.0, 2);
+        return Cover {
+            ground,
+            veg: V_SWAMPFOREST,
+            density: d.clamp(ty.density_min, ty.density_max),
+            trees: 0.0,
+            form: if t > 20.0 && p > 1500.0 {
+                F_TROPICAL
+            } else if t < 7.0 {
+                F_CONIFER
+            } else {
+                F_BROADLEAF
+            },
+        };
     }
     // tree form (prototype kindFn): tropical in hot wet lands, conifers in the cold and in warm
     // dry lands (not hot ones: savanna trees are broadleaf), broadleaf elsewhere
@@ -461,7 +542,12 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     .min(if s.stream_d < 0.0125 { -1.0 } else { 1.0 })
     // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
     // from about 250 m off the ice, thin at first
-    .min((s.ice_d - 0.25) / 0.15);
+    .min((s.ice_d - 0.25) / 0.15)
+    .min(if wet_part == super::wetlands::MARSH {
+        -1.0
+    } else {
+        1.0
+    });
     let tundra_m = ((0.5 - 4.0 * smoothc(0.0, 3.0, t0) - t) / 0.8).min(-for_m);
     let veg_d = |v: u8, so: f64| {
         let ty = &veg_types()[v as usize];
@@ -607,6 +693,7 @@ mod tests {
             (G_BEACH, "beach"),
             (G_MUD, "mud"),
             (G_BOG, "bog"),
+            (G_CLAYFLAT, "clayflat"),
             (G_ICE, "ice"),
             (G_ICEFALL, "icefall"),
             (G_MORAINE, "moraine"),

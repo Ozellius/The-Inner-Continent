@@ -11,7 +11,7 @@ const C = {
   forest: [202, 224, 176], forestDense: [183, 213, 155], forestOpen: [221, 235, 201], forestEdge: [153, 186, 135],
   rain: [166, 204, 139], rainDeep: [155, 196, 127], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
   tree: [96, 138, 81], tropic: [82, 125, 72], shrub: [137, 151, 101], savTree: [122, 138, 85], tussock: [157, 146, 105], marshSym: [133, 160, 119],
-  scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourIdx: [165, 118, 74],
+  scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourJg: [168, 124, 82], contourIdx: [165, 118, 74],
   ice: [234, 244, 248], iceLine: [127, 176, 210], crev: [110, 160, 200], moraine: [228, 222, 208], moraineDot: [138, 106, 74], polyLine: [158, 170, 150],
   rockC: [154, 148, 140], rockCi: [119, 113, 106], cliff: [58, 46, 38], hatch: [58, 52, 48], hatchLime: [90, 62, 42], hatchHi: [107, 74, 50], rockHi: [233, 219, 200],
   slip: [201, 162, 106], duneCrest: [138, 90, 46], barchan: [244, 226, 180], barchanLine: [201, 174, 124],
@@ -88,7 +88,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   const isIce = (k) => isIce0(k) || medial[k] === 1;
-  const isForest = (k0) => { const v = V[landOf[k0]]; return v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP; };
+  const swampT = (k0) => V[landOf[k0]] === V_SWAMP && F[landOf[k0]] === F_TROPICAL && wetPart(k0) !== 3;
+  // wetlands (2c-4h, Atlas ~4063): kind x 4 + part (1 marsh, 2 seasonal flat, 3 tree island)
+  const WET = cv.WET;
+  const wetPart = (k0) => WET ? WET[landOf[k0]] & 3 : 0, wetKind = (k0) => WET ? WET[landOf[k0]] >> 2 : 0;
+  const isForest = (k0) => { const v = V[landOf[k0]]; return (v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP) && wetPart(k0) !== 3; };
   // stream and seasonal bed cells take the cover of the dry land beside them
   const landOf = new Int32Array(N * N);
   for (let k = 0; k < N * N; k++) {
@@ -117,6 +121,13 @@ export function drawCover(cv, rivers, count, opts = {}) {
   };
   function base(k0, wx, wy) {
     const k = landOf[k0], g = G[k], v = V[k], d = VD[k] / 255;
+    // wetlands (Atlas fills): tree islands #BCD3A2 (bog #C9D7B0), seasonal flats #EDF0EA, marsh
+    // #D6E5CC (bog #E6E4CC, by the sea #DCE6D2)
+    const wp = wetPart(k0), wk = wetKind(k0);
+    if (wp === 3) return wk === 2 ? [201, 215, 176] : [188, 211, 162];
+    if (wp === 2) return [237, 240, 234];
+    if (wp === 1) return wk === 2 ? [230, 228, 204] : wk === 1 ? [220, 230, 210] : [214, 229, 204];
+    if (v === V_SWAMP && F[k] === F_TROPICAL) return C.rain; // tropical swamp forest: closed canopy (2c-4g)
     if (v === V_FOREST || v === V_KRUMM || v === V_SWAMP) {
       const dd = v === V_KRUMM ? Math.min(d, 0.3) : d;
       return dd > 0.64 ? C.forestDense : dd < 0.34 ? C.forestOpen : C.forest;
@@ -299,6 +310,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       }
       // forest edge line
       if (isForest(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return !isForest(k2) && !isWater(k2); })) c = C.forestEdge;
+      // seasonal flats (Atlas): blue hatching every 16 m, a dashed shore #8FB2CC
+      if (WET && wetPart(k) === 2) {
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return wetPart(k2) !== 2 && !isWater(k2); })) { if ((px + py) % 5 < 3) c = [143, 178, 204]; }
+        else { const fr = ((wy / 0.016) % 1 + 1) % 1; if (Math.min(fr, 1 - fr) * 0.016 < 0.4 * kmPx) c = mix(c, [169, 196, 216], 0.9); }
+      }
       // glacier edge line (2c-4a)
       const ice = isIce(k);
       if (ice && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isIce(cellAt(px + dx * 1.6 * sc, py + dy * 1.6 * sc)))) c = C.iceLine;
@@ -311,9 +327,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // none on near-vertical walls, where they would merge into a blot (Atlas: above s98.5)
       const band = (v, s) => Math.floor(v / s), r = hp(px + 1, py), b = hp(px, py + 1);
       const rk = G[landOf[k]] === G_ROCK, wallV = Math.hypot(gx, gy) > CLIFF_V;
+      // low rainforest country (2c-4g, Atlas jgK): 5 m contours, index 20 m, in a warmer brown
+      const fine = cv.FINE && cv.FINE[k] === 1, ci2 = fine ? 0.005 : ci, ii2 = fine ? 0.02 : ii;
       if (wallV && !ice) { /* no contour */ }
-      else if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, ice ? C.iceLine : rk ? C.rockCi : C.contourIdx, ice ? 0.75 : 0.9);
-      else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, ice ? C.iceLine : rk ? C.rockC : C.contour, ice ? 0.45 : 0.6);
+      else if (band(h, ii2) !== band(r, ii2) || band(h, ii2) !== band(b, ii2)) c = mix(c, ice ? C.iceLine : rk ? C.rockCi : fine ? C.contourJg : C.contourIdx, ice ? 0.75 : 0.9);
+      else if (band(h, ci2) !== band(r, ci2) || band(h, ci2) !== band(b, ci2)) c = mix(c, ice ? C.iceLine : rk ? C.rockC : fine ? C.contourJg : C.contour, ice ? 0.45 : fine ? 0.75 : 0.6);
       if (crest) c = mix(c, C.duneCrest, 0.85);
       // the land side of a shore takes part of the shore line (anti-aliasing)
       const d = SD[py * PX + px];
@@ -355,7 +373,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     else ring(px, py, sc * 1.25, C.tree, 0.8);
   };
   // forest trees: density sets how many of the 25 m squares hold a symbol
-  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = swampT(k) ? Math.max(0.75, VD[k] / 255) : VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
   // mangrove (2c-4e part 2, Atlas mangrove sheet): a crown over two arched stilt roots, on
   // three of four 40 m squares; mudflats dotted
   {
@@ -383,7 +401,42 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser
   grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
   // marsh marks: a base line with three stalks
-  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
+  // tropical swamp forest on the creek floors between rainforest domes (2c-4g, Atlas JSW): short
+  // blue dashes (20 m) in aligned rows 18 m apart, one every 30 m, every other row shifted by
+  // half a step, a few metres of jitter, 85% kept; light, over the canopy (user, 7 Dec)
+  {
+    const yS = 0.018, xS = 0.03, rj0 = Math.floor(cv.y0 / yS) - 1, rj1 = Math.ceil((cv.y0 + count) / yS) + 1;
+    for (let row = rj0; row < rj1; row++) {
+      const wy = row * yS, off = (((row % 2) + 2) % 2) * xS / 2;
+      for (let i = Math.floor(cv.x0 / xS) - 1; i < Math.ceil((cv.x0 + count) / xS) + 1; i++) {
+        if (hash(row, i, 199) >= 0.85) continue;
+        const wx = i * xS + off + (hash(row, i, 198) - 0.5) * 0.0075, px = (wx - cv.x0) / kmPx, py = (wy - cv.y0) / kmPx;
+        if (px < 0 || py < 0 || px >= PX || py >= PX) continue;
+        const k = cellAt(px, py);
+        if (isWater(k) || !swampT(k)) continue;
+        line(px - 0.01 / kmPx, py, px + 0.01 / kmPx, py, [79, 134, 192], 0.6);
+      }
+    }
+  }
+  // wetlands (Atlas ~4068): tree dots #4F7A40 on the islands (23 m grid, 70% kept); short blue
+  // dashes #5E93C4 over the marsh (16 m long, rows 22 m apart, one every 35 m, every other row
+  // shifted half a step, 5 m of jitter, 80% kept)
+  if (WET) {
+    grid(23, 167, (k, r, px, py) => { if (wetPart(k) !== 3 || r > 0.7) return; disc(px, py, 1.2 * sc, [79, 122, 64], 0.9); });
+    const yS = 0.022, xS = 0.035, rj0 = Math.floor(cv.y0 / yS) - 1, rj1 = Math.ceil((cv.y0 + count) / yS) + 1;
+    for (let row = rj0; row < rj1; row++) {
+      const wy = row * yS, off = (((row % 2) + 2) % 2) * xS / 2;
+      for (let i = Math.floor(cv.x0 / xS) - 1; i < Math.ceil((cv.x0 + count) / xS) + 1; i++) {
+        if (hash(row, i, 169) >= 0.8) continue;
+        const wx = i * xS + off + (hash(row, i, 168) - 0.5) * 0.01, px = (wx - cv.x0) / kmPx, py = (wy - cv.y0) / kmPx;
+        if (px < 0 || py < 0 || px >= PX || py >= PX) continue;
+        const k = cellAt(px, py);
+        if (isWater(k) || wetPart(k) !== 1) continue;
+        line(px - 0.008 / kmPx, py, px + 0.008 / kmPx, py, [94, 147, 196], 1);
+      }
+    }
+  }
+  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS) || swampT(k) || wetPart(k) !== 0) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
   // karst pavement (Atlas lapiaz): short joints along the strike, on a 25 m grid, 55% kept
   grid(25, 91, (k, r, px, py) => {
     if (G[k] !== G_LAP || r > 0.55) return;
@@ -507,10 +560,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy);
       const g0 = G[landOf[k]], rocky = g0 === G_ROCK || g0 === G_SCREE;
       const cap = capNear(px, py);
-      // W31 (user, 5 Dec): cliffs more present, wider in high mountains: faces from 45° on
-      // high-mountain rock, 50° on other rock
+      // W31 (user, 5 Dec): cliffs more present, wider in high mountains; a little stricter
+      // again (user, 10 Dec: scree takes the rest): faces from 49° on high-mountain rock, 50°
+      // on other rock
       const alp = cv.A && cv.A[k] > 64;
-      if ((rocky && sl >= (alp ? 1.0 : 1.2)) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
+      if ((rocky && sl >= (alp ? 1.15 : 1.2)) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
     }
     // soft borders: the mask blurred over ~10 m, kept above one half
     const rad = Math.max(1, Math.round(5 / mPx));

@@ -18,7 +18,7 @@ use super::global::{Global, cubic};
 use super::js::{hypot, smoothc};
 use super::landforms::{self, Landforms};
 use super::noise::{fbm, rid};
-use super::rivers::{BANK, Network};
+use super::rivers::{Network, bank};
 use super::v2;
 use super::valleys;
 
@@ -72,6 +72,8 @@ pub struct Cells {
     pub cap: Vec<f32>,
     /// Hot coasts (2c-4e part 2): 1 mangrove, 2 mudflat, 3 reef (see `CellOut::coast`).
     pub coast: Vec<u8>,
+    /// Wetlands (2c-4h): kind × 4 + part (see `wetlands`), 0 none.
+    pub wet: Vec<u8>,
 }
 
 /// Tile (ti, tj): the km square from (ti, tj) km.
@@ -128,6 +130,7 @@ pub fn window_with(
         slip: vec![0; nx * ny],
         cliff: vec![0; nx * ny],
         coast: vec![0; nx * ny],
+        wet: vec![0; nx * ny],
         cap: vec![0.0; nx * ny],
     };
     let outs: Vec<CellOut> = (0..nx * ny)
@@ -206,10 +209,12 @@ pub fn window_with(
             s.pan = o.pan;
             s.kdry = o.kdry;
             s.trampled = o.trampled;
+            s.swamp = o.swamp;
             s.lahar = o.lahar;
             s.delta = o.delta;
             s.beach = o.beach;
             s.coast = o.coast;
+            s.wet = o.wet;
             s.bad = o.bad != 0;
             s.polygons = o.polygons;
             s.debris = o.debris;
@@ -219,6 +224,7 @@ pub fn window_with(
             c.slip[k] = o.slip;
             c.cliff[k] = u8::from(o.cliff);
             c.coast[k] = o.coast;
+            c.wet[k] = o.wet;
             c.cap[k] = o.cap;
             if o.cliff {
                 s.lf_rock = 1.0;
@@ -307,10 +313,12 @@ pub fn site(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,
         coast: 0,
+        wet: 0,
         bad: false,
         polygons: false,
         debris: false,
@@ -318,6 +326,11 @@ pub fn site(
         dune: 0.0,
         ice_d: lf.cold.ice_dist(g, x, y),
         talus: false,
+        worn: if rock == v2::CRYSTALLINE {
+            lf.rugged.mid_at(g, x, y).0
+        } else {
+            0.0
+        },
     }
 }
 
@@ -418,6 +431,31 @@ fn streams_near(
     (pd, pw, ad, sdd, sw)
 }
 
+/// The bank profile of a channel `w` m wide: height above the water at `b` km from the edge is
+/// `b × k + kq × b²` (km). A brook cuts a V (k 0.45), a river a wide valley (0.28); a
+/// big river (from about 40 m) a low, soft bank rising gently (k 0.06, kq 1 at 200 m), where
+/// sand bars and beaches lie (user, 7 Dec).
+fn bank_shape(w: f64) -> (f64, f64) {
+    let big = smoothc(40.0, 200.0, w);
+    (
+        (0.28 + 0.17 * smoothc(30.0, 3.0, w)) * (1.0 - big) + 0.06 * big,
+        2.0 * (1.0 - big) + 1.0 * big,
+    )
+}
+
+/// The ground `e` cut down to a bank at height `side`, the brink rounded over about 25 m of
+/// height so the valley is a smooth V (user, 10 Dec), sharp in a gorge.
+fn bank_cut(e: f64, z: f64, side: f64, gorge: f64, d: f64, w: f64) -> f64 {
+    // (gone at the end of the channel's reach, so no brink stands there)
+    let reach = bank(w);
+    let k = smoothc(w / 2000.0 + reach, w / 2000.0 + 0.6 * reach, d);
+    // (no more than the valley's own depth, so flat ground by the water stays as it is)
+    let r = (0.5 * (e - z).max(0.0)).min(0.025) * (1.0 - gorge.min(1.0));
+    let h = ((r - (e - side).abs()) / r.max(1e-9)).max(0.0);
+    let cut = e.min(side) - 0.25 * r * h * h;
+    e + k * (cut - e)
+}
+
 /// The nearest channel within its banks' reach: (distance km, water level km, width m, flow,
 /// reach).
 fn nearest_river(
@@ -456,7 +494,7 @@ pub(super) fn nearest_channel(
             let d = hypot(x - (p.x + dx * t), y - (p.y + dy * t));
             let w = p.w + (q.w - p.w) * t;
             // reach of this channel's influence
-            if d > w / 2000.0 + BANK {
+            if d > w / 2000.0 + bank(w) {
                 continue;
             }
             let z = p.z + (q.z - p.z) * t;
@@ -506,6 +544,8 @@ pub struct CellOut {
     pub kdry: bool,
     /// Trampled bare ground around a savanna waterhole (2c-4f).
     pub trampled: bool,
+    /// A swampy creek floor between rainforest domes (2c-4g, Atlas JSW).
+    pub swamp: bool,
     /// On a lahar floor (detail pass, 2c-4d).
     pub lahar: bool,
     /// On a delta's new land (detail pass, 2c-4e): marsh where wet enough, never beach.
@@ -515,6 +555,8 @@ pub struct CellOut {
     /// Hot coasts (coast step, 2c-4e part 2): 1 mangrove forest on tidal mud, 2 bare mudflat,
     /// 3 a fringing reef (a sea cell); 0 none.
     pub coast: u8,
+    /// Wetlands (detail pass, 2c-4h): kind × 4 + part (see `wetlands`), 0 none.
+    pub wet: u8,
     /// Bare badland clay (detail pass): its colour set, 0 none (see `badlands`).
     pub bad: u8,
     /// Tilted-bed coordinate on badland clay, or `badlands::NO_BED`.
@@ -582,10 +624,12 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,
         coast: 0,
+        wet: 0,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: false,
@@ -725,6 +769,9 @@ pub fn cell_stage(
     // slope transitions: how fast the slope changes (threshold chosen by the user, 4 Dec)
     let lw = 0.9 - 0.4 * smoothc(1.0, 4.0, turn);
     let tex = m_bal * (0.7 * large + 0.3 * small) + m_slope * (lw * large + (1.0 - lw) * small);
+    // worn crystalline mid-mountains (2c-4i): rounded summits, the bumps flattened up high
+    let (worn, _) = super::midmtn::worn(lf, g, x, y, rock);
+    let tex = if tex > 0.0 { tex * (1.0 - worn) } else { tex };
 
     // rivers: the channel at its water level, banks down to it, detail fading near it
     // landforms that break the slope (2c-2), with their water gaps
@@ -752,6 +799,7 @@ pub fn cell_stage(
         })
     };
     let lava_th = || super::volcano::lava(&g.volc, x, y, sd).0 - crat;
+    let mut marl = false;
     let (mut e, ms, va, riv) = match st {
         Stage::Legacy => {
             let tex = tex * (1.0 - smoothc(1.0, 5.0, da.dune));
@@ -763,9 +811,16 @@ pub fn cell_stage(
                 + vfine(rav_k(&nearest_river(net, ti, tj, x, y)))
                 + lava_th();
             // mesas and buttes (2c-4b): the height goes through the beds' stair; caps stay smooth
-            let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
+            let mut ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
             e = ms.e;
-            let tex = tex * (1.0 - 0.8 * ms.k);
+            // folded limestone (2c-4i): a cliff where the ground crosses the bed's edge
+            let fo = super::midmtn::fold(g, x, y, e, rock, slope, sd);
+            e = fo.e;
+            if fo.cliff && !ms.cliff {
+                (ms.cliff, ms.top) = (true, fo.top);
+            }
+            marl = fo.k > 0.4 && fo.cut < 0.3;
+            let tex = tex * (1.0 - 0.8 * ms.k) * (1.0 - 0.8 * fo.k * fo.cut);
             // valley styles (2c-3): floors and walls cut, gorge sides and fans raised; the
             // texture calms on valley floors
             let va = valleys::at(&lf.valleys, g, net, x, y, e);
@@ -773,7 +828,7 @@ pub fn cell_stage(
             let riv = nearest_river(net, ti, tj, x, y);
             let calm = riv.map_or(1.0, |(d, _, w, _, _)| {
                 let hw = w / 2000.0;
-                smoothc(hw, hw + BANK, d)
+                smoothc(hw, hw + bank(w), d)
             });
             e = (e + 2.0 * amp * tex * calm).max(va.lo).min(va.hi);
             (e, ms, va, riv)
@@ -792,8 +847,15 @@ pub fn cell_stage(
                         + landforms::at(lf, g, net, x, y, sd).add
                         + super::karst::tower(g, net, x, y, rock, sd)
                         + lava_th();
-                    let ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
-                    let e = ms.e + da.add;
+                    let mut ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
+                    // folded limestone (2c-4i): a cliff where the eroded ground crosses the
+                    // bed's edge (the folds themselves are in the 100 m ground)
+                    let fo = super::midmtn::fold(g, x, y, ms.e, rock, slope, sd);
+                    marl = fo.k > 0.4 && fo.cut < 0.3;
+                    if fo.cliff && !ms.cliff {
+                        (ms.cliff, ms.top) = (true, fo.top);
+                    }
+                    let e = fo.e + da.add;
                     let va = valleys::at(&lf.valleys, g, net, x, y, e);
                     (e.max(va.lo).min(va.hi), ms, va, riv)
                 }
@@ -804,7 +866,7 @@ pub fn cell_stage(
                     let tex = tex * (1.0 - va.flat);
                     let calm = riv.map_or(1.0, |(d, _, w, _, _)| {
                         let hw = w / 2000.0;
-                        smoothc(hw, hw + BANK, d)
+                        smoothc(hw, hw + bank(w), d)
                     });
                     (
                         base + ra_add + vfine(rav_k(&riv)) + 2.0 * amp * tex * calm,
@@ -816,6 +878,8 @@ pub fn cell_stage(
             }
         }
     };
+    // below a strong fold's bed the ground is soft marl (Atlas: limestone becomes soft rock)
+    let rock = if marl { v2::SOFT } else { rock };
     if st == Stage::Pre {
         // the trunks cut in before erosion: they are its fixed outlets; never under today's
         // ice, which lies on its own bed (as in the single-step cell)
@@ -837,9 +901,16 @@ pub fn cell_stage(
                     STREAM
                 };
             } else {
-                let k = 0.3 + 0.4 * smoothc(30.0, 3.0, w);
+                let (k, kq) = bank_shape(w);
                 let b = d - hw;
-                e = e.min(z + b * (k + 3.7 * va.gorge) + 4.0 * b * b);
+                e = bank_cut(
+                    e,
+                    z,
+                    z + b * (k + 3.7 * va.gorge) + kq * b * b,
+                    va.gorge,
+                    d,
+                    w,
+                );
             }
         }
         if lake_level < f64::MAX && water == DRY {
@@ -852,19 +923,7 @@ pub fn cell_stage(
     }
     // cold features (2c-4a): cirques and basins cut, moraines, banks and pingos raised, glacier
     // ice on top; no stream is drawn under the ice
-    let ca = cold::at(
-        &lf.cold,
-        g,
-        x,
-        y,
-        e,
-        if lake_level < f64::MAX {
-            lake_level
-        } else {
-            f64::MIN
-        },
-        ra.rock,
-    );
+    let ca = cold::at(&lf.cold, g, x, y, e, ra.rock);
     // a lake the ice does not reach after all stays open, at the glacier's margin
     if frozen_lake && ca.ice == 0 {
         return plain(lake_level, LAKE, rock);
@@ -894,9 +953,16 @@ pub fn cell_stage(
             // banks down to the water, shaped by the stream's size: a brook cuts a narrow
             // notch with steep sides, a river a wide valley with gentle ones; curved, never a
             // straight V (gorges keep their walls)
-            let k = 0.3 + 0.4 * smoothc(30.0, 3.0, w);
+            let (k, kq) = bank_shape(w);
             let b = d - hw;
-            e = e.min(z + b * (k + 3.7 * va.gorge) + 4.0 * b * b);
+            e = bank_cut(
+                e,
+                z,
+                z + b * (k + 3.7 * va.gorge) + kq * b * b,
+                va.gorge,
+                d,
+                w,
+            );
         }
     }
     // oxbow lakes and braid threads, where no channel runs
@@ -911,6 +977,11 @@ pub fn cell_stage(
     }
     // tarns and thaw lakes
     if let (DRY, 0, Some(level)) = (water, ca.ice, ca.pond) {
+        e = level;
+        water = POND;
+    }
+    // (a meltwater lake takes its stream in: no channel is drawn across it)
+    if let (STREAM | SEASONAL | RIVER, 0, Some(level)) = (water, ca.ice, ca.pond) {
         e = level;
         water = POND;
     }
@@ -930,10 +1001,12 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         trampled: false,
+        swamp: false,
         lahar: false,
         delta: false,
         beach: false,
         coast: 0,
+        wet: 0,
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,
@@ -1202,6 +1275,9 @@ mod tests {
             for q in 1..10 {
                 let d = f.r * q as f64 / 10.0;
                 let c = at(f.x + f.dx * d, f.y + f.dy * d);
+                if c.ice > 0 {
+                    continue; // under today's glacier: the height is the ice's
+                }
                 assert!(
                     f64::from(c.e) <= f.z + 0.002,
                     "{CODE}: fan at ({:.2}, {:.2}) rises above its apex",
