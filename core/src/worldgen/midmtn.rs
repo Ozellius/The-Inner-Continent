@@ -686,10 +686,15 @@ fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64, sd: f64) {
                     let o = |l: f64, a: f64, r: i32| {
                         smoothc(0.25, 0.75, fbm(x / l, y / l, sd + SEED + a, r as _))
                     };
-                    let far = (d - 0.08 - 0.12 * o(1.4, 33.0, 2)).max(0.0);
+                    // (spurs come down and side valleys open along the sides, a few hundred
+                    // metres apart: no round bowl, user, 11 Dec)
+                    let rib = |l: f64, a: f64| fbm(x / l, y / l, sd + SEED + a, 2) - 0.5;
+                    let d = d + smoothc(0.06, 0.3, d)
+                        * (0.45 * rib(0.55, 37.0) + 0.25 * rib(0.28, 38.0));
+                    let far = (d - 0.08 - 0.05 * o(0.8, 33.0, 2)).max(0.0);
                     let side = zs
-                        + (0.06 + 0.34 * o(0.9, 34.0, 3)) * far
-                        + (0.1 + 0.9 * o(1.7, 35.0, 2)) * far * far;
+                        + (0.1 + 0.4 * o(0.7, 34.0, 3)) * far
+                        + (0.7 + 0.6 * o(1.1, 35.0, 2)) * far * far;
                     if side < f64::from(e[q]) {
                         e[q] = side as f32;
                     }

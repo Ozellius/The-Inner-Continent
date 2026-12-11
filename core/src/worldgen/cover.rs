@@ -197,6 +197,8 @@ pub struct Site {
     pub swamp: bool,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
     pub lahar: bool,
+    /// On a scree cone under a cliff.
+    pub scree: bool,
     /// On a delta's new land (2c-4e): marsh where wet enough, never beach.
     pub delta: bool,
     /// Sand of a barrier bar (2c-4e).
@@ -447,6 +449,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else if s.moraine {
         // (rubble lies over the rock: no cliff is drawn on a moraine, user, 11 Dec)
         G_MORAINE
+    } else if s.scree && !s.wet_cell {
+        G_SCREE
     } else if rock_m > 0.0 {
         G_ROCK
     } else if s.talus && !covered && !s.wet_cell {
@@ -488,6 +492,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         G_SOIL
     };
+    // a scree cone is bare stones, but for patches where it has come to rest
+    if s.scree && ground == G_SCREE && fbm(x / 0.07, y / 0.07, sd + 1718.0, 3) < 0.6 {
+        return Cover::bare(G_SCREE);
+    }
     // ledges and cracks of the rock, and quiet scree, hold grass, bushes and trees where the
     // climate lets them grow (user, 11 Dec): more on gentler, wetter, shaded rock, in patches
     // strung along the levels; none above the tree line but tufts of grass and cushions

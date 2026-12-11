@@ -15,7 +15,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 8 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
-| 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 8 |
+| 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 9 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands | 5 |
 | 7 | G. Map drawing | drawing only | all | 8 |
 
@@ -127,6 +127,7 @@ Place scale. Mechanic: one rule turns steep ground into cliffs and bare rock eve
 | E6 | Dolines are single 20 m pits that barely show in the relief | karst | Warm G2 19 58 | W43 |
 | E7 | Karst shapes still missing: pitted bare plateaus (polygonal karst), dry valleys cut into the relief | karst | limestone windows | W44 (part) |
 | E8 | High walls are too smooth: few gullies and spurs | high mountains | Warm G2 40 71 (5 km) | W19 |
+| E9 | Scree cones: rounded rather than fan-shaped; none under the biggest walls, whose foot is too steep | cliffs | Temperate 60 81 (2 km); Temperate 2 70 60 (8 km) | new |
 
 ## F. Ground cover and seasons
 

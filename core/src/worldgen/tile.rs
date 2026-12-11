@@ -209,6 +209,9 @@ pub fn window_with(
             c.e[k] = e;
             c.water[k] = w;
             c.rock[k] = r;
+            if o.scree {
+                c.rub[k] = 255;
+            }
             if o.moraine {
                 c.rub[k] = (o.rub * 255.0) as u8;
             }
@@ -223,6 +226,7 @@ pub fn window_with(
             s.trampled = o.trampled;
             s.swamp = o.swamp;
             s.lahar = o.lahar;
+            s.scree = o.scree;
             s.delta = o.delta;
             s.beach = o.beach;
             s.coast = o.coast;
@@ -339,6 +343,7 @@ pub fn site(
         trampled: false,
         swamp: false,
         lahar: false,
+        scree: false,
         delta: false,
         beach: false,
         coast: 0,
@@ -618,6 +623,8 @@ pub struct CellOut {
     pub swamp: bool,
     /// On a lahar floor (detail pass, 2c-4d).
     pub lahar: bool,
+    /// On a scree cone under a cliff (detail pass).
+    pub scree: bool,
     /// On a delta's new land (detail pass, 2c-4e): marsh where wet enough, never beach.
     pub delta: bool,
     /// Beach sand laid by the coast step (a sand barrier, 2c-4e).
@@ -698,6 +705,7 @@ pub fn cell_stage(
         trampled: false,
         swamp: false,
         lahar: false,
+        scree: false,
         delta: false,
         beach: false,
         coast: 0,
@@ -1092,6 +1100,7 @@ pub fn cell_stage(
         trampled: false,
         swamp: false,
         lahar: false,
+        scree: false,
         delta: false,
         beach: false,
         coast: 0,

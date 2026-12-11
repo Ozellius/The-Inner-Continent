@@ -151,6 +151,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_LAP) return C.rock; // karst pavement: bare limestone (Atlas rock fill)
     if (g === G_LAVA) return [201, 193, 186]; // fresh lava (Atlas #C9C1BA)
     if (g === G_ASH) return [214, 211, 203]; // lahar floors and ash flats (Atlas #D6D3CB)
+    if (g === G_SCREE && cv.RUB && cv.RUB[k]) return [228, 220, 206]; // a scree cone (Atlas fan patch)
     if (g === G_ROCK || g === G_SCREE) return cv.A && cv.A[k] > 64 ? C.rockHi : C.rock; // high-mountain rock is warmer (Atlas hiMtn)
     if (g === G_GRAVEL) return C.gravel;
     if (g === G_FAN) return C.fan;
@@ -535,6 +536,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   grid(25, 95, (k, r, px, py) => { if (G[k] === G_ASH && r < 0.3) disc(px, py, 0.6 * sc, [142, 138, 128], 0.85); });
   // scree dots
   grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.45) put(px, py, C.scree); });
+  grid(11, 72, (k, r, px, py) => { if (G[k] === G_SCREE && cv.RUB && cv.RUB[k] && r < 0.55) disc(px, py, (0.4 + 0.5 * r) * sc, [140, 130, 116], 0.75); });
   // gravel beds: fine grey dots; fans: sparse tan dots (2c-3)
   grid(12, 81, (k, r, px, py) => { if (G[k] === G_GRAVEL && r < 0.5) put(px, py, C.gravelDot, 0.8); });
   grid(20, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.4) put(px, py, C.fanDot, 0.8); });

@@ -711,6 +711,9 @@ pub fn build_from(
     // 3g. the ice's borders smoothed (user, 11 Dec)
     smooth_ice(&mut cells, nx, ny);
     tick("ice borders");
+    // 3h. scree cones under the cliffs
+    super::scree::build(g, &mut cells, cx0, cy0, nx, ny, sd);
+    tick("scree cones");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)
         .map(|k| {
@@ -1986,6 +1989,7 @@ fn clear_flags(c: &mut CellOut) {
     c.trampled = false;
     c.swamp = false;
     c.lahar = false;
+    c.scree = false;
     c.beach = false;
     c.coast = 0;
     c.wet = 0;
@@ -2048,7 +2052,7 @@ impl Baked {
         std::fs::write(dir.join("water.u8"), w)?;
         // 1 salt pan, 2 limestone hollow filled dry, 3 lahar floor, 4 delta land, 5 barrier sand,
         // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole,
-        // 11 swampy creek floor under rainforest
+        // 11 swampy creek floor under rainforest, 12 scree cone
         let pan: Vec<u8> = s
             .cells
             .iter()
@@ -2057,6 +2061,8 @@ impl Baked {
                     1
                 } else if c.kdry {
                     2
+                } else if c.scree {
+                    12
                 } else if c.lahar {
                     3
                 } else if c.delta {
@@ -2252,6 +2258,7 @@ impl Baked {
             c.pan = self.pan.get(k).is_some_and(|&v| v == 1);
             c.kdry = self.pan.get(k).is_some_and(|&v| v == 2);
             c.lahar = self.pan.get(k).is_some_and(|&v| v == 3);
+            c.scree = self.pan.get(k).is_some_and(|&v| v == 12);
             c.delta = self.pan.get(k).is_some_and(|&v| v == 4);
             c.beach = self.pan.get(k).is_some_and(|&v| v == 5);
             c.trampled = self.pan.get(k).is_some_and(|&v| v == 10);
