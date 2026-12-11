@@ -169,6 +169,18 @@
       "id": "ID", "id_pattern": "^[a-z]+$",
       "columns": ["ID", "Name", "Density min", "Density max", "Movement", "Canopy (m)", "Sight dimming (per m)"]
     },
+    "tree_calendar": {
+      "source": "data/source/world/tree_calendar.csv", "out": "world/tree_calendar.json",
+      "id": "ID", "id_pattern": "^T[0-9]{2}$",
+      "columns": ["ID", "Form", "Evergreen", "Bud (day)", "Turn (day)", "Peak (day)", "Fall (day)", "Spring colour", "Summer colour", "Autumn colour", "Bare colour"],
+      "refs": [{"column": "ID", "to": ["plants_fungi"]}]
+    },
+    "forest_stands": {
+      "source": "data/source/world/forest_stands.csv", "out": "world/forest_stands.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Species mix", "Site", "T min (°C)", "T max (°C)", "P min (mm)", "P max (mm)", "Weight"],
+      "refs": [{"column": "Species mix", "to": ["tree_calendar"], "split": ";", "extract": "^(T[0-9]{2}):[0-9]+$"}]
+    },
     "items": {
       "source": "data/source/items/items.csv", "out": "world/items.json",
       "id": "ID", "id_pattern": "^(CO|CG|WE|GM|LD|MI)-\\d{3}$",

@@ -1,0 +1,27 @@
+ID,Name,Species mix,Site,T min (°C),T max (°C),P min (mm),P max (mm),Weight
+none,no stand,,none,0,0,0,0,0
+beechmaple,beech and maple,T01:55; T07:30; T03:15,upland,4,12,650,3000,1
+oak,oak,T12:65; T01:20; T14:15,upland,7.5,16,500,2500,1
+chestnut,chestnut and cherry,T13:60; T12:25; T16:15,upland,9,16,700,2500,0.8
+birchaspen,birch and aspen,T08:50; T19:30; T09:20,upland,-4,9,350,3000,0.9
+sprucefir,spruce and fir,T02:60; T03:30; T01:10,upland,0,8,600,3500,1.1
+spruce,spruce and birch,T02:75; T08:15; T18:10,upland,-8,3,300,2500,1
+larch,larch,T04:70; T02:20; T08:10,upland,-8,4,300,2500,0.95
+nutpine,nut pine and larch,T05:65; T04:35,upland,-6,2.5,450,2500,0.75
+sandpine,pine,T18:80; T08:20,upland,-5,12,250,800,0.9
+hollyoak,evergreen oak,T20:60; T23:20; T22:20,upland,11,21,300,1100,1
+umbrellapine,umbrella pine,T21:75; T20:25,upland,12,21,250,900,0.9
+drywood,dry woodland,T30:60; T29:30; T28:10,upland,17,32,300,1600,1
+rainforest,rainforest,T33:30; T34:30; T37:25; T32:15,upland,19,34,1400,6000,1
+palmforest,palm and thorn fruit forest,T35:45; T36:35; T37:20,upland,19,34,1400,6000,0.8
+cloudforest,cloud forest,T41:40; T38:35; T40:25,fog,6,19,1200,6000,1
+waxpalm,wax palm forest,T39:50; T41:30; T38:20,fog,5,16,1200,6000,0.8
+alder,alder and willow,T11:60; T15:30; T08:10,wet,3,18,0,6000,1
+bogspruce,bog pine and birch,T18:50; T08:30; T02:20,wet,-9,5,0,6000,1
+swamptropic,flooded forest,T32:40; T34:35; T35:25,wet,18,34,0,6000,1
+gallery,riverine forest,T31:45; T34:25; T29:30,gallery,14,34,0,6000,1
+crawlingpine,crawling pine,T06:100,krummholz,-9,12,0,6000,1
+mangrove,mangrove,T43:65; T44:35,mangrove,15,34,0,6000,1
+pumicepine,pumice pine,T47:85; T04:15,volcanic,-3,14,350,4000,1.1
+lavamyrtle,lava myrtle,T48:90; T38:10,volcanic,14,30,600,6000,1
+aspenpine,aspen and pine,T19:60; T18:25; T08:15,upland,-3,11,220,620,0.85

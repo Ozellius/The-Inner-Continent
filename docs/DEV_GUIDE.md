@@ -98,3 +98,8 @@ The world sheet (`core/src/worldgen/`) is a port of the Biome Atlas prototype's 
 ## The path of a feature
 
 Design entry → data rows and schema → core → client → tests → sandbox scenario → TRANSMISSION entry → a note here. A mechanic with no design entry is not coded.
+
+## Forest stands and seasons (2c-5)
+
+- Core: `stands.rs` gives each wooded cell its stand, a row of `data/source/world/forest_stands.csv` (its row order is the code: only append). Trees' colour calendar: `tree_calendar.csv`.
+- Review pictures: `node tools/parity/tiles.mjs <code> <x> <y> <count> --day=285` draws the season of that day of the year (196 by default; `--day=none` without stands). Colours: `tools/parity/season.mjs`.

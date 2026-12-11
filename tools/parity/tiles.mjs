@@ -9,6 +9,8 @@
 // forms, scattered trees, shrubs, tussocks, marsh marks), at 5 m per pixel up to 6 km (--px=<n>
 // to choose); --debug-cover gives the plain cover colours, --relief colours by height instead. --grid draws the tile edges (1 km) in red, to look for seams. --compare puts the 100 m global
 // pass of the same square on the left. Writes target/parity/tiles_<settings>_<x0>_<y0>_<count>.png.
+// --day=<day of the year> gives the season of the forests and meadows (196, mid-July, by
+// default; none: no stands).
 // Build first: cargo build --release --bin worldgen.
 
 import { readFileSync, mkdirSync, existsSync } from "node:fs";
@@ -17,6 +19,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writePng } from "./render.mjs";
 import { drawCover } from "./cover_draw.mjs";
+import { season } from "./season.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUT = join(ROOT, "target", "parity");
@@ -118,7 +121,7 @@ if (atlas) {
   // the Atlas look (cover_draw.mjs): pale tints, tree and ground symbols
   const rd = (f) => new Uint8Array(readFileSync(join(dir, f)));
   const lfPath = join(dir, "landforms.json"), lf = existsSync(lfPath) ? JSON.parse(readFileSync(lfPath, "utf8")) : null;
-  const drawn = drawCover({ N, x0, y0, E, W, G, V, VD, T: rd("trees.u8"), F: rd("form.u8"), FINE: existsSync(join(dir, "fine.u8")) ? rd("fine.u8") : null, WET: existsSync(join(dir, "wet.u8")) ? rd("wet.u8") : null, A: rd("alp.u8"), R: rd("rock.u8"), DU: existsSync(join(dir, "dune.u8")) ? rd("dune.u8") : null, SL: existsSync(join(dir, "slip.u8")) ? rd("slip.u8") : null, CL: existsSync(join(dir, "cliff.u8")) ? rd("cliff.u8") : null, CAP: existsSync(join(dir, "cap.f32")) ? (() => { const b = readFileSync(join(dir, "cap.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null, lf, BAD: existsSync(join(dir, "bad.u8")) ? rd("bad.u8") : null, CO: existsSync(join(dir, "coast.u8")) ? rd("coast.u8") : null, BU: existsSync(join(dir, "badu.f32")) ? (() => { const b = readFileSync(join(dir, "badu.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null, RILLS: existsSync(join(dir, "rills.json")) ? JSON.parse(readFileSync(join(dir, "rills.json"), "utf8")) : null, DOL: existsSync(join(dir, "dolines.json")) ? JSON.parse(readFileSync(join(dir, "dolines.json"), "utf8")) : null, FALLS: existsSync(join(dir, "falls.json")) ? JSON.parse(readFileSync(join(dir, "falls.json"), "utf8")) : null, STR: existsSync(join(dir, "strike.f32")) ? (() => { const b = readFileSync(join(dir, "strike.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null }, rivers, count, { mpp: count * 1000 / PX, symbols: opt("symbols") || "screen", labels: process.argv.includes("--labels") });
+  const drawn = drawCover({ N, x0, y0, E, W, G, V, VD, T: rd("trees.u8"), F: rd("form.u8"), ...(existsSync(join(dir, "stand.u8")) && opt("day") !== "none" ? { STAND: rd("stand.u8"), TEMP: rd("temp.u8"), season: season(ROOT, +(opt("day") || 196)) } : {}), FINE: existsSync(join(dir, "fine.u8")) ? rd("fine.u8") : null, WET: existsSync(join(dir, "wet.u8")) ? rd("wet.u8") : null, A: rd("alp.u8"), R: rd("rock.u8"), DU: existsSync(join(dir, "dune.u8")) ? rd("dune.u8") : null, SL: existsSync(join(dir, "slip.u8")) ? rd("slip.u8") : null, CL: existsSync(join(dir, "cliff.u8")) ? rd("cliff.u8") : null, CAP: existsSync(join(dir, "cap.f32")) ? (() => { const b = readFileSync(join(dir, "cap.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null, lf, BAD: existsSync(join(dir, "bad.u8")) ? rd("bad.u8") : null, CO: existsSync(join(dir, "coast.u8")) ? rd("coast.u8") : null, BU: existsSync(join(dir, "badu.f32")) ? (() => { const b = readFileSync(join(dir, "badu.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null, RILLS: existsSync(join(dir, "rills.json")) ? JSON.parse(readFileSync(join(dir, "rills.json"), "utf8")) : null, DOL: existsSync(join(dir, "dolines.json")) ? JSON.parse(readFileSync(join(dir, "dolines.json"), "utf8")) : null, FALLS: existsSync(join(dir, "falls.json")) ? JSON.parse(readFileSync(join(dir, "falls.json"), "utf8")) : null, STR: existsSync(join(dir, "strike.f32")) ? (() => { const b = readFileSync(join(dir, "strike.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null }, rivers, count, { mpp: count * 1000 / PX, symbols: opt("symbols") || "screen", labels: process.argv.includes("--labels") });
   right = drawn.rgb;
 } else {
   right = drawTerrain(E, (k) => W[k], N, 0.02, true, coverColour);

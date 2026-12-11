@@ -26,6 +26,7 @@ pub mod noise;
 pub mod rivers;
 pub mod rugged;
 pub mod savanna;
+pub mod stands;
 pub mod tile;
 pub mod tropical;
 pub mod v2;

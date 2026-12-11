@@ -81,6 +81,8 @@ Add items as they are found. Do not remove an item without recording what happen
 | W71 | Folded limestone: valleys now drain, but for long lakes between the outer ridges (189 and 83 km² of lake on the two test worlds, 194 and 105 before 2c-4i); check there are enough (2c-4i) | `G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tiles 39 88 (6) | Drained 10 Dec (TRANSMISSION 303) |
 | W72 | Tarns are dug where the 20 m ground has a hollow with a rim close to its floor; few qualify on current worlds, most cold tops lie near today's glaciers; 12 cirque tarns on each test world (2c-4i) | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` tiles 15 55 (5): 2 tarns | Closed: tarns dropped for glacial lakes (user, 11 Dec, TRANSMISSION 305) |
 | W73 | Cirque tarns made smaller, in chains of one to three (2c-4i): check their size and number | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` tiles 2 47 (3) | Closed: tarns dropped for glacial lakes (user, 11 Dec, TRANSMISSION 305) |
+| W74 | A short grey icefall stays where a big glacier comes down on a smaller one, since the valley floor itself drops there (2c-4i) | `G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5` tiles 52 76 (4) | Kept for the end review (user, 11 Dec) |
+| W75 | Streams still fan into a few round lakes at valley heads of the lower crystalline massif (2c-4i) | `G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5` window 82 64, 10 km | Kept for the end review (user, 11 Dec) |
 
 ## Process
 

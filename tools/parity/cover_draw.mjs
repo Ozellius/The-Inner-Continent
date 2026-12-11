@@ -158,6 +158,39 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_MORAINE) return medial[k] ? C.ice : C.moraine;
     return C.paper;
   }
+  // forest stands and seasons (2c-5): `cv.season` (season.mjs), `cv.STAND` and `cv.TEMP` (cells).
+  // The delay of a place, days: its warmth, its facing, and a noise (no forest turns at once)
+  const ssn = cv.season && cv.STAND && cv.TEMP ? cv.season : null;
+  const delayAt = (k, wx, wy) => {
+    const j = (k / N) | 0, a = Math.max(0, j - 1), b = Math.min(N - 1, j + 1), i = k % N;
+    const north = Math.max(-1, Math.min(1, (E[b * N + i] - E[a * N + i]) / ((b - a) * 0.02) / 0.3));
+    return ssn.delay(cv.TEMP[k] / 4 - 30, north) + 16 * (fbm(wx / 0.25, wy / 0.25, 171, 3) - 0.5);
+  };
+  // forest ground takes its stand's mix, read at five frayed points about 35 m apart so stands
+  // meet in a short noisy gradient; temperate and cold meadows follow the grass calendar
+  function seasonal(c, k, px, py, wx, wy) {
+    if (!ssn) return c;
+    const d = [0, 0, 0];
+    if (isForest(k) && V[k] !== V_MANG) {
+      let n = 0;
+      for (let t = 0; t < 5; t++) {
+        const r = t ? scale * 1.7 : 0, an = t * Math.PI / 2 + 0.5;
+        const f = (s) => (vnoise(px / (scale * 1.4), py / (scale * 1.4), s) - 0.5) * 2 * scale;
+        const k2 = landOf[cell0(px + r * Math.cos(an) + f(172), py + r * Math.sin(an) + f(173))];
+        if (!cv.STAND[k2] || !isForest(k2)) continue;
+        const u = ssn.under(cv.STAND[k2], delayAt(k2, wx, wy));
+        for (let q = 0; q < 3; q++) d[q] += u[q];
+        n++;
+      }
+      if (!n) return c;
+      return c.map((v, q) => Math.max(0, Math.min(255, v + d[q] / n)));
+    }
+    if (V[k] === V_GRASS && cv.TEMP[k] / 4 - 30 < 15) {
+      const g = ssn.grass(delayAt(k, wx, wy));
+      return c.map((v, q) => Math.max(0, Math.min(255, v + 0.8 * g[q])));
+    }
+    return c;
+  }
   // dunes (2c-4b, Atlas duneLayers): the slip mask and dune height read smoothly between cells
   const cellBil = (px, py, f) => {
     const fx = px / scale - 0.5, fy = py / scale - 0.5, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
@@ -242,6 +275,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
       c = W[k] === 2 ? C.waterLine : mix(C.water, C.waterLine, Math.max(0, Math.min(1, 1.6 - d)) * 0.95);
     } else {
       c = base(k, wx, wy);
+      c = seasonal(c, k, px, py, wx, wy);
       // rock borders blended (user, 5 Dec): a second sample, frayed wider by a two-scale noise,
       // half mixed in where rock meets another ground, so the frontier reads as a noisy blend
       if (!isForest(k)) {
@@ -358,9 +392,17 @@ export function drawCover(cv, rivers, count, opts = {}) {
       fn(k, hash(i, j, seed + 2), px, py, wx, wy);
     }
   }
-  const treeSym = (px, py, form, scattered) => {
-    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree, 0.88);
-    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic, 0.88);
+  const treeSym = (px, py, form, scattered, k) => {
+    // each tree is of one species of its stand, coloured by that species' calendar, with its
+    // own few days of difference
+    let col = null;
+    if (ssn && k !== undefined && form !== F_THORN && cv.STAND[k]) {
+      const wi = Math.round((cv.x0 + px * kmPx) * 1e4), wj = Math.round((cv.y0 + py * kmPx) * 1e4);
+      const t = ssn.pick(cv.STAND[k], hash(wi, wj, 174));
+      if (t) { form = t.form; col = ssn.symbol(t, delayAt(k, cv.x0 + px * kmPx, cv.y0 + py * kmPx) + 12 * (hash(wi, wj, 175) - 0.5)); }
+    }
+    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), col || C.tree, 0.88);
+    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, col || C.tropic, 0.88);
     else if (form === F_THORN) {
       // a flat-topped thorn tree (Atlas acacia: fill #8A9A55, edge #5E6B37): a wide, low crown
       const w = 2.3 * sc, h = 1.05 * sc;
@@ -369,11 +411,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
         if (q <= 1.15) put(px + dx, py + dy, q > 0.8 ? [94, 107, 55] : [138, 154, 85], 0.9);
       }
     }
-    else if (scattered) disc(px, py, sc * 1.1, C.savTree, 0.9);
-    else ring(px, py, sc * 1.25, C.tree, 0.8);
+    else if (scattered) disc(px, py, sc * 1.1, col || C.savTree, 0.9);
+    else { if (col) disc(px, py, sc * 0.8, col, 0.45); ring(px, py, sc * 1.25, col || C.tree, 0.8); }
   };
   // forest trees: density sets how many of the 25 m squares hold a symbol
-  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = swampT(k) ? Math.max(0.75, VD[k] / 255) : VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = swampT(k) ? Math.max(0.75, VD[k] / 255) : VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false, k); });
   // mangrove (2c-4e part 2, Atlas mangrove sheet): a crown over two arched stilt roots, on
   // three of four 40 m squares; mudflats dotted
   {
@@ -393,7 +435,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   // scattered trees (lone trees, savanna, gallery)
-  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true); });
+  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true, k); });
   // termite mounds on the open savanna (Atlas: brown dots on a 65 m grid, about 1 in 8)
   grid(65, 708, (k, r, px, py) => { if (F[k] !== F_THORN || T[k] > 38 || isWater(k) || r > 0.12) return; disc(px, py, 0.8 * sc, [176, 138, 90], 0.95); });
   // shrubs on scrub

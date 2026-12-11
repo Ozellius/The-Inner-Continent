@@ -63,6 +63,8 @@ pub struct Cells {
     /// and the tree form (`cover::F_*`).
     pub trees: Vec<u8>,
     pub form: Vec<u8>,
+    /// Forest stand (2c-5): row of forest_stands.csv, 0 where no tree grows.
+    pub stand: Vec<u8>,
     /// Dunes (2c-4b): height in m (to 255), and 1 on a slip face plus twice (dune type + 1).
     pub dune: Vec<u8>,
     pub slip: Vec<u8>,
@@ -126,6 +128,7 @@ pub fn window_with(
         vden: vec![0; nx * ny],
         trees: vec![0; nx * ny],
         form: vec![0; nx * ny],
+        stand: vec![0; nx * ny],
         dune: vec![0; nx * ny],
         slip: vec![0; nx * ny],
         cliff: vec![0; nx * ny],
@@ -240,7 +243,18 @@ pub fn window_with(
             c.veg[k] = cv.veg;
             c.vden[k] = (cv.density.clamp(0.0, 1.0) * 255.0).round() as u8;
             c.trees[k] = (cv.trees.clamp(0.0, 1.0) * 255.0).round() as u8;
-            c.form[k] = cv.form;
+            // the stand's main species gives the trees' form (the savanna keeps its thorn trees)
+            // (a tree chance too small to be kept is no tree)
+            c.stand[k] = if cv.trees > 0.0 && c.trees[k] == 0 {
+                super::stands::NONE
+            } else {
+                super::stands::stand(g, &s, &cv, sd)
+            };
+            c.form[k] = if c.stand[k] != 0 && cv.form != cover::F_THORN {
+                super::stands::table()[c.stand[k] as usize].form
+            } else {
+                cv.form
+            };
         }
     }
     c
@@ -1091,6 +1105,7 @@ mod tests {
                             && t.vden[kt] == block.vden[kb]
                             && t.trees[kt] == block.trees[kb]
                             && t.form[kt] == block.form[kb]
+                            && t.stand[kt] == block.stand[kb]
                             && t.dune[kt] == block.dune[kb]
                             && t.slip[kt] == block.slip[kb]
                             && t.cliff[kt] == block.cliff[kb],
@@ -1174,6 +1189,22 @@ mod tests {
                     "{CODE}: scattered trees on vegetation {v}"
                 );
             }
+            // trees and stands go together
+            let wooded = c.trees[k] > 0
+                || matches!(
+                    v,
+                    cover::V_FOREST
+                        | cover::V_RAINFOREST
+                        | cover::V_SWAMPFOREST
+                        | cover::V_KRUMMHOLZ
+                        | cover::V_MANGROVE
+                );
+            assert!(
+                wooded || c.stand[k] == 0,
+                "{CODE}: stand {} without trees",
+                c.stand[k]
+            );
+            assert!(!wooded || c.stand[k] != 0, "{CODE}: trees without a stand");
             assert!(
                 c.form[k] <= cover::F_TROPICAL,
                 "{CODE}: tree form {}",

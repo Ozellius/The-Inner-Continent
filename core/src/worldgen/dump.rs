@@ -175,6 +175,7 @@ pub fn write_tiles(
     let (mut e, mut water, mut rock) = (vec![0f32; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut ground, mut veg, mut vden) = (vec![0u8; m * m], vec![0u8; m * m], vec![0u8; m * m]);
     let (mut trees, mut form) = (vec![0u8; m * m], vec![0u8; m * m]);
+    let mut stand = vec![0u8; m * m];
     let (mut dune, mut slip) = (vec![0u8; m * m], vec![0u8; m * m]);
     let mut cliff = vec![0u8; m * m];
     let mut coast = vec![0u8; m * m];
@@ -221,6 +222,7 @@ pub fn write_tiles(
                     vden[k] = t.vden[b * CELLS + a];
                     trees[k] = t.trees[b * CELLS + a];
                     form[k] = t.form[b * CELLS + a];
+                    stand[k] = t.stand[b * CELLS + a];
                     dune[k] = t.dune[b * CELLS + a];
                     slip[k] = t.slip[b * CELLS + a];
                     cliff[k] = t.cliff[b * CELLS + a];
@@ -239,6 +241,18 @@ pub fn write_tiles(
     fs::write(dir.join("vden.u8"), &vden)?;
     fs::write(dir.join("trees.u8"), &trees)?;
     fs::write(dir.join("form.u8"), &form)?;
+    fs::write(dir.join("stand.u8"), &stand)?;
+    // mean yearly temperature at each cell's height (flat ground), for the colours of the
+    // seasons: (°C + 30) × 4
+    let temp: Vec<u8> = (0..m * m)
+        .map(|k| {
+            let x = ((ti0 * CELLS + k % m) as f64 + 0.5) * super::tile::CELL_KM;
+            let y = ((tj0 * CELLS + k / m) as f64 + 0.5) * super::tile::CELL_KM;
+            let t = super::stands::warmth(g, x, y, f64::from(e[k]), 0.0);
+            ((t + 30.0) * 4.0).round().clamp(0.0, 255.0) as u8
+        })
+        .collect();
+    fs::write(dir.join("temp.u8"), &temp)?;
     // 5 m contours (index 20 m) in low rainforest country (2c-4g, Atlas: relief under 160 m),
     // read on a 100 m grid
     let fine: Vec<u8> = (0..m * m)
