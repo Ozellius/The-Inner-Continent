@@ -11,7 +11,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | Step | Group | Scale | Terrain | Items |
 |---|---|---|---|---|
 | 0 | Quick checks | all | all | done |
-| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 10 |
+| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 9 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 6 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
@@ -63,7 +63,6 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| A0 | **First: flat rock plates in the wrong place** (user, 11 Dec). The mesa rule only asks for limestone or soft rock, little rain and some relief. It has no test for warmth, height or nearness of a massif, so it stacks level beds on high, cold slopes against crystalline massifs, and it keeps the folds out of there. Mesas belong in hot, worn-down country; by a massif the beds should be tilted or folded, breached and crumbled | limestone by crystalline massifs | Temperate 50 82 (5 km), 53 49 (5 km) | new |
 | A1 | **Sharp lines between regions.** Wetland kinds change along a line; tilted badland beds stop dead; the wind turns in steps, so two dune patterns overlap in a band | wet lowland, badlands, dunes | Desert G2 27 69 (badlands); any large dune sea | W28, W35, W64 |
 | A2 | **Landforms on ground that does not suit them.** Rock rings cut by the sea; desert ridges on slopes and among mesas; volcano cones on steep slopes or in deep valleys | desert, coast, volcanoes | Desert G2 30 3, 64 7; Volcano G2 76 54, 51 45 (4 km) | W40, W41, W49 |
 | A3 | Valley styles (gorge, trough, floodplain, gravel) were tuned on a few worlds: check more climates | all | style counts per world | W7 |
@@ -176,4 +175,5 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | W45 | Dry limestone hollows carry no marsh (272) |
 | W53 | Waterfall density kept (user, 288) |
 | W72, W73 | Tarns dropped for glacial lakes (user, 305) |
+| A0 | Flat rock plates against massifs and in the cold: built 11 Dec, waits for the user to see it |
 | W10, W13, W25, W33, W38, W69 | Fixed by later work: see the quick checks above |

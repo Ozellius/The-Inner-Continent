@@ -334,12 +334,14 @@ pub fn build(g: &Global, sd: f64) -> Dry {
         let mk = (f64::from(so[k]) + f64::from(li[k])) / l
             * smoothc(600.0, 300.0, p)
             * smoothc(80.0, 250.0, rel);
-        // the geology model: no mesa under a volcanic apron or glacial till
+        // no mesa where the beds are tilted or crumbled (cold country, by a massif); from the
+        // geology model, none under a volcanic apron or glacial till
         let gx = ((k % n) as f64 + 0.5) * g.m / 1000.0;
         let gy = ((k / n) as f64 + 0.5) * g.m / 1000.0;
         let geo = g.geo.at(gx, gy);
         let cover = (1.0 - smoothc(0.2, 0.6, geo.ash)) * (1.0 - smoothc(0.3, 0.7, geo.till));
-        d.mesa[k] = (smoothc(0.08, 0.25, mk) * f64::from(bedded[k]) * cover) as f32;
+        d.mesa[k] =
+            (smoothc(0.08, 0.25, mk) * f64::from(bedded[k]) * cover * f64::from(g.flat[k])) as f32;
         d.spc[k] = ((rel / 4.0).clamp(25.0, 90.0) / 1000.0) as f32;
     }
     // per world, as the Atlas draws them per sheet (5 m per px: L px × 0.005 km)

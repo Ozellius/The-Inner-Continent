@@ -93,6 +93,8 @@ pub struct Global {
     pub fold_t: Vec<f32>,
     /// How far the folded bed's rim is a cliff (1) rather than a collapsed slope (0).
     pub fold_c: Vec<f32>,
+    /// How far the rock beds lie flat, in mesas rather than tilted or folded (0 to 1).
+    pub flat: Vec<f32>,
     /// Ground carved by the old glaciers (0 to 1): glacial.rs.
     pub glac: Vec<f32>,
     /// Volcanoes at their real size and the lava flows of the young ones (2c-4d).
@@ -961,6 +963,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         fold_hb: folds.hb,
         fold_t: folds.t,
         fold_c: folds.c,
+        flat: folds.flat,
         glac,
     }
 }

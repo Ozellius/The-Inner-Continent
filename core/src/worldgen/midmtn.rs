@@ -49,6 +49,18 @@ pub struct Folds {
     /// The cells whose hollows are drained, and the basins of the long lakes (0 to 1).
     drains: Vec<bool>,
     pools: Vec<(usize, f64)>,
+    /// How far the rock beds lie flat (`flat_beds`), 0 to 1.
+    pub flat: Vec<f32>,
+}
+
+/// How far the beds lie flat, in level plates (mesas), 0 to 1, from the yearly mean
+/// temperature (°C) and the distance to the nearest massif (km). Values Proposed. User, 11 Dec:
+/// flat plates fit hot, worn-down country; by a crystalline massif the beds were tilted and
+/// folded as it rose, and in the cold the frost has crumbled them.
+pub fn flat_beds(t: f64, massif: f64) -> f64 {
+    // (in hot country the plates stay, up to the massif's foot: the user likes them there)
+    let hot = smoothc(9.0, 13.0, t);
+    smoothc(5.0, 10.0, t) * smoothc(4.0, 12.0, massif).max(hot)
 }
 
 /// Separable running min or max over `r` cells each side.
@@ -121,6 +133,7 @@ pub fn build(
         c: vec![1f32; nn],
         drains: Vec::new(),
         pools: Vec::new(),
+        flat: Vec::new(),
     };
     let s = sd + SEED;
     let ind = |want: u8| -> Vec<f64> {
@@ -132,9 +145,6 @@ pub fn build(
         box_mean(&ind(v2::LIMESTONE), n, 3),
         box_mean(&ind(v2::SOFT), n, 3),
     );
-    if lime.iter().all(|&v| v < 0.05) {
-        return f;
-    }
     // the local floor and top over about 2.5 km (as the rugged mountains read them)
     let w = (1.2 / gk).round() as usize;
     let land: Vec<f32> = (0..nn)
@@ -187,7 +197,27 @@ pub fn build(
             }
         }
     }
-    if core.iter().all(|&v| v < 0.6) {
+    // distance (km) to the nearest massif's front, smoothed so the strips bend gently
+    let front = |core: &[f64]| {
+        let mut d: Vec<f64> = core
+            .iter()
+            .map(|&v| if v >= 0.6 { 0.0 } else { 1e6 })
+            .collect();
+        chamfer(&mut d, n, gk);
+        for _ in 0..3 {
+            d = box_mean(&d, n, (2.2 / gk).round() as usize);
+        }
+        d
+    };
+    let any = core.iter().any(|&v| v >= 0.6);
+    let mut d = front(&core);
+    f.flat = (0..nn)
+        .map(|k| flat_beds(f64::from(t[k]), d[k]) as f32)
+        .collect();
+    if lime.iter().all(|&v| v < 0.05) {
+        return f;
+    }
+    if !any {
         // no massif: the folds lie along the world's highest ground instead
         let h: Vec<f64> = land.iter().map(|&v| f64::from(v)).collect();
         let h = box_mean(&h, n, (2.0 / gk).round() as usize);
@@ -196,15 +226,7 @@ pub fn build(
             .iter()
             .map(|&v| if v > 0.75 * m { 1.0 } else { 0.0 })
             .collect();
-    }
-    // distance (km) to the massif's front, smoothed so the strips bend gently
-    let mut d: Vec<f64> = core
-        .iter()
-        .map(|&v| if v >= 0.6 { 0.0 } else { 1e6 })
-        .collect();
-    chamfer(&mut d, n, gk);
-    for _ in 0..3 {
-        d = box_mean(&d, n, (2.2 / gk).round() as usize);
+        d = front(&core);
     }
     // strength: limestone high enough, along the massif (full to 18 km, half from 30 km,
     // Proposed); not dry mesa country, not tower karst, not the coldest summits (horns)
@@ -219,7 +241,8 @@ pub fn build(
             let pm = f64::from(p[k]);
             let mesa = (soft[k] + lime[k])
                 * smoothc(600.0, 300.0, pm)
-                * smoothc(80.0, 250.0, rel * 1000.0);
+                * smoothc(80.0, 250.0, rel * 1000.0)
+                * f64::from(f.flat[k]);
             let tow = smoothc(16.0, 21.0, f64::from(t[k])) * smoothc(1100.0, 1700.0, pm) * lime[k];
             let near = smoothc(18.0, 8.0, d[k]);
             let pre = lime[k]

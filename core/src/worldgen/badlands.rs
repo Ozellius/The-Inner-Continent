@@ -368,7 +368,13 @@ pub fn build(
             }
         }
     }
-    let floor = |k: usize| (wl[k] + 0.0005).min(e_in[k]);
+    // (the nearest water can be far off and high above, where this ground does not drain: it no
+    // longer holds the ground up there, or the cuts stop dead along a straight line)
+    let floor = |k: usize| {
+        let free = smoothc(0.3, 0.8, dw[k]);
+        (wl[k] + 0.0005).min(e_in[k])
+            - free * ((wl[k] - e_in[k]).max(0.0) + 0.1 * (dw[k] - 0.3).max(0.0))
+    };
     // the rivers through the badlands run in open valleys (geology model, user 6 Dec: the water
     // is led by the relief, not cut through it): within about 250 m of the water the ground is
     // held under a floor 30 m each side of the channel and walls of about 1 in 3, so the river
