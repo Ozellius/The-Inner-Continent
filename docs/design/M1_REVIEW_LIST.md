@@ -11,7 +11,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | Step | Group | Scale | Terrain | Items |
 |---|---|---|---|---|
 | 0 | Quick checks | all | all | done |
-| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 7 |
+| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 1 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 8 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
@@ -65,13 +65,7 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| A3 | Valley styles (gorge, trough, floodplain, gravel) were tuned on a few worlds: check more climates | all | style counts per world | W7 |
-| A4 | Coastal swamp with hill islands almost never appears | hot coast | Flat temperate 8 95 (4 km) | W62 |
-| A5 | Few waterholes, about 6 per 8 km | savanna | Savanna G2 84 36 (8 km) | W59 |
-| A6 | Few sand rivers where rivers rise in wet highlands | savanna | Savanna G2 | W56 |
-| A7 | Few waterfalls in cold worlds with seasonal rivers | cold | Cold | W52 |
-| A8 | Mountains of hot lands may take autumn colours: the season reads temperature only, with no test for the tropics (found in the code, not seen yet) | tropical mountains | to find | new |
-| A9 | A dune face with a straight edge | dunes | Desert G2 65 36 (2 km) | new |
+| A4 | Coastal swamp with hill islands almost never appears. Found 11 Dec: on Mangrove G2 every swamp condition holds on about 27,500 cells, but only 90 become wet, because the ground climbs above the 8 m cap within about 1 km of the shore. Needs low coastal plains (a relief change): question to the user | hot coast | Flat temperate 8 95 (4 km) | W62 |
 
 ## B. Lakes
 
@@ -181,5 +175,10 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | A0 | Flat rock plates against massifs and in the cold: built 11 Dec, waits for the user to see it |
 | A1 | Sharp lines between regions: badland colour sets, wetland kinds, dune crests at the wind's steps, a sand tail edge (Temperate 0 61.4 81.3): built 11 Dec (318), waits for the user to see it. Kept: two dune types still mix their heights over a narrow band, because the relief must not jump |
 | A2 | Landforms on ground that does not suit them (desert ridges at the sea, on mesas and over each other and over cones; rings cut by the sea; small volcanic cones on steep slopes or sunk in valleys): built 11 Dec (321), waits for the user to see it |
+| A3 | Valley styles checked on 16 worlds (11 Dec, 322): floodplains lead everywhere; troughs only in cold and high worlds (152 km on Temperate); gorges 0 to 8 km per world, none on desert worlds. Gorges stay rare because of the rule that they need a valley already 15 m deep on the 100 m pass (263): question to the user. Crystalline rock now holds gorges a little more often |
+| A5, A6 | More waterholes and sand rivers: a seasonal stream from 0.6 m wide (was 1 m) gets a sand bed, so waterholes follow (Savanna G2 84 36: about 6 to 10): built 11 Dec (322), waits for the user to see it |
+| A7 | More waterfalls in the cold: streams in country under 2 °C, and those entering a glacial trough, wear ledges even when seasonal (four Cold windows: 8 to 16): built 11 Dec (322), waits for the user to see it |
+| A8 | Mountains of hot lands (22 °C or more at sea level) no longer take deciduous stands of cool lands (beech, oak, chestnut, alder); evergreen oak and pines take their place (Karst G2 62 53): built 11 Dec (322), waits for the user to see it |
+| A9 | The straight dune face was the steep side of a linear dune, whose crest wandered only over kilometres: crests now also wander over a few hundred metres (Desert G2 65 36): built 11 Dec (322), waits for the user to see it |
 | C7 | Rivers with sharp corners and dead regular bends; straight valleys and rims; flat stepped canyon floors: built 11 Dec (316), waits for the user to see it |
 | W10, W13, W25, W33, W38, W69 | Fixed by later work: see the quick checks above |

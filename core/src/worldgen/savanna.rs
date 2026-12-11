@@ -28,7 +28,7 @@ pub fn dry_season_need(t0: f64, p: f64) -> f64 {
 }
 
 /// The least width of a sand river (a seasonal stream with a sand bed), m.
-pub const SAND_RIVER_W: f64 = 1.0;
+pub const SAND_RIVER_W: f64 = 0.6;
 
 /// A waterhole candidate: distance to its square's point (km), river point, river direction.
 type Candidate = (f64, f64, f64, f64, f64);

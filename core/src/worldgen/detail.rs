@@ -1152,18 +1152,21 @@ pub fn build_from(
                 if d * 1000.0 < KNICK_MIN || f64::from(a[k0]) * cell_km2 < KNICK_AREA {
                     continue;
                 }
-                // only streams that run all year wear ledges (a seasonal one falls only over
-                // the cliffs already there), at most one every `KNICK_GAP` along a stream
-                if !perennial(k0) || sacc[i0] - last_ledge < KNICK_GAP {
-                    continue;
-                }
                 let (x0, y0) = pos(k0);
                 let trough = tr_at(i1);
+                let hanging = trough > 0.3 && tr_at(i0) < 0.5;
+                // only streams that run all year wear ledges (a seasonal one falls only over
+                // the cliffs already there), but for a stream entering a glacial trough (a
+                // hanging valley) or in cold country (under 2 °C), whose snowmelt floods wear
+                // its bed (A7, Proposed); at most one every `KNICK_GAP` along a stream
+                let melt = climate(g, x0, y0).1 < 2.0;
+                if !(perennial(k0) || hanging || melt) || sacc[i0] - last_ledge < KNICK_GAP {
+                    continue;
+                }
                 let rock = cells[k0].rock;
                 let hard = matches!(rock, v2::CRYSTALLINE | v2::LIMESTONE | v2::VOLCANIC);
                 let r = h2(x0 * 50.0, y0 * 50.0, sd + 1640.0);
                 // broken rock and soft beds mostly keep a cascading torrent
-                let hanging = trough > 0.3 && tr_at(i0) < 0.5;
                 if !(hanging || (hard && r < 0.4) || (d > 0.05 && r < 0.12)) {
                     continue;
                 }

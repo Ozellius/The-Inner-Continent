@@ -530,7 +530,12 @@ fn oriented(d: &Dry, t: usize, x: f64, y: f64, sp: f64) -> f64 {
     let (u, v) = d.frame(x, y);
     let wq = fbm(x / (l * 3.0), y / (l * 3.0), sd + 3.0, 3) - 0.5;
     if t == LINEAR {
-        let ph = v / l + 1.6 * (fbm(u / (l * 4.5), v / (l * 2.5), sd, 3) - 0.5) + 0.35 * wq;
+        // (the crest also wanders at a few hundred metres, so no stretch of a ridge or of its
+        // steep side runs dead straight: A9)
+        let ph = v / l
+            + 1.6 * (fbm(u / (l * 4.5), v / (l * 2.5), sd, 3) - 0.5)
+            + 0.35 * wq
+            + 1.2 * (fbm(u / (l * 0.5), v / (l * 1.5), sd + 8.0, 3) - 0.5);
         let f = frac(ph);
         let env = smoothc(
             0.25,

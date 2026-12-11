@@ -310,10 +310,12 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 v2::LIMESTONE => 1.0,
                 v2::SOFT => 0.8,
                 v2::VOLCANIC => 0.9,
-                _ => 0.5,
+                // (crystalline rock holds gorges too, less often: A3, 11 Dec, Proposed; at
+                // 0.5 almost no river of a crystalline massif ever had one)
+                _ => 0.75,
             };
             // gorges come in stretches along a river, not everywhere the ground allows
-            let patch = smoothc(0.35, 0.5, fbm(s_at[i] / 2.5, rs, 3.0, 2));
+            let patch = smoothc(0.3, 0.45, fbm(s_at[i] / 2.5, rs, 3.0, 2));
             // troughs: the main valleys the old glaciers filled, not every side stream
             let trough = smoothc(0.35, 0.6, ice)
                 * smoothc(0.4, 0.8, relief)

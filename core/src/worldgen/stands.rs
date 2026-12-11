@@ -39,6 +39,8 @@ struct Row {
 struct Tree {
     id: String,
     form: String,
+    #[serde(default)]
+    evergreen: bool,
 }
 
 /// Where a stand can grow (column Site).
@@ -65,6 +67,8 @@ pub struct Stand {
     pub id: String,
     /// The tree form of its main species (`cover::F_*`).
     pub form: u8,
+    /// Its main species loses its leaves in a cold season.
+    deciduous: bool,
     ground: Ground,
     t: (f64, f64),
     p: (f64, f64),
@@ -96,7 +100,9 @@ fn load(file: &str) -> Vec<Stand> {
     rows.into_iter()
         .map(|r| {
             let main = r.species_mix.split(':').next().unwrap_or("").trim();
-            let form = match trees.iter().find(|t| t.id == main).map(|t| t.form.as_str()) {
+            let tree = trees.iter().find(|t| t.id == main);
+            let deciduous = tree.is_some_and(|t| !t.evergreen);
+            let form = match tree.map(|t| t.form.as_str()) {
                 Some("conifer") => cover::F_CONIFER,
                 Some("tropical") => cover::F_TROPICAL,
                 _ => cover::F_BROADLEAF,
@@ -120,6 +126,7 @@ fn load(file: &str) -> Vec<Stand> {
             Stand {
                 id: r.id,
                 form,
+                deciduous,
                 ground,
                 t: (r.t_min, r.t_max),
                 p: (r.p_min, r.p_max),
@@ -170,8 +177,14 @@ pub fn stand(g: &Global, s: &Site, cv: &Cover, sd: f64) -> u8 {
         _ if bank => Ground::Wet,
         _ => Ground::Upland,
     };
+    // the tropics (A8, Proposed: 22 °C or more at sea level) have no cold season: a stand
+    // whose main species sheds its leaves must be one of hot lands (up to over 20 °C), so a
+    // mountain there never takes autumn colours
+    let tropics = t0 + 6.5 * at(&g.t_at) >= 22.0;
     choose(table(), x, y, t, p, sd + SEED, |st| {
-        st.ground == want || st.ground == Ground::Volcanic && want == Ground::Upland && s.rock == 3
+        (st.ground == want
+            || st.ground == Ground::Volcanic && want == Ground::Upland && s.rock == 3)
+            && !(tropics && st.deciduous && st.t.1 <= 20.0)
     })
 }
 
