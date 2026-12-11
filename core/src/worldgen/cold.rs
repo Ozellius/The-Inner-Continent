@@ -279,6 +279,29 @@ fn lowland(g: &Global, x: f64, y: f64) -> f64 {
     smoothc(-1.5, -5.0, field(g, &g.t, x, y)) * smoothc(0.6, 0.25, field(g, &g.relief, x, y))
 }
 
+/// The snow line's yearly mean temperature (°C) for the rain and snow of a year (mm): the more
+/// falls, the milder the place where it outlasts the summer (values Proposed).
+fn snow_line(p: f64) -> f64 {
+    const AT: [(f64, f64); 7] = [
+        (200.0, -14.0),
+        (300.0, -12.5),
+        (600.0, -9.5),
+        (1000.0, -7.0),
+        (1500.0, -4.5),
+        (2000.0, -3.0),
+        (3000.0, -1.0),
+    ];
+    let mut at = AT[0];
+    for q in AT {
+        if p < q.0 {
+            let w = ((p - at.0) / (q.0 - at.0).max(1e-9)).clamp(0.0, 1.0);
+            return at.1 + (q.1 - at.1) * w;
+        }
+        at = q;
+    }
+    at.1
+}
+
 /// Mean temperature at height e, °C.
 fn temp(g: &Global, x: f64, y: f64, e: f64) -> f64 {
     field(g, &g.t, x, y) - 6.5 * (e - field(g, &g.t_at, x, y))
@@ -399,9 +422,10 @@ impl Cold {
             return -99.0;
         }
         let p = field(g, &g.p, x, y);
-        // prototype eLxy: -4.5 °C, far colder on cold lowlands (no glaciers on continental
-        // plains), colder in dry lands, warmer on shaded slopes, a broad regional swing
-        let line = -4.5 - 14.0 * lowland(g, x, y) - 5.0 * smoothc(1500.0, 300.0, p)
+        // prototype eLxy: far colder on cold lowlands (no glaciers on continental plains),
+        // warmer on shaded slopes, a broad regional swing; by the yearly rain and snow (user,
+        // 11 Dec, after real glaciers): mild under heavy snow, very cold in dry lands
+        let line = snow_line(p) - 14.0 * lowland(g, x, y)
             + 1.1 * field(g, &self.asp, x, y)
             + 3.6 * (fbm(x / 2.1, y / 2.1, self.sd + 801.0, 2) - 0.5);
         // hollows hold more snow

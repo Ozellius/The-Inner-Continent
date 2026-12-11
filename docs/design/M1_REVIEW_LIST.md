@@ -13,7 +13,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 0 | Quick checks | all | all | done |
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 9 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
-| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 6 |
+| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 7 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
 | 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 8 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands | 5 |
@@ -63,7 +63,7 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| A1 | **Sharp lines between regions.** Wetland kinds change along a line; tilted badland beds stop dead; the wind turns in steps, so two dune patterns overlap in a band | wet lowland, badlands, dunes | Desert G2 27 69 (badlands); any large dune sea | W28, W35, W64 |
+| A1 | **Sharp lines between regions.** Wetland kinds change along a line; the wind turns in steps, so two dune patterns overlap in a band | wet lowland, badlands, dunes | Desert G2 27 69 (badlands); any large dune sea | W28, W35, W64 |
 | A2 | **Landforms on ground that does not suit them.** Rock rings cut by the sea; desert ridges on slopes and among mesas; volcano cones on steep slopes or in deep valleys | desert, coast, volcanoes | Desert G2 30 3, 64 7; Volcano G2 76 54, 51 45 (4 km) | W40, W41, W49 |
 | A3 | Valley styles (gorge, trough, floodplain, gravel) were tuned on a few worlds: check more climates | all | style counts per world | W7 |
 | A4 | Coastal swamp with hill islands almost never appears | hot coast | Flat temperate 8 95 (4 km) | W62 |
@@ -97,6 +97,7 @@ Valley scale. Mechanic: the course of rivers, and the ground they shape.
 | C4 | Gorge walls have notches where side streams enter | gorges | Temperate 53 49 * | W4 |
 | C5 | Alluvial fans are thin and hard to see under forest; bigger ones may block side streams | valley sides | Temperate 32 34 * | W3 |
 | C6 | Floodplains barely change ground that was already flat (low value) | lowland | Temperate 87 24 * | W6 |
+| C7 | Rivers with sharp corners and dead regular bends | valley floors | Temperate 57 79 (4 km) | new |
 
 ## D. Glaciers and frozen ground
 

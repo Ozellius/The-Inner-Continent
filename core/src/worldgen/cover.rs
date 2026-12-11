@@ -264,11 +264,21 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // facing north (the ground rises to the south): shaded, so moister (design: north faces
     // keep trees)
     let north = (s.ey * 2.0).clamp(-0.6, 0.6);
-    // near flowing water: the banks of streams and rivers stay green
-    let by_stream =
-        s.stream_d < 0.06 || (s.stream_w >= 6.0 && s.stream_d < 0.09 + s.stream_w / 1000.0);
+    // near flowing water: the banks of streams and rivers stay green; the damp ground widens
+    // and narrows along them, its edge ragged (user, 11 Dec: no straight green strip)
+    let damp = 0.3
+        + 1.4
+            * smoothc(
+                0.2,
+                0.8,
+                0.65 * fbm(x / 0.3, y / 0.3, sd + 1711.0, 2)
+                    + 0.35 * fbm(x / 0.06, y / 0.06, sd + 1712.0, 2),
+            );
+    let by_stream = s.stream_d < 0.06 * damp
+        || (s.stream_w >= 6.0 && s.stream_d < (0.09 + s.stream_w / 1000.0) * damp);
     // near standing water or a big river (prototype: distBig < main width + 25 px)
-    let near_w = s.near_still || (s.stream_w >= 6.0 && s.stream_d < 0.125 + s.stream_w / 2000.0);
+    let near_w =
+        s.near_still || (s.stream_w >= 6.0 && s.stream_d < (0.125 + s.stream_w / 2000.0) * damp);
 
     // rock: steep faces (steeper still in hot, wet country, where plants hold on), and frost
     // shattered ground in the cold. The steepness limit wavers, so rock comes in patches.
@@ -478,6 +488,54 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         G_SOIL
     };
+    // ledges and cracks of the rock, and quiet scree, hold grass, bushes and trees where the
+    // climate lets them grow (user, 11 Dec): more on gentler, wetter, shaded rock, in patches
+    // strung along the levels; none above the tree line but tufts of grass and cushions
+    if matches!(ground, G_ROCK | G_SCREE)
+        && !s.wet_cell
+        && s.slope > 0.3
+        && t > frost + 1.0
+        && s.ice_d > 0.12
+    {
+        let tl = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
+        let warm = smoothc(tl - 4.0, tl + 1.5, t);
+        let moist = smoothc(1.6, -0.8, dry0 - 0.6 * north);
+        let hold = smoothc(1.8, 0.6, s.slope);
+        // (levels: bands of beds 25 m apart, wavering)
+        let lev = s.e / 0.025 + 2.0 * fbm(x / 0.3, y / 0.3, sd + 1714.0, 2);
+        let ledge = 1.0 - (2.0 * (lev - lev.floor()) - 1.0).abs();
+        let patch = 0.5 * fbm(x / 0.14, y / 0.14, sd + 1715.0, 3)
+            + 0.3 * fbm(x / 0.045, y / 0.045, sd + 1716.0, 2)
+            + 0.2 * ledge;
+        let room = warm * (0.35 + 0.65 * moist) * hold;
+        let green = patch - (0.65 - 0.25 * room);
+        if room > 0.08 && green > 0.0 {
+            let wood = smoothc(tl, tl + 1.5, t) * (0.3 + 0.7 * moist);
+            let v = if t < tl - 0.5 {
+                V_TUNDRA
+            } else if fbm(x / 0.08, y / 0.08, sd + 1717.0, 2) > 0.62 {
+                V_SCRUB
+            } else if dry0 > 0.3 {
+                V_STEPPE
+            } else {
+                V_GRASS
+            };
+            let ty = &veg_types()[v as usize];
+            return Cover {
+                // (a ledge's thin soil and stones: bare rock itself stays bare)
+                ground: G_SCREE,
+                veg: v,
+                density: (ty.density_min + 5.0 * green * (ty.density_max - ty.density_min))
+                    .clamp(ty.density_min, ty.density_max),
+                trees: (wood * smoothc(0.0, 0.12, green) * 0.6).clamp(0.0, 1.0),
+                form: if t < 7.0 || (p < 700.0 && t > 11.0) {
+                    F_CONIFER
+                } else {
+                    F_BROADLEAF
+                },
+            };
+        }
+    }
     if matches!(
         ground,
         G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT | G_BAD | G_LAP | G_LAVA | G_ASH
@@ -615,12 +673,12 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // in dry country, green follows water that runs all year: a wet meadow along brooks, a wide
     // green band with gallery trees along rivers (an oasis band); nothing along dry streams
     let oasis = s.perm_w >= 6.0
-        && s.perm_d < 0.11 + 0.05 * fbm(x / 0.25, y / 0.25, sd + 719.0, 2)
+        && s.perm_d < (0.11 + 0.05 * fbm(x / 0.25, y / 0.25, sd + 719.0, 2)) * damp
         && s.slope < 0.15
         && dry0 > -0.3;
     // the same limit for the meadow strips along brooks
-    let meadow =
-        oasis || (s.perm_d < 0.045 && s.slope < 0.07 && dry0 > -0.8 && s.perm_w >= 3.0 * harsh);
+    let meadow = oasis
+        || (s.perm_d < 0.045 * damp && s.slope < 0.07 && dry0 > -0.8 && s.perm_w >= 3.0 * harsh);
     let mut v = if ground == G_BOG {
         V_HEATH
     } else if ground == G_MARSH {
@@ -653,7 +711,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         trees = trees.max(hot * (0.04 + 0.3 * wooded));
     }
     if oasis {
-        trees = trees.max(0.55);
+        // (thick by the water, thinning out to a few trees at its edge)
+        let t = 1.0 - smoothc(0.15, 0.9, s.perm_d / (0.14 * damp));
+        trees = trees.max((0.08 + 0.55 * t) * (0.5 + fbm(x / 0.1, y / 0.1, sd + 1713.0, 2)));
     }
     if !matches!(v, V_STEPPE | V_GRASS | V_SCRUB | V_TUNDRA) {
         trees = 0.0;

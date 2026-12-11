@@ -642,7 +642,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     };
     const raw = new Float32Array(PX * PX);
     for (let py = 1; py < PX - 1; py++) for (let px = 1; px < PX - 1; px++) {
-      const k = cellAt(px, py); if (isWater(k) || isIce(k) || W[k] === 1 || W[k] === 5) continue;
+      const k = cellAt(px, py); if (isWater(k) || isIce(k)) continue; // (the rock runs down to the streams: their line is drawn over it)
       const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy);
       const g0 = G[landOf[k]], rocky = g0 === G_ROCK || g0 === G_SCREE;
       const cap = capNear(px, py);

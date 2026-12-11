@@ -93,6 +93,9 @@ pub struct Valleys {
     pub oxbows: Vec<Oxbow>,
     pub fans: Vec<Fan>,
     pub threads: Vec<Thread>,
+    /// Per reach, the valley's own line: the river's course without its bends, and how far the
+    /// bends swing from it around there, km. The walls follow it, not each bend.
+    axis: Vec<Vec<(f64, f64, f64)>>,
     /// The world seed (gorge wall noise).
     sd: f64,
     nt: usize,
@@ -133,6 +136,7 @@ impl Valleys {
             oxbows: Vec::new(),
             fans: Vec::new(),
             threads: Vec::new(),
+            axis: Vec::new(),
             sd: 0.0,
             nt,
             rindex: vec![Vec::new(); nt * nt],
@@ -416,7 +420,13 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 f[i] = d - 0.02 - hw;
             }
         }
-        let (fl, fr) = (smooth_along(&fl, 10), smooth_along(&fr, 10));
+        // (an old glacier's floor is straight-sided: it does not narrow at each bend)
+        let wide = if out.iter().any(|o| o.style == TROUGH) {
+            40
+        } else {
+            10
+        };
+        let (fl, fr) = (smooth_along(&fl, wide), smooth_along(&fr, wide));
         // gorge rims: the ground's height over the water at the rim distance (a slot's), or just
         // beyond the floor's edge (a cut gorge's wall top), smoothed along the river
         let wv_at = |i: usize| {
@@ -453,6 +463,12 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 TROUGH => {
                     o.fl = fl[i].max(0.06) as f32;
                     o.fr = fr[i].max(0.06) as f32;
+                    // (kept in `rl`: how far it is a real glacier trough, between high sides
+                    // both ways; elsewhere the valley is a worn, open V)
+                    let (nx, ny) = normal(p, i);
+                    let up = |d: f64| height(g, q.x + nx * d, q.y + ny * d) - q.z;
+                    let rise = up(0.8).min(up(-0.8)).max(up(1.2).min(up(-1.2)));
+                    o.rl = smoothc(0.12, 0.3, rise) as f32;
                 }
                 _ => {
                     o.fl = fl[i] as f32;
@@ -727,6 +743,47 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
             [b0[0] - e, b0[1] - e, b1[0] + e, b1[1] + e],
         );
     }
+    // the valleys' own lines: the courses averaged over 0.7 km each way, less near the ends
+    v.axis = net
+        .reaches
+        .iter()
+        .zip(&v.at)
+        .map(|(r, at)| {
+            if at.is_empty() {
+                return Vec::new();
+            }
+            let p = &r.pts;
+            let n = p.len();
+            let mean = |i: usize| {
+                let w = 35.min(i).min(n - 1 - i);
+                let (mut sx, mut sy) = (0.0, 0.0);
+                for q in &p[i - w..=i + w] {
+                    sx += q.x;
+                    sy += q.y;
+                }
+                let m = (2 * w + 1) as f64;
+                (sx / m, sy / m)
+            };
+            let line: Vec<(f64, f64)> = (0..n).map(mean).collect();
+            let off: Vec<f64> = line
+                .iter()
+                .zip(p)
+                .map(|(a, q)| hypot(a.0 - q.x, a.1 - q.y))
+                .collect();
+            let most: Vec<f64> = (0..n)
+                .map(|i| {
+                    off[i.saturating_sub(25)..(i + 26).min(n)]
+                        .iter()
+                        .fold(0.0, |a: f64, &b| a.max(b))
+                })
+                .collect();
+            let most = smooth_along(&most, 25);
+            line.iter()
+                .zip(&most)
+                .map(|(a, &m)| (a.0, a.1, m))
+                .collect()
+        })
+        .collect();
     v
 }
 
@@ -734,8 +791,8 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
 fn reach_out(style: u8) -> f64 {
     match style {
         GORGE => 0.08,
-        TROUGH => 0.35,
-        _ => 0.1,
+        TROUGH => 0.55,
+        _ => 0.2,
     }
 }
 
@@ -858,7 +915,25 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                 zn = (d, a.z + (b.z - a.z) * t);
             }
         }
-        let zn = zn.1;
+        let (dn, zn) = zn;
+        // the distance to the valley's own line, less the swing of the bends there
+        let mut da = f64::MAX;
+        if let Some(ax) = v.axis.get(ri as usize) {
+            for s in ax.windows(2) {
+                let (a, b) = (s[0], s[1]);
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let l2 = dx * dx + dy * dy;
+                let t = if l2 > 0.0 {
+                    (((x - a.0) * dx + (y - a.1) * dy) / l2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let d = hypot(x - a.0 - dx * t, y - a.1 - dy * t);
+                da = da.min((d - (a.2 + (b.2 - a.2) * t)).max(0.0));
+            }
+        }
+        // (never further than the river itself)
+        let da = da.min(dn);
         for i in 0..p.len() - 1 {
             let (o, o2) = (vp[i], vp[i + 1]);
             if (o.style == PLAIN || o.k <= 0.0) && (o2.style == PLAIN || o2.k <= 0.0) {
@@ -906,7 +981,7 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
             // A river floods the low ground beside it: the floor is levelled only where the
             // ground is already within a few metres of it (full under 5 m, gone at 35 m), and
             // the valley sides keep their own V (user, 10 Dec: no flat strip cut into slopes)
-            let low = |prof: f64| smoothc(0.035, 0.005, e - prof);
+            let low = |prof: f64| smoothc(0.05, 0.0, e - prof);
             let cut_low = |prof: f64| {
                 if e > prof {
                     e - k * low(prof) * (e - prof)
@@ -970,16 +1045,35 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                     out.gorge = out.gorge.max(k);
                 }
                 TROUGH => {
-                    let x2 = (d - hw - fw).max(0.0);
+                    // spurs and bays along the walls, steeper here and gentler there
+                    let bay = 0.16 * (fbm(x / 0.45, y / 0.45, v.sd + 978.0, 3) - 0.5);
+                    let lean2 = 0.7 + 0.6 * fbm(x / 0.8, y / 0.8, v.sd + 979.0, 2);
+                    let x2 = lean2 * (da - hw - fw + bay * smoothc(0.0, 0.06, fw)).max(0.0);
                     // a U: the wall curves up from the floor
                     // (the floor leans to a steep river, so side streams come down to it)
                     let lean = 0.6 * ((a.z - b.z) / l2.sqrt().max(1e-6)).clamp(0.0, 0.1);
                     let in_floor = (d - hw).clamp(0.0, fw);
-                    let prof = z + 0.002 + lean * in_floor + 3.0 * x2 * x2 + 0.1 * x2;
-                    hi = hi.min(cut(prof + soft));
+                    let u = f64::from(o.rl);
+                    let steep = 0.12 + 0.3 * fbm(x / 0.6, y / 0.6, v.sd + 980.0, 3);
+                    let far = (x2 - 0.25).max(0.0);
+                    let prof = z
+                        + 0.002
+                        + lean * in_floor
+                        + u * (3.0 * x2 * x2 + 0.1 * x2)
+                        + (1.0 - u) * (steep * x2 + 4.0 * far * far);
+                    // its brink rounds into the slope above, no hard edge
+                    let prof = prof + soft;
+                    let w = 0.06 * smoothc(0.01, 0.1, prof - z);
+                    let gap = (e - prof).abs();
+                    hi = hi.min(if gap < w {
+                        let h = 1.0 - gap / w;
+                        e - k * (e - (e.min(prof) - 0.25 * w * h * h))
+                    } else {
+                        cut(prof)
+                    });
                     out.flat = out
                         .flat
-                        .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.05, d)));
+                        .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.05, da)));
                 }
                 BRAIDED => {
                     let x2 = (d - hw - fw).max(0.0);
@@ -993,13 +1087,15 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                         .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
                 }
                 FLOODPLAIN => {
-                    let x2 = (d - hw - fw).max(0.0);
+                    let bay = 0.1 * (fbm(x / 0.45, y / 0.45, v.sd + 978.0, 3) - 0.5);
+                    let x2 = (da - hw - fw + bay * smoothc(0.02, 0.1, fw)).max(0.0);
                     let rise = 0.002 * ((d - hw).max(0.0) / fw.max(0.02)).min(1.0);
-                    let prof = z + 0.0015 + rise + 0.4 * x2 + soft;
+                    let steep = 0.15 + 0.4 * fbm(x / 0.3, y / 0.3, v.sd + 981.0, 2);
+                    let prof = z + 0.0015 + rise + steep * x2 + soft;
                     hi = hi.min(cut_low(prof));
                     out.flat = out
                         .flat
-                        .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
+                        .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, da)));
                 }
                 _ => {}
             }

@@ -207,6 +207,8 @@ fn bed(rg: &Region, ang: f64, x: f64, y: f64, sd: f64) -> (f64, f64, f64) {
 /// Per cell: the zone, the kind weights (dense, open, tilted, scarp), sparseness, rim level.
 struct At {
     bz: f64,
+    /// The same, rising slowly inwards from the edge.
+    deep: f64,
     kb: f64,
     w: [f64; 4],
     sparse: f64,
@@ -260,6 +262,20 @@ pub fn build(
         (a(i, j) * (1.0 - u) + a(i + 1, j) * u) * (1.0 - v)
             + (a(i, j + 1) * (1.0 - u) + a(i + 1, j + 1) * u) * v
     };
+    // how deep inside badland country a place lies (a mean over about 1 km): the cap and the
+    // tilted beds rise slowly from its edge (user, 11 Dec: no abrupt edges)
+    let inner: Vec<f64> = {
+        let on: Vec<f64> = bk.iter().map(|&v| smoothc(0.0, 0.4, v)).collect();
+        box_mean(&box_mean(&on, gx, gy, 4), gx, gy, 3)
+    };
+    let inner_at = |k: usize| {
+        let (fi, fj) = ((k % nx) as f64 / 5.0, (k / nx) as f64 / 5.0);
+        let (i, j) = ((fi as usize).min(gx - 2), (fj as usize).min(gy - 2));
+        let (u, v) = (fi - i as f64, fj - j as f64);
+        let a = |i: usize, j: usize| inner[j * gx + i];
+        (a(i, j) * (1.0 - u) + a(i + 1, j) * u) * (1.0 - v)
+            + (a(i, j + 1) * (1.0 - u) + a(i + 1, j + 1) * u) * v
+    };
     let mut f: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
     let e_in = f.clone();
     // the local mean height over about 2 km, for the rim level (Atlas: a quantile of the sheet)
@@ -301,6 +317,7 @@ pub fn build(
         let lcq = lc + lamp * (fbm(x / 0.85, y / 0.85, sd + 1143.0, 3) - 0.5) * 2.0;
         at[k] = Some(At {
             bz,
+            deep: bz * smoothc(0.4, 0.95, inner_at(k) + 1.4 * fr),
             kb: kb.max(BAD_MIN),
             w,
             sparse,
@@ -323,11 +340,11 @@ pub fn build(
     // 1. the cap: the upland above the rim flattened
     for k in 0..n {
         let Some(a) = &at[k] else { continue };
-        if a.bz > 0.2 && f[k] > a.lcq {
+        if a.deep > 0.0 && f[k] > a.lcq {
             let (x, y) = pos(k);
             f[k] = a.lcq
-                + (f[k] - a.lcq) * (1.0 - 0.75 * a.bz)
-                + 0.0015 * a.bz * (fbm(x / 0.2, y / 0.2, sd + 1141.0, 2) - 0.5);
+                + (f[k] - a.lcq) * (1.0 - 0.75 * a.deep)
+                + 0.0015 * a.deep * (fbm(x / 0.2, y / 0.2, sd + 1141.0, 2) - 0.5);
         }
     }
     // 2. tilted beds and the scarp wall
@@ -344,6 +361,9 @@ pub fn build(
                     continue;
                 }
                 let (u, band, prof) = bed(&rg, bed_angle(g, &rg), x, y, sd);
+                // each bed dies out at its own place, some far inside the edge, some close to it
+                let end = 0.45 * h2(u.floor() + 90.0, rg.y + 5.0 * rg.x, sd + 1153.0);
+                let band = band * smoothc(end, end + 0.5, a.deep);
                 lift += wr * band * prof;
                 hd += wr * band * smoothc(0.6, 0.9, prof);
                 if wr > best {
@@ -356,13 +376,13 @@ pub fn build(
             f[k] += a.bz * hh * lift * open;
             hard[k] = a.bz * hd * open;
         }
-        if a.w[3] > 0.0 && a.bz >= 0.2 {
+        if a.w[3] > 0.0 && a.deep > 0.0 {
             let dl = a.lcq - f[k];
             if dl > 0.0 {
                 let hs = (0.45 * a.rel).clamp(60.0, 220.0) / 1000.0;
                 f[k] -= a.w[3]
                     * hs
-                    * a.bz
+                    * a.deep
                     * smoothc(0.0, 0.012, dl)
                     * (0.85 + 0.3 * fbm(x / 0.45, y / 0.45, sd + 1146.0, 2));
             }
@@ -375,15 +395,27 @@ pub fn build(
         (wl[k] + 0.0005).min(e_in[k])
             - free * ((wl[k] - e_in[k]).max(0.0) + 0.1 * (dw[k] - 0.3).max(0.0))
     };
+    // (the distance averaged over about 200 m, so the sides do not copy every bend of the river
+    // in scoops, with spurs and bays of their own, and fading out with no edge: user, 11 Dec)
+    let side = {
+        let near: Vec<f64> = dw.iter().map(|&v| v.min(1.5)).collect();
+        box_mean(&box_mean(&near, nx, ny, 5), nx, ny, 4)
+    };
     // the rivers through the badlands run in open valleys (geology model, user 6 Dec: the water
     // is led by the relief, not cut through it): within about 250 m of the water the ground is
     // held under a floor 30 m each side of the channel and walls of about 1 in 3, so the river
     // seems to have found its way along the low ground
     for k in 0..n {
-        if at[k].is_some() && dw[k] < 0.3 {
-            let wall = wl[k] + 0.001 + 0.33 * (dw[k] - 0.03).max(0.0);
+        if at[k].is_some() && dw[k] < 0.6 {
+            let (x, y) = pos(k);
+            let spur = fbm(x / 0.4, y / 0.4, sd + 1154.0, 3);
+            let reach = side[k] * (0.4 + 1.2 * spur);
+            let open = smoothc(0.42, 0.12, reach);
+            let wall = wl[k]
+                + 0.001
+                + (0.2 + 0.35 * spur) * (dw[k].min(side[k]) - 0.03).max(0.0)
+                + (1.0 - open) * (f[k] - wl[k]).max(0.0);
             if f[k] > wall {
-                let (x, y) = pos(k);
                 let w = wall + 0.002 * (fbm(x / 0.12, y / 0.12, sd + 1152.0, 2) - 0.5);
                 f[k] = w.max(floor(k)).min(f[k]);
             }
