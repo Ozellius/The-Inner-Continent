@@ -683,6 +683,10 @@ pub fn build_from(
         )
     });
     tick("surface features");
+    // dunes leave steep ground (C2 review, 12 Dec): the dunes are laid from the 100 m slope,
+    // so a scarp that only the 20 m ground carries had linear dunes running up and over it; on
+    // the bare ground's 20 m slope the sand thins out from about 8° and is gone by 14°
+    dunes_off_steep(&mut cells, nx, ny);
     // 3b. canyon networks on raised dry plateaus (before the hollows, so the streams are
     // routed along the canyon floors)
     let cany = canyons(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt);
@@ -1993,6 +1997,55 @@ fn canyons(
     cut
 }
 
+/// Dunes thin out on steep 20 m ground: from a bare-ground slope of 0.14 (about 8°), gone by
+/// 0.25 (14°), read as the steepest over the cell's 8 neighbours so a dune stops short of the
+/// scarp's foot and lip.
+fn dunes_off_steep(cells: &mut [CellOut], nx: usize, ny: usize) {
+    if !cells.iter().any(|c| c.dune > 0.0) {
+        return;
+    }
+    let bare: Vec<f64> = cells
+        .iter()
+        .map(|c| f64::from(c.e) - f64::from(c.dune) / 1000.0)
+        .collect();
+    let n = nx * ny;
+    let mut sl = vec![0.0f64; n];
+    for (k, slk) in sl.iter_mut().enumerate() {
+        let (i, j) = (k % nx, k / nx);
+        let (i0, i1) = (i.saturating_sub(1), (i + 1).min(nx - 1));
+        let (j0, j1) = (j.saturating_sub(1), (j + 1).min(ny - 1));
+        let gx = (bare[j * nx + i1] - bare[j * nx + i0]) / ((i1 - i0).max(1) as f64 * CELL_KM);
+        let gy = (bare[j1 * nx + i] - bare[j0 * nx + i]) / ((j1 - j0).max(1) as f64 * CELL_KM);
+        *slk = hypot(gx, gy);
+    }
+    for k in 0..n {
+        let du = f64::from(cells[k].dune);
+        if du <= 0.0 {
+            continue;
+        }
+        let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+        let mut m = 0.0f64;
+        for dj in -1..=1i64 {
+            for di in -1..=1i64 {
+                let (a, b) = (i + di, j + dj);
+                if a >= 0 && b >= 0 && (a as usize) < nx && (b as usize) < ny {
+                    m = m.max(sl[b as usize * nx + a as usize]);
+                }
+            }
+        }
+        let keep = smoothc(0.25, 0.14, m);
+        if keep >= 1.0 {
+            continue;
+        }
+        let c = &mut cells[k];
+        c.e = (bare[k] + du * keep / 1000.0) as f32;
+        c.dune = (du * keep) as f32;
+        if c.dune < 0.5 {
+            c.slip = 0;
+        }
+    }
+}
+
 /// Distance to the nearest seed (`d` 0 at seeds, large elsewhere), km, and the seed's value
 /// carried along (`v`): two chamfer sweeps over the 8 neighbours.
 pub(super) fn chamfer(d: &mut [f64], v: &mut [f64], nx: usize, ny: usize) {
@@ -2068,6 +2121,8 @@ pub struct Baked {
     /// bakes.
     pub bad: Vec<u8>,
     pub badu: Vec<f32>,
+    /// Dune heights, m, after they left steep ground; absent in older bakes.
+    pub dune: Vec<f32>,
     pub rills: Vec<Vec<(f64, f64)>>,
     /// Dolines (x, y, r km, swallow); absent in older bakes.
     pub dolines: Vec<[f64; 4]>,
@@ -2137,6 +2192,8 @@ impl Baked {
         std::fs::write(dir.join("bad.u8"), bad)?;
         let badu: Vec<f32> = s.cells.iter().map(|c| c.badu).collect();
         std::fs::write(dir.join("badu.f32"), f32s(&badu))?;
+        let dune: Vec<f32> = s.cells.iter().map(|c| c.dune).collect();
+        std::fs::write(dir.join("dune.f32"), f32s(&dune))?;
         // rills: per line, point count, then x, y per point
         let mut rl: Vec<f32> = vec![s.rills.len() as f32];
         for l in &s.rills {
@@ -2225,6 +2282,9 @@ impl Baked {
             wet: std::fs::read(dir.join("wet.u8")).unwrap_or_default(),
             bad: std::fs::read(dir.join("bad.u8")).unwrap_or_default(),
             badu: std::fs::read(dir.join("badu.f32"))
+                .map(|b| read_f32s(&b))
+                .unwrap_or_default(),
+            dune: std::fs::read(dir.join("dune.f32"))
                 .map(|b| read_f32s(&b))
                 .unwrap_or_default(),
             rills: std::fs::read(dir.join("rills.f32"))
@@ -2322,6 +2382,12 @@ impl Baked {
             c.bad = self.bad.get(k).copied().unwrap_or(0);
             c.wet = self.wet.get(k).copied().unwrap_or(0);
             c.badu = self.badu.get(k).copied().unwrap_or(super::badlands::NO_BED);
+            if let Some(&du) = self.dune.get(k) {
+                c.dune = du;
+                if du < 0.5 {
+                    c.slip = 0;
+                }
+            }
             c
         });
         let eroded = (0..nx * ny)
