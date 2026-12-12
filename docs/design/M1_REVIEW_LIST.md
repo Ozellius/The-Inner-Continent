@@ -13,7 +13,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 0 | Quick checks | all | all | done |
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 0 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
-| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges | 8 |
+| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 9 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
 | 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 9 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands | 5 |
@@ -92,6 +92,7 @@ Valley scale. Mechanic: the course of rivers, and the ground they shape.
 | C6 | Floodplains barely change ground that was already flat (low value) | lowland | Temperate 0 87 24 * | W6 |
 | C8 | A straight rim and wall about 400 m long, and a round hill ringed by a cliff (a limestone summit) | folded limestone | Temperate 0 60.9 85.8 (3 km); 53.7 89.9 (12 km) | new |
 | C9 | The biggest lowland rivers lost some bends when bends were varied: check against C1 | lowland | Flat temperate 2 64 44 (4 km) | new |
+| C10 | **Braided rivers** (user, 12 Dec): compare with the Atlas render (`07_braided.png`, landmark reference "Braided river"): gravel floor width, number of threads, bars, how they show at 4 and 12 km | gravel floors below glaciers and mountains | find with the valley-style report | new |
 
 ## D. Glaciers and frozen ground
 
@@ -175,8 +176,8 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | A1 | Sharp lines between regions: badland colour sets, wetland kinds, dune crests at the wind's steps, a sand tail edge (Temperate 0 61.4 81.3): built 11 Dec (318), accepted by the user (323). Kept: two dune types still mix their heights over a narrow band, because the relief must not jump |
 | A2 | Landforms on ground that does not suit them (desert ridges at the sea, on mesas and over each other and over cones; rings cut by the sea; small volcanic cones on steep slopes or sunk in valleys): built 11 Dec (321), accepted by the user (323) |
 | A3 | Valley styles checked on 16 worlds (11 Dec, 322): floodplains lead everywhere; troughs only in cold and high worlds (152 km on Temperate); gorges 0 to 8 km per world, none on desert worlds. Gorges stay rare because of the rule that they need a valley already 15 m deep on the 100 m pass (263): question to the user. Crystalline rock now holds gorges a little more often |
-| A3b | Gorges need rims 8 m over the water on the 100 m pass, was 15 m (user, 12 Dec): about twice the gorge length (Karst G2 6 to 11 km, Temperate 1.6 to 2.8 km): built 12 Dec (324), waits for the user to see it |
-| A4 | Coastal swamp with hill islands: its level now follows the local ground, so it fills the hollows between the rainforest's domes, which stand as islands (Mangrove G2 22 36, 3 km; 20 28, 12 km): built 12 Dec (324), waits for the user to see it |
+| A3b | Gorges need rims 8 m over the water on the 100 m pass, was 15 m (user, 12 Dec): about twice the gorge length (Karst G2 6 to 11 km, Temperate 1.6 to 2.8 km): built 12 Dec (324), accepted by the user (325) |
+| A4 | Coastal swamp with hill islands: its level now follows the local ground, so it fills the hollows between the rainforest's domes, which stand as islands (Mangrove G2 22 36, 3 km; 20 28, 12 km): built 12 Dec (324), accepted by the user (325); near the coast the mangrove takes the low ground the swamp would, 250 to 450 m into it (user, 12 Dec, 325) |
 | A5, A6 | More waterholes and sand rivers: a seasonal stream from 0.6 m wide (was 1 m) gets a sand bed, so waterholes follow (Savanna G2 84 36: about 6 to 10): built 11 Dec (322), accepted by the user (323) |
 | A7 | More waterfalls in the cold: streams in country under 2 °C, and those entering a glacial trough, wear ledges even when seasonal (four Cold windows: 8 to 16): built 11 Dec (322), accepted by the user (323) |
 | A8 | Mountains of hot lands (22 °C or more at sea level) no longer take deciduous stands of cool lands (beech, oak, chestnut, alder); evergreen oak and pines take their place (Karst G2 62 53): built 11 Dec (322), accepted by the user (323) |

@@ -445,6 +445,17 @@ pub fn build(
     // the sea, 150 cells on a sheet): the ground under a level between the region's 50% and 65%
     // heights (Atlas: per sheet), at most 8 m above the sea (user, 7 Dec: care with height), is
     // one swamp; it takes the place of the rainforest's domes and creek swamps there
+    // distance to the mangrove (cells): near it, the mangrove takes the low ground the swamp
+    // would (user, 12 Dec: mangrove markings win over swamp markings)
+    let dmg = chamfer(
+        &cells
+            .iter()
+            .map(|c| (c.coast == 1).then_some(0.0))
+            .collect::<Vec<_>>(),
+        nx,
+        ny,
+    )
+    .0;
     let mut pri = vec![false; n];
     let mut pc = [0usize; 5];
     for k in 0..n {
@@ -471,6 +482,12 @@ pub fn build(
             let lv = (q50 + (q65 - q50) * r).max(bf[k] - 1.0 + 2.0 * r).min(8.0);
             let z = f[k] + 1.2 * (fbm(x * PX / 50.0, y * PX / 50.0, sd + 168.0, 2) - 0.5);
             wg[k] = smoothc(lv + 1.5, lv - 0.5, z);
+            // the mangrove reaches 250 to 450 m into the swamp's low ground, in one belt
+            let reach = 12.5 + 10.0 * fbm(x / 0.5, y / 0.5, sd + 170.0, 3);
+            if wg[k] > 0.5 && f64::from(dmg[k]) < reach {
+                wg[k] = 0.0;
+                cells[k].coast = 1;
+            }
         } else if jungle[k] {
             // multi-convex rainforest country has its swampy creek floors instead (Atlas: no
             // wetland block where the jungle swamps are)
