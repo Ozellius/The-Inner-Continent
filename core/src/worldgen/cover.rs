@@ -221,6 +221,8 @@ pub struct Site {
     pub wet: u8,
     /// On bare badland clay (2c-4b).
     pub bad: bool,
+    /// On a deep badland gully floor (user, 12 Dec).
+    pub bad_floor: bool,
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
     pub tail: f64,
     pub polygons: bool,
@@ -684,6 +686,20 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
             density: 0.75f64.clamp(ty.density_min, ty.density_max),
             trees: 0.0,
             form: F_BROADLEAF,
+        };
+    }
+    // pines and shrubs deep in badland gullies, where rain allows (user, 12 Dec: like Bryce
+    // Canyon): patches, more and denser in wetter country
+    // (the badland step picks the cells, the patches and the climate)
+    if s.bad_floor {
+        let ty = &veg_types()[V_FOREST as usize];
+        let d = 0.2 + 0.4 * smoothc(250.0, 800.0, p) * fbm(x / 0.1, y / 0.1, sd + 2012.0, 2);
+        return Cover {
+            ground: G_SOIL,
+            veg: V_FOREST,
+            density: d.clamp(ty.density_min, ty.density_max),
+            trees: 0.0,
+            form: F_CONIFER,
         };
     }
     if for_m > 0.0 || (marsh_m > 0.0 && for_m > -0.5 && t > 16.0 && p > 1400.0) {

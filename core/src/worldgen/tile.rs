@@ -233,7 +233,8 @@ pub fn window_with(
             s.beach = o.beach;
             s.coast = o.coast;
             s.wet = o.wet;
-            s.bad = o.bad != 0;
+            s.bad = o.bad != 0 && o.bad != super::badlands::FLOOR;
+            s.bad_floor = o.bad == super::badlands::FLOOR;
             s.polygons = o.polygons;
             s.debris = o.debris;
             s.outwash = o.outwash;
@@ -357,6 +358,7 @@ pub fn site(
         coast: 0,
         wet: 0,
         bad: false,
+        bad_floor: false,
         polygons: false,
         debris: false,
         outwash: false,

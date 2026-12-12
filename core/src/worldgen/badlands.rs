@@ -40,6 +40,8 @@ pub const RED: u8 = 2;
 pub const GREY: u8 = 3;
 pub const CREAM: u8 = 4;
 pub const OCHRE: u8 = 5;
+/// Not bare clay: a deep gully floor, where pines and shrubs may grow (user, 12 Dec).
+pub const FLOOR: u8 = 6;
 
 /// What the step leaves besides the heights: the cells it touched and the rills (world km).
 pub struct Out {
@@ -572,6 +574,8 @@ pub fn build(
         bare[k] = b;
     }
     let bare = blur5(&bare, nx, ny, 1);
+    // the mean height around each cell over 2 cells, to find the gully bottoms
+    let hol = box_mean(&f, nx, ny, 2);
     for k in 0..n {
         let Some(a) = &at[k] else { continue };
         cells[k].e = f[k] as f32;
@@ -580,6 +584,25 @@ pub fn build(
         // line where its weight crosses one value
         if a.w[2] > 0.3 + 0.5 * (fbm(x / 0.25, y / 0.25, sd + 1270.0, 3) - 0.5) {
             cells[k].badu = badu[k];
+        }
+        // pines and shrubs in the gully bottoms (user, 12 Dec: like Bryce Canyon): where rain
+        // allows, in patches (more in wetter country), cells cut more than 4 m that lie below
+        // their surroundings, or gentle, keep soil instead of bare clay
+        let (p0, t0) = {
+            let gk = g.m / 1000.0;
+            let i = ((x / gk) as usize).min(g.n - 1);
+            let j = ((y / gk) as usize).min(g.n - 1);
+            (f64::from(g.p[j * g.n + i]), f64::from(g.t[j * g.n + i]))
+        };
+        if p0 > 250.0
+            && t0 > -2.0
+            && t0 < 24.0
+            && (f0[k] - f[k]) * 1000.0 > 4.0
+            && (slope(&f, k, nx, ny) < 0.3 || (hol[k] - f[k]) * 1000.0 > 1.0)
+            && fbm(x / 0.25, y / 0.25, sd + 2011.0, 3) + 0.25 * smoothc(250.0, 700.0, p0) > 0.6
+        {
+            cells[k].bad = FLOOR;
+            continue;
         }
         // the clay breaks into patches at its edge (geology model: a progressive transition)
         let patch = 0.45 + 0.3 * (fbm(x / 0.15, y / 0.15, sd + 1151.0, 2) - 0.5) * 2.0;

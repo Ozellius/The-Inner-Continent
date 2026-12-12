@@ -133,7 +133,7 @@ Place scale. Mechanic: what grows where.
 | F1 | No grass above the tree line (alpine pasture) | high mountains | any temperate mountain | W1 |
 | F2 | Peat mire covers nearly all flat cold plains (83%), with twice the Atlas's open water | mire | Flat cold 93 72 (4 km) | W61 |
 | F3 | The mangrove's edge and creeks look regular | hot coast | Mangrove G2 14 46 (8 km) | W57 |
-| F4 | Badland details not built: dark solid washes, hoodoos, turf and pines on wetter flats. A straight dark band about 150 m wide runs 1.5 km down to the south-east | badlands | Desert G2 27 69; the band at 27.4 69.6 (2 km) | W37 |
+| F4 | Badland details not built: dark solid washes, hoodoos, turf and pines on wetter flats. A straight dark band about 150 m wide runs 1.5 km down to the south-east. 341: pines and shrubs in gully bottoms built (user, 12 Dec); to review: Temperate 0 52 93 (3 km) | badlands | Desert G2 27 69; the band at 27.4 69.6 (2 km) | W37 |
 | F5 | Marsh on a slope above sea cliffs | coast | Flat temperate 10 97 (2 km) | new |
 
 ## G. Map drawing
