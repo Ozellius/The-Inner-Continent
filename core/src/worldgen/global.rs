@@ -655,6 +655,46 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             .collect::<Vec<_>>(),
         w.version >= 3,
     );
+    // generator v3 (user, 12 Dec: relief ended along a straight line at the edge): near a land
+    // edge little water gathers on this grid (the land beyond is not here), so a strip about
+    // half a kilometre wide stays uneroded. Within about 1 km of the edge (ragged) the ground is
+    // brought down to the slope of the ground further in, carried on outward; only lowered,
+    // fading inward
+    if w.version >= 3 && n > 40 {
+        let b0 = (1.0 / gk).round().max(4.0);
+        let e0 = e.clone();
+        for k in 0..nn {
+            if sea[k] != 0 {
+                continue;
+            }
+            let (i, j) = (k % n, k / n);
+            let d = [i, j, n - 1 - i, n - 1 - j];
+            let side = (0..4).min_by_key(|&q| d[q]).unwrap_or(0);
+            let s = d[side] as f64;
+            let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+            let bw = b0 * (0.7 + 0.6 * fbm(x / 1.5, y / 1.5, sd + 1545.0, 2));
+            if s >= bw {
+                continue;
+            }
+            // the cell at depth `t` in from the same edge
+            let cell = |t: usize| match side {
+                0 => j * n + t,
+                1 => t * n + i,
+                2 => j * n + (n - 1 - t),
+                _ => (n - 1 - t) * n + i,
+            };
+            let bi = bw.ceil() as usize;
+            // (not where the sea comes in behind)
+            if (0..=bi + 6).any(|t| sea[cell(t)] != 0) {
+                continue;
+            }
+            let (ea, eb) = (f64::from(e0[cell(bi)]), f64::from(e0[cell(bi + 6)]));
+            let ext = ea + (ea - eb) / 6.0 * (bi as f64 - s);
+            let wgt = smoothc(bw, 0.3 * bw, s);
+            let ek = f64::from(e[k]);
+            e[k] = (ek + wgt * (ek.min(ext) - ek)).max(0.002) as f32;
+        }
+    }
     // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
     let mut glac = vec![0f32; nn];
     let ice_lakes = super::glacial::carve(

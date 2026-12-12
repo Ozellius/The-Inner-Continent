@@ -196,6 +196,9 @@ pub struct Site {
     /// On an island in a big river (C11): no sand bar or meadow strip, the plants of the land
     /// around.
     pub isle: bool,
+    /// Distance from the outer edge of a river island's arm, km (9 when none near): its banks
+    /// get sand bars as the river's do.
+    pub arm_d: f64,
     /// A swampy creek floor between rainforest domes (2c-4g).
     pub swamp: bool,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
@@ -439,7 +442,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         && !s.wet_cell
         && s.slope < 0.12
         && t0 > 8.0
-        && s.perm_d < bar_w * (0.6 + 0.8 * fbm(x / 0.08, y / 0.08, sd + 1691.0, 2))
+        && s.perm_d.min(s.arm_d) < bar_w * (0.6 + 0.8 * fbm(x / 0.08, y / 0.08, sd + 1691.0, 2))
         && fbm(x / 0.3, y / 0.3, sd + 1690.0, 2) > 0.4;
     let wet_part = super::wetlands::part(s.wet);
     let ground = if fresh_lava {

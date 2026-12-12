@@ -95,8 +95,8 @@ pub struct Thread {
 /// (x, y), the water level, the lens's half-width and each arm's width, km.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Island {
-    pub ri: usize,
-    pub i0: usize,
+    /// The river points the arms replace: (reach, first, last index), one per reach crossed.
+    pub spans: Vec<(usize, usize, usize)>,
     pub pts: Vec<[f64; 5]>,
 }
 
@@ -144,6 +144,9 @@ pub struct VAt {
     pub thread: Option<(f64, f64, bool)>,
     /// By a river island: (water level km, on the island itself rather than in an arm).
     pub isle: Option<(f64, bool)>,
+    /// Beside an island's arm, within 100 m of its outer edge: (water level km, distance from
+    /// the edge km, the arm's width m). The ground there is cut down to a bank.
+    pub isle_bank: Option<(f64, f64, f64)>,
 }
 
 impl Valleys {
@@ -763,15 +766,94 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
     // islands in big rivers (C11, Proposed): on open floors, a long lens of land, forested or
     // swampy as the ground around, splits the river into two arms; the bigger the river, the
     // more often and the longer
+    // (along a river's whole course, past side streams under half its width: a reach ends at
+    // every junction, and a jungle river has one every kilometre or so)
+    let key = |p: &super::rivers::RPoint| (p.x.to_bits(), p.y.to_bits());
+    let mut starts: std::collections::HashMap<(u64, u64), Vec<usize>> =
+        std::collections::HashMap::new();
+    let mut ends: std::collections::HashMap<(u64, u64), Vec<usize>> =
+        std::collections::HashMap::new();
     for (ri, r) in net.reaches.iter().enumerate() {
-        let vp = &v.at[ri];
-        let p = &r.pts;
-        let n = p.len();
-        if vp.is_empty() || n < 60 {
+        starts.entry(key(&r.pts[0])).or_default().push(ri);
+        ends.entry(key(&r.pts[r.pts.len() - 1]))
+            .or_default()
+            .push(ri);
+    }
+    let last_w = |ri: usize| net.reaches[ri].pts[net.reaches[ri].pts.len() - 1].w;
+    // each reach carries on the reach that starts at its end if it is the widest coming there
+    let mut next: Vec<Option<usize>> = vec![None; net.reaches.len()];
+    let mut has_prev = vec![false; net.reaches.len()];
+    for (ri, r) in net.reaches.iter().enumerate() {
+        let e = key(&r.pts[r.pts.len() - 1]);
+        let main = ends[&e]
+            .iter()
+            .copied()
+            .max_by(|&a, &b| last_w(a).total_cmp(&last_w(b)).then(b.cmp(&a)));
+        if main != Some(ri) {
             continue;
         }
-        let ok =
-            |i: usize| matches!(vp[i].style, FLOODPLAIN | PLAIN) && p[i].w >= 40.0 && p[i].f >= 1.0;
+        if let Some(&d) = starts.get(&e).and_then(|v| v.first())
+            && d != ri
+            && !has_prev[d]
+        {
+            next[ri] = Some(d);
+            has_prev[d] = true;
+        }
+    }
+    for (first, &prev) in has_prev.iter().enumerate() {
+        if prev {
+            continue;
+        }
+        // the chain's line, and for each point its reach and index there, and the width of
+        // the widest side stream joining at it
+        let mut p: Vec<super::rivers::RPoint> = Vec::new();
+        let mut at: Vec<(usize, usize)> = Vec::new();
+        let mut side: Vec<f64> = Vec::new();
+        let mut ri = first;
+        let mut seen = 0;
+        loop {
+            let pts = &net.reaches[ri].pts;
+            for (i, q) in pts.iter().enumerate() {
+                if i == 0 && !p.is_empty() {
+                    continue;
+                }
+                p.push(*q);
+                at.push((ri, i));
+                side.push(0.0);
+            }
+            seen += 1;
+            let e = key(&pts[pts.len() - 1]);
+            let sw = ends[&e]
+                .iter()
+                .filter(|&&o| o != ri)
+                .fold(0.0f64, |m, &o| m.max(last_w(o)));
+            if let Some(d) = next[ri].filter(|_| seen < 10_000) {
+                *side.last_mut().unwrap() = sw;
+                ri = d;
+            } else {
+                break;
+            }
+        }
+        let n = p.len();
+        if n < 60 {
+            continue;
+        }
+        // (a reach with no style of its own has no list: a plain valley)
+        let ok = |c: usize| {
+            let (ri, i) = at[c];
+            let (c0, c1) = (c.saturating_sub(5), (c + 5).min(n - 1));
+            let run = hypot(p[c1].x - p[c0].x, p[c1].y - p[c0].y).max(1e-6);
+            v.at[ri]
+                .get(i)
+                .is_none_or(|o| matches!(o.style, FLOODPLAIN | PLAIN))
+                // (on a gentle gradient: under 3 m a km)
+                && (p[c0].z - p[c1].z) / run < 0.003
+                && p[c].w >= 40.0
+                && p[c].f >= 1.0
+                && side[c] < 0.5 * p[c].w
+        };
+        // (some rivers are rich in islands, others have very few: user, 12 Dec)
+        let rich = 0.15 + 1.4 * h2(first as f64, sd, 1994.5).powi(2);
         let mut i = 20;
         let mut q = 0.0;
         while i + 20 < n {
@@ -780,9 +862,8 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 continue;
             }
             q += 1.0;
-            let hi = |s: f64| h2(ri as f64 * 5.0 + q, sd, 1995.0 + s);
+            let hi = |s: f64| h2(first as f64 * 5.0 + q, sd, 1995.0 + s);
             let w = p[i].w;
-            // (within the stretch between two junctions)
             let len = ((6.0 + 6.0 * hi(0.0)) * w / 1000.0)
                 .clamp(0.4, 3.5)
                 .min(0.02 * (n - i - 21) as f64);
@@ -790,9 +871,9 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
             if m < 15 {
                 break;
             }
-            let chance = 0.25 + 0.5 * smoothc(40.0, 300.0, w);
+            let chance = ((0.25 + 0.5 * smoothc(40.0, 300.0, w)) * rich).min(0.9);
             if i + m + 20 >= n || hi(1.0) > chance || !(i..=i + m).all(ok) {
-                i += (m / 2).max(10);
+                i += ((0.3 + 1.5 * hi(7.0)) * m as f64).max(10.0) as usize;
                 continue;
             }
             let bmax = (0.25 + 0.35 * hi(2.0)) * w / 1000.0;
@@ -800,12 +881,18 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
             let arm = (0.5 + 0.15 * hi(4.0)) * w / 1000.0;
             // (not on a bend tighter than about twice the split river's width)
             let need = 1.8 * (bmax + arm);
-            let tight = (i + 3..i + m - 3).any(|j| {
-                let (na, nb) = (normal(p, j - 3), normal(p, j + 3));
+            // (the bend read over 300 m: the river's small wiggles are not bends)
+            let tight = (i + 15..i + m.max(31) - 15).step_by(5).any(|j| {
+                let (na, nb) = (normal(&p, j - 15), normal(&p, j + 15));
                 let turn = (na.0 * nb.1 - na.1 * nb.0).abs();
-                let l = hypot(p[j + 3].x - p[j - 3].x, p[j + 3].y - p[j - 3].y);
+                let l = hypot(p[j + 15].x - p[j - 15].x, p[j + 15].y - p[j - 15].y);
                 turn > 1e-9 && l / turn < need
-            });
+            }) || {
+                // (nor where the river turns more than about 35 degrees along the island: it
+                // would wrap round the bend as a loop)
+                let (na, nb) = (normal(&p, i + 3), normal(&p, i + m - 3));
+                na.0 * nb.0 + na.1 * nb.1 < 0.82
+            };
             if tight {
                 i += 10;
                 continue;
@@ -815,7 +902,7 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                     let u = j as f64 / m as f64;
                     // a lens, blunt upstream and tapering long downstream
                     let lens = sin(std::f64::consts::PI * u.powf(0.8)).max(0.0).powf(0.7);
-                    let (nx, ny) = normal(p, i + j);
+                    let (nx, ny) = normal(&p, i + j);
                     let c = shift * lens;
                     let qp = p[i + j];
                     [
@@ -827,8 +914,23 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                     ]
                 })
                 .collect();
-            v.islands.push(Island { ri, i0: i, pts });
-            i += m + ((0.5 + hi(5.0)) * m as f64) as usize;
+            // the river points the island's arms replace, reach by reach
+            let mut spans: Vec<(usize, usize, usize)> = Vec::new();
+            for &(ri, k) in &at[i + 1..i + m] {
+                match spans.last_mut() {
+                    Some(sp) if sp.0 == ri => sp.2 = k,
+                    _ => spans.push((ri, k, k)),
+                }
+            }
+            v.islands.push(Island { spans, pts });
+            // the gap to the next: a third of islands have another close behind (a series);
+            // the rest a gap of half to several island lengths, now and then very long
+            let gap = if hi(6.0) < 0.35 {
+                0.05 + 0.25 * hi(5.0)
+            } else {
+                0.5 + 8.0 * hi(5.0).powi(3)
+            };
+            i += m + (gap * m as f64) as usize;
         }
     }
 
@@ -930,7 +1032,7 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
     for (q, isl) in v.islands.iter().enumerate() {
         let (mut b0, mut b1) = ([f64::MAX; 2], [f64::MIN; 2]);
         for p in &isl.pts {
-            let e = p[3] + p[4] + 0.03;
+            let e = p[3] + p[4] + 0.11;
             b0 = [b0[0].min(p[0] - e), b0[1].min(p[1] - e)];
             b1 = [b1[0].max(p[0] + e), b1[1].max(p[1] + e)];
         }
@@ -1063,6 +1165,30 @@ fn other_stream(net: &Network, own: u32, x: f64, y: f64) -> f64 {
 }
 
 /// The valleys at a point (x, y) km whose ground (before rivers are cut) is `e` km.
+impl Valleys {
+    /// Whether (x, y), km, lies on the land of a river island (C11): side streams stop at its
+    /// shore.
+    pub fn on_island(&self, x: f64, y: f64) -> bool {
+        let Some(list) = self.iindex.get(self.tile(x, y)) else {
+            return false;
+        };
+        list.iter().any(|&q| {
+            self.islands[q as usize].pts.windows(2).any(|s| {
+                let (a, b) = (s[0], s[1]);
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let l2 = dx * dx + dy * dy;
+                let t = if l2 > 0.0 {
+                    (((x - a[0]) * dx + (y - a[1]) * dy) / l2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let bh = a[3] + (b[3] - a[3]) * t;
+                bh > 0.0145 && hypot(x - a[0] - dx * t, y - a[1] - dy * t) < bh
+            })
+        })
+    }
+}
+
 pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt {
     let mut out = VAt {
         e,
@@ -1392,12 +1518,18 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
             if bh > 0.0145 && d < bh {
                 out.isle = Some((z, true));
                 break;
-            } else if d < (bh + aw) * (bh / bm).sqrt() + aw / 2.0 * (1.0 - (bh / bm).sqrt())
-                && out.isle.is_none()
-            {
+            }
+            let outer = (bh + aw) * (bh / bm).sqrt() + aw / 2.0 * (1.0 - (bh / bm).sqrt());
+            if d < outer && out.isle.is_none() {
                 out.isle = Some((z, false));
+            } else if d >= outer && d - outer < 0.1 && out.isle_bank.is_none_or(|o| d - outer < o.1)
+            {
+                out.isle_bank = Some((z, d - outer, 1000.0 * aw));
             }
         }
+    }
+    if out.isle.is_some() {
+        out.isle_bank = None;
     }
     // braid threads
     for &q in &v.tindex[tk] {

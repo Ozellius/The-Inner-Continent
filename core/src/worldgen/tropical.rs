@@ -22,9 +22,17 @@ pub fn k(g: &Global, x: f64, y: f64) -> f64 {
         * allow(Feature::MultiConvex, &g.geo.at(x, y))
 }
 
+/// `k` with a ragged edge (user, 12 Dec: the domes' country showed as a round patch): the
+/// strength shifted by noise at 1.2 km and 300 m, for the domes and their 5 m contours alike.
+pub fn k_rag(g: &Global, x: f64, y: f64, sd: f64) -> f64 {
+    k(g, x, y)
+        + 0.36 * (fbm(x / 1.2, y / 1.2, sd + 1676.0, 3) - 0.5)
+        + 0.14 * (fbm(x / 0.3, y / 0.3, sd + 1677.0, 2) - 0.5)
+}
+
 /// Whether the map draws 5 m contours here (Atlas: humid tropical country under 160 m of
-/// relief, where the domes are 14 to 35 m high).
-pub fn fine_contours(g: &Global, x: f64, y: f64) -> bool {
+/// relief, where the domes are 14 to 35 m high), on a ragged edge.
+pub fn fine_contours(g: &Global, x: f64, y: f64, sd: f64) -> bool {
     let rel = 1000.0
         * cubic(
             &g.relief,
@@ -32,7 +40,8 @@ pub fn fine_contours(g: &Global, x: f64, y: f64) -> bool {
             x / (g.m / 1000.0) - 0.5,
             y / (g.m / 1000.0) - 0.5,
         );
-    rel < 160.0 && k(g, x, y) > K_MIN
+    let lim = 160.0 * (0.7 + 0.6 * fbm(x / 1.2, y / 1.2, sd + 1678.0, 3));
+    rel < lim && k_rag(g, x, y, sd) > K_MIN
 }
 
 /// The Atlas threshold of the block (`jgK > 0.3`).
@@ -77,7 +86,7 @@ pub fn hills(
                     x / (g.m / 1000.0) - 0.5,
                     y / (g.m / 1000.0) - 0.5,
                 );
-            (k(g, x, y), rel)
+            (k_rag(g, x, y, sd).max(0.0), rel)
         })
         .collect();
     if std::env::var("TROP_DBG").is_ok() {

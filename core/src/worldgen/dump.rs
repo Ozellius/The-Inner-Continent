@@ -266,7 +266,7 @@ pub fn write_tiles(
             let (i, j) = ((k % m) / 5 * 5 + 2, (k / m) / 5 * 5 + 2);
             let x = (ti0 * CELLS + i) as f64 * super::tile::CELL_KM;
             let y = (tj0 * CELLS + j) as f64 * super::tile::CELL_KM;
-            u8::from(super::tropical::fine_contours(g, x, y))
+            u8::from(super::tropical::fine_contours(g, x, y, sd))
         })
         .collect();
     fs::write(dir.join("fine.u8"), &fine)?;
@@ -369,19 +369,25 @@ pub fn write_tiles(
         let mut run: Vec<String> = Vec::new();
         let va = lf.valleys.at.get(ri as usize);
         // islands on this reach: the river is drawn as two arms around each (C11)
-        let isl: Vec<&super::valleys::Island> = lf
+        let isl: Vec<(&super::valleys::Island, usize, usize, bool)> = lf
             .valleys
             .islands
             .iter()
-            .filter(|s| s.ri == ri as usize)
+            .flat_map(|s| {
+                s.spans
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, sp)| sp.0 == ri as usize)
+                    .map(move |(k, sp)| (s, sp.1, sp.2, k == 0))
+            })
             .collect();
         for (i, p) in net.reaches[ri as usize].pts.iter().enumerate() {
-            if let Some(s) = isl.iter().find(|s| i > s.i0 && i < s.i0 + s.pts.len() - 1) {
-                if i == s.i0 + 1 {
-                    if run.len() > 1 {
-                        lines.push(format!("[{}]", run.join(",")));
-                    }
-                    run.clear();
+            if let Some(&(s, a, _, first)) = isl.iter().find(|t| i >= t.1 && i <= t.2) {
+                if run.len() > 1 {
+                    lines.push(format!("[{}]", run.join(",")));
+                }
+                run.clear();
+                if first && i == a {
                     let k = s.pts.len();
                     let bm = s.pts.iter().fold(1e-9f64, |m, q| m.max(q[3]));
                     for side in [1.0, -1.0] {
@@ -418,7 +424,8 @@ pub fn write_tiles(
                 (p.x.max(0.0) / super::tile::CELL_KM) as usize,
                 (p.y.max(0.0) / super::tile::CELL_KM) as usize,
             );
-            if ice_at(cx, cy) > 0 {
+            // (a side stream stops at an island's shore, C11)
+            if ice_at(cx, cy) > 0 || lf.valleys.on_island(p.x, p.y) {
                 if run.len() > 1 {
                     lines.push(format!("[{}]", run.join(",")));
                 }
@@ -452,19 +459,27 @@ pub fn write_tiles(
             {
                 continue;
             }
-            let pts: Vec<String> = line
-                .iter()
-                .map(|p| {
-                    format!(
-                        "[{:.4},{:.4},{:.1},{}]",
-                        p.x - ti0 as f64,
-                        p.y - tj0 as f64,
-                        p.w,
-                        u8::from(p.intermittent())
-                    )
-                })
-                .collect();
-            lines.push(format!("[{}]", pts.join(",")));
+            // (broken where it crosses a river island's land, C11)
+            let mut pts: Vec<String> = Vec::new();
+            for p in line {
+                if lf.valleys.on_island(p.x, p.y) {
+                    if pts.len() > 1 {
+                        lines.push(format!("[{}]", pts.join(",")));
+                    }
+                    pts.clear();
+                    continue;
+                }
+                pts.push(format!(
+                    "[{:.4},{:.4},{:.1},{}]",
+                    p.x - ti0 as f64,
+                    p.y - tj0 as f64,
+                    p.w,
+                    u8::from(p.intermittent())
+                ));
+            }
+            if pts.len() > 1 {
+                lines.push(format!("[{}]", pts.join(",")));
+            }
         }
     }
     // oxbow lakes (2c-3) are drawn as crescents of still water, like channels

@@ -225,6 +225,7 @@ pub fn window_with(
             s.kdry = o.kdry;
             s.trampled = o.trampled;
             s.isle = o.isle;
+            s.arm_d = f64::from(o.arm_d);
             s.swamp = o.swamp;
             s.lahar = o.lahar;
             s.scree = o.scree;
@@ -343,6 +344,7 @@ pub fn site(
         kdry: false,
         trampled: false,
         isle: false,
+        arm_d: 9.0,
         swamp: false,
         lahar: false,
         scree: false,
@@ -623,6 +625,8 @@ pub struct CellOut {
     pub trampled: bool,
     /// On an island in a big river (C11): it keeps the plants of the land around.
     pub isle: bool,
+    /// Distance from the outer edge of a river island's arm, km (9 when none near).
+    pub arm_d: f32,
     /// A swampy creek floor between rainforest domes (2c-4g, Atlas JSW).
     pub swamp: bool,
     /// On a lahar floor (detail pass, 2c-4d).
@@ -708,6 +712,7 @@ pub fn cell_stage(
         kdry: false,
         trampled: false,
         isle: false,
+        arm_d: 9.0,
         swamp: false,
         lahar: false,
         scree: false,
@@ -1066,6 +1071,13 @@ pub fn cell_stage(
             }
             _ => {}
         }
+        // the arms have banks as the river does
+        if let Some((z, b, w)) = va.isle_bank
+            && water == DRY
+        {
+            let (k, kq) = bank_shape(w);
+            e = bank_cut(e, z, z + b * k + kq * b * b, 0.0, b + w / 2000.0, w);
+        }
     }
     // a river fills the low ground beside it with its sediment: it never runs perched above its
     // own valley's bottom, where side streams could not reach it (user, 11 Dec)
@@ -1119,6 +1131,7 @@ pub fn cell_stage(
         kdry: false,
         trampled: false,
         isle: matches!(va.isle, Some((_, true))) && water == DRY,
+        arm_d: va.isle_bank.map_or(9.0, |o| o.1 as f32),
         swamp: false,
         lahar: false,
         scree: false,

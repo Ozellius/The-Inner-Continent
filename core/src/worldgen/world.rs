@@ -1414,11 +1414,13 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         };
         // now and then a big river from far beyond (C11, Proposed; user, 12 Dec: rarely, where
         // the climate allows): in wet country one through river in four comes in 150 to 600 m
-        // wide, with the catchment beyond to match
-        for (r, it) in f.iter_mut().enumerate() {
+        // wide, with the catchment beyond to match; drawn from its entry point, widths spread
+        // evenly
+        for it in f.iter_mut() {
             let wet = smoothc(0.3, 0.7, runoff(it.0));
-            if h2(r as f64, 4.0, sd + 1683.0) < 0.25 * wet {
-                let w = 150.0 + 450.0 * h2(r as f64, 5.0, sd + 1684.0).powi(2);
+            let at = it.0 as f64;
+            if h2(at, 4.0, sd + 1683.0) < 0.25 * wet {
+                let w = 150.0 + 450.0 * h2(at, 5.0, sd + 1684.0);
                 let q = (w / 1.6) * (w / 1.6);
                 *it = (it.0, q / 0.5, q);
             }
