@@ -791,6 +791,25 @@ pub fn build(
         }
     }
     hot_coasts(g, &st, cells, cx0, cy0, nx, ny, sd, wt);
+    // sand, lagoon and mangrove coasts shelve gently (user, 12 Dec): the sea floor goes down no
+    // faster than 20 m in the first kilometre from the land, so the last 20 m of the drop spread
+    // over a kilometre at least, never a step at the shore; further out the limit steepens and
+    // gives way to the sea floor of the 100 m pass by about 1.5 km
+    let ds = dist(cells, &|c: &CellOut| c.water != SEA);
+    for k in 0..n {
+        if cells[k].water != SEA {
+            continue;
+        }
+        let (x, y) = pos(k);
+        if !matches!(st.at(g, x, y).0, BEACH | LAGOON) {
+            continue;
+        }
+        let d = ds[k];
+        let floor = -(0.02 * d + 0.06 * (d - 1.0).max(0.0).powi(2));
+        if f64::from(cells[k].e) < floor {
+            cells[k].e = floor as f32;
+        }
+    }
     lines
 }
 
