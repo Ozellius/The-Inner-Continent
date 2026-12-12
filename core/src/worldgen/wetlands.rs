@@ -465,7 +465,10 @@ pub fn build(
             pri[k] = true;
             let (_, _, q50, q65) = quant.at(x, y);
             let r = ((fbm(x / 10.0, y / 10.0, sd + 7.0, 2) - 0.3) / 0.4).clamp(0.0, 1.0);
-            let lv = (q50 + (q65 - q50) * r).min(8.0);
+            // (the level also rises with the ground around, smoothed over a few hundred metres:
+            // the rainforest's domes stand on the 100 m ground, so the swamp fills the hollows
+            // between them and their tops stand as forested islands: A4, Proposed)
+            let lv = (q50 + (q65 - q50) * r).max(bf[k] - 1.0 + 2.0 * r).min(8.0);
             let z = f[k] + 1.2 * (fbm(x * PX / 50.0, y * PX / 50.0, sd + 168.0, 2) - 0.5);
             wg[k] = smoothc(lv + 1.5, lv - 0.5, z);
         } else if jungle[k] {

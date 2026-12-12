@@ -458,9 +458,10 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                     o.wv = if slot { wv_at(i) as f32 } else { 0.0 };
                     o.rl = (q.z + rl[i]) as f32;
                     o.rr = (q.z + rr[i]) as f32;
-                    // no gorge where the rims stand less than 15 m over the water
+                    // no gorge where the rims stand less than 8 m over the water (user, 12 Dec:
+                    // was 15 m, which left a few km of gorge per world)
                     let wall = f64::from(o.rl.min(o.rr)) - q.z;
-                    o.k *= smoothc(0.015, 0.03, wall) as f32;
+                    o.k *= smoothc(0.008, 0.02, wall) as f32;
                 }
                 TROUGH => {
                     o.fl = fl[i].max(0.06) as f32;
