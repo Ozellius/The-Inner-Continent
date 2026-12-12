@@ -599,7 +599,7 @@ pub fn build(
             && t0 < 24.0
             && (f0[k] - f[k]) * 1000.0 > 4.0
             && (slope(&f, k, nx, ny) < 0.3 || (hol[k] - f[k]) * 1000.0 > 1.0)
-            && fbm(x / 0.25, y / 0.25, sd + 2011.0, 3) + 0.25 * smoothc(250.0, 700.0, p0) > 0.6
+            && fbm(x / 0.25, y / 0.25, sd + 2011.0, 3) + 0.2 * smoothc(250.0, 700.0, p0) > 0.63
         {
             cells[k].bad = FLOOR;
             continue;

@@ -690,15 +690,30 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     }
     // pines and shrubs deep in badland gullies, where rain allows (user, 12 Dec: like Bryce
     // Canyon): patches, more and denser in wetter country
-    // (the badland step picks the cells, the patches and the climate)
+    // (the badland step picks the cells, the patches and the climate). The gully water only
+    // lifts what the climate around allows a little (user, 12 Dec): where the land around holds
+    // no forest, thin scrub with scattered pines; a closed stand only where the climate is
+    // close to forest
     if s.bad_floor {
-        let ty = &veg_types()[V_FOREST as usize];
-        let d = 0.2 + 0.4 * smoothc(250.0, 800.0, p) * fbm(x / 0.1, y / 0.1, sd + 2012.0, 2);
+        let kf = smoothc(-1.5, 0.3, for_m);
+        let z = fbm(x / 0.1, y / 0.1, sd + 2012.0, 2);
+        if kf > 0.6 && z > 0.45 {
+            let ty = &veg_types()[V_FOREST as usize];
+            let d = 0.2 + 0.4 * smoothc(0.6, 1.0, kf) * smoothc(250.0, 800.0, p);
+            return Cover {
+                ground: G_SOIL,
+                veg: V_FOREST,
+                density: d.clamp(ty.density_min, ty.density_max),
+                trees: 0.0,
+                form: F_CONIFER,
+            };
+        }
+        let ty = &veg_types()[V_SCRUB as usize];
         return Cover {
             ground: G_SOIL,
-            veg: V_FOREST,
-            density: d.clamp(ty.density_min, ty.density_max),
-            trees: 0.0,
+            veg: V_SCRUB,
+            density: (0.3 + 0.35 * z).clamp(ty.density_min, ty.density_max),
+            trees: (0.1 + 0.4 * kf) * smoothc(0.3, 0.6, z),
             form: F_CONIFER,
         };
     }
