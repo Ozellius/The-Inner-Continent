@@ -173,6 +173,12 @@ pub struct Site {
     /// 0.25 km), and its width, m.
     pub seas_d: f64,
     pub seas_w: f64,
+    /// Water level of those two streams, km (NaN when none), and where the point sits on their
+    /// bend: positive inside it, negative outside (`tile::bend`).
+    pub perm_z: f64,
+    pub perm_bend: f64,
+    pub seas_z: f64,
+    pub seas_bend: f64,
     /// Lake or sea within about 60 m, and sea within about 40 m.
     pub near_still: bool,
     pub near_sea: bool,
@@ -643,19 +649,33 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         ty.density_min + (ty.density_max - ty.density_min) * ((z - 0.3) / 0.4).clamp(0.0, 1.0)
     };
     // gallery forest along the savanna's sand rivers and rivers (Atlas galleryM: a belt from
-    // the bed's edge out to about 130 m from the channel, with a ragged outer edge). Flat
-    // banks flood in the wet season, so the belt widens there (up to ~350 m); breaches
-    // (grass glades) cut through it from the edge, sometimes down to the bed.
-    let flat = smoothc(0.06, 0.01, s.slope);
+    // the bed's edge out to about 130 m from the channel, with a ragged outer edge). C3 review
+    // (12 Dec): the belt follows the banks. Low banks, within a few metres of the water, flood
+    // in the wet season and the belt spreads over them (up to ~300 m, as far as the ground
+    // stays low); the inside of a bend (point bars) widens it; high banks and the outside of a
+    // bend (cut banks) narrow it, and grass glades break it only where the bank stands high.
     let rag = fbm(x / 0.2, y / 0.2, sd + 1655.0, 2) + 0.5 * fbm(x / 0.05, y / 0.05, sd + 1657.0, 2);
-    let reach = (0.03 + 0.05 * rag + flat * 0.24 * fbm(x / 0.4, y / 0.4, sd + 1658.0, 3))
-        * smoothc(0.32, 0.44, fbm(x / 0.22, y / 0.22, sd + 1656.0, 3)).max(0.15);
+    let glade = smoothc(0.32, 0.44, fbm(x / 0.22, y / 0.22, sd + 1656.0, 3)).max(0.15);
+    let spread = smoothc(0.3, 0.7, fbm(x / 0.4, y / 0.4, sd + 1658.0, 3));
+    let reach = |z: f64, bend: f64| {
+        // height of the bank above the water, km (none known: a middling bank)
+        let hab = if z.is_nan() {
+            0.006
+        } else {
+            (s.e - z).max(0.0)
+        };
+        let flood = smoothc(0.0025 + 0.0015 * rag, 0.0008, hab);
+        let high = smoothc(0.012, 0.005, hab).max(0.25);
+        let base = (0.03 + 0.05 * rag) * high * (1.0 + 0.5 * bend.min(0.0));
+        (base + 0.25 * flood * spread + 0.1 * bend.max(0.0)) * (glade + (1.0 - glade) * 0.5 * flood)
+    };
     let gallery = sav > 0.5
         && matches!(ground, G_SOIL | G_MARSH)
         && s.slope < 0.2
         && ((s.seas_w >= super::savanna::SAND_RIVER_W
-            && s.seas_d < (s.seas_w / 1000.0).max(0.02) + reach)
-            || (s.perm_w >= super::savanna::SAND_RIVER_W && s.perm_d < reach));
+            && s.seas_d < (s.seas_w / 1000.0).max(0.02) + reach(s.seas_z, s.seas_bend))
+            || (s.perm_w >= super::savanna::SAND_RIVER_W
+                && s.perm_d < reach(s.perm_z, s.perm_bend)));
     if gallery {
         let ty = &veg_types()[V_FOREST as usize];
         return Cover {

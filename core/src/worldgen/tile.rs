@@ -305,8 +305,8 @@ pub fn site(
         None => (1.0, 0.0),
     };
     let lfa = landforms::at(lf, g, net, x, y, sd);
-    let (perm_d, perm_w, any_d, seas_d, seas_w) =
-        streams_near(wnet, cx / CELLS, cy / CELLS, x, y, 0.25);
+    let sn = streams_near(wnet, cx / CELLS, cy / CELLS, x, y, 0.25);
+    let (perm_d, perm_w, any_d, seas_d, seas_w) = (sn.pd, sn.pw, sn.ad, sn.sd, sn.sw);
     let near = |r: f64, f: &dyn Fn(usize) -> bool| {
         [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
             .iter()
@@ -328,6 +328,10 @@ pub fn site(
         any_d,
         seas_d,
         seas_w,
+        perm_z: sn.pz,
+        perm_bend: sn.pb,
+        seas_z: sn.sz,
+        seas_bend: sn.sb,
         near_still: near(0.06, &|k| g.sea[k] != 0 || g.lake[k] != 0),
         near_sea: near(0.04, &|k| g.sea[k] != 0),
         lf_rock: lfa
@@ -402,16 +406,61 @@ fn mask(g: &Global, m: impl Fn(usize) -> bool, fx: f64, fy: f64) -> f64 {
 /// (distance and width of the nearest stream running all year, distance to any stream, distance
 /// and width of the seasonal one whose bed comes nearest): km and m, 1 km and 0 m when none
 /// within `r`.
-fn streams_near(
-    net: &Network,
-    ti: usize,
-    tj: usize,
-    x: f64,
-    y: f64,
-    r: f64,
-) -> (f64, f64, f64, f64, f64) {
+/// What `streams_near` finds; with the water level (km) and the bend (`bend`) of the nearest
+/// stream running all year (`pz`, `pb`) and of the nearest seasonal bed (`sz`, `sb`).
+struct StreamsNear {
+    pd: f64,
+    pw: f64,
+    ad: f64,
+    sd: f64,
+    sw: f64,
+    pz: f64,
+    pb: f64,
+    sz: f64,
+    sb: f64,
+}
+
+/// How far a point sits on the inside of a stream's bend at point `i` of `pts`: the sine of
+/// the turn over about 100 m each way, positive on the inner side (point bars, flooded
+/// banks), negative on the outer side (cut banks), 0 on a straight stretch.
+fn bend(pts: &[super::rivers::RPoint], i: usize, x: f64, y: f64) -> f64 {
+    let m = pts[i];
+    let far = |step: i64| {
+        let mut j = i as i64;
+        loop {
+            let nj = j + step;
+            if nj < 0 || nj >= pts.len() as i64 {
+                break;
+            }
+            j = nj;
+            if hypot(pts[j as usize].x - m.x, pts[j as usize].y - m.y) >= 0.1 {
+                break;
+            }
+        }
+        pts[j as usize]
+    };
+    let (a, b) = (far(-1), far(1));
+    let (ux, uy) = (m.x - a.x, m.y - a.y);
+    let (vx, vy) = (b.x - m.x, b.y - m.y);
+    let (lu, lv) = (hypot(ux, uy), hypot(vx, vy));
+    if lu < 1e-6 || lv < 1e-6 {
+        return 0.0;
+    }
+    let turn = (ux * vy - uy * vx) / (lu * lv);
+    // the side the point lies on, along the chord
+    let (cx, cy) = (b.x - a.x, b.y - a.y);
+    let side = cx * (y - a.y) - cy * (x - a.x);
+    if side == 0.0 {
+        0.0
+    } else {
+        turn * side.signum()
+    }
+}
+
+fn streams_near(net: &Network, ti: usize, tj: usize, x: f64, y: f64, r: f64) -> StreamsNear {
     let (mut pd, mut pw, mut ad) = (1.0f64, 0.0f64, 1.0f64);
     let (mut sdd, mut sw) = (1.0f64, 0.0f64);
+    let (mut pz, mut pb, mut sz, mut sb) = (f64::NAN, 0.0f64, f64::NAN, 0.0f64);
     let mut seen: Vec<u32> = Vec::new();
     for dj in -1i64..=1 {
         for di in -1i64..=1 {
@@ -424,7 +473,8 @@ fn streams_near(
                     continue;
                 }
                 seen.push(ri);
-                for s in net.reaches[ri as usize].pts.windows(2) {
+                let pts = &net.reaches[ri as usize].pts;
+                for (i, s) in pts.windows(2).enumerate() {
                     let (p, q) = (s[0], s[1]);
                     if (p.x.min(q.x) - x > r)
                         || (x - p.x.max(q.x) > r)
@@ -450,18 +500,32 @@ fn streams_near(
                         if d < pd {
                             pd = d;
                             pw = w;
+                            pz = p.z + (q.z - p.z) * t;
+                            pb = bend(pts, if t < 0.5 { i } else { i + 1 }, x, y);
                         }
                     } else if d - (w / 1000.0).max(0.02) < sdd - (sw / 1000.0).max(0.02) {
                         // the seasonal stream whose bed (a channel's width, at least 20 m,
                         // beyond each bank: a savanna sand river) comes nearest
                         sdd = d;
                         sw = w;
+                        sz = p.z + (q.z - p.z) * t;
+                        sb = bend(pts, if t < 0.5 { i } else { i + 1 }, x, y);
                     }
                 }
             }
         }
     }
-    (pd, pw, ad, sdd, sw)
+    StreamsNear {
+        pd,
+        pw,
+        ad,
+        sd: sdd,
+        sw,
+        pz,
+        pb,
+        sz,
+        sb,
+    }
 }
 
 /// The bank profile of a channel `w` m wide: height above the water at `b` km from the edge is
