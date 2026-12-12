@@ -491,12 +491,13 @@ pub fn write_tiles(
         {
             continue;
         }
-        // one that joined a pond (B5) is drawn as the pond's water, not as a crescent
+        // its cells are drawn as lake water (B5; every oxbow since 12 Dec); only one whose
+        // cells were all lost (under a channel, past the tile) is drawn as a crescent line
         let joined = (0..=24).any(|a| {
-            let ang = o.a0 + o.span * a as f64 / 24.0;
+            let (ox, oy) = o.point(a as f64 / 24.0);
             let (px, py) = (
-                (o.x + o.r * ang.cos() - ti0 as f64) * CELLS as f64,
-                (o.y + o.r * ang.sin() - tj0 as f64) * CELLS as f64,
+                (ox - ti0 as f64) * CELLS as f64,
+                (oy - tj0 as f64) * CELLS as f64,
             );
             px >= 0.0
                 && py >= 0.0
@@ -510,13 +511,13 @@ pub fn write_tiles(
         let pts: Vec<String> = (0..=24)
             .map(|a| {
                 let u = a as f64 / 24.0;
-                let ang = o.a0 + o.span * u;
+                let (ox, oy) = o.point(u);
                 // the crescent narrows a little to blunt, rounded ends (user, 7 Dec: not pointed)
                 let w = 2000.0 * o.dw * (0.65 + 0.35 * (std::f64::consts::PI * u).sin());
                 format!(
                     "[{:.4},{:.4},{:.1},0]",
-                    o.x + o.r * ang.cos() - ti0 as f64,
-                    o.y + o.r * ang.sin() - tj0 as f64,
+                    ox - ti0 as f64,
+                    oy - tj0 as f64,
                     w.max(4.0)
                 )
             })

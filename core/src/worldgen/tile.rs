@@ -1464,8 +1464,8 @@ mod tests {
         // an oxbow holds flat water at its level along its middle (unless a channel crosses it)
         for o in &v.oxbows {
             for q in 1..8 {
-                let ang = o.a0 + o.span * (0.3 + 0.4 * q as f64 / 8.0);
-                let c = at(o.x + o.r * ang.cos(), o.y + o.r * ang.sin());
+                let (px, py) = o.point(0.3 + 0.4 * q as f64 / 8.0);
+                let c = at(px, py);
                 assert!(
                     (c.water == OXBOW && f64::from(c.e) == f64::from(o.level as f32))
                         || matches!(c.water, STREAM | RIVER | SEASONAL),

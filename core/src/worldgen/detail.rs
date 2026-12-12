@@ -1560,13 +1560,15 @@ pub fn build_from(
                     }
                 }
             }
+            // (every oxbow is drawn as a lake now, with or without a pond: C1/C6, 12 Dec)
             let has = |w: u8| grp.iter().any(|&k| cells[k].water == w);
-            if !(has(POND) && has(tile::OXBOW)) {
+            if !has(tile::OXBOW) {
                 continue;
             }
+            let wl = if has(POND) { POND } else { tile::OXBOW };
             let level = grp
                 .iter()
-                .filter(|&&k| cells[k].water == POND)
+                .filter(|&&k| cells[k].water == wl)
                 .map(|&k| cells[k].e)
                 .fold(f32::MIN, f32::max);
             for k in grp {

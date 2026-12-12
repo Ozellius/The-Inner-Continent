@@ -19,7 +19,7 @@
 //! side drainage line, and channels are cut after it (in `tile::cell`), so no water is blocked.
 
 use super::global::{Global, cubic};
-use super::js::{atan2, cos, hypot, sin, smoothc};
+use super::js::{cos, hypot, sin, smoothc};
 use super::noise::{fbm, h2};
 use super::rivers::Network;
 use super::v2;
@@ -52,20 +52,59 @@ pub struct VPoint {
     pub wv: f32,
 }
 
-/// An oxbow lake: a crescent, part of a ring around (x, y) of radius r, from angle a0 over span.
+/// An oxbow lake: a meander loop cut off beside the river (C6 review, user 12 Dec: no more
+/// arcs of a circle), along the line `pts` (km, evenly spaced), its neck facing the river;
+/// (x, y) and r bound it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Oxbow {
     pub x: f64,
     pub y: f64,
     pub r: f64,
-    pub a0: f64,
-    pub span: f64,
+    pub pts: Vec<(f64, f64)>,
+    /// Bays along the crescent: (x, y, radius), km. The old channel was scoured unevenly, so the
+    /// lake's shore bulges here and there (C1/C6, 12 Dec, Proposed).
+    pub lobes: Vec<(f64, f64, f64)>,
+    /// How far the bays reach past the crescent's ring, km.
+    pub ext: f64,
     /// Half-width of the water, km, and its level, km.
     pub hw: f64,
     pub level: f64,
     /// The drawn half-width, km: narrower than the river that left it (C1, Proposed), even
     /// where the cells keep a whole cell of water.
     pub dw: f64,
+}
+
+impl Oxbow {
+    /// The point a share `u` (0 to 1) along the loop.
+    pub fn point(&self, u: f64) -> (f64, f64) {
+        let n = self.pts.len() - 1;
+        let f = (u.clamp(0.0, 1.0) * n as f64).min(n as f64 - 1e-9);
+        let i = f as usize;
+        let t = f - i as f64;
+        let (a, b) = (self.pts[i], self.pts[i + 1]);
+        (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+    }
+
+    /// Distance from (x, y) to the loop's line, km, and the share along it of the nearest point.
+    pub fn nearest(&self, x: f64, y: f64) -> (f64, f64) {
+        let n = self.pts.len() - 1;
+        let mut best = (f64::MAX, 0.0);
+        for i in 0..n {
+            let (a, b) = (self.pts[i], self.pts[i + 1]);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 {
+                (((x - a.0) * dx + (y - a.1) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let d = hypot(x - a.0 - dx * t, y - a.1 - dy * t);
+            if d < best.0 {
+                best = (d, (i as f64 + t) / n as f64);
+            }
+        }
+        best
+    }
 }
 
 /// An alluvial fan: a cone from its apex (x, y, z) opening along (dx, dy).
@@ -614,34 +653,64 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 let ow = (0.4 * q.w / 1000.0).clamp(0.0145, 0.03);
                 // (from a tight ring to a wide, loose loop: C1, Proposed)
                 let rr = ((0.14 + 0.36 * hh(2.0).powi(2)) * lam).clamp(0.03, 0.28);
+                let (nx, ny) = normal(p, i);
+                // the crescent, from a third of a ring to a near-closed one
+                let a0 = 6.2832 * hh(3.0);
+                let span = 2.0 + 3.0 * hh(4.0).powf(0.8);
                 let off = hw + 0.03 + ow + rr;
-                if off + rr + ow <= 0.9 * room {
-                    let (nx, ny) = normal(p, i);
-                    let (cx, cy) = (q.x + nx * side * off, q.y + ny * side * off);
-                    let ox = Oxbow {
-                        x: cx,
-                        y: cy,
+                let depth = 2.0 * rr;
+                let (cx0, cy0) = (q.x + nx * side * off, q.y + ny * side * off);
+                let pts: Vec<(f64, f64)> = (0..=32)
+                    .map(|k| {
+                        let ang = a0 + span * k as f64 / 32.0;
+                        (cx0 + rr * cos(ang), cy0 + rr * sin(ang))
+                    })
+                    .collect();
+                let off = hw + 0.03 + ow;
+                if off + depth + ow <= 0.9 * room {
+                    let mut ox = Oxbow {
+                        x: cx0,
+                        y: cy0,
                         r: rr,
-                        a0: 6.2832 * hh(3.0),
-                        // (from a short arc, a third of a ring, to a near-closed one)
-                        span: 2.0 + 3.0 * hh(4.0).powf(0.8),
+                        pts,
+                        lobes: Vec::new(),
+                        ext: 0.0,
                         hw: ow,
                         level: q.z + 0.0008,
                         dw: ((0.6 + 0.2 * h2(ri as f64 * 7.0 + i as f64, sd, 1990.0)) * hw)
                             .max(0.007)
                             .min(0.9 * hw),
                     };
-                    let clear = (0..24).all(|a| {
-                        let ang = ox.a0 + ox.span * a as f64 / 23.0;
-                        let (x, y) = (cx + rr * cos(ang), cy + rr * sin(ang));
-                        !water_near(g, x, y, 0.03)
-                            && super::landforms::stream_distance(net, x, y, 0.2) > 0.03 + ow
+                    let fits = |x: f64, y: f64, w: f64| {
+                        !water_near(g, x, y, 0.03 + w - ow)
+                            && super::landforms::stream_distance(net, x, y, 0.2) > 0.03 + w
                             && height(g, x, y) - q.z < 0.005
+                    };
+                    let clear = (0..24).all(|a| {
+                        let (x, y) = ox.point(a as f64 / 23.0);
+                        fits(x, y, ow)
                     }) && v
                         .oxbows
                         .iter()
-                        .all(|b| hypot(b.x - cx, b.y - cy) > b.r + rr + b.hw + ow + 0.05);
+                        .all(|b| hypot(b.x - cx0, b.y - cy0) > b.r + rr + b.hw + ow + 0.05);
                     if clear {
+                        // two to six bays, each on one side of the crescent, from a slight
+                        // swell to a round bay three times the channel's width: the old channel
+                        // was scoured unevenly, so the lake's shore bulges (C1/C6, 12 Dec,
+                        // Proposed); a bay with no room is left out
+                        let nl = 2 + (5.0 * hh(9.0)) as usize;
+                        for k in 0..nl {
+                            let hk = |s: f64| hh(10.0 + 3.0 * k as f64 + s);
+                            let ang = a0 + span * (0.1 + 0.8 * hk(0.0));
+                            let lr = (1.0 + 2.2 * hk(1.0).powi(2)) * ow.max(0.016);
+                            let sgn = if hk(2.0) < 0.5 { -1.0 } else { 1.0 };
+                            let rad = rr + sgn * (0.6 * lr).min(0.8 * rr);
+                            let (lx, ly) = (cx0 + rad * cos(ang), cy0 + rad * sin(ang));
+                            if fits(lx, ly, lr) {
+                                ox.lobes.push((lx, ly, lr));
+                                ox.ext = ox.ext.max(rad + lr - rr);
+                            }
+                        }
                         v.oxbows.push(ox);
                     }
                 }
@@ -998,7 +1067,7 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
         }
     }
     for (q, o) in v.oxbows.iter().enumerate() {
-        let e = o.r + o.hw + 0.02;
+        let e = o.r + o.ext + o.hw + 0.02;
         Valleys::mark(
             &mut v.oindex,
             nt,
@@ -1462,37 +1531,20 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
     // oxbow lakes
     for &q in &v.oindex[tk] {
         let o = &v.oxbows[q as usize];
-        let (rx, ry) = (x - o.x, y - o.y);
-        let dc = hypot(rx, ry);
-        if (dc - o.r).abs() > o.hw {
+        if hypot(x - o.x, y - o.y) > o.r + o.ext + o.hw + 0.03 {
             continue;
         }
-        let mut ang = atan2(ry, rx) - o.a0;
-        while ang < 0.0 {
-            ang += std::f64::consts::TAU;
-        }
-        while ang >= std::f64::consts::TAU {
-            ang -= std::f64::consts::TAU;
-        }
-        let u = ang / o.span;
-        // a low bank holds the water: the ground around the crescent stays just above it
-        let past = if u > 1.0 {
-            ((u - 1.0) * o.span).min(std::f64::consts::TAU - ang) * o.r
-        } else {
-            0.0
-        };
-        if past < 0.03 && (dc - o.r).abs() <= o.hw + 0.03 {
+        let (d, u) = o.nearest(x, y);
+        // a low bank holds the water: the ground around the loop stays just above it
+        if d <= o.hw + 0.03 {
             let bank = o.level + 0.0005;
             out.lo = out.lo.max(bank);
             out.hi = out.hi.max(bank);
             out.e = out.e.max(bank);
         }
-        if u > 1.0 {
-            continue;
-        }
         // blunt, rounded ends, not pointed tips (user, 7 Dec)
         let w = o.hw * (0.65 + 0.35 * sin(std::f64::consts::PI * u));
-        if (dc - o.r).abs() <= w.max(0.0145) {
+        if d <= w.max(0.0145) || o.lobes.iter().any(|l| hypot(x - l.0, y - l.1) <= l.2) {
             out.oxbow = Some(o.level);
         }
     }
