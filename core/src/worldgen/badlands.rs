@@ -9,8 +9,9 @@
 //! ported as written: Atlas lengths in px are ×5 m here, heights in m are /1000 km.
 //!
 //! 1. The upland above a wandering rim level is flattened (a hard bed caps it).
-//! 2. Tilted kind: dipping hard beds stand as parallel ridges. Scarp kind: a tall wall at the
-//!    rim over lower ground.
+//! 2. Tilted kind: dipping hard beds stand as parallel ridges (switched off for now: user,
+//!    12 Dec; its regions take the dense or open kind). Scarp kind: a tall wall at the rim
+//!    over lower ground.
 //! 3. Gullies: three rounds of routing over lightly roughened ground, each cell below the rim
 //!    cut by the log of its catchment, wider for bigger catchments; every gully kept running
 //!    downhill.
@@ -130,6 +131,14 @@ fn region(i: i64, j: i64, sd: f64) -> Region {
         3
     };
     let r9 = r(1161.0);
+    // no tilted beds for now (user, 12 Dec: the striped ridges looked strange): their regions
+    // become classic eroding badlands, dense or open gullies, until a new model for badland
+    // diversity is chosen
+    let kind = if kind == 2 {
+        if r9 < 0.5 { 0 } else { 1 }
+    } else {
+        kind
+    };
     let sparse = match kind {
         0 => 0.1 * r9,
         1 => 0.55 + 0.45 * r9,
