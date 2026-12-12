@@ -15,7 +15,7 @@ Claude writes all the code. The user directs, reviews and tests. The user reads 
 | Developer guide | `docs/DEV_GUIDE.md` | Layout, commands, data export and checks, CI. |
 | Prototype guide | `docs/DEV_GUIDE_prototype.md` | How the Biome Atlas prototype works (for the M1 port). |
 | Prototypes | `reference/prototypes/` | Read-only references. Never edit them. |
-| Landmark reference | `docs/landmarks/` (LANDMARKS.md, landmarks.json, Atlas renders, regression sheets) | Ground truth for the 42 landmarks the generator builds. Compare each generated landmark with its Atlas render; never use a weaker method than the Atlas build. |
+| Landmark reference | `docs/landmarks/` (LANDMARKS.md, landmarks.json, Atlas renders, regression sheets) | A reference for the 42 landmarks, no longer the golden one (user, 12 Dec, TRANSMISSION 327: the generator is getting better than the Atlas). The user's judgement and real-world maps lead; the Atlas renders are a baseline to stay above, not a look to copy. |
 
 The repository is the only source of truth (TRANSMISSION 228). The claude.ai Docs and Sheets (Design Reference, Build Roadmap, Text Library, Item Database) are archived as of 3 Dec: never read them for current values.
 
