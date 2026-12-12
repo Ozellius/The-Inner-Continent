@@ -599,7 +599,10 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
         }
     }
 
-    // braid threads: lenses off the main channel, inside the bed
+    // braid threads (C10, Proposed): along each braided stretch, two to six threads weave
+    // across the whole gravel bed, following the bed's own line, not the main channel's
+    // kinks; they cross one another (where they meet and part again) and the main channel,
+    // and leave it and rejoin it at both ends of the stretch
     for (ri, r) in net.reaches.iter().enumerate() {
         let vp = &v.at[ri];
         if vp.is_empty() {
@@ -607,55 +610,105 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
         }
         let p = &r.pts;
         let n = p.len();
-        let mut i = 3;
-        let mut lens = 0.0;
-        while i + 3 < n {
-            let o = vp[i];
-            if o.style != BRAIDED || o.k < 0.6 {
-                i += 1;
+        let braided = |i: usize| vp[i].style == BRAIDED && vp[i].k >= 0.3;
+        let mut i0 = 0;
+        while i0 < n {
+            if !braided(i0) {
+                i0 += 1;
                 continue;
             }
-            lens += 1.0;
-            let hh = |s: f64| h2(ri as f64 * 3.0 + lens, sd, 980.0 + s);
-            let side = if hh(0.0) < 0.5 { 1.0 } else { -1.0 };
-            let room = f64::from(if side > 0.0 { o.fl } else { o.fr });
-            let len = (room * (2.0 + 3.5 * hh(1.0))).clamp(0.25, 1.8);
-            let m = ((len / 0.02) as usize).min(n - 1 - i);
-            let q0 = p[i];
-            let tw = (0.2 * q0.w).clamp(2.5, 15.0);
-            for (level, amp_k) in [(0, 0.8), (1, 0.4)] {
-                if level == 1 && hh(2.0) < 0.5 {
-                    continue;
+            // (a gap under 300 m does not break the stretch)
+            let mut i1 = i0;
+            loop {
+                while i1 + 1 < n && braided(i1 + 1) {
+                    i1 += 1;
                 }
-                let mut pts = Vec::with_capacity(m + 1);
-                let mut ok = true;
-                for j in 0..=m {
-                    let q = p[i + j];
-                    let u = j as f64 / m.max(1) as f64;
-                    let o2 = vp[i + j];
-                    if o2.style != BRAIDED {
-                        ok = false;
-                        break;
-                    }
-                    let room2 = f64::from(if side > 0.0 { o2.fl } else { o2.fr });
-                    let hw = q.w / 2000.0;
-                    let amp = (amp_k * room2 - tw / 2000.0).max(0.0);
-                    // a lens: leaves and rejoins the main channel tangentially, slightly skewed
-                    let bell = sin(std::f64::consts::PI * u).powi(2)
-                        * (1.0 + 0.3 * (hh(3.0) - 0.5) * (u - 0.5));
-                    let off = (hw * 0.5 + amp) * bell;
-                    let (nx, ny) = normal(p, i + j);
-                    pts.push([q.x + nx * side * off, q.y + ny * side * off, q.z]);
-                }
-                if ok && m >= 12 {
-                    v.threads.push(Thread {
-                        pts,
-                        w: if level == 0 { tw } else { tw * 0.7 },
-                        dry: q0.f < 1.0,
-                    });
+                match (i1 + 2..(i1 + 16).min(n)).find(|&j| braided(j)) {
+                    Some(j) => i1 = j,
+                    None => break,
                 }
             }
-            i += ((m as f64 * (0.5 + 0.6 * hh(5.0))) as usize).max(10);
+            let run = i1 - i0;
+            let (a0, a1) = (i0, i1);
+            i0 = i1 + 1;
+            if run < 25 {
+                continue;
+            }
+            // the bed's own line, the course averaged over 500 m each way
+            let axis: Vec<(f64, f64)> = (a0..=a1)
+                .map(|i| {
+                    let w = 25.min(i - a0).min(a1 - i).max(1);
+                    let (lo, hi) = (i.saturating_sub(w), (i + w).min(n - 1));
+                    let (mut sx, mut sy) = (0.0, 0.0);
+                    for q in &p[lo..=hi] {
+                        sx += q.x;
+                        sy += q.y;
+                    }
+                    let m = (hi - lo + 1) as f64;
+                    (sx / m, sy / m)
+                })
+                .collect();
+            let m = axis.len();
+            let anorm = |j: usize| {
+                let (a, b) = (axis[j.saturating_sub(3)], axis[(j + 3).min(m - 1)]);
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let l = hypot(dx, dy).max(1e-9);
+                (-dy / l, dx / l)
+            };
+            // the bed across the line: from its right edge to its left one, km from the line;
+            // the main channel's own place on it
+            let mut lim = Vec::with_capacity(m);
+            for j in 0..m {
+                let q = p[a0 + j];
+                let (nx, ny) = anorm(j);
+                let c = (q.x - axis[j].0) * nx + (q.y - axis[j].1) * ny;
+                let hw = q.w / 2000.0;
+                let o = vp[a0 + j];
+                lim.push((
+                    c - hw - 0.75 * f64::from(o.fr),
+                    c + hw + 0.75 * f64::from(o.fl),
+                    c,
+                ));
+            }
+            let mut widths: Vec<f64> = lim.iter().map(|l| l.1 - l.0).collect();
+            widths.sort_by(f64::total_cmp);
+            let bed = widths[m / 2];
+            let hr = |s: f64| h2(ri as f64 * 3.0 + a0 as f64, sd, 1992.0 + s);
+            let k_n = ((bed / 0.08).round() as usize).clamp(2, 6);
+            let tw0 = (0.35 * p[a0 + m / 2].w).clamp(4.0, 25.0);
+            let mut s_run = 0.0;
+            let mut s_at = vec![0.0; m];
+            for j in 1..m {
+                s_run += hypot(axis[j].0 - axis[j - 1].0, axis[j].1 - axis[j - 1].1);
+                s_at[j] = s_run;
+            }
+            for k in 0..k_n {
+                let kk = k as f64;
+                // (each thread keeps to its own lane of the bed, and wanders out of it on its
+                // own length, one and a half to three bed widths, across its neighbours')
+                let lam = bed.max(0.05) * (1.5 + 1.5 * hr(10.0 + kk));
+                let lane = (kk + 0.5) / k_n as f64;
+                let mut pts = Vec::with_capacity(m);
+                for j in 0..m {
+                    let s = s_at[j];
+                    let t = (lane + 2.4 * (fbm(s / lam, kk * 7.3, sd + 1993.0, 2) - 0.5))
+                        .clamp(0.04, 0.96);
+                    let (lo, hi, c) = lim[j];
+                    // leaves the main channel and rejoins it at each end, over 300 m or a
+                    // sixth of the stretch
+                    let e = smoothc(0.0, (s_run / 6.0).min(0.3), s.min(s_run - s));
+                    let off = c + (lo + t * (hi - lo) - c) * e;
+                    let (nx, ny) = anorm(j);
+                    pts.push([axis[j].0 + nx * off, axis[j].1 + ny * off, p[a0 + j].z]);
+                }
+                let w = tw0 * (0.45 + 0.55 * hr(20.0 + kk));
+                v.threads.push(Thread {
+                    pts,
+                    w,
+                    // (one thread in four runs only part of the year)
+                    dry: p[a0].f < 1.0 || hr(30.0 + kk) < 0.25,
+                });
+            }
         }
     }
 

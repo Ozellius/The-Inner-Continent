@@ -292,8 +292,8 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64], fac: &[f64]) {
         let plain = (0.3 * lam_e).min(0.2) * size * quiet * (0.4 + 0.6 * year);
         // loops too draw their own size, from a shallow horseshoe to a near-closed ring
         let round = ((0.28 + 0.22 * h2(bend, seed, 51.0)) * lam_e).min(0.2);
-        let amp = (open * (plain + (round - plain) * loopy) + 0.008 * (1.0 - open))
-            * (1.0 - 0.85 * braid);
+        // (on a braided bed the main thread runs with the bed: C10, Proposed)
+        let amp = (open * (plain + (round - plain) * loopy) + 0.008 * (1.0 - open)) * (1.0 - braid);
         let ends = smoothc(0.0, 1.5 * lam, s.min(total - s));
         let skew = 0.6 * (h2(bend, seed, 55.0) - 0.5);
         let mut off = amp
@@ -311,7 +311,7 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64], fac: &[f64]) {
         let beta = 0.85 * loopy * open * (round / (0.4 * lam_e)).min(1.0);
         let mut along = -beta * lam_e / (2.0 * PI) * ends * sin(2.0 * phase);
         // never more than 40% of the way to another stream, so streams never cross
-        off *= fac[i];
+        off *= fac[i] * (1.0 - 0.8 * braid);
         along *= fac[i];
         let reach = hypot(off, along);
         if reach > room[i] {

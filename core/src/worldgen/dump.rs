@@ -367,7 +367,14 @@ pub fn write_tiles(
     }
     for &ri in &seen {
         let mut run: Vec<String> = Vec::new();
-        for p in &net.reaches[ri as usize].pts {
+        let va = lf.valleys.at.get(ri as usize);
+        for (i, p) in net.reaches[ri as usize].pts.iter().enumerate() {
+            // on a braided bed the main thread is drawn narrower: the water is shared with
+            // the other threads (C10, Proposed)
+            let bk = va
+                .and_then(|a| a.get(i))
+                .filter(|o| o.style == super::valleys::BRAIDED)
+                .map_or(0.0, |o| f64::from(o.k));
             let (cx, cy) = (
                 (p.x.max(0.0) / super::tile::CELL_KM) as usize,
                 (p.y.max(0.0) / super::tile::CELL_KM) as usize,
@@ -383,7 +390,7 @@ pub fn write_tiles(
                 "[{:.4},{:.4},{:.1},{}]",
                 p.x - ti0 as f64,
                 p.y - tj0 as f64,
-                p.w,
+                p.w * (1.0 - 0.5 * bk),
                 u8::from(p.intermittent())
             ));
         }
