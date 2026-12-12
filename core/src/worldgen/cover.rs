@@ -193,6 +193,9 @@ pub struct Site {
     pub kdry: bool,
     /// Trampled bare ground around a savanna waterhole (2c-4f).
     pub trampled: bool,
+    /// On an island in a big river (C11): no sand bar or meadow strip, the plants of the land
+    /// around.
+    pub isle: bool,
     /// A swampy creek floor between rainforest domes (2c-4g).
     pub swamp: bool,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
@@ -432,6 +435,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // wider by bigger rivers (up to about 35 m), on some reaches, not in cold country
     let bar_w = 0.012 + 0.025 * smoothc(40.0, 300.0, s.perm_w);
     let river_sand = s.perm_w >= 40.0
+        && !s.isle
         && !s.wet_cell
         && s.slope < 0.12
         && t0 > 8.0
@@ -615,7 +619,12 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     .min(-bare - 0.2)
     .min(-dry)
     .min((fbm(x / 0.55, y / 0.55, sd + 710.0, 3) - 0.16) / 0.05)
-    .min(if s.stream_d < 0.0125 { -1.0 } else { 1.0 })
+    // (an island in a big river sits on the river's centre line, away from its arms)
+    .min(if s.stream_d < 0.0125 && !s.isle {
+        -1.0
+    } else {
+        1.0
+    })
     // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
     // from about 250 m off the ice, thin at first
     .min((fore - 0.2) / 0.3)
@@ -685,8 +694,12 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         && s.slope < 0.15
         && dry0 > -0.3;
     // the same limit for the meadow strips along brooks
-    let meadow = oasis
-        || (s.perm_d < 0.045 * damp && s.slope < 0.07 && dry0 > -0.8 && s.perm_w >= 3.0 * harsh);
+    let meadow = !s.isle
+        && (oasis
+            || (s.perm_d < 0.045 * damp
+                && s.slope < 0.07
+                && dry0 > -0.8
+                && s.perm_w >= 3.0 * harsh));
     let mut v = if ground == G_BOG {
         V_HEATH
     } else if ground == G_MARSH {

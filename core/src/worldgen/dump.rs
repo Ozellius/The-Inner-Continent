@@ -368,7 +368,46 @@ pub fn write_tiles(
     for &ri in &seen {
         let mut run: Vec<String> = Vec::new();
         let va = lf.valleys.at.get(ri as usize);
+        // islands on this reach: the river is drawn as two arms around each (C11)
+        let isl: Vec<&super::valleys::Island> = lf
+            .valleys
+            .islands
+            .iter()
+            .filter(|s| s.ri == ri as usize)
+            .collect();
         for (i, p) in net.reaches[ri as usize].pts.iter().enumerate() {
+            if let Some(s) = isl.iter().find(|s| i > s.i0 && i < s.i0 + s.pts.len() - 1) {
+                if i == s.i0 + 1 {
+                    if run.len() > 1 {
+                        lines.push(format!("[{}]", run.join(",")));
+                    }
+                    run.clear();
+                    let k = s.pts.len();
+                    let bm = s.pts.iter().fold(1e-9f64, |m, q| m.max(q[3]));
+                    for side in [1.0, -1.0] {
+                        let arm: Vec<String> = (0..k)
+                            .map(|j| {
+                                let (a, b) =
+                                    (s.pts[j.saturating_sub(2)], s.pts[(j + 2).min(k - 1)]);
+                                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                                let l = dx.hypot(dy).max(1e-9);
+                                let (nx, ny) = (-dy / l, dx / l);
+                                let q = s.pts[j];
+                                // (the arms part from one channel and meet again)
+                                let off = side * (q[3] + q[4] / 2.0) * (q[3] / bm).sqrt();
+                                format!(
+                                    "[{:.4},{:.4},{:.1},0]",
+                                    q[0] + nx * off - ti0 as f64,
+                                    q[1] + ny * off - tj0 as f64,
+                                    1000.0 * q[4]
+                                )
+                            })
+                            .collect();
+                        lines.push(format!("[{}]", arm.join(",")));
+                    }
+                }
+                continue;
+            }
             // on a braided bed the main thread is drawn narrower: the water is shared with
             // the other threads (C10, Proposed)
             let bk = va

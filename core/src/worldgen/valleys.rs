@@ -90,12 +90,23 @@ pub struct Thread {
     pub dry: bool,
 }
 
+/// An island in a big river (C11, Proposed): a long lens of land splitting the river into two
+/// arms. Per point of its stretch of the river (`ri`, from `i0`): the lens's middle line
+/// (x, y), the water level, the lens's half-width and each arm's width, km.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Island {
+    pub ri: usize,
+    pub i0: usize,
+    pub pts: Vec<[f64; 5]>,
+}
+
 pub struct Valleys {
     /// Per reach, one point per river point; empty where the whole reach is a plain valley.
     pub at: Vec<Vec<VPoint>>,
     pub oxbows: Vec<Oxbow>,
     pub fans: Vec<Fan>,
     pub threads: Vec<Thread>,
+    pub islands: Vec<Island>,
     /// Per reach, the valley's own line: the river's course without its bends, and how far the
     /// bends swing from it around there, km. The walls follow it, not each bend.
     axis: Vec<Vec<(f64, f64, f64)>>,
@@ -106,6 +117,7 @@ pub struct Valleys {
     oindex: Vec<Vec<u32>>,
     findex: Vec<Vec<u32>>,
     tindex: Vec<Vec<u32>>,
+    iindex: Vec<Vec<u32>>,
 }
 
 /// What the valleys give one cell.
@@ -130,6 +142,8 @@ pub struct VAt {
     pub oxbow: Option<f64>,
     /// In a braid thread: (water level km, width m, runs part of the year).
     pub thread: Option<(f64, f64, bool)>,
+    /// By a river island: (water level km, on the island itself rather than in an arm).
+    pub isle: Option<(f64, bool)>,
 }
 
 impl Valleys {
@@ -139,6 +153,7 @@ impl Valleys {
             oxbows: Vec::new(),
             fans: Vec::new(),
             threads: Vec::new(),
+            islands: Vec::new(),
             axis: Vec::new(),
             sd: 0.0,
             nt,
@@ -146,6 +161,7 @@ impl Valleys {
             oindex: vec![Vec::new(); nt * nt],
             findex: vec![Vec::new(); nt * nt],
             tindex: vec![Vec::new(); nt * nt],
+            iindex: vec![Vec::new(); nt * nt],
         }
     }
 
@@ -535,6 +551,38 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
         }
     }
 
+    // a gravel bed widens and narrows over 600 m where its braided stretch begins and ends
+    // within a reach, instead of ending in a round cap (user, 12 Dec; Proposed)
+    for vp in v.at.iter_mut() {
+        let n = vp.len();
+        let braided = |o: &VPoint| o.style == BRAIDED && o.k > 0.5;
+        let mut i0 = 0;
+        while i0 < n {
+            if !braided(&vp[i0]) {
+                i0 += 1;
+                continue;
+            }
+            let mut i1 = i0;
+            while i1 + 1 < n && braided(&vp[i1 + 1]) {
+                i1 += 1;
+            }
+            let (open0, open1) = (i0 > 0, i1 + 1 < n);
+            for (j, o) in vp[i0..=i1].iter_mut().enumerate() {
+                let mut f = 1.0;
+                if open0 {
+                    f *= smoothc(0.0, 30.0, j as f64);
+                }
+                if open1 {
+                    f *= smoothc(0.0, 30.0, (i1 - i0 - j) as f64);
+                }
+                let f = (0.1 + 0.9 * f) as f32;
+                o.fl *= f;
+                o.fr *= f;
+            }
+            i0 = i1 + 1;
+        }
+    }
+
     // oxbow lakes, on floodplains: old loops cut off beside the river
     for (ri, r) in net.reaches.iter().enumerate() {
         let vp = &v.at[ri];
@@ -712,6 +760,78 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
         }
     }
 
+    // islands in big rivers (C11, Proposed): on open floors, a long lens of land, forested or
+    // swampy as the ground around, splits the river into two arms; the bigger the river, the
+    // more often and the longer
+    for (ri, r) in net.reaches.iter().enumerate() {
+        let vp = &v.at[ri];
+        let p = &r.pts;
+        let n = p.len();
+        if vp.is_empty() || n < 60 {
+            continue;
+        }
+        let ok =
+            |i: usize| matches!(vp[i].style, FLOODPLAIN | PLAIN) && p[i].w >= 40.0 && p[i].f >= 1.0;
+        let mut i = 20;
+        let mut q = 0.0;
+        while i + 20 < n {
+            if !ok(i) {
+                i += 5;
+                continue;
+            }
+            q += 1.0;
+            let hi = |s: f64| h2(ri as f64 * 5.0 + q, sd, 1995.0 + s);
+            let w = p[i].w;
+            // (within the stretch between two junctions)
+            let len = ((6.0 + 6.0 * hi(0.0)) * w / 1000.0)
+                .clamp(0.4, 3.5)
+                .min(0.02 * (n - i - 21) as f64);
+            let m = (len / 0.02) as usize;
+            if m < 15 {
+                break;
+            }
+            let chance = 0.25 + 0.5 * smoothc(40.0, 300.0, w);
+            if i + m + 20 >= n || hi(1.0) > chance || !(i..=i + m).all(ok) {
+                i += (m / 2).max(10);
+                continue;
+            }
+            let bmax = (0.25 + 0.35 * hi(2.0)) * w / 1000.0;
+            let shift = 0.4 * (hi(3.0) - 0.5) * w / 1000.0;
+            let arm = (0.5 + 0.15 * hi(4.0)) * w / 1000.0;
+            // (not on a bend tighter than about twice the split river's width)
+            let need = 1.8 * (bmax + arm);
+            let tight = (i + 3..i + m - 3).any(|j| {
+                let (na, nb) = (normal(p, j - 3), normal(p, j + 3));
+                let turn = (na.0 * nb.1 - na.1 * nb.0).abs();
+                let l = hypot(p[j + 3].x - p[j - 3].x, p[j + 3].y - p[j - 3].y);
+                turn > 1e-9 && l / turn < need
+            });
+            if tight {
+                i += 10;
+                continue;
+            }
+            let pts: Vec<[f64; 5]> = (0..=m)
+                .map(|j| {
+                    let u = j as f64 / m as f64;
+                    // a lens, blunt upstream and tapering long downstream
+                    let lens = sin(std::f64::consts::PI * u.powf(0.8)).max(0.0).powf(0.7);
+                    let (nx, ny) = normal(p, i + j);
+                    let c = shift * lens;
+                    let qp = p[i + j];
+                    [
+                        qp.x + nx * c,
+                        qp.y + ny * c,
+                        qp.z,
+                        bmax * lens,
+                        (w / 1000.0) + (arm - w / 1000.0) * lens,
+                    ]
+                })
+                .collect();
+            v.islands.push(Island { ri, i0: i, pts });
+            i += m + ((0.5 + hi(5.0)) * m as f64) as usize;
+        }
+    }
+
     // alluvial fans: a steep feeder opening onto much flatter ground
     for (ri, r) in net.reaches.iter().enumerate() {
         let p = &r.pts;
@@ -806,6 +926,15 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
             q as u32,
             [b0[0] - e, b0[1] - e, b1[0] + e, b1[1] + e],
         );
+    }
+    for (q, isl) in v.islands.iter().enumerate() {
+        let (mut b0, mut b1) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for p in &isl.pts {
+            let e = p[3] + p[4] + 0.03;
+            b0 = [b0[0].min(p[0] - e), b0[1].min(p[1] - e)];
+            b1 = [b1[0].max(p[0] + e), b1[1].max(p[1] + e)];
+        }
+        Valleys::mark(&mut v.iindex, nt, q as u32, [b0[0], b0[1], b1[0], b1[1]]);
     }
     // the valleys' own lines: the courses averaged over 0.7 km each way, less near the ends
     v.axis = net
@@ -1239,6 +1368,35 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
         let w = o.hw * (0.65 + 0.35 * sin(std::f64::consts::PI * u));
         if (dc - o.r).abs() <= w.max(0.0145) {
             out.oxbow = Some(o.level);
+        }
+    }
+    // river islands: land in the lens, water in the arms on either side
+    for &q in &v.iindex[tk] {
+        let isl = &v.islands[q as usize];
+        let bm = isl.pts.iter().fold(1e-9f64, |m, p| m.max(p[3]));
+        for s in isl.pts.windows(2) {
+            let (a, b) = (s[0], s[1]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 {
+                (((x - a[0]) * dx + (y - a[1]) * dy) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let d = hypot(x - a[0] - dx * t, y - a[1] - dy * t);
+            let (z, bh, aw) = (
+                a[2] + (b[2] - a[2]) * t,
+                a[3] + (b[3] - a[3]) * t,
+                a[4] + (b[4] - a[4]) * t,
+            );
+            if bh > 0.0145 && d < bh {
+                out.isle = Some((z, true));
+                break;
+            } else if d < (bh + aw) * (bh / bm).sqrt() + aw / 2.0 * (1.0 - (bh / bm).sqrt())
+                && out.isle.is_none()
+            {
+                out.isle = Some((z, false));
+            }
         }
     }
     // braid threads

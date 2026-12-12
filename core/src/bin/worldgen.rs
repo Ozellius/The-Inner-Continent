@@ -370,6 +370,16 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("braid threads {}", v.threads.len());
+                println!("river islands {}", v.islands.len());
+                for isl in &v.islands {
+                    let (a, b) = (isl.pts[0], isl.pts[isl.pts.len() - 1]);
+                    println!(
+                        "island {:.2} {:.2} {:.2} km",
+                        a[0],
+                        a[1],
+                        (b[0] - a[0]).hypot(b[1] - a[1])
+                    );
+                }
                 // cold features (2c-4a)
                 let c = &lf.cold;
                 let k = c.counts();

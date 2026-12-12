@@ -224,6 +224,7 @@ pub fn window_with(
             s.pan = o.pan;
             s.kdry = o.kdry;
             s.trampled = o.trampled;
+            s.isle = o.isle;
             s.swamp = o.swamp;
             s.lahar = o.lahar;
             s.scree = o.scree;
@@ -341,6 +342,7 @@ pub fn site(
         pan: false,
         kdry: false,
         trampled: false,
+        isle: false,
         swamp: false,
         lahar: false,
         scree: false,
@@ -619,6 +621,8 @@ pub struct CellOut {
     pub kdry: bool,
     /// Trampled bare ground around a savanna waterhole (2c-4f).
     pub trampled: bool,
+    /// On an island in a big river (C11): it keeps the plants of the land around.
+    pub isle: bool,
     /// A swampy creek floor between rainforest domes (2c-4g, Atlas JSW).
     pub swamp: bool,
     /// On a lahar floor (detail pass, 2c-4d).
@@ -703,6 +707,7 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         trampled: false,
+        isle: false,
         swamp: false,
         lahar: false,
         scree: false,
@@ -1047,6 +1052,21 @@ pub fn cell_stage(
             );
         }
     }
+    // an island splits a big river: land in the lens, a little above the water; water in the
+    // arms on either side (C11, Proposed)
+    if ca.ice == 0 {
+        match va.isle {
+            Some((z, true)) => {
+                e = z + 0.0012;
+                water = DRY;
+            }
+            Some((z, false)) if water == DRY => {
+                e = z - 0.002;
+                water = RIVER;
+            }
+            _ => {}
+        }
+    }
     // a river fills the low ground beside it with its sediment: it never runs perched above its
     // own valley's bottom, where side streams could not reach it (user, 11 Dec)
     if matches!(st, Stage::Post(_))
@@ -1098,6 +1118,7 @@ pub fn cell_stage(
         pan: false,
         kdry: false,
         trampled: false,
+        isle: matches!(va.isle, Some((_, true))) && water == DRY,
         swamp: false,
         lahar: false,
         scree: false,

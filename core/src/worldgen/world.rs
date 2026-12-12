@@ -1412,8 +1412,27 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             let t = ws.t0 + lat * (y2 / s - 0.5) - 6.5 * e2;
             super::global::runoff_m(p, t)
         };
+        // now and then a big river from far beyond (C11, Proposed; user, 12 Dec: rarely, where
+        // the climate allows): in wet country one through river in four comes in 150 to 600 m
+        // wide, with the catchment beyond to match
+        for (r, it) in f.iter_mut().enumerate() {
+            let wet = smoothc(0.3, 0.7, runoff(it.0));
+            if h2(r as f64, 4.0, sd + 1683.0) < 0.25 * wet {
+                let w = 150.0 + 450.0 * h2(r as f64, 5.0, sd + 1684.0).powi(2);
+                let q = (w / 1.6) * (w / 1.6);
+                *it = (it.0, q / 0.5, q);
+            }
+        }
         let more = edge_streams(&e_grid, &sea, n, kmpp, sd, &runoff, &f);
         if std::env::var("THROUGH_DBG").is_ok() {
+            for &(k, _, q) in &f {
+                eprintln!(
+                    "through river at {:.1} {:.1} km, {:.0} m",
+                    (k % n) as f64 * kmpp,
+                    (k / n) as f64 * kmpp,
+                    1.6 * q.sqrt()
+                );
+            }
             eprintln!("edge streams: {} (world grid {n}, {kmpp} km)", more.len());
             for &(k, _, q) in &more {
                 eprintln!(
