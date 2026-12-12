@@ -13,7 +13,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 0 | Quick checks | all | all | done |
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 0 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
-| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 9 |
+| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
 | 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 9 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands | 5 |
@@ -84,7 +84,7 @@ Valley scale. Mechanic: the course of rivers, and the ground they shape.
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| C1 | **Meanders and oxbows too regular.** Vary their size and direction; vary the length of oxbow arcs (always two thirds of a circle); make oxbows narrower than their river; show old banks on the big ones | lowland | Flat temperate 93 72, Flat temperate 2 64 43 (4 km) | W30, W66, W67, W68 |
+| C1 | **Meanders and oxbows too regular.** Vary their size and direction; vary the length of oxbow arcs (always two thirds of a circle); make oxbows narrower than their river; show old banks on the big ones. Inspiration (user screenshots of 12 Dec, French Guiana (local only, not in the repo: map copyright), inspiration, not to copy): small forest rivers wind in tight, uneven serpentines, 30 to 60 m wide, with swamp bands along their floors | lowland | Flat temperate 93 72, Flat temperate 2 64 43 (4 km) | W30, W66, W67, W68 |
 | C2 | Washes in sand should follow the relief between dunes, not a trough. Drowning the dunes was tried and was worse (254) | dunes | Desert G2 80 30, 60 55 | W29 |
 | C3 | Gallery forest gaps and flood widening come from noise: use the height of the banks and the bends | savanna | Savanna G2 90 41 (2 km), 84 36 (8 km) | W60 |
 | C4 | Gorge walls have notches where side streams enter | gorges | Temperate 0 53 49 * | W4 |
@@ -92,7 +92,8 @@ Valley scale. Mechanic: the course of rivers, and the ground they shape.
 | C6 | Floodplains barely change ground that was already flat (low value) | lowland | Temperate 0 87 24 * | W6 |
 | C8 | A straight rim and wall about 400 m long, and a round hill ringed by a cliff (a limestone summit) | folded limestone | Temperate 0 60.9 85.8 (3 km); 53.7 89.9 (12 km) | new |
 | C9 | The biggest lowland rivers lost some bends when bends were varied: check against C1 | lowland | Flat temperate 2 64 44 (4 km) | new |
-| C10 | **Braided rivers** (user, 12 Dec): compare with the Atlas render (`07_braided.png`, landmark reference "Braided river"): gravel floor width, number of threads, bars, how they show at 4 and 12 km | gravel floors below glaciers and mountains | find with the valley-style report | new |
+| C10 | **Braided rivers** (user, 12 Dec): the Atlas render (`07_braided.png`) is a floor only. Inspiration (user screenshots of 12 Dec, French Guiana (local only, not in the repo: map copyright), inspiration, not to copy): a pale gravel and sand ribbon 50 to 150 m wide wandering through forest, its threads splitting round bars; and at the large end a belt several km wide of dark channels splitting and joining round long, lens-shaped, vegetated islands. Check floor width, threads, bars, at 4 and 12 km | gravel floors below mountains; big lowland rivers | find with the valley-style report | new |
+| C11 | **Large rivers** (user, 12 Dec; see TRANSMISSION 294, width): big lowland and jungle rivers 300 m to over 1 km wide, gentle bends, long lens-shaped islands 1 to 3 km long (forested, or swamp on a swampy plain) with side channels round them, forest or swamp to the water's edge. Inspiration (user screenshots of 12 Dec, French Guiana (local only, not in the repo: map copyright), inspiration, not to copy) | lowland, rainforest, savanna | Mangrove G2, Karst G2, Savanna G2 trunks (12 km) | new |
 
 ## D. Glaciers and frozen ground
 
