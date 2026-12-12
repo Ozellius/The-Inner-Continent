@@ -226,6 +226,8 @@ A finite, fully procedural world of 100 × 100 km, viewed in 2D from above, at a
 
 Every landform has a geological cause: generation starts from geology, simulates the land, and derives terrain types last. Nothing is placed for decoration.
 
+**Oddities over averages** (user, 12 Dec, TRANSMISSION 335): balanced values must never cancel special setups. Some worlds hold extreme setups, special places and oddities (very wide rivers, dense island series, rare landforms). The only rule: no broken singularities, no unnatural looks.
+
 Pipeline:
 
 1. **Structure**: uplift zones, faults (rifts, escarpments, straight valleys), folds, granite intrusions, volcanic fields when present.
