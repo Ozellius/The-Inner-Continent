@@ -553,9 +553,10 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // scree dots
   grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.45) put(px, py, C.scree); });
   grid(11, 72, (k, r, px, py) => { if (G[k] === G_SCREE && cv.RUB && cv.RUB[k] && r < 0.55) disc(px, py, (0.4 + 0.5 * r) * sc, [140, 130, 116], 0.75); });
-  // gravel beds: fine grey dots; fans: sparse tan dots (2c-3)
+  // gravel beds: fine grey dots; fans: tan gravel stipple, coarse and fine (2c-3; C5 review, 12 Dec:
+  // the sparse dots did not read)
   grid(12, 81, (k, r, px, py) => { if (G[k] === G_GRAVEL && r < 0.5) put(px, py, C.gravelDot, 0.8); });
-  grid(20, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.4) put(px, py, C.fanDot, 0.8); });
+  grid(12, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.5) disc(px, py, (0.35 + 0.35 * r) * sc, C.fanDot, 0.85); });
   // cold features (2c-4a): moraine rubble stipple, crevasses on icefalls, ice-wedge polygon net
   grid(9, 85, (k, r, px, py) => { if (G[k] === G_MORAINE && r < (cv.RUB && !medial[k] ? 0.1 + 0.6 * cv.RUB[k] / 255 : 0.55)) put(px, py, C.moraineDot, 0.85); });
   grid(30, 87, (k, r, px, py) => { if (G[k] !== G_ICEFALL || r > 0.7) return; const a = r * 9.7, s = 2.2 * sc; line(px - s * Math.cos(a), py - s * Math.sin(a) * 0.3, px + s * Math.cos(a), py + s * Math.sin(a) * 0.3, C.crev, 0.6); });

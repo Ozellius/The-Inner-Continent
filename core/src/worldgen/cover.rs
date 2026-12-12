@@ -691,6 +691,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         let d0 = ((p - 250.0) / 750.0).clamp(0.3, 1.0)
             * (0.75 + 0.5 * fbm(x / 0.3, y / 0.3, sd + 712.0, 3));
         let d = (d0 * (0.45 + 0.55 * smoothc(0.0, 2.5, for_m))).clamp(0.0, 1.0);
+        // an alluvial fan's gravel holds open woodland (C5 review, 12 Dec: fans did not show
+        // under forest)
+        let d = if s.fan { d * 0.55 } else { d };
         let v = if matches!(ground, G_MARSH | G_BOG) {
             V_SWAMPFOREST
         } else if t > 20.0 && p > 1500.0 {
