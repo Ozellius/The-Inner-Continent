@@ -274,7 +274,9 @@ pub fn build(
     let wet_climate = (0..n).step_by(10).any(|k| {
         let (x, y) = pos(k);
         let (p, t) = (at(&g.p, x, y), at(&g.t, x, y));
-        t > -6.0 && p > if t < 4.0 { 300.0 } else { 400.0 }
+        t > -6.0
+            && (p > if t < 4.0 { 300.0 } else { 400.0 }
+                || (p > 250.0 && g.geo.at(x, y).alluvium > 0.5))
     });
     if !wet_climate {
         return Vec::new();
@@ -399,6 +401,15 @@ pub fn build(
             smoothc(300.0, 550.0, p)
         } else {
             smoothc(400.0, 800.0, p)
+        };
+        // backswamps (C6 review, user 12 Dec): a big river's floodplain is wetted by its floods,
+        // not by the rain, so on its alluvium within about 500 m of a river of 10 m or more the
+        // marsh holds down to drier country (250 to 450 mm)
+        let clim = if p > 250.0 && dp10 < wp10 + 100.0 {
+            let alv = smoothc(0.4, 0.8, g.geo.at(x, y).alluvium);
+            clim.max(alv * smoothc(250.0, 450.0, p) * smoothc(wp10 + 100.0, wp10 + 20.0, dp10))
+        } else {
+            clim
         };
         let (q50, q08, _, _) = quant.at(x, y);
         let low_r = smoothc(q50, q08, f[k]);
