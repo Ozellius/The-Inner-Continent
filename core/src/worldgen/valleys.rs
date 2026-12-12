@@ -63,6 +63,9 @@ pub struct Oxbow {
     /// Half-width of the water, km, and its level, km.
     pub hw: f64,
     pub level: f64,
+    /// The drawn half-width, km: narrower than the river that left it (C1, Proposed), even
+    /// where the cells keep a whole cell of water.
+    pub dw: f64,
 }
 
 /// An alluvial fan: a cone from its apex (x, y, z) opening along (dx, dy).
@@ -558,7 +561,8 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 let hw = q.w / 2000.0;
                 // never narrower than a cell, so the crescent holds together at 20 m
                 let ow = (0.4 * q.w / 1000.0).clamp(0.0145, 0.03);
-                let rr = ((0.2 + 0.15 * hh(2.0)) * lam).clamp(0.03, 0.2);
+                // (from a tight ring to a wide, loose loop: C1, Proposed)
+                let rr = ((0.14 + 0.36 * hh(2.0).powi(2)) * lam).clamp(0.03, 0.28);
                 let off = hw + 0.03 + ow + rr;
                 if off + rr + ow <= 0.9 * room {
                     let (nx, ny) = normal(p, i);
@@ -568,9 +572,13 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                         y: cy,
                         r: rr,
                         a0: 6.2832 * hh(3.0),
-                        span: 3.6 + 1.2 * hh(4.0),
+                        // (from a short arc, a third of a ring, to a near-closed one)
+                        span: 2.0 + 3.0 * hh(4.0).powf(0.8),
                         hw: ow,
                         level: q.z + 0.0008,
+                        dw: ((0.6 + 0.2 * h2(ri as f64 * 7.0 + i as f64, sd, 1990.0)) * hw)
+                            .max(0.007)
+                            .min(0.9 * hw),
                     };
                     let clear = (0..24).all(|a| {
                         let ang = ox.a0 + ox.span * a as f64 / 23.0;
