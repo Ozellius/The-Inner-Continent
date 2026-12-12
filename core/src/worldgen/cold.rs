@@ -137,7 +137,16 @@ pub struct Basin {
     pub level: f64,
     /// Pingo height km (0: none), drained basins only.
     pub pingo: f64,
+    /// The shore's look, thaw lakes and drained basins only (review B3, Proposed): 0 plain,
+    /// ORIENTED, LOBED or RAGGED.
+    pub look: u8,
 }
+
+/// Thaw-lake looks: long ovals on one axis; round lakes with scalloped shores, often merged
+/// in clusters; ragged rock-basin lakes with islands, on crystalline ground.
+const ORIENTED: u8 = 1;
+const LOBED: u8 = 2;
+const RAGGED: u8 = 3;
 
 pub struct Cold {
     pub lines: Vec<ILine>,
@@ -1064,6 +1073,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 ang: atan2(dy, dx),
                 level: pt(out).z,
                 pingo: 0.0,
+                look: 0,
             });
             let rb = rl * 1.5;
             mark(&mut c.bindex, nt, q, [cx - rb, cy - rb, cx + rb, cy + rb]);
@@ -1491,9 +1501,56 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             continue;
         }
         let hs = h2(i, j, sd + 824.0);
-        let a = 0.06 + 0.2 * hs * hs;
-        let b = a * (0.45 + 0.25 * h2(i, j, sd + 825.0));
-        let ang = axis + 0.3 * (h2(i, j, sd + 826.0) - 0.5);
+        // (the look of the lake field, by region: ragged where the rock around is mostly
+        // crystalline, otherwise oriented on about a third of the ground, lobed on the rest)
+        let gk = g.m / 1000.0;
+        let crys = (0..9)
+            .filter(|&s| {
+                let (u, v) = (
+                    x + 1.5 * ((s % 3) as f64 - 1.0),
+                    y + 1.5 * ((s / 3) as f64 - 1.0),
+                );
+                let (ci, cj) = (
+                    ((u / gk).max(0.0) as usize).min(g.n - 1),
+                    ((v / gk).max(0.0) as usize).min(g.n - 1),
+                );
+                g.lith[cj * g.n + ci] == super::v2::CRYSTALLINE
+            })
+            .count();
+        let look = if crys >= 5 {
+            RAGGED
+        } else if fbm(x / 8.0, y / 8.0, sd + 870.0, 2) > 0.56 {
+            ORIENTED
+        } else {
+            LOBED
+        };
+        let hb = h2(i, j, sd + 825.0);
+        let (a, b, ang) = match look {
+            ORIENTED => {
+                let a = 1.25 * (0.06 + 0.2 * hs * hs);
+                (
+                    a,
+                    a * (0.3 + 0.2 * hb),
+                    axis + 0.12 * (h2(i, j, sd + 826.0) - 0.5),
+                )
+            }
+            LOBED => {
+                let a = 0.06 + 0.2 * hs * hs;
+                (
+                    a,
+                    a * (0.75 + 0.25 * hb),
+                    std::f64::consts::PI * h2(i, j, sd + 871.0),
+                )
+            }
+            _ => {
+                let a = 0.06 + 0.22 * hs * hs;
+                (
+                    a,
+                    a * (0.5 + 0.3 * hb),
+                    axis + 0.5 * (h2(i, j, sd + 826.0) - 0.5),
+                )
+            }
+        };
         // none under today's ice or firn, nor at its edge
         let iced = (0..9).any(|s| {
             let (u, v) = if s == 8 {
@@ -1507,11 +1564,15 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         if iced
             || stream_distance(net, x, y, 1.0) < 0.04 + 1.0 * a
             || water_near(g, x, y, a + 0.12)
-            || c.basins
-                .iter()
-                .rev()
-                .take(400)
-                .any(|o| hypot(o.x - x, o.y - y) < 1.1 * (o.a + a))
+            || c.basins.iter().rev().take(400).any(|o| {
+                let dd = hypot(o.x - x, o.y - y);
+                // (lobed lakes may run into a lobed neighbour: a cluster, one water)
+                dd < 1.1 * (o.a + a)
+                    && !(look == LOBED
+                        && o.look == LOBED
+                        && dd > 0.6 * (o.a + a)
+                        && h2(i, j, sd + 872.0) < 0.5)
+            })
         {
             continue;
         }
@@ -1525,8 +1586,25 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 y + u * sin(ang) + v * cos(ang),
             ));
         }
-        let drained = h2(i, j, sd + 827.0) < 0.35;
-        let pingo = if drained && h2(i, j, sd + 828.0) < 0.45 {
+        // (a lake run into others takes their state and the lowest level of them all)
+        let n0 = c.basins.len();
+        let mates: Vec<usize> = (n0.saturating_sub(400)..n0)
+            .filter(|&k| {
+                let o = &c.basins[k];
+                o.look == LOBED && look == LOBED && hypot(o.x - x, o.y - y) < 1.1 * (o.a + a)
+            })
+            .collect();
+        let drained = match mates.first() {
+            Some(&k) => c.basins[k].kind == DRAINED,
+            None => h2(i, j, sd + 827.0) < 0.35,
+        };
+        for &k in &mates {
+            rim = rim.min(c.basins[k].level + 0.0008);
+        }
+        for &k in &mates {
+            c.basins[k].level = rim - 0.0008;
+        }
+        let pingo = if drained && mates.is_empty() && h2(i, j, sd + 828.0) < 0.45 {
             (10.0 + 25.0 * h2(i, j, sd + 829.0)) / 1000.0
         } else {
             0.0
@@ -1541,8 +1619,9 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             ang,
             level: rim - 0.0008,
             pingo,
+            look,
         });
-        let rb = a * 1.5;
+        let rb = a * if look == RAGGED { 2.6 } else { 1.6 };
         mark(&mut c.bindex, nt, q, [x - rb, y - rb, x + rb, y + rb]);
     }
     c
@@ -1730,10 +1809,25 @@ pub fn at(
         let (dx, dy) = (x - b.x, y - b.y);
         let u = (dx * cos(b.ang) + dy * sin(b.ang)) / b.a;
         let v = (-dx * sin(b.ang) + dy * cos(b.ang)) / b.b;
-        let wob = if b.kind == THAW || b.kind == DRAINED {
-            0.1
-        } else {
-            0.0
+        // (the shore by look: scalloped lobes, a ragged scoured edge, or a smooth oval)
+        let sh = h2(b.x * 97.0, b.y * 97.0, c.sd + 873.0);
+        let wob = match b.look {
+            LOBED => {
+                let th = atan2(v, u);
+                0.16 * cos((3.0 + (4.0 * sh).floor()) * th + 6.3 * sh)
+                    + 0.3 * (fbm(x / 0.05, y / 0.05, c.sd + 874.0, 2) - 0.5)
+            }
+            RAGGED => {
+                // (scoured along the grain: bays and arms run with the long axis)
+                let (p, q) = (
+                    x * cos(b.ang) + y * sin(b.ang),
+                    -x * sin(b.ang) + y * cos(b.ang),
+                );
+                0.9 * (fbm(p / 0.3, q / 0.08, c.sd + 875.0, 3) - 0.5)
+                    + 0.35 * (fbm(x / 0.035, y / 0.035, c.sd + 876.0, 2) - 0.5)
+            }
+            ORIENTED => 0.12 * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5),
+            _ => 0.0,
         };
         // (a meltwater lake has bays and points, not a round shore)
         let bays = if b.kind == PROGLACIAL {
@@ -1741,8 +1835,16 @@ pub fn at(
         } else {
             0.0
         };
-        let d = hypot(u, v)
-            * (1.0 + bays.max(-0.25) + wob * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5));
+        let mut d = hypot(u, v) * (1.0 + bays.max(-0.25) + wob);
+        // (low rock islands in a ragged lake)
+        if b.look == RAGGED
+            && b.kind == THAW
+            && b.a > 0.1
+            && d < 0.8
+            && fbm(x / 0.07, y / 0.07, c.sd + 877.0, 2) > 0.7
+        {
+            d = 1.05;
+        }
         if d < 1.0 {
             if b.kind == DRAINED {
                 o.hi = o.hi.min(b.level + 0.0003);

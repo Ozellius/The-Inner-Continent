@@ -72,10 +72,10 @@ Valley scale. Mechanic: which hollows hold water, and the shape of the shore.
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| B1 | **Lakes against folds and earth ridges: smaller, with smoother shores** (user, 11 Dec). Now long and wide, filling the whole strip between two ridges. Also check how many there are: about 150 km² on each temperate world, while the lowland kind is rare | folded limestone, tundra, lowland | Cold 70 30 (5 km); Temperate 0 39 88 (6 km); Flat temperate 2 64 43 (4 km) | W63, W71, new |
-| B2 | **A small lake inside a bigger one**, its bank showing as a ring | tundra | Cold 70 30 (5 km) | new |
-| B3 | Thaw lakes are plain ellipses: the Atlas has three looks (lobed, aligned, ragged) | permafrost | Cold G2 85 15 * | W11 |
-| B4 | Streams fan into a few round lakes at valley heads | low crystalline massif | Temperate 0 2 82 64 (10 km) | W75 |
+| B1 | **Lakes against folds and earth ridges: smaller, with smoother shores** (user, 11 Dec). Now long and wide, filling the whole strip between two ridges. Also check how many there are: about 150 km² on each temperate world, while the lowland kind is rare | folded limestone, tundra, lowland | Cold 70 30 (5 km); Temperate 0 39 88 (6 km); Flat temperate 2 64 43 (4 km) | W63, W71, new; no strip lakes left in these windows since the 11 Dec fix (lakes only in deep hollows). On the 100 m pass Temperate 0 has 184 km² of lake and Temperate 207 km², mostly two world-sheet lakes (75 to 90 km² and 42 to 60 km²); about 1 km² below 300 m; Flat temperate 2 has 58 km², 12.8 km² below 300 m. Kept as is, for the user's look (330) |
+| B2 | **A small lake inside a bigger one**, its bank showing as a ring | tundra | Cold 70 30 (5 km) | new; no ring left in the window, for the user's look (330) |
+| B3 | Thaw lakes are plain ellipses: the Atlas has three looks (lobed, aligned, ragged) | permafrost | Cold G2 85 15 * | W11; fixed, Proposed (330): oriented (Cold G2 84 14), lobed with merged clusters (Cold G2 83 21), ragged on crystalline (Cold G2 43 8) |
+| B4 | Streams fan into a few round lakes at valley heads | low crystalline massif | Temperate 0 2 82 64 (10 km) | W75; the round blue marks are waterfall symbols, not lakes; the valley-head lakes read well; for the user's look (330) |
 | B5 | Oxbow lakes overlap other lakes instead of joining them | lowland | Flat temperate 93 72 (4 km) | W65; fixed, Proposed (329) |
 
 ## C. Rivers and valley floors
