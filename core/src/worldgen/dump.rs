@@ -430,6 +430,22 @@ pub fn write_tiles(
         {
             continue;
         }
+        // one that joined a pond (B5) is drawn as the pond's water, not as a crescent
+        let joined = (0..=24).any(|a| {
+            let ang = o.a0 + o.span * a as f64 / 24.0;
+            let (px, py) = (
+                (o.x + o.r * ang.cos() - ti0 as f64) * CELLS as f64,
+                (o.y + o.r * ang.sin() - tj0 as f64) * CELLS as f64,
+            );
+            px >= 0.0
+                && py >= 0.0
+                && (px as usize) < m
+                && (py as usize) < m
+                && water[py as usize * m + px as usize] == super::tile::POND
+        });
+        if joined {
+            continue;
+        }
         let pts: Vec<String> = (0..=24)
             .map(|a| {
                 let u = a as f64 / 24.0;

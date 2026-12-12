@@ -76,7 +76,7 @@ Valley scale. Mechanic: which hollows hold water, and the shape of the shore.
 | B2 | **A small lake inside a bigger one**, its bank showing as a ring | tundra | Cold 70 30 (5 km) | new |
 | B3 | Thaw lakes are plain ellipses: the Atlas has three looks (lobed, aligned, ragged) | permafrost | Cold G2 85 15 * | W11 |
 | B4 | Streams fan into a few round lakes at valley heads | low crystalline massif | Temperate 0 2 82 64 (10 km) | W75 |
-| B5 | Oxbow lakes overlap other lakes instead of joining them | lowland | Flat temperate 93 72 (4 km) | W65 |
+| B5 | Oxbow lakes overlap other lakes instead of joining them | lowland | Flat temperate 93 72 (4 km) | W65; fixed, Proposed (329) |
 
 ## C. Rivers and valley floors
 

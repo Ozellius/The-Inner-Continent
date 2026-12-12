@@ -1526,6 +1526,51 @@ pub fn build_from(
     super::savanna::waterholes(g, &mut cells, cx0, cy0, nx, ny, &streams, sd);
     // 5d. wetlands (2c-4h): drawn on the finished ground, ponds as open water
     let creeks = super::wetlands::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    // an oxbow lake that touches a pond (the hollows' or the wetlands'), or comes within 40 m of it (its drawn crescent is
+    // wider than its cells), joins it (B5, Proposed): one water body at the pond's level, with
+    // one shore round both
+    {
+        let mut seen = vec![false; n];
+        for s0 in 0..n {
+            if seen[s0] || !matches!(cells[s0].water, POND | tile::OXBOW) {
+                continue;
+            }
+            let mut grp = vec![s0];
+            seen[s0] = true;
+            let mut qi = 0;
+            while qi < grp.len() {
+                let c = grp[qi];
+                qi += 1;
+                let (ci, cj) = ((c % nx) as i64, (c / nx) as i64);
+                for dj in -2i64..=2 {
+                    for di in -2i64..=2 {
+                        let (i, j) = (ci + di, cj + dj);
+                        if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
+                            continue;
+                        }
+                        let kk = j as usize * nx + i as usize;
+                        if !seen[kk] && matches!(cells[kk].water, POND | tile::OXBOW) {
+                            seen[kk] = true;
+                            grp.push(kk);
+                        }
+                    }
+                }
+            }
+            let has = |w: u8| grp.iter().any(|&k| cells[k].water == w);
+            if !(has(POND) && has(tile::OXBOW)) {
+                continue;
+            }
+            let level = grp
+                .iter()
+                .filter(|&&k| cells[k].water == POND)
+                .map(|&k| cells[k].e)
+                .fold(f32::MIN, f32::max);
+            for k in grp {
+                cells[k].water = POND;
+                cells[k].e = level;
+            }
+        }
+    }
     tick("streams");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
     super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
