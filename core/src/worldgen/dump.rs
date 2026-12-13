@@ -77,6 +77,7 @@ pub fn write_global(g: &super::global::Global, dir: &Path) -> std::io::Result<()
         ("q", &g.q),
         ("p", &g.p),
         ("t", &g.t),
+        ("t_at", &g.t_at),
         ("tex_none", &g.tex_none),
         ("tex_bal", &g.tex_bal),
         ("tex_amp", &g.tex_amp),
