@@ -15,7 +15,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 1 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
-| 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
+| 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost, tundra | 7 |
 | 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 11 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands, dunes | 6 |
 | 7 | G. Map drawing | drawing only | all | 8 |
@@ -122,6 +122,7 @@ Valley scale. Mechanic: ice, and what it leaves.
 | D4 | Drained basins and pingos are hard to see; a small grey shard shows on the ice at a glacier end (Temperate 0 48 47 *) | permafrost | Cold G2 | W12 |
 | D5 | Small bumps and dents show on the ice; short bits of river start and stop along the ice edge | glaciers | Temperate 0 53 49 (5 km); Warm G2 41 72 (1 km) | W14, new |
 | D6 | A -2 °C world has about 35% of its land under ice: to judge | glaciers | Cold G2 44 86 (8 km) | W9 |
+| D7 | **Tundra relief** (user, 13 Dec, TRANSMISSION 358). Inspiration (user maps, local only): a very low tundra plain whose contours run in rounded lobes and low steps; an ice-scoured upland with low ridges all one way, one large lake with arms, peninsulas and islands, and scattered small round lakes; a flat shield with many-armed ragged lakes and a river that is a string of lakes and islands. Check today's cold plains and change only what differs. | tundra, cold plains | Cold G2, Cold, Flat cold | new |
 
 ## E. Cliffs and rock
 
