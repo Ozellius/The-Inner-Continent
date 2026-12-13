@@ -135,7 +135,7 @@ def world(code):
     rd = lambda f, t: np.fromfile(d / f, t).reshape(n, n)
     return {k: rd(f"{k}.{x}", t) for k, x, t in [("unit", "u8", np.uint8), ("sea", "u8", np.uint8),
                                                    ("e", "f32", np.float32), ("p", "f32", np.float32),
-                                                   ("t", "f32", np.float32)]}, n, m
+                                                   ("t", "f32", np.float32), ("lake", "u8", np.uint8)]}, n, m
 
 
 def box_mean(a, r):
@@ -170,7 +170,13 @@ def main():
         if not hits:
             print("none:", title)
             continue
-        c, x, y = rnd.choice(hits)
+        # the hit with most others of its kind in its window (a field of tors, a swarm of
+        # dikes, a cirque among others), ties broken at random: a lone listed point is
+        # often too small to show
+        def crowd(h):
+            return sum(1 for o in hits if o[0] == h[0] and abs(o[1] - h[1]) < km / 2 and abs(o[2] - h[2]) < km / 2)
+        top = max(crowd(h) for h in hits)
+        c, x, y = rnd.choice([h for h in hits if crowd(h) == top])
         if "squares" in pat:  # 1 km squares: the square's centre
             x, y = x + 0.5, y + 0.5
         x0, y0 = corner(x, y, km, 100)
@@ -180,7 +186,7 @@ def main():
         best = None
         for c in rnd.sample(codes, len(codes)):
             w, n, m = world(c)
-            mask = ((w["unit"] == k) & (w["sea"] == 0)).astype(np.float32)
+            mask = ((w["unit"] == k) & (w["sea"] == 0) & (w["lake"] == 0)).astype(np.float32)
             if mask.sum() < 400:
                 continue
             r = int(km * 500 / m)
@@ -202,7 +208,7 @@ def main():
             c = BY_NAME[name]
             w, n, m = world(c)
             r = int(km * 500 / m)
-            land = box_mean((w["sea"] == 0).astype(np.float32), r)
+            land = box_mean(((w["sea"] == 0) & (w["lake"] == 0)).astype(np.float32), r)
             ef = w["e"].astype(np.float64)
             rel = np.sqrt(np.maximum(box_mean(ef * ef, r) - box_mean(ef, r) ** 2, 0)) * 4
             sc = score(box_mean(w["p"], r), box_mean(w["t"], r), box_mean(ef, r), rel)

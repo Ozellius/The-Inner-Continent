@@ -11,7 +11,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | Step | Group | Scale | Terrain | Items |
 |---|---|---|---|---|
 | 0 | Quick checks | all | all | done |
-| 0b | Q. Quick-review image set (after the landscape units) | all | all | 6 |
+| 0b | Q. Quick-review image set (after the landscape units) | all | all | 8 |
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 1 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
@@ -72,6 +72,8 @@ Asked by the user with the landscape-unit rework (TRANSMISSION 345): one picture
 | Q4 | Done: the catalogue's "big river with islands" and "alluvial fan" windows lay where neither showed; both are now fixed windows (Hot wet 60 0, 12 km, the 348 m river with its islands; Temperate 0 57 32, 3 km, the fan under forest). | rivers | review_find.py, review_set.tsv | done |
 | Q5 | Wet canyons and gorges (the user's barranca and tropical-gorge maps): a wet canyon-country style was tried and dropped (TRANSMISSION 348); deep forested gorges should come from the river gorges instead. Tried 13 Dec: regional "incised country" (gorges on lower relief, longer stretches) adds little (Temperate 0: 3.1 to 3.8 km); letting gorges onto smaller, steeper streams (from 2 m wide) gave 9.9 km but one gorge filled with a lake (Temperate 0 22 32): the river-lowering step does not lower small streams enough, so their gorge floors become hollows. Fix that first, then widen gorges. Inspiration from the user's maps (13 Dec, local only): a forested plateau cut by a dense branching net of steep valleys 50 to 100 m deep; an open plateau edge broken into short ravines with round amphitheatre heads; forested escarpments and cuestas 300 to 500 m high with gully-combed faces. | wet uplands | any wet world with raised plateaus | new |
 | Q6 | Done: Desert G2's canyon country had no canyon; wide canyon floors had square-stepped contours (TRANSMISSION 349). | canyon country | Desert G2 56 46 (8 km), 56 48 (3 km) | done |
+| Q7 | A wetland edge runs ruler-straight east to west across the window (marsh above, forest below), like Q1 | wetlands | Mangrove G2 70 15 (6 km) | new |
+| Q8 | Weak subjects in the catalogue: ice-polished knobs show as pale blobs, hogbacks and the cirque barely read at their windows | glacial, ridges | Temperate 0 96 39 (2 km), Temperate 0 2 68 33 (4 km), Temperate 0 63 11 (3 km) | new |
 
 ## A. Where things go, and how regions meet
 
