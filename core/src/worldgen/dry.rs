@@ -145,6 +145,13 @@ impl Dry {
 /// 1400 m with a third of the relief). The rock is read around the point so the strength
 /// does not jump at a rock border. Shared by the canyon cut (detail pass) and the river levels
 /// (`Network::incise`), so both agree on where canyon country is.
+/// How wet a canyon is at (x, y), 0 (a dry canyon: bare stepped walls, a cap rock rim) to 1 (a
+/// wet one: a deep V, forested slopes, few cliff bands), from the rain, mm.
+pub fn canyon_wet(g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    smoothc(450.0, 750.0, cubic(&g.p, g.n, x / gk - 0.5, y / gk - 0.5))
+}
+
 pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     let gk = g.m / 1000.0;
     let n = g.n;

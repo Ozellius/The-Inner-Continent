@@ -1797,10 +1797,17 @@ fn canyons(
     // side branches (Atlas: every stream over 0.12 km² cuts, so canyons ramify): a smaller
     // stream cuts too where it joins a main canyon within `BRANCH_LEN` down its course, so
     // the network branches while parallel gullies running alone down an even slope do not
+    // how densely the plateau is cut, by region (canyon rework, user 13 Dec, Proposed): from a
+    // web of canyons (from about 0.35 km², short side canyons from 0.03 km² into the walls) to
+    // a few lone canyons (from about 1.9 km², side canyons from 0.9 km²), in patches of 4 km
+    let dens = |k: usize| {
+        let (x, y) = pos(k);
+        0.35 + 1.55 * smoothc(0.3, 0.7, fbm(x / 4.0, y / 4.0, sd + 2125.0, 2))
+    };
     let mut to_main = vec![f64::MAX; n];
     for &k in &rt.ord {
         let k = k as usize;
-        if f64::from(a[k]) * cell_km2 > CANYON_AREA {
+        if f64::from(a[k]) * cell_km2 > CANYON_AREA * dens(k) {
             to_main[k] = 0.0;
         } else {
             let d = rt.r[k] as usize;
@@ -1825,8 +1832,10 @@ fn canyons(
     let mut river = vec![false; n];
     for k in 0..n {
         let ak = f64::from(a[k]) * cell_km2;
+        let dk = dens(k);
         if out[k] == 0
-            && (ak > CANYON_AREA || (ak > BRANCH_AREA && to_main[k] < BRANCH_LEN))
+            && (ak > CANYON_AREA * dk
+                || (ak > BRANCH_AREA * dk * dk && to_main[k] < BRANCH_LEN / dk.sqrt()))
             && ck_at(k) > 0.15
         {
             seed[k] = true;
@@ -1858,6 +1867,70 @@ fn canyons(
         if dep[k] < 0.012 && !river[k] {
             dep[k] = 0.0;
             seed[k] = false;
+        }
+    }
+    // side canyons eaten back into the plateau (headward sapping; canyon rework, user 13 Dec,
+    // from the Colorado plateau map; Proposed): from a canyon at least 30 m deep, every 250 to
+    // 700 m of its length (closer where the plateau is cut densely), a short canyon leaves it
+    // square to its course, winding a little, 150 to 700 m long, shallower toward its head,
+    // and stops before another canyon, water or the sheet's edge. It is cut by the same walls.
+    // Chosen at world cells, so neighbouring sheets agree where both see the canyon.
+    let main: Vec<usize> = (0..n).filter(|&k| seed[k] && dep[k] > 0.03).collect();
+    let mut side: Vec<(usize, f64)> = Vec::new();
+    for &k in &main {
+        let (i, j) = (k % nx, k / nx);
+        let (wi, wj) = ((cx0 + i) as f64, (cy0 + j) as f64);
+        let (x, y) = pos(k);
+        let dk = dens(k);
+        let spacing = 0.25 + 0.45 * smoothc(0.35, 1.9, dk);
+        if h2(wi, wj, sd + 2127.0) > 2.0 * CELL_KM / spacing {
+            continue;
+        }
+        // the canyon's course here, and the side to go
+        let r = rt.r[k] as usize;
+        if r == k {
+            continue;
+        }
+        let (ci, cj) = ((r % nx) as f64 - i as f64, (r / nx) as f64 - j as f64);
+        let sgn = if h2(wi, wj, sd + 2128.0) < 0.5 {
+            1.0
+        } else {
+            -1.0
+        };
+        let mut ang = libm::atan2(sgn * ci, -sgn * cj);
+        let len = 0.15 + 0.55 * h2(wi, wj, sd + 2129.0).powf(1.5);
+        let steps = (len / CELL_KM) as usize;
+        let (mut fx, mut fy) = (i as f64, j as f64);
+        let mut path: Vec<usize> = Vec::new();
+        for st in 0..steps {
+            ang += 0.35 * (fbm(x / 0.2 + st as f64 * 0.07, y / 0.2, sd + 2130.0, 2) - 0.5);
+            fx += libm::cos(ang);
+            fy += libm::sin(ang);
+            if fx < 1.0 || fy < 1.0 || fx > nx as f64 - 2.0 || fy > ny as f64 - 2.0 {
+                break;
+            }
+            let q = (fy.round() as usize) * nx + fx.round() as usize;
+            if out[q] != 0 || cells[q].water != DRY || (st > 3 && seed[q]) {
+                break;
+            }
+            path.push(q);
+        }
+        let m = path.len();
+        if m < 6 {
+            continue;
+        }
+        for (t, &q) in path.iter().enumerate() {
+            let f = t as f64 / m as f64;
+            side.push((
+                q,
+                dep[k] * (1.0 - 0.75 * f) * (0.6 + 0.4 * smoothc(0.0, 0.3, f)),
+            ));
+        }
+    }
+    for (q, dq) in side {
+        if !seed[q] || dq > dep[q] {
+            seed[q] = true;
+            dep[q] = dep[q].max(dq);
         }
     }
     // distance to the nearest canyon stream (km), carrying the stream cell: two chamfer sweeps
@@ -1938,11 +2011,20 @@ fn canyons(
         let ak = f64::from(a[sk]) * cell_km2;
         let la = (1.0 + ak / CANYON_AREA).log10();
         let geo = g.geo.at(x, y);
+        // a wet canyon (canyon rework, user 13 Dec, Proposed): a deep V with forested slopes,
+        // only a few hard beds standing out as cliff bands, no cap rock rim, a narrow floor
+        let wet = super::dry::canyon_wet(g, x, y);
         let hard_frac =
             (0.75 * geo.limestone + 0.3 * geo.soft + 0.85 * geo.crystalline + 0.75 * geo.volcanic)
-                .clamp(0.2, 0.9);
+                .clamp(0.2, 0.9)
+                * (1.0 - 0.85 * wet);
         // the floor: about 10 m each side of the axis, wider downstream
-        let mut fw = 0.008 + 0.014 * la;
+        let mut fw = (0.008 + 0.014 * la) * (1.0 - 0.6 * wet);
+        // some dry plateaus are cut by wide flat-floored wadis between cliff-rimmed mesas
+        // (Proposed, from the user's Saharan plateau maps), in patches of about 5 km
+        fw += (0.03 + 0.09 * smoothc(0.5, 0.9, la))
+            * smoothc(0.55, 0.7, fbm(x / 5.0, y / 5.0, sd + 2126.0, 2))
+            * (1.0 - wet);
         if river[sk] {
             // a river's floor opens into flats and closes between walls
             fw += 0.09 * smoothc(0.4, 0.7, fbm(x / 0.8, y / 0.8, sd + 1134.0, 2));
@@ -1969,9 +2051,13 @@ fn canyons(
             }
             while z < rim {
                 let top = bed_lo(m + 1).min(rim);
-                let cap = rim - z < 0.012;
+                let cap = rim - z < 0.012 && wet < 0.5;
                 let hard = cap || h2(m as f64, 7.0, sd + 1132.0) < hard_frac;
-                let cot = if hard { 0.18 } else { 1.5 };
+                let cot = if hard {
+                    0.18 + 0.25 * wet
+                } else {
+                    1.5 + 0.35 * wet
+                };
                 let tz = top - z;
                 if r + cot * tz >= dn {
                     h = z + (dn - r) / cot;
