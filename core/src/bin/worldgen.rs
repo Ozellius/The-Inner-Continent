@@ -5,6 +5,7 @@
 //!         (count × count tiles of 1 km at 20 m, each built on its own)
 //!     cargo run --release --bin worldgen -- global <world settings> <folder> [contour]   (the 100 m pass)
 //!     cargo run --release --bin worldgen -- landforms <world settings>   (list the landforms: kind, x km, y km; then valley styles, oxbows, fans)
+//!     cargo run --release --bin worldgen -- features <world settings> <folder> <stride>   (the 20 m layers of one 1 km tile in every stride × stride km, for the diversity maps)
 //!
 //! World settings use the Atlas notation, for example S100_R3_T10_P900_C1_W1_Acollision_D0.85.
 
@@ -528,6 +529,31 @@ fn main() -> ExitCode {
                     .map_err(|e| e.to_string())?;
                 }
                 Ok(())
+            };
+            match run() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, dir, stride] if cmd == "features" => {
+            // a sample of the 20 m map for the diversity maps (user, 13 Dec): the tile in the
+            // middle of every stride × stride km, without the detail pass
+            let run = || -> Result<(), String> {
+                let stride: usize = stride
+                    .parse()
+                    .map_err(|_| format!("not a number: {stride}"))?;
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let sd = settings.seed * 101.0;
+                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
+                dump::write_features(&g, &net, &lf, stride.max(1), sd, Path::new(dir))
+                    .map_err(|e| e.to_string())
             };
             match run() {
                 Ok(()) => ExitCode::SUCCESS,

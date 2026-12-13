@@ -19,6 +19,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 11 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands, dunes | 6 |
 | 7 | G. Map drawing | drawing only | all | 8 |
+| — | R. Reference images wanted (for the user to gather) | all | all | 13 |
 
 For each group: one set of before and after pictures, then one commit. Windows marked * were noted before later changes to the relief: find the place again if nothing shows there.
 
@@ -171,6 +172,28 @@ Drawing only: the world does not change. Last, since the groups above change wha
 | G6 | The world overview does not show seasonal rivers | all | world overview of Savanna G2 | W58 |
 | G7 | Pictures are picked by hand from a few worlds: an automatic scan would find odd places sooner | tool | none | P1 |
 | G8 | Lake shores and forest edges show 20 m steps close up | all | Warm G2 41 72 (1 km) | W34 |
+
+## R. Reference images wanted (13 Dec)
+
+Terrain types the generator handles weakly, for the user to gather topo maps and satellite views (inspiration, never committed). Built from the review so far and the 20 m diversity scores of Temperate 0 (TRANSMISSION 361): Permafrost lowland, Barrens and salt basin, Canyon country and Tundra had the least varied 20 m map per area. The scores come from one world, so the order is a guess. Highest need first.
+
+| # | Terrain | Weak point | What to capture | Items | Have |
+|---|---|---|---|---|---|
+| R1 | Dunes meeting relief | Dunes lie over the ground as an overlay; one sand tone | echo dunes at cliff feet, climbing and falling dunes, sand ramps, sand filling valleys, dune fields stopped by ranges, dark dunes on pale ground | F6, G2 | none |
+| R2 | Glaciers | No icefalls, seracs, debris-covered tongues; broken moraine arcs | icefalls, crevasse fields, rubble-covered snouts, moraine loops, ice caps with nunataks | D1 to D3 | none |
+| R3 | Permafrost lowland | Very uniform at 20 m | pingos, ice-wedge polygons, drained lake basins, patterned ground | D4 | tundra plains and shield lakes (D7) |
+| R4 | Barrens and salt basins | Very uniform at 20 m | playa edges, wadis dying in pans, gravel plains (reg), salt crusts | — | desert rock (E11) |
+| R5 | Alpine zone above the tree line | No alpine pasture; summits too round | cirques with tarns, arêtes, sharp summits, scree cones, pasture benches | E4, E8, E9, F1 | none |
+| R6 | Steppe and temperate forest hills | The commonest land, little to find at 20 m | steppe ravines, forest/grass mosaics, clearings, small valley features | — | none |
+| R7 | Wetlands | Peat mire covers most cold plains | raised bogs, string bogs, floodplain backswamps, swamp with tree islands | F2, C6 | coastal swamp (Guiana maps) |
+| R8 | Coasts | Mangrove edges too regular; marsh over sea cliffs | sea cliffs and rocky shores, rias, barrier lagoons, deltas, estuaries, mangrove fringes | F3, F5 | none |
+| R9 | Limestone uplands (not tropical) | Dolines and dry valleys weak; missing karst shapes | doline fields, uvalas, poljes, dry valleys, limestone pavements | E6, E7, G3 | tower and cone karst (Guiana) |
+| R10 | Mesas, buttes and summits on soft beds | Mesas are long even steps | mesa groups, buttes, isolated pinnacles, cuestas, hard beds as cliff bands | E2, E3 | Tassili plateau (canyons) |
+| R11 | Volcanic country | Never compared with real maps | stratovolcano ravines, calderas, cinder fields, lava flows, geothermal fields | — | none |
+| R12 | Savanna, Mediterranean hills, sand plain and heath | Never compared with real maps | kopjes, sand rivers, waterholes, maquis hills, heath plains | — | none |
+| R13 | Badlands | Classic gullies only for now | more badland kinds (satellite and topo) | F4 | four topo shots (12 Dec) |
+
+Already well covered by the user's screenshots: meanders, braided and large rivers (C1, C10, C11); tower karst, cone karst and dome country; dry canyons and tropical gorges; wet canyons (Q5); crystalline jungle mountains and the yungas front (E10); dry hard-to-soft fronts (A10); desert rock structures (E11); tundra relief (D7).
 
 ## Moved to a later step
 

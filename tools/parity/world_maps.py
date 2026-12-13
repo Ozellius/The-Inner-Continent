@@ -208,7 +208,8 @@ def maps(code, name, out):
     legend = [("lake", LAKE), ("stream (2 km² upstream)", (150, 190, 230)), ("river (25 km²)", (80, 135, 205)),
               ("big river (250 km²)", (40, 90, 175)), ("great river (1500 km²)", (20, 50, 130))]
     finish(base, w, km, f"{name}: rivers and lakes", legend, out / f"{tag}_7_rivers.png")
-    diversity(w, n, m, km, name, tag, out, sh)
+    key = diversity(w, n, m, km, name, tag, out, sh)
+    features(code, w, n, m, km, name, tag, out, sh, key, idx, [b[0] for b in bs])
 
 
 def box_mean(a, r):
@@ -284,6 +285,111 @@ def diversity(w, n, m, km, name, tag, out, sh):
     finish(rgb, w, km, f"{name}: local diversity (equal combinations per 2.5 km square, mean {loc[loc > 0].mean():.1f})",
            [], out / f"{tag}_10_local_diversity.png", (stops, "", [1, 3, 6, 10, 16]))
     print(f"{name}\tcombinations {len(uniq)}\teffective {effective:.0f}\trare land {100 * rare_share:.1f} %\tlocal mean {loc[loc > 0].mean():.1f}")
+    return key
+
+
+def entropy_eff(v):
+    """Distinct values and the number of equally common values the spread is worth."""
+    _, c = np.unique(v, return_counts=True)
+    q = c / c.sum()
+    return len(c), float(np.exp(-(q * np.log(q)).sum()))
+
+
+def landform_kinds(code):
+    """Kinds of point landforms in the world's `worldgen landforms` listing (all of it)."""
+    f = PARITY / f"lf_{code}.txt"
+    if not f.exists():
+        out = subprocess.run([EXE, "landforms", code], capture_output=True, text=True, check=True).stdout
+        f.write_text(out, encoding="utf-8")
+    kinds = {}
+    for line in f.read_text(encoding="utf-8").splitlines():
+        p = line.split()
+        if len(p) >= 3 and p[0].isalpha():
+            try:
+                float(p[1]), float(p[2])
+            except ValueError:
+                continue
+            kinds[p[0]] = kinds.get(p[0], 0) + 1
+    return kinds
+
+
+def features(code, w, n, m, km, name, tag, out, sh, key, biome, bnames):
+    """Diversity with the 20 m map (user, 13 Dec): a sample of it, the 1 km tile in the middle
+    of every 3 km square (`worldgen features`, cached in target/parity/feat_<code>). Each 20 m
+    cell's signature is its water, ground, vegetation, forest stand, dune type, wetland kind,
+    hot-coast kind and slope class (under 25°, 25 to 45°, 45 to 68°, over 68°: the cliff rule);
+    the full combination is that signature with the 100 m combination under it."""
+    d = PARITY / f"feat_{code}"
+    if not (d / "meta.json").exists():
+        print(f"{name}\tno 20 m sample (worldgen features {code} {d} 3)")
+        return
+    meta = json.load(open(d / "meta.json"))
+    ns, stride, off, C = meta["ns"], meta["stride"], meta["off"], meta["cells"]
+    M = ns * C
+    u8 = lambda k: np.fromfile(d / f"{k}.u8", np.uint8).reshape(M, M).astype(np.int64)
+    wa, gr, vg, st, du, wt, co, sl = (u8(k) for k in ("water", "ground", "veg", "stand", "dune", "wet", "coast", "slip"))
+    E = np.fromfile(d / "e.f32", np.float32).reshape(ns, C, ns, C) * 1000.0
+    gy, gx = np.gradient(E, 20.0, axis=1), np.gradient(E, 20.0, axis=3)  # within each tile only
+    deg = np.degrees(np.arctan(np.hypot(gx, gy))).reshape(M, M)
+    steep = np.digitize(deg, [25, 45, 68])
+    dtype = np.where(du > 0, np.minimum(sl // 2, 7), 0)
+    sig = ((((((wa * 25 + np.minimum(gr, 24)) * 12 + np.minimum(vg, 11)) * 64 + np.minimum(st, 63)) * 8 + dtype)
+            * 10 + np.minimum(wt // 4, 9)) * 4 + np.minimum(co, 3)) * 4 + steep
+    a = np.arange(M)
+    xkm = (a // C * stride + off) + (a % C) * 0.02 + 0.01
+    mi = np.minimum((xkm * 1000 / m).astype(np.int64), n - 1)
+    ix = np.ix_(mi, mi)
+    land = (wa != 4) & (w["sea"][ix] == 0)
+    full = key[ix] * 200_000_000 + sig
+    n_sig, eff_sig = entropy_eff(sig[land])
+    uniq, inv, cnt = np.unique(full[land], return_inverse=True, return_counts=True)
+    frac = cnt / cnt.sum()
+    eff = float(np.exp(-(frac * np.log(frac)).sum()))
+    rare = float(frac[frac < 0.001].sum())
+    kinds = landform_kinds(code)
+
+    # 11. rarity of each 20 m cell's full combination; each 3 km square shows its 1 km sample
+    side = int(round(ns * stride * 1000 / m))
+    rar = np.full((M, M), np.nan, np.float32)
+    rar[land] = -np.log10(frac[inv])
+    big = np.array(Image.fromarray(np.nan_to_num(rar, nan=0.0)).resize((side, side), Image.Resampling.BOX), np.float32)
+    stops = [(1.0, (235, 235, 225)), (2.0, (190, 215, 160)), (3.0, (240, 200, 80)), (4.0, (220, 90, 50)), (5.5, (120, 20, 60))]
+    rgb = np.full((n, n, 3), 238, np.float32)
+    rgb[:side, :side] = ramp(big, stops)
+    rgb = water(rgb * sh, w, rivers=False)
+    finish(rgb, w, km, f"{name}: 20 m rarity ({100 * rare:.1f} % of land in combinations under 0.1 %)",
+           [("each 3 km square shows", (255, 255, 255)), ("its middle 1 km, enlarged", (255, 255, 255))],
+           out / f"{tag}_11_rarity_20m.png", (stops, "", [1, 2, 3, 4, 5]))
+
+    # 12. local diversity: equally common full combinations in each 1 km sample
+    loc = np.zeros((ns, ns), np.float32)
+    for j in range(ns):
+        for i in range(ns):
+            s_ = (slice(j * C, (j + 1) * C), slice(i * C, (i + 1) * C))
+            if land[s_].sum() > C * C // 4:
+                loc[j, i] = entropy_eff(full[s_][land[s_]])[1]
+    big = np.array(Image.fromarray(loc).resize((side, side), Image.Resampling.BILINEAR), np.float32)
+    stops = [(1, (240, 240, 230)), (5, (170, 210, 170)), (15, (70, 160, 170)), (30, (50, 80, 170)), (60, (90, 30, 120))]
+    rgb = np.full((n, n, 3), 238, np.float32)
+    rgb[:side, :side] = ramp(big, stops)
+    rgb = water(rgb * sh, w, rivers=False)
+    finish(rgb, w, km, f"{name}: 20 m local diversity (equal combinations per km², mean {loc[loc > 0].mean():.1f})",
+           [], out / f"{tag}_12_local_20m.png", (stops, "", [1, 5, 15, 30, 60]))
+
+    # per climate biome and per landscape unit: how varied the 20 m map is (for the weak list)
+    groups = {}
+    for label, arr, names in (("biome", biome, bnames), ("unit", w["unit"].astype(np.int64), UNIT_NAMES)):
+        g_ = arr[ix]
+        for k in np.unique(g_[land]):
+            mk = land & (g_ == k)
+            ns_, ef_ = entropy_eff(sig[mk])
+            groups[f"{label}:{names[int(k)]}"] = {"cells": int(mk.sum()), "signatures": ns_, "effective": round(ef_, 1)}
+    json.dump({"name": name, "code": code, "signatures": n_sig, "sig_effective": round(eff_sig, 1),
+               "combinations": len(uniq), "effective": round(eff, 1), "rare": round(rare, 4),
+               "local_mean": round(float(loc[loc > 0].mean()), 1), "landform_kinds": kinds, "groups": groups},
+              open(out / f"{tag}_features.json", "w"), indent=1)
+    print(f"{name}\t20 m signatures {n_sig} (worth {eff_sig:.0f})\tfull combinations {len(uniq)} (worth {eff:.0f})"
+          f"\trare land {100 * rare:.1f} %\tlocal mean {loc[loc > 0].mean():.1f}\tlandform kinds {len(kinds)}")
 
 
 def main():
