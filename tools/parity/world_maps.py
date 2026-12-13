@@ -1,5 +1,6 @@
 """Whole-world review maps from the 100 m pass, one picture per layer (user, 13 Dec):
-relief, landscape units, geology, rain, temperature, climate biomes, rivers and lakes.
+relief, landscape units, geology, rain, temperature, climate biomes, rivers and lakes,
+and three diversity maps (terrain combinations, their rarity, local diversity) with scores.
 Each has a hillshade, a legend, a scale bar and a title.
 
     py tools/parity/world_maps.py <out dir> <world code> [<world code> ...] [--name=<short name>]
@@ -207,6 +208,82 @@ def maps(code, name, out):
     legend = [("lake", LAKE), ("stream (2 km² upstream)", (150, 190, 230)), ("river (25 km²)", (80, 135, 205)),
               ("big river (250 km²)", (40, 90, 175)), ("great river (1500 km²)", (20, 50, 130))]
     finish(base, w, km, f"{name}: rivers and lakes", legend, out / f"{tag}_7_rivers.png")
+    diversity(w, n, m, km, name, tag, out, sh)
+
+
+def box_mean(a, r):
+    """Mean over a (2r+1)² square, edges clamped."""
+    c = np.cumsum(np.cumsum(np.pad(a, ((r + 1, r), (r + 1, r)), mode="edge"), 0), 1)
+    k = 2 * r + 1
+    return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
+
+
+def diversity(w, n, m, km, name, tag, out, sh):
+    """Diversity maps (user, 13 Dec): every land cell's terrain combination (temperature in
+    4 °C steps, rain in x1.6 steps, rock, landscape unit, relief class) as a mixed colour; how rare that
+    combination is on the world; and how many combinations meet within 2.5 km. The title
+    carries the world's scores."""
+    land = (w["sea"] == 0) & (w["lake"] == 0)
+    e = w["e"]
+    r = max(1, int(500 / m))
+    rel = np.sqrt(np.maximum(box_mean(e * e, r) - box_mean(e, r) ** 2, 0)) * 1000  # m, ~1 km window
+    t, p = w["treal"], w["p"]
+    # classes (the combination key)
+    tq = np.clip(np.floor((t + 20) / 4), 0, 13).astype(np.int64)                     # 4 °C steps
+    pq = np.clip(np.floor(np.log(np.maximum(p, 20) / 20) / np.log(1.6)), 0, 11).astype(np.int64)  # x1.6 steps
+    rq = np.digitize(rel, [15, 50, 120, 300]).astype(np.int64)                       # relief class
+    # slope and height are left out of the key: they mostly repeat relief and temperature
+    key = (((tq * 12 + pq) * 4 + w["lith"].astype(np.int64)) * 10 + w["unit"].astype(np.int64)) * 5 + rq
+    k_land = key[land]
+    uniq, inv, cnt = np.unique(k_land, return_inverse=True, return_counts=True)
+    frac = cnt / cnt.sum()
+    entropy = float(-(frac * np.log(frac)).sum())
+    effective = float(np.exp(entropy))  # equally common combinations it is worth
+    rare_share = float(frac[frac < 0.001].sum())  # land in combinations under 0.1 %
+
+    # 1. combination colour: climate, rock, unit and relief mixed
+    clim = ramp(t, [(-20, (120, 110, 200)), (-5, (200, 220, 240)), (5, (150, 200, 140)), (15, (220, 200, 110)), (28, (220, 110, 60))])
+    wet = np.clip(np.log(np.maximum(p, 20) / 20) / np.log(4000 / 20), 0, 1)[..., None]
+    clim = clim * (1 - 0.55 * wet) + np.array([40, 110, 170], np.float32) * 0.55 * wet
+    rock = np.array(ROCK_COLOURS, np.float32)[np.minimum(w["lith"], 3)]
+    unit = np.array(UNIT_COLOURS, np.float32)[np.minimum(w["unit"], 9)]
+    rgb = 0.5 * clim + 0.25 * rock + 0.25 * unit
+    rgb *= (1.1 - 0.1 * rq[..., None]) * sh  # rougher ground darker
+    rgb = water(rgb, w, rivers=False)
+    finish(rgb, w, km, f"{name}: terrain combinations ({len(uniq)} found, worth {effective:.0f} equal ones)",
+           [("climate: cold to hot", (200, 220, 240)), ("rain: dry to wet", (40, 110, 170)),
+            ("+ rock and unit tints", (176, 150, 120)), ("rougher ground darker", (90, 90, 90))],
+           out / f"{tag}_8_combinations.png")
+
+    # 2. rarity: how rare the cell's combination is on the world (-log10 of its share)
+    rar = np.zeros(e.shape, np.float32)
+    rar[land] = -np.log10(frac[inv])
+    stops = [(0.5, (235, 235, 225)), (1.5, (190, 215, 160)), (2.5, (240, 200, 80)), (3.5, (220, 90, 50)), (5, (120, 20, 60))]
+    rgb = ramp(rar, stops) * sh
+    rgb = water(rgb, w, rivers=False)
+    finish(rgb, w, km, f"{name}: rarity of each place's combination ({100 * rare_share:.1f} % of land in combinations under 0.1 %)",
+           [("scale: 1 = 10 % of land", (240, 240, 230)), ("2 = 1 %, 3 = 0.1 %", (240, 200, 80)),
+            ("4 = 0.01 % (a few ha)", (120, 20, 60))],
+           out / f"{tag}_9_rarity.png", (stops, "", [0.5, 1, 2, 3, 4, 5]))
+
+    # 3. local diversity: distinct combinations within 2.5 km blocks
+    b = max(1, int(2500 / m))
+    nb = n // b
+    loc = np.zeros((nb, nb), np.float32)
+    for j in range(nb):
+        for i in range(nb):
+            blk = key[j * b:(j + 1) * b, i * b:(i + 1) * b][land[j * b:(j + 1) * b, i * b:(i + 1) * b]]
+            if blk.size > b * b // 4:
+                _, c = np.unique(blk, return_counts=True)
+                q = c / c.sum()
+                loc[j, i] = float(np.exp(-(q * np.log(q)).sum()))
+    full = np.array(Image.fromarray(loc).resize((n, n), Image.Resampling.BILINEAR), np.float32)
+    stops = [(1, (240, 240, 230)), (3, (170, 210, 170)), (6, (70, 160, 170)), (10, (50, 80, 170)), (16, (90, 30, 120))]
+    rgb = ramp(full, stops) * sh
+    rgb = water(rgb, w, rivers=False)
+    finish(rgb, w, km, f"{name}: local diversity (equal combinations per 2.5 km square, mean {loc[loc > 0].mean():.1f})",
+           [], out / f"{tag}_10_local_diversity.png", (stops, "", [1, 3, 6, 10, 16]))
+    print(f"{name}\tcombinations {len(uniq)}\teffective {effective:.0f}\trare land {100 * rare_share:.1f} %\tlocal mean {loc[loc > 0].mean():.1f}")
 
 
 def main():
