@@ -67,7 +67,7 @@ Asked by the user with the landscape-unit rework (TRANSMISSION 345): one picture
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
 | Q1 | Done (TRANSMISSION 350): a wetland with ruler-straight edges (west and north sides). Cause: the marsh's relief limit read the 100 m relief, measured over square windows. | savanna plain | Savanna G2 72 58 (6 km) | done |
-| Q2 | A dead-straight double river channel between two lakes. | cold glacial plain | Cold 83 29 (4 km) | new |
+| Q2 | Partly done (TRANSMISSION 351): a dead-straight double river channel between two lakes; braided rivers now keep their slow swing, but on a reach this short the swing fades at both ends, so it only bends slightly. | cold glacial plain | Cold 83 29 (4 km), 85 30 (2 km) | partly |
 | Q3 | The glacial unit is undercounted under today's ice: the unit map counts only ground the ice carved, so ice caps show as other units. | glaciers | Cold G2 40 82 (8 km) | new |
 | Q4 | The "big river with islands" window shows no island, and the alluvial-fan window shows no visible fan: the catalogue picks the wrong windows, or the features are too faint. | rivers | Flat temperate; Temperate 0 | new |
 | Q5 | Wet canyons and gorges (the user's barranca and tropical-gorge maps): a wet canyon-country style was tried and dropped (TRANSMISSION 348); deep forested gorges should come from the river gorges instead. | wet uplands | any wet world with raised plateaus | new |

@@ -296,22 +296,25 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64], fac: &[f64]) {
         let amp = (open * (plain + (round - plain) * loopy) + 0.008 * (1.0 - open)) * (1.0 - braid);
         let ends = smoothc(0.0, 1.5 * lam, s.min(total - s));
         let skew = 0.6 * (h2(bend, seed, 55.0) - 0.5);
-        let mut off = amp
+        let bends = amp
             * ends
             // (a third harmonic broadens the crests: round bends, not pointed ones)
             // (each bend leans upstream or downstream)
             * ((sin(phase + skew * sin(phase)) + 0.1 * sin(3.0 * phase)) * (0.5 + 0.5 * open)
                 + 0.2 * sin(2.3 * phase + 1.0) * open * (1.0 - loopy)
-                + 1.2 * (1.0 - 0.7 * loopy) * (fbm(s / (1.5 * lam), seed, 37.0, 2) - 0.5))
-            // every stream also drifts gently with the ground, on a few hundred metres
-            + 0.06 * ends * (fbm(s / 0.4, seed, 41.0, 2) - 0.5)
+                + 1.2 * (1.0 - 0.7 * loopy) * (fbm(s / (1.5 * lam), seed, 37.0, 2) - 0.5));
+        // every stream also drifts gently with the ground, on a few hundred metres
+        let swing = 0.06 * ends * (fbm(s / 0.4, seed, 41.0, 2) - 0.5)
             // and its course swings over a kilometre or two, more on open ground
             + (0.06 + 0.3 * open) * ends * (fbm(s / 1.5, seed, 57.0, 2) - 0.5);
         // the pull along the course, strong enough to turn the line back only in loops
         let beta = 0.85 * loopy * open * (round / (0.4 * lam_e)).min(1.0);
         let mut along = -beta * lam_e / (2.0 * PI) * ends * sin(2.0 * phase);
         // never more than 40% of the way to another stream, so streams never cross
-        off *= fac[i] * (1.0 - 0.8 * braid);
+        // (a braided river loses its bends but keeps its slow swing: across a flat neck the
+        // 100 m flow path is a straight line, and a braided river followed it dead straight;
+        // Q2 review, 13 Dec)
+        let mut off = (bends * (1.0 - 0.8 * braid) + swing) * fac[i];
         along *= fac[i];
         let reach = hypot(off, along);
         if reach > room[i] {
