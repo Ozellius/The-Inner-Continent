@@ -327,7 +327,11 @@ pub fn write_tiles(
             let (i, j) = ((k % m) / 5 * 5 + 2, (k / m) / 5 * 5 + 2);
             let x = (ti0 * CELLS + i) as f64 * super::tile::CELL_KM;
             let y = (tj0 * CELLS + j) as f64 * super::tile::CELL_KM;
-            u8::from(super::tropical::fine_contours(g, x, y, sd))
+            // (and on the tundra's low steps, review D7)
+            u8::from(
+                super::tropical::fine_contours(g, x, y, sd)
+                    || super::cold::tundra(&lf.cold, g, x, y).1,
+            )
         })
         .collect();
     fs::write(dir.join("fine.u8"), &fine)?;

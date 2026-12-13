@@ -502,6 +502,75 @@ fn dome_at(c: &Cold, g: &Global, x: f64, y: f64) -> f64 {
     cubic(&c.dome, g.n, x / gk - 0.5, y / gk - 0.5).max(0.0)
 }
 
+/// Tundra relief (review D7, user 13 Dec with seven tundra maps; values Proposed), km added
+/// to the eroded ground of permafrost country, and whether its contours are drawn every 5 m.
+/// On gentle frozen slopes: dense branching gullies cut a few metres deep, so the contours
+/// run crenulated, with 5 m contours on the gentlest ground. On ice-scoured crystalline
+/// ground: low streamlined ridges all one way, 0.6 to 1.5 km long and up to about 14 m high.
+/// Never under or beside the ice, nor on slopes steeper than about 8 %. Lakes keep their own
+/// levels (set after).
+pub fn tundra(c: &Cold, g: &Global, x: f64, y: f64) -> (f64, bool) {
+    if c.hol.is_empty() {
+        return (0.0, false);
+    }
+    let pf = smoothc(-1.5, -5.0, temp(g, x, y, height(g, x, y)))
+        * smoothc(0.6, 0.25, field(g, &g.relief, x, y));
+    if pf <= 0.0 {
+        return (0.0, false);
+    }
+    // (gentle ground only: on steep slopes the gullies would only crowd the contours)
+    let (ex, ey) = grad(g, x, y, 0.1);
+    let k = pf * smoothc(0.1, 0.5, c.ice_dist(g, x, y)) * smoothc(0.08, 0.04, hypot(ex, ey));
+    if k <= 0.0 {
+        return (0.0, false);
+    }
+    let sd = c.sd;
+    // scoured where the rock is crystalline, read over about 1.5 km (as the ragged lakes)
+    let gk = g.m / 1000.0;
+    let crys = (0..9)
+        .filter(|&s| {
+            let (u, v) = (
+                x + 0.75 * ((s % 3) as f64 - 1.0),
+                y + 0.75 * ((s / 3) as f64 - 1.0),
+            );
+            let (ci, cj) = (
+                ((u / gk).max(0.0) as usize).min(g.n - 1),
+                ((v / gk).max(0.0) as usize).min(g.n - 1),
+            );
+            g.lith[cj * g.n + ci] == super::v2::CRYSTALLINE
+        })
+        .count() as f64
+        / 9.0;
+    let sc = smoothc(0.35, 0.75, crys);
+    // dense branching gullies cut into the gentle slopes (thaw erosion of frozen silt and
+    // sand): narrow V-notches, 4 to 9 m deep, at three spacings (about 600, 250 and 100 m)
+    // that join one another; on the flat itself there is nothing to cut (user maps 13 Dec)
+    let sl = hypot(ex, ey);
+    let wx = x + 0.12 * (fbm(x / 0.5, y / 0.5, sd + 2926.0, 2) - 0.5);
+    let wy = y + 0.12 * (fbm(x / 0.5, y / 0.5, sd + 2927.0, 2) - 0.5);
+    let line = |q: f64, s: f64, w: f64| {
+        let r = 1.0 - (2.0 * super::noise::vn(wx / q, wy / q, sd + s) - 1.0).abs();
+        smoothc(1.0 - w, 1.0, r)
+    };
+    let gul = line(0.6, 2921.0, 0.1)
+        .max(0.75 * line(0.25, 2922.0, 0.12))
+        .max(0.45 * line(0.1, 2928.0, 0.14));
+    let gullies = -0.008
+        * gul
+        * smoothc(0.004, 0.02, sl)
+        * (0.6 + 0.8 * fbm(x / 2.0, y / 2.0, sd + 2929.0, 2));
+    // streamlined ridges along the old ice's flow
+    let ang = h2(3.0, 5.0, sd + 2923.0) * std::f64::consts::PI
+        + 0.35 * (fbm(x / 12.0, y / 12.0, sd + 2924.0, 2) - 0.5);
+    let (u, w) = (x * cos(ang) + y * sin(ang), -x * sin(ang) + y * cos(ang));
+    let n = fbm(u / 0.9, w / 0.16, sd + 2925.0, 3);
+    let ridges = 0.014 * smoothc(0.5, 0.78, n);
+    (
+        k * ((1.0 - sc) * gullies + sc * ridges),
+        k > 0.5 && sc < 0.5 && hypot(ex, ey) < 0.03,
+    )
+}
+
 /// A lake under firn: the snow outlasts the summer at its level (the ice lies flat at the
 /// basin's rim).
 pub fn frozen(c: &Cold, g: &Global, x: f64, y: f64, level: f64) -> bool {
@@ -1730,10 +1799,12 @@ pub fn at(
     // the same for big tongues away from their snouts, the nearest points counting most
     let (mut so, mut wo, mut big) = (0.0, 0.0, 0.0f64);
     let (mut un, mut serac, mut rn) = (9.0f64, false, 0.0);
-    // (inward only: past its reach the ice would spread over the lakes before its snout)
-    let edge = (1.08
-        + 0.4 * (fbm(x / 0.25, y / 0.25, c.sd + 2905.0, 2) - 0.5)
-        + 0.2 * (fbm(x / 0.06, y / 0.06, c.sd + 2906.0, 2) - 0.5))
+    // (inward only: past its reach the ice would spread over the lakes before its snout; a
+    // fine, fractal fray, rock and ice fingers interlocking over 20 to 100 m, user 13 Dec with
+    // a topo map of an Alpine glacier, Proposed)
+    let edge = (1.1
+        + 0.3 * (fbm(x / 0.1, y / 0.1, c.sd + 2905.0, 3) - 0.5)
+        + 0.25 * (fbm(x / 0.03, y / 0.03, c.sd + 2906.0, 2) - 0.5))
         .min(1.0);
     // the nearest tongue point for the moraines: (point, distance, side, line)
     let mut near: Option<(IPoint, f64, f64, usize)> = None;
@@ -1896,10 +1967,10 @@ pub fn at(
     } else {
         f64::MIN
     };
-    // (where the ice meets a valley wall, its edge wavers too: the ice laps up to about 6 m
-    // higher or lower along the wall, in lobes of 50 to 150 m; user 13 Dec, Proposed)
-    let rag = 0.012 * (fbm(x / 0.15, y / 0.15, c.sd + 2907.0, 2) - 0.5)
-        + 0.006 * (fbm(x / 0.05, y / 0.05, c.sd + 2908.0, 2) - 0.5);
+    // (where the ice meets a valley wall its edge frays the same way: the ice laps up to about
+    // 8 m higher or lower, in fingers of 20 to 100 m)
+    let rag = 0.012 * (fbm(x / 0.08, y / 0.08, c.sd + 2907.0, 3) - 0.5)
+        + 0.01 * (fbm(x / 0.025, y / 0.025, c.sd + 2908.0, 2) - 0.5);
     if ww > 0.0 && eb <= top + 0.002 + rag + 0.014 * smoothc(0.8, 0.45, un) {
         // where no wall stops it, the ice thins to nothing at the end of its reach
         // ice thins to its margin like a plastic sheet: at most √(2 τ x / ρ g) thick at x from

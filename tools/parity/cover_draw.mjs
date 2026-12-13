@@ -288,8 +288,13 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const q = py * PX + px;
       WV[q] = wat;
       if (wat >= 0.5 && bk >= 0) { K[q] = bk; continue; }
-      // ice: its border follows the share of ice around, read smoothly and without the noise
-      const isv = IS ? iceShare(px, py) : 0;
+      // ice: its border follows the share of ice around, frayed at 12 to 90 m so rock and ice
+      // fingers interlock like an Alpine glacier's edge (user, 13 Dec, after a topo map, Proposed)
+      let isv = IS ? iceShare(px, py) : 0;
+      if (isv > 0.02 && isv < 0.98) {
+        const gx = (cv.x0 + px * kmPx) * 1000, gy = (cv.y0 + py * kmPx) * 1000;
+        isv += 1.1 * (fbm(gx / 80, gy / 80, 2911, 4) - 0.5) + 0.5 * (vnoise(gx / 14, gy / 14, 2912) - 0.5);
+      }
       let best = -1, bv = -1e9;
       for (let t = 0; t < nk; t++) if (ks[t] !== -1 && (!IS || ks[t] !== -2 || isv >= 0.5) && kw[t] + (ks[t] === -2 ? 10 : 0) > bv) { bv = kw[t] + (ks[t] === -2 ? 10 : 0); best = t; }
       K[q] = best >= 0 ? kc[best] : cell0(px, py);
@@ -414,9 +419,9 @@ export function drawCover(cv, rivers, count, opts = {}) {
         if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return wetPart(k2) !== 2 && !isWater(k2); })) { if ((px + py) % 5 < 3) c = [143, 178, 204]; }
         else { const fr = ((wy / 0.016) % 1 + 1) % 1; if (Math.min(fr, 1 - fr) * 0.016 < 0.4 * kmPx) c = mix(c, [169, 196, 216], 0.9); }
       }
-      // glacier edge line (2c-4a)
+      // no line round the glacier (user, 13 Dec, after a topo map of an Alpine glacier): the ice's
+      // white and its blue contours meet the rock and its contours directly
       const ice = isIce(k);
-      if (ice && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isIce(cellAt(px + dx * 1.6 * sc, py + dy * 1.6 * sc)))) c = C.iceLine;
       // gentle shading (light from the north-west)
       const gx = (hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), gy = (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx), L = [-0.5, -0.5, 0.7071];
       const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);

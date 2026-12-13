@@ -1006,6 +1006,7 @@ pub fn cell_stage(
                     let e = er
                         + landforms::at(lf, g, net, x, y, sd).add
                         + super::karst::tower(g, net, x, y, rock, sd)
+                        + super::cold::tundra(&lf.cold, g, x, y).0
                         + lava_th();
                     let mut ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
                     // folded limestone (2c-4i): a cliff where the eroded ground crosses the
@@ -1029,7 +1030,10 @@ pub fn cell_stage(
                         smoothc(hw, hw + bank(w), d)
                     });
                     (
-                        base + ra_add + vfine(rav_k(&riv)) + 2.0 * amp * tex * calm,
+                        base + ra_add
+                            + vfine(rav_k(&riv))
+                            + 2.0 * amp * tex * calm
+                            + super::cold::tundra(&lf.cold, g, x, y).0,
                         ms,
                         va,
                         riv,
