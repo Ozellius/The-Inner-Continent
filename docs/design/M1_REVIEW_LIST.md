@@ -17,7 +17,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
 | 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 9 |
-| 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands | 5 |
+| 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands, dunes | 6 |
 | 7 | G. Map drawing | drawing only | all | 8 |
 
 For each group: one set of before and after pictures, then one commit. Windows marked * were noted before later changes to the relief: find the place again if nothing shows there.
@@ -149,6 +149,7 @@ Place scale. Mechanic: what grows where.
 | F3 | The mangrove's edge and creeks look regular | hot coast | Mangrove G2 14 46 (8 km) | W57 |
 | F4 | Badland details not built: dark solid washes, hoodoos, turf and pines on wetter flats. A straight dark band about 150 m wide runs 1.5 km down to the south-east. 341: pines and shrubs in gully bottoms built (user, 12 Dec); to review: Temperate 0 52 93 (3 km) | badlands | Desert G2 27 69; the band at 27.4 69.6 (2 km) | W37 |
 | F5 | Marsh on a slope above sea cliffs | coast | Flat temperate 10 97 (2 km) | new |
+| F6 | **Dunes follow the relief** (user, 13 Dec, TRANSMISSION 352). Today dunes are laid over the ground wherever it is gentle, whatever stands in the wind's way. Sand moved by the wind should stop and gather against relief: keep the plain overlay on flat ground, and where relief stands in the way, pile sand at the foot of upwind cliffs (echo dunes, with a gap before the wall), climb gentle slopes as sand ramps, spill over crests as falling dunes, leave a bare shadow in the lee of ridges, and fill valleys and hollows that trap sand. Dunes then bend and line up along the relief. Values to propose. | dunes | Desert G2 (ergs against mesas and canyon rims) | new |
 
 ## G. Map drawing
 
