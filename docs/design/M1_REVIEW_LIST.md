@@ -11,12 +11,12 @@ Large scale first, because a change to the relief redoes everything that lies on
 | Step | Group | Scale | Terrain | Items |
 |---|---|---|---|---|
 | 0 | Quick checks | all | all | done |
-| 0b | Q. Quick-review image set (after the landscape units) | all | all | 8 |
+| 0b | Q. Quick-review image set (after the landscape units) | all | all | done (open items moved to D and E) |
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 1 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
-| 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost, tundra | 7 |
-| 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 11 |
+| 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost, tundra | 10 |
+| 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills, wet gorges | 13 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands, dunes | 6 |
 | 7 | G. Map drawing | drawing only | all | 8 |
 | — | R. Reference images wanted (for the user to gather) | all | all | 13 |
@@ -68,13 +68,13 @@ Asked by the user with the landscape-unit rework (TRANSMISSION 345): one picture
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
 | Q1 | Done (TRANSMISSION 350): a wetland with ruler-straight edges (west and north sides). Cause: the marsh's relief limit read the 100 m relief, measured over square windows. | savanna plain | Savanna G2 72 58 (6 km) | done |
-| Q2 | Partly done (TRANSMISSION 351): a dead-straight double river channel between two lakes; braided rivers now keep their slow swing, but on a reach this short the swing fades at both ends, so it only bends slightly. | cold glacial plain | Cold 83 29 (4 km), 85 30 (2 km) | partly |
-| Q3 | The glacial unit is undercounted under today's ice: the unit map counts only ground the ice carved, so ice caps show as other units. | glaciers | Cold G2 40 82 (8 km) | new |
+| Q2 | Moved to D8 | | | |
+| Q3 | Moved to D9 | | | |
 | Q4 | Done: the catalogue's "big river with islands" and "alluvial fan" windows lay where neither showed; both are now fixed windows (Hot wet 60 0, 12 km, the 348 m river with its islands; Temperate 0 57 32, 3 km, the fan under forest). | rivers | review_find.py, review_set.tsv | done |
-| Q5 | Wet canyons and gorges (the user's barranca and tropical-gorge maps): a wet canyon-country style was tried and dropped (TRANSMISSION 348); deep forested gorges should come from the river gorges instead. Tried 13 Dec: regional "incised country" (gorges on lower relief, longer stretches) adds little (Temperate 0: 3.1 to 3.8 km); letting gorges onto smaller, steeper streams (from 2 m wide) gave 9.9 km but one gorge filled with a lake (Temperate 0 22 32): the river-lowering step does not lower small streams enough, so their gorge floors become hollows. Fix that first, then widen gorges. Inspiration from the user's maps (13 Dec, local only): a forested plateau cut by a dense branching net of steep valleys 50 to 100 m deep; an open plateau edge broken into short ravines with round amphitheatre heads; forested escarpments and cuestas 300 to 500 m high with gully-combed faces. | wet uplands | any wet world with raised plateaus | new |
+| Q5 | Moved to E13 | | | |
 | Q6 | Done: Desert G2's canyon country had no canyon; wide canyon floors had square-stepped contours (TRANSMISSION 349). | canyon country | Desert G2 56 46 (8 km), 56 48 (3 km) | done |
-| Q7 | A wetland edge runs ruler-straight east to west across the window (marsh above, forest below), like Q1 | wetlands | Mangrove G2 70 15 (6 km) | new |
-| Q8 | Weak subjects in the catalogue: ice-polished knobs show as pale blobs, hogbacks and the cirque barely read at their windows | glacial, ridges | Temperate 0 96 39 (2 km), Temperate 0 2 68 33 (4 km), Temperate 0 63 11 (3 km) | new |
+| Q7 | Done (TRANSMISSION 362): a marsh edge ran ruler-straight east to west. Two causes on a dead-flat plain: the border between plain and rainforest-dome country followed a straight drainage divide, and the marsh's relief limit followed the square windows of the 100 m relief over 10 km. Unit borders now sway by up to about 3 km on flat land, and the relief is read through a wider warp. | wetlands | Mangrove G2 70 15 (6 km), 64 10 (12 km) | done |
+| Q8 | Moved to D10 and E12 | | | |
 
 ## A. Where things go, and how regions meet
 
@@ -126,6 +126,9 @@ Valley scale. Mechanic: ice, and what it leaves.
 | D5 | Small bumps and dents show on the ice; short bits of river start and stop along the ice edge | glaciers | Temperate 0 53 49 (5 km); Warm G2 41 72 (1 km) | W14, new |
 | D6 | A -2 °C world has about 35% of its land under ice: to judge | glaciers | Cold G2 44 86 (8 km) | W9 |
 | D7 | **Tundra relief** (user, 13 Dec, TRANSMISSION 358). Inspiration (user maps, local only): a very low tundra plain whose contours run in rounded lobes and low steps; an ice-scoured upland with low ridges all one way, one large lake with arms, peninsulas and islands, and scattered small round lakes; a flat shield with many-armed ragged lakes and a river that is a string of lakes and islands. Check today's cold plains and change only what differs. | tundra, cold plains | Cold G2, Cold, Flat cold | new |
+| D8 | Partly done (TRANSMISSION 351): a dead-straight double river channel between two lakes; braided rivers now keep their slow swing, but on a reach this short the swing fades at both ends, so it only bends slightly. | cold glacial plain | Cold 83 29 (4 km), 85 30 (2 km) | Q2 |
+| D9 | The glacial unit is undercounted under today's ice: the unit map counts only ground the ice carved, so ice caps show as other units. | glaciers | Cold G2 40 82 (8 km) | Q3 |
+| D10 | Ice-polished knobs show as pale blobs; the cirque barely reads at its window | glacial | Temperate 0 96 39 (2 km), Temperate 0 63 11 (3 km) | Q8 |
 
 ## E. Cliffs and rock
 
@@ -144,6 +147,8 @@ Place scale. Mechanic: one rule turns steep ground into cliffs and bare rock eve
 | E9 | Scree cones: rounded rather than fan-shaped; none under the biggest walls, whose foot is too steep | cliffs | Temperate 0 60 81 (2 km); Temperate 0 2 70 60 (8 km) | new |
 | E10 | **Crystalline jungle mountains** (user, 13 Dec, TRANSMISSION 355). Inspiration (user maps, local only): hot wet mountains on crystalline rock, 500 to 2,000 m, are packed knife-edge ridges and deep V ravines with no flat ground, branching spurs and a fine gully comb on every slope; and a mountain front (yungas to Amazon) where steep forested spurs end abruptly on a flat plain with meandering streams, swamps and lakes. Check today's hot wet crystalline mountains against this; change only what differs. | tropical mountains | Hot wet, Karst G2 crystalline windows | new |
 | E11 | **Desert rock structures** (user, 13 Dec, TRANSMISSION 357). Inspiration (user maps, local only): a hard bed in folded country making one continuous curved escarpment round the nose of a plunging fold, its soft core hollowed out; a sandstone plateau ending in one long escarpment, with a deep branching canyon network behind it and wadis braiding across the plain below; a soft (loess-like) plateau cut by dense, steep-walled branching gullies with narrow flat-topped remnants. Goes with E2 (cliffs along rock beds) and E3 (mesas); check today's dry worlds and change only what differs. | dry country | Desert G2, Warm G2 | new |
+| E12 | Hogbacks barely read at their window | ridges | Temperate 0 2 68 33 (4 km) | Q8 |
+| E13 | Wet canyons and gorges (the user's barranca and tropical-gorge maps): a wet canyon-country style was tried and dropped (TRANSMISSION 348); deep forested gorges should come from the river gorges instead. Tried 13 Dec: regional "incised country" (gorges on lower relief, longer stretches) adds little (Temperate 0: 3.1 to 3.8 km); letting gorges onto smaller, steeper streams (from 2 m wide) gave 9.9 km but one gorge filled with a lake (Temperate 0 22 32): the river-lowering step does not lower small streams enough, so their gorge floors become hollows. Fix that first, then widen gorges. Inspiration from the user's maps (13 Dec, local only): a forested plateau cut by a dense branching net of steep valleys 50 to 100 m deep; an open plateau edge broken into short ravines with round amphitheatre heads; forested escarpments and cuestas 300 to 500 m high with gully-combed faces. | wet uplands | any wet world with raised plateaus | Q5 |
 
 ## F. Ground cover and seasons
 

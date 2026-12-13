@@ -435,12 +435,16 @@ pub fn build(
         );
         // (the 100 m relief is measured over square windows, so where the marsh's relief limit
         // decided, the marsh ended in ruler-straight lines: read at a warped place, about 400 m
-        // off and more, with its limit wavering; Q1 review, 13 Dec)
+        // off and more, with its limit wavering; Q1 review, 13 Dec. Q7 review: over 10 km the
+        // windows' fronts still ran in long straight steps, so a wider warp is added, about
+        // 2 km at 5 km, Proposed)
         let relief = 1000.0
             * at(
                 &g.relief,
-                x + 1.4 * (fbm(x / 1.2, y / 1.2, sd + 2132.0, 3) - 0.5),
-                y + 1.4 * (fbm(x / 1.2 + 7.0, y / 1.2, sd + 2133.0, 3) - 0.5),
+                x + 1.4 * (fbm(x / 1.2, y / 1.2, sd + 2132.0, 3) - 0.5)
+                    + 4.0 * (fbm(x / 5.0, y / 5.0, sd + 2135.0, 2) - 0.5),
+                y + 1.4 * (fbm(x / 1.2 + 7.0, y / 1.2, sd + 2133.0, 3) - 0.5)
+                    + 4.0 * (fbm(x / 5.0, y / 5.0, sd + 2136.0, 2) - 0.5),
             )
             + 45.0 * (fbm(x / 0.4, y / 0.4, sd + 2134.0, 3) - 0.5);
         if dbg {

@@ -67,6 +67,9 @@ pub struct Units {
     /// Per 100 m cell: the terrain style, and the region.
     pub kind: Vec<u8>,
     pub region: Vec<u32>,
+    /// Per 100 m cell: how flat the land is, 0 to 1 (1 under 20 m of relief): there the
+    /// regions' borders, drawn by the drainage, come out straight, so they waver more.
+    flat: Vec<f32>,
 }
 
 impl Units {
@@ -87,9 +90,20 @@ impl Units {
     }
 
     fn warp(&self, x: f64, y: f64) -> (f64, f64) {
+        // on flat land a wider sway (about 1.4 km at 2.5 km and 3 km at 6 km): a border
+        // between two drainage regions crossing a plain runs dead straight (Q7, Mangrove G2
+        // 70 15)
+        let wide = self
+            .cell(x, y)
+            .and_then(|k| self.flat.get(k))
+            .map_or(0.0, |&f| f64::from(f));
         (
-            x + 0.24 * (fbm(x / 0.35, y / 0.35, self.sd + 2101.0, 3) - 0.5),
-            y + 0.24 * (fbm(x / 0.35, y / 0.35, self.sd + 2102.0, 3) - 0.5),
+            x + 0.24 * (fbm(x / 0.35, y / 0.35, self.sd + 2101.0, 3) - 0.5)
+                + wide * 1.4 * (fbm(x / 2.5, y / 2.5, self.sd + 2103.0, 3) - 0.5)
+                + wide * 6.0 * (fbm(x / 6.0, y / 6.0, self.sd + 2105.0, 2) - 0.5),
+            y + 0.24 * (fbm(x / 0.35, y / 0.35, self.sd + 2102.0, 3) - 0.5)
+                + wide * 1.4 * (fbm(x / 2.5, y / 2.5, self.sd + 2104.0, 3) - 0.5)
+                + wide * 6.0 * (fbm(x / 6.0, y / 6.0, self.sd + 2106.0, 2) - 0.5),
         )
     }
 
@@ -363,12 +377,16 @@ pub fn build(g: &Global, sd: f64) -> Units {
             }
         })
         .collect();
+    let flat = (0..nn)
+        .map(|k| super::js::smoothc(0.08, 0.02, f64::from(g.relief[k])) as f32)
+        .collect();
     Units {
         n,
         gk,
         sd,
         kind,
         region,
+        flat,
     }
 }
 
