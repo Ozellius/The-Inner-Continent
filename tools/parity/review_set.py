@@ -82,11 +82,29 @@ def locator(code, x0, y0, km, size=220):
     return img, unit, sea, m
 
 
+def batch(rows):
+    """Writes every window's tiles, one world build per world code (worldgen tiles-batch), so
+    each world's 100 m pass and landforms are built once, not once per picture."""
+    by_code = {}
+    for _, code, x0, y0, km in rows:
+        by_code.setdefault(code, []).append((x0, y0, km))
+    for code, wins in by_code.items():
+        lines = []
+        for x0, y0, km in wins:
+            d = PARITY / f"tiles_{code}_{x0}_{y0}_{km}"
+            shutil.rmtree(d, ignore_errors=True)
+            lines.append(f"{d} {x0} {y0} {km}")
+        lst = PARITY / f"batch_{code}.txt"
+        lst.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        subprocess.run([EXE, "tiles-batch", code, str(lst)], check=True,
+                       env=dict(os.environ, DETAIL="1"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        lst.unlink()
+
+
 def render(code, x0, y0, km):
-    """The detail map (900 px) and the window's vegetation grid."""
+    """The detail map (900 px) and the window's vegetation grid (tiles written by `batch`)."""
     tag = f"tiles_{code}_{x0}_{y0}_{km}"
-    shutil.rmtree(PARITY / tag, ignore_errors=True)
-    env = dict(os.environ, DETAIL="1", WORLDGEN_EXE=EXE)
+    env = dict(os.environ, DETAIL="1", WORLDGEN_EXE=EXE, TILES_DIR=str(PARITY / tag))
     subprocess.run(["node", "tools/parity/tiles.mjs", code, str(x0), str(y0), str(km), "--px=900", "--day=196"],
                    cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pic = Image.open(PARITY / f"{tag}.png").convert("RGB")
@@ -181,11 +199,15 @@ def main():
                 break
         rows.append((f"Random case {q + 1}", code, x0, y0, km))
     only = OPT.get("only")
+    num = lambda v: int(v) if float(v).is_integer() else v
+    rows = [(t, code, num(x0), num(y0), num(km)) for t, code, x0, y0, km in rows]
+    todo = [r for r in rows if not only or only.lower() in r[0].lower()]
+    batch(todo)
     for q, (t, code, x0, y0, km) in enumerate(rows):
         if only and only.lower() not in t.lower():
             continue
         name = f"{q + 1:02d}_" + "".join(ch if ch.isalnum() else "_" for ch in t.lower()).strip("_")[:40]
-        x0i, y0i, kmi = (int(v) if float(v).is_integer() else v for v in (x0, y0, km))
+        x0i, y0i, kmi = x0, y0, km
         try:
             sheet(t, code, x0i, y0i, kmi, out / f"{name}.png")
             print("ok", name)

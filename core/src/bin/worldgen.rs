@@ -496,6 +496,47 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, list] if cmd == "tiles-batch" => {
+            // several windows of one world, the world built once (for review sets): `list` is a
+            // text file of lines "dir x0 y0 count", each written as `tiles` would
+            let run = || -> Result<(), String> {
+                let num = |v: &str| v.parse::<usize>().map_err(|_| format!("not a number: {v}"));
+                let text = std::fs::read_to_string(list).map_err(|e| e.to_string())?;
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let sd = settings.seed * 101.0;
+                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                let mut net = rivers::trace(&g, sd);
+                let lf = landforms::place(&g, &mut net, sd);
+                for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                    let p: Vec<&str> = line.split_whitespace().collect();
+                    let [dir, x0, y0, count] = p[..] else {
+                        return Err(format!("bad line: {line}"));
+                    };
+                    dump::write_tiles(
+                        &g,
+                        &net,
+                        &lf,
+                        num(x0)?,
+                        num(y0)?,
+                        num(count)?,
+                        sd,
+                        Path::new(dir),
+                        code,
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            };
+            match run() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code, dir, rest @ ..] if cmd == "bake" && rest.len() <= 2 => {
             // the detail pass on the whole world, kept in a folder (read by `tiles` with
             // BAKE=<folder>); [x y]: the start point (km), whose area is eroded first

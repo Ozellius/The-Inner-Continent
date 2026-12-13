@@ -95,8 +95,9 @@ function stroke(rgb, ax, ay, bx, by, r, col) {
 }
 
 // the tiles
-const dir = join(OUT, `tiles_${code}_${x0}_${y0}_${count}`);
-execFileSync(EXE, ["tiles", code, dir, String(x0), String(y0), String(count)]);
+// TILES_DIR=<folder>: tiles already written there (worldgen tiles-batch), drawn as they are
+const dir = process.env.TILES_DIR || join(OUT, `tiles_${code}_${x0}_${y0}_${count}`);
+if (!process.env.TILES_DIR) execFileSync(EXE, ["tiles", code, dir, String(x0), String(y0), String(count)]);
 const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
 const fb = readFileSync(join(dir, "e.f32")), E = new Float32Array(fb.buffer, fb.byteOffset, fb.length / 4);
 const W = new Uint8Array(readFileSync(join(dir, "water.u8")));
