@@ -1730,6 +1730,11 @@ pub fn at(
     // the same for big tongues away from their snouts, the nearest points counting most
     let (mut so, mut wo, mut big) = (0.0, 0.0, 0.0f64);
     let (mut un, mut serac, mut rn) = (9.0f64, false, 0.0);
+    // (inward only: past its reach the ice would spread over the lakes before its snout)
+    let edge = (1.08
+        + 0.4 * (fbm(x / 0.25, y / 0.25, c.sd + 2905.0, 2) - 0.5)
+        + 0.2 * (fbm(x / 0.06, y / 0.06, c.sd + 2906.0, 2) - 0.5))
+        .min(1.0);
     // the nearest tongue point for the moraines: (point, distance, side, line)
     let mut near: Option<(IPoint, f64, f64, usize)> = None;
     // (the old ice's valleys are in the 100 m ground: glacial.rs)
@@ -1764,7 +1769,9 @@ pub fn at(
             }
             let th = lerp(a.th, b.th);
             let sf = lerp(a.s, b.s);
-            let rr = lerp(reach(&a), reach(&b));
+            // (a ragged edge, user 13 Dec: the reach across the flow wavers by about a third, in
+            // lobes of 60 to 250 m, Proposed)
+            let rr = lerp(reach(&a), reach(&b)) * edge;
             if d < rr {
                 let u = d / rr;
                 // the bigger glacier rules where two meet
@@ -1889,7 +1896,11 @@ pub fn at(
     } else {
         f64::MIN
     };
-    if ww > 0.0 && eb <= top + 0.002 + 0.014 * smoothc(0.8, 0.45, un) {
+    // (where the ice meets a valley wall, its edge wavers too: the ice laps up to about 6 m
+    // higher or lower along the wall, in lobes of 50 to 150 m; user 13 Dec, Proposed)
+    let rag = 0.012 * (fbm(x / 0.15, y / 0.15, c.sd + 2907.0, 2) - 0.5)
+        + 0.006 * (fbm(x / 0.05, y / 0.05, c.sd + 2908.0, 2) - 0.5);
+    if ww > 0.0 && eb <= top + 0.002 + rag + 0.014 * smoothc(0.8, 0.45, un) {
         // where no wall stops it, the ice thins to nothing at the end of its reach
         // ice thins to its margin like a plastic sheet: at most √(2 τ x / ρ g) thick at x from
         // its edge (about 20 m at 20 m, 50 m at 100 m in), so a lobe on open ground ends in a
@@ -1908,12 +1919,14 @@ pub fn at(
             && p.def < 0.0
         {
             let reach = (0.3 + 2.4 * (p.load - 0.35))
-                * (0.7 + 0.6 * h2(p.x * 9.0, p.y * 9.0, c.sd + 871.0));
-            let patchy = fbm(x / 0.12, y / 0.12, c.sd + 872.0, 3);
+                * (0.7 + 0.6 * h2(p.x * 9.0, p.y * 9.0, c.sd + 2901.0));
+            let patchy = fbm(x / 0.12, y / 0.12, c.sd + 2902.0, 3);
             if p.de < reach * (0.55 + 0.9 * patchy) {
                 o.debris = true;
+                // (marks the cover for the drawing: ice shows through it in places)
+                o.rub = 1.0;
                 // melting unevenly under the stones, its surface is hummocky (a few metres)
-                let hum = fbm(x / 0.07, y / 0.07, c.sd + 873.0, 3) - 0.5;
+                let hum = fbm(x / 0.07, y / 0.07, c.sd + 2903.0, 3) - 0.5;
                 o.surf += 0.008 * hum * smoothc(0.0, 0.1, p.de);
                 (o.lo, o.hi) = (o.surf, o.surf);
             }

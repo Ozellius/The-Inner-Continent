@@ -87,6 +87,17 @@ export function drawCover(cv, rivers, count, opts = {}) {
       if ((ice(i + dx, j + dy) || ice(i + 2 * dx, j + 2 * dy)) && (ice(i - dx, j - dy) || ice(i - 2 * dx, j - 2 * dy))) { medial[k] = 1; break; }
     }
   }
+  // a rubble-covered glacier tongue (D3, rub 254): blue dots of ice show between the stones
+  const tongue = (k) => G[k] === G_MORAINE && cv.RUB && cv.RUB[k] === 254;
+  // a patch density, 0 to 1, smooth over about 120 m (value noise on the world): the blocks and
+  // dots come thick in some places and sparse in others (user, 13 Dec)
+  const patch = (wx, wy, s) => {
+    const st = 0.12, fx = wx / st, fy = wy / st, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+    const v = (a, b) => hash(a, b, s), sm = (t) => t * t * (3 - 2 * t);
+    const a = v(i, j) + (v(i + 1, j) - v(i, j)) * sm(tx), b = v(i, j + 1) + (v(i + 1, j + 1) - v(i, j + 1)) * sm(tx);
+    return a + (b - a) * sm(ty);
+  };
+  for (let k = 0; k < N * N; k++) if (tongue(k)) medial[k] = 0;
   const isIce = (k) => isIce0(k) || medial[k] === 1;
   const swampT = (k0) => V[landOf[k0]] === V_SWAMP && F[landOf[k0]] === F_TROPICAL && wetPart(k0) !== 3;
   // wetlands (2c-4h, Atlas ~4063): kind x 4 + part (1 marsh, 2 seasonal flat, 3 tree island)
@@ -558,8 +569,49 @@ export function drawCover(cv, rivers, count, opts = {}) {
   grid(12, 81, (k, r, px, py) => { if (G[k] === G_GRAVEL && r < 0.5) put(px, py, C.gravelDot, 0.8); });
   grid(12, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.5) disc(px, py, (0.35 + 0.35 * r) * sc, C.fanDot, 0.85); });
   // cold features (2c-4a): moraine rubble stipple, crevasses on icefalls, ice-wedge polygon net
-  grid(9, 85, (k, r, px, py) => { if (G[k] === G_MORAINE && r < (cv.RUB && !medial[k] ? 0.1 + 0.6 * cv.RUB[k] / 255 : 0.55)) put(px, py, C.moraineDot, 0.85); });
-  grid(30, 87, (k, r, px, py) => { if (G[k] !== G_ICEFALL || r > 0.7) return; const a = r * 9.7, s = 2.2 * sc; line(px - s * Math.cos(a), py - s * Math.sin(a) * 0.3, px + s * Math.cos(a), py + s * Math.sin(a) * 0.3, C.crev, 0.6); });
+  grid(9, 85, (k, r, px, py, wx, wy) => { if (G[k] === G_MORAINE && r < (cv.RUB && !medial[k] ? 0.1 + 0.6 * cv.RUB[k] / 255 : 0.55)) put(px, py, C.moraineDot, 0.85); });
+  // ice blocks (user, 13 Dec: Atlas style): small broken polygons of ice, outlined in blue, on
+  // icefalls (seracs) and in the windows of ice through a rubble-covered tongue
+  // a serac block: an angular broken slab, longer across the flow (ux, uy: down the flow),
+  // three to five corners of uneven reach (user, 13 Dec: not round)
+  const block = (px, py, r, h, ux = 1, uy = 0) => {
+    const n = 3 + Math.floor(h * 3) % 3, el = 1.3 + 1.2 * hash(Math.round(h * 1e4), 3, 625), tw = (hash(Math.round(h * 1e4), 4, 626) - 0.5) * 0.9;
+    const ca = Math.cos(tw), sa = Math.sin(tw), ax = -uy * ca - ux * sa, ay = ux * ca - uy * sa; // across the flow, turned a little
+    let qx = 0, qy = 0, fx = 0, fy = 0;
+    for (let t = 0; t <= n; t++) {
+      const a = (t % n) / n * 6.283 + h * 2.1 + (hash(t % n, Math.round(h * 1e4), 627) - 0.5) * 1.1;
+      const rr = r * (0.55 + 0.7 * hash(t % n, Math.round(h * 1e4), 616));
+      const c = Math.cos(a) * rr * el, d = Math.sin(a) * rr;
+      const x = px + ax * c + ux * d, y = py + ay * c + uy * d;
+      if (t === 0) { fx = x; fy = y; }
+      if (t > 0) line(qx, qy, t === n ? fx : x, t === n ? fy : y, [94, 143, 180], 0.85);
+      qx = x; qy = y;
+    }
+  };
+  // seracs: on icefalls, thick; on the glacier itself, in patches where the ice steepens (user,
+  // 13 Dec: seracs on the glaciers themselves); density and size vary from place to place
+  grid(14, 87, (k, r, px, py, wx, wy) => {
+    const fall = G[k] === G_ICEFALL;
+    if (!fall && G[k] !== G_ICE) return;
+    const d = patch(wx, wy, 621);
+    let want = fall ? 0.25 + 0.6 * d : 0;
+    if (!fall) {
+      const gx = (hp(px + 2, py) - hp(px - 2, py)) / (4 * kmPx), gy = (hp(px, py + 2) - hp(px, py - 2)) / (4 * kmPx), s = Math.hypot(gx, gy);
+      want = Math.max(0, Math.min(1, (s - 0.18) / 0.3)) * Math.max(0, (d - 0.45) / 0.55) * 0.5;
+    }
+    // the flow, down the ice surface; the ice breaks in bands across it (rows of seracs
+    // between crevasses, 25 to 45 m apart, wavering), with gaps
+    const gx = (hp(px + 3, py) - hp(px - 3, py)), gy = (hp(px, py + 3) - hp(px, py - 3)), gl = Math.hypot(gx, gy) || 1, ux = -gx / gl, uy = -gy / gl;
+    const along = (wx * ux + wy * uy) * 1000, band = 0.5 + 0.5 * Math.sin(along / (25 + 20 * patch(wx, wy, 628)) * 6.283 + 9 * patch(wx, wy, 629));
+    want *= 0.15 + 1.1 * band * band;
+    if (r > want) return;
+    const z = hash(Math.round(wx * 300), Math.round(wy * 300), 617);
+    block(px, py, (0.5 + 2.2 * z * z * z + 0.7 * patch(wx, wy, 622)) * sc, r * 1.9 + z, ux, uy);
+  });
+  // the rubble: short broken lines among the dots, and blue dots of ice showing between the
+  // stones, thick in some places and few in others
+  grid(15, 93, (k, r, px, py, wx, wy) => { if (!tongue(k) || r > 0.3) return; const a = r * 21, l = (1.2 + 1.2 * hash(Math.round(wx * 300), Math.round(wy * 300), 619)) * sc; line(px - l * Math.cos(a), py - l * Math.sin(a), px + l * Math.cos(a), py + l * Math.sin(a), C.moraineDot, 0.7); });
+  grid(8, 97, (k, r, px, py, wx, wy) => { if (!tongue(k) || r > 0.05 + 0.4 * patch(wx, wy, 623) ** 2) return; disc(px, py, (0.4 + 0.4 * hash(Math.round(wx * 300), Math.round(wy * 300), 624)) * sc, C.crev, 0.9); });
   // crevasses (Atlas glacier sheet): short curved blue strokes across the flow where the ice
   // steepens, one chance per ~40 m square, none on flat firn
   grid(40, 89, (k, r, px, py, wx, wy) => {

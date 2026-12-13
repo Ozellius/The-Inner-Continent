@@ -215,6 +215,10 @@ pub fn window_with(
             if o.moraine {
                 c.rub[k] = (o.rub * 255.0) as u8;
             }
+            // a rubble-covered tongue: 254, for the drawing (ice peeks through the rubble)
+            if o.debris && o.rub >= 0.99 {
+                c.rub[k] = 254;
+            }
             let mut s = site(g, net, wnet, lf, cx0 + a, cy0 + b, e, w, r, sd);
             s.bed = o.bed;
             s.fan = o.fan;

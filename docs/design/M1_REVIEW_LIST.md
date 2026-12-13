@@ -120,12 +120,12 @@ Valley scale. Mechanic: ice, and what it leaves.
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| D1 | Closed (13 Dec, no change): steep ice shows crevasse fields and seracs; the short grey icefall no longer shows. | glaciers | Temperate 0 52 76 (4 km) | W17, W74 |
+| D1 | Done (TRANSMISSION 364): seracs drawn as Atlas-style ice blocks in bands across the flow, on icefalls and on steep glacier ice; the glacier edge is more irregular. | glaciers | Temperate 0 52 76 (4 km) | W17, W74 |
 | D2 | Closed (13 Dec, no change): the old arcs are there (120 on Temperate 0, 5 to 28 m high) and read as ridges across open valleys (Temperate 0 42 83, 3 km); under forest they show by shading only. | glacial valleys | Temperate 0 28 62 (5 km), 53 76 (6 km) | new |
 | D3 | Done (TRANSMISSION 363): a glacier carrying much rubble ends in a grey rubble-covered tongue, patchy at first and closed towards the snout, up to about 2.7 km long, with a hummocky surface (a few metres). | big glaciers | any big loaded glacier | W16 |
 | D4 | Shard closed (no longer shows). Drained basins and pingos wait for the user's permafrost references (R3). | permafrost | Cold G2 | W12 |
 | D5 | Closed (13 Dec, no change): no bumps or dents on the ice; streams meeting the ice edge are meltwater leaving it. | glaciers | Temperate 0 53 49 (5 km); Warm G2 41 72 (1 km) | W14, new |
-| D6 | To judge by the user. Claude's view: keep. A -2 °C world with 600 mm is ice-cap country (Svalbard, about -5 °C, is about 60% ice), and the cap with nunataks and outlet glaciers reads well (Cold G2 44 86, 8 km). | glaciers | Cold G2 44 86 (8 km) | W9 |
+| D6 | Closed: kept by the user (TRANSMISSION 364). | glaciers | Cold G2 44 86 (8 km) | W9 |
 | D7 | **Tundra relief** (user, 13 Dec, TRANSMISSION 358). Inspiration (user maps, local only): a very low tundra plain whose contours run in rounded lobes and low steps; an ice-scoured upland with low ridges all one way, one large lake with arms, peninsulas and islands, and scattered small round lakes; a flat shield with many-armed ragged lakes and a river that is a string of lakes and islands. Check today's cold plains and change only what differs. | tundra, cold plains | Cold G2, Cold, Flat cold | new |
 | D8 | Moved to C12 (the same cause: straight courses on even ground). | cold glacial plain | Cold 83 29 (4 km), 85 30 (2 km) | Q2 |
 | D9 | Closed (13 Dec, no change): the unit map shows the style of the ground under the ice; no landform uses it while ice covers it, so the land is right. Only the unit map and diversity counts read it. | glaciers | Cold G2 40 82 (8 km) | Q3 |
