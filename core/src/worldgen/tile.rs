@@ -241,6 +241,26 @@ pub fn window_with(
             s.bad_floor = o.bad == super::badlands::FLOOR;
             s.polygons = o.polygons;
             s.tmark = o.tmark;
+            // convexity of the 20 m ground: the cell against the ring about 60 m around
+            s.conv = {
+                let ring = [
+                    (3, 0),
+                    (-3, 0),
+                    (0, 3),
+                    (0, -3),
+                    (2, 2),
+                    (2, -2),
+                    (-2, 2),
+                    (-2, -2),
+                ];
+                let e0 = ep[((bi + M) * px + ai + M) as usize];
+                let m = ring
+                    .iter()
+                    .map(|&(di, dj)| ep[((bi + dj + M) * px + ai + di + M) as usize])
+                    .sum::<f64>()
+                    / 8.0;
+                (e0 - m) * 1000.0
+            };
             s.debris = o.debris;
             s.outwash = o.outwash;
             s.dune = f64::from(o.dune);
@@ -255,8 +275,12 @@ pub fn window_with(
             }
             // rock from about 56° (a scree fringe just below), only where the wall is steep
             // enough to matter, so gentler ground keeps its cover exactly as before
-            if w == DRY && o.ice == 0 && sl20 > 1.25 {
-                s.lf_rock = s.lf_rock.max(0.3 + 0.3 * smoothc(1.25, 1.6, sl20));
+            // (sooner on convex ground and in the ribs, later in hollows and couloirs: review E2)
+            let thr = 1.25
+                * (1.0 - 0.2 * cover::convex(s.conv))
+                * (1.0 + 0.3 * (cover::rib(&s, sd) - 0.5));
+            if w == DRY && o.ice == 0 && sl20 > thr {
+                s.lf_rock = s.lf_rock.max(0.3 + 0.3 * smoothc(thr, thr + 0.35, sl20));
             }
             s.talus = w == DRY && o.ice == 0 && talus_at(ai, bi, sl20);
             let cv = cover::cover(g, &s, sd);
@@ -324,6 +348,8 @@ pub fn site(
         e: f64::from(e),
         slope: hypot(ex, ey),
         ey,
+        ex,
+        conv: 0.0,
         rock,
         wet_cell: water != DRY,
         water: water != DRY && water != SEASONAL,

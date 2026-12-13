@@ -155,6 +155,11 @@ pub struct Site {
     /// so the slope faces north).
     pub slope: f64,
     pub ey: f64,
+    /// The slope's east-west part (positive: the ground rises to the east).
+    pub ex: f64,
+    /// Convexity of the 20 m ground, m: the cell's height above the mean of the ground about
+    /// 60 m around (positive on crests, spurs and rims, negative in gullies and slope feet).
+    pub conv: f64,
     /// Rock: 0 crystalline, 1 limestone, 2 soft, 3 volcanic.
     pub rock: u8,
     /// The cell holds water (stream, river, lake, sea, seasonal bed).
@@ -244,6 +249,24 @@ pub struct Site {
 }
 
 /// The cover of one cell.
+/// The rock's waver (review E2, Proposed): a noise stretched down the fall line, about 50 m
+/// across and 200 m along, so rock comes in ribs between couloirs; plain patches on flat ground.
+pub fn rib(s: &Site, sd: f64) -> f64 {
+    let (x, y) = (s.x, s.y);
+    let l = s.ex.hypot(s.ey);
+    if l < 0.05 {
+        return fbm(x / 0.15, y / 0.15, sd + 700.0, 2);
+    }
+    let (dx, dy) = (s.ex / l, s.ey / l);
+    let (along, across) = (x * dx + y * dy, -x * dy + y * dx);
+    fbm(across / 0.05, along / 0.2, sd + 2951.0, 2)
+}
+
+/// Convexity in -1 (a hollow) to 1 (a crest), from `Site::conv` (review E2, Proposed).
+pub fn convex(conv: f64) -> f64 {
+    smoothc(0.0, 5.0, conv) - smoothc(0.0, 5.0, -conv)
+}
+
 pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if s.water {
         return Cover::bare(G_WATER);
@@ -303,8 +326,14 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // rock: steep faces (steeper still in hot, wet country, where plants hold on), and frost
     // shattered ground in the cold. The steepness limit wavers, so rock comes in patches.
     // (on worn mid-mountains only the steepest faces: Atlas s85 at least 0.55 + 0.35 midK)
-    let s85 =
-        0.6 * (1.0 + 0.5 * (fbm(x / 0.15, y / 0.15, sd + 700.0, 2) - 0.5)) * (1.0 + 0.64 * s.worn);
+    // (where rock stands, review E2 with the user's mountain maps of 13 Dec; Proposed): on
+    // convex ground (crests, spurs, rims, the lips of valley sides) rock holds on gentler
+    // slopes, in hollows (gullies, slope feet) only on steeper ones; and its waver is
+    // stretched down the fall line, so steep faces break into ribs and couloirs
+    let s85 = 0.6
+        * (1.0 + 0.5 * (rib(s, sd) - 0.5))
+        * (1.0 + 0.64 * s.worn)
+        * (1.0 - 0.3 * convex(s.conv));
     let warm_wet = smoothc(18.0, 22.0, t) * smoothc(1300.0, 1800.0, p);
     // cold lowlands (permafrost plains) stay covered far colder than cold mountains
     let pf_low = smoothc(-1.5, -5.0, t0) * smoothc(0.6, 0.25, at(&g.relief));

@@ -728,7 +728,19 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // again (user, 10 Dec: scree takes the rest): faces from 49° on high-mountain rock, 50°
       // on other rock
       const alp = cv.A && cv.A[k] > 64;
-      if ((rocky && sl >= (alp ? 1.15 : 1.2)) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
+      // where faces stand (review E2, the user's mountain maps of 13 Dec, Proposed): sooner on
+      // convex ground (crests, spurs, rims, the lips of valley sides), later in hollows; and
+      // broken down the fall line into ribs between couloirs of scree
+      let fk = 1;
+      if (rocky && sl >= 0.8) {
+        const r = 60 / mPx, h0 = hs(px, py);
+        let m = 0; for (let t = 0; t < 8; t++) m += hs(px + Math.cos(t * Math.PI / 4) * r, py + Math.sin(t * Math.PI / 4) * r);
+        const cvx = (h0 - m / 8) * 1000, cf = Math.max(-1, Math.min(1, cvx / 5));
+        const ux = gx / sl, uy = gy / sl, wx = (cv.x0 + px * kmPx), wy = (cv.y0 + py * kmPx);
+        const rib = fbm((-wx * uy + wy * ux) / 0.05, (wx * ux + wy * uy) / 0.2, 2951, 2);
+        fk = (1 - 0.3 * cf) * (0.7 + 0.7 * rib);
+      }
+      if ((rocky && sl >= (alp ? 1.15 : 1.2) * fk) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
     }
     // soft borders: the mask blurred over ~10 m, kept above one half
     const rad = Math.max(1, Math.round(5 / mPx));
