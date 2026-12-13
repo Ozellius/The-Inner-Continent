@@ -800,3 +800,4 @@ Section "Seasons, night and light (16 Nov, proposal)" laid as suggestions just a
 - 13 Dec (354): User: alpine grass counts as semi-solid ground in the cliff rule (so it may cover slopes of 45° to 68°). Design reference and end-review item E1.
 - 13 Dec (355): User gave maps of crystalline jungle mountains and a yungas-to-Amazon mountain front, for later; added to the end review as E10 (inspiration only, maps kept local).
 - 13 Dec (356): User gave maps of hard-to-soft terrain transitions in dry country (mountain fronts on piedmonts, hogbacks out of basins, fault fronts with fans, plateau against peaks), for later; added to the end review as A10 (inspiration only, maps kept local).
+- 13 Dec (357): User gave maps of desert rock structures (escarpment round a fold nose, plateau escarpment with canyons behind, loess-like gullied plateau), for later; added to the end review as E11 (inspiration only, maps kept local).
