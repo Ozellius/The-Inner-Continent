@@ -107,26 +107,36 @@ fn chamfer(src: &[Option<f32>], nx: usize, ny: usize) -> (Vec<f32>, Vec<f32>) {
     (d, v)
 }
 
-/// Sums over a (2 WIN + 1)² window, from an integral image.
+/// Sums over a window as wide as a (2 WIN + 1)² square, but round: three box means of the same
+/// spread (near a Gaussian), scaled to the square's count. (Q1 review, 13 Dec: with a square
+/// window the edge where the count crossed its threshold ran in ruler-straight lines along the
+/// square's sides.)
 fn window_sum(v: &[f64], nx: usize, ny: usize) -> Vec<f64> {
-    let mut s = vec![0.0; (nx + 1) * (ny + 1)];
-    for j in 0..ny {
-        let mut row = 0.0;
-        for i in 0..nx {
-            row += v[j * nx + i];
-            s[(j + 1) * (nx + 1) + i + 1] = s[j * (nx + 1) + i + 1] + row;
+    // three boxes of radius r spread as far as one of radius WIN: r (r + 1) = WIN (WIN + 1) / 3
+    let w = WIN as f64;
+    let r = ((-1.0 + (1.0 + 4.0 * w * (w + 1.0) / 3.0).sqrt()) / 2.0).round() as usize;
+    let pass = |v: &[f64], horiz: bool| -> Vec<f64> {
+        let mut o = vec![0.0; nx * ny];
+        let (len, lines) = if horiz { (nx, ny) } else { (ny, nx) };
+        let idx = |line: usize, t: usize| if horiz { line * nx + t } else { t * nx + line };
+        for line in 0..lines {
+            let mut pre = vec![0.0; len + 1];
+            for t in 0..len {
+                pre[t + 1] = pre[t] + v[idx(line, t)];
+            }
+            for t in 0..len {
+                let (a, b) = (t.saturating_sub(r), (t + r + 1).min(len));
+                o[idx(line, t)] = (pre[b] - pre[a]) / (b - a) as f64;
+            }
         }
+        o
+    };
+    let mut m = v.to_vec();
+    for _ in 0..3 {
+        m = pass(&pass(&m, true), false);
     }
-    let mut o = vec![0.0; nx * ny];
-    for j in 0..ny {
-        let (b0, b1) = (j.saturating_sub(WIN), (j + WIN + 1).min(ny));
-        for i in 0..nx {
-            let (a0, a1) = (i.saturating_sub(WIN), (i + WIN + 1).min(nx));
-            o[j * nx + i] = s[b1 * (nx + 1) + a1] - s[b0 * (nx + 1) + a1] - s[b1 * (nx + 1) + a0]
-                + s[b0 * (nx + 1) + a0];
-        }
-    }
-    o
+    let area = ((2 * WIN + 1) * (2 * WIN + 1)) as f64;
+    m.iter().map(|&a| a * area).collect()
 }
 
 /// Height quantiles (m) of the 100 m ground within 2 km, on a 0.5 km lattice of world points
@@ -162,8 +172,13 @@ impl Quant {
                 );
                 let (ci, cj) = ((x / gk) as i64, (y / gk) as i64);
                 buf.clear();
+                // (a disc, not a square: on a near-flat plateau the low-ground test followed the
+                // square's sides in ruler-straight edges, Q1 review 13 Dec)
                 for jj in (cj - r).max(0)..(cj + r + 1).min(g.n as i64) {
                     for ii in (ci - r).max(0)..(ci + r + 1).min(g.n as i64) {
+                        if (ii - ci) * (ii - ci) + (jj - cj) * (jj - cj) > r * r {
+                            continue;
+                        }
                         buf.push(g.e[jj as usize * g.n + ii as usize]);
                     }
                 }
@@ -412,8 +427,22 @@ pub fn build(
             clim
         };
         let (q50, q08, _, _) = quant.at(x, y);
-        let low_r = smoothc(q50, q08, f[k]);
-        let relief = 1000.0 * at(&g.relief, x, y);
+        // (its edge wavers by about 1.5 m, so on near-flat ground it wanders in patches)
+        let low_r = smoothc(
+            q50,
+            q08,
+            f[k] + 3.0 * (fbm(x / 0.5, y / 0.5, sd + 2131.0, 3) - 0.5),
+        );
+        // (the 100 m relief is measured over square windows, so where the marsh's relief limit
+        // decided, the marsh ended in ruler-straight lines: read at a warped place, about 400 m
+        // off and more, with its limit wavering; Q1 review, 13 Dec)
+        let relief = 1000.0
+            * at(
+                &g.relief,
+                x + 1.4 * (fbm(x / 1.2, y / 1.2, sd + 2132.0, 3) - 0.5),
+                y + 1.4 * (fbm(x / 1.2 + 7.0, y / 1.2, sd + 2133.0, 3) - 0.5),
+            )
+            + 45.0 * (fbm(x / 0.4, y / 0.4, sd + 2134.0, 3) - 0.5);
         if dbg {
             st[0] += 1;
             st[1] += usize::from(flat > 0.5);

@@ -11,6 +11,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | Step | Group | Scale | Terrain | Items |
 |---|---|---|---|---|
 | 0 | Quick checks | all | all | done |
+| 0b | Q. Quick-review image set (after the landscape units) | all | all | 6 |
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 0 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
@@ -58,6 +59,19 @@ Checked by Claude on one picture each; the user has not reviewed the pictures.
 | 0.7 | Badlands in a wetter world | Look right, closed | W38 |
 | 0.8 | Lagoon marsh, lagoons by sea cliffs | Fixed where checked, closed | W69 |
 | 0.9 | Ice share of the -2 °C world | About 35% of the land (16 sample places), not 13%: D6 | W9 |
+
+## Q. Quick-review image set (13 Dec)
+
+Asked by the user with the landscape-unit rework (TRANSMISSION 345): one picture per landmark, landscape unit and biome, plus random windows, each with a title, a scale bar, the units and vegetation present and a locator map. Catalogue: `tools/parity/review_set.tsv` (written by `tools/parity/review_find.py`, fixed windows in its `FIXED` list); pictures: `py tools/parity/review_set.py tools/parity/review_set.tsv <out dir> --random=6 --seed=13`. Findings from the first full set:
+
+| # | To fix | Terrain | Where | Was |
+|---|---|---|---|---|
+| Q1 | Done (TRANSMISSION 350): a wetland with ruler-straight edges (west and north sides). Cause: the marsh's relief limit read the 100 m relief, measured over square windows. | savanna plain | Savanna G2 72 58 (6 km) | done |
+| Q2 | A dead-straight double river channel between two lakes. | cold glacial plain | Cold 83 29 (4 km) | new |
+| Q3 | The glacial unit is undercounted under today's ice: the unit map counts only ground the ice carved, so ice caps show as other units. | glaciers | Cold G2 40 82 (8 km) | new |
+| Q4 | The "big river with islands" window shows no island, and the alluvial-fan window shows no visible fan: the catalogue picks the wrong windows, or the features are too faint. | rivers | Flat temperate; Temperate 0 | new |
+| Q5 | Wet canyons and gorges (the user's barranca and tropical-gorge maps): a wet canyon-country style was tried and dropped (TRANSMISSION 348); deep forested gorges should come from the river gorges instead. | wet uplands | any wet world with raised plateaus | new |
+| Q6 | Done: Desert G2's canyon country had no canyon; wide canyon floors had square-stepped contours (TRANSMISSION 349). | canyon country | Desert G2 56 46 (8 km), 56 48 (3 km) | done |
 
 ## A. Where things go, and how regions meet
 
