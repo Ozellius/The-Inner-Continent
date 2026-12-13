@@ -21,7 +21,7 @@ const CLIFF = 1.68, CLIFF_V = 2.0;
 // rock hatching slopes, absolute so tiles stay seamless: the Atlas uses sheet quantiles (s50, s85 = q88 >= 0.55, s95 = q96 >= 0.8,
 // cliffs above 1.05 s95, no contours above q98.5); these are those quantiles measured on 20 m mountain windows (T14, T20, 5 Dec)
 const S50 = 0.7, S85 = 1.3, S95 = 1.6;
-const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23, G_LAVA = 8, G_ASH = 11;
+const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23, G_LAVA = 8, G_ASH = 11, G_SNOW = 7;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10, V_MANG = 11, G_MUD = 24;
 const F_CONIFER = 1, F_TROPICAL = 2, F_THORN = 3;
 
@@ -170,6 +170,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_SALT) return C.salt; // salt pan floor (as drawn on the Atlas render)
     if (g === G_BAD) return badPalAt(k, wx, wy)[0]; // bare badland clay, in its colour set (Atlas pals)
     if (g === G_SAND || g === G_BEACH) return C.sand;
+    if (g === G_SNOW) return [246, 249, 251]; // late snow in tundra gullies (review D7)
     if (g === G_LAP) return C.rock; // karst pavement: bare limestone (Atlas rock fill)
     if (g === G_LAVA) return [201, 193, 186]; // fresh lava (Atlas #C9C1BA)
     if (g === G_ASH) return [214, 211, 203]; // lahar floors and ash flats (Atlas #D6D3CB)
@@ -343,7 +344,8 @@ export function drawCover(cv, rivers, count, opts = {}) {
       c = seasonal(c, k, px, py, wx, wy);
       // rock borders blended (user, 5 Dec): a second sample, frayed wider by a two-scale noise,
       // half mixed in where rock meets another ground, so the frontier reads as a noisy blend
-      if (!isForest(k)) {
+      // (late snow keeps a crisp edge, like the ice, review D7)
+      if (!isForest(k) && G[landOf[k]] !== G_SNOW) {
         const f2 = (s3) => ((vnoise(px / (scale * 1.6), py / (scale * 1.6), s3) - 0.5) * 2.2 + (vnoise(px / (scale * 0.45), py / (scale * 0.45), s3 + 1) - 0.5) * 0.8) * scale;
         const k2 = cellAt(px + f2(31), py + f2(33)), g1 = G[landOf[k]], g2 = G[landOf[k2]];
         const rk = (g) => g === G_ROCK || g === G_SCREE;
@@ -356,7 +358,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
           for (let t4 = 0; t4 < 4; t4++) {
             const an = t4 * Math.PI / 2 + 0.6, r4 = scale * (1.2 + 0.8 * vnoise(px / (scale * 0.9), py / (scale * 0.9), 40 + t4));
             const k3 = cellAt(px + Math.cos(an) * r4 + f2(41 + t4) * 0.5, py + Math.sin(an) * r4 + f2(45 + t4) * 0.5);
-            if (k3 === k || isWater(k3) || isForest(k3) || isIce(k3) || G[landOf[k3]] === G_BAD || G[landOf[k3]] === G_ROCK) continue;
+            if (k3 === k || isWater(k3) || isForest(k3) || isIce(k3) || G[landOf[k3]] === G_BAD || G[landOf[k3]] === G_ROCK || G[landOf[k3]] === G_SNOW) continue;
             const b3 = base(k3, wx, wy); acc[0] += b3[0]; acc[1] += b3[1]; acc[2] += b3[2]; nw++;
           }
           if (nw > 1) c = mix(c, acc.map((v) => v / nw), 0.6);

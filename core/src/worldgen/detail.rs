@@ -2233,6 +2233,7 @@ fn clear_flags(c: &mut CellOut) {
     c.bad = 0;
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
+    c.tmark = 0;
     c.debris = false;
     c.outwash = false;
 }

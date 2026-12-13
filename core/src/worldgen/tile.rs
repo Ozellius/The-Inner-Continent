@@ -240,6 +240,7 @@ pub fn window_with(
             s.bad = o.bad != 0 && o.bad != super::badlands::FLOOR;
             s.bad_floor = o.bad == super::badlands::FLOOR;
             s.polygons = o.polygons;
+            s.tmark = o.tmark;
             s.debris = o.debris;
             s.outwash = o.outwash;
             s.dune = f64::from(o.dune);
@@ -364,6 +365,7 @@ pub fn site(
         bad: false,
         bad_floor: false,
         polygons: false,
+        tmark: 0,
         debris: false,
         outwash: false,
         dune: 0.0,
@@ -717,6 +719,8 @@ pub struct CellOut {
     /// Tilted-bed coordinate on badland clay, or `badlands::NO_BED`.
     pub badu: f32,
     pub polygons: bool,
+    /// A tundra mark (`cold::BLOWOUT`, `cold::SNOWBED` or 0, review D7).
+    pub tmark: u8,
     /// A debris band on the ice; outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
@@ -793,6 +797,7 @@ pub fn cell_stage(
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: false,
+        tmark: 0,
         debris: false,
         outwash: false,
         dune: 0.0,
@@ -1216,6 +1221,11 @@ pub fn cell_stage(
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,
+        tmark: if water == DRY && ca.ice == 0 {
+            super::cold::tundra(&lf.cold, g, x, y).2
+        } else {
+            0
+        },
         debris: ca.debris && water == DRY && ca.ice == 1,
         outwash: ca.outwash && water == DRY && ca.ice == 0,
         dune: if water == DRY { da.dune as f32 } else { 0.0 },

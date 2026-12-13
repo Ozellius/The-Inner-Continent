@@ -30,6 +30,8 @@ pub const G_BOULDERS: u8 = 3;
 pub const G_GRAVEL: u8 = 4;
 pub const G_MARSH: u8 = 5;
 pub const G_SAND: u8 = 6;
+/// Snow lying on after the winter (late snow in tundra gullies, review D7).
+pub const G_SNOW: u8 = 7;
 pub const G_ICE: u8 = 14;
 pub const G_ICEFALL: u8 = 15;
 pub const G_MORAINE: u8 = 16;
@@ -226,6 +228,8 @@ pub struct Site {
     /// Sand gathered behind a rock ridge, m (2c-4b rocky desert).
     pub tail: f64,
     pub polygons: bool,
+    /// A tundra mark (`cold::BLOWOUT`, `cold::SNOWBED` or 0, review D7).
+    pub tmark: u8,
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
@@ -498,6 +502,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         }
     } else if s.drained || s.swamp {
         G_MARSH
+    } else if s.tmark == super::cold::SNOWBED {
+        G_SNOW
+    } else if s.tmark == super::cold::BLOWOUT {
+        G_SAND
     } else if marsh_m > 0.0 {
         if t0 < 4.0 { G_BOG } else { G_MARSH }
     } else if beach_m > 0.0 {
@@ -571,7 +579,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     }
     if matches!(
         ground,
-        G_ROCK | G_BEACH | G_SAND | G_GRAVEL | G_SALT | G_BAD | G_LAP | G_LAVA | G_ASH
+        G_ROCK | G_BEACH | G_SAND | G_SNOW | G_GRAVEL | G_SALT | G_BAD | G_LAP | G_LAVA | G_ASH
     ) || s.wet_cell
     {
         return Cover::bare(ground);
@@ -873,6 +881,7 @@ mod tests {
             (G_FAN, "fan"),
             (G_MARSH, "marsh"),
             (G_SAND, "sand"),
+            (G_SNOW, "snow"),
             (G_WATER, "water"),
             (G_BEACH, "beach"),
             (G_MUD, "mud"),
