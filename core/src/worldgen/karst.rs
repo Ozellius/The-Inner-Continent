@@ -54,18 +54,63 @@ pub fn tower_k(g: &Global, x: f64, y: f64) -> f64 {
     lime_share(g, x, y) * k * g.units.share_soft(super::units::TOWER_IN, x, y)
 }
 
-/// The height the towers add at (x, y), km, on limestone (`rock`), with the water gaps.
+/// Cone karst strength at (x, y) (landscape units, TRANSMISSION 345; Proposed): a karst upland
+/// under hot, heavy rain weathers into packed rounded cones on a common rock base (cockpit or
+/// peak-cluster karst), where a low plain near base level grows towers instead. The warmth is
+/// read at the ground's real height.
+pub fn cone_k(g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let t =
+        cubic(&g.t, g.n, fx, fy) - 6.5 * (cubic(&g.e, g.n, fx, fy) - cubic(&g.t_at, g.n, fx, fy));
+    let p = cubic(&g.p, g.n, fx, fy);
+    let k = smoothc(17.0, 21.0, t) * smoothc(1300.0, 1900.0, p);
+    if k <= 0.0 {
+        return 0.0;
+    }
+    lime_share(g, x, y) * k * g.units.share_soft(CONE_IN, x, y)
+}
+
+const CONE_IN: u16 = super::units::set(&[super::units::KARST]);
+/// Cone spacing, km: packed closer than towers, their feet touching.
+const CONE_STEP: f64 = 0.22;
+
+/// The height the towers (or cones) add at (x, y), km, on limestone (`rock`), with the water
+/// gaps.
 pub fn tower(g: &Global, net: &Network, x: f64, y: f64, rock: u8, sd: f64) -> f64 {
     if rock != v2::LIMESTONE {
         return 0.0;
     }
+    let mut add = 0.0f64;
+    // cones: rounded, 70 to 130 m across in radius, 40 to 100 m high, steepest at mid-height
+    let ck = cone_k(g, x, y);
+    if ck > 0.08 {
+        let s = sd + 1220.0;
+        let (gi, gj) = ((x / CONE_STEP).floor(), (y / CONE_STEP).floor());
+        for dj in -1..=1 {
+            for di in -1..=1 {
+                let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
+                let cx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.7) * CONE_STEP;
+                let cy = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.7) * CONE_STEP;
+                let r = 0.07 + 0.06 * h2(i, j, s + 2.0);
+                let d = (x - cx).hypot(y - cy);
+                if d < r {
+                    let ch = (0.04 + 0.06 * h2(i, j, s + 3.0)) * ck;
+                    let q = 1.0 - (d / r) * (d / r);
+                    add = add.max(ch * q * q.sqrt());
+                }
+            }
+        }
+    }
     let tk = tower_k(g, x, y);
     if tk <= 0.08 {
-        return 0.0;
+        if add > 0.0 {
+            add *= 1.0 - super::landforms::gap(g, net, x, y, add);
+        }
+        return add;
     }
     let s = sd + 1200.0;
     let (gi, gj) = ((x / TOWER_STEP).floor(), (y / TOWER_STEP).floor());
-    let mut add = 0.0f64;
     for dj in -1..=1 {
         for di in -1..=1 {
             let (i, j) = (gi + f64::from(di), gj + f64::from(dj));

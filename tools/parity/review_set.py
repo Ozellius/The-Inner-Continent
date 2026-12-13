@@ -123,7 +123,7 @@ def sheet(title, code, x0, y0, km, out):
     bar(dr, pic.width - 260, pic.height + 30, pic.width, km, fs)
     px0 = pic.width + 16
     y = 12
-    dr.text((px0, y), code, fill=(60, 60, 60), font=fs)
+    dr.text((px0, y), code, fill=(60, 60, 60), font=font(10))
     y += 18
     dr.text((px0, y), f"window {x0:g}, {y0:g} km, {km:g} km across", fill=(60, 60, 60), font=fs)
     y += 30
