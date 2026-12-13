@@ -6,9 +6,9 @@ Ice-polished knobs (roches moutonnees) (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_A
 Braided river (Temperate 0 2)	G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5	39	40	4
 Floodplain river (Cool flat)	G3_S100_R1_T7_P900_C1_W1_Astable_D0.6_Y0.5	89	54	6
 Meanders and oxbows (Cold)	G3_S100_R3_T0_P700_C1_W1_Acollision_D0.6_Y0.5	90	14	3
-Big river with islands (Flat temperate)	G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5	84	60	6
+Big river with islands (Hot wet)	G3_S108_R1_T27_P2400_C1_W3_Astable_D0.6_Y0.5	60	0	12
 Gorge (Karst G2)	G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5	63	67	3
-Alluvial fan (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	56	77	3
+Alluvial fan (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	57	32	3
 Stratovolcano (Volcano G2)	G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5	55	30	12
 Caldera (Volcano G2)	G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5	57	35	16
 Cinder cones (Volcano G2)	G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5	76	20	4

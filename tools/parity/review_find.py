@@ -43,6 +43,7 @@ NAMES = {
     "G3_S100_R1_T12_P700_C1_W6_Astable_D0.6_Y0.5": "Flat temperate 2",
     "G3_S100_R1_T25_P2400_C1_W6_Astable_D0.6_Y0.5": "Flat tropical",
     "G3_S100_R1_T7_P900_C1_W1_Astable_D0.6_Y0.5": "Cool flat",
+    "G3_S108_R1_T27_P2400_C1_W3_Astable_D0.6_Y0.5": "Hot wet",
 }
 BY_NAME = {v: k for k, v in NAMES.items()}
 
@@ -55,9 +56,7 @@ LISTED = [
     ("Braided river", r"^stretch braided gravel floor (?P<x>[\d.]+) (?P<y>[\d.]+)", 4),
     ("Floodplain river", r"^stretch floodplain (?P<x>[\d.]+) (?P<y>[\d.]+)", 6),
     ("Meanders and oxbows", r"^oxbow (?P<x>[\d.]+) (?P<y>[\d.]+)", 3),
-    ("Big river with islands", r"^island (?P<x>[\d.]+) (?P<y>[\d.]+)", 6),
     ("Gorge", r"^gorge (?P<x>[\d.]+) (?P<y>[\d.]+)", 3),
-    ("Alluvial fan", r"fan (?P<x>[\d.]+) (?P<y>[\d.]+) radius", 3),
     ("Stratovolcano", r"^vent Strato\w* .*at (?P<x>[\d.]+) (?P<y>[\d.]+)", 12),
     ("Caldera", r"^vent Caldera .*at (?P<x>[\d.]+) (?P<y>[\d.]+)", 16),
     ("Cinder cones", r"^vent Cone .*at (?P<x>[\d.]+) (?P<y>[\d.]+)", 4),
@@ -112,6 +111,9 @@ FIXED = [
     ("Ice cap and outlet glaciers", "Cold G2", 40, 82, 8),
     ("Side canyons, close", "Warm G2", 64, 47, 3),
     ("Cone karst", "Karst G2", 15, 59, 4),
+    # (Q4 review: the listing's first island or fan lay where neither showed)
+    ("Big river with islands", "Hot wet", 60, 0, 12),
+    ("Alluvial fan", "Temperate 0", 57, 32, 3),
 ]
 
 
