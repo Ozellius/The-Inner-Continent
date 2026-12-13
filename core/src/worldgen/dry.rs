@@ -168,7 +168,13 @@ pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     // stand where the climate is mild and the ground was never under ice
     let geo = g.geo.at(x, y);
     let mild = smoothc(-1.0, 5.0, cubic(&g.t, n, fx, fy)) * (1.0 - smoothc(0.2, 0.6, geo.till));
-    dry * rock * hilly * sand * mild * smoothc(0.8, 1.4, base + 0.3 * rel)
+    // never where the landscape unit contradicts it (TRANSMISSION 345)
+    dry * rock
+        * hilly
+        * sand
+        * mild
+        * smoothc(0.8, 1.4, base + 0.3 * rel)
+        * g.units.share_soft(super::units::CANYON_IN, x, y)
 }
 
 /// Badland strength at (x, y) (Atlas badK, ~3198: soft rock × dry × some relief; the full
@@ -192,7 +198,12 @@ pub fn badland_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     let rel = 1000.0 * cubic(&g.relief, n, x / gk - 0.5, y / gk - 0.5);
     let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0);
     let cany = 1.0 - smoothc(0.15, 0.3, canyon_k(d, g, x, y));
-    soft * dry * smoothc(40.0, 200.0, rel) * sand * cany
+    // never where the landscape unit contradicts it (TRANSMISSION 345)
+    soft * dry
+        * smoothc(40.0, 200.0, rel)
+        * sand
+        * cany
+        * g.units.share_soft(super::units::BADLAND_IN, x, y)
 }
 
 /// How deep canyons cut at (x, y), km (Atlas: relief/2 + 80 m, 80 to 260 m, × strength).

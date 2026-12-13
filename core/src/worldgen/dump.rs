@@ -68,7 +68,7 @@ pub fn write(world: &World, dir: &Path) -> std::io::Result<()> {
 }
 
 /// Writes the global pass (100 m) to a folder: meta.json (n, metres per cell) and raw
-/// little-endian grids: e, area, q (.f32), sea, lith, lake (.u8), down (.i32).
+/// little-endian grids: e, area, q (.f32), sea, lith, lake, unit (.u8), down (.i32).
 pub fn write_global(g: &super::global::Global, dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
     for (name, grid) in [
@@ -86,6 +86,7 @@ pub fn write_global(g: &super::global::Global, dir: &Path) -> std::io::Result<()
     fs::write(dir.join("sea.u8"), &g.sea)?;
     fs::write(dir.join("lith.u8"), &g.lith)?;
     fs::write(dir.join("lake.u8"), &g.lake)?;
+    fs::write(dir.join("unit.u8"), &g.units.kind)?;
     fs::write(
         dir.join("down.i32"),
         g.down

@@ -50,7 +50,8 @@ pub fn tower_k(g: &Global, x: f64, y: f64) -> f64 {
     if k <= 0.0 {
         return 0.0;
     }
-    lime_share(g, x, y) * k
+    // only in a tower-karst plain (landscape units, TRANSMISSION 345): never on a high ridge
+    lime_share(g, x, y) * k * g.units.share_soft(super::units::TOWER_IN, x, y)
 }
 
 /// The height the towers add at (x, y), km, on limestone (`rock`), with the water gaps.
@@ -70,6 +71,11 @@ pub fn tower(g: &Global, net: &Network, x: f64, y: f64, rock: u8, sd: f64) -> f6
             let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
             let tx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.8) * TOWER_STEP;
             let ty = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.8) * TOWER_STEP;
+            // at the plain's edge the towers thin out to scattered outliers
+            let unit = g.units.share_soft(super::units::TOWER_IN, tx, ty);
+            if h2(i, j, s + 5.0) > 1.6 * unit {
+                continue;
+            }
             let r = 0.08 + 0.08 * h2(i, j, s + 2.0);
             let d = (x - tx).hypot(y - ty);
             if d < r {

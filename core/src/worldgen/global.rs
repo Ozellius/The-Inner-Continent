@@ -99,6 +99,9 @@ pub struct Global {
     pub glac: Vec<f32>,
     /// Volcanoes at their real size and the lava flows of the young ones (2c-4d).
     pub volc: super::volcano::Volc,
+    /// Landscape units (TRANSMISSION 345): regions that follow the drainage, one terrain style
+    /// each, which the landform builders ask.
+    pub units: super::units::Units,
     /// The volcanoes' radial ravines sampled at 100 m, km deep: in the surface, so rivers are
     /// traced down them; the tiles swap this sampling for the exact ravines.
     pub vrav: Vec<f32>,
@@ -972,8 +975,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let geo = super::geology::Geology::build(
         n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &vents,
     );
-    Global {
+    let mut g = Global {
         geo,
+        units: super::units::Units::default(),
         volc: super::volcano::Volc::new(vents, flows),
         n,
         m: gk * 1000.0,
@@ -1005,7 +1009,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         fold_c: folds.c,
         flat: folds.flat,
         glac,
-    }
+    };
+    g.units = super::units::build(&g, sd);
+    g
 }
 
 #[cfg(test)]

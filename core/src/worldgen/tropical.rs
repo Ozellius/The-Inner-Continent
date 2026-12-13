@@ -20,6 +20,8 @@ pub fn k(g: &Global, x: f64, y: f64) -> f64 {
         * smoothc(1400.0, 2000.0, at(&g.p))
         * smoothc(700.0, 300.0, rel)
         * allow(Feature::MultiConvex, &g.geo.at(x, y))
+        // only in dome country (landscape units, TRANSMISSION 345)
+        * g.units.share_soft(super::units::DOMES_IN, x, y)
 }
 
 /// `k` with a ragged edge (user, 12 Dec: the domes' country showed as a round patch): the

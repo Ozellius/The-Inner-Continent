@@ -434,7 +434,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // savanna (2c-4f): a seasonal stream from 1 m wide is a sand river, its sand bed reaching
     // a channel's width, at least 20 m, beyond each bank (Atlas sandBed: about 45 m wide);
     // trampled bare ground by a waterhole
-    let sav = super::savanna::mask(t0, p);
+    // (its edge wanders in patches of about 1.2 km and 300 m: a threshold on the smooth climate
+    // fields drew straight lines, TRANSMISSION 345)
+    let sav = super::savanna::mask(t0, p)
+        + 0.35 * (fbm(x / 1.2, y / 1.2, sd + 2114.0, 3) - 0.5)
+        + 0.15 * (fbm(x / 0.3, y / 0.3, sd + 2115.0, 2) - 0.5);
     let sand_bed = sav > 0.5
         && s.seas_w >= super::savanna::SAND_RIVER_W
         && s.seas_d < (s.seas_w / 1000.0).max(0.02)
@@ -717,6 +721,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
             form: F_CONIFER,
         };
     }
+    // rainforest against other forest (landscape units, TRANSMISSION 345): before, a plain
+    // threshold (over 20 °C and 1,500 mm) on smooth climate fields drew a long straight border.
+    // Now a margin, tipped by the ground (rainforest follows the streams out into drier
+    // country, and thins out first on steep slopes) and by patches of about 1 km and 250 m,
+    // so the two interfinger over a band a few km wide that follows the terrain
+    let rain_m = ((t - 20.0) / 1.5).min((p - 1500.0) / 250.0) + 0.7 * smoothc(0.15, 0.03, s.any_d)
+        - 0.5 * smoothc(0.25, 0.6, s.slope)
+        + 1.3 * (fbm(x / 1.0, y / 1.0, sd + 2111.0, 3) - 0.5)
+        + 0.6 * (fbm(x / 0.25, y / 0.25, sd + 2112.0, 2) - 0.5);
     if for_m > 0.0 || (marsh_m > 0.0 && for_m > -0.5 && t > 16.0 && p > 1400.0) {
         // density falls towards the edge: the outer belt is open woodland
         let d0 = ((p - 250.0) / 750.0).clamp(0.3, 1.0)
@@ -727,7 +740,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         let d = if s.fan { d * 0.55 } else { d };
         let v = if matches!(ground, G_MARSH | G_BOG) {
             V_SWAMPFOREST
-        } else if t > 20.0 && p > 1500.0 {
+        } else if rain_m > 0.0 {
             V_RAINFOREST
         } else if t - tl < 0.7 && t0 - t > 3.0 {
             V_KRUMMHOLZ
@@ -736,6 +749,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         };
         let ty = &veg_types()[v as usize];
         let form = if v == V_KRUMMHOLZ { F_CONIFER } else { form };
+        // rainforest has its own range (its table minimum is above most forest densities, so
+        // it showed as one flat tint): thinner at its edge and on steep slopes, closed deeper in
+        let d = if v == V_RAINFOREST {
+            0.72 + 0.26
+                * (0.5 * smoothc(0.0, 2.0, rain_m) + 0.5 * fbm(x / 0.4, y / 0.4, sd + 2113.0, 3))
+                * (1.0 - 0.4 * smoothc(0.3, 0.7, s.slope))
+        } else {
+            d
+        };
         return Cover {
             ground,
             veg: v,
