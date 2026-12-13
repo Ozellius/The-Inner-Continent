@@ -16,7 +16,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
-| 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 9 |
+| 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills | 10 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands, dunes | 6 |
 | 7 | G. Map drawing | drawing only | all | 8 |
 
@@ -137,6 +137,7 @@ Place scale. Mechanic: one rule turns steep ground into cliffs and bare rock eve
 | E7 | Karst shapes still missing: pitted bare plateaus (polygonal karst), dry valleys cut into the relief | karst | limestone windows | W44 (part) |
 | E8 | High walls are too smooth: few gullies and spurs | high mountains | Warm G2 40 71 (5 km) | W19 |
 | E9 | Scree cones: rounded rather than fan-shaped; none under the biggest walls, whose foot is too steep | cliffs | Temperate 0 60 81 (2 km); Temperate 0 2 70 60 (8 km) | new |
+| E10 | **Crystalline jungle mountains** (user, 13 Dec, TRANSMISSION 355). Inspiration (user maps, local only): hot wet mountains on crystalline rock, 500 to 2,000 m, are packed knife-edge ridges and deep V ravines with no flat ground, branching spurs and a fine gully comb on every slope; and a mountain front (yungas to Amazon) where steep forested spurs end abruptly on a flat plain with meandering streams, swamps and lakes. Check today's hot wet crystalline mountains against this; change only what differs. | tropical mountains | Hot wet, Karst G2 crystalline windows | new |
 
 ## F. Ground cover and seasons
 
