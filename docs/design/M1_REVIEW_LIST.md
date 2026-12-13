@@ -14,7 +14,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 | 0b | Q. Quick-review image set (after the landscape units) | all | all | done (open items moved to D and E) |
 | 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 1 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
-| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
+| 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 11 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost, tundra | 10 |
 | 5 | E. Cliffs and rock | place (20 m to 1 km) | mountains, mesas, karst, badlands, tropical hills, wet gorges | 13 |
 | 6 | F. Ground cover and seasons | place | pastures, mires, coasts, badlands, dunes | 6 |
@@ -112,6 +112,7 @@ Valley scale. Mechanic: the course of rivers, and the ground they shape.
 | C9 | The biggest lowland rivers lost some bends when bends were varied: check against C1 | lowland | Flat temperate 2 64 44 (4 km) | new; fixed, Proposed (331): big rivers no longer straighten at every junction; see Flat temperate 2 58 38 (12 km) |
 | C10 | **Braided rivers** (user, 12 Dec): the Atlas render (`07_braided.png`) is a floor only. Inspiration (user screenshots of 12 Dec, French Guiana (local only, not in the repo: map copyright), inspiration, not to copy): a pale gravel and sand ribbon 50 to 150 m wide wandering through forest, its threads splitting round bars; and at the large end a belt several km wide of dark channels splitting and joining round long, lens-shaped, vegetated islands. Check floor width, threads, bars, at 4 and 12 km | gravel floors below mountains; big lowland rivers | find with the valley-style report | new; gravel ribbons fixed, Proposed (332): Temperate 51 10, Temperate W2 39 40 (4 km); the km-wide belts wait on C11; bed ends taper instead of a round cap, Proposed (333) |
 | C11 | **Large rivers** (user, 12 Dec; see TRANSMISSION 294, width): big lowland and jungle rivers 300 m to over 1 km wide, gentle bends, long lens-shaped islands 1 to 3 km long (forested, or swamp on a swampy plain) with side channels round them, forest or swamp to the water's edge. Inspiration (user screenshots of 12 Dec, French Guiana (local only, not in the repo: map copyright), inspiration, not to copy) | lowland, rainforest, savanna | Mangrove G2, Karst G2, Savanna G2 trunks (12 km) | wider inflow rivers (rare, 150 to 600 m) and lens islands with two arms on rivers from 40 m, Proposed (333); long islands past junctions, random spacing and series, banked arms, no edge rim, ragged dome country, Proposed (334): Hot wet G3_S108_R1_T27_P2400_C1_W3_Astable 78 12 (12 km), 83 17 (4 km), 60 0 (12 km) |
+| C12 | **Straight streams on even slopes.** Small streams run ruler-straight for 2 to 3 km, several side by side, across glacier forelands and even forested slopes (and one 3 km river below a glacier). Cause: they are routed on the 20 m ground and smoothed, and each line is held to its own carved cells, so on an even slope nothing bends them; a larger sway alone barely moves them (tried 13 Dec). Needs the routing to wander (gentle slope relief of a few hundred metres, or a wandering route). | slopes, forelands | Temperate 0 28 62 (5 km), 52 76 (4 km), 53 76 (6 km) | new |
 
 ## D. Glaciers and frozen ground
 
@@ -119,16 +120,16 @@ Valley scale. Mechanic: ice, and what it leaves.
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| D1 | **Icefalls.** No seracs or crevasse fields on steep ice; a short grey icefall stays where a big glacier comes down on a smaller one | glaciers | Temperate 0 52 76 (4 km) | W17, W74 |
-| D2 | Old moraine arcs are often broken pieces, and steep narrow valleys hardly show any | glacial valleys | Temperate 0 28 62 (5 km), 53 76 (6 km) | new |
-| D3 | No glacier tongues covered in grey rubble | big glaciers | any big loaded glacier | W16 |
-| D4 | Drained basins and pingos are hard to see; a small grey shard shows on the ice at a glacier end (Temperate 0 48 47 *) | permafrost | Cold G2 | W12 |
-| D5 | Small bumps and dents show on the ice; short bits of river start and stop along the ice edge | glaciers | Temperate 0 53 49 (5 km); Warm G2 41 72 (1 km) | W14, new |
-| D6 | A -2 °C world has about 35% of its land under ice: to judge | glaciers | Cold G2 44 86 (8 km) | W9 |
+| D1 | Closed (13 Dec, no change): steep ice shows crevasse fields and seracs; the short grey icefall no longer shows. | glaciers | Temperate 0 52 76 (4 km) | W17, W74 |
+| D2 | Closed (13 Dec, no change): the old arcs are there (120 on Temperate 0, 5 to 28 m high) and read as ridges across open valleys (Temperate 0 42 83, 3 km); under forest they show by shading only. | glacial valleys | Temperate 0 28 62 (5 km), 53 76 (6 km) | new |
+| D3 | Done (TRANSMISSION 363): a glacier carrying much rubble ends in a grey rubble-covered tongue, patchy at first and closed towards the snout, up to about 2.7 km long, with a hummocky surface (a few metres). | big glaciers | any big loaded glacier | W16 |
+| D4 | Shard closed (no longer shows). Drained basins and pingos wait for the user's permafrost references (R3). | permafrost | Cold G2 | W12 |
+| D5 | Closed (13 Dec, no change): no bumps or dents on the ice; streams meeting the ice edge are meltwater leaving it. | glaciers | Temperate 0 53 49 (5 km); Warm G2 41 72 (1 km) | W14, new |
+| D6 | To judge by the user. Claude's view: keep. A -2 °C world with 600 mm is ice-cap country (Svalbard, about -5 °C, is about 60% ice), and the cap with nunataks and outlet glaciers reads well (Cold G2 44 86, 8 km). | glaciers | Cold G2 44 86 (8 km) | W9 |
 | D7 | **Tundra relief** (user, 13 Dec, TRANSMISSION 358). Inspiration (user maps, local only): a very low tundra plain whose contours run in rounded lobes and low steps; an ice-scoured upland with low ridges all one way, one large lake with arms, peninsulas and islands, and scattered small round lakes; a flat shield with many-armed ragged lakes and a river that is a string of lakes and islands. Check today's cold plains and change only what differs. | tundra, cold plains | Cold G2, Cold, Flat cold | new |
-| D8 | Partly done (TRANSMISSION 351): a dead-straight double river channel between two lakes; braided rivers now keep their slow swing, but on a reach this short the swing fades at both ends, so it only bends slightly. | cold glacial plain | Cold 83 29 (4 km), 85 30 (2 km) | Q2 |
-| D9 | The glacial unit is undercounted under today's ice: the unit map counts only ground the ice carved, so ice caps show as other units. | glaciers | Cold G2 40 82 (8 km) | Q3 |
-| D10 | Ice-polished knobs show as pale blobs; the cirque barely reads at its window | glacial | Temperate 0 96 39 (2 km), Temperate 0 63 11 (3 km) | Q8 |
+| D8 | Moved to C12 (the same cause: straight courses on even ground). | cold glacial plain | Cold 83 29 (4 km), 85 30 (2 km) | Q2 |
+| D9 | Closed (13 Dec, no change): the unit map shows the style of the ground under the ice; no landform uses it while ice covers it, so the land is right. Only the unit map and diversity counts read it. | glaciers | Cold G2 40 82 (8 km) | Q3 |
+| D10 | Knobs done (TRANSMISSION 363): two to three times longer than wide along the old ice flow, 10 to 26 m high, steep down-ice, ragged outline; under forest they still read mostly as pale rock. Cirque closed: it reads as an old forested cirque, a curved head wall. | glacial | Temperate 0 96 39 (2 km), Temperate 0 63 11 (3 km) | Q8 |
 
 ## E. Cliffs and rock
 

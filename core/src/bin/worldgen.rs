@@ -413,6 +413,16 @@ fn main() -> ExitCode {
                 for q in &c.cirques {
                     println!("cirque {:.2} {:.2}", q.x, q.y);
                 }
+                for o in &c.olds {
+                    // the arc's crest point on the valley line, its radius and height
+                    println!(
+                        "oldarc {:.2} {:.2} {:.3} {:.0}",
+                        o.x + o.dx * o.r,
+                        o.y + o.dy * o.r,
+                        o.r,
+                        o.h * 1000.0
+                    );
+                }
                 for b in &c.basins {
                     println!(
                         "basin {} {:.2} {:.2}",

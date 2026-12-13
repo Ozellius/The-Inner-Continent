@@ -1900,6 +1900,24 @@ pub fn at(
         o.ice = if serac { 2 } else { 1 };
         (o.lo, o.hi) = (o.surf, o.surf);
         o.pond = None;
+        // a rubble-covered tongue (D3 review, 13 Dec, Proposed): a glacier carrying much rubble
+        // melts out of it near its end, which lies grey under the stones; the cover starts in
+        // scattered patches and closes towards the snout, longer the more rubble it carries
+        if let Some((p, _, _, _)) = near
+            && p.load > 0.35
+            && p.def < 0.0
+        {
+            let reach = (0.3 + 2.4 * (p.load - 0.35))
+                * (0.7 + 0.6 * h2(p.x * 9.0, p.y * 9.0, c.sd + 871.0));
+            let patchy = fbm(x / 0.12, y / 0.12, c.sd + 872.0, 3);
+            if p.de < reach * (0.55 + 0.9 * patchy) {
+                o.debris = true;
+                // melting unevenly under the stones, its surface is hummocky (a few metres)
+                let hum = fbm(x / 0.07, y / 0.07, c.sd + 873.0, 3) - 0.5;
+                o.surf += 0.008 * hum * smoothc(0.0, 0.1, p.de);
+                (o.lo, o.hi) = (o.surf, o.surf);
+            }
+        }
         // debris bands below glacier junctions
         for &q in &c.mindex[t] {
             let m = &c.medials[q as usize];

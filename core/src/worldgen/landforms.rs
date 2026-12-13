@@ -606,14 +606,16 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             continue;
         }
         let mut lf = blank(ROCHE, x, y);
-        lf.r = 0.07 + 0.04 * h2(i, j, s + 3.0);
-        lf.h = 0.008 + 0.006 * h2(i, j, s + 4.0);
+        // (D10 review, 13 Dec, Proposed: taller, so a contour rings them; they were 8 to 14 m
+        // and read as pale blobs)
+        lf.r = 0.07 + 0.05 * h2(i, j, s + 3.0);
+        lf.h = 0.010 + 0.016 * h2(i, j, s + 4.0);
         // the old ice flowed down the land (the 100 m surface, smoothed over 0.5 km)
         let hh = 0.5;
         let gx = field(g, &g.e, x + hh, y) - field(g, &g.e, x - hh, y);
         let gy = field(g, &g.e, x, y + hh) - field(g, &g.e, x, y - hh);
         lf.ang = atan2(-gy, -gx) + (h2(i, j, s + 5.0) - 0.5) * 0.6;
-        let reach = lf.r * 3.0;
+        let reach = lf.r * 4.0;
         lf.bbox = [x - reach, y - reach, x + reach, y + reach];
         push(&mut items, lf);
     }
@@ -835,16 +837,19 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
             )
         }
         _ => {
-            // roche moutonnee: gentle up-ice (u < 0), plucked and steep down-ice
+            // roche moutonnee: gentle up-ice (u < 0), plucked and steep down-ice; two to three
+            // times longer than wide along the old ice flow, with a ragged outline (D10 review,
+            // 13 Dec, Proposed: they were nearly round)
             let (ca, sa) = (cos(lf.ang), sin(lf.ang));
             let (dx, dy) = (x - lf.x, y - lf.y);
+            let nd = 0.25 * (fbm(x / 0.04, y / 0.04, sd + 885.0 + si, 2) - 0.5);
             let (u, w) = (dx * ca + dy * sa, -dx * sa + dy * ca);
             let pu = if u < 0.0 {
-                exp(-pow(u / (lf.r * 1.5), 2.0))
+                exp(-pow(u / (lf.r * 2.2), 2.0))
             } else {
-                exp(-pow(u / (lf.r * 0.45), 4.0))
+                exp(-pow(u / (lf.r * 0.35), 4.0))
             };
-            let pw = exp(-pow(w / (lf.r * 0.75), 2.0));
+            let pw = exp(-pow(w / (lf.r * (0.55 + nd)), 2.0));
             (lf.h * pu * pw, smoothc(0.35, 0.55, pu * pw))
         }
     }
