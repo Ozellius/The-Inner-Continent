@@ -101,7 +101,7 @@ FIXED = [
     ("Dunes (sand sea)", "Desert G2", 78, 28, 4),
     ("Dunes (star and linear)", "Desert G2", 56, 86, 4),
     ("Mesas and buttes", "Desert G2", 60, 34, 4),
-    ("Canyon network", "Desert G2", 40, 55, 6),
+    ("Canyon network", "Desert G2", 56, 46, 6),
     ("Coastal swamp with hill islands", "Mangrove G2", 20, 35, 4),
     ("Mangrove coast", "Mangrove G2", 14, 46, 8),
     ("Peat mire and bog", "Flat cold", 91, 70, 4),
@@ -110,6 +110,8 @@ FIXED = [
     ("Permafrost thaw lakes and pingos", "Cold G2", 83, 13, 4),
     ("Waterfalls", "Falls G2", 28, 28, 4),
     ("Ice cap and outlet glaciers", "Cold G2", 40, 82, 8),
+    ("Side canyons, close", "Warm G2", 64, 47, 3),
+    ("Cone karst", "Karst G2", 15, 59, 4),
 ]
 
 

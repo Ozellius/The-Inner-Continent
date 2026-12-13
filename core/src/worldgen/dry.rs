@@ -169,7 +169,9 @@ pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     // hilly, broken plateau ground only, never flat country or a dune field (user, 6 Dec: no
     // canyons on flat ground by the sea among dunes)
     let hilly = smoothc(0.12, 0.3, rel);
-    let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0);
+    // (a sand supply alone does not stop canyons on a rugged plateau, where no dune lies: the
+    // dunes keep to gentle ground; 13 Dec, Desert G2 had canyon country with no canyon)
+    let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0).max(smoothc(0.18, 0.3, rel));
     // no canyons in frost country or on glaciated ground (canyon rework, user 6 Dec): frost
     // shatters walls back into talus slopes and the ice scoured the plateaus; canyon walls
     // stand where the climate is mild and the ground was never under ice
@@ -495,17 +497,26 @@ pub fn canyon_cut_near(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     }
     let n = g.n as i64;
     let gk = g.m / 1000.0;
-    let (i, j) = ((x / gk).floor() as i64, (y / gk).floor() as i64);
-    let mut m = 0.0f64;
-    for dj in -1..=1 {
-        for di in -1..=1 {
-            let (a, b) = (i + di, j + dj);
-            if a >= 0 && b >= 0 && a < n && b < n {
-                m = m.max(f64::from(d.cdep[(b * n + a) as usize]));
+    // the deepest of the 3 × 3 cells around a cell, read bilinearly between cells (read per
+    // cell, the depth stepped at the 100 m cells and wide canyon floors showed square steps,
+    // 13 Dec)
+    let near = |i: i64, j: i64| -> f64 {
+        let mut m = 0.0f64;
+        for dj in -1..=1 {
+            for di in -1..=1 {
+                let (a, b) = (i + di, j + dj);
+                if a >= 0 && b >= 0 && a < n && b < n {
+                    m = m.max(f64::from(d.cdep[(b * n + a) as usize]));
+                }
             }
         }
-    }
-    m
+        m
+    };
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let (i, j) = (fx.floor() as i64, fy.floor() as i64);
+    let (u, v) = (fx - i as f64, fy - j as f64);
+    (near(i, j) * (1.0 - u) + near(i + 1, j) * u) * (1.0 - v)
+        + (near(i, j + 1) * (1.0 - u) + near(i + 1, j + 1) * u) * v
 }
 
 fn asym(f: f64, cut: f64) -> f64 {

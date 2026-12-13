@@ -43,7 +43,7 @@ Biome: treeline and alpine (Warm G2)	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y
 Dunes (sand sea) (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	78	28	4
 Dunes (star and linear) (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	56	86	4
 Mesas and buttes (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	60	34	4
-Canyon network (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	40	55	6
+Canyon network (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	56	46	6
 Coastal swamp with hill islands (Mangrove G2)	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	20	35	4
 Mangrove coast (Mangrove G2)	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	14	46	8
 Peat mire and bog (Flat cold)	G3_S100_R1_T2_P700_C1_W1_Astable_D0.6_Y0.5	91	70	4
@@ -52,3 +52,5 @@ Sea coast with cliffs and lagoons (Flat temperate)	G3_S100_R1_T10_P900_C1_W1_Ast
 Permafrost thaw lakes and pingos (Cold G2)	G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5	83	13	4
 Waterfalls (Falls G2)	G2_S100_R3_T8_P1800_C1_W1_Acollision_D0.6_Y0.5	28	28	4
 Ice cap and outlet glaciers (Cold G2)	G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5	40	82	8
+Side canyons, close (Warm G2)	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	64	47	3
+Cone karst (Karst G2)	G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5	15	59	4

@@ -1948,7 +1948,9 @@ fn canyons(
     let mut dw = vec![1e9f64; n];
     let mut wl = vec![0.0f64; n];
     for k in 0..n {
-        if cells[k].water != DRY {
+        // (lakes, ponds, the sea and rivers only: small streams of differing levels made the
+        // floor jump along straight lines between them, 13 Dec)
+        if cells[k].water != DRY && !matches!(cells[k].water, STREAM | SEASONAL) {
             dw[k] = 0.0;
             wl[k] = e0[k];
         }
@@ -1995,6 +1997,47 @@ fn canyons(
         // bed m spans [bed_lo(m), bed_lo(m + 1)), km; thickness 15 to 40 m by a hash
         (m as f64) * 0.0275 + 0.006 * (h2(m as f64, 3.0, sd + 1131.0) - 0.5)
     };
+    // the floor under each cell: its canyon stream's ground less the depth, smoothed over about
+    // 80 m (taken from the nearest stream cell alone, a wide floor along a sloping stream broke
+    // into flat strips with straight edges, 13 Dec)
+    let raw: Vec<f64> = (0..n)
+        .map(|k| {
+            let (d, sk) = warped[k];
+            if d > 0.6 || sk < 0 {
+                return f64::NAN;
+            }
+            let sk = sk as usize;
+            let dp = if river[sk] { 0.0 } else { dep[sk] };
+            e0[sk] - dp
+        })
+        .collect();
+    let smooth_floor = {
+        let r = 4i64;
+        let blur = |v: &[f64], dx: i64, dy: i64| -> Vec<f64> {
+            (0..n)
+                .map(|k| {
+                    if v[k].is_nan() {
+                        return f64::NAN;
+                    }
+                    let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+                    let (mut s, mut c) = (0.0, 0.0);
+                    for t in -r..=r {
+                        let (a, b) = (i + t * dx, j + t * dy);
+                        if a < 0 || b < 0 || a >= nx as i64 || b >= ny as i64 {
+                            continue;
+                        }
+                        let q = v[(b as usize) * nx + a as usize];
+                        if !q.is_nan() {
+                            s += q;
+                            c += 1.0;
+                        }
+                    }
+                    s / c
+                })
+                .collect()
+        };
+        blur(&blur(&raw, 1, 0), 0, 1)
+    };
     for k in 0..n {
         let (d, sk) = warped[k];
         if d > 0.6 || sk < 0 || cells[k].water != DRY || cells[k].ice != 0 {
@@ -2034,7 +2077,12 @@ fn canyons(
         // the floor is the stream's ground less the canyon's depth; the wall rises from it and
         // cuts the ground only where it passes under it
         let rim = e0[k];
-        let fl = e0[sk] - dp;
+        let fl = if smooth_floor[k].is_nan() {
+            e0[sk] - dp
+        } else {
+            // (never above the stream's own floor nearer the stream, so the stream stays in it)
+            smooth_floor[k].min(e0[sk] - dp + 0.004)
+        };
         if fl >= rim {
             continue;
         }
