@@ -12,7 +12,7 @@ Large scale first, because a change to the relief redoes everything that lies on
 |---|---|---|---|---|
 | 0 | Quick checks | all | all | done |
 | 0b | Q. Quick-review image set (after the landscape units) | all | all | 6 |
-| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 0 |
+| 1 | A. Where things go, and how regions meet | region (10 to 100 km) | all | 1 |
 | 2 | B. Lakes | valley (1 to 10 km) | folded limestone, tundra, crystalline massif | 5 |
 | 3 | C. Rivers and valley floors | valley | lowland, dry land, gorges, gravel floors | 10 |
 | 4 | D. Glaciers and frozen ground | valley | high and cold mountains, permafrost | 6 |
@@ -79,6 +79,7 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
+| A10 | **Hard to soft terrain** (user, 13 Dec, TRANSMISSION 356), mostly in dry climates. Inspiration (user maps, local only): a hard, deeply cut range whose spurs end sharply on a smooth piedmont combed by fine parallel gullies; tilted beds as long parallel hogbacks with combed flanks rising straight out of a flat basin; a crystalline block with a straight, fault-like front, fans and dry washes at its foot; a smooth high plateau meeting rugged peaks. The contrast should come from rock hardness, not a blend: check today's mountain fronts in dry worlds against this and change only what differs. | dry mountain fronts | Desert G2, Warm G2, Temperate 0 east | new |
 
 ## B. Lakes
 

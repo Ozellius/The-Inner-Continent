@@ -799,3 +799,4 @@ Section "Seasons, night and light (16 Nov, proposal)" laid as suggestions just a
 - 13 Dec (353): User set the cliff rule by slope, for later: over 68° (one cell or a mean over several) is a cliff; 45° to 68° is solid or semi-solid ground (rock faces), not always a cliff; 10° to 45° any ground but water. Design reference (cliff rule by slope) and end-review item E1.
 - 13 Dec (354): User: alpine grass counts as semi-solid ground in the cliff rule (so it may cover slopes of 45° to 68°). Design reference and end-review item E1.
 - 13 Dec (355): User gave maps of crystalline jungle mountains and a yungas-to-Amazon mountain front, for later; added to the end review as E10 (inspiration only, maps kept local).
+- 13 Dec (356): User gave maps of hard-to-soft terrain transitions in dry country (mountain fronts on piedmonts, hogbacks out of basins, fault fronts with fans, plateau against peaks), for later; added to the end review as A10 (inspiration only, maps kept local).
