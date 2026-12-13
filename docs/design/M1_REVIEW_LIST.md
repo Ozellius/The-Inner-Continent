@@ -128,7 +128,7 @@ Place scale. Mechanic: one rule turns steep ground into cliffs and bare rock eve
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| E1 | **The slope rule gives wrong cliffs.** Tropical hills ringed by rock; towers with a cliff on one side only; dense rock lines in blind valleys; heavy rock bands on badland ridges; slope limits measured on two mountain places only | tropics, karst, badlands, hills | Flat tropical 37 50 (4 km); Karst G2 6 55; Warm G2 49 87 (2 km); Desert G2 27 69, 52 82 | W23, W36, W42, W46, W70 |
+| E1 | **The slope rule gives wrong cliffs.** Tropical hills ringed by rock; towers with a cliff on one side only; dense rock lines in blind valleys; heavy rock bands on badland ridges; slope limits measured on two mountain places only. **Apply the user's cliff rule (13 Dec, TRANSMISSION 353):** over 68° (one cell or a mean over several) a cliff; 45° to 68° solid or semi-solid ground (rock faces), not always a cliff; 10° to 45° any ground but water | tropics, karst, badlands, hills | Flat tropical 37 50 (4 km); Karst G2 6 55; Warm G2 49 87 (2 km); Desert G2 27 69, 52 82 | W23, W36, W42, W46, W70 |
 | E2 | **Cliffs do not follow rock beds.** Build hard beds that make a cliff along one level. Today cliffs are short and patchy, and short ones look like small dark marks | high mountains | Warm G2 40 71 | W21, W22 |
 | E3 | Mesas show long even steps rather than tables and lone buttes | mesas | Desert G2 62 36, 30 62 | W32 |
 | E4 | Some sharp summits read as rounded bumps; horns under snow barely show | high mountains | Warm G2 40 71 | W20 |
