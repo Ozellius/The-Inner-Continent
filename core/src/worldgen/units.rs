@@ -205,6 +205,8 @@ fn offer(g: &Global, k: usize, above_base: f64) -> Offer {
         * no_till
         * smoothc(700.0, 350.0, p)
         * smoothc(0.04, 0.2, rel)
+        // (none in frost country, as canyons: frost and soil creep smear the gullies)
+        * smoothc(-2.0, 3.0, t)
         * (1.0 - smoothc(0.15, 0.3, canyon));
     // the ground the glaciers carved, or left till on (not the whole extent of the last cold
     // age's ice, which reached over slopes it never shaped)

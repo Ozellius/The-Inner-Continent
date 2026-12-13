@@ -316,7 +316,13 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let s50 = 0.3;
     let scree_m = (rock_m + 0.8)
         .min((s.slope - s50) / 0.05)
-        .min(if t < 3.0 || s.rock == 1 { 1.0 } else { -1.0 });
+        // (limestone sheds scree, but not under rainforest: the foot slopes of tropical towers
+        // and cones are forested, Proposed 13 Dec)
+        .min(if t < 3.0 || (s.rock == 1 && warm_wet < 0.5) {
+            1.0
+        } else {
+            -1.0
+        });
     // in the mountains steep faces need a little more slope to be bare rock; the faces left
     // just under it are scree (user, 10 Dec)
     let mtn = smoothc(0.5, 1.0, at(&g.relief));

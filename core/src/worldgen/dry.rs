@@ -198,6 +198,11 @@ pub fn badland_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     let rel = 1000.0 * cubic(&g.relief, n, x / gk - 0.5, y / gk - 0.5);
     let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0);
     let cany = 1.0 - smoothc(0.15, 0.3, canyon_k(d, g, x, y));
+    // none in frost country (TRANSMISSION 346, as canyons): frost and soil creep smear the
+    // gullies; the warmth at the ground's real height
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let t = cubic(&g.t, n, fx, fy) - 6.5 * (cubic(&g.e, n, fx, fy) - cubic(&g.t_at, n, fx, fy));
+    let cany = cany * smoothc(-2.0, 3.0, t);
     // never where the landscape unit contradicts it (TRANSMISSION 345)
     soft * dry
         * smoothc(40.0, 200.0, rel)

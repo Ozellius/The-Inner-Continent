@@ -17,7 +17,7 @@
 
 use super::global::{Global, cubic};
 use super::js::smoothc;
-use super::noise::h2;
+use super::noise::{fbm, h2};
 use super::rivers::Network;
 use super::v2;
 
@@ -75,6 +75,42 @@ const CONE_IN: u16 = super::units::set(&[super::units::KARST]);
 /// Cone spacing, km: packed closer than towers, their feet touching.
 const CONE_STEP: f64 = 0.22;
 
+/// How far (dx, dy) lies inside a hill of the lattice point (i, j), as a share of its edge
+/// (under 1 inside): not a disc (user, 13 Dec, from French Guiana maps: hilltops are irregular,
+/// lobed, often elongated, packed into clusters with spurs). Each hill is stretched along its
+/// own direction (up to about 2.2 : 1), its outline has two to four lobes, and about a third
+/// have a second, smaller lobe off to one side (a spur, or two hills grown together).
+fn hill_rho(dx: f64, dy: f64, i: f64, j: f64, s: f64, r0: f64) -> f64 {
+    let h = |q: f64| h2(i, j, s + q);
+    let one = |dx: f64, dy: f64, r: f64, q: f64| {
+        let e = 1.0 + 1.2 * h(q + 6.0) * h(q + 6.0);
+        let (sa, ca) = libm::sincos(std::f64::consts::PI * h(q + 7.0));
+        let (u, v) = (dx * ca + dy * sa, -dx * sa + dy * ca);
+        let d = (u / e.sqrt()).hypot(v * e.sqrt());
+        let ang = libm::atan2(v, u);
+        let k = 2.0 + (3.0 * h(q + 8.0)).floor();
+        let amp = 0.1 + 0.16 * h(q + 9.0);
+        let ph = 6.2832 * h(q + 10.0);
+        let rr = r
+            * (1.0
+                + amp * libm::sin(k * ang + ph)
+                + 0.5 * amp * libm::sin((k + 1.0) * ang + 2.0 * ph));
+        d / rr.max(1e-6)
+    };
+    let mut rho = one(dx, dy, r0, 0.0);
+    if h(11.0) < 0.35 {
+        let (sa, ca) = libm::sincos(6.2832 * h(12.0));
+        let off = (0.5 + 0.3 * h(13.0)) * r0;
+        rho = rho.min(one(
+            dx - off * ca,
+            dy - off * sa,
+            (0.5 + 0.25 * h(14.0)) * r0,
+            20.0,
+        ));
+    }
+    rho
+}
+
 /// The height the towers (or cones) add at (x, y), km, on limestone (`rock`), with the water
 /// gaps.
 pub fn tower(g: &Global, net: &Network, x: f64, y: f64, rock: u8, sd: f64) -> f64 {
@@ -82,50 +118,68 @@ pub fn tower(g: &Global, net: &Network, x: f64, y: f64, rock: u8, sd: f64) -> f6
         return 0.0;
     }
     let mut add = 0.0f64;
-    // cones: rounded, 70 to 130 m across in radius, 40 to 100 m high, steepest at mid-height
+    // where the hills crowd into massifs and where they open out (about 1.2 km)
+    let crowd = |x: f64, y: f64, q: f64| smoothc(0.35, 0.7, fbm(x / 1.2, y / 1.2, sd + q, 3));
+    // cones: rounded, 60 to 190 m in radius, 40 to 100 m high, steepest at mid-height
     let ck = cone_k(g, x, y);
     if ck > 0.08 {
         let s = sd + 1220.0;
         let (gi, gj) = ((x / CONE_STEP).floor(), (y / CONE_STEP).floor());
-        for dj in -1..=1 {
-            for di in -1..=1 {
+        for dj in -2..=2 {
+            for di in -2..=2 {
                 let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
-                let cx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.7) * CONE_STEP;
-                let cy = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.7) * CONE_STEP;
-                let r = 0.07 + 0.06 * h2(i, j, s + 2.0);
-                let d = (x - cx).hypot(y - cy);
-                if d < r {
-                    let ch = (0.04 + 0.06 * h2(i, j, s + 3.0)) * ck;
-                    let q = 1.0 - (d / r) * (d / r);
+                let cx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.8) * CONE_STEP;
+                let cy = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.8) * CONE_STEP;
+                if (x - cx).abs() > 0.45 || (y - cy).abs() > 0.45 {
+                    continue;
+                }
+                let c = crowd(cx, cy, 1225.0);
+                let r = (0.06 + 0.07 * h2(i, j, s + 2.0).powf(1.5)) * (0.8 + 0.6 * c);
+                let rho = hill_rho(x - cx, y - cy, i, j, s, r);
+                if rho < 1.0 {
+                    let ch = (0.04 + 0.06 * h2(i, j, s + 3.0)) * ck * (0.7 + 0.5 * c);
+                    let q = 1.0 - rho * rho;
                     add = add.max(ch * q * q.sqrt());
                 }
             }
         }
     }
     let tk = tower_k(g, x, y);
-    if tk <= 0.08 {
-        if add > 0.0 {
-            add *= 1.0 - super::landforms::gap(g, net, x, y, add);
-        }
-        return add;
-    }
-    let s = sd + 1200.0;
-    let (gi, gj) = ((x / TOWER_STEP).floor(), (y / TOWER_STEP).floor());
-    for dj in -1..=1 {
-        for di in -1..=1 {
-            let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
-            let tx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.8) * TOWER_STEP;
-            let ty = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.8) * TOWER_STEP;
-            // at the plain's edge the towers thin out to scattered outliers
-            let unit = g.units.share_soft(super::units::TOWER_IN, tx, ty);
-            if h2(i, j, s + 5.0) > 1.6 * unit {
-                continue;
-            }
-            let r = 0.08 + 0.08 * h2(i, j, s + 2.0);
-            let d = (x - tx).hypot(y - ty);
-            if d < r {
+    if tk > 0.08 {
+        let s = sd + 1200.0;
+        let (gi, gj) = ((x / TOWER_STEP).floor(), (y / TOWER_STEP).floor());
+        for dj in -2..=2 {
+            for di in -2..=2 {
+                let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
+                let tx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.9) * TOWER_STEP;
+                let ty = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.9) * TOWER_STEP;
+                if (x - tx).abs() > 0.55 || (y - ty).abs() > 0.55 {
+                    continue;
+                }
+                // crowded into massifs in places, scattered small towers over open plain in
+                // others; mostly small, a few large
+                let c = crowd(tx, ty, 1205.0);
+                if h2(i, j, s + 6.0) > 0.6 + 0.4 * c {
+                    continue;
+                }
+                let r = (0.06 + 0.14 * h2(i, j, s + 2.0).powf(1.5)) * (0.75 + 0.6 * c);
+                let rho = hill_rho(x - tx, y - ty, i, j, s, r);
+                if rho >= 1.0 {
+                    continue;
+                }
+                // at the plain's edge the towers thin out to scattered outliers
+                let unit = g.units.share_soft(super::units::TOWER_IN, tx, ty);
+                if h2(i, j, s + 5.0) > 1.6 * unit {
+                    continue;
+                }
                 let th = (0.07 + 0.12 * h2(i, j, s + 3.0)) * tk;
-                add = add.max(th * (1.0 - d / r).powf(0.55));
+                // a wall on part of the outline only, a steep forested flank on the rest (the
+                // share of wall varies tower by tower, from most of the ring to a short face)
+                let side =
+                    0.5 + 0.5 * libm::cos(libm::atan2(y - ty, x - tx) - 6.2832 * h2(i, j, s + 8.0));
+                let t0 = 0.15 + 0.65 * h2(i, j, s + 9.0);
+                let pw = 1.5 - 0.95 * smoothc(t0, t0 + 0.25, side);
+                add = add.max(th * (1.0 - rho).powf(pw));
             }
         }
     }
