@@ -335,83 +335,151 @@ pub fn mesa(d: &Dry, g: &Global, x: f64, y: f64, e: f64, slope: f64) -> Mesa {
 /// talus skirt. Buttes 80 to 250 m in radius, tables 400 m to 1.3 km, drawn out along their
 /// own axis, the tables cut by deep bays into lobes and fingers, with a few buttes standing
 /// off them. Only raises the ground, and stands clear of drainage from beyond it.
-fn remnant(d: &Dry, g: &Global, x: f64, y: f64, mut ms: Mesa) -> Mesa {
-    const CELL: f64 = 2.5;
+/// The lone tables' and buttes' grid (2.5 km cells; up to four per cell).
+const REM_CELL: f64 = 2.5;
+
+/// Where remnant `b` of grid cell (i, j) would stand: centre, radius, table or butte (before
+/// the checks of `rem_ok`).
+fn rem_geom(d: &Dry, i: f64, j: f64, b: usize) -> Option<(f64, f64, f64, bool)> {
+    let s = d.sd + 2965.0;
+    let bf = b as f64;
+    if b == 0 {
+        let table = h2(i, j, s + 2.0) < 0.55;
+        let r = if table {
+            0.4 + 0.9 * h2(i, j, s + 3.0)
+        } else {
+            0.08 + 0.17 * h2(i, j, s + 3.0)
+        };
+        Some((
+            (i + 0.25 + 0.5 * h2(i, j, s)) * REM_CELL,
+            (j + 0.25 + 0.5 * h2(i, j, s + 1.0)) * REM_CELL,
+            r,
+            table,
+        ))
+    } else {
+        if h2(i * 5.0 + bf, j, s + 13.0) > 0.45 {
+            return None;
+        }
+        let a = h2(i * 5.0 + bf, j, s + 14.0) * std::f64::consts::TAU;
+        let rr = 0.9 + 0.7 * h2(i * 5.0 + bf, j, s + 15.0);
+        Some((
+            (i + 0.25 + 0.5 * h2(i, j, s)) * REM_CELL + rr * cos(a),
+            (j + 0.25 + 0.5 * h2(i, j, s + 1.0)) * REM_CELL + rr * sin(a),
+            0.05 + 0.15 * h2(i * 5.0 + bf, j, s + 16.0),
+            false,
+        ))
+    }
+}
+
+/// Whether a remnant stands at its place, and if so its top and the ground under its centre,
+/// km.
+#[allow(clippy::too_many_arguments)]
+fn rem_ok(
+    d: &Dry,
+    g: &Global,
+    i: f64,
+    j: f64,
+    bf: f64,
+    cx: f64,
+    cy: f64,
+    r: f64,
+) -> Option<(f64, f64)> {
     let gk = g.m / 1000.0;
     let at = |u: f64, v: f64| cubic(&g.e, g.n, u / gk - 0.5, v / gk - 0.5);
     let s = d.sd + 2965.0;
-    let (ci, cj) = ((x / CELL).floor(), (y / CELL).floor());
+    let (mk, spc) = mesa_fields(d, g, cx, cy);
+    if mk < 0.3 || h2(i, j, s + 4.0) > 0.35 + 0.5 * mk {
+        return None;
+    }
+    // on high ground only, so the drainage keeps running round it
+    let ring: Vec<f64> = (0..8)
+        .map(|q| {
+            let a = q as f64 * std::f64::consts::FRAC_PI_4;
+            at(cx + r * 1.3 * cos(a), cy + r * 1.3 * sin(a))
+        })
+        .collect();
+    let mid = at(cx, cy);
+    if mid - ring.iter().sum::<f64>() / 8.0 < -0.004 {
+        return None;
+    }
+    // not on a steep hillside: its talus would cut a scar across the slope (user)
+    let lo = ring.iter().fold(f64::MAX, |a, &b| a.min(b));
+    let hi = ring.iter().fold(f64::MIN, |a, &b| a.max(b));
+    if hi - lo > 0.2 * 2.6 * r {
+        return None;
+    }
+    // and clear of drainage lines coming from beyond it (more water than its own top
+    // gathers), so no stream is dammed
+    let (n, rc) = (g.n as f64, (r / gk).ceil() as i64);
+    let (gi, gj) = ((cx / gk) as i64, (cy / gk) as i64);
+    let wet = (-rc..=rc).any(|q| {
+        (-rc..=rc).any(|p| {
+            let (ii, jj) = (gi + p, gj + q);
+            ii >= 0
+                && jj >= 0
+                && (ii as f64) < n
+                && (jj as f64) < n
+                && ((p * p + q * q) as f64).sqrt() * gk <= r
+                && g.area[jj as usize * g.n + ii as usize] as f64
+                    > 0.3 + std::f64::consts::PI * r * r
+        })
+    });
+    if wet {
+        return None;
+    }
+    let top =
+        ring.iter().fold(mid, |a, &b| a.max(b)) + spc * (0.7 + 1.0 * h2(i * 5.0 + bf, j, s + 5.0));
+    Some((top, mid))
+}
+
+/// Every lone table and butte of a world: centre (km), radius (km), table or butte, height
+/// over its foot (m). For review lists (`worldgen landforms`).
+pub fn remnants(d: &Dry, g: &Global) -> Vec<(f64, f64, f64, bool, f64)> {
+    let mut out = Vec::new();
+    if d.dk.is_empty() {
+        return out;
+    }
+    let size = g.n as f64 * g.m / 1000.0;
+    let nc = (size / REM_CELL).ceil() as i64;
+    for j in -1..=nc {
+        for i in -1..=nc {
+            let (i, j) = (i as f64, j as f64);
+            for b in 0..4 {
+                let Some((cx, cy, r, table)) = rem_geom(d, i, j, b) else {
+                    continue;
+                };
+                if cx < 0.0 || cy < 0.0 || cx >= size || cy >= size {
+                    continue;
+                }
+                if let Some((top, mid)) = rem_ok(d, g, i, j, b as f64, cx, cy, r) {
+                    out.push((cx, cy, r, table, (top - mid) * 1000.0));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn remnant(d: &Dry, g: &Global, x: f64, y: f64, mut ms: Mesa) -> Mesa {
+    let gk = g.m / 1000.0;
+    let at = |u: f64, v: f64| cubic(&g.e, g.n, u / gk - 0.5, v / gk - 0.5);
+    let s = d.sd + 2965.0;
+    let (ci, cj) = ((x / REM_CELL).floor(), (y / REM_CELL).floor());
     for dj in -1..=1 {
         for di in -1..=1 {
             let (i, j) = (ci + di as f64, cj + dj as f64);
             // a table, and up to three buttes standing off it (or alone)
             for b in 0..4 {
                 let bf = b as f64;
-                let (cx, cy, r, table) = if b == 0 {
-                    let table = h2(i, j, s + 2.0) < 0.55;
-                    let r = if table {
-                        0.4 + 0.9 * h2(i, j, s + 3.0)
-                    } else {
-                        0.08 + 0.17 * h2(i, j, s + 3.0)
-                    };
-                    (
-                        (i + 0.25 + 0.5 * h2(i, j, s)) * CELL,
-                        (j + 0.25 + 0.5 * h2(i, j, s + 1.0)) * CELL,
-                        r,
-                        table,
-                    )
-                } else {
-                    if h2(i * 5.0 + bf, j, s + 13.0) > 0.45 {
-                        continue;
-                    }
-                    let a = h2(i * 5.0 + bf, j, s + 14.0) * std::f64::consts::TAU;
-                    let rr = 0.9 + 0.7 * h2(i * 5.0 + bf, j, s + 15.0);
-                    (
-                        (i + 0.25 + 0.5 * h2(i, j, s)) * CELL + rr * cos(a),
-                        (j + 0.25 + 0.5 * h2(i, j, s + 1.0)) * CELL + rr * sin(a),
-                        0.05 + 0.15 * h2(i * 5.0 + bf, j, s + 16.0),
-                        false,
-                    )
+                let Some((cx, cy, r, table)) = rem_geom(d, i, j, b) else {
+                    continue;
                 };
                 if hypot(x - cx, y - cy) > r * 2.2 + 0.45 {
                     continue;
                 }
-                let (mk, spc) = mesa_fields(d, g, cx, cy);
-                if mk < 0.3 || h2(i, j, s + 4.0) > 0.35 + 0.5 * mk {
+                let Some((top, mid)) = rem_ok(d, g, i, j, bf, cx, cy, r) else {
                     continue;
-                }
-                // on high ground only, so the drainage keeps running round it
-                let ring: Vec<f64> = (0..8)
-                    .map(|q| {
-                        let a = q as f64 * std::f64::consts::FRAC_PI_4;
-                        at(cx + r * 1.3 * cos(a), cy + r * 1.3 * sin(a))
-                    })
-                    .collect();
-                let mid = at(cx, cy);
-                if mid - ring.iter().sum::<f64>() / 8.0 < -0.004 {
-                    continue;
-                }
-                // and clear of drainage lines coming from beyond it (more water than its own
-                // top gathers), so no stream is dammed
-                let (n, rc) = (g.n as f64, (r / gk).ceil() as i64);
-                let (gi, gj) = ((cx / gk) as i64, (cy / gk) as i64);
-                let wet = (-rc..=rc).any(|q| {
-                    (-rc..=rc).any(|p| {
-                        let (ii, jj) = (gi + p, gj + q);
-                        ii >= 0
-                            && jj >= 0
-                            && (ii as f64) < n
-                            && (jj as f64) < n
-                            && ((p * p + q * q) as f64).sqrt() * gk <= r
-                            && g.area[jj as usize * g.n + ii as usize] as f64
-                                > 0.3 + std::f64::consts::PI * r * r
-                    })
-                });
-                if wet {
-                    continue;
-                }
-                let top = ring.iter().fold(mid, |a, &b| a.max(b))
-                    + spc * (0.7 + 1.0 * h2(i * 5.0 + bf, j, s + 5.0));
+                };
                 // a ragged outline: drawn out along its own axis, with lobes, a rough edge
                 // and, on tables, deep bays cut in from the rim
                 let (dx, dy) = (x - cx, y - cy);
@@ -459,7 +527,13 @@ fn remnant(d: &Dry, g: &Global, x: f64, y: f64, mut ms: Mesa) -> Mesa {
                 // the border (user, 14 Dec; Proposed): the talus eases out towards its foot,
                 // and about half the remnants step down: a first cliff, a bench 40 to 120 m
                 // wide, a lower cliff, then the talus
-                let tal = |v: f64| 0.65 * v.clamp(0.0, 0.1) + 0.35 * (v - 0.1).max(0.0);
+                // (and steepens again after 250 m, so on a hillside the apron meets the ground soon,
+                // never a wide disk round the remnant)
+                let tal = |v: f64| {
+                    0.65 * v.clamp(0.0, 0.1)
+                        + 0.35 * (v - 0.1).clamp(0.0, 0.15)
+                        + 0.9 * (v - 0.25).max(0.0)
+                };
                 let benched = h2(bid, j, s + 25.0) < 0.5 && hh > 0.04;
                 let bw = 0.04 + 0.08 * h2(bid, j, s + 26.0);
                 let prof = if u <= 0.0 {
@@ -956,6 +1030,12 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
         };
     }
     let sp = (sand * 1.6 * pat).clamp(0.0, 1.0) * corridor;
+    // the relief in the wind's way (F6, user 14 Dec; Proposed): read on the 100 m ground along
+    // the wind. Sand piles up before a wall (echo dunes, a bare gap at its very foot), climbs a
+    // windward slope as a smooth ramp, spills down a lee slope below a crest (falling dunes),
+    // fills the hollows, and leaves a bare shadow on the low ground just behind a high obstacle
+    let rel = relief_sand(d, g, x, y, wind, sl);
+    let sp = (sp * (1.0 + rel.echo) * (1.0 - rel.shadow)).clamp(0.0, 1.0);
     // gentle ground only; on crystalline rock only with plenty of sand
     let gentle = smoothc(0.14, 0.1, sl)
         * if rock == v2::CRYSTALLINE {
@@ -993,7 +1073,10 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
         h += z * gentle;
         shape += z;
     }
-    let h = h * on;
+    // the sheets: smooth sand with no dune shape on it (m), as thick as the supply allows
+    let supply = (sand * 1.6 * pat).clamp(0.0, 1.0) * (1.0 - rel.shadow);
+    let sheet = supply * (rel.ramp * 14.0 + rel.fall * 8.0 + rel.fill + rel.ridge) * corridor;
+    let h = h * on + sheet * on;
     let shape = shape * on;
     if h < 0.05 {
         return DAt {
@@ -1012,6 +1095,96 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
         raw: shape,
         kind,
         wind,
+    }
+}
+
+/// How the relief around a point steers the sand (F6): each part 0 to 1, `fill` in metres.
+struct RelSand {
+    echo: f64,
+    ridge: f64,
+    shadow: f64,
+    ramp: f64,
+    fall: f64,
+    fill: f64,
+}
+
+fn relief_sand(d: &Dry, g: &Global, x: f64, y: f64, wind: f64, sl: f64) -> RelSand {
+    let gk = g.m / 1000.0;
+    // the 100 m ground with the lone tables and buttes standing on it (the obstacles a dune
+    // field meets most)
+    let e = |x: f64, y: f64| {
+        let b = cubic(&g.e, g.n, x / gk - 0.5, y / gk - 0.5);
+        let none = Mesa {
+            e: b,
+            k: 0.0,
+            cliff: false,
+            top: 0.0,
+            table: false,
+        };
+        remnant(d, g, x, y, none).e
+    };
+    let base = cubic(&g.e, g.n, x / gk - 0.5, y / gk - 0.5);
+    let (cw, sw) = (cos(wind), sin(wind));
+    let e0 = e(x, y);
+    // on a table's talus or top no dune stands (a sand ramp may still lean on the talus)
+    let rock = smoothc(0.003, 0.012, e0 - base);
+    let sl = sl.max(smoothc(0.0, 1.0, rock) * 0.5);
+    // ahead (down the wind) and behind (up the wind)
+    let ahead = |d: f64| e(x + cw * d, y + sw * d) - e0;
+    let behind = |d: f64| e(x - cw * d, y - sw * d) - e0;
+    // echo: a wall rising ahead within 400 m, tens of metres high, the ground here gentle;
+    // right at its foot (the first 60 m) the wind's back eddy keeps a bare gap
+    let wall = ahead(0.15).max(ahead(0.3)).max(ahead(0.45));
+    let close = ahead(0.06) / 0.06;
+    let gap = smoothc(0.25, 0.45, close);
+    let echo = smoothc(0.03, 0.09, wall) * smoothc(0.12, 0.06, sl) * (1.0 - gap);
+    // the echo dune itself: a ridge standing off the wall by about its height and a bit, as
+    // tall as a third of the wall (up to 30 m), with a bare corridor between
+    let mut ridge = 0.0;
+    let mut corridor = 0.0;
+    let mut prev = 0.0;
+    for q in 1..=12 {
+        let dq = 0.05 * q as f64;
+        let aq = ahead(dq);
+        if aq > 0.025 {
+            // (where the rise crosses 25 m between the two samples, so the ridge is smooth)
+            let dq = dq - 0.05 * ((aq - 0.025) / (aq - prev).max(1e-6)).clamp(0.0, 1.0);
+            let wh = ahead(dq + 0.1).max(ahead(dq + 0.2)).max(ahead(dq));
+            let off = 0.06 + 1.2 * wh;
+            let z = (dq - off) / 0.05;
+            ridge = (0.35 * wh * 1000.0).min(30.0) * (-z * z).exp() * smoothc(0.12, 0.06, sl);
+            corridor = smoothc(off * 0.6, off * 0.3, dq);
+            break;
+        }
+        prev = aq;
+    }
+    // the facing of the slope here against the wind: up the wind's way (windward) or down
+    let up = (ahead(0.05) - behind(0.05)) / 0.1;
+    let face = if sl > 1e-4 { up / sl } else { 0.0 };
+    // ramps: windward slopes too steep for dunes (about 6 to 17 degrees), sand climbing them
+    let ramp = smoothc(0.08, 0.13, sl) * smoothc(0.3, 0.2, sl) * smoothc(0.5, 0.85, face);
+    // falling dunes: a lee slope just below a crest; the sand comes over the top
+    let crest = smoothc(0.0, -0.02, behind(0.25).min(behind(0.5)) - behind(0.08));
+    let fall =
+        smoothc(0.1, 0.15, sl) * smoothc(0.35, 0.25, sl) * smoothc(-0.5, -0.85, face) * crest;
+    // shadow: flat ground below and behind a high obstacle (up to about ten times its height)
+    let tall = behind(0.2).max(behind(0.4)).max(behind(0.7));
+    let shadow = 0.85 * smoothc(0.04, 0.12, tall) * smoothc(0.06, 0.03, sl) * (1.0 - echo);
+    // hollows: lower than the ground around 500 m away, filled up to half their depth
+    let mut ring = 0.0;
+    for q in 0..8 {
+        let a = q as f64 * std::f64::consts::FRAC_PI_4;
+        ring += e(x + 0.5 * cos(a), y + 0.5 * sin(a));
+    }
+    let hollow = (ring / 8.0 - e0).max(0.0) * 1000.0;
+    let fill = (0.5 * hollow).min(15.0) * smoothc(0.15, 0.08, sl);
+    RelSand {
+        echo,
+        shadow: shadow.max(rock).max(corridor),
+        ridge,
+        ramp,
+        fall,
+        fill,
     }
 }
 
