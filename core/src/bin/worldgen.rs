@@ -239,7 +239,7 @@ fn main() -> ExitCode {
                             }
                             patches.push((n, sx / n as f64, sy / n as f64, i0, j0, i1, j1));
                         }
-                        patches.sort_by(|a, b| b.0.cmp(&a.0));
+                        patches.sort_by_key(|p| std::cmp::Reverse(p.0));
                         for (n, cx, cy, i0, j0, i1, j1) in patches {
                             println!(
                                 "area {name} {:.1} {:.1} box {:.1} {:.1} {:.1} {:.1} km2 {:.2}",
