@@ -700,7 +700,7 @@ For diversity, each region gives every terrain type its own colour and texture, 
 | Ground | golden sand and gravel, red ground, pale gypsum, painted mineral bands on the slopes of high deserts |
 | Grass | follows the season |
 
-**Granite and schist (E5 review, 14 Dec; Proposed).** Crystalline rock splits into granite and schist or gneiss regions of about 5 to 15 km, schist more often in deformed belts (clear fabric), with ragged, unblended borders. Schist cliffs are drawn in dark slate ink as thin foliation bands along the strike; granite keeps its rounded blocks. Drawing only for now.
+**Granite and schist (E5 review, 14 Dec; Proposed).** Crystalline rock splits into granite and schist or gneiss regions of about 5 to 15 km, schist more often in deformed belts (clear fabric), with ragged, unblended borders. Schist cliffs are drawn in dark slate ink as thin foliation bands along the strike; granite keeps its rounded blocks. On schist the high-mountain crests break into stepped ribs along the strike, and gentle schist slopes stay smooth (E5b, 14 Dec; Proposed). Rock borders are ragged by up to about 150 m.
 
 **Rules:**
 

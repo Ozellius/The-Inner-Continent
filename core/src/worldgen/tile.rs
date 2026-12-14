@@ -845,11 +845,7 @@ pub fn cell_stage(
     let base = cubic(&g.e, n, fx, fy);
 
     // rock: the global rock, read at a jittered point so borders are ragged at 20 m too
-    let jx = x + 0.06 * (fbm(x / 0.25, y / 0.25, sd + 520.0, 2) - 0.5) * 2.0;
-    let jy = y + 0.06 * (fbm(x / 0.25 + 3.0, y / 0.25, sd + 521.0, 2) - 0.5) * 2.0;
-    let gi = ((jx / gk).floor().max(0.0) as usize).min(n - 1);
-    let gj = ((jy / gk).floor().max(0.0) as usize).min(n - 1);
-    let rock = g.lith[gj * n + gi];
+    let rock = super::geology::rock_at(g, x, y, sd);
 
     // sea
     // shores: the 100 m sea and lake edges read at a point shifted by up to about 120 m, so

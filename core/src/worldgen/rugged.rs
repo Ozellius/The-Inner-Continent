@@ -352,6 +352,28 @@ pub fn at(r: &Rugged, g: &Global, net: &Network, x: f64, y: f64) -> RAt {
     let ch = rid(wx / 0.35, wy / 0.35, r.sd + 1312.0, 4).powf(1.6)
         + 0.35 * rid(wx / 0.13, wy / 0.13, r.sd + 1313.0, 3).powi(2)
         - 0.55;
+    // schist and gneiss (E5b review, 14 Dec, user; Proposed): the crests break into blocky
+    // steps along the foliation (ribs parallel to the strike, stepped), and gentle slopes stay
+    // smooth (schist pastures) instead of carrying the granite's towers
+    let ch = if super::geology::rock_at(g, x, y, r.sd) == super::v2::CRYSTALLINE
+        && super::geology::schist(g, x, y, r.sd)
+    {
+        let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+        let st = 0.5
+            * atan2(
+                super::cover::lin(&g.fab_s, n, fx, fy),
+                super::cover::lin(&g.fab_c, n, fx, fy),
+            );
+        let along = wx * cos(st) + wy * sin(st);
+        let across = -wx * sin(st) + wy * cos(st);
+        let v = 1.3 * rid(along / 0.5, across / 0.08, r.sd + 1316.0, 3).powf(1.4);
+        // stepped: each rise ends in a small flat (blocky steps)
+        let q4 = v * 4.0;
+        let stepped = (q4.floor() + smoothc(0.65, 1.0, q4 - q4.floor())) / 4.0;
+        (stepped - 0.5) * smoothc(0.3, 0.7, sl)
+    } else {
+        ch
+    };
     let jag = JAG * a * rel * hr * ch * smoothc(-0.002, 0.01, conv);
     // horns: a pyramid with arêtes (Atlas: (1 - d/r)^1.3 × (0.4 + 0.6 arm²))
     let mut horn = 0.0;

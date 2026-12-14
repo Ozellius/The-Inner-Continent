@@ -312,3 +312,21 @@ pub fn schist(g: &super::global::Global, x: f64, y: f64, sd: f64) -> bool {
         + 0.15 * smoothc(0.2, 0.7, fab);
     v > 0.63
 }
+
+/// The rock at a point: the 100 m cell's rock read at a point jittered by up to about 150 m
+/// (two scales), so the borders, set on the 100 m grid, are ragged instead of running along
+/// the cells' straight edges (review fault, 14 Dec: they showed as straight lines in the
+/// drawing and in the 20 m texture).
+pub fn rock_at(g: &super::global::Global, x: f64, y: f64, sd: f64) -> u8 {
+    let n = g.n;
+    let gk = g.m / 1000.0;
+    let jx = x
+        + 0.2 * (fbm(x / 0.4, y / 0.4, sd + 520.0, 3) - 0.5) * 2.0
+        + 0.05 * (fbm(x / 0.1, y / 0.1, sd + 2992.0, 2) - 0.5) * 2.0;
+    let jy = y
+        + 0.2 * (fbm(x / 0.4 + 3.0, y / 0.4, sd + 521.0, 3) - 0.5) * 2.0
+        + 0.05 * (fbm(x / 0.1 + 3.0, y / 0.1, sd + 2993.0, 2) - 0.5) * 2.0;
+    let gi = ((jx / gk).floor().max(0.0) as usize).min(n - 1);
+    let gj = ((jy / gk).floor().max(0.0) as usize).min(n - 1);
+    g.lith[gj * n + gi]
+}
