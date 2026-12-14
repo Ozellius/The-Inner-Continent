@@ -400,11 +400,13 @@ fn main() -> ExitCode {
                 println!("rugged: {} horns", rg.horns.len());
                 for h in &rg.horns {
                     println!(
-                        "horn {:.2} {:.2} r {:.2} h {:.0} m",
+                        "horn {:.2} {:.2} r {:.2} h {:.0} m arms {} style {}",
                         h.x,
                         h.y,
                         h.r,
-                        h.h * 1000.0
+                        h.h * 1000.0,
+                        h.arms,
+                        h.style
                     );
                 }
                 for s in &c.snouts {

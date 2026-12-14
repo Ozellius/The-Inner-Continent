@@ -19,7 +19,7 @@
 //! only read them, so they stay seamless.
 
 use super::global::{Global, cubic};
-use super::js::{atan2, hypot, smoothc};
+use super::js::{atan2, cos, hypot, sin, smoothc};
 use super::landforms::{gap, gap_dug};
 use super::noise::{fbm, h2, rid, steer};
 use super::rivers::Network;
@@ -47,6 +47,16 @@ pub struct Horn {
     /// Number of arêtes and the first one's direction, rad.
     pub arms: f64,
     pub ph: f64,
+    /// Shape (E4 review, 14 Dec, user: for diversity): 0 a pyramid of 3 or 4 faces, 1 a
+    /// round cone, 2 an oval cone, 3 a lopsided pyramid, 4 a ragged pyramid or cone (its
+    /// outline and arêtes broken by noise: the user's "twisted").
+    pub style: u8,
+    /// Axis, rad; elongation along it (1 round); steepening on the axis's forward side (1
+    /// even); how ragged the outline and arêtes are (0 to 1).
+    pub dir: f64,
+    pub el: f64,
+    pub asym: f64,
+    pub twist: f64,
 }
 
 pub struct Rugged {
@@ -250,9 +260,35 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
         }
         let rel = f64::from(r.rel[k]);
         let a = f64::from(r.alp[k]);
+        // the shape, for diversity (user, 14 Dec; shares Proposed)
+        let v = h2(x, y, sd + 1305.0);
+        let style: u8 = if v < 0.35 {
+            0
+        } else if v < 0.5 {
+            1
+        } else if v < 0.65 {
+            2
+        } else if v < 0.85 {
+            3
+        } else {
+            4
+        };
+        let w = h2(x, y, sd + 1306.0);
+        let (el, asym, twist) = match style {
+            0 => (1.0 + 0.2 * w, 1.0, 0.0),
+            2 => (1.6 + 0.8 * w, 1.0, 0.0),
+            3 => (1.0 + 0.2 * w, 1.5 + 0.5 * h2(x, y, sd + 1307.0), 0.0),
+            4 => (1.0 + 0.4 * h2(x, y, sd + 1308.0), 1.0, 0.6 + 0.4 * w),
+            _ => (1.0, 1.0, 0.1),
+        };
         let hz = Horn {
             x,
             y,
+            style,
+            dir: h2(x, y, sd + 1309.0) * std::f64::consts::PI,
+            el,
+            asym,
+            twist,
             r: 0.35 + 0.35 * h2(x, y, sd + 1301.0),
             // (E4 review, 14 Dec, Proposed: twice the Atlas height, which read as rounded bumps)
             h: rel * (0.12 + 0.12 * h2(x, y, sd + 1302.0)) * a,
@@ -261,8 +297,10 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
         };
         let q = r.horns.len() as u32;
         let c = |v: f64| (v.max(0.0) as usize).min(nt - 1);
-        for tj in c(y - hz.r)..=c(y + hz.r) {
-            for ti in c(x - hz.r)..=c(x + hz.r) {
+        // (stretched shapes reach further than their radius along one way)
+        let reach = hz.r * hz.el.sqrt() * hz.asym * 1.35;
+        for tj in c(y - reach)..=c(y + reach) {
+            for ti in c(x - reach)..=c(x + reach) {
                 r.hindex[tj * nt + ti].push(q);
             }
         }
@@ -321,19 +359,48 @@ pub fn at(r: &Rugged, g: &Global, net: &Network, x: f64, y: f64) -> RAt {
     for &q in &r.hindex[t] {
         let h = &r.horns[q as usize];
         let (dx, dy) = (x - h.x, y - h.y);
-        let d = hypot(dx, dy);
+        // in the horn's own frame: drawn out along its axis (oval), and steeper on the
+        // axis's forward side (lopsided: the summit leans that way)
+        let (u, w) = (
+            dx * cos(h.dir) + dy * sin(h.dir),
+            -dx * sin(h.dir) + dy * cos(h.dir),
+        );
+        let us = if u > 0.0 {
+            u * h.asym
+        } else {
+            u / h.asym.sqrt()
+        };
+        // every horn a little irregular, a ragged one much more (user: noised, not forced)
+        let d = hypot(us / h.el.sqrt(), w * h.el.sqrt())
+            * (1.0
+                + 0.5 * h.twist * (fbm(x / 0.12, y / 0.12, r.sd + 1315.0 + f64::from(q), 3) - 0.5));
         if d >= h.r {
             continue;
         }
-        let ang = (atan2(dy, dx) - h.ph
-            + 0.5 * (fbm(d / 0.2, f64::from(q), r.sd + 1314.0, 2) - 0.5))
-            * h.arms
-            / std::f64::consts::TAU;
-        let fr = ang - ang.floor();
-        let arm = 1.0 - (2.0 * fr - 1.0).abs();
-        let k = (1.0 - d / h.r).powf(1.3);
-        horn += h.h * k * (0.4 + 0.6 * arm * arm);
-        arm_rock = arm_rock.max(k * (0.5 + 0.5 * arm));
+        // the horn rises as its own steep form over the ground (E4 review, 14 Dec, Proposed: an
+        // added bump vanished on steep ground): its summit stands h above the 100 m summit,
+        // and the ground is raised to its flanks where they stand higher; the arêtes fall at
+        // about 37 degrees, the faces between them at about 58, a cone's flanks at about 45
+        // (a ragged horn is a pyramid or a cone, half and half)
+        let cone = h.style == 1 || h.style == 2 || (h.style == 4 && h.arms < 3.5);
+        let arm = if cone {
+            0.5
+        } else {
+            let ang = (atan2(dy, dx) - h.ph
+                + (0.5 + 1.5 * h.twist) * (fbm(d / 0.2, f64::from(q), r.sd + 1314.0, 2) - 0.5))
+                * h.arms
+                / std::f64::consts::TAU;
+            let fr = ang - ang.floor();
+            1.0 - (2.0 * fr - 1.0).abs()
+        };
+        let fall = if cone { 1.0 } else { 1.6 - 0.85 * arm * arm };
+        let target = e100(h.x, h.y) + h.h - d * fall;
+        // (never more than the horn's own height, fading to nothing at its edge, so it never
+        // stands as a wall over ground that falls away faster than its flanks; raised only,
+        // so the horn stays discreet: user, 14 Dec)
+        let up = (target - e0).min(h.h * (1.0 - d / h.r)).max(0.0);
+        horn = f64::max(horn, up);
+        arm_rock = arm_rock.max(smoothc(0.005, 0.03, up) * (0.6 + 0.4 * arm));
     }
     // couloirs (Atlas avalanche gullies, ridged noise stretched down the walls): grooves along
     // the fall line with spurs left between them, oriented with `steer` so they bend with the
