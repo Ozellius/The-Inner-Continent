@@ -171,7 +171,8 @@ fn main() -> ExitCode {
                     let size = settings.size_km;
                     let nn = (size * 2.0) as usize;
                     let gk = g.m / 1000.0;
-                    let kinds: [(&str, Box<dyn Fn(f64, f64) -> bool>); 4] = [
+                    type Test<'a> = Box<dyn Fn(f64, f64) -> bool + 'a>;
+                    let kinds: [(&str, Test); 4] = [
                         (
                             "dunes",
                             Box::new(|x, y| {
