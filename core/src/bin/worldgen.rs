@@ -158,6 +158,101 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("boulders {}", lf.boulders.len());
+                // lone tables and buttes: centre, radius (km), height over the foot (m)
+                for (x, y, r, table, h) in game_core::worldgen::dry::remnants(&lf.dry, &g) {
+                    println!(
+                        "{} {x:.2} {y:.2} r {r:.2} h {h:.0}",
+                        if table { "mesa" } else { "butte" }
+                    );
+                }
+                // area features on a 500 m grid, as connected patches: centre, bounding box
+                // (km) and area (km²), largest first
+                {
+                    let size = settings.size_km;
+                    let nn = (size * 2.0) as usize;
+                    let gk = g.m / 1000.0;
+                    let kinds: [(&str, Box<dyn Fn(f64, f64) -> bool>); 4] = [
+                        (
+                            "dunes",
+                            Box::new(|x, y| {
+                                let (dk, sand) = lf.dry.fields(&g, x, y);
+                                dk > 0.2 && sand > 0.35
+                            }),
+                        ),
+                        (
+                            "canyon",
+                            Box::new(|x, y| {
+                                game_core::worldgen::dry::canyon_k(&lf.dry, &g, x, y) > 0.15
+                            }),
+                        ),
+                        (
+                            "badlands",
+                            Box::new(|x, y| {
+                                game_core::worldgen::dry::badland_k(&lf.dry, &g, x, y) > 0.12
+                            }),
+                        ),
+                        (
+                            "salt",
+                            Box::new(|x, y| {
+                                let c = ((y / gk) as usize).min(g.n - 1) * g.n
+                                    + ((x / gk) as usize).min(g.n - 1);
+                                g.lake[c] == 2
+                                    || (g.lake[c] == 1 && g.p[c] < 280.0 && g.t[c] >= 4.0)
+                            }),
+                        ),
+                    ];
+                    for (name, on) in &kinds {
+                        let mut m = vec![false; nn * nn];
+                        for j in 0..nn {
+                            for i in 0..nn {
+                                m[j * nn + i] = on(i as f64 * 0.5 + 0.25, j as f64 * 0.5 + 0.25);
+                            }
+                        }
+                        let mut seen = vec![false; nn * nn];
+                        let mut patches = Vec::new();
+                        for q0 in 0..nn * nn {
+                            if !m[q0] || seen[q0] {
+                                continue;
+                            }
+                            seen[q0] = true;
+                            let mut st = vec![q0];
+                            let (mut n, mut sx, mut sy) = (0usize, 0.0, 0.0);
+                            let (mut i0, mut j0, mut i1, mut j1) = (nn, nn, 0, 0);
+                            while let Some(q) = st.pop() {
+                                let (i, j) = (q % nn, q / nn);
+                                n += 1;
+                                sx += i as f64;
+                                sy += j as f64;
+                                (i0, j0, i1, j1) = (i0.min(i), j0.min(j), i1.max(i), j1.max(j));
+                                for (di, dj) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+                                    let (a, b) = (i as i64 + di, j as i64 + dj);
+                                    if a < 0 || b < 0 || a >= nn as i64 || b >= nn as i64 {
+                                        continue;
+                                    }
+                                    let k = b as usize * nn + a as usize;
+                                    if m[k] && !seen[k] {
+                                        seen[k] = true;
+                                        st.push(k);
+                                    }
+                                }
+                            }
+                            patches.push((n, sx / n as f64, sy / n as f64, i0, j0, i1, j1));
+                        }
+                        patches.sort_by(|a, b| b.0.cmp(&a.0));
+                        for (n, cx, cy, i0, j0, i1, j1) in patches {
+                            println!(
+                                "area {name} {:.1} {:.1} box {:.1} {:.1} {:.1} {:.1} km2 {:.2}",
+                                cx * 0.5 + 0.25,
+                                cy * 0.5 + 0.25,
+                                i0 as f64 * 0.5,
+                                j0 as f64 * 0.5,
+                                i1 as f64 * 0.5 + 0.5,
+                                j1 as f64 * 0.5 + 0.5,
+                                n as f64 * 0.25
+                            );
+                        }
+                    }
+                }
                 // badland country (strength over 0.12) on a 100 m grid: km², then the 1 km
                 // squares that hold the most
                 {

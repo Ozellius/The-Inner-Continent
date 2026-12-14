@@ -191,6 +191,7 @@ if (flags.includes("--compare")) {
   out = new Uint8Array(TW * PX * 3).fill(255);
   for (let y = 0; y < PX; y++) { out.set(left.subarray(y * PX * 3, (y + 1) * PX * 3), y * TW * 3); out.set(right.subarray(y * PX * 3, (y + 1) * PX * 3), (y * TW + PX + 8) * 3); }
 }
-const path = join(OUT, `tiles_${code}_${x0}_${y0}_${count}${flags.includes("--compare") ? "_compare" : ""}.png`);
+// TILES_OUT=<file> writes the picture there (several renders of one window at once)
+const path = process.env.TILES_OUT || join(OUT, `tiles_${code}_${x0}_${y0}_${count}${flags.includes("--compare") ? "_compare" : ""}.png`);
 writePng(path, TW, PX, out);
 console.log(path);
