@@ -456,8 +456,8 @@ fn remnant(d: &Dry, g: &Global, x: f64, y: f64, mut ms: Mesa) -> Mesa {
                     cap
                 } else {
                     let wall = cap - 0.6 * hh * (u / 0.012).min(1.0) - 0.65 * (u - 0.012).max(0.0);
-                    // the ramp: about 17 degrees down to the foot
-                    let len = hh / 0.3 + 0.02;
+                    // the ramp: from about 17 up to 45 degrees down to the foot (user, 14 Dec)
+                    let len = hh / (0.3 + 0.7 * h2(bid, j, s + 24.0)) + 0.02;
                     let ramp = cap - hh * (u / len).min(1.0) - 0.65 * (u - len).max(0.0);
                     wall + (ramp - wall).max(0.0) * breach
                 };
