@@ -401,6 +401,8 @@ Hard rock that erosion left standing, or that ice shaped, interrupts smooth slop
 
 **Built (M1 step 2c-2, 4 Dec).** Ported from the prototype with its shapes and sizes: dikes (walls 20 to 30 m wide, 10 to 20 m high, 1.9 to 3.4 km long, along the strike), hogbacks (40 to 70 m, 25 to 55 m high, on limestone and soft folded hills), tors (3 to 6 stacks 10 to 18 m high on crystalline uplands, with boulders around), inselbergs (domes 130 to 200 m across the base, 70 to 130 m high, on low crystalline plains under 1000 mm of rain), roches moutonnées (knobs 8 to 14 m high, gentle up-ice, steep down-ice along the old ice flow) and erratics, both where it is cold or the last cold age left ice. Placement is decided once per world on hashed grids. Proposed (TRANSMISSION 244): frequencies about one dike per 100 km², one hogback per 200 km² of suitable ground, one tor per 9 km² of suitable granite, one inselberg per 70 km² of suitable plain, roches up to one per 5 km² and erratics about one per km² of cold ground. Water first, as built: since the streams are traced once on the 100 m terrain and never move, a landform's height fades to nothing along every stream line, every 100 m drainage line of 0.3 km² or more, and over lakes and the sea. A gap opens like a small valley, its sides about 1 in 3. The build check is a test that finds no landform height on any stream or drainage line (0 blocked).
 
+**Hogbacks follow the tectonics (E12, user 14 Dec, TRANSMISSION 388; values Proposed).** Hogbacks were in too many biomes. They now stand only in the belt a rising crystalline massif tilted and folded: about 2 to 20 km off its front, thinning out, on soft rock or limestone whose beds are not flat, running along the front. A world with no real massif has none. They are larger, so they read at map scale (60 to 110 m wide, 40 to 90 m high, 2.5 to 5 km long), and come in series of one or two parallel ridges 450 to 750 m apart, each set off along the strike. A few small ponds can stand in the troughs behind them.
+
 **Progressive edges.** Terrain interfaces are gradual. Forest density falls towards the edge, the outer belt is open woodland, and a few lone trees stand beyond it.
 
 ## Wind
@@ -525,7 +527,7 @@ All four sheets pass the build checks (0 problems) and are registered for winds,
 | Valley style, one per sheet: gorge, glacial trough, braided gravel floor, meanders with floodplain and oxbows, plain valley floor | main river size, relief, temperature, rain, river gradient |
 | Alluvial fans | steep side streams reaching a flat floor |
 | Tors, inselberg | crystalline rock, low relief (inselberg: also dry) |
-| Dike, hogback | chance; hogback on limestone or soft rock with moderate relief |
+| Dike, hogback | chance; hogback on limestone or soft rock with moderate relief, only in the folded belt along a crystalline massif's front (E12, 14 Dec) |
 | Ice-polished knobs and erratic boulders | cold, glaciated relief |
 | Lava flows | active or dormant vents, following the slope |
 | Dunes | very dry, sandy ground |

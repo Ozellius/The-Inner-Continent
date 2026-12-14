@@ -460,27 +460,50 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         push(&mut items, lf);
     }
 
-    // walls: dikes anywhere, hogbacks in folded soft rock and limestone; both along the strike
-    for (kind, s, p_keep) in [(DIKE, sd + 840.0, 0.3), (HOGBACK, sd + 860.0, 0.45)] {
+    // walls: dikes anywhere along the strike; hogbacks only in the belt a rising crystalline
+    // massif tilted and folded, on soft rock and limestone whose beds are not flat, along its
+    // front (user, 14 Dec: they were in too many biomes; Proposed values)
+    for (kind, s, p_keep) in [(DIKE, sd + 840.0, 0.3), (HOGBACK, sd + 860.0, 0.8)] {
         for (i, j, x, y) in grid(5.0, s) {
             if h2(i, j, s + 2.0) > p_keep || !land(x, y) {
                 continue;
             }
             let rel = field(g, &g.relief, x, y);
-            if kind == HOGBACK && (!matches!(lith(x, y), 1 | 2) || !(0.08..=0.6).contains(&rel)) {
-                continue;
+            let fr = field(g, &g.front, x, y);
+            if kind == HOGBACK {
+                // the belt from about 2 to 20 km off the massif's front, thinning out
+                let belt = smoothc(1.0, 3.0, fr) * smoothc(22.0, 10.0, fr);
+                if !matches!(lith(x, y), 1 | 2)
+                    || !(0.08..=0.6).contains(&rel)
+                    || field(g, &g.flat, x, y) > 0.5
+                    || h2(i, j, s + 8.0) > belt
+                {
+                    continue;
+                }
             }
             let mut lf = blank(kind, x, y);
-            lf.ang = strike(x, y) + (h2(i, j, s + 3.0) - 0.5) * 0.3;
-            let len = 1.9 + 1.5 * h2(i, j, s + 4.0);
+            lf.ang = if kind == HOGBACK {
+                // along the front: across the way its distance grows
+                let gx = field(g, &g.front, x + 0.5, y) - field(g, &g.front, x - 0.5, y);
+                let gy = field(g, &g.front, x, y + 0.5) - field(g, &g.front, x, y - 0.5);
+                atan2(gy, gx) + std::f64::consts::FRAC_PI_2
+            } else {
+                strike(x, y)
+            } + (h2(i, j, s + 3.0) - 0.5) * 0.3;
+            let len = if kind == HOGBACK {
+                2.5 + 2.5 * h2(i, j, s + 4.0)
+            } else {
+                1.9 + 1.5 * h2(i, j, s + 4.0)
+            };
             if kind == DIKE {
                 lf.w = 0.020 + 0.010 * h2(i, j, s + 5.0);
                 lf.h = 0.010 + 0.010 * h2(i, j, s + 6.0);
                 lf.seg = 0.225;
             } else {
-                lf.w = 0.040 + 0.030 * h2(i, j, s + 5.0);
-                lf.h = 0.025 + 0.030 * h2(i, j, s + 6.0);
-                lf.seg = 0.3;
+                // (wider and higher than the Atlas's, so they read at the map's scale: E12)
+                lf.w = 0.060 + 0.050 * h2(i, j, s + 5.0);
+                lf.h = 0.040 + 0.050 * h2(i, j, s + 6.0);
+                lf.seg = 0.45;
                 lf.side = if h2(i, j, s + 7.0) < 0.5 { 1.0 } else { -1.0 };
             }
             let wob = if kind == DIKE { 0.07 } else { 0.09 };
@@ -506,7 +529,43 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             }
             lf.bbox = [x0 - reach, y0 - reach, x1 + reach, y1 + reach];
             lf.line = line;
-            push(&mut items, lf);
+            // a hogback comes in a series: the same hard bed (or the next) again, one or two
+            // ridges set back down the dip, 450 to 750 m apart (E12, Proposed)
+            let rows = if kind == HOGBACK {
+                1 + (2.0 * h2(i, j, s + 9.0)) as usize
+            } else {
+                1
+            };
+            let gap = 0.45 + 0.3 * h2(i, j, s + 10.0);
+            for r in 0..rows {
+                let mut it = lf.clone();
+                if r > 0 {
+                    let o = r as f64 * gap * lf.side;
+                    // (each set off along the strike, so the trough between two opens at
+                    // its ends and drains, instead of holding a lake: E12 review)
+                    let sh = (0.5 + 0.7 * h2(i + r as f64, j, s + 12.0))
+                        * if h2(i + r as f64, j, s + 13.0) < 0.5 {
+                            1.0
+                        } else {
+                            -1.0
+                        };
+                    let (dx, dy) = (-sn * o + c * sh, c * o + sn * sh);
+                    for p in &mut it.line {
+                        p[0] += dx;
+                        p[1] += dy;
+                    }
+                    it.bbox = [
+                        it.bbox[0] + dx,
+                        it.bbox[1] + dy,
+                        it.bbox[2] + dx,
+                        it.bbox[3] + dy,
+                    ];
+                    it.h *= 0.7 + 0.5 * h2(i + r as f64, j, s + 11.0);
+                    it.x += dx;
+                    it.y += dy;
+                }
+                push(&mut items, it);
+            }
         }
     }
 

@@ -51,6 +51,9 @@ pub struct Folds {
     pools: Vec<(usize, f64)>,
     /// How far the rock beds lie flat (`flat_beds`), 0 to 1.
     pub flat: Vec<f32>,
+    /// Distance (km) to the front of the nearest real crystalline massif, the belt its rise
+    /// tilted and folded (very large where the world has no massif).
+    pub front: Vec<f32>,
 }
 
 /// How far the beds lie flat, in level plates (mesas), 0 to 1, from the yearly mean
@@ -134,6 +137,7 @@ pub fn build(
         drains: Vec::new(),
         pools: Vec::new(),
         flat: Vec::new(),
+        front: vec![1e6f32; nn],
     };
     let s = sd + SEED;
     let ind = |want: u8| -> Vec<f64> {
@@ -211,6 +215,9 @@ pub fn build(
     };
     let any = core.iter().any(|&v| v >= 0.6);
     let mut d = front(&core);
+    if any {
+        f.front = d.iter().map(|&v| v as f32).collect();
+    }
     f.flat = (0..nn)
         .map(|k| flat_beds(f64::from(t[k]), d[k]) as f32)
         .collect();
