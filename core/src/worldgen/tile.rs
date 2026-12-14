@@ -241,6 +241,7 @@ pub fn window_with(
             s.bad_floor = o.bad == super::badlands::FLOOR;
             s.polygons = o.polygons;
             s.tmark = o.tmark;
+            s.table = o.table;
             // convexity of the 20 m ground: the cell against the ring about 60 m around
             s.conv = {
                 let ring = [
@@ -392,6 +393,7 @@ pub fn site(
         bad_floor: false,
         polygons: false,
         tmark: 0,
+        table: false,
         debris: false,
         outwash: false,
         dune: 0.0,
@@ -747,6 +749,8 @@ pub struct CellOut {
     pub polygons: bool,
     /// A tundra mark (`cold::BLOWOUT`, `cold::SNOWBED` or 0, review D7).
     pub tmark: u8,
+    /// On the top of a lone table or butte (review E3).
+    pub table: bool,
     /// A debris band on the ice; outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
@@ -824,6 +828,7 @@ pub fn cell_stage(
         badu: super::badlands::NO_BED,
         polygons: false,
         tmark: 0,
+        table: false,
         debris: false,
         outwash: false,
         dune: 0.0,
@@ -994,9 +999,10 @@ pub fn cell_stage(
     let (mut e, ms, va, riv) = match st {
         Stage::Legacy => {
             let tex = tex * (1.0 - smoothc(1.0, 5.0, da.dune));
+            let la = landforms::at(lf, g, net, x, y, sd);
             let mut e = base
-                + landforms::at(lf, g, net, x, y, sd).add
-                + super::karst::tower(g, net, x, y, rock, sd)
+                + la.add
+                + super::karst::tower(g, net, x, y, rock, sd) * (1.0 - la.tepui)
                 + ra_add
                 + da.add
                 + vfine(rav_k(&nearest_river(net, ti, tj, x, y)))
@@ -1034,9 +1040,11 @@ pub fn cell_stage(
                     // cut the eroded ground, so cap cliffs wrap around its gullies (only a
                     // reordering of heights: no hollow, the drainage stays)
                     // tower karst (2c-4c) stands on the eroded ground too
+                    // (none on a tepui's top or wall, user 14 Dec)
+                    let la = landforms::at(lf, g, net, x, y, sd);
                     let e = er
-                        + landforms::at(lf, g, net, x, y, sd).add
-                        + super::karst::tower(g, net, x, y, rock, sd)
+                        + la.add
+                        + super::karst::tower(g, net, x, y, rock, sd) * (1.0 - la.tepui)
                         + super::cold::tundra(&lf.cold, g, x, y).0
                         + lava_th();
                     let mut ms = super::dry::mesa(&lf.dry, g, x, y, e, slope);
@@ -1047,7 +1055,8 @@ pub fn cell_stage(
                     if fo.cliff && !ms.cliff {
                         (ms.cliff, ms.top) = (true, fo.top);
                     }
-                    let e = fo.e + da.add;
+                    // no dunes on a table top (review E3)
+                    let e = fo.e + if ms.table { 0.0 } else { da.add };
                     let va = valleys::at(&lf.valleys, g, net, x, y, e);
                     (e.max(va.lo).min(va.hi), ms, va, riv)
                 }
@@ -1252,10 +1261,15 @@ pub fn cell_stage(
         } else {
             0
         },
+        table: ms.table && water == DRY,
         debris: ca.debris && water == DRY && ca.ice == 1,
         outwash: ca.outwash && water == DRY && ca.ice == 0,
-        dune: if water == DRY { da.dune as f32 } else { 0.0 },
-        slip: if water == DRY && da.dune >= 0.5 {
+        dune: if water == DRY && !ms.table {
+            da.dune as f32
+        } else {
+            0.0
+        },
+        slip: if water == DRY && !ms.table && da.dune >= 0.5 {
             u8::from(super::dry::slip(&lf.dry, g, net, x, y, rock)) + 2 * (da.kind as u8 + 1)
         } else {
             0

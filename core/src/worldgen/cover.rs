@@ -235,6 +235,8 @@ pub struct Site {
     pub polygons: bool,
     /// A tundra mark (`cold::BLOWOUT`, `cold::SNOWBED` or 0, review D7).
     pub tmark: u8,
+    /// On the top of a lone table or butte (review E3, user: rocky, not sand).
+    pub table: bool,
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
@@ -539,6 +541,16 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         if t0 < 4.0 { G_BOG } else { G_MARSH }
     } else if beach_m > 0.0 {
         G_BEACH
+    } else if s.table && (desert_m > 0.0 || p < 500.0) {
+        // a dry table top is bare rock with stony patches and a little blown sand in its
+        // hollows (review E3, user)
+        if fbm(x / 0.18, y / 0.18, sd + 2972.0, 3) < 0.36 {
+            G_SAND
+        } else if fbm(x / 0.12, y / 0.12, sd + 2971.0, 2) > 0.6 {
+            G_BOULDERS
+        } else {
+            G_ROCK
+        }
     } else if desert_m > 0.0 {
         G_SAND
     } else if scree_m > 0.0 {
@@ -554,6 +566,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         G_SOIL
     };
+    // a dry table top is bare: the wind strips it (review E3, user: rocky)
+    if s.table && matches!(ground, G_ROCK | G_BOULDERS | G_SAND) && p < 350.0 {
+        return Cover::bare(ground);
+    }
     // a scree cone is bare stones, but for patches where it has come to rest
     if s.scree && ground == G_SCREE && fbm(x / 0.07, y / 0.07, sd + 1718.0, 3) < 0.6 {
         return Cover::bare(G_SCREE);

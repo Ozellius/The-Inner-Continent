@@ -33,9 +33,13 @@ pub const ROCHE: u8 = 4;
 pub const RIDGE: u8 = 5;
 /// An eroded ring structure (landmark reference): an old dome worn into concentric ridges.
 pub const RING: u8 = 6;
+/// A tepui, a jungle mesa (review E3 follow-up, user's references, 13 Dec, Proposed): a big
+/// sandstone table standing alone over hot, wet hill country, with sheer rims cut by bays,
+/// a forested talus and a rough top. Rare: a special place.
+pub const TEPUI: u8 = 7;
 
 /// Kind names, for the drawings and the logs.
-pub const NAMES: [&str; 7] = [
+pub const NAMES: [&str; 8] = [
     "dike",
     "hogback",
     "tor",
@@ -43,6 +47,7 @@ pub const NAMES: [&str; 7] = [
     "roche moutonnee",
     "rock ridge",
     "ring structure",
+    "tepui",
 ];
 
 /// How far downwind sand gathers behind a rock ridge, km (Atlas: 260 px).
@@ -115,6 +120,8 @@ pub struct At {
     pub boulder: bool,
     /// Sand gathered downwind of a rock ridge, m (Atlas SHD; sand from 1 m).
     pub tail: f64,
+    /// On a tepui's top or wall, 0 to 1: no tower karst there (user, 14 Dec).
+    pub tepui: f64,
 }
 
 impl Landforms {
@@ -397,6 +404,58 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             ]);
         }
         let reach = lf.r * 3.0;
+        lf.bbox = [x - reach, y - reach, x + reach, y + reach];
+        push(&mut items, lf);
+    }
+
+    // tepuis: in hot, wet country with some relief, on high ground, clear of big rivers
+    let s = sd + 2975.0;
+    for (i, j, x, y) in grid(14.0, s) {
+        if h2(i, j, s + 2.0) > 0.45 || !land(x, y) {
+            continue;
+        }
+        let rel = field(g, &g.relief, x, y);
+        if field(g, &g.t, x, y) < 20.0 || field(g, &g.p, x, y) < 1500.0 || rel < 0.06 {
+            continue;
+        }
+        let el = 1.0 + 1.2 * h2(i, j, s + 4.0);
+        let r = 0.9 + 1.4 * h2(i, j, s + 3.0);
+        let mid = field(g, &g.e, x, y);
+        let ring = (0..8)
+            .map(|q| {
+                let a = q as f64 * std::f64::consts::FRAC_PI_4;
+                field(g, &g.e, x + r * 1.4 * cos(a), y + r * 1.4 * sin(a))
+            })
+            .sum::<f64>()
+            / 8.0;
+        if mid < ring {
+            continue;
+        }
+        // no big river under it: its streams rise on it and fall over the rim
+        let gk = g.m / 1000.0;
+        let rc = (r * el.sqrt() / gk).ceil() as i64;
+        let (gi, gj) = ((x / gk) as i64, (y / gk) as i64);
+        let n = g.n as i64;
+        let big = (-rc..=rc).any(|q| {
+            (-rc..=rc).any(|p| {
+                let (a, b) = (gi + p, gj + q);
+                a >= 0
+                    && b >= 0
+                    && a < n
+                    && b < n
+                    && ((p * p + q * q) as f64).sqrt() * gk <= r * el.sqrt()
+                    && g.area[(b * n + a) as usize] > 4.0
+            })
+        });
+        if big {
+            continue;
+        }
+        let mut lf = blank(TEPUI, x, y);
+        lf.r = r;
+        lf.h = 0.18 + 0.32 * h2(i, j, s + 5.0);
+        lf.ang = h2(i, j, s + 6.0) * std::f64::consts::PI;
+        lf.par = [el, 0.0, 0.0, 0.0];
+        let reach = r * el.sqrt() * 2.2 + lf.h * 2.5;
         lf.bbox = [x - reach, y - reach, x + reach, y + reach];
         push(&mut items, lf);
     }
@@ -836,6 +895,44 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
                 1.0 - smoothc(0.85, 1.05, d),
             )
         }
+        TEPUI => {
+            // drawn out along its axis, lobed, cut by deep bays, a rough rim
+            let (ca, sa) = (cos(lf.ang), sin(lf.ang));
+            let (dx, dy) = (x - lf.x, y - lf.y);
+            let el = lf.par[0];
+            let (pu, pw) = (dx * ca + dy * sa, -dx * sa + dy * ca);
+            let rad = hypot(pu / el.sqrt(), pw * el.sqrt()) / lf.r;
+            let mut rr = rad
+                + 0.5 * (fbm(x / (lf.r * 0.6), y / (lf.r * 0.6), sd + 2977.0 + si, 2) - 0.5)
+                + 0.2 * (fbm(x / (lf.r * 0.2), y / (lf.r * 0.2), sd + 2978.0 + si, 2) - 0.5)
+                + 0.05 * (fbm(x / 0.04, y / 0.04, sd + 2979.0, 2) - 0.5);
+            let bay = fbm(x / (lf.r * 0.4), y / (lf.r * 0.4), sd + 2981.0 + si, 3);
+            rr += 1.3 * smoothc(0.56, 0.72, bay) * smoothc(0.25, 0.7, rad);
+            let u = (rr - 1.0) * lf.r;
+            if u > lf.h * 2.5 + 0.05 {
+                return (0.0, 0.0);
+            }
+            // the top: rough, with swells of tens of metres and a tilt
+            let top = lf.h
+                * (1.0
+                    + 0.25 * (fbm(x / 0.6, y / 0.6, sd + 2982.0 + si, 3) - 0.5)
+                    + 0.15 * pu / (lf.r * el.sqrt()))
+                + 0.012 * (fbm(x / 0.12, y / 0.12, sd + 2983.0, 2) - 0.5);
+            // a sheer wall of about half the height, then a steep forested talus
+            let v = if u <= 0.0 {
+                top
+            } else {
+                top - 0.5 * lf.h * (u / 0.06).min(1.0) - 0.6 * (u - 0.06).max(0.0)
+            };
+            let wall = smoothc(-0.01, 0.0, u) * (1.0 - smoothc(0.06, 0.08, u));
+            // bare sandstone in patches on the top
+            let bare = if u <= 0.0 {
+                smoothc(0.5, 0.62, fbm(x / 0.15, y / 0.15, sd + 2984.0, 2))
+            } else {
+                0.0
+            };
+            (v.max(0.0), wall.max(bare))
+        }
         _ => {
             // roche moutonnee: gentle up-ice (u < 0), plucked and steep down-ice; two to three
             // times longer than wide along the old ice flow, with a ragged outline (D10 review,
@@ -859,11 +956,19 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
 pub fn at(lfs: &Landforms, g: &Global, net: &Network, x: f64, y: f64, sd: f64) -> At {
     let (ti, tj) = (x.max(0.0) as usize, y.max(0.0) as usize);
     let (mut add, mut rock) = (0.0f64, 0.0f64);
+    let (mut tep, mut trock, mut ttop) = (0.0f64, 0.0f64, 0.0f64);
     let mut desert = false;
     for &q in lfs.near(ti, tj) {
         let it = &lfs.items[q as usize];
         desert |= matches!(it.kind, RIDGE | RING);
         let (v, r) = shape(it, x, y, sd);
+        // (a tepui keeps no water gap: its streams rise on it and fall over the rim)
+        if it.kind == TEPUI {
+            tep = tep.max(v);
+            trock = trock.max(r);
+            ttop = ttop.max(smoothc(0.3 * it.h, 0.6 * it.h, v));
+            continue;
+        }
         add = add.max(v);
         rock = rock.max(r);
     }
@@ -919,6 +1024,8 @@ pub fn at(lfs: &Landforms, g: &Global, net: &Network, x: f64, y: f64, sd: f64) -
         rock *= 1.0 - open;
         tail *= 1.0 - open;
     }
+    add = add.max(tep);
+    rock = rock.max(trock);
     let half = 0.01;
     let boulder = lfs.bindex[lfs.tile_of(x, y)].iter().any(|&q| {
         let b = lfs.boulders[q as usize];
@@ -929,6 +1036,7 @@ pub fn at(lfs: &Landforms, g: &Global, net: &Network, x: f64, y: f64, sd: f64) -
         rock,
         boulder,
         tail,
+        tepui: ttop,
     }
 }
 

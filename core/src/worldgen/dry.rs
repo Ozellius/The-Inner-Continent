@@ -254,6 +254,8 @@ pub struct Mesa {
     pub cliff: bool,
     /// The height of the cap's top edge (the cliff's top), km, on a cliff.
     pub top: f64,
+    /// On the top of a lone table or butte (review E3: rocky, user).
+    pub table: bool,
 }
 
 /// Mesas and buttes (Atlas `strata` with beds every relief / 4): flat-lying hard caps over
@@ -269,10 +271,24 @@ pub fn mesa(d: &Dry, g: &Global, x: f64, y: f64, e: f64, slope: f64) -> Mesa {
         k: 0.0,
         cliff: false,
         top: 0.0,
+        table: false,
     };
     if mk <= 0.01 {
-        return none;
+        return remnant(d, g, x, y, none);
     }
+    // caps stand on the high ground between valleys (review E3, Proposed): the 100 m ground
+    // against its mean about 600 m around; on an even slope or in a valley the beds wear to a
+    // plain talus, so there are tables and buttes, not long steps along the slopes
+    let gk = g.m / 1000.0;
+    let at = |u: f64, v: f64| cubic(&g.e, g.n, u / gk - 0.5, v / gk - 0.5);
+    let ring = (0..8)
+        .map(|q| {
+            let a = q as f64 * std::f64::consts::FRAC_PI_4;
+            at(x + 0.6 * cos(a), y + 0.6 * sin(a))
+        })
+        .sum::<f64>()
+        / 8.0;
+    let high = smoothc(0.0, 0.015, at(x, y) - ring);
     // bed levels wobble by up to about a tenth of the spacing (Atlas: 2.5 w at 350 m)
     let off = 0.1 * spc * 2.0 * (fbm(x / 0.35, y / 0.35, d.sd + 1480.0, 2) - 0.5);
     let t = (e + off) / spc;
@@ -280,21 +296,184 @@ pub fn mesa(d: &Dry, g: &Global, x: f64, y: f64, e: f64, slope: f64) -> Mesa {
     // each bed has its own strength, so caps break at different places on each level (Atlas:
     // 1.6 fbm - 0.25 at 550 m, one seed per level); a bed's strength holds through the bed,
     // so the stair still only reorders heights
+    // (and about half the beds are too weak to stand as a cliff, review E3: fewer, bolder caps)
     let k = mk
         * (1.6 * fbm(x / 0.55, y / 0.55, d.sd + 1485.0 + 13.0 * t.floor(), 2) - 0.25)
-            .clamp(0.0, 1.0);
+            .clamp(0.0, 1.0)
+        * smoothc(0.4, 0.6, h2(t.floor(), 7.0, d.sd + 2964.0))
+        * high;
     if k <= 0.01 {
-        return none;
+        return remnant(d, g, x, y, none);
     }
     let stair = 0.35 * smoothc(0.15, 0.8, f) + 0.65 * smoothc(0.8, 0.93, f);
     let m = (1.0 - k) * f + k * stair;
-    Mesa {
-        e: (t.floor() + m) * spc - off,
-        k,
-        cliff: k > 0.35 && (0.78..=0.95).contains(&f) && slope > 0.03 && 0.65 * k * spc > 0.012,
-        top: (t.floor() + (1.0 - k) * 0.93 + k * (0.35 * smoothc(0.15, 0.8, 0.93) + 0.65)) * spc
-            - off,
+    remnant(
+        d,
+        g,
+        x,
+        y,
+        Mesa {
+            e: (t.floor() + m) * spc - off,
+            k,
+            cliff: k > 0.35 && (0.78..=0.95).contains(&f) && slope > 0.03 && 0.65 * k * spc > 0.012,
+            top: (t.floor() + (1.0 - k) * 0.93 + k * (0.35 * smoothc(0.15, 0.8, 0.93) + 0.65))
+                * spc
+                - off,
+            table: false,
+        },
+    )
+}
+
+/// Lone tables and buttes (review E3, Proposed; user's references: Monument Valley, Mont
+/// Aiguille, Saharan escarpments): what is left of a cap once the slopes around have worn
+/// back. On a jittered 2.5 km grid in mesa country, on ground above its surroundings: a flat
+/// top one to two bed spacings over the highest ground under it, a rim cliff all round, a
+/// talus skirt. Buttes 80 to 250 m in radius, tables 400 m to 1.3 km, drawn out along their
+/// own axis, the tables cut by deep bays into lobes and fingers, with a few buttes standing
+/// off them. Only raises the ground, and stands clear of drainage from beyond it.
+fn remnant(d: &Dry, g: &Global, x: f64, y: f64, mut ms: Mesa) -> Mesa {
+    const CELL: f64 = 2.5;
+    let gk = g.m / 1000.0;
+    let at = |u: f64, v: f64| cubic(&g.e, g.n, u / gk - 0.5, v / gk - 0.5);
+    let s = d.sd + 2965.0;
+    let (ci, cj) = ((x / CELL).floor(), (y / CELL).floor());
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            let (i, j) = (ci + di as f64, cj + dj as f64);
+            // a table, and up to three buttes standing off it (or alone)
+            for b in 0..4 {
+                let bf = b as f64;
+                let (cx, cy, r, table) = if b == 0 {
+                    let table = h2(i, j, s + 2.0) < 0.55;
+                    let r = if table {
+                        0.4 + 0.9 * h2(i, j, s + 3.0)
+                    } else {
+                        0.08 + 0.17 * h2(i, j, s + 3.0)
+                    };
+                    (
+                        (i + 0.25 + 0.5 * h2(i, j, s)) * CELL,
+                        (j + 0.25 + 0.5 * h2(i, j, s + 1.0)) * CELL,
+                        r,
+                        table,
+                    )
+                } else {
+                    if h2(i * 5.0 + bf, j, s + 13.0) > 0.45 {
+                        continue;
+                    }
+                    let a = h2(i * 5.0 + bf, j, s + 14.0) * std::f64::consts::TAU;
+                    let rr = 0.9 + 0.7 * h2(i * 5.0 + bf, j, s + 15.0);
+                    (
+                        (i + 0.25 + 0.5 * h2(i, j, s)) * CELL + rr * cos(a),
+                        (j + 0.25 + 0.5 * h2(i, j, s + 1.0)) * CELL + rr * sin(a),
+                        0.05 + 0.15 * h2(i * 5.0 + bf, j, s + 16.0),
+                        false,
+                    )
+                };
+                if hypot(x - cx, y - cy) > r * 2.2 + 0.45 {
+                    continue;
+                }
+                let (mk, spc) = mesa_fields(d, g, cx, cy);
+                if mk < 0.3 || h2(i, j, s + 4.0) > 0.35 + 0.5 * mk {
+                    continue;
+                }
+                // on high ground only, so the drainage keeps running round it
+                let ring: Vec<f64> = (0..8)
+                    .map(|q| {
+                        let a = q as f64 * std::f64::consts::FRAC_PI_4;
+                        at(cx + r * 1.3 * cos(a), cy + r * 1.3 * sin(a))
+                    })
+                    .collect();
+                let mid = at(cx, cy);
+                if mid - ring.iter().sum::<f64>() / 8.0 < -0.004 {
+                    continue;
+                }
+                // and clear of drainage lines coming from beyond it (more water than its own
+                // top gathers), so no stream is dammed
+                let (n, rc) = (g.n as f64, (r / gk).ceil() as i64);
+                let (gi, gj) = ((cx / gk) as i64, (cy / gk) as i64);
+                let wet = (-rc..=rc).any(|q| {
+                    (-rc..=rc).any(|p| {
+                        let (ii, jj) = (gi + p, gj + q);
+                        ii >= 0
+                            && jj >= 0
+                            && (ii as f64) < n
+                            && (jj as f64) < n
+                            && ((p * p + q * q) as f64).sqrt() * gk <= r
+                            && g.area[jj as usize * g.n + ii as usize] as f64
+                                > 0.3 + std::f64::consts::PI * r * r
+                    })
+                });
+                if wet {
+                    continue;
+                }
+                let top = ring.iter().fold(mid, |a, &b| a.max(b))
+                    + spc * (0.7 + 1.0 * h2(i * 5.0 + bf, j, s + 5.0));
+                // a ragged outline: drawn out along its own axis, with lobes, a rough edge
+                // and, on tables, deep bays cut in from the rim
+                let (dx, dy) = (x - cx, y - cy);
+                let id = i * 7.0 + j + bf * 31.0;
+                let ang = h2(i * 5.0 + bf, j, s + 8.0) * std::f64::consts::PI;
+                let el = 1.0 + 1.2 * h2(i * 5.0 + bf, j, s + 9.0);
+                let (pu, pw) = (
+                    dx * cos(ang) + dy * sin(ang),
+                    -dx * sin(ang) + dy * cos(ang),
+                );
+                let rad = hypot(pu / el.sqrt(), pw * el.sqrt()) / r;
+                let mut rr = rad
+                    + 0.6 * (fbm(x / (r * 0.7), y / (r * 0.7), s + 6.0 + id, 2) - 0.5)
+                    + 0.25 * (fbm(x / (r * 0.25), y / (r * 0.25), s + 10.0 + id, 2) - 0.5)
+                    + 0.12 * (fbm(x / 0.04, y / 0.04, s + 7.0, 2) - 0.5);
+                if table {
+                    // bays: rounded bites (amphitheatres) where a noise of about half the
+                    // radius is high, reaching in to about a third of the radius
+                    let bay = fbm(x / (r * 0.45), y / (r * 0.45), s + 17.0 + id, 3);
+                    rr += 1.4 * smoothc(0.56, 0.7, bay) * smoothc(0.3, 0.75, rad);
+                }
+                let hh = top - mid;
+                // breaches (user, 14 Dec; Proposed): about half the low tables and buttes
+                // (under 100 m) had part of their rim collapse into a rubble ramp from the foot
+                // to the top, so they can be climbed without a cliff
+                let bid = i * 5.0 + bf;
+                let breach = if hh < 0.1 && h2(bid, j, s + 20.0) < 0.5 {
+                    let ba = h2(bid, j, s + 21.0) * std::f64::consts::TAU;
+                    let wb = r * (0.15 + 0.2 * h2(bid, j, s + 22.0)) + 0.03;
+                    let along = dx * cos(ba) + dy * sin(ba);
+                    let perp = (-dx * sin(ba) + dy * cos(ba)).abs()
+                        + 0.5 * wb * (fbm(x / 0.08, y / 0.08, s + 23.0, 2) - 0.5);
+                    (1.0 - smoothc(0.6 * wb, wb, perp)) * smoothc(0.0, 0.4 * r, along)
+                } else {
+                    0.0
+                };
+                // the collapse eats a scallop into the rim
+                rr += 0.3 * breach * smoothc(0.5, 0.9, rad);
+                let u = (rr - 1.0) * r;
+                // the cap is not a floor: a slight tilt and swells of up to about 10 m (user)
+                let cap = top
+                    + 0.03 * (h2(i * 5.0 + bf, j, s + 11.0) - 0.5) * pu / r.max(0.3)
+                    + 0.024 * (fbm(x / 0.35, y / 0.35, s + 12.0, 3) - 0.5)
+                    + 0.012 * (fbm(x / 0.1, y / 0.1, s + 19.0, 2) - 0.5);
+                let prof = if u <= 0.0 {
+                    cap
+                } else {
+                    let wall = cap - 0.6 * hh * (u / 0.012).min(1.0) - 0.65 * (u - 0.012).max(0.0);
+                    // the ramp: about 17 degrees down to the foot
+                    let len = hh / 0.3 + 0.02;
+                    let ramp = cap - hh * (u / len).min(1.0) - 0.65 * (u - len).max(0.0);
+                    wall + (ramp - wall).max(0.0) * breach
+                };
+                if prof > ms.e + 0.0005 {
+                    ms.e = prof;
+                    ms.k = ms.k.max(if u <= 0.0 { 1.0 } else { 0.5 });
+                    ms.table |= u <= 0.0;
+                    if u > -0.004 && u < 0.014 && prof - at(x, y) > 0.012 && breach < 0.4 {
+                        ms.cliff = true;
+                        ms.top = top;
+                    }
+                }
+            }
+        }
     }
+    ms
 }
 
 /// Builds the dry-land fields of a world.
