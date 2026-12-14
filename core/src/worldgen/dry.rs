@@ -205,7 +205,11 @@ pub fn badland_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
         return 0.0;
     }
     let rel = 1000.0 * cubic(&g.relief, n, x / gk - 0.5, y / gk - 0.5);
-    let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0);
+    // (the dune field's edge can run straight for kilometres: the badlands meet it in lobes,
+    // E11 review)
+    let lobe = 0.25 * (fbm(x / 1.5, y / 1.5, d.sd + 1491.0, 2) - 0.5)
+        + 0.1 * (fbm(x / 0.3, y / 0.3, d.sd + 1492.0, 2) - 0.5);
+    let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0 + lobe);
     let cany = 1.0 - smoothc(0.15, 0.3, canyon_k(d, g, x, y));
     // none in frost country (TRANSMISSION 346, as canyons): frost and soil creep smear the
     // gullies; the warmth at the ground's real height
@@ -452,10 +456,23 @@ fn remnant(d: &Dry, g: &Global, x: f64, y: f64, mut ms: Mesa) -> Mesa {
                     + 0.03 * (h2(i * 5.0 + bf, j, s + 11.0) - 0.5) * pu / r.max(0.3)
                     + 0.024 * (fbm(x / 0.35, y / 0.35, s + 12.0, 3) - 0.5)
                     + 0.012 * (fbm(x / 0.1, y / 0.1, s + 19.0, 2) - 0.5);
+                // the border (user, 14 Dec; Proposed): the talus eases out towards its foot,
+                // and about half the remnants step down: a first cliff, a bench 40 to 120 m
+                // wide, a lower cliff, then the talus
+                let tal = |v: f64| 0.65 * v.clamp(0.0, 0.1) + 0.35 * (v - 0.1).max(0.0);
+                let benched = h2(bid, j, s + 25.0) < 0.5 && hh > 0.04;
+                let bw = 0.04 + 0.08 * h2(bid, j, s + 26.0);
                 let prof = if u <= 0.0 {
                     cap
                 } else {
-                    let wall = cap - 0.6 * hh * (u / 0.012).min(1.0) - 0.65 * (u - 0.012).max(0.0);
+                    let wall = if benched {
+                        cap - 0.4 * hh * (u / 0.012).min(1.0)
+                            - 0.08 * (u - 0.012).clamp(0.0, bw)
+                            - 0.25 * hh * ((u - 0.012 - bw) / 0.012).clamp(0.0, 1.0)
+                            - tal(u - 0.024 - bw)
+                    } else {
+                        cap - 0.6 * hh * (u / 0.012).min(1.0) - tal(u - 0.012)
+                    };
                     // the ramp: from about 17 up to 45 degrees down to the foot (user, 14 Dec)
                     let len = hh / (0.3 + 0.7 * h2(bid, j, s + 24.0)) + 0.02;
                     let ramp = cap - hh * (u / len).min(1.0) - 0.65 * (u - len).max(0.0);
@@ -465,7 +482,9 @@ fn remnant(d: &Dry, g: &Global, x: f64, y: f64, mut ms: Mesa) -> Mesa {
                     ms.e = prof;
                     ms.k = ms.k.max(if u <= 0.0 { 1.0 } else { 0.5 });
                     ms.table |= u <= 0.0;
-                    if u > -0.004 && u < 0.014 && prof - at(x, y) > 0.012 && breach < 0.4 {
+                    let on_wall =
+                        (u > -0.004 && u < 0.014) || (benched && u > 0.01 + bw && u < 0.026 + bw);
+                    if on_wall && prof - at(x, y) > 0.012 && breach < 0.4 {
                         ms.cliff = true;
                         ms.top = top;
                     }

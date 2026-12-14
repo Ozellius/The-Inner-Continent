@@ -869,7 +869,7 @@ pub fn cell_stage(
         if soft > 0.08 {
             // the levels of the lakes around, the nearest first
             let (ci, cj) = (lx.round() as i64, ly.round() as i64);
-            let (mut own, mut own_d) = (f32::NAN, f64::MAX);
+            let (mut own, mut own_d, mut own_k) = (f32::NAN, f64::MAX, 0usize);
             let mut levels: Vec<f32> = Vec::new();
             for dj in -2i64..=2 {
                 for di in -2i64..=2 {
@@ -883,7 +883,7 @@ pub fn cell_stage(
                     }
                     let d = hypot(i as f64 - lx, j as f64 - ly);
                     if d < own_d {
-                        (own, own_d) = (g.lake_level[k], d);
+                        (own, own_d, own_k) = (g.lake_level[k], d, k);
                     }
                     if !levels.contains(&g.lake_level[k]) {
                         levels.push(g.lake_level[k]);
@@ -897,6 +897,24 @@ pub fn cell_stage(
                 if soft > 0.5 && !between {
                     // under today's ice the glacier's own surface covers the lake (read below)
                     if !cold::frozen(&lf.cold, g, x, y, f64::from(own)) {
+                        // in warm desert the lake has dried out to a salt pan, its flat floor
+                        // a little under the old level (user, 14 Dec: no open lakes at 200 mm;
+                        // seasonal lakes are for later)
+                        if f64::from(g.p[own_k]) < super::detail::PAN_RAIN
+                            && f64::from(g.t[own_k]) >= super::detail::PAN_WARM
+                        {
+                            // a stream that ran through the lake still crosses the pan
+                            let (ti, tj) = (cx / CELLS, cy / CELLS);
+                            if let Some((d, _, w, f, _)) = nearest_channel(net, ti, tj, x, y, false)
+                                && d <= (w / 2000.0).max(0.0145)
+                            {
+                                let wt = if f < 1.0 { SEASONAL } else { STREAM };
+                                return plain(f64::from(own) - 0.0008, wt, rock);
+                            }
+                            let mut c = plain(f64::from(own) - 0.0005, DRY, rock);
+                            c.pan = true;
+                            return c;
+                        }
                         return plain(f64::from(own), LAKE, rock);
                     }
                     frozen_lake = true;

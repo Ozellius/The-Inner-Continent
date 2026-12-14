@@ -519,6 +519,22 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
                     + 0.35 * wob * (2.0 * fbm(along / 0.11, id + 0.5, sd + 806.0, 2) - 1.0);
                 line.push([x + u * c - o * sn, y + u * sn + o * c, along]);
             }
+            // (a dike is a wall on open ground: none running over the tables, gullies and
+            // towers of canyon, badland, tower karst and dome country, where it overlapped the
+            // relief: E11 review, user)
+            if kind == DIKE
+                && line.iter().step_by(20).any(|p| {
+                    matches!(
+                        g.units.kind_at(p[0], p[1]),
+                        super::units::CANYON
+                            | super::units::BADLAND
+                            | super::units::TOWER
+                            | super::units::DOMES
+                    )
+                })
+            {
+                continue;
+            }
             let reach = lf.w * 14.0 + 0.02;
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
             for p in &line {

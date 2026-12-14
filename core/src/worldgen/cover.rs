@@ -543,9 +543,14 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_BEACH
     } else if s.table && (desert_m > 0.0 || p < 500.0) {
         // a dry table top is bare rock with stony patches and a little blown sand in its
-        // hollows (review E3, user)
-        if fbm(x / 0.18, y / 0.18, sd + 2972.0, 3) < 0.36 {
+        // hollows (review E3, user); with more rain the sand gives way to soil patches that
+        // carry the country's plants, still mostly rock (user, 14 Dec)
+        let w = smoothc(450.0, 200.0, p).max(desert_m.min(1.0));
+        let f = fbm(x / 0.18, y / 0.18, sd + 2972.0, 3);
+        if w > 0.5 && f < 0.3 + 0.14 * w {
             G_SAND
+        } else if f < 0.22 + 0.3 * (1.0 - w) {
+            G_SOIL
         } else if fbm(x / 0.12, y / 0.12, sd + 2971.0, 2) > 0.6 {
             G_BOULDERS
         } else {

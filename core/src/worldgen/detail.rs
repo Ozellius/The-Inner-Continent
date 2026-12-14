@@ -59,10 +59,10 @@ const POND_CELLS: usize = 8;
 /// A salt pan: a closed hollow of at least this many cells (1 ha), filled flat, in country
 /// under `PAN_RAIN` mm a year (Atlas: every hollow filled below 280 mm), clear of dunes.
 const PAN_CELLS: usize = 25;
-const PAN_RAIN: f64 = 280.0;
+pub(super) const PAN_RAIN: f64 = 280.0;
 const PAN_DEPTH: f64 = 0.0005;
 /// Salt pans only form where the year averages at least this, °C.
-const PAN_WARM: f64 = 4.0;
+pub(super) const PAN_WARM: f64 = 4.0;
 /// Depth from which a hollow of cold, dry country holds water, km.
 const POND_DEPTH_COLD: f64 = 0.006;
 /// A canyon begins where a stream drains this much, km². The Atlas uses 0.12 on its smoother
@@ -844,7 +844,8 @@ pub fn build_from(
                     cells[k].water = POND;
                 } else if cells[k].water == DRY {
                     cells[k].e = rt.h[k] as f32;
-                    cells[k].pan = pan;
+                    // a desert lake already dried to a pan (tile.rs) keeps it
+                    cells[k].pan = pan || cells[k].pan;
                     cells[k].kdry = karst;
                 }
             }
