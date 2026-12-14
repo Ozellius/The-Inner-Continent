@@ -143,7 +143,7 @@ Place scale. Mechanic: one rule turns steep ground into cliffs and bare rock eve
 | E4 | Some sharp summits read as rounded bumps; horns under snow barely show. Built, waiting for the user's look (TRANSMISSION 374): taller, more frequent horns | high mountains | Warm G2 40 71 | W20 |
 | E5 | Schist is drawn as granite. Built, waiting for the user's look (TRANSMISSION 376): schist regions with slate foliation along the strike | mountains | any crystalline massif | W2 (rest) |
 | E5b | Built, waiting for the user's look (TRANSMISSION 378). **Schist relief** (user, 14 Dec, next after E5): schist and gneiss should also shape the ground, not only the drawing: blocky steps and loose bands on ridges, smoother pastures on gentler slopes (design: Jagged massif, ridges by geology), read from geology::schist | mountains | Warm G2 38 61 | - |
-| E6 | Dolines are single 20 m pits that barely show in the relief | karst | Warm G2 19 58 | W43 |
+| E6 | Dolines are single 20 m pits that barely show in the relief | karst | Warm G2 19 58 | W43. Done, accepted by the user (TRANSMISSION 380): bowls 8 to 45 m deep, sizes and density by climate |
 | E7 | Karst shapes still missing: pitted bare plateaus (polygonal karst), dry valleys cut into the relief | karst | limestone windows | W44 (part) |
 | E8 | High walls are too smooth: few gullies and spurs | high mountains | Warm G2 40 71 (5 km) | W19 |
 | E9 | Scree cones: rounded rather than fan-shaped; none under the biggest walls, whose foot is too steep | cliffs | Temperate 0 60 81 (2 km); Temperate 0 2 70 60 (8 km) | new |

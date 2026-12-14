@@ -32,8 +32,11 @@ pub const DOLINE_KEEP: f64 = 0.077 * DOLINE_GATHER;
 const DOLINE_GATHER: f64 = 4.0;
 /// The ring that tells a low spot, cells (Atlas: 18 px of 5 m = 90 m; 4.5 cells, rounded).
 const LOW_CELLS: usize = 5;
-/// Doline depth, km (Atlas: 8 m, Gaussian in the distance over the radius).
-pub const DOLINE_DEPTH: f64 = 0.008;
+/// Doline depth, km, for a radius, km: a third of the radius, 8 m at least, 45 m at most (E6
+/// review, Proposed; the Atlas dug 8 m whatever the size).
+pub fn doline_depth(r: f64) -> f64 {
+    (r * 0.33).clamp(0.008, 0.045)
+}
 
 /// Limestone share around a point, with no volcanic apron over it (the geology model).
 fn lime_share(g: &Global, x: f64, y: f64) -> f64 {
@@ -195,12 +198,37 @@ pub fn doline_at(g: &Global, i: f64, j: f64, sd: f64) -> Option<(f64, f64, f64)>
     let s = sd + 1210.0;
     let x = (i + 0.15 + 0.7 * h2(i, j, s)) * DOLINE_STEP;
     let y = (j + 0.15 + 0.7 * h2(i, j, s + 1.0)) * DOLINE_STEP;
-    // limestone with the water table well down, no apron (the geology model)
+    // sizes by climate (E6 review, user: large dolines in jungles; Proposed): rain and warmth
+    // dissolve the limestone faster, so hot wet karst gets wider sinks and more great ones; dry
+    // or cold karst keeps small, shallow ones. Most are 25 to 60 m in radius (x0.7 dry or cold
+    // to x1.5 hot and wet); great sinks of 90 to 160 m (up to 240 m in the tropics) are one in
+    // twenty, one in five in hot wet country, and may swallow their neighbours into one hollow
+    let gk = g.m / 1000.0;
+    let (ci, cj) = (
+        ((x / gk) as usize).min(g.n - 1),
+        ((y / gk) as usize).min(g.n - 1),
+    );
+    let (p, t) = (f64::from(g.p[cj * g.n + ci]), f64::from(g.t[cj * g.n + ci]));
+    let ss = |a: f64, b: f64, v: f64| {
+        let u = ((v - a) / (b - a)).clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    let wet = ss(800.0, 2000.0, p) * ss(10.0, 22.0, t);
+    let lean = ss(500.0, 250.0, p).max(ss(4.0, -2.0, t));
+    let f = (1.0 + 0.5 * wet) * (1.0 - 0.3 * lean);
+    // limestone with the water table well down, no apron (the geology model); hot wet karst is
+    // pitted more densely (up to 2.5 times), dry or cold karst more sparsely
     let ls = super::geology::allow(super::geology::Feature::Doline, &g.geo.at(x, y));
-    if ls <= 0.1 || h2(i, j, s + 2.0) > DOLINE_KEEP * ls || tower_k(g, x, y) >= 0.3 {
+    let dens = (1.0 + 1.5 * wet) * (1.0 - 0.4 * lean);
+    if ls <= 0.1 || h2(i, j, s + 2.0) > DOLINE_KEEP * ls * dens || tower_k(g, x, y) >= 0.3 {
         return None;
     }
-    Some((x, y, 0.02 + 0.03 * h2(i, j, s + 3.0)))
+    let r = if h2(i, j, sd + 1218.0) < 0.05 + 0.15 * wet - 0.04 * lean {
+        (0.09 + 0.07 * h2(i, j, sd + 1219.0)) * f
+    } else {
+        (0.025 + 0.035 * h2(i, j, s + 3.0)) * f
+    };
+    Some((x, y, r))
 }
 
 /// A doline dug by the detail pass: centre and radius, km; the sink cell (index in the
@@ -336,7 +364,9 @@ pub fn dolines(
                 let (qx, qy) = (x0 + (ii as f64 + 0.5) * ck, y0 + (jj as f64 + 0.5) * ck);
                 let d = (qx - x).hypot(qy - y);
                 if d < r * 2.5 && cells[q].water == DRY {
-                    let v = DOLINE_DEPTH * (-(d / r).powi(2)).exp();
+                    // a bowl with steep sides and a flattish floor, as deep as a third of its
+                    // radius up to 45 m (E6 review: the small Gaussian pits barely showed)
+                    let v = doline_depth(r) * (-(d / r).powi(4)).exp();
                     cells[q].e = (f64::from(cells[q].e) - sgn * v) as f32;
                 }
             }
