@@ -11,6 +11,7 @@ pub mod coast;
 pub mod cold;
 pub mod cover;
 pub mod detail;
+pub mod dissect;
 pub mod dry;
 pub mod dump;
 pub mod falls;
