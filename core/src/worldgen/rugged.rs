@@ -215,7 +215,7 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
     r.lo = lo.clone();
     r.rel = (0..nn).map(|k| (hi[k] - lo[k]).max(0.0)).collect();
 
-    // ---- horns: prominent summits of strong rugged ground, at least 1.6 km apart ----
+    // ---- horns: prominent summits of strong rugged ground, at least 1.1 km apart ----
     let xy = |k: usize| (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
     let mut cand: Vec<usize> = (0..nn)
         .filter(|&k| {
@@ -224,8 +224,8 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
             }
             let (i, j) = ((k % n) as i64, (k / n) as i64);
             let e = g.e[k];
-            for dj in -6i64..=6 {
-                for di in -6i64..=6 {
+            for dj in -4i64..=4 {
+                for di in -4i64..=4 {
                     let (a, b) = (i + di, j + dj);
                     if (di, dj) == (0, 0) || a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
                         continue;
@@ -241,7 +241,7 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
     cand.sort_by(|&a, &b| g.e[b].total_cmp(&g.e[a]).then(a.cmp(&b)));
     for k in cand {
         let (x, y) = xy(k);
-        if r.horns.iter().any(|h| hypot(h.x - x, h.y - y) < 1.6) {
+        if r.horns.iter().any(|h| hypot(h.x - x, h.y - y) < 1.1) {
             continue;
         }
         let u = h2(x, y, sd + 1300.0);
@@ -254,7 +254,8 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
             x,
             y,
             r: 0.35 + 0.35 * h2(x, y, sd + 1301.0),
-            h: rel * (0.06 + 0.06 * h2(x, y, sd + 1302.0)) * a,
+            // (E4 review, 14 Dec, Proposed: twice the Atlas height, which read as rounded bumps)
+            h: rel * (0.12 + 0.12 * h2(x, y, sd + 1302.0)) * a,
             arms: 3.0 + (h2(x, y, sd + 1303.0) * 2.0).floor(),
             ph: h2(x, y, sd + 1304.0) * std::f64::consts::TAU,
         };
