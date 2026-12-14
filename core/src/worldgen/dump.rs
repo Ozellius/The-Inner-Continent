@@ -298,6 +298,21 @@ pub fn write_tiles(
             }
         }
     }
+    // schist and gneiss among the crystalline rock, for the drawing (E5 review): 4
+    for j in 0..m {
+        for i in 0..m {
+            let k = j * m + i;
+            if rock[k] == super::v2::CRYSTALLINE {
+                let (x, y) = (
+                    (ti0 * CELLS + i) as f64 * 0.02 + 0.01,
+                    (tj0 * CELLS + j) as f64 * 0.02 + 0.01,
+                );
+                if super::geology::schist(g, x, y, sd) {
+                    rock[k] = 4;
+                }
+            }
+        }
+    }
     write_f32(&dir.join("e.f32"), &e)?;
     fs::write(dir.join("water.u8"), &water)?;
     fs::write(dir.join("rock.u8"), &rock)?;
@@ -347,7 +362,8 @@ pub fn write_tiles(
     }
     write_f32(&dir.join("cap.f32"), &cap)?;
     // the tectonic strike, radians (karst pavement joints run along it, Atlas lapiaz)
-    if ground.contains(&super::cover::G_LAP) {
+    // (and schist's foliation follows it, E5 review)
+    if ground.contains(&super::cover::G_LAP) || rock.contains(&4) {
         let gk = g.m / 1000.0;
         let mut strike = vec![0f32; m * m];
         for j in 0..m {

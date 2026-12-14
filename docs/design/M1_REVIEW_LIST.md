@@ -141,7 +141,7 @@ Place scale. Mechanic: one rule turns steep ground into cliffs and bare rock eve
 | E2 | Done (TRANSMISSION 369): rock beds dropped as too heavy (user); rock and cliff faces now follow convex ground (crests, spurs, rims, valley lips) and break into ribs and couloirs down the fall line | high mountains | Warm G2 40 71 | W21, W22 |
 | E3 | Mesas show long even steps rather than tables and lone buttes | mesas | Desert G2 62 36, 30 62 | W32. **Built, waiting for the user's look (TRANSMISSION 370-371):** bed steps only on high ground, lone tables with bays and buttes, rocky dry tops; tepuis (jungle mesas) added. |
 | E4 | Some sharp summits read as rounded bumps; horns under snow barely show. Built, waiting for the user's look (TRANSMISSION 374): taller, more frequent horns | high mountains | Warm G2 40 71 | W20 |
-| E5 | Schist is drawn as granite | mountains | any crystalline massif | W2 (rest) |
+| E5 | Schist is drawn as granite. Built, waiting for the user's look (TRANSMISSION 376): schist regions with slate foliation along the strike | mountains | any crystalline massif | W2 (rest) |
 | E6 | Dolines are single 20 m pits that barely show in the relief | karst | Warm G2 19 58 | W43 |
 | E7 | Karst shapes still missing: pitted bare plateaus (polygonal karst), dry valleys cut into the relief | karst | limestone windows | W44 (part) |
 | E8 | High walls are too smooth: few gullies and spurs | high mountains | Warm G2 40 71 (5 km) | W19 |

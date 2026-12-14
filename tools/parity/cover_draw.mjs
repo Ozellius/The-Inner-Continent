@@ -793,11 +793,12 @@ export function drawCover(cv, rivers, count, opts = {}) {
       { ink: [90, 62, 42] },  // 1 limestone: ledges stacked along the contours
       { ink: [110, 74, 44] }, // 2 soft beds: bedding crossed by gully flutes
       { ink: [52, 50, 60] },  // 3 volcanic: fine columns down the face
+      { ink: [46, 50, 56] },  // 4 schist and gneiss (E5 review): foliation along the strike
     ];
-    const lithOf = (k) => (cv.R ? Math.min(3, cv.R[k]) : 0);
+    const lithOf = (k) => (cv.R ? Math.min(4, cv.R[k]) : 0);
     const hiOf = (k) => cv.A && cv.A[k] > 64;
     // high mountains: the same inks, cooler (granite keeps the high-mountain grey)
-    const HI = [[56, 52, 50], [78, 62, 50], [92, 70, 52], [52, 50, 60]];
+    const HI = [[56, 52, 50], [78, 62, 50], [92, 70, 52], [52, 50, 60], [54, 58, 64]];
     const inkOf = (k) => (hiOf(k) ? HI[lithOf(k)] : ROCKS[lithOf(k)].ink);
     const seg = (ax, ay, bx, by, col, a0, clip) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s2 = 0; s2 <= n; s2++) { const x = ax + (bx - ax) * s2 / n, y = ay + (by - ay) * s2 / n; if (!clip || inFace(x, y)) put(x, y, col, a0); } };
     const reach = (x, y, vx, vy) => { let t = 0; while (t < 200 / mPx && inFace(x + vx * (t + 1), y + vy * (t + 1))) t++; return t; };
@@ -856,7 +857,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
         // high-mountain granite keeps its ribs (validated 5 Dec); other rocks their own look
         const kc = cellAt(px, py), lith = lithOf(kc), hiK = hiOf(kc) && lith === 0;
         // granite masses read with fewer edges, limestone ledges with more
-        if (!hiK) NL[qq] *= [0.5, 1.2, 0.75, 1.0][lith];
+        if (!hiK) NL[qq] *= [0.5, 1.2, 0.75, 1.0, 0.9][lith];
         let v = 0;
         for (const [di, dj, w] of [[0, 0, (1 - ta) * (1 - tb)], [1, 0, ta * (1 - tb)], [0, 1, (1 - ta) * tb], [1, 1, ta * tb]]) {
           const th = thAt(ia + di, ja + dj), dx = (wx - (ia + di) * A) * 1000, dy = (wy - (ja + dj) * A) * 1000; // m
@@ -875,6 +876,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
           } else if (lith === 2) {
             // soft beds: bedding along the contours crossed by fine flutes down the face
             r = 0.7 * fbm2(u / (6 * f) + oa, q / (34 * f) + ob, 1231) + 0.3 * fbm2(u / (26 * f) + oa, q / (6 * f) + ob, 1233);
+          } else if (lith === 4) {
+            // schist and gneiss: thin foliation bands along the strike, whatever the face's
+            // direction, broken into slabs (design: foliated dark schist, fine hatching)
+            const st = cv.STR ? cv.STR[kc] : th, fu = dx * Math.cos(st) + dy * Math.sin(st), fq = -dx * Math.sin(st) + dy * Math.cos(st);
+            r = 0.8 * fbm2(fu / (45 * f) + oa, fq / (3.5 * f) + ob, 1251) + 0.2 * fbm2(dx / (12 * f), dy / (12 * f), 1253);
           } else {
             // volcanic: narrow columns down the face
             r = 0.85 * fbm2(u / (25 * f) + oa, q / (3.5 * f) + ob, 1241) + 0.15 * fbm2(dx / (8 * f), dy / (8 * f), 1243);

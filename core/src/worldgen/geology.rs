@@ -296,3 +296,19 @@ pub fn soft_beds(x: f64, y: f64, t: f64, p: f64, sd: f64) -> [f64; 3] {
         - 0.3 * smoothc(400.0, 520.0, p);
     [clay, marl, red]
 }
+
+/// Crystalline rock that is schist or gneiss rather than granite (E5 review, 14 Dec; Proposed):
+/// the crystalline ground splits into regions of about 5 to 15 km, more often foliated where
+/// the world's fabric is clear (deformed belts), with ragged, unblended borders. Read by the
+/// drawing, which gives schist its own ink and foliation along the strike (design "Terrain
+/// personality": foliated dark schist, fine hatching).
+pub fn schist(g: &super::global::Global, x: f64, y: f64, sd: f64) -> bool {
+    let gk = g.m / 1000.0;
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let fab =
+        super::cover::lin(&g.fab_c, g.n, fx, fy).hypot(super::cover::lin(&g.fab_s, g.n, fx, fy));
+    let v = fbm(x / 8.0, y / 8.0, sd + 2990.0, 3)
+        + 0.12 * (fbm(x / 0.6, y / 0.6, sd + 2991.0, 2) - 0.5)
+        + 0.15 * smoothc(0.2, 0.7, fab);
+    v > 0.63
+}
