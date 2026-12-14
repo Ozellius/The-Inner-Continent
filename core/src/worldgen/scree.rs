@@ -93,7 +93,8 @@ pub fn build(
                         continue;
                     }
                     let down = (e0[k] - e0[at(i - 3 * di, j - 3 * dj)]) / l;
-                    if !(-0.05..0.4).contains(&down) {
+                    // (a big wall's foot may be steep itself: E9 review)
+                    if !(-0.05..0.6).contains(&down) {
                         continue;
                     }
                     let (cx, cy) = (cx0 as i64 + i, cy0 as i64 + j);
@@ -164,7 +165,8 @@ pub fn build(
         Some(
             [1.0, 0.75, 0.55, 0.4]
                 .iter()
-                .filter_map(|f| {
+                .flat_map(|f| [(*f, 1.0), (*f, 0.7), (*f, 0.5)])
+                .filter_map(|(f, rs)| {
                     let s = path
                         .iter()
                         .position(|&(a, b)| e0[at(a, b)] > e0[k] + f * start * drop)?;
@@ -175,7 +177,8 @@ pub fn build(
                         y: ay,
                         z: e0[at(ai, aj)] - 0.5 * depth,
                         dir: atan2(y - fy, x - fx),
-                        r: ((1.2 + 0.9 * luck(4.0)) * drop + 0.06).clamp(0.13, 0.45),
+                        // (smaller, if the full cone would hang over a falling slope: E9)
+                        r: ((1.2 + 0.9 * luck(4.0)) * drop + 0.06).clamp(0.13, 0.6) * rs,
                         seed: sd + SEED + 10.0 + 13.0 * luck(5.0),
                         path: path[s..].to_vec(),
                         depth,
@@ -195,7 +198,7 @@ pub fn build(
             );
             let r = REACH.min((1.3 * c.r / CELL_KM) as i64 + 1);
             let mut laid: Vec<(usize, f64, bool)> = Vec::new();
-            let (mut over, mut most) = (0, 0.0f64);
+            let (mut over, mut rim, mut most) = (0, 0usize, 0.0f64);
             for j in (cj - r).max(0)..(cj + r + 1).min(h) {
                 for i in (ci - r).max(0)..(ci + r + 1).min(w) {
                     let k = at(i, j);
@@ -215,6 +218,14 @@ pub fn build(
                     if d > c.r {
                         continue;
                     }
+                    // a fan, not a disc (E9 review, Proposed): the stones spread down the slope
+                    // within about 45° of the fall line (35° to 60°, ragged by the tongues), the
+                    // apex alone rounded
+                    let half = 0.8 + 0.5 * tongue + 0.2 * rag;
+                    if d > 0.15 * c.r && th.abs() > half {
+                        continue;
+                    }
+                    let side = smoothc(half - 0.35, half, th.abs()) * smoothc(0.1, 0.3, d / c.r);
                     // (no stones in the water: the stream at its toe carries them away)
                     let mut near = 9.0f64;
                     for dj in -4..=4 {
@@ -225,10 +236,22 @@ pub fn build(
                             }
                         }
                     }
-                    let z = c.z - d * lean.max(0.6) * (0.64 - 0.24 * (d / c.r))
+                    let z = c.z
+                        - d * (lean + 1.5 * side).clamp(0.6, 1.3) * (0.64 - 0.24 * (d / c.r))
                         + 0.004 * (fbm(x / 0.06, y / 0.06, c.seed + 2.0, 2) - 0.5);
                     let fade = smoothc(1.0, 4.0, near);
-                    let raised = e0[k] + (z - e0[k]).max(0.0) * fade;
+                    // (its toe thins out into the slope below, so a cone on a falling foot
+                    // ends without a step: E9 review)
+                    let toe = smoothc(1.0, 0.7, d / c.r);
+                    // (no edge of it stands over the ground by more than a 30° bank: a cone
+                    // with a steep rim drew as a ring of cliff, E9 review)
+                    let edge = if d > 0.15 * c.r {
+                        // (from the smooth side line: the ragged one jumps from cell to cell)
+                        (c.r - d).min(d * (0.7 + 0.5 * tongue - th.abs()).max(0.0))
+                    } else {
+                        c.r - d
+                    };
+                    let raised = e0[k] + ((z - e0[k]).max(0.0) * fade * toe).min(0.55 * edge);
                     laid.push((
                         k,
                         raised,
@@ -236,12 +259,15 @@ pub fn build(
                     ));
                     // (its far edge hanging over lower ground: no room for a cone here)
                     over += usize::from(d > 0.9 * c.r && raised > e0[k] + 0.003);
+                    rim += usize::from(d > 0.9 * c.r);
                     most = most.max(raised - e0[k]);
                 }
             }
             // (a real cone stands out from its slope, or there is none)
             let stands = laid.iter().filter(|l| l.1 > e0[l.0] + 0.002).count();
-            if stands < 12 || over > 2 || most > 0.05 {
+            // (a toe thinning out over part of its rim is allowed: E9 review)
+            let over_ok = over <= 2.max(rim * 3 / 10);
+            if stands < 12 || !over_ok || most > 0.08 {
                 continue;
             }
             for (k, raised, stones) in laid {
@@ -272,6 +298,49 @@ pub fn build(
                 }
             }
             break;
+        }
+    }
+    // no cone stands over the ground beside it by more than a 30° bank, wherever its edge
+    // falls (by a stream, another cone's side, its toe): it drew as a ring of cliff (E9 review)
+    {
+        let mut x: Vec<f64> = (0..up.len())
+            .map(|k| {
+                if cells[k].water != DRY || cells[k].ice != 0 {
+                    0.0
+                } else {
+                    (up[k] - e0[k]).max(0.0)
+                }
+            })
+            .collect();
+        let (s1, s2) = (0.55 * CELL_KM, 0.55 * CELL_KM * std::f64::consts::SQRT_2);
+        for _ in 0..2 {
+            for j in 0..h {
+                for i in 0..w {
+                    let k = at(i, j);
+                    for (di, dj, s) in [(-1, 0, s1), (0, -1, s1), (-1, -1, s2), (1, -1, s2)] {
+                        let (p, q) = (i + di, j + dj);
+                        if p >= 0 && q >= 0 && p < w {
+                            x[k] = x[k].min(x[at(p, q)] + s);
+                        }
+                    }
+                }
+            }
+            for j in (0..h).rev() {
+                for i in (0..w).rev() {
+                    let k = at(i, j);
+                    for (di, dj, s) in [(1, 0, s1), (0, 1, s1), (1, 1, s2), (-1, 1, s2)] {
+                        let (p, q) = (i + di, j + dj);
+                        if p >= 0 && q < h && p < w {
+                            x[k] = x[k].min(x[at(p, q)] + s);
+                        }
+                    }
+                }
+            }
+        }
+        for k in 0..up.len() {
+            if up[k] > e0[k] {
+                up[k] = e0[k] + x[k];
+            }
         }
     }
     for (k, c) in cells.iter_mut().enumerate() {

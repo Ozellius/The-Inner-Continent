@@ -1455,6 +1455,10 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                         + (1.0 - u) * (steep * x2 * x2 / (x2 + 0.1) + 4.0 * far * far);
                     // its brink rounds into the slope above, no hard edge
                     let prof = prof + soft;
+                    // (the trough deepens the valley the ground already has, it does not dig a
+                    // new one into a mountainside: at most 30 m in a worn, open valley and 150 m
+                    // between high sides; deeper cuts left walls and flooded floors, E9 review)
+                    let prof = prof.max(e - (0.03 + 0.12 * u));
                     let w = 0.06 * smoothc(0.01, 0.1, prof - z);
                     let gap = (e - prof).abs();
                     hi = hi.min(if gap < w {
