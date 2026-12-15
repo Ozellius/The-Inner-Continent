@@ -120,7 +120,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // badlands (2c-4b, Atlas ~3984): colour sets [clay, bed 1, bed 2, rill ink] (pink, red, grey,
   // cream, ochre), the set of each cell from the detail pass
   const hx = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
-  const BADP = [null, ["#EFD2BE", "#F4E6D6", "#E7B898", "#B9705A"], ["#E6BFA4", "#D49A7C", "#EFD9C4", "#A35E48"], ["#E4DDD2", "#D3C2AE", "#EAD3C6", "#8F8274"], ["#EEE5D2", "#DCCAA9", "#F5EFE3", "#9A8B74"], ["#EAD7B4", "#DDB98A", "#F1E6CF", "#9C7A52"]].map((p) => p && p.map(hx));
+  const BADP = [null, ["#EFD2BE", "#F4E6D6", "#E7B898", "#B9705A"], ["#E6BFA4", "#D49A7C", "#EFD9C4", "#A35E48"], ["#E4DDD2", "#D3C2AE", "#EAD3C6", "#8F8274"], ["#EEE5D2", "#DCCAA9", "#F5EFE3", "#9A8B74"], ["#EAD7B4", "#DDB98A", "#F1E6CF", "#9C7A52"], null, ["#E6DED0", "#D3C2AE", "#EFE8DA", "#8F8274"]].map((p) => p && p.map(hx));
   const badPal = (k) => BADP[(cv.BAD && cv.BAD[k]) || 4] || BADP[4];
   // the colour set read at a point shifted by a two-scale noise (up to about 50 m): where two
   // sets meet, their patches scatter into each other instead of joining along the cell grid
@@ -686,6 +686,15 @@ export function drawCover(cv, rivers, count, opts = {}) {
       tri(px, py, (0.35 + 0.35 * r) * sc, [74, 67, 60]);
     });
   }
+  // earth pinnacles (fairy chimneys, F4; user's map, 12 Dec): small upright spires, light on the
+  // left and dark on the right, scattered over their bare pocket
+  if (cv.BAD) grid(26, 3370, (k, r, px, py) => {
+    if (isWater(k) || isIce(k) || cv.BAD[landOf[k]] !== 7 || r > 0.5) return;
+    const h = (3.4 + 5 * r) * sc, w = (1.1 + 0.9 * r) * sc, INK = [112, 98, 84];
+    for (let t = 0; t <= 1; t += 0.25) line(px + w * t * 0.8, py, px, py - h * (1 - t), [150, 138, 122], 0.5);
+    line(px - w, py, px, py - h, INK, 0.7);
+    line(px + w, py, px, py - h, INK, 0.95);
+  });
   // rock drawn the survey way (final Atlas detail sheet, biomes.html 4084-4086, design "rock
   // hatching"): short strokes down the fall line, denser and longer where the rock is steeper,
   // a few cross-ticks; warm brown on high-mountain rock at middle slopes, near-black on every

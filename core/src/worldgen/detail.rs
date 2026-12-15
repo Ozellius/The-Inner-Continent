@@ -1533,6 +1533,24 @@ pub fn build_from(
             }
         }
     }
+    // 5b'. small valleys of earth pinnacles opening on a river (on the finished ground, so the
+    // hollows between the spikes are not filled as ponds; the streams keep their beds)
+    {
+        let mut keep = vec![false; n];
+        for p in streams.iter().flatten() {
+            let (ci, cj) = (
+                (p.x / CELL_KM) as i64 - cx0 as i64,
+                (p.y / CELL_KM) as i64 - cy0 as i64,
+            );
+            for q in 0..9 {
+                let (i, j) = (ci + q % 3 - 1, cj + q / 3 - 1);
+                if i >= 0 && j >= 0 && i < nx as i64 && j < ny as i64 {
+                    keep[j as usize * nx + i as usize] = true;
+                }
+            }
+        }
+        super::badlands::pinnacles(g, &mut cells, blk, sd, &keep);
+    }
     // 5c. waterholes beside the savanna's sand rivers (2c-4f)
     super::savanna::waterholes(g, &mut cells, blk, &streams, sd);
     // 5d. wetlands (2c-4h): drawn on the finished ground, ponds as open water
@@ -2214,7 +2232,7 @@ pub(super) fn chamfer(d: &mut [f64], v: &mut [f64], nx: usize, ny: usize) {
 }
 
 /// A routed stream's cell holds no dune, cliff or other ground mark.
-fn clear_flags(c: &mut CellOut) {
+pub(super) fn clear_flags(c: &mut CellOut) {
     c.dune = 0.0;
     c.slip = 0;
     c.cliff = false;
