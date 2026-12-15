@@ -231,6 +231,7 @@ pub fn window_with(
             s.isle = o.isle;
             s.arm_d = f64::from(o.arm_d);
             s.swamp = o.swamp;
+            s.ravine = o.ravine;
             s.lahar = o.lahar;
             s.scree = o.scree;
             s.delta = o.delta;
@@ -383,6 +384,7 @@ pub fn site(
         isle: false,
         arm_d: 9.0,
         swamp: false,
+        ravine: 0,
         lahar: false,
         scree: false,
         delta: false,
@@ -729,6 +731,8 @@ pub struct CellOut {
     pub arm_d: f32,
     /// A swampy creek floor between rainforest domes (2c-4g, Atlas JSW).
     pub swamp: bool,
+    /// How deep in a wet plateau's ravine (E13): 0 outside, 1 rim to 8 floor.
+    pub ravine: u8,
     /// On a lahar floor (detail pass, 2c-4d).
     pub lahar: bool,
     /// On a scree cone under a cliff (detail pass).
@@ -818,6 +822,7 @@ pub fn cell_stage(
         isle: false,
         arm_d: 9.0,
         swamp: false,
+        ravine: 0,
         lahar: false,
         scree: false,
         delta: false,
@@ -1265,6 +1270,7 @@ pub fn cell_stage(
         isle: matches!(va.isle, Some((_, true))) && water == DRY,
         arm_d: va.isle_bank.map_or(9.0, |o| o.1 as f32),
         swamp: false,
+        ravine: 0,
         lahar: false,
         scree: false,
         delta: false,

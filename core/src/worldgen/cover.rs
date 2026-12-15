@@ -214,6 +214,8 @@ pub struct Site {
     pub arm_d: f64,
     /// A swampy creek floor between rainforest domes (2c-4g).
     pub swamp: bool,
+    /// How deep in a wet plateau's ravine (E13): 0 outside, 1 rim to 8 floor.
+    pub ravine: u8,
     /// On a lahar floor below a young or dormant volcano (2c-4d, detail pass).
     pub lahar: bool,
     /// On a scree cone under a cliff.
@@ -763,19 +765,48 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         let base = (0.03 + 0.05 * rag) * high * (1.0 + 0.5 * bend.min(0.0));
         (base + 0.25 * flood * spread + 0.1 * bend.max(0.0)) * (glade + (1.0 - glade) * 0.5 * flood)
     };
-    let gallery = sav > 0.5
-        && matches!(ground, G_SOIL | G_MARSH)
-        && s.slope < 0.2
-        && ((s.seas_w >= super::savanna::SAND_RIVER_W
-            && s.seas_d < (s.seas_w / 1000.0).max(0.02) + reach(s.seas_z, s.seas_bend))
-            || (s.perm_w >= super::savanna::SAND_RIVER_W
-                && s.perm_d < reach(s.perm_z, s.perm_bend)));
-    if gallery {
+    // (user, 15 Dec: more fractal, by degrees) how far inside the belt, km, its edge broken at
+    // every scale down to 30 m: thick by the water, opening outward into woods and lone trees
+    let frac = 0.11 * (fbm(x / 0.28, y / 0.28, sd + 3420.0, 5) - 0.5);
+    let belt = if sav > 0.5 && matches!(ground, G_SOIL | G_MARSH) && s.slope < 0.2 {
+        let seas = if s.seas_w >= super::savanna::SAND_RIVER_W {
+            (s.seas_w / 1000.0).max(0.02) + reach(s.seas_z, s.seas_bend) - s.seas_d
+        } else {
+            -1.0
+        };
+        let perm = if s.perm_w >= super::savanna::SAND_RIVER_W {
+            reach(s.perm_z, s.perm_bend) - s.perm_d
+        } else {
+            -1.0
+        };
+        seas.max(perm) + frac
+    } else {
+        -1.0
+    };
+    if belt > 0.0 {
         let ty = &veg_types()[V_FOREST as usize];
         return Cover {
             ground: G_SOIL,
             veg: V_FOREST,
-            density: 0.75f64.clamp(ty.density_min, ty.density_max),
+            density: (0.3 + 0.5 * smoothc(0.0, 0.07, belt)).clamp(ty.density_min, ty.density_max),
+            trees: 0.0,
+            form: F_BROADLEAF,
+        };
+    }
+    // a ravine in a wet plateau's edge holds damp forest (E13), closed on its floor and opening
+    // towards its rims, with ragged edges
+    let dell = if s.ravine > 0 && matches!(ground, G_SOIL | G_MARSH) {
+        (f64::from(s.ravine) / 8.0 + 0.9 * (fbm(x / 0.12, y / 0.12, sd + 3423.0, 3) - 0.5))
+            .clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if dell > 0.25 && for_m <= 0.0 {
+        let ty = &veg_types()[V_FOREST as usize];
+        return Cover {
+            ground: G_SOIL,
+            veg: V_FOREST,
+            density: (0.25 + 0.6 * dell).clamp(ty.density_min, ty.density_max),
             trees: 0.0,
             form: F_BROADLEAF,
         };
@@ -814,7 +845,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // Now a margin, tipped by the ground (rainforest follows the streams out into drier
     // country, and thins out first on steep slopes) and by patches of about 1 km and 250 m,
     // so the two interfinger over a band a few km wide that follows the terrain
-    let rain_m = ((t - 20.0) / 1.5).min((p - 1500.0) / 250.0) + 0.7 * smoothc(0.15, 0.03, s.any_d)
+    // (user, 15 Dec: the belt by a stream is ragged at every scale and fades out by degrees, no
+    // tube of one width: its reach swells and shrinks along the stream, its edge breaks up)
+    let by = s.any_d / (0.03 + 0.17 * smoothc(0.3, 0.7, fbm(x / 0.7, y / 0.7, sd + 3421.0, 3)));
+    let damp_belt = (1.0 / (1.0 + by * by)).max(0.8 * dell);
+    let rain_m = ((t - 20.0) / 1.5).min((p - 1500.0) / 250.0)
+        + 0.8 * damp_belt
+        + 1.5
+            * (4.0 * damp_belt * (1.0 - damp_belt))
+            * (fbm(x / 0.3, y / 0.3, sd + 3422.0, 5) - 0.5)
         - 0.5 * smoothc(0.25, 0.6, s.slope)
         + 1.3 * (fbm(x / 1.0, y / 1.0, sd + 2111.0, 3) - 0.5)
         + 0.6 * (fbm(x / 0.25, y / 0.25, sd + 2112.0, 2) - 0.5);
@@ -844,7 +883,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
                 * (0.5 * smoothc(0.0, 2.0, rain_m) + 0.5 * fbm(x / 0.4, y / 0.4, sd + 2113.0, 3))
                 * (1.0 - 0.4 * smoothc(0.3, 0.7, s.slope))
         } else {
-            d
+            // (the forest closes up towards the rainforest, so the change comes by degrees)
+            d + (0.8 - d).max(0.0) * 0.8 * smoothc(-0.8, 0.0, rain_m) * smoothc(16.0, 19.0, t)
+                + 0.3 * dell
         };
         return Cover {
             ground,
@@ -907,6 +948,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         let t = 1.0 - smoothc(0.15, 0.9, s.perm_d / (0.14 * damp));
         trees = trees.max((0.08 + 0.55 * t) * (0.5 + fbm(x / 0.1, y / 0.1, sd + 1713.0, 2)));
     }
+    // (beyond the gallery belt its trees thin out over about 100 m)
+    trees = trees.max(0.6 * smoothc(-0.1, 0.0, belt));
     if !matches!(v, V_STEPPE | V_GRASS | V_SCRUB | V_TUNDRA) {
         trees = 0.0;
     }

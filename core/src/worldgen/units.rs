@@ -152,6 +152,8 @@ pub const TOWER_IN: u16 = set(&[TOWER]);
 pub const DOMES_IN: u16 = set(&[DOMES]);
 pub const CANYON_IN: u16 = set(&[PLAIN, MOUNTAIN, KARST, CANYON, BADLAND, VOLCANIC]);
 pub const BADLAND_IN: u16 = set(&[PLAIN, MOUNTAIN, CANYON, BADLAND]);
+/// Ravined edges of wet plateaus (E13): never mountains, domes or towers.
+pub const RAVINE_IN: u16 = set(&[PLAIN, KARST, CANYON, BADLAND]);
 
 impl Units {
     /// How far (x, y) lies among the styles of `mask`, read over a disc of about 400 m, so a

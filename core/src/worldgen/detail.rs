@@ -701,6 +701,9 @@ pub fn build_from(
     }
     drop(swamp);
     tick("multi-convex hills");
+    // 3c3. short ravines in the edges of wet, soft plateaus (E13)
+    super::ravines::build(g, &mut cells, blk, sd, &wt);
+    tick("ravined edges");
     // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
     let mut dol = super::karst::dolines(g, &mut cells, blk, sd, &wt);
     tick("dolines");
@@ -2245,6 +2248,7 @@ pub(super) fn clear_flags(c: &mut CellOut) {
     c.kdry = false;
     c.trampled = false;
     c.swamp = false;
+    c.ravine = 0;
     c.lahar = false;
     c.scree = false;
     c.beach = false;
@@ -2314,7 +2318,8 @@ impl Baked {
         std::fs::write(dir.join("water.u8"), w)?;
         // 1 salt pan, 2 limestone hollow filled dry, 3 lahar floor, 4 delta land, 5 barrier sand,
         // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole,
-        // 11 swampy creek floor under rainforest, 12 scree cone
+        // 11 swampy creek floor under rainforest, 12 scree cone,
+        // 13 to 20 ravine of a wet plateau, rim to floor
         let pan: Vec<u8> = s
             .cells
             .iter()
@@ -2339,6 +2344,8 @@ impl Baked {
                     6 + c.coast
                 } else if c.cliff && c.water == DRY && c.mk == 0.0 {
                     6
+                } else if c.ravine != 0 {
+                    12 + c.ravine
                 } else {
                     0
                 }
@@ -2532,6 +2539,10 @@ impl Baked {
             c.beach = self.pan.get(k).is_some_and(|&v| v == 5);
             c.trampled = self.pan.get(k).is_some_and(|&v| v == 10);
             c.swamp = self.pan.get(k).is_some_and(|&v| v == 11);
+            c.ravine = match self.pan.get(k) {
+                Some(&v) if (13..=20).contains(&v) => v - 12,
+                _ => 0,
+            };
             c.coast = match self.pan.get(k) {
                 Some(&v) if (7..=9).contains(&v) => v - 6,
                 _ => 0,

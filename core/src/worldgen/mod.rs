@@ -58,6 +58,7 @@ pub mod karst;
 pub mod landforms;
 pub mod midmtn;
 pub mod noise;
+pub mod ravines;
 pub mod rivers;
 pub mod rugged;
 pub mod savanna;
