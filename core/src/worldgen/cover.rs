@@ -496,10 +496,16 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // trampled bare ground by a waterhole
     // (its edge wanders in patches of about 1.2 km and 300 m: a threshold on the smooth climate
     // fields drew straight lines, TRANSMISSION 345)
-    let sav = super::savanna::mask(t0, p)
-        + 0.35 * (fbm(x / 1.2, y / 1.2, sd + 2114.0, 3) - 0.5)
+    let sav_edge = 0.35 * (fbm(x / 1.2, y / 1.2, sd + 2114.0, 3) - 0.5)
         + 0.15 * (fbm(x / 0.3, y / 0.3, sd + 2115.0, 2) - 0.5);
+    let sav = super::savanna::mask(t0, p) + sav_edge;
+    // dry or wet savanna (user, 15 Dec), the limit wandering in patches as the savanna's own
+    let dry_sav = super::savanna::dry_kind(p)
+        + 0.5 * (fbm(x / 1.4, y / 1.4, sd + 3424.0, 3) - 0.5)
+        + 0.2 * (fbm(x / 0.3, y / 0.3, sd + 3425.0, 2) - 0.5)
+        > 0.5;
     let sand_bed = sav > 0.5
+        && dry_sav
         && s.seas_w >= super::savanna::SAND_RIVER_W
         && s.seas_d < (s.seas_w / 1000.0).max(0.02)
         && (s.wet_cell || s.slope < 0.2);
@@ -857,6 +863,18 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         - 0.5 * smoothc(0.25, 0.6, s.slope)
         + 1.3 * (fbm(x / 1.0, y / 1.0, sd + 2111.0, 3) - 0.5)
         + 0.6 * (fbm(x / 0.25, y / 0.25, sd + 2112.0, 2) - 0.5);
+    // wet savanna: glades of tall grass open the woods on gentle ground away from the streams,
+    // their edges thinning out by degrees; what stays between them are groves
+    let glade_land = super::savanna::glade_land(t0, t0 + 6.5 * at(&g.t_at), p) + sav_edge;
+    let glade_m = if glade_land > 0.5 && !dry_sav && ground == G_SOIL && s.ravine == 0 {
+        fbm(x / 0.8, y / 0.8, sd + 3426.0, 3) - 0.5
+            + 0.45 * (fbm(x / 0.16, y / 0.16, sd + 3427.0, 4) - 0.5)
+            - 0.5 * smoothc(0.08, 0.2, s.slope)
+            - 0.3 * damp_belt
+    } else {
+        -1.0
+    };
+    let for_m = if glade_m > 0.0 { -0.3 } else { for_m };
     if for_m > 0.0 || (marsh_m > 0.0 && for_m > -0.5 && t > 16.0 && p > 1400.0) {
         // density falls towards the edge: the outer belt is open woodland
         let d0 = ((p - 250.0) / 750.0).clamp(0.3, 1.0)
@@ -865,6 +883,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         // an alluvial fan's gravel holds open woodland (C5 review, 12 Dec: fans did not show
         // under forest)
         let d = if s.fan { d * 0.55 } else { d };
+        let d = d * (1.0 - 0.5 * smoothc(-0.15, 0.0, glade_m));
         let v = if matches!(ground, G_MARSH | G_BOG) {
             V_SWAMPFOREST
         } else if rain_m > 0.0 {
@@ -948,6 +967,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         let t = 1.0 - smoothc(0.15, 0.9, s.perm_d / (0.14 * damp));
         trees = trees.max((0.08 + 0.55 * t) * (0.5 + fbm(x / 0.1, y / 0.1, sd + 1713.0, 2)));
     }
+    // (and the woods of the wet savanna thin out into its glades)
+    if glade_m > 0.0 {
+        trees = trees.max(0.06 + 0.4 * smoothc(0.12, 0.0, glade_m));
+    }
     // (beyond the gallery belt its trees thin out over about 100 m)
     trees = trees.max(0.6 * smoothc(-0.1, 0.0, belt));
     if !matches!(v, V_STEPPE | V_GRASS | V_SCRUB | V_TUNDRA) {
@@ -970,7 +993,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         veg: v,
         density: veg_d(v, f64::from(v) * 7.0),
         trees: trees.clamp(0.0, 1.0),
-        form: if open_sav { F_THORN } else { form },
+        form: if open_sav && dry_sav { F_THORN } else { form },
     }
 }
 
