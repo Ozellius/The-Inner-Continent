@@ -14,7 +14,7 @@ const C = {
   scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourJg: [168, 124, 82], contourIdx: [165, 118, 74],
   ice: [234, 244, 248], iceLine: [127, 176, 210], crev: [110, 160, 200], moraine: [228, 222, 208], moraineDot: [138, 106, 74], polyLine: [158, 170, 150],
   rockC: [154, 148, 140], rockCi: [119, 113, 106], cliff: [58, 46, 38], hatch: [58, 52, 48], hatchLime: [90, 62, 42], hatchHi: [107, 74, 50], rockHi: [233, 219, 200],
-  slip: [201, 162, 106], duneCrest: [138, 90, 46], barchan: [244, 226, 180], barchanLine: [201, 174, 124],
+  slip: [201, 162, 106], duneBody: [214, 176, 118], duneCrest: [138, 90, 46], barchan: [244, 226, 180], barchanLine: [201, 174, 124],
 };
 // cliffs (Atlas `cliffs`): slope (km/km) where a wall counts as a cliff band, and where contours stop
 const CLIFF = 1.68, CLIFF_V = 2.0;
@@ -408,6 +408,9 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // dunes: barchan bodies outlined; slip faces in darker sand
       let crest = false;
       if (DU && DU[kk] > 0) {
+        // dark dunes on pale ground (G2 review, 15 Dec, Atlas): the sand darkens with the dune's
+        // height, so low dunes the 20 m contours miss still show
+        { const u = Math.min(1, Math.max(0, (duneAt(px, py) - 0.5) / 13.5)); c = mix(c, C.duneBody, 0.6 * u * u * (3 - 2 * u)); }
         const bh = barchAt(px, py);
         if (bh > 1.5) c = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => barchAt(px + dx, py + dy) <= 1.5) ? C.barchanLine : C.barchan;
         const sv = slipAt(px, py);
@@ -558,10 +561,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS) || swampT(k) || wetPart(k) !== 0) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
-  // karst pavement (Atlas lapiaz): short joints along the strike, on a 25 m grid, 55% kept
-  grid(25, 91, (k, r, px, py) => {
+  // karst pavement (Atlas lapiaz): short joints along the strike, 55% kept; spaced about 9 px
+  // apart and a little longer (G1 review, 15 Dec: every 5 px they made a dense hatch close up)
+  grid(45, 91, (k, r, px, py) => {
     if (G[k] !== G_LAP || r > 0.55) return;
-    const a = (cv.STR ? cv.STR[k] : Math.PI / 2) + (r / 0.55 - 0.5) * 0.25, h = 1.6 * sc;
+    const a = (cv.STR ? cv.STR[k] : Math.PI / 2) + (r / 0.55 - 0.5) * 0.25, h = 2.4 * sc;
     line(px - Math.cos(a) * h, py - Math.sin(a) * h, px + Math.cos(a) * h, py + Math.sin(a) * h, [142, 133, 119], 0.75);
   });
   // rough lava: dense dark dots (Atlas lavaRough, 3 px grid, half kept); volcanic sand: sparse

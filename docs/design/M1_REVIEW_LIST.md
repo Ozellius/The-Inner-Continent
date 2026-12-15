@@ -173,14 +173,14 @@ Drawing only: the world does not change. Last, since the groups above change wha
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| G1 | **Marks that do not suit the zoom.** Karst joints packed every 5 m close up; thorn trees and waterfall ledges too small far out | karst, savanna, falls | Warm G2 49 54 (1 km); Savanna G2 84 36 (8 km); Falls G2 30 30 (8 km) | W47, W50, W55 |
-| G2 | **Dunes.** One sand tone only (the Atlas has dark dunes on pale ground); 20 m contours miss low dunes | dunes | Desert G2 36 18, 58 88 | W26, W27 |
-| G3 | Swallow holes show only where a stream still ends in one | karst | limestone windows | W48 |
-| G4 | Plunge pools are plain blobs | waterfalls | Falls G2 30 30, close up | W51 |
-| G5 | Gravel dots look brownish | gravel beds | Cold G2 89 20 * | W5 |
-| G6 | The world overview does not show seasonal rivers | all | world overview of Savanna G2 | W58 |
-| G7 | Pictures are picked by hand from a few worlds: an automatic scan would find odd places sooner | tool | none | P1 |
-| G8 | Lake shores and forest edges show 20 m steps close up | all | Warm G2 41 72 (1 km) | W34 |
+| G1 | **Marks that do not suit the zoom.** Karst joints packed every 5 m close up; thorn trees and waterfall ledges too small far out | karst, savanna, falls | Warm G2 49 54 (1 km); Savanna G2 84 36 (8 km); Falls G2 30 30 (8 km) | W47, W50, W55 397: karst joints spaced about 9 px and longer (built); thorn trees and falls read well far out, no change |
+| G2 | **Dunes.** One sand tone only (the Atlas has dark dunes on pale ground); 20 m contours miss low dunes | dunes | Desert G2 36 18, 58 88 | W26, W27 397: dune sand darkens with height (built), low dunes show without contours; Proposed, awaiting look |
+| G3 | Swallow holes show only where a stream still ends in one | karst | limestone windows | W48 397: closed, dolines and swallow holes read at Warm G2 19 58 |
+| G4 | Plunge pools are plain blobs | waterfalls | Falls G2 30 30, close up | W51 397: closed, plunge pools already drawn as outlined ellipses (dashed rock pools below dry falls) |
+| G5 | Gravel dots look brownish | gravel beds | Cold G2 89 20 * | W5 397: closed, gravel dots already grey; the brown dots at that window are an alluvial fan |
+| G6 | The world overview does not show seasonal rivers | all | world overview of Savanna G2 | W58 397: built, seasonal streams dashed and paler on the overview (`global.mjs`, `flow.f32` in the global dump) |
+| G7 | Pictures are picked by hand from a few worlds: an automatic scan would find odd places sooner | tool | none | P1 397: closed, covered by the review set, the landform and area listing, `compare.py` and the diversity maps |
+| G8 | Lake shores and forest edges show 20 m steps close up | all | Warm G2 41 72 (1 km) | W34 397: closed, no stepped lake shores or forest edges at Warm G2 41 72 (1 km) |
 
 ## R. Reference images wanted (13 Dec)
 

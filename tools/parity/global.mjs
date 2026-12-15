@@ -1,6 +1,6 @@
 // Draws the global pass (the world at 100 m) for review: height tints with hillshade, sea,
 // lakes (blue, salt pale), and rivers by class (design water table): brooks light and thin,
-// rivers and bigger darker.
+// rivers and bigger darker; streams that run only part of the year dashed, paler.
 //
 //   node tools/parity/global.mjs <world settings> [x0 y0 size]   (window in km, optional)
 //   add --contour to orient the ground by the old contour grain, --compare for contour | strike,
@@ -8,7 +8,7 @@
 //
 // Writes target/parity/global_<settings>.png. Build first: cargo build --release --bin worldgen.
 
-import { readFileSync, mkdirSync } from "node:fs";
+import { readFileSync, mkdirSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,7 +36,7 @@ else execFileSync(EXE, ["global", code, dir, ...(mode === "strike" ? [] : [mode]
 const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
 const f32 = (n) => { const b = readFileSync(join(dir, n + ".f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
 const u8 = (n) => new Uint8Array(readFileSync(join(dir, n + ".u8")));
-const N = meta.n, km = meta.m / 1000, E = f32("e"), Q = f32("q"), A = f32("area"), sea = u8("sea"), lake = u8("lake");
+const N = meta.n, km = meta.m / 1000, E = f32("e"), Q = f32("q"), A = f32("area"), FL = existsSync(join(dir, "flow.f32")) ? f32("flow") : null, sea = u8("sea"), lake = u8("lake");
 
 // the window to draw, in cells
 const x0 = wx0 ? Math.round(+wx0 / km) : 0, y0 = wy0 ? Math.round(+wy0 / km) : 0;
@@ -66,9 +66,13 @@ for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
       const k2 = jj * N + ii, w2 = 1.6 * Math.sqrt(Math.max(0, Q[k2])), r = w2 >= 80 ? 2 : w2 >= 35 ? 1 : 0;
       if (A[k2] >= 1 && !sea[k2] && r > 0 && Math.hypot(di, dj) <= r + 0.2) big = true;
     }
-    if (big) c = [40, 90, 170];
+    // a stream that runs only part of the year (flow under 1) is drawn dashed, in a paler blue
+    // (G6 review, 15 Dec: the overview did not show seasonal rivers)
+    const seas = FL && FL[k] < 1, dash = (gi + gj) % 3 === 0;
+    if (big) c = seas ? (dash ? c : [120, 165, 210]) : [40, 90, 170];
     else if (A[k] >= 1) {
-      if (w >= 35) c = [40, 90, 170];
+      if (seas && (w >= 6 || A[k] >= 4)) { if (!dash) c = c.map((v, t) => v * 0.35 + [120, 165, 210][t] * 0.65); }
+      else if (w >= 35) c = [40, 90, 170];
       else if (w >= 6) c = [60, 120, 200];
       else if (A[k] >= 4) c = c.map((v, t) => v * 0.55 + [90, 150, 220][t] * 0.45);
     }
