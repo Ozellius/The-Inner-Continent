@@ -147,6 +147,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
     // #D6E5CC (bog #E6E4CC, by the sea #DCE6D2)
     const wp = wetPart(k0), wk = wetKind(k0);
     if (wp === 3) return wk === 2 ? [201, 215, 176] : [188, 211, 162];
+    if (wp === 2 && wk === 7) return C.steppeLight; // a seasonal lake's dry floor, seen between its stripes
     if (wp === 2) return [237, 240, 234];
     if (wp === 1) return wk === 2 ? [230, 228, 204] : wk === 1 ? [220, 230, 210] : [214, 229, 204];
     if (v === V_SWAMP && F[k] === F_TROPICAL) return C.rain; // tropical swamp forest: closed canopy (2c-4g)
@@ -420,7 +421,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // forest edge line
       if (isForest(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return !isForest(k2) && !isWater(k2); })) c = C.forestEdge;
       // seasonal flats (Atlas): blue hatching every 16 m, a dashed shore #8FB2CC
-      if (WET && wetPart(k) === 2) {
+      // seasonal lakes (OSM intermittent water; user, 15 Dec): lake-blue stripes, no shore line
+      if (WET && wetPart(k) === 2 && wetKind(k) === 7) {
+        const per = 5 * sc, fr = (((wy / kmPx) % per) + per) % per;
+        if (fr < 0.6 * per) c = C.water.slice();
+      } else if (WET && wetPart(k) === 2) {
         if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return wetPart(k2) !== 2 && !isWater(k2); })) { if ((px + py) % 5 < 3) c = [143, 178, 204]; }
         else { const fr = ((wy / 0.016) % 1 + 1) % 1; if (Math.min(fr, 1 - fr) * 0.016 < 0.4 * kmPx) c = mix(c, [169, 196, 216], 0.9); }
       }

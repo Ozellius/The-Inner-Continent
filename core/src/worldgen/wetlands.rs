@@ -697,7 +697,8 @@ pub fn build(
             c.water = POND;
             n_pond += 1;
         }
-        if w != 0 {
+        // (a seasonal lake keeps its floor: B6)
+        if w != 0 && kind(c.wet) != LAGUNA {
             c.wet = w;
             n_part += 1;
         }
@@ -849,4 +850,177 @@ fn tidal_creeks(
         }
     }
     creeks
+}
+
+/// Seasonal lakes (B6; user, 14 and 15 Dec): the kind of a seasonal lake's floor.
+pub const LAGUNA: u8 = 7;
+/// The seasonal lakes' candidate grid, km.
+const LAG_STEP: f64 = 1.1;
+
+/// A seasonal lake's place (km) and half length (km), from the world alone: (x, y, rx).
+fn laguna_at(g: &Global, i: f64, j: f64, s: f64) -> Option<(f64, f64, f64)> {
+    use super::noise::h2;
+    let gk = g.m / 1000.0;
+    let x = (i + 0.2 + 0.6 * h2(i, j, s)) * LAG_STEP;
+    let y = (j + 0.2 + 0.6 * h2(i, j, s + 1.0)) * LAG_STEP;
+    if x < 0.0 || y < 0.0 {
+        return None;
+    }
+    let gc = ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
+    let (p, relief) = (f64::from(g.p[gc]), f64::from(g.relief[gc]));
+    // dry plains: 130 to 700 mm, low relief; more in some regions of about 8 km than in others
+    let dry = smoothc(130.0, 260.0, p) * smoothc(700.0, 420.0, p) * smoothc(0.5, 0.2, relief);
+    let region = 0.3 + 1.4 * smoothc(0.3, 0.7, fbm(x / 8.0, y / 8.0, s + 7.0, 2));
+    // many small ones, a few large (about 100 m to 2 km long)
+    (h2(i, j, s + 2.0) <= 0.7 * dry * region)
+        .then(|| (x, y, 0.06 + 0.54 * h2(i, j, s + 3.0).powi(3)))
+}
+
+/// Seasonal lakes: shallow closed hollows on dry plains (130 to 700 mm of rain), full after rain
+/// and often dry. Small or large, always shallow, with crooked, noisy outlines (user, 15 Dec,
+/// after maps of salty high plains). Levelled into the ground before the streams are traced, a
+/// little under the lowest point of the rim, so the shore is a contour. Only where no stream
+/// already runs: they gather the local rain. Returns the floor cells (sinks for the streams).
+pub fn lagunas(
+    g: &Global,
+    cells: &mut [CellOut],
+    blk: super::detail::Area,
+    sd: f64,
+    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
+) -> Vec<usize> {
+    use super::noise::h2;
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
+    let n = nx * ny;
+    let ck = CELL_KM;
+    let (x0, y0) = (cx0 as f64 * ck, cy0 as f64 * ck);
+    let (x1, y1) = (x0 + nx as f64 * ck, y0 + ny as f64 * ck);
+    let s = sd + 3317.0;
+    let (i0, j0) = ((x0 / LAG_STEP) as i64, (y0 / LAG_STEP) as i64);
+    let (i1, j1) = ((x1 / LAG_STEP) as i64 + 1, (y1 / LAG_STEP) as i64 + 1);
+    let mut cand = Vec::new();
+    for j in j0..j1 {
+        for i in i0..i1 {
+            let Some((x, y, rx)) = laguna_at(g, i as f64, j as f64, s) else {
+                continue;
+            };
+            // the larger of two close ones stays (decided from the world alone: no seams)
+            let beaten = (-2..=2).any(|dj| {
+                (-2..=2).any(|di| {
+                    (di, dj) != (0, 0)
+                        && laguna_at(g, (i + di) as f64, (j + dj) as f64, s).is_some_and(
+                            |(a, b, r)| r > rx && (a - x).hypot(b - y) < 1.6 * (r + rx),
+                        )
+                })
+            });
+            if !beaten {
+                cand.push((i as f64, j as f64, x, y, rx));
+            }
+        }
+    }
+    if cand.is_empty() {
+        return Vec::new();
+    }
+    // the drainage, to keep off streams
+    let out: Vec<u8> = (0..n)
+        .map(|k| {
+            let (i, j) = (k % nx, k / nx);
+            u8::from(cells[k].water != DRY || i == 0 || j == 0 || i == nx - 1 || j == ny - 1)
+        })
+        .collect();
+    let ev: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
+    let acc = super::detail::area(&super::detail::route(&ev, &out, nx, ny, wt));
+    let mut floor = Vec::new();
+    for (fi, fj, x, y, rx0) in cand {
+        let (ci, cj) = (((x - x0) / ck) as i64, ((y - y0) / ck) as i64);
+        let ang = std::f64::consts::PI * h2(fi, fj, s + 5.0);
+        let (ca, sa) = (ang.cos(), ang.sin());
+        let slim = 0.35 + 0.4 * h2(fi, fj, s + 4.0);
+        // a second, smaller basin off one end makes many of them crooked
+        let (lx, ly) = (
+            0.55 + 0.4 * h2(fi, fj, s + 10.0),
+            1.4 * (h2(fi, fj, s + 11.0) - 0.5),
+        );
+        let lr = 0.3 + 0.35 * h2(fi, fj, s + 12.0);
+        // where the ground is not level enough for the whole lake, a smaller one
+        for size in [1.0, 0.7, 0.5, 0.35] {
+            let rx = rx0 * size;
+            if rx < 0.05 {
+                break;
+            }
+            let reach = (rx * 2.3 / ck).ceil() as i64 + 3;
+            // the whole footprint inside the sheet
+            if ci <= reach
+                || cj <= reach
+                || ci + reach + 1 >= nx as i64
+                || cj + reach + 1 >= ny as i64
+            {
+                continue;
+            }
+            // the outline: under 1 inside, its coordinates warped at the lake's own scale and
+            // its edge frayed at 250, 80 and 40 m
+            let foot: Vec<(usize, f64)> = (cj - reach..=cj + reach)
+                .flat_map(|jj| (ci - reach..=ci + reach).map(move |ii| (ii, jj)))
+                .filter_map(|(ii, jj)| {
+                    let (wx, wy) = (x0 + (ii as f64 + 0.5) * ck, y0 + (jj as f64 + 0.5) * ck);
+                    let l = 0.9 * rx;
+                    let dx = wx - x + 1.3 * rx * (fbm(wx / l, wy / l, s + 13.0, 2) - 0.5);
+                    let dy = wy - y + 1.3 * rx * (fbm(wx / l, wy / l, s + 14.0, 2) - 0.5);
+                    let (u, v) = ((dx * ca + dy * sa) / rx, (dy * ca - dx * sa) / rx);
+                    let r = u.hypot(v / slim).min((u - lx).hypot(v - ly) / lr);
+                    let fray = 0.6 * (fbm(wx / 0.25, wy / 0.25, s + 8.0, 2) - 0.5)
+                        + 0.7 * (fbm(wx / 0.08, wy / 0.08, s + 9.0, 2) - 0.5);
+                    let r = r + fray;
+                    (r < 1.7).then_some((jj as usize * nx + ii as usize, r))
+                })
+                .collect();
+            let e = |cells: &[CellOut], k: usize| f64::from(cells[k].e);
+            // open, dry, nearly level ground with no stream
+            let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+            let ok = foot.iter().filter(|f| f.1 < 1.3).all(|&(k, r)| {
+                let c = &cells[k];
+                if r < 1.0 {
+                    lo = lo.min(e(cells, k));
+                    hi = hi.max(e(cells, k));
+                }
+                let sl = (e(cells, k + 1) - e(cells, k - 1))
+                    .hypot(e(cells, k + nx) - e(cells, k - nx))
+                    / (2.0 * ck);
+                c.water == DRY
+                    && c.ice == 0
+                    && c.dune <= 0.5
+                    && !c.pan
+                    && c.wet == 0
+                    && c.bad == 0
+                    && sl <= 0.05
+                    && f64::from(acc[k]) * ck * ck <= 0.6
+            });
+            if !ok || lo > hi || hi - lo > 0.006 {
+                continue;
+            }
+            let fl: Vec<usize> = foot.iter().filter(|f| f.1 < 1.0).map(|f| f.0).collect();
+            if fl.len() < 8 {
+                continue;
+            }
+            // the level: a little under the lowest ground round the shore
+            let rim = foot
+                .iter()
+                .filter(|f| f.1 >= 1.0)
+                .map(|f| e(cells, f.0))
+                .fold(f64::MAX, f64::min);
+            let level = rim.min(hi) - 0.0005;
+            for &(k, r) in &foot {
+                if r < 1.0 {
+                    cells[k].e = level as f32;
+                    cells[k].wet = LAGUNA * 4 + FLAT;
+                } else {
+                    // the land comes down gently to the shore: no bank on the higher side
+                    let t = 0.2 + 0.8 * smoothc(1.0, 1.7, r);
+                    cells[k].e = (level + (e(cells, k) - level) * t) as f32;
+                }
+            }
+            floor.extend(fl);
+            break;
+        }
+    }
+    floor
 }

@@ -709,6 +709,9 @@ pub fn build_from(
     let blind = super::karst::blind_valleys(g, &mut cells, blk, sd, &wt, &sinks);
     drop(sinks);
     tick("blind valleys");
+    // 3e'. seasonal lakes (B6): shallow closed hollows on dry plains, sinks for the streams
+    let lag = super::wetlands::lagunas(g, &mut cells, blk, sd, &wt);
+    tick("seasonal lakes");
     // 3f. coasts (2c-4e, Atlas stage 7): cliffs, sand barriers and lagoons, estuaries, deltas
     let delta_lines = super::coast::build(g, net, &mut cells, blk, sd, &wt, lf);
     tick("coasts");
@@ -729,7 +732,7 @@ pub fn build_from(
     for d in &dol {
         out[d.sink] = 1;
     }
-    for &k in &blind {
+    for &k in blind.iter().chain(&lag) {
         out[k] = 1;
     }
     {
@@ -874,7 +877,7 @@ pub fn build_from(
     for d in &dol {
         out[d.sink] = 1;
     }
-    for &k in &blind {
+    for &k in blind.iter().chain(&lag) {
         out[k] = 1;
     }
     // the routing surface: the ground, with a shallow groove along every 100 m course that
