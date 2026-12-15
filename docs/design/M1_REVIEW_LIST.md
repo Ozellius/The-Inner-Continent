@@ -82,7 +82,7 @@ Region scale. Mechanic: the rules that place a landform, and the line where two 
 
 | # | To fix | Terrain | Where | Was |
 |---|---|---|---|---|
-| A10 | **Hard to soft terrain** (user, 13 Dec, TRANSMISSION 356), mostly in dry climates. Inspiration (user maps, local only): a hard, deeply cut range whose spurs end sharply on a smooth piedmont combed by fine parallel gullies; tilted beds as long parallel hogbacks with combed flanks rising straight out of a flat basin; a crystalline block with a straight, fault-like front, fans and dry washes at its foot; a smooth high plateau meeting rugged peaks. The contrast should come from rock hardness, not a blend: check today's mountain fronts in dry worlds against this and change only what differs. | dry mountain fronts | Desert G2, Warm G2, Temperate 0 east | new |
+| A10 | **Hard to soft terrain** (user, 13 Dec, TRANSMISSION 356), mostly in dry climates. Inspiration (user maps, local only): a hard, deeply cut range whose spurs end sharply on a smooth piedmont combed by fine parallel gullies; tilted beds as long parallel hogbacks with combed flanks rising straight out of a flat basin; a crystalline block with a straight, fault-like front, fans and dry washes at its foot; a smooth high plateau meeting rugged peaks. The contrast should come from rock hardness, not a blend: check today's mountain fronts in dry worlds against this and change only what differs. | dry mountain fronts | Desert G2, Warm G2, Temperate 0 east | built 15 Dec (405), accepted: Desert G2 26 51 (8 km), 21 43 (7 km) |
 
 ## B. Lakes
 

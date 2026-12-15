@@ -992,6 +992,8 @@ pub fn cell_stage(
     let ra_add = ra.add - ra.gully * smoothc(0.2, 0.0, lf.cold.ice_dist(g, x, y));
     // dissected mountains (E10): V ravines and knife-edge spurs, cut before the erosion
     let ra_add = ra_add + super::dissect::at(lf, g, x, y, rock, sd);
+    // a hard front in dry country (A10): its fall gathered at the contact, a piedmont below
+    let ra_add = ra_add - g.fronts.read(&g.fronts.low, g, x, y);
     // dunes (2c-4b), on calm sand: the 20 m texture fades under them
     let da = super::dry::at(&lf.dry, g, net, x, y, rock);
     // volcanoes (2c-4d): the fine parts before erosion, the lava flows after it

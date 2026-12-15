@@ -48,6 +48,7 @@ pub mod dissect;
 pub mod dry;
 pub mod dump;
 pub mod falls;
+pub mod fronts;
 pub mod geology;
 pub mod glacial;
 pub mod global;

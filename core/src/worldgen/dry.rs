@@ -222,6 +222,8 @@ pub fn badland_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
         * sand
         * cany
         * g.units.share_soft(super::units::BADLAND_IN, x, y)
+        // the piedmont under a hard front stays smooth: the badlands start further down (A10)
+        * (1.0 - 0.95 * g.fronts.read(&g.fronts.foot, g, x, y)).max(0.0)
 }
 
 /// How deep canyons cut at (x, y), km (Atlas: relief/2 + 80 m, 80 to 260 m, × strength).

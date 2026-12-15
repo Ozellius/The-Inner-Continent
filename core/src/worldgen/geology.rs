@@ -251,6 +251,11 @@ impl Geology {
         }
     }
 
+    /// The height above the base level at a 100 m cell, km.
+    pub fn hand_at(&self, k: usize) -> f32 {
+        self.hand.get(k).copied().unwrap_or(0.0)
+    }
+
     /// The geology at (x, y), km, read smoothly (bilinear).
     pub fn at(&self, x: f64, y: f64) -> Geo {
         if self.n == 0 {

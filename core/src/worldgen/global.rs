@@ -104,6 +104,8 @@ pub struct Global {
     /// Landscape units (TRANSMISSION 345): regions that follow the drainage, one terrain style
     /// each, which the landform builders ask.
     pub units: super::units::Units,
+    /// Hard-to-soft fronts in dry country (A10), for the 20 m pass.
+    pub fronts: super::fronts::Fronts,
     /// The volcanoes' radial ravines sampled at 100 m, km deep: in the surface, so rivers are
     /// traced down them; the tiles swap this sampling for the exact ravines.
     pub vrav: Vec<f32>,
@@ -980,6 +982,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let mut g = Global {
         geo,
         units: super::units::Units::default(),
+        fronts: super::fronts::Fronts::default(),
         volc: super::volcano::Volc::new(vents, flows),
         n,
         m: gk * 1000.0,
@@ -1014,6 +1017,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         glac,
     };
     g.units = super::units::build(&g, sd);
+    g.fronts = super::fronts::build(&g, sd);
     g
 }
 
