@@ -371,6 +371,23 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         scree_m
     };
     let rock_m = rock_strict;
+    // alpine pasture (F1 review, Proposed 15 Dec): in the mountains, a belt of grass about 3 °C
+    // deep (some 450 m) above the tree line, its upper edge ragged. Its turf holds on slopes up
+    // to about 45° (user's cliff rule, 13 Dec: alpine grass is semi-solid ground), so scree
+    // there only comes on steeper ground and in couloir patches
+    let tl_a = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
+    let alp_top = tl_a - 3.0 + 1.2 * (fbm(x / 0.4, y / 0.4, sd + 3313.0, 3) - 0.5);
+    // (a mountain land, not a cold one: judged by its warmth at sea level, the sheet's ground
+    // being high and cold in the mountains)
+    let t_sea = t0 + 6.5 * at(&g.t_at);
+    let alpine = mtn > 0.0 && t < tl_a + 0.5 && t > alp_top && t_sea > 2.0 && pf_low < 0.5;
+    let scree_m = if alpine && rock_m <= 0.0 {
+        scree_m.min(
+            ((s.slope - 0.9) / 0.1).max((fbm(x / 0.12, y / 0.12, sd + 3314.0, 3) - 0.66) / 0.04),
+        )
+    } else {
+        scree_m
+    };
     // dryness: rain against warmth, drier on slopes facing south, wetter facing north and by water
     // the regional climate sets the cover; slope aspect and patch noise only tip it near the
     // climatic limit, where microclimates matter (forest islands on north slopes in a forest
@@ -712,7 +729,14 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         1.0
     });
-    let tundra_m = ((0.5 - 4.0 * smoothc(0.0, 3.0, t0) - t) / 0.8).min(-for_m);
+    // (in the mountains the tundra starts no lower than the alpine pasture's upper edge)
+    let tundra_top = 0.5 - 4.0 * smoothc(0.0, 3.0, t0);
+    let tundra_top = if alpine {
+        tundra_top.min(alp_top)
+    } else {
+        tundra_top
+    };
+    let tundra_m = ((tundra_top - t) / 0.8).min(-for_m);
     let veg_d = |v: u8, so: f64| {
         let ty = &veg_types()[v as usize];
         let z = fbm(x / 0.2, y / 0.2, sd + 740.0 + so, 3);
@@ -851,6 +875,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         V_TUNDRA
     } else if meadow && ground == G_SOIL {
         V_GRASS
+    } else if alpine && dry < 1.0 {
+        // the alpine pasture: grass, with dwarf shrubs in patches just above the trees
+        let shrub = smoothc(tl_a - 1.2, tl_a, t) * fbm(x / 0.15, y / 0.15, sd + 3315.0, 3);
+        if shrub > 0.5 { V_SCRUB } else { V_GRASS }
     } else if dry > 0.0 {
         // scrub on the steeper dry slopes, in patches
         let scrub_m =
