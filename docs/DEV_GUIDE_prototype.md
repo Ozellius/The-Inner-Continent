@@ -5,8 +5,8 @@ State at **v71** (13 Nov 2026). Read `claude/TRANSMISSION.md` first (design deci
 ## Where things live
 - **Game:** one self-contained HTML file, `biomes.html` (~4400 lines, ~650 KB). A copy is in this Project at `claude/biomes.html`.
   - Session workspace path: `/tmp/claude-0/-home-claude/6512e4ae-6080-5dc2-99de-02c59872592a/scratchpad/biomes/`. It may not exist in a new session. If it doesn't, restore the folder from the Project copy or from `Artifact read` on the published artifact.
-- **Published artifact:** https://claude.ai/artifact/SpqfcRTtDj9qfGtBM3UZVN (v71). Always republish to this same URL. From a new session, read it first, then publish with `url`.
-- **Design doc (Claude Docs):** container `{"kind":"project","id":"c567941c-863a-4268-abfd-fa96e250051d"}`, node `f5086813-9e5a`.
+- **Published artifact:** a private Claude artifact (v71), archived; the repository copy `reference/prototypes/biomes.html` is the reference.
+- **Design doc:** archived (TRANSMISSION 228); the repository copy is `docs/design/design_reference.md`.
   - Append one note per version with `mcp__Claude_Docs__update`, engine `prose`.
   - Payload: `{"ops":[{"op":"insert","target":{"kind":"blocks","ids":[<last block id>]},"side":"after","source":{"as":"markdown","from":{"kind":"inline","content":"..."}}}]}`.
   - The last block id is given at the end of this guide ("Handover state"). Each update returns the new ids; if the id is stale, read the doc first.
@@ -91,7 +91,7 @@ The full set takes over 2 minutes, so run it in the background. `syn.js` builds 
 - **Permafrost, still open:** palsa bogs, solifluction lobes on slopes, thaw slumps, taiga on permafrost (larch forest at -10 °C), sand bars on arctic rivers.
 - **Later:** volcanic and salt terrains; coasts (island river convergence); small landforms.
 - **World refinements:** a narrow Urals-like single range; an abrupt mountain front over a flat basin (Mendoza). Tepuis currently erode into rounded mesas at world scale.
-- See `claude/REVIEW.md` for the terrain-by-terrain review and the list of known weak spots.
+- See `docs/REVIEW_prototype.md` (the prototype's `claude/REVIEW.md`) for the terrain-by-terrain review and the list of known weak spots.
 
 ## Version notes
 ### v46: karst lakes, world diversity

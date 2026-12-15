@@ -1,0 +1,16 @@
+# Keeps the CI actions, the Rust crates and the npm packages up to date, and raises security
+# updates for them (code review, 15 Dec).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly

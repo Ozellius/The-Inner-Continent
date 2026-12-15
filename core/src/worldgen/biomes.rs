@@ -39,12 +39,6 @@ impl Biome {
         let (a, b) = self.lp();
         (a + b) / 2.0
     }
-    /// The map colour as (r, g, b).
-    pub fn rgb(&self) -> [u8; 3] {
-        let h = self.map_colour.trim_start_matches('#');
-        let c = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0);
-        [c(0), c(2), c(4)]
-    }
 }
 
 /// Reads the biome table from its JSON file.

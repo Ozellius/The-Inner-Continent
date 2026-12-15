@@ -37,7 +37,7 @@ fn main() -> ExitCode {
                     dump::write(&w, Path::new(dir)).map_err(|e| e.to_string())
                 }
             };
-            match run() {
+            match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("worldgen: {e}");
@@ -88,7 +88,7 @@ fn main() -> ExitCode {
                 }
                 Ok(())
             };
-            match run() {
+            match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("worldgen: {e}");
@@ -132,7 +132,7 @@ fn main() -> ExitCode {
                 }
                 Ok(())
             };
-            match run() {
+            match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("worldgen: {e}");
@@ -553,7 +553,7 @@ fn main() -> ExitCode {
                 }
                 Ok(())
             };
-            match run() {
+            match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("worldgen: {e}");
@@ -597,7 +597,7 @@ fn main() -> ExitCode {
                 )
                 .map_err(|e| e.to_string())
             };
-            match run() {
+            match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("worldgen: {e}");
@@ -638,7 +638,7 @@ fn main() -> ExitCode {
                 }
                 Ok(())
             };
-            match run() {
+            match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("worldgen: {e}");
@@ -663,7 +663,7 @@ fn main() -> ExitCode {
                 dump::write_features(&g, &net, &lf, stride.max(1), sd, Path::new(dir))
                     .map_err(|e| e.to_string())
             };
-            match run() {
+            match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("worldgen: {e}");
@@ -709,7 +709,7 @@ fn main() -> ExitCode {
                 eprintln!("total {:.1} s", t.elapsed().as_secs_f64());
                 Ok(())
             };
-            match run() {
+            match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("worldgen: {e}");

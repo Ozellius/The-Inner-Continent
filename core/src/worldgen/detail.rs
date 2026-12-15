@@ -184,8 +184,12 @@ pub(super) fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(
                 })
             })
             .collect();
+        // a worker that failed passes its own failure on (with its message), for `guarded`
         for h in hs {
-            parts.push(h.join().expect("detail worker"));
+            match h.join() {
+                Ok(v) => parts.push(v),
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
         }
     });
     parts.into_iter().flatten().collect()

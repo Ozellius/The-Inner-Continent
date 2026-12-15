@@ -114,8 +114,10 @@ fn parse_fronts(code: &str, v: &str) -> Result<Vec<Front>, String> {
         let share = num
             .parse::<f64>()
             .ok()
-            .filter(|&w| w > 0.0)
-            .ok_or(format!("{code}: F: {tok} needs a share"))?;
+            .filter(|&w| w > 0.0 && w <= 100.0)
+            .ok_or(format!(
+                "{code}: F: {tok} needs a share (over 0, up to 100)"
+            ))?;
         let season = match tail {
             "" => None,
             "w" => Some(Season::Winter),
@@ -166,6 +168,9 @@ pub struct WorldSettings {
     pub fronts: Vec<Front>,
 }
 
+/// The world sizes a code may ask for, km (smallest, largest).
+pub const SIZE_KM: (f64, f64) = (10.0, 1000.0);
+
 impl WorldSettings {
     /// Reads the Atlas notation, for example `S100_R3_T10_P900_C1_W1_Acollision_D0.85`,
     /// optionally with a generator version in front: `G2_S100_...`. No G means version 1.
@@ -205,18 +210,38 @@ impl WorldSettings {
             Some(_) if version < 2 => return Err(format!("{code}: F needs version 2 or later")),
             Some(v) => parse_fronts(code, v)?,
         };
+        // every value within its allowed range (code review, 15 Dec): world codes come from
+        // players and, later, from other machines; a NaN, an infinity or a huge size must be
+        // refused here, not break the generator
+        let ranged = |k: &str, lo: f64, hi: f64| -> Result<f64, String> {
+            let v = num(k)?;
+            if v.is_finite() && (lo..=hi).contains(&v) {
+                Ok(v)
+            } else {
+                Err(format!("{code}: {k} must be between {lo} and {hi}"))
+            }
+        };
+        let age_diversity = if version >= 2 {
+            ranged("Y", 0.0, 1.0)?
+        } else {
+            age_diversity
+        };
+        let coast = ranged("C", 0.0, 1.0)?;
+        if coast != 0.0 && coast != 1.0 {
+            return Err(format!("{code}: C must be 0 or 1"));
+        }
         Ok(WorldSettings {
             version,
             age_diversity,
             fronts,
-            size_km: num("S")?,
-            relief: num("R")?,
-            t0: num("T")?,
-            p0: num("P")?,
-            coast: num("C")? != 0.0,
-            seed: num("W")?,
+            size_km: ranged("S", SIZE_KM.0, SIZE_KM.1)?,
+            relief: ranged("R", 0.0, 5.0)?,
+            t0: ranged("T", -30.0, 40.0)?,
+            p0: ranged("P", 10.0, 6000.0)?,
+            coast: coast != 0.0,
+            seed: ranged("W", -1e9, 1e9)?,
             setting,
-            diversity: num("D")?,
+            diversity: ranged("D", 0.0, 1.0)?,
         })
     }
 }
@@ -2618,6 +2643,28 @@ mod fronts_tests {
             );
         }
         assert!(WorldSettings::parse("S100_R3_T10_P900_C1_W1_Acollision_D0.6_FW100").is_err());
+    }
+
+    #[test]
+    fn world_codes_out_of_range_are_refused() {
+        // (code review, 15 Dec) values a player or another machine could send
+        for bad in [
+            "G2_S1e9_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5",
+            "G2_SNaN_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5",
+            "G2_S-100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5",
+            "G2_S100_R3_Tinf_P900_C1_W1_Acollision_D0.6_Y0.5",
+            "G2_S100_R3_T10_P900_C1_W1e300_Acollision_D0.6_Y0.5",
+            "G2_S100_R3_T10_P900_C2_W1_Acollision_D0.6_Y0.5",
+            "G2_S100_R3_T10_P900_C1_W1_Acollision_D7_Y0.5",
+            "G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y-1",
+            "G2_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5_FW1e9",
+        ] {
+            assert!(
+                WorldSettings::parse(bad).is_err(),
+                "{bad} should be refused"
+            );
+        }
+        assert!(WorldSettings::parse("G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5").is_ok());
     }
 
     #[test]
