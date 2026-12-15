@@ -144,6 +144,8 @@ pub struct Sheet {
     pub dolines: Vec<[f64; 4]>,
     /// Waterfalls made by the knickpoints (lip and foot in world km).
     pub falls: Vec<super::falls::Fall>,
+    /// Resurgences (`karst::resurgences`): [x, y, a point a little downstream, width m], km.
+    pub springs: Vec<[f64; 5]>,
 }
 
 impl Sheet {
@@ -1435,6 +1437,9 @@ pub fn build_from(
         })
         .collect();
     drop(idx);
+    // resurgences: on limestone a permanent stream can come out at a slope's foot, its course
+    // above a dry valley (user, 15 Dec)
+    let springs = super::karst::resurgences(g, &cells, blk, &mut streams, &dol, sd);
     let mut routed = vec![false; n];
     for line in &streams {
         for seg in line.windows(2) {
@@ -1612,6 +1617,7 @@ pub fn build_from(
         rills: bad.rills,
         dolines,
         falls,
+        springs,
     }
 }
 
@@ -2258,6 +2264,8 @@ pub struct Baked {
     pub dolines: Vec<[f64; 4]>,
     /// Waterfalls of the knickpoints; absent in older bakes.
     pub falls: Vec<super::falls::Fall>,
+    /// Resurgences; absent in older bakes.
+    pub springs: Vec<[f64; 5]>,
     pub streams: Vec<Vec<RPoint>>,
 }
 
@@ -2342,6 +2350,8 @@ impl Baked {
             .map(|v| v as f32)
             .collect();
         std::fs::write(dir.join("falls.f32"), f32s(&fl))?;
+        let sp: Vec<f32> = s.springs.iter().flatten().map(|&v| v as f32).collect();
+        std::fs::write(dir.join("springs.f32"), f32s(&sp))?;
         let mut st: Vec<f32> = vec![s.streams.len() as f32];
         for l in &s.streams {
             st.push(l.len() as f32);
@@ -2458,6 +2468,16 @@ impl Baked {
                         .collect()
                 })
                 .unwrap_or_default(),
+            springs: std::fs::read(dir.join("springs.f32"))
+                .map(|b| {
+                    read_f32s(&b)
+                        .as_chunks::<5>()
+                        .0
+                        .iter()
+                        .map(|c| c.map(f64::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
             streams,
         })
     }
@@ -2524,6 +2544,7 @@ impl Baked {
             rills: self.rills.clone(),
             dolines: self.dolines.clone(),
             falls: self.falls.clone(),
+            springs: self.springs.clone(),
         }
     }
 }

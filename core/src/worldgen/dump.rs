@@ -670,7 +670,8 @@ pub fn write_tiles(
         .as_ref()
         .map(|sh| sh.falls.clone())
         .unwrap_or_default();
-    let fl: Vec<String> = super::falls::merge(built, super::falls::find(flines.iter().copied()))
+    let merged = super::falls::merge(built, super::falls::find(flines.iter().copied()));
+    let fl: Vec<String> = super::falls::settle(merged, flines.iter().copied())
         .iter()
         .filter(|f| {
             let (x, y) = (f.lip.0 - ti0 as f64, f.lip.1 - tj0 as f64);
@@ -711,6 +712,28 @@ pub fn write_tiles(
         }
     }
     fs::write(dir.join("falls.json"), format!("[{}]\n", fl.join(",\n")))?;
+    // resurgences: [x, y, a point a little downstream (km from the corner), width m]
+    let sp: Vec<String> = sheet
+        .as_ref()
+        .map(|sh| sh.springs.clone())
+        .unwrap_or_default()
+        .iter()
+        .filter(|r| {
+            let (x, y) = (r[0] - ti0 as f64, r[1] - tj0 as f64);
+            x >= 0.0 && y >= 0.0 && x < count as f64 && y < count as f64
+        })
+        .map(|r| {
+            format!(
+                "[{:.4},{:.4},{:.4},{:.4},{:.1}]",
+                r[0] - ti0 as f64,
+                r[1] - tj0 as f64,
+                r[2] - ti0 as f64,
+                r[3] - tj0 as f64,
+                r[4]
+            )
+        })
+        .collect();
+    fs::write(dir.join("springs.json"), format!("[{}]\n", sp.join(",\n")))?;
     fs::write(
         dir.join("meta.json"),
         format!("{{\"n\":{m},\"cell\":20,\"x0\":{ti0},\"y0\":{tj0}}}\n"),

@@ -1056,6 +1056,18 @@ export function drawCover(cv, rivers, count, opts = {}) {
       }
     }
   }
+  // resurgences (user, 15 Dec): where a stream comes out of the hill, a blue ring at the slope's
+  // foot with a short spout down the stream
+  if (cv.SPRINGS) {
+    for (const [sx, sy, dx2, dy2] of cv.SPRINGS) {
+      const px = sx / kmPx, py = sy / kmPx, qx = dx2 / kmPx, qy = dy2 / kmPx;
+      if (px < -10 || py < -10 || px > PX + 10 || py > PX + 10) continue;
+      const dl = Math.hypot(qx - px, qy - py) || 1, ux = (qx - px) / dl, uy = (qy - py) / dl, r = 4 * sc;
+      for (let a = 0; a < 24; a++) { const t0 = a / 24 * 2 * Math.PI, t1 = (a + 1) / 24 * 2 * Math.PI; line(px + r * Math.cos(t0), py + r * Math.sin(t0), px + r * Math.cos(t1), py + r * Math.sin(t1), [31, 95, 153], 1.1); }
+      disc(px, py, 1.6 * sc, [63, 134, 194]);
+      line(px + ux * r, py + uy * r, px + ux * (r + 5 * sc), py + uy * (r + 5 * sc), [31, 95, 153], 1.4);
+    }
+  }
   // waterfalls (Atlas ~663 to ~672): bars across the stream at the lip (free fall two, tiered
   // one per tier, cascade three short ones), a plunge pool below a fall that does not end in
   // water (a dashed rock pool below a dry fall), and the height in metres beside the lip

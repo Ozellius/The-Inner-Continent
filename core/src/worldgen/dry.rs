@@ -343,6 +343,13 @@ const REM_CELL: f64 = 2.5;
 fn rem_geom(d: &Dry, i: f64, j: f64, b: usize) -> Option<(f64, f64, f64, bool)> {
     let s = d.sd + 2965.0;
     let bf = b as f64;
+    // mesas and buttes stay rare (E14 review, user, 14 Dec): only some 2.5 km cells hold a
+    // group, more of them in regions of about 15 km where the country is more cut up, so a few
+    // places keep crowded mesa country and most have none or one
+    let region = fbm(i * REM_CELL / 15.0, j * REM_CELL / 15.0, s + 21.0, 2);
+    if h2(i, j, s + 20.0) > 0.1 + 0.6 * smoothc(0.35, 0.7, region) {
+        return None;
+    }
     if b == 0 {
         let table = h2(i, j, s + 2.0) < 0.55;
         let r = if table {
@@ -357,7 +364,8 @@ fn rem_geom(d: &Dry, i: f64, j: f64, b: usize) -> Option<(f64, f64, f64, bool)> 
             table,
         ))
     } else {
-        if h2(i * 5.0 + bf, j, s + 13.0) > 0.45 {
+        // (fewer buttes round each table: up to three, a quarter of the chances each)
+        if h2(i * 5.0 + bf, j, s + 13.0) > 0.25 {
             return None;
         }
         let a = h2(i * 5.0 + bf, j, s + 14.0) * std::f64::consts::TAU;

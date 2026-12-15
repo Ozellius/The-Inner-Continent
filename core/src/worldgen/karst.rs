@@ -653,3 +653,155 @@ pub fn blind_valleys(
     }
     holes
 }
+
+/// Resurgences (user, 15 Dec; values Proposed): on limestone the water of the upland sinks and
+/// comes back out at the foot of a slope as a stream that runs all year. A routed stream 2.2 m
+/// wide or more that is permanent where it reaches the foot of a slope on limestone (at least
+/// 12 m of drop over the 150 m above, then less than half as steep), whose whole course above
+/// runs on limestone, joined by no side stream, on a hillside (the ground rising 40 m or more
+/// within 200 m) and 150 m or more above the stream's mouth, starts there instead: the course
+/// above stays a dry valley. In rainy, not frozen country (600 mm or more, over 2 °C at sea
+/// level); one in two kept, one per stream (the lowest whose last kilometre upstream holds no
+/// other). Returns each resurgence as [x, y, x a little downstream, y a little downstream,
+/// width m], world km. Later caving reads them as the lower entrances of active caves (design:
+/// a resurgence is the lowest point of its stream).
+pub fn resurgences(
+    g: &Global,
+    cells: &[super::tile::CellOut],
+    blk: super::detail::Area,
+    streams: &mut [Vec<super::rivers::RPoint>],
+    dol: &[Doline],
+    sd: f64,
+) -> Vec<[f64; 5]> {
+    use super::tile::CELL_KM;
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
+    let s = sd + 3316.0;
+    let lime_at = |x: f64, y: f64| {
+        let (ci, cj) = (
+            (x / CELL_KM) as i64 - cx0 as i64,
+            (y / CELL_KM) as i64 - cy0 as i64,
+        );
+        ci >= 0
+            && cj >= 0
+            && (ci as usize) < nx
+            && (cj as usize) < ny
+            && cells[cj as usize * nx + ci as usize].rock == v2::LIMESTONE
+    };
+    let gk = g.m / 1000.0;
+    let at = |v: &[f32], x: f64, y: f64| cubic(v, g.n, x / gk - 0.5, y / gk - 0.5);
+    // the ends of all lines: where a side stream joins another
+    let ends: Vec<(f64, f64)> = streams
+        .iter()
+        .filter_map(|l| l.last().map(|p| (p.x, p.y)))
+        .collect();
+    let mut out = Vec::new();
+    let mut why = [0usize; 7];
+    for (li, line) in streams.iter_mut().enumerate() {
+        let n = line.len();
+        if n < 8 {
+            continue;
+        }
+        // distance along the line from its start, km
+        let mut dist = vec![0.0f64; n];
+        for k in 1..n {
+            dist[k] = dist[k - 1] + (line[k].x - line[k - 1].x).hypot(line[k].y - line[k - 1].y);
+        }
+        let joined = |k: usize| {
+            ends.iter()
+                .enumerate()
+                .any(|(e, &(ex, ey))| e != li && (line[k].x - ex).hypot(line[k].y - ey) < 0.03)
+        };
+        let mut cands: Vec<usize> = Vec::new();
+        for p in 1..n - 1 {
+            let q = line[p];
+            // (a real stream: 2.2 m wide or more)
+            if q.intermittent() || q.w < 2.2 || dist[p] < 0.3 || !lime_at(q.x, q.y) {
+                why[0] += usize::from(lime_at(q.x, q.y));
+                continue;
+            }
+            // the steep slope above: the point 150 m upstream
+            let Some(a) = (0..p).rev().find(|&k| dist[p] - dist[k] >= 0.15) else {
+                continue;
+            };
+            let ra = (line[a].z - q.z) / (dist[p] - dist[a]);
+            if line[a].z - q.z < 0.012 {
+                why[1] += 1;
+                continue;
+            }
+            // gentler below: over the next 100 m, less than half as steep
+            let Some(b) = (p + 1..n).find(|&k| dist[k] - dist[p] >= 0.1) else {
+                continue;
+            };
+            if (q.z - line[b].z) / (dist[b] - dist[p]) > 0.5 * ra {
+                why[2] += 1;
+                continue;
+            }
+            // the whole course above on limestone (its water can sink), joined by no side
+            // stream, and the spring well above the stream's mouth (150 m or more)
+            if (0..p).any(|k| !lime_at(line[k].x, line[k].y))
+                || (0..p).any(joined)
+                || dist[n - 1] - dist[p] < 0.15
+            {
+                why[3] += 1;
+                continue;
+            }
+            // a hillside, not a valley floor: the ground rises 40 m or more within 200 m
+            let ground = |x: f64, y: f64| {
+                let (ci, cj) = (
+                    (x / CELL_KM) as i64 - cx0 as i64,
+                    (y / CELL_KM) as i64 - cy0 as i64,
+                );
+                if ci < 0 || cj < 0 || ci as usize >= nx || cj as usize >= ny {
+                    return f64::MIN;
+                }
+                f64::from(cells[cj as usize * nx + ci as usize].e)
+            };
+            let rise = (0..16)
+                .map(|a| {
+                    let t = a as f64 / 16.0 * std::f64::consts::TAU;
+                    ground(q.x + 0.2 * t.cos(), q.y + 0.2 * t.sin())
+                })
+                .fold(f64::MIN, f64::max)
+                - q.z;
+            if rise < 0.04 {
+                why[6] += 1;
+                continue;
+            }
+            let rain = at(&g.p, q.x, q.y);
+            let t_sea = at(&g.t, q.x, q.y) + 6.5 * at(&g.t_at, q.x, q.y);
+            if rain < 600.0 || t_sea < 2.0 {
+                why[4] += 1;
+                continue;
+            }
+            // a karst upland with dolines above makes a resurgence more likely; without
+            // one it can still form, fed by caves under the karst pavement (user, 15 Dec)
+            let fed = dol.iter().any(|d| {
+                ground(d.x, d.y) > q.z
+                    && (0..p).any(|k| (line[k].x - d.x).hypot(line[k].y - d.y) < 2.0)
+            });
+            let (ci, cj) = ((q.x / CELL_KM).floor(), (q.y / CELL_KM).floor());
+            if h2(ci, cj, s) > if fed { 0.65 } else { 0.35 } {
+                why[5] += 1;
+                continue;
+            }
+            cands.push(p);
+        }
+        // the lowest candidate whose last kilometre upstream holds no other
+        let Some(&p) = cands
+            .iter()
+            .rev()
+            .find(|&&p| !cands.iter().any(|&o| o < p && dist[p] - dist[o] < 1.0))
+        else {
+            continue;
+        };
+        let b = (p + 1..n)
+            .find(|&k| dist[k] - dist[p] >= 0.03)
+            .unwrap_or(n - 1);
+        out.push([line[p].x, line[p].y, line[b].x, line[b].y, line[p].w]);
+        line.drain(..p);
+    }
+    if std::env::var("RESURG_DBG").is_ok() {
+        eprintln!("resurgences {} rejected {why:?}", out.len());
+    }
+    out
+}

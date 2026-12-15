@@ -89,6 +89,50 @@ impl Fall {
 
 /// Falls from two sources, at least `FALL_GAP` apart, tallest first within each: the first
 /// source wins over the second.
+/// Checks every fall against the stream it sits on (review, user, 15 Dec: a fall on a stream
+/// that only runs part of the year looked like water coming from nowhere). A fall is a water
+/// fall only where the stream runs all year over the last 300 m above its lip; otherwise it is
+/// a dry fall. A fall less than 120 m below its stream's source has no water to fall and is
+/// left out, and so is a fall with no stream line within 30 m of its lip (its stream was turned
+/// into a dry valley above a resurgence).
+pub fn settle<'a>(falls: Vec<Fall>, lines: impl IntoIterator<Item = &'a [RPoint]>) -> Vec<Fall> {
+    let lines: Vec<&[RPoint]> = lines.into_iter().collect();
+    falls
+        .into_iter()
+        .filter_map(|mut f| {
+            // the nearest point of any line, km
+            let mut best: Option<(f64, usize, usize)> = None;
+            for (li, l) in lines.iter().enumerate() {
+                for (pi, p) in l.iter().enumerate() {
+                    let d = (p.x - f.lip.0).hypot(p.y - f.lip.1);
+                    if best.is_none_or(|b| d < b.0) {
+                        best = Some((d, li, pi));
+                    }
+                }
+            }
+            let (d, li, pi) = best?;
+            if d > 0.03 {
+                return None;
+            }
+            let l = lines[li];
+            let (mut up, mut seasonal) = (0.0, l[pi].intermittent());
+            for k in (0..pi).rev() {
+                up += (l[k + 1].x - l[k].x).hypot(l[k + 1].y - l[k].y);
+                if up <= 0.3 && l[k].intermittent() {
+                    seasonal = true;
+                }
+            }
+            if up < 0.12 {
+                return None;
+            }
+            if seasonal {
+                f.kind = Kind::Dry;
+            }
+            Some(f)
+        })
+        .collect()
+}
+
 pub fn merge(mut first: Vec<Fall>, mut second: Vec<Fall>) -> Vec<Fall> {
     first.sort_by(|a, b| b.h.total_cmp(&a.h));
     second.sort_by(|a, b| b.h.total_cmp(&a.h));
