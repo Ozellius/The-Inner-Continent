@@ -49,16 +49,8 @@ struct Cone {
 }
 
 /// Builds the cones of a sheet into its cells.
-#[allow(clippy::too_many_arguments)]
-pub fn build(
-    g: &Global,
-    cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
-    sd: f64,
-) {
+pub fn build(g: &Global, cells: &mut [CellOut], blk: super::detail::Area, sd: f64) {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     let e0: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
     let (w, h) = (nx as i64, ny as i64);
     let at = |i: i64, j: i64| (j * w + i) as usize;

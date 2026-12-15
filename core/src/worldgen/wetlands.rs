@@ -259,18 +259,15 @@ fn noises(kind: u8, xp: f64, yp: f64, a: f64, sd: f64) -> (f64, f64) {
 
 /// Wetlands on the sheet: sets `wet` on the cells and turns the ponds to open water. Runs after
 /// the streams (drawn only: no stream is rerouted). Returns the tidal creeks, as stream lines.
-#[allow(clippy::too_many_arguments)]
 pub fn build(
     g: &Global,
     net: &Network,
     cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
 ) -> Vec<Vec<RPoint>> {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     if nx < 3 || ny < 3 {
         return Vec::new();
@@ -690,9 +687,7 @@ pub fn build(
             matches!(kind, COAST | PRIPRI),
         )
     });
-    let creeks = tidal_creeks(
-        cells, &parts, &wg, &ds, &d10, &w10, cx0, cy0, nx, ny, sd, wt,
-    );
+    let creeks = tidal_creeks(cells, &parts, &wg, &ds, &d10, &w10, blk, sd, wt);
     let (mut n_pond, mut n_part) = (0usize, 0usize);
     for (c, &(w, pond, _, _)) in cells.iter_mut().zip(&parts) {
         if c.water != DRY {
@@ -729,13 +724,11 @@ fn tidal_creeks(
     ds: &[f32],
     d10: &[f32],
     w10: &[f32],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
 ) -> Vec<Vec<RPoint>> {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     if !parts.iter().any(|p| p.3) {
         return Vec::new();

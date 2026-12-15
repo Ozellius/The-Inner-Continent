@@ -436,7 +436,7 @@ impl Cold {
         // 11 Dec, after real glaciers): mild under heavy snow, very cold in dry lands
         let line = snow_line(p) - 14.0 * lowland(g, x, y)
             + 1.1 * field(g, &self.asp, x, y)
-            + 3.6 * (fbm(x / 2.1, y / 2.1, self.sd + 801.0, 2) - 0.5);
+            + 3.6 * (fbm(x / 2.1, y / 2.1, self.sd + 3309.0, 2) - 0.5);
         // hollows hold more snow
         let hol = (field(g, &self.hol, x, y) / 0.03).clamp(-0.6, 1.0);
         line + 2.0 * hol - temp(g, x, y, e)
@@ -1459,7 +1459,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         if hh > 0.3 + 0.7 * k_c {
             continue;
         }
-        let r = 0.3 + 0.25 * h2(px, py, sd + 811.0);
+        let r = 0.3 + 0.25 * h2(px, py, sd + 3310.0);
         // it opens where the ground falls most under the peak, the shaded north for choice
         // (user, 10 Dec: tarns in coherent places; a bowl opening against a rise is a crater)
         let (mut best, mut ox, mut oy) = (f64::MAX, 0.0, -1.0);
@@ -1584,7 +1584,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     c.ice_d = dist.iter().map(|&v| v.clamp(-0.15, 9.0) as f32).collect();
 
     // ---- thaw lakes on flat permafrost, aligned on one axis; some drained, with pingos ----
-    let axis = h2(1.0, 2.0, sd + 820.0) * std::f64::consts::PI;
+    let axis = h2(1.0, 2.0, sd + 3311.0) * std::f64::consts::PI;
     // (a second, finer pass in lake country: many small lakes crowd the lowland between the
     // others, review D7 with the user's maps of 13 Dec, Proposed; its cells hash apart from
     // the first pass's)
@@ -1967,7 +1967,7 @@ pub fn at(
                 0.9 * (fbm(p / 0.3, q / 0.08, c.sd + 875.0, 3) - 0.5)
                     + 0.35 * (fbm(x / 0.035, y / 0.035, c.sd + 876.0, 2) - 0.5)
             }
-            ORIENTED => 0.12 * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5),
+            ORIENTED => 0.12 * (fbm(x / 0.04, y / 0.04, c.sd + 3312.0, 2) - 0.5),
             _ => 0.0,
         };
         // (a meltwater lake has bays and points, not a round shore)

@@ -324,19 +324,16 @@ fn wrap(a: f64) -> f64 {
 }
 
 /// The coast step on a detail sheet. Returns the delta distributaries, as stream lines.
-#[allow(clippy::too_many_arguments)]
 pub fn build(
     g: &Global,
     net: &Network,
     cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
     lf: &super::landforms::Landforms,
 ) -> Vec<Vec<RPoint>> {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     let ck = CELL_KM;
     let (x0, y0) = (cx0 as f64 * ck, cy0 as f64 * ck);
@@ -573,7 +570,7 @@ pub fn build(
                         if matches!(c.water, SEA | LAKE) || c.ice != 0 {
                             continue;
                         }
-                        let w = half * (0.85 + 0.3 * fbm(x / 0.4, y / 0.4, sd + 1540.0, 2));
+                        let w = half * (0.85 + 0.3 * fbm(x / 0.4, y / 0.4, sd + 3308.0, 2));
                         let d = hypot(x - pp.x, y - pp.y);
                         // under water a rounded floor; above, walls of about 55 degrees
                         let target = if d < w {
@@ -790,7 +787,7 @@ pub fn build(
             lines.push(pts);
         }
     }
-    hot_coasts(g, &st, cells, cx0, cy0, nx, ny, sd, wt);
+    hot_coasts(g, &st, cells, blk, sd, wt);
     // sand, lagoon and mangrove coasts shelve gently (user, 12 Dec): the sea floor goes down no
     // faster than 20 m in the first kilometre from the land, so the last 20 m of the drop spread
     // over a kilometre at least, never a step at the shore; further out the limit steepens and
@@ -824,18 +821,15 @@ const MANGROVE_MAX: f64 = 15.0;
 /// coasts), tidal creeks branching through mud and mangrove, and a fringing reef about 470 m
 /// offshore where the sea is warmest (22 °C and up), never off a river mouth (river silt
 /// kills coral).
-#[allow(clippy::too_many_arguments)]
 fn hot_coasts(
     g: &Global,
     st: &Styles,
     cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
 ) {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     let ck = CELL_KM;
     let (x0, y0) = (cx0 as f64 * ck, cy0 as f64 * ck);

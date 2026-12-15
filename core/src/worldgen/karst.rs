@@ -243,17 +243,14 @@ pub struct Doline {
 }
 
 /// The doline step of the detail pass: digs the dolines into the cells and returns them.
-#[allow(clippy::too_many_arguments)]
 pub fn dolines(
     g: &Global,
     cells: &mut [super::tile::CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
 ) -> Vec<Doline> {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     use super::detail::{area, chamfer, route};
     use super::tile::{CELL_KM, DRY, RIVER, STREAM};
     let n = nx * ny;
@@ -443,18 +440,15 @@ const BLIND_DOWN: f64 = 0.6;
 
 /// The blind valley step of the detail pass: digs each valley and returns its swallow hole
 /// cells (indices in the sheet). `sinks` are the dolines' sink cells (already outlets).
-#[allow(clippy::too_many_arguments)]
 pub fn blind_valleys(
     g: &Global,
     cells: &mut [super::tile::CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
     sinks: &[usize],
 ) -> Vec<usize> {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     use super::detail::{area, chamfer, route};
     use super::noise::fbm;
     use super::tile::{CELL_KM, DRY, RIVER, STREAM};

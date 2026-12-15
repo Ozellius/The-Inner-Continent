@@ -54,17 +54,14 @@ const CREEK_CELLS: f32 = 40.0;
 const BREACH: f64 = 0.000_02;
 
 /// Multi-convex hills and swampy creek floors on the sheet. Returns the swampy floors.
-#[allow(clippy::too_many_arguments)]
 pub fn hills(
     g: &Global,
     cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
 ) -> Vec<bool> {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     let mut swamp = vec![false; n];
     let pos = |k: usize| {
@@ -168,11 +165,11 @@ pub fn hills(
     // the domes: two staggered, warped lattices of rounded domes, spacing 13 to 20 cells (260 to
     // 400 m), slightly stretched; the second lattice 0.71 times as wide, turned, sparser and
     // lower. The lattice is fixed for the world (Atlas: per sheet).
-    let sp = 13.0 + 7.0 * h2(1.0, 190.0, sd + 1660.0);
-    let el = 1.0 + 0.6 * h2(2.0, 190.0, sd + 1660.0);
-    let an = h2(3.0, 190.0, sd + 1660.0) * 3.14;
+    let sp = 13.0 + 7.0 * h2(1.0, 190.0, sd + 3305.0);
+    let el = 1.0 + 0.6 * h2(2.0, 190.0, sd + 3305.0);
+    let an = h2(3.0, 190.0, sd + 3305.0) * 3.14;
     let dome = |x: f64, y: f64| {
-        let wx = 8.0 * (fbm(x / 0.4, y / 0.4, sd + 1661.0, 2) - 0.5);
+        let wx = 8.0 * (fbm(x / 0.4, y / 0.4, sd + 3306.0, 2) - 0.5);
         let wy = 8.0 * (fbm(x / 0.4, y / 0.4, sd + 1662.0, 2) - 0.5);
         let (xc, yc) = (x / CELL_KM + wx, y / CELL_KM + wy);
         let mut best: f64 = 0.0;

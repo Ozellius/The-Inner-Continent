@@ -202,7 +202,18 @@ pub fn write_tiles(
             ((ti0 + count) * CELLS + 1).min(world),
             ((tj0 + count) * CELLS + 1).min(world),
         );
-        let s = bk.sheet(g, net, lf, sd, x0, y0, x1 - x0, y1 - y0);
+        let s = bk.sheet(
+            g,
+            net,
+            lf,
+            sd,
+            super::detail::Area {
+                cx0: x0,
+                cy0: y0,
+                nx: x1 - x0,
+                ny: y1 - y0,
+            },
+        );
         eprintln!("baked square read in {:.1} s", t.elapsed().as_secs_f64());
         Some(s)
     } else {
@@ -216,7 +227,18 @@ pub fn write_tiles(
             let x1 = ((ti0 + count) * CELLS + halo).min(world);
             let y1 = ((tj0 + count) * CELLS + halo).min(world);
             let t = std::time::Instant::now();
-            let s = super::detail::build(g, net, lf, x0, y0, x1 - x0, y1 - y0, sd);
+            let s = super::detail::build(
+                g,
+                net,
+                lf,
+                super::detail::Area {
+                    cx0: x0,
+                    cy0: y0,
+                    nx: x1 - x0,
+                    ny: y1 - y0,
+                },
+                sd,
+            );
             eprintln!(
                 "detail sheet {}x{} cells in {:.1} s, {} streams",
                 s.nx,

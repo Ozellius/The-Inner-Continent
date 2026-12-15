@@ -1,5 +1,38 @@
 //! World generation (M1). Step 1, the world sheet, is a port of the Biome Atlas prototype.
 //! Rules: .claude/rules/worldgen.md. Parity with the prototype: tools/parity/.
+//!
+//! # How a world is made
+//!
+//! 1. `world`, `v2`: the world sheet (about 1 km cells): plates, relief, climate, rock. Frozen.
+//! 2. `global`: the 100 m pass over the whole map: erosion, lakes, rock, landscape units
+//!    (`units`), rivers traced once (`rivers`), then the landforms placed (`landforms`, which
+//!    holds the per-terrain parts: `dry`, `cold`, `karst`, `volcano`, `coast` ...).
+//! 3. `tile`, `detail`: the 20 m cells of any window, built from the passes above; `cover`
+//!    gives each cell its ground and plants. `dump` writes them for the review tools.
+//!
+//! # Short names used throughout (a glossary for readers and modders)
+//!
+//! | Name | Meaning |
+//! |---|---|
+//! | `w` | the world sheet (`world::World`) |
+//! | `g` | the 100 m pass (`global::Global`); its grids are `n` × `n` cells, row by row (`k = j * n + i`) |
+//! | `net` | the river network (`rivers::Network`): reaches as point lines |
+//! | `lf` | the placed landforms (`landforms::Landforms`) |
+//! | `sd` | the world's seed (settings seed × 101); a subsystem adds its own offset (`sd + 1540.0`): see `core/tests/seed_offsets.rs` |
+//! | `x`, `y` | a place on the map, km from the top-left corner |
+//! | `cx`, `cy` | a 20 m cell's column and row; `ti`, `tj` a 1 km tile's |
+//! | `gk` | km per 100 m cell (`g.m / 1000`) |
+//! | `e` | ground height, km (sea below 0) |
+//! | `p`, `t` | yearly rain (mm) and mean temperature (°C) |
+//! | `k` | a cell's index in a grid, or a strength from 0 to 1 (`canyon_k`, `badland_k`) |
+//! | `h2(i, j, s)` | a fixed random number 0..1 for a grid point and a seed (`noise`) |
+//! | `fbm(x, y, s, octaves)` | smooth noise 0..1, about 1 unit across per feature (`noise`) |
+//! | `smoothc(a, b, v)` | 0 below `a`, 1 above `b`, smooth between (or the reverse if `a > b`) |
+//! | `cubic(grid, n, fx, fy)` | a grid read smoothly between its cells |
+//!
+//! Values marked "Proposed" in comments are Claude's, waiting for the user's look; others are
+//! the user's decisions or ports of the Atlas prototype. Decisions are logged in
+//! `docs/TRANSMISSION.md` (numbers in parentheses) and described in `docs/design/`.
 
 // The Atlas writes 6.28, 6.2832 and 3.14 where TAU or PI would be expected. The port keeps
 // its literals: the exact constants would change every world.

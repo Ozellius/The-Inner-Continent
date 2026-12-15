@@ -697,7 +697,17 @@ fn main() -> ExitCode {
                 let side = net.nt * game_core::worldgen::tile::CELLS;
                 let t1 = std::time::Instant::now();
                 let s = game_core::worldgen::detail::build_from(
-                    &g, &net, &lf, 0, 0, side, side, sd, start,
+                    &g,
+                    &net,
+                    &lf,
+                    game_core::worldgen::detail::Area {
+                        cx0: 0,
+                        cy0: 0,
+                        nx: side,
+                        ny: side,
+                    },
+                    sd,
+                    start,
                 );
                 eprintln!(
                     "detail pass, {side} x {side} cells: {:.1} s, {} streams",

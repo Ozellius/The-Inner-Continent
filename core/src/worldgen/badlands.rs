@@ -228,19 +228,16 @@ struct At {
 }
 
 /// The badland step on the sheet's cells (heights changed in place).
-#[allow(clippy::too_many_arguments)]
 pub fn build(
     g: &Global,
     lf: &Landforms,
     cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
     cany: &[bool],
 ) -> Out {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     let mut res = Out {
         zone: vec![false; n],

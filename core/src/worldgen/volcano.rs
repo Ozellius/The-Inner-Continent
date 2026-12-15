@@ -692,16 +692,8 @@ pub fn lahar_vents(vo: &Volc) -> impl Iterator<Item = &Vent> {
 /// volcanic sand whose width grows downstream (60 to 180 m, less on a dormant volcano); never
 /// on slopes over 0.3. `a` is the drainage area in cells of the detail routing. Sets the
 /// cells' lahar flag.
-#[allow(clippy::too_many_arguments)]
-pub fn lahar(
-    vo: &Volc,
-    cells: &mut [super::tile::CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
-    a: &[f32],
-) {
+pub fn lahar(vo: &Volc, cells: &mut [super::tile::CellOut], blk: super::detail::Area, a: &[f32]) {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     use super::tile::{CELL_KM, DRY};
     let lv: Vec<&Vent> = lahar_vents(vo).collect();
     if lv.is_empty() {

@@ -40,17 +40,14 @@ const HOLE_LATTICE: f64 = 1.6;
 /// ~1736: 190 m off the river, an ellipse), one at most in each 1.6 km lattice square, at the
 /// river point nearest a point drawn in that square (so neighbouring sheets agree); a ring of
 /// trampled bare ground around each.
-#[allow(clippy::too_many_arguments)]
 pub fn waterholes(
     g: &Global,
     cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     streams: &[Vec<RPoint>],
     sd: f64,
 ) {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     let gk = g.m / 1000.0;
     let clim = |x: f64, y: f64| {
         let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);

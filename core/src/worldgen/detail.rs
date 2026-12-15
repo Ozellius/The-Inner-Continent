@@ -156,6 +156,16 @@ impl Sheet {
     }
 }
 
+/// A block of 20 m cells: the column and row of its top-left cell, and its width and height
+/// in cells (code review, 15 Dec: one value instead of four inputs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    pub cx0: usize,
+    pub cy0: usize,
+    pub nx: usize,
+    pub ny: usize,
+}
+
 fn threads() -> usize {
     std::thread::available_parallelism().map_or(4, |v| v.get())
 }
@@ -522,18 +532,15 @@ fn block_w(u: usize, b: usize) -> f64 {
 
 /// The eroded height of every cell of a sheet, from the world's fixed blocks (all cores; the
 /// blocks nearest `start`, world km, first).
-#[allow(clippy::too_many_arguments)]
 pub fn eroded(
     g: &Global,
     net: &Network,
     lf: &Landforms,
     sd: f64,
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: Area,
     start: Option<(f64, f64)>,
 ) -> Vec<f32> {
+    let Area { cx0, cy0, nx, ny } = blk;
     let world = net.nt * CELLS;
     let span = |b: usize| {
         let a = (b * BLOCK).saturating_sub(OVER);
@@ -624,34 +631,21 @@ fn runoff_m(p: f64, t: f64) -> f64 {
     (p - 0.7 * pet).max(0.05 * p) / 1000.0
 }
 
-/// Builds the sheet of nx × ny cells from world cell (cx0, cy0).
-#[allow(clippy::too_many_arguments)]
-pub fn build(
-    g: &Global,
-    net: &Network,
-    lf: &Landforms,
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
-    sd: f64,
-) -> Sheet {
-    build_from(g, net, lf, cx0, cy0, nx, ny, sd, None)
+/// Builds the sheet of the block's nx × ny cells from world cell (cx0, cy0).
+pub fn build(g: &Global, net: &Network, lf: &Landforms, blk: Area, sd: f64) -> Sheet {
+    build_from(g, net, lf, blk, sd, None)
 }
 
 /// `build`, the erosion blocks nearest `start` (world km) first.
-#[allow(clippy::too_many_arguments)]
 pub fn build_from(
     g: &Global,
     net: &Network,
     lf: &Landforms,
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: Area,
     sd: f64,
     start: Option<(f64, f64)>,
 ) -> Sheet {
+    let Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     let pos = |k: usize| {
         (
@@ -671,7 +665,7 @@ pub fn build_from(
     let pl = Place { cx0, cy0, sd };
     let wt = |k: usize, q: usize| rho8(pl, nx, k, q);
     // 1 and 2. the solid relief, eroded
-    let eroded = eroded(g, net, lf, sd, cx0, cy0, nx, ny, start);
+    let eroded = eroded(g, net, lf, sd, blk, start);
     tick("solid relief and erosion");
     // 3. the surface features
     let mut cells = par_cells(nx, ny, |a, b| {
@@ -693,34 +687,34 @@ pub fn build_from(
     dunes_off_steep(&mut cells, nx, ny);
     // 3b. canyon networks on raised dry plateaus (before the hollows, so the streams are
     // routed along the canyon floors)
-    let cany = canyons(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    let cany = canyons(g, lf, &mut cells, blk, sd, &wt);
     tick("canyons");
     // 3c. badlands under a rim (soft rock, dry, some relief), on the ground as the canyons left it
-    let bad = super::badlands::build(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt, &cany);
+    let bad = super::badlands::build(g, lf, &mut cells, blk, sd, &wt, &cany);
     tick("badlands");
     // 3c2. multi-convex hills and swampy creek floors in the humid tropics (2c-4g)
-    let swamp = super::tropical::hills(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    let swamp = super::tropical::hills(g, &mut cells, blk, sd, &wt);
     for (c, s) in cells.iter_mut().zip(&swamp) {
         c.swamp = *s && c.water == DRY;
     }
     drop(swamp);
     tick("multi-convex hills");
     // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
-    let mut dol = super::karst::dolines(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    let mut dol = super::karst::dolines(g, &mut cells, blk, sd, &wt);
     tick("dolines");
     // 3e. blind valleys: streams coming onto a limestone mass sink at a swallow hole
     let sinks: Vec<usize> = dol.iter().map(|d| d.sink).collect();
-    let blind = super::karst::blind_valleys(g, &mut cells, cx0, cy0, nx, ny, sd, &wt, &sinks);
+    let blind = super::karst::blind_valleys(g, &mut cells, blk, sd, &wt, &sinks);
     drop(sinks);
     tick("blind valleys");
     // 3f. coasts (2c-4e, Atlas stage 7): cliffs, sand barriers and lagoons, estuaries, deltas
-    let delta_lines = super::coast::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt, lf);
+    let delta_lines = super::coast::build(g, net, &mut cells, blk, sd, &wt, lf);
     tick("coasts");
     // 3g. the ice's borders smoothed (user, 11 Dec)
     smooth_ice(&mut cells, nx, ny);
     tick("ice borders");
     // 3h. scree cones under the cliffs
-    super::scree::build(g, &mut cells, cx0, cy0, nx, ny, sd);
+    super::scree::build(g, &mut cells, blk, sd);
     tick("scree cones");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)
@@ -883,7 +877,7 @@ pub fn build_from(
     }
     // the routing surface: the ground, with a shallow groove along every 100 m course that
     // shapes a valley (not the trunks, already cut), so the routed river keeps to its valley
-    let (guide, floor) = course_guide(g, net, cx0, cy0, nx, ny, &fin, &cells);
+    let (guide, floor) = course_guide(g, net, blk, &fin, &cells);
     let rsurf: Vec<f64> = (0..n)
         // (no water crosses the land a glacier pushes up: it runs round it, user, 11 Dec)
         .map(|k| {
@@ -1532,9 +1526,9 @@ pub fn build_from(
         }
     }
     // 5c. waterholes beside the savanna's sand rivers (2c-4f)
-    super::savanna::waterholes(g, &mut cells, cx0, cy0, nx, ny, &streams, sd);
+    super::savanna::waterholes(g, &mut cells, blk, &streams, sd);
     // 5d. wetlands (2c-4h): drawn on the finished ground, ponds as open water
-    let creeks = super::wetlands::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    let creeks = super::wetlands::build(g, net, &mut cells, blk, sd, &wt);
     // an oxbow lake that touches a pond (the hollows' or the wetlands'), or comes within 40 m of it (its drawn crescent is
     // wider than its cells), joins it (B5, Proposed): one water body at the pond's level, with
     // one shore round both
@@ -1584,7 +1578,7 @@ pub fn build_from(
     }
     tick("streams");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
-    super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
+    super::volcano::lahar(&g.volc, &mut cells, blk, &a);
     // swallow holes: dolines where a routed stream ends
     for d in &mut dol {
         d.swallow = streams.iter().any(|l| {
@@ -1628,17 +1622,14 @@ const PUSH_WALL: f64 = 0.06;
 /// The guide of each sheet cell, 0 to 1: how close it lies to a 100 m course draining
 /// `GUIDE_AREA` or more that is not a trunk; and the course's floor on the routing surface
 /// (km; infinite off the course): its level never rising downstream, held below small rises.
-#[allow(clippy::too_many_arguments)]
 fn course_guide(
     g: &Global,
     net: &Network,
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: Area,
     fin: &[f64],
     cells: &[CellOut],
 ) -> (Vec<f32>, Vec<f64>) {
+    let Area { cx0, cy0, nx, ny } = blk;
     let mut gd = vec![0f32; nx * ny];
     let mut floor = vec![f64::INFINITY; nx * ny];
     let area = |x: f64, y: f64| {
@@ -1746,18 +1737,15 @@ fn course_guide(
 /// slopes, the rim rock marked as a cliff; laid along a gently warped copy of the stream paths
 /// so canyons wind and their junctions curve. Water cells are never cut: a canyon reaching a
 /// river or lake is a hollow that the next step fills up to the water. Returns the cells cut.
-#[allow(clippy::too_many_arguments)]
 fn canyons(
     g: &Global,
     lf: &Landforms,
     cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
 ) -> Vec<bool> {
+    let Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     let mut cut = vec![false; n];
     let pos = |k: usize| {
@@ -2476,18 +2464,8 @@ impl Baked {
 
     /// The finished cells of a window, rebuilt from the bake (all cores), as a sheet holding
     /// every baked stream.
-    #[allow(clippy::too_many_arguments)]
-    pub fn sheet(
-        &self,
-        g: &Global,
-        net: &Network,
-        lf: &Landforms,
-        sd: f64,
-        cx0: usize,
-        cy0: usize,
-        nx: usize,
-        ny: usize,
-    ) -> Sheet {
+    pub fn sheet(&self, g: &Global, net: &Network, lf: &Landforms, sd: f64, blk: Area) -> Sheet {
+        let Area { cx0, cy0, nx, ny } = blk;
         let k_of = |a: usize, b: usize| (cy0 + b - self.cy0) * self.nx + cx0 + a - self.cx0;
         let cells = par_cells(nx, ny, |a, b| {
             let k = k_of(a, b);
@@ -2637,7 +2615,18 @@ mod tests {
         let m = 400;
         let cx0 = (best.0 * 50).saturating_sub(100).min(world - m);
         let cy0 = (best.1 * 50).saturating_sub(100).min(world - m);
-        let s = build(&g, &net, &lf, cx0, cy0, m, m, sd);
+        let s = build(
+            &g,
+            &net,
+            &lf,
+            Area {
+                cx0,
+                cy0,
+                nx: m,
+                ny: m,
+            },
+            sd,
+        );
         assert!(
             !s.streams.is_empty(),
             "{code}: no routed stream at {cx0} {cy0}"

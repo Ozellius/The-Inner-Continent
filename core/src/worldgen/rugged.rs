@@ -254,7 +254,7 @@ pub fn build(g: &Global, sd: f64) -> Rugged {
         if r.horns.iter().any(|h| hypot(h.x - x, h.y - y) < 1.1) {
             continue;
         }
-        let u = h2(x, y, sd + 1300.0);
+        let u = h2(x, y, sd + 3307.0);
         if u > 0.8 {
             continue;
         }

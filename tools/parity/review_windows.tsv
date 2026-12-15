@@ -14,3 +14,7 @@ E12	G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5	73	76	4	Temperate 0 2 73 76,
 E5	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	44	62	2	Warm G2 44 62, schist
 E6	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	19	58	2	Warm G2 19 58, dolines
 E6	G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5	28	78	4	Karst G2 28 78, wet karst dolines
+SEED	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	22	37	4	Mangrove G2 22 37, rainforest domes
+SEED	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	40	70	4	Warm G2 40 70, rugged peaks
+SEED	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	68	12	4	Mangrove G2 68 12, coast
+SEED	G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5	83	20	4	Cold G2 83 20, frozen ground
