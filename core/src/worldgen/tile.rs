@@ -768,6 +768,24 @@ pub struct CellOut {
     pub mk: f32,
 }
 
+/// Where a point reads the 100 m lakes, in their cells: shifted by up to about 40 m, so a shore
+/// is ragged at 20 m; a dried lake's shore also sways at a broader scale (`Global::pan_sway`).
+pub(super) fn lake_point(g: &Global, x: f64, y: f64, sd: f64) -> (f64, f64) {
+    let gk = g.m / 1000.0;
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let lx = fx + 0.04 / gk * 4.0 * (fbm(x / 0.2, y / 0.2, sd + 502.0, 3) - 0.5);
+    let ly = fy + 0.04 / gk * 4.0 * (fbm(x / 0.2 + 7.0, y / 0.2, sd + 503.0, 3) - 0.5);
+    let sway = cubic(&g.pan_sway, g.n, fx, fy).max(0.0);
+    if sway <= 0.0 {
+        return (lx, ly);
+    }
+    let w = |dx: f64, s: f64| 4.0 * (fbm(x / 0.9 + dx, y / 0.9, sd + s, 4) - 0.5);
+    (
+        lx + sway / gk * w(0.0, 3430.0),
+        ly + sway / gk * w(5.0, 3431.0),
+    )
+}
+
 /// Which part of the cell's making (detail pass, TRANSMISSION 256).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Stage {
@@ -868,8 +886,7 @@ pub fn cell_stage(
     let mut lake_level = f64::MAX; // the lake nearby, for the shore
     let mut frozen_lake = false;
     {
-        let lx = fx + 0.04 / gk * 4.0 * (fbm(x / 0.2, y / 0.2, sd + 502.0, 3) - 0.5);
-        let ly = fy + 0.04 / gk * 4.0 * (fbm(x / 0.2 + 7.0, y / 0.2, sd + 503.0, 3) - 0.5);
+        let (lx, ly) = lake_point(g, x, y, sd);
         let soft = cubic(&g.lake_soft, n, lx, ly);
         if soft > 0.08 {
             // the levels of the lakes around, the nearest first
@@ -905,9 +922,7 @@ pub fn cell_stage(
                         // in warm desert the lake has dried out to a salt pan, its flat floor
                         // a little under the old level (user, 14 Dec: no open lakes at 200 mm;
                         // seasonal lakes are for later)
-                        if f64::from(g.p[own_k]) < super::detail::PAN_RAIN
-                            && f64::from(g.t[own_k]) >= super::detail::PAN_WARM
-                        {
+                        if g.lake_dry[own_k] != 0 {
                             // a stream that ran through the lake still crosses the pan
                             let (ti, tj) = (cx / CELLS, cy / CELLS);
                             if let Some((d, _, w, f, _)) = nearest_channel(net, ti, tj, x, y, false)

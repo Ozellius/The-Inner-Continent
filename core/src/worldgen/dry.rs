@@ -1028,10 +1028,20 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
     // dunes shrink and end on their own before the stream, with no slot cut through them
     let hmax: f64 = (0..6).map(|t| w[t] * d.hgt[t] * 1.3).sum();
     let out = GAP_IN + 0.08 + 4.0 * hmax / 1000.0;
-    let corridor = if water_near(g, x, y, 0.03) {
+    // towards a lake or a dried one they thin out the same way, over about 150 m from the shore
+    // as the tiles draw it (a cut at the 100 m lake cells left boxy ledges of sand)
+    let (lx, ly) = super::tile::lake_point(g, x, y, d.sd);
+    let shore = smoothc(0.45, 0.02, cubic(&g.lake_soft, n, lx, ly));
+    let sea_by = [(0.03, 0.0), (-0.03, 0.0), (0.0, 0.03), (0.0, -0.03)]
+        .iter()
+        .any(|&(dx, dy)| {
+            let c = |v: f64| ((v / gk).max(0.0) as usize).min(n - 1);
+            g.sea[c(y + dy) * n + c(x + dx)] != 0
+        });
+    let corridor = if sea_by || shore <= 0.0 {
         0.0
     } else {
-        smoothc(GAP_IN + 0.02, out, stream_distance(net, x, y, out))
+        shore * smoothc(GAP_IN + 0.02, out, stream_distance(net, x, y, out))
     };
     if corridor <= 0.0 {
         return DAt {

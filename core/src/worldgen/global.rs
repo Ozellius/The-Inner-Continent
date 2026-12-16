@@ -77,6 +77,11 @@ pub struct Global {
     /// The lake mask softened (a 1-2-1 blur), for smooth shores at 20 m; derived, heights
     /// unchanged.
     pub lake_soft: Vec<f32>,
+    /// Lakes of warm desert, dried out to salt pans: the whole lake or none of it.
+    pub lake_dry: Vec<u8>,
+    /// How far the shore of a dried lake sways, km (0 away from them): up to 0.2 on flat
+    /// ground, where the 100 m shore can run dead straight, less where the shore climbs.
+    pub pan_sway: Vec<f32>,
     /// Relief age, 0 young (sharp) to 1 old (worn).
     pub age: Vec<f32>,
     /// The fabric (strike) as a doubled-angle vector: clarity × (cos 2a, sin 2a).
@@ -742,6 +747,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // a lake under 0.3 km² is left to the detail maps (ponds): here it is silted up,
     // unless it is a glacial valley's or the sheet has a lake there; a lake kept gets one flat water level
     let mut lake_level = vec![0f32; nn];
+    let mut lake_dry = vec![0u8; nn];
     {
         let mut seen = vec![false; nn];
         for start in 0..nn {
@@ -781,8 +787,14 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 // one water level for the whole lake, its lowest (the spill side): the routing
                 // surface keeps the fill's tiny steps, the tiles draw the lake flat
                 let level = cells.iter().map(|&k| e[k]).fold(f32::MAX, f32::min);
+                let mean = |v: &[f32]| {
+                    cells.iter().map(|&k| f64::from(v[k])).sum::<f64>() / cells.len() as f64
+                };
+                let dried =
+                    mean(&p) < super::detail::PAN_RAIN && mean(&t) >= super::detail::PAN_WARM;
                 for k in cells {
                     lake_level[k] = level;
+                    lake_dry[k] = u8::from(dried);
                 }
             }
         }
@@ -964,6 +976,47 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             })
             .collect()
     };
+    let pan_sway: Vec<f32> = {
+        let at = |i: i64, j: i64| {
+            let c = |v: i64| v.clamp(0, n as i64 - 1) as usize;
+            c(j) * n + c(i)
+        };
+        let raw: Vec<f32> = (0..nn)
+            .map(|k| {
+                let (i, j) = ((k % n) as i64, (k / n) as i64);
+                let near =
+                    (-4i64..=4).any(|dj| (-4i64..=4).any(|di| lake_dry[at(i + di, j + dj)] != 0));
+                if !near {
+                    return 0.0;
+                }
+                let d = |a: usize, b: usize| f64::from(e[a] - e[b]) / (6.0 * gk);
+                let s = d(at(i + 3, j), at(i - 3, j)).hypot(d(at(i, j + 3), at(i, j - 3)));
+                // (open flat country only: where the ground within 700 m ranges over 15 to 40 m,
+                // a swaying shore let a canyon cut a step through the pan)
+                let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+                for dj in -7..=7 {
+                    for di in -7..=7 {
+                        let v = e[at(i + di, j + dj)];
+                        (lo, hi) = (lo.min(v), hi.max(v));
+                    }
+                }
+                let open = smoothc(0.04, 0.015, f64::from(hi - lo));
+                (open * 0.002 / (s + 0.01)) as f32
+            })
+            .collect();
+        (0..nn)
+            .map(|k| {
+                let (i, j) = ((k % n) as i64, (k / n) as i64);
+                let mut s = 0.0;
+                for dj in -2..=2 {
+                    for di in -2..=2 {
+                        s += raw[at(i + di, j + dj)];
+                    }
+                }
+                s / 25.0
+            })
+            .collect()
+    };
     // lava flows of the young vents, traced on the final surface
     let flows = super::volcano::flows(
         &vents,
@@ -1000,6 +1053,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         q,
         flow,
         lake_soft,
+        lake_dry,
+        pan_sway,
         lake_level,
         age,
         fab_c,
