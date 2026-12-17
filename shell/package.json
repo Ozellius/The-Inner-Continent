@@ -9,7 +9,7 @@
     "smoke": "electron . --smoke-test"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "electron": "^45.6.1",
     "typescript": "^7.0.2"
   }
