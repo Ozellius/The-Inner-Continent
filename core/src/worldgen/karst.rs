@@ -17,7 +17,7 @@
 
 use super::global::{Global, cubic};
 use super::js::smoothc;
-use super::noise::h2;
+use super::noise::{fbm, h2};
 use super::rivers::Network;
 use super::v2;
 
@@ -32,8 +32,11 @@ pub const DOLINE_KEEP: f64 = 0.077 * DOLINE_GATHER;
 const DOLINE_GATHER: f64 = 4.0;
 /// The ring that tells a low spot, cells (Atlas: 18 px of 5 m = 90 m; 4.5 cells, rounded).
 const LOW_CELLS: usize = 5;
-/// Doline depth, km (Atlas: 8 m, Gaussian in the distance over the radius).
-pub const DOLINE_DEPTH: f64 = 0.008;
+/// Doline depth, km, for a radius, km: a third of the radius, 8 m at least, 45 m at most (E6
+/// review, Proposed; the Atlas dug 8 m whatever the size).
+pub fn doline_depth(r: f64) -> f64 {
+    (r * 0.33).clamp(0.008, 0.045)
+}
 
 /// Limestone share around a point, with no volcanic apron over it (the geology model).
 fn lime_share(g: &Global, x: f64, y: f64) -> f64 {
@@ -50,31 +53,136 @@ pub fn tower_k(g: &Global, x: f64, y: f64) -> f64 {
     if k <= 0.0 {
         return 0.0;
     }
-    lime_share(g, x, y) * k
+    // only in a tower-karst plain (landscape units, TRANSMISSION 345): never on a high ridge
+    lime_share(g, x, y) * k * g.units.share_soft(super::units::TOWER_IN, x, y)
 }
 
-/// The height the towers add at (x, y), km, on limestone (`rock`), with the water gaps.
+/// Cone karst strength at (x, y) (landscape units, TRANSMISSION 345; Proposed): a karst upland
+/// under hot, heavy rain weathers into packed rounded cones on a common rock base (cockpit or
+/// peak-cluster karst), where a low plain near base level grows towers instead. The warmth is
+/// read at the ground's real height.
+pub fn cone_k(g: &Global, x: f64, y: f64) -> f64 {
+    let gk = g.m / 1000.0;
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let t =
+        cubic(&g.t, g.n, fx, fy) - 6.5 * (cubic(&g.e, g.n, fx, fy) - cubic(&g.t_at, g.n, fx, fy));
+    let p = cubic(&g.p, g.n, fx, fy);
+    let k = smoothc(17.0, 21.0, t) * smoothc(1300.0, 1900.0, p);
+    if k <= 0.0 {
+        return 0.0;
+    }
+    lime_share(g, x, y) * k * g.units.share_soft(CONE_IN, x, y)
+}
+
+const CONE_IN: u16 = super::units::set(&[super::units::KARST]);
+/// Cone spacing, km: packed closer than towers, their feet touching.
+const CONE_STEP: f64 = 0.22;
+
+/// How far (dx, dy) lies inside a hill of the lattice point (i, j), as a share of its edge
+/// (under 1 inside): not a disc (user, 13 Dec, from French Guiana maps: hilltops are irregular,
+/// lobed, often elongated, packed into clusters with spurs). Each hill is stretched along its
+/// own direction (up to about 2.2 : 1), its outline has two to four lobes, and about a third
+/// have a second, smaller lobe off to one side (a spur, or two hills grown together).
+fn hill_rho(dx: f64, dy: f64, i: f64, j: f64, s: f64, r0: f64) -> f64 {
+    let h = |q: f64| h2(i, j, s + q);
+    let one = |dx: f64, dy: f64, r: f64, q: f64| {
+        let e = 1.0 + 1.2 * h(q + 6.0) * h(q + 6.0);
+        let (sa, ca) = libm::sincos(std::f64::consts::PI * h(q + 7.0));
+        let (u, v) = (dx * ca + dy * sa, -dx * sa + dy * ca);
+        let d = (u / e.sqrt()).hypot(v * e.sqrt());
+        let ang = libm::atan2(v, u);
+        let k = 2.0 + (3.0 * h(q + 8.0)).floor();
+        let amp = 0.1 + 0.16 * h(q + 9.0);
+        let ph = 6.2832 * h(q + 10.0);
+        let rr = r
+            * (1.0
+                + amp * libm::sin(k * ang + ph)
+                + 0.5 * amp * libm::sin((k + 1.0) * ang + 2.0 * ph));
+        d / rr.max(1e-6)
+    };
+    let mut rho = one(dx, dy, r0, 0.0);
+    if h(11.0) < 0.35 {
+        let (sa, ca) = libm::sincos(6.2832 * h(12.0));
+        let off = (0.5 + 0.3 * h(13.0)) * r0;
+        rho = rho.min(one(
+            dx - off * ca,
+            dy - off * sa,
+            (0.5 + 0.25 * h(14.0)) * r0,
+            20.0,
+        ));
+    }
+    rho
+}
+
+/// The height the towers (or cones) add at (x, y), km, on limestone (`rock`), with the water
+/// gaps.
 pub fn tower(g: &Global, net: &Network, x: f64, y: f64, rock: u8, sd: f64) -> f64 {
     if rock != v2::LIMESTONE {
         return 0.0;
     }
-    let tk = tower_k(g, x, y);
-    if tk <= 0.08 {
-        return 0.0;
-    }
-    let s = sd + 1200.0;
-    let (gi, gj) = ((x / TOWER_STEP).floor(), (y / TOWER_STEP).floor());
     let mut add = 0.0f64;
-    for dj in -1..=1 {
-        for di in -1..=1 {
-            let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
-            let tx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.8) * TOWER_STEP;
-            let ty = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.8) * TOWER_STEP;
-            let r = 0.08 + 0.08 * h2(i, j, s + 2.0);
-            let d = (x - tx).hypot(y - ty);
-            if d < r {
+    // where the hills crowd into massifs and where they open out (about 1.2 km)
+    let crowd = |x: f64, y: f64, q: f64| smoothc(0.35, 0.7, fbm(x / 1.2, y / 1.2, sd + q, 3));
+    // cones: rounded, 60 to 190 m in radius, 40 to 100 m high, steepest at mid-height
+    let ck = cone_k(g, x, y);
+    if ck > 0.08 {
+        let s = sd + 1220.0;
+        let (gi, gj) = ((x / CONE_STEP).floor(), (y / CONE_STEP).floor());
+        for dj in -2..=2 {
+            for di in -2..=2 {
+                let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
+                let cx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.8) * CONE_STEP;
+                let cy = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.8) * CONE_STEP;
+                if (x - cx).abs() > 0.45 || (y - cy).abs() > 0.45 {
+                    continue;
+                }
+                let c = crowd(cx, cy, 1225.0);
+                let r = (0.06 + 0.07 * h2(i, j, s + 2.0).powf(1.5)) * (0.8 + 0.6 * c);
+                let rho = hill_rho(x - cx, y - cy, i, j, s, r);
+                if rho < 1.0 {
+                    let ch = (0.04 + 0.06 * h2(i, j, s + 3.0)) * ck * (0.7 + 0.5 * c);
+                    let q = 1.0 - rho * rho;
+                    add = add.max(ch * q * q.sqrt());
+                }
+            }
+        }
+    }
+    let tk = tower_k(g, x, y);
+    if tk > 0.08 {
+        let s = sd + 1200.0;
+        let (gi, gj) = ((x / TOWER_STEP).floor(), (y / TOWER_STEP).floor());
+        for dj in -2..=2 {
+            for di in -2..=2 {
+                let (i, j) = (gi + f64::from(di), gj + f64::from(dj));
+                let tx = (i + 0.5 + (h2(i, j, s) - 0.5) * 0.9) * TOWER_STEP;
+                let ty = (j + 0.5 + (h2(i, j, s + 1.0) - 0.5) * 0.9) * TOWER_STEP;
+                if (x - tx).abs() > 0.55 || (y - ty).abs() > 0.55 {
+                    continue;
+                }
+                // crowded into massifs in places, scattered small towers over open plain in
+                // others; mostly small, a few large
+                let c = crowd(tx, ty, 1205.0);
+                if h2(i, j, s + 6.0) > 0.6 + 0.4 * c {
+                    continue;
+                }
+                let r = (0.06 + 0.14 * h2(i, j, s + 2.0).powf(1.5)) * (0.75 + 0.6 * c);
+                let rho = hill_rho(x - tx, y - ty, i, j, s, r);
+                if rho >= 1.0 {
+                    continue;
+                }
+                // at the plain's edge the towers thin out to scattered outliers
+                let unit = g.units.share_soft(super::units::TOWER_IN, tx, ty);
+                if h2(i, j, s + 5.0) > 1.6 * unit {
+                    continue;
+                }
                 let th = (0.07 + 0.12 * h2(i, j, s + 3.0)) * tk;
-                add = add.max(th * (1.0 - d / r).powf(0.55));
+                // a wall on part of the outline only, a steep forested flank on the rest (the
+                // share of wall varies tower by tower, from most of the ring to a short face)
+                let side =
+                    0.5 + 0.5 * libm::cos(libm::atan2(y - ty, x - tx) - 6.2832 * h2(i, j, s + 8.0));
+                let t0 = 0.15 + 0.65 * h2(i, j, s + 9.0);
+                let pw = 1.5 - 0.95 * smoothc(t0, t0 + 0.25, side);
+                add = add.max(th * (1.0 - rho).powf(pw));
             }
         }
     }
@@ -90,12 +198,37 @@ pub fn doline_at(g: &Global, i: f64, j: f64, sd: f64) -> Option<(f64, f64, f64)>
     let s = sd + 1210.0;
     let x = (i + 0.15 + 0.7 * h2(i, j, s)) * DOLINE_STEP;
     let y = (j + 0.15 + 0.7 * h2(i, j, s + 1.0)) * DOLINE_STEP;
-    // limestone with the water table well down, no apron (the geology model)
+    // sizes by climate (E6 review, user: large dolines in jungles; Proposed): rain and warmth
+    // dissolve the limestone faster, so hot wet karst gets wider sinks and more great ones; dry
+    // or cold karst keeps small, shallow ones. Most are 25 to 60 m in radius (x0.7 dry or cold
+    // to x1.5 hot and wet); great sinks of 90 to 160 m (up to 240 m in the tropics) are one in
+    // twenty, one in five in hot wet country, and may swallow their neighbours into one hollow
+    let gk = g.m / 1000.0;
+    let (ci, cj) = (
+        ((x / gk) as usize).min(g.n - 1),
+        ((y / gk) as usize).min(g.n - 1),
+    );
+    let (p, t) = (f64::from(g.p[cj * g.n + ci]), f64::from(g.t[cj * g.n + ci]));
+    let ss = |a: f64, b: f64, v: f64| {
+        let u = ((v - a) / (b - a)).clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    let wet = ss(800.0, 2000.0, p) * ss(10.0, 22.0, t);
+    let lean = ss(500.0, 250.0, p).max(ss(4.0, -2.0, t));
+    let f = (1.0 + 0.5 * wet) * (1.0 - 0.3 * lean);
+    // limestone with the water table well down, no apron (the geology model); hot wet karst is
+    // pitted more densely (up to 2.5 times), dry or cold karst more sparsely
     let ls = super::geology::allow(super::geology::Feature::Doline, &g.geo.at(x, y));
-    if ls <= 0.1 || h2(i, j, s + 2.0) > DOLINE_KEEP * ls || tower_k(g, x, y) >= 0.3 {
+    let dens = (1.0 + 1.5 * wet) * (1.0 - 0.4 * lean);
+    if ls <= 0.1 || h2(i, j, s + 2.0) > DOLINE_KEEP * ls * dens || tower_k(g, x, y) >= 0.3 {
         return None;
     }
-    Some((x, y, 0.02 + 0.03 * h2(i, j, s + 3.0)))
+    let r = if h2(i, j, sd + 1218.0) < 0.05 + 0.15 * wet - 0.04 * lean {
+        (0.09 + 0.07 * h2(i, j, sd + 1219.0)) * f
+    } else {
+        (0.025 + 0.035 * h2(i, j, s + 3.0)) * f
+    };
+    Some((x, y, r))
 }
 
 /// A doline dug by the detail pass: centre and radius, km; the sink cell (index in the
@@ -110,17 +243,14 @@ pub struct Doline {
 }
 
 /// The doline step of the detail pass: digs the dolines into the cells and returns them.
-#[allow(clippy::too_many_arguments)]
 pub fn dolines(
     g: &Global,
     cells: &mut [super::tile::CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
 ) -> Vec<Doline> {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     use super::detail::{area, chamfer, route};
     use super::tile::{CELL_KM, DRY, RIVER, STREAM};
     let n = nx * ny;
@@ -231,7 +361,9 @@ pub fn dolines(
                 let (qx, qy) = (x0 + (ii as f64 + 0.5) * ck, y0 + (jj as f64 + 0.5) * ck);
                 let d = (qx - x).hypot(qy - y);
                 if d < r * 2.5 && cells[q].water == DRY {
-                    let v = DOLINE_DEPTH * (-(d / r).powi(2)).exp();
+                    // a bowl with steep sides and a flattish floor, as deep as a third of its
+                    // radius up to 45 m (E6 review: the small Gaussian pits barely showed)
+                    let v = doline_depth(r) * (-(d / r).powi(4)).exp();
                     cells[q].e = (f64::from(cells[q].e) - sgn * v) as f32;
                 }
             }
@@ -308,18 +440,15 @@ const BLIND_DOWN: f64 = 0.6;
 
 /// The blind valley step of the detail pass: digs each valley and returns its swallow hole
 /// cells (indices in the sheet). `sinks` are the dolines' sink cells (already outlets).
-#[allow(clippy::too_many_arguments)]
 pub fn blind_valleys(
     g: &Global,
     cells: &mut [super::tile::CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: super::detail::Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
     sinks: &[usize],
 ) -> Vec<usize> {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     use super::detail::{area, chamfer, route};
     use super::noise::fbm;
     use super::tile::{CELL_KM, DRY, RIVER, STREAM};
@@ -392,7 +521,12 @@ pub fn blind_valleys(
             continue;
         }
         let (x, y) = pos(k);
-        if lime_share(g, x, y) < 0.6 || tower_k(g, x, y) >= 0.3 {
+        // (nor in folded limestone: the soft ground there is the marl under the bed's edge, and
+        // its streams run away from the bed, not onto it)
+        if lime_share(g, x, y) < 0.6
+            || tower_k(g, x, y) >= 0.3
+            || super::midmtn::fold_k(g, x, y) > 0.15
+        {
             continue;
         }
         // the hole, a little way in; the old valley below it holds on limestone
@@ -518,4 +652,156 @@ pub fn blind_valleys(
         cells[sink].e = (zs - 0.0005) as f32;
     }
     holes
+}
+
+/// Resurgences (user, 15 Dec; values Proposed): on limestone the water of the upland sinks and
+/// comes back out at the foot of a slope as a stream that runs all year. A routed stream 2.2 m
+/// wide or more that is permanent where it reaches the foot of a slope on limestone (at least
+/// 12 m of drop over the 150 m above, then less than half as steep), whose whole course above
+/// runs on limestone, joined by no side stream, on a hillside (the ground rising 40 m or more
+/// within 200 m) and 150 m or more above the stream's mouth, starts there instead: the course
+/// above stays a dry valley. In rainy, not frozen country (600 mm or more, over 2 °C at sea
+/// level); one in two kept, one per stream (the lowest whose last kilometre upstream holds no
+/// other). Returns each resurgence as [x, y, x a little downstream, y a little downstream,
+/// width m], world km. Later caving reads them as the lower entrances of active caves (design:
+/// a resurgence is the lowest point of its stream).
+pub fn resurgences(
+    g: &Global,
+    cells: &[super::tile::CellOut],
+    blk: super::detail::Area,
+    streams: &mut [Vec<super::rivers::RPoint>],
+    dol: &[Doline],
+    sd: f64,
+) -> Vec<[f64; 5]> {
+    use super::tile::CELL_KM;
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
+    let s = sd + 3316.0;
+    let lime_at = |x: f64, y: f64| {
+        let (ci, cj) = (
+            (x / CELL_KM) as i64 - cx0 as i64,
+            (y / CELL_KM) as i64 - cy0 as i64,
+        );
+        ci >= 0
+            && cj >= 0
+            && (ci as usize) < nx
+            && (cj as usize) < ny
+            && cells[cj as usize * nx + ci as usize].rock == v2::LIMESTONE
+    };
+    let gk = g.m / 1000.0;
+    let at = |v: &[f32], x: f64, y: f64| cubic(v, g.n, x / gk - 0.5, y / gk - 0.5);
+    // the ends of all lines: where a side stream joins another
+    let ends: Vec<(f64, f64)> = streams
+        .iter()
+        .filter_map(|l| l.last().map(|p| (p.x, p.y)))
+        .collect();
+    let mut out = Vec::new();
+    let mut why = [0usize; 7];
+    for (li, line) in streams.iter_mut().enumerate() {
+        let n = line.len();
+        if n < 8 {
+            continue;
+        }
+        // distance along the line from its start, km
+        let mut dist = vec![0.0f64; n];
+        for k in 1..n {
+            dist[k] = dist[k - 1] + (line[k].x - line[k - 1].x).hypot(line[k].y - line[k - 1].y);
+        }
+        let joined = |k: usize| {
+            ends.iter()
+                .enumerate()
+                .any(|(e, &(ex, ey))| e != li && (line[k].x - ex).hypot(line[k].y - ey) < 0.03)
+        };
+        let mut cands: Vec<usize> = Vec::new();
+        for p in 1..n - 1 {
+            let q = line[p];
+            // (a real stream: 2.2 m wide or more)
+            if q.intermittent() || q.w < 2.2 || dist[p] < 0.3 || !lime_at(q.x, q.y) {
+                why[0] += usize::from(lime_at(q.x, q.y));
+                continue;
+            }
+            // the steep slope above: the point 150 m upstream
+            let Some(a) = (0..p).rev().find(|&k| dist[p] - dist[k] >= 0.15) else {
+                continue;
+            };
+            let ra = (line[a].z - q.z) / (dist[p] - dist[a]);
+            if line[a].z - q.z < 0.012 {
+                why[1] += 1;
+                continue;
+            }
+            // gentler below: over the next 100 m, less than half as steep
+            let Some(b) = (p + 1..n).find(|&k| dist[k] - dist[p] >= 0.1) else {
+                continue;
+            };
+            if (q.z - line[b].z) / (dist[b] - dist[p]) > 0.5 * ra {
+                why[2] += 1;
+                continue;
+            }
+            // the whole course above on limestone (its water can sink), joined by no side
+            // stream, and the spring well above the stream's mouth (150 m or more)
+            if (0..p).any(|k| !lime_at(line[k].x, line[k].y))
+                || (0..p).any(joined)
+                || dist[n - 1] - dist[p] < 0.15
+            {
+                why[3] += 1;
+                continue;
+            }
+            // a hillside, not a valley floor: the ground rises 40 m or more within 200 m
+            let ground = |x: f64, y: f64| {
+                let (ci, cj) = (
+                    (x / CELL_KM) as i64 - cx0 as i64,
+                    (y / CELL_KM) as i64 - cy0 as i64,
+                );
+                if ci < 0 || cj < 0 || ci as usize >= nx || cj as usize >= ny {
+                    return f64::MIN;
+                }
+                f64::from(cells[cj as usize * nx + ci as usize].e)
+            };
+            let rise = (0..16)
+                .map(|a| {
+                    let t = a as f64 / 16.0 * std::f64::consts::TAU;
+                    ground(q.x + 0.2 * t.cos(), q.y + 0.2 * t.sin())
+                })
+                .fold(f64::MIN, f64::max)
+                - q.z;
+            if rise < 0.04 {
+                why[6] += 1;
+                continue;
+            }
+            let rain = at(&g.p, q.x, q.y);
+            let t_sea = at(&g.t, q.x, q.y) + 6.5 * at(&g.t_at, q.x, q.y);
+            if rain < 600.0 || t_sea < 2.0 {
+                why[4] += 1;
+                continue;
+            }
+            // a karst upland with dolines above makes a resurgence more likely; without
+            // one it can still form, fed by caves under the karst pavement (user, 15 Dec)
+            let fed = dol.iter().any(|d| {
+                ground(d.x, d.y) > q.z
+                    && (0..p).any(|k| (line[k].x - d.x).hypot(line[k].y - d.y) < 2.0)
+            });
+            let (ci, cj) = ((q.x / CELL_KM).floor(), (q.y / CELL_KM).floor());
+            if h2(ci, cj, s) > if fed { 0.65 } else { 0.35 } {
+                why[5] += 1;
+                continue;
+            }
+            cands.push(p);
+        }
+        // the lowest candidate whose last kilometre upstream holds no other
+        let Some(&p) = cands
+            .iter()
+            .rev()
+            .find(|&&p| !cands.iter().any(|&o| o < p && dist[p] - dist[o] < 1.0))
+        else {
+            continue;
+        };
+        let b = (p + 1..n)
+            .find(|&k| dist[k] - dist[p] >= 0.03)
+            .unwrap_or(n - 1);
+        out.push([line[p].x, line[p].y, line[b].x, line[b].y, line[p].w]);
+        line.drain(..p);
+    }
+    if std::env::var("RESURG_DBG").is_ok() {
+        eprintln!("resurgences {} rejected {why:?}", out.len());
+    }
+    out
 }

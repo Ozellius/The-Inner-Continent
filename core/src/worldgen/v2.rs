@@ -133,10 +133,15 @@ pub fn geology(
 /// more on windward slopes; less behind ranges, for longer behind higher ones.
 /// `e` heights in km, `sea` true for sea cells, `kmpp` km per cell.
 pub fn moisture_row(e: &[f64], sea: &[bool], kmpp: f64) -> Vec<f64> {
+    moisture_row_from(e, sea, kmpp, 1.0)
+}
+
+/// `moisture_row` for air that enters carrying `q0` of a full load of moisture.
+pub fn moisture_row_from(e: &[f64], sea: &[bool], kmpp: f64, q0: f64) -> Vec<f64> {
     let rec_land = 1.0 - exp(-kmpp / 150.0);
     let rec_sea = 1.0 - exp(-kmpp / 40.0);
     let mut out = vec![0.0; e.len()];
-    let mut q = 1.0f64; // moisture the air carries, 1 = full
+    let mut q = q0; // moisture the air carries, 1 = full
     let mut air = e.first().map_or(0.0, |v| v.max(0.0)); // height the air was lifted to
     let mut prev = air;
     for i in 0..e.len() {
@@ -169,6 +174,90 @@ pub fn moisture(e: &[f32], sea: &[u8], n: usize, kmpp: f64) -> Vec<f64> {
     blur_axis(&out, n, rad, false)
 }
 
+/// Rain factor over the grid for air blowing towards (ax, ay) (a unit vector; x east, y south),
+/// and how far along its way across the map each cell lies (0 at the edge it comes in by, 1 at
+/// the far edge). The air is followed along lines in its own direction, on a grid turned with
+/// it, as `moisture` does along the rows for the west wind; beyond the map the land and sea of
+/// the edge go on. Air that comes in over land carries `q0_land` of a full load, over sea a
+/// full load. Smoothed across its lines as `moisture` (about 8 km).
+pub fn moisture_dir(
+    e: &[f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    ax: f64,
+    ay: f64,
+    q0_land: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let side = n as f64 * kmpp;
+    let corners = [(0.0, 0.0), (side, 0.0), (0.0, side), (side, side)];
+    let along = |x: f64, y: f64| x * ax + y * ay;
+    let across = |x: f64, y: f64| -x * ay + y * ax;
+    let range = |f: &dyn Fn(f64, f64) -> f64| {
+        corners
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &(x, y)| {
+                (lo.min(f(x, y)), hi.max(f(x, y)))
+            })
+    };
+    let (a0, a1) = range(&along);
+    let (c0, c1) = range(&across);
+    // (samples at the middle of the turned cells, as the grid's own cells)
+    let na = (((a1 - a0) / kmpp).ceil() as usize).max(2);
+    let nc = (((c1 - c0) / kmpp).ceil() as usize).max(2);
+    let cell = |x: f64, y: f64| {
+        (
+            (x / kmpp - 0.5).clamp(0.0, n as f64 - 1.0),
+            (y / kmpp - 0.5).clamp(0.0, n as f64 - 1.0),
+        )
+    };
+    let bil = |v: &dyn Fn(usize) -> f64, fx: f64, fy: f64| {
+        let (i, j) = ((fx as usize).min(n - 2), (fy as usize).min(n - 2));
+        let (u, w) = (fx - i as f64, fy - j as f64);
+        (v(j * n + i) * (1.0 - u) + v(j * n + i + 1) * u) * (1.0 - w)
+            + (v((j + 1) * n + i) * (1.0 - u) + v((j + 1) * n + i + 1) * u) * w
+    };
+    let mut raw = vec![0.0f64; na * nc];
+    for j in 0..nc {
+        let cc = c0 + (j as f64 + 0.5) * kmpp;
+        let (mut row, mut wet) = (vec![0.0f64; na], vec![false; na]);
+        for i in 0..na {
+            let aa = a0 + (i as f64 + 0.5) * kmpp;
+            let (x, y) = (aa * ax - cc * ay, aa * ay + cc * ax);
+            let (fx, fy) = cell(x, y);
+            row[i] = bil(&|k| f64::from(e[k]), fx, fy);
+            wet[i] = sea[(fy.round() as usize) * n + fx.round() as usize] != 0;
+        }
+        let q0 = if wet[0] { 1.0 } else { q0_land };
+        raw[j * na..(j + 1) * na].copy_from_slice(&moisture_row_from(&row, &wet, kmpp, q0));
+    }
+    // smoothed across the lines (two box passes of about 4 km)
+    let rad = ((4.0 / kmpp).round() as usize).max(1);
+    for _ in 0..2 {
+        let src = raw.clone();
+        for i in 0..na {
+            for j in 0..nc {
+                let (lo, hi) = (j.saturating_sub(rad), (j + rad).min(nc - 1));
+                let sum: f64 = (lo..=hi).map(|t| src[t * na + i]).sum();
+                raw[j * na + i] = sum / (hi - lo + 1) as f64;
+            }
+        }
+    }
+    let (mut m, mut u) = (vec![0.0f64; n * n], vec![0.0f64; n * n]);
+    for k in 0..n * n {
+        let (x, y) = (((k % n) as f64 + 0.5) * kmpp, ((k / n) as f64 + 0.5) * kmpp);
+        let ta = ((along(x, y) - a0) / kmpp - 0.5).clamp(0.0, na as f64 - 1.0);
+        let tc = ((across(x, y) - c0) / kmpp - 0.5).clamp(0.0, nc as f64 - 1.0);
+        let (i, j) = ((ta as usize).min(na - 2), (tc as usize).min(nc - 2));
+        let (p, q) = (ta - i as f64, tc - j as f64);
+        let r = |i: usize, j: usize| raw[j * na + i];
+        m[k] = (r(i, j) * (1.0 - p) + r(i + 1, j) * p) * (1.0 - q)
+            + (r(i, j + 1) * (1.0 - p) + r(i + 1, j + 1) * p) * q;
+        u[k] = (along(x, y) - a0) / (a1 - a0);
+    }
+    (m, u)
+}
+
 /// Large-scale erosion, v2. Like v1 (fill hollows, route water, cut by stream power, relax
 /// slopes), with four changes: the water is the rain that falls (`rain`, relative, 1 = normal);
 /// the cut is scaled by the rock's erodibility (`soft`); each cell drains to a downhill
@@ -188,6 +277,8 @@ pub fn erode(
     age: &[f32],
     sd: f64,
     opts: &ErodeOpts,
+    inflow: &[(usize, f64)],
+    open_edges: bool,
 ) {
     let nn = n * n;
     let iters = opts.iters.unwrap_or(if n > 250 { 10 } else { 16 });
@@ -211,6 +302,10 @@ pub fn erode(
         // water: rain over each cell's area, added up from the top down
         for k in 0..nn {
             acc[k] = kmpp * kmpp * rain[k].max(0.05);
+        }
+        // rivers from beyond the map (generator v3) bring their water in at their entry
+        for &(k, a) in inflow {
+            acc[k] += a;
         }
         for &k in order.iter().rev() {
             if down[k] >= 0 {
@@ -256,6 +351,38 @@ pub fn erode(
                     - 4.0 * f64::from(e2[k]);
                 let ek = f64::from(e2[k]);
                 e[k] = (ek + c * lap - wear * 0.003 * soft[k] * (1.0 + a) * ek.max(0.0)) as f32;
+            }
+        }
+        // generator v3 (user, 7 Dec): the map's edge is not a rim. Each land edge cell goes
+        // no higher than the ground inside it continued outward, so valleys run out of the map
+        // instead of along a ridge left uneroded at the border
+        if open_edges {
+            for k in 0..nn {
+                let (i, j) = (k % n, k / n);
+                if sea[k] != 0 || !(i == 0 || j == 0 || i == n - 1 || j == n - 1) {
+                    continue;
+                }
+                let step = |c: usize, s: usize| -> usize {
+                    let (ci, cj) = (c % n, c / n);
+                    let ni = if ci == 0 {
+                        s
+                    } else if ci == n - 1 {
+                        n - 1 - s
+                    } else {
+                        ci
+                    };
+                    let nj = if cj == 0 {
+                        s
+                    } else if cj == n - 1 {
+                        n - 1 - s
+                    } else {
+                        cj
+                    };
+                    nj * n + ni
+                };
+                let (a, b) = (f64::from(e[step(k, 1)]), f64::from(e[step(k, 2)]));
+                let ext = (2.0 * a - b).max(0.001);
+                e[k] = f64::from(e[k]).min(ext) as f32;
             }
         }
     }

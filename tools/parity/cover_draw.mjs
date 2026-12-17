@@ -11,17 +11,17 @@ const C = {
   forest: [202, 224, 176], forestDense: [183, 213, 155], forestOpen: [221, 235, 201], forestEdge: [153, 186, 135],
   rain: [166, 204, 139], rainDeep: [155, 196, 127], rock: [232, 225, 214], water: [169, 208, 224], waterLine: [79, 143, 192],
   tree: [96, 138, 81], tropic: [82, 125, 72], shrub: [137, 151, 101], savTree: [122, 138, 85], tussock: [157, 146, 105], marshSym: [133, 160, 119],
-  scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourIdx: [165, 118, 74],
+  scree: [133, 126, 116], gravel: [229, 225, 214], gravelDot: [140, 140, 136], fan: [236, 230, 210], fanDot: [176, 164, 138], contour: [196, 154, 112], contourJg: [168, 124, 82], contourIdx: [165, 118, 74],
   ice: [234, 244, 248], iceLine: [127, 176, 210], crev: [110, 160, 200], moraine: [228, 222, 208], moraineDot: [138, 106, 74], polyLine: [158, 170, 150],
   rockC: [154, 148, 140], rockCi: [119, 113, 106], cliff: [58, 46, 38], hatch: [58, 52, 48], hatchLime: [90, 62, 42], hatchHi: [107, 74, 50], rockHi: [233, 219, 200],
-  slip: [201, 162, 106], duneCrest: [138, 90, 46], barchan: [244, 226, 180], barchanLine: [201, 174, 124],
+  slip: [201, 162, 106], duneBody: [214, 176, 118], duneCrest: [138, 90, 46], barchan: [244, 226, 180], barchanLine: [201, 174, 124],
 };
 // cliffs (Atlas `cliffs`): slope (km/km) where a wall counts as a cliff band, and where contours stop
 const CLIFF = 1.68, CLIFF_V = 2.0;
 // rock hatching slopes, absolute so tiles stay seamless: the Atlas uses sheet quantiles (s50, s85 = q88 >= 0.55, s95 = q96 >= 0.8,
 // cliffs above 1.05 s95, no contours above q98.5); these are those quantiles measured on 20 m mountain windows (T14, T20, 5 Dec)
 const S50 = 0.7, S85 = 1.3, S95 = 1.6;
-const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23, G_LAVA = 8, G_ASH = 11;
+const G_ROCK = 1, G_SCREE = 2, G_GRAVEL = 4, G_FAN = 22, G_ICE = 14, G_ICEFALL = 15, G_MORAINE = 16, G_POLY = 21, G_MARSH = 5, G_SAND = 6, G_WATER = 13, G_BEACH = 18, G_BOG = 20, G_SALT = 10, G_BAD = 9, G_LAP = 23, G_LAVA = 8, G_ASH = 11, G_SNOW = 7;
 const V_GRASS = 1, V_STEPPE = 2, V_TUNDRA = 3, V_SCRUB = 4, V_FOREST = 5, V_RAIN = 6, V_REEDS = 7, V_HEATH = 8, V_KRUMM = 9, V_SWAMP = 10, V_MANG = 11, G_MUD = 24;
 const F_CONIFER = 1, F_TROPICAL = 2, F_THORN = 3;
 
@@ -87,8 +87,23 @@ export function drawCover(cv, rivers, count, opts = {}) {
       if ((ice(i + dx, j + dy) || ice(i + 2 * dx, j + 2 * dy)) && (ice(i - dx, j - dy) || ice(i - 2 * dx, j - 2 * dy))) { medial[k] = 1; break; }
     }
   }
+  // a rubble-covered glacier tongue (D3, rub 254): blue dots of ice show between the stones
+  const tongue = (k) => G[k] === G_MORAINE && cv.RUB && cv.RUB[k] === 254;
+  // a patch density, 0 to 1, smooth over about 120 m (value noise on the world): the blocks and
+  // dots come thick in some places and sparse in others (user, 13 Dec)
+  const patch = (wx, wy, s) => {
+    const st = 0.12, fx = wx / st, fy = wy / st, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+    const v = (a, b) => hash(a, b, s), sm = (t) => t * t * (3 - 2 * t);
+    const a = v(i, j) + (v(i + 1, j) - v(i, j)) * sm(tx), b = v(i, j + 1) + (v(i + 1, j + 1) - v(i, j + 1)) * sm(tx);
+    return a + (b - a) * sm(ty);
+  };
+  for (let k = 0; k < N * N; k++) if (tongue(k)) medial[k] = 0;
   const isIce = (k) => isIce0(k) || medial[k] === 1;
-  const isForest = (k0) => { const v = V[landOf[k0]]; return v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP; };
+  const swampT = (k0) => V[landOf[k0]] === V_SWAMP && F[landOf[k0]] === F_TROPICAL && wetPart(k0) !== 3;
+  // wetlands (2c-4h, Atlas ~4063): kind x 4 + part (1 marsh, 2 seasonal flat, 3 tree island)
+  const WET = cv.WET;
+  const wetPart = (k0) => WET ? WET[landOf[k0]] & 3 : 0, wetKind = (k0) => WET ? WET[landOf[k0]] >> 2 : 0;
+  const isForest = (k0) => { const v = V[landOf[k0]]; return (v === V_FOREST || v === V_RAIN || v === V_KRUMM || v === V_SWAMP) && wetPart(k0) !== 3; };
   // stream and seasonal bed cells take the cover of the dry land beside them
   const landOf = new Int32Array(N * N);
   for (let k = 0; k < N * N; k++) {
@@ -105,8 +120,19 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // badlands (2c-4b, Atlas ~3984): colour sets [clay, bed 1, bed 2, rill ink] (pink, red, grey,
   // cream, ochre), the set of each cell from the detail pass
   const hx = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
-  const BADP = [null, ["#EFD2BE", "#F4E6D6", "#E7B898", "#B9705A"], ["#E6BFA4", "#D49A7C", "#EFD9C4", "#A35E48"], ["#E4DDD2", "#D3C2AE", "#EAD3C6", "#8F8274"], ["#EEE5D2", "#DCCAA9", "#F5EFE3", "#9A8B74"], ["#EAD7B4", "#DDB98A", "#F1E6CF", "#9C7A52"]].map((p) => p && p.map(hx));
+  const BADP = [null, ["#EFD2BE", "#F4E6D6", "#E7B898", "#B9705A"], ["#E6BFA4", "#D49A7C", "#EFD9C4", "#A35E48"], ["#E4DDD2", "#D3C2AE", "#EAD3C6", "#8F8274"], ["#EEE5D2", "#DCCAA9", "#F5EFE3", "#9A8B74"], ["#EAD7B4", "#DDB98A", "#F1E6CF", "#9C7A52"], null, ["#E6DED0", "#D3C2AE", "#EFE8DA", "#8F8274"]].map((p) => p && p.map(hx));
   const badPal = (k) => BADP[(cv.BAD && cv.BAD[k]) || 4] || BADP[4];
+  // the colour set read at a point shifted by a two-scale noise (up to about 50 m): where two
+  // sets meet, their patches scatter into each other instead of joining along the cell grid
+  // (unblended patches, as a printed map: user, 11 Dec)
+  const badPalAt = (k, wx, wy) => {
+    const jx = 0.04 * (fbm(wx / 0.12, wy / 0.12, 186, 3) - 0.5) * 2 + 0.012 * (fbm(wx / 0.03, wy / 0.03, 188, 2) - 0.5) * 2;
+    const jy = 0.04 * (fbm(wx / 0.12, wy / 0.12, 187, 3) - 0.5) * 2 + 0.012 * (fbm(wx / 0.03, wy / 0.03, 189, 2) - 0.5) * 2;
+    const i = Math.floor((wx + jx - cv.x0) / count * N), j = Math.floor((wy + jy - cv.y0) / count * N);
+    if (i < 0 || j < 0 || i >= N || j >= N) return badPal(k);
+    const k2 = landOf[j * N + i];
+    return G[k2] === G_BAD ? badPal(k2) : badPal(k);
+  };
   // the tilted-bed coordinate read bilinearly, where all four cells around hold one
   const badU = (px, py) => {
     if (!cv.BU) return null;
@@ -117,6 +143,14 @@ export function drawCover(cv, rivers, count, opts = {}) {
   };
   function base(k0, wx, wy) {
     const k = landOf[k0], g = G[k], v = V[k], d = VD[k] / 255;
+    // wetlands (Atlas fills): tree islands #BCD3A2 (bog #C9D7B0), seasonal flats #EDF0EA, marsh
+    // #D6E5CC (bog #E6E4CC, by the sea #DCE6D2)
+    const wp = wetPart(k0), wk = wetKind(k0);
+    if (wp === 3) return wk === 2 ? [201, 215, 176] : [188, 211, 162];
+    if (wp === 2 && wk === 7) return C.steppeLight; // a seasonal lake's dry floor, seen between its stripes
+    if (wp === 2) return [237, 240, 234];
+    if (wp === 1) return wk === 2 ? [230, 228, 204] : wk === 1 ? [220, 230, 210] : [214, 229, 204];
+    if (v === V_SWAMP && F[k] === F_TROPICAL) return C.rain; // tropical swamp forest: closed canopy (2c-4g)
     if (v === V_FOREST || v === V_KRUMM || v === V_SWAMP) {
       const dd = v === V_KRUMM ? Math.min(d, 0.3) : d;
       return dd > 0.64 ? C.forestDense : dd < 0.34 ? C.forestOpen : C.forest;
@@ -135,17 +169,68 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (g === G_BOG) return C.bog;
     if (v === V_GRASS) return C.meadow;
     if (g === G_SALT) return C.salt; // salt pan floor (as drawn on the Atlas render)
-    if (g === G_BAD) return badPal(k)[0]; // bare badland clay, in its colour set (Atlas pals)
+    if (g === G_BAD) return badPalAt(k, wx, wy)[0]; // bare badland clay, in its colour set (Atlas pals)
     if (g === G_SAND || g === G_BEACH) return C.sand;
+    if (g === G_SNOW) return [246, 249, 251]; // late snow in tundra gullies (review D7)
     if (g === G_LAP) return C.rock; // karst pavement: bare limestone (Atlas rock fill)
     if (g === G_LAVA) return [201, 193, 186]; // fresh lava (Atlas #C9C1BA)
     if (g === G_ASH) return [214, 211, 203]; // lahar floors and ash flats (Atlas #D6D3CB)
+    if (g === G_SCREE && cv.RUB && cv.RUB[k]) return [228, 220, 206]; // a scree cone (Atlas fan patch)
     if (g === G_ROCK || g === G_SCREE) return cv.A && cv.A[k] > 64 ? C.rockHi : C.rock; // high-mountain rock is warmer (Atlas hiMtn)
     if (g === G_GRAVEL) return C.gravel;
     if (g === G_FAN) return C.fan;
     if (g === G_ICE || g === G_ICEFALL) return C.ice;
     if (g === G_MORAINE) return medial[k] ? C.ice : C.moraine;
     return C.paper;
+  }
+  // forest stands and seasons (2c-5): `cv.season` (season.mjs), `cv.STAND` and `cv.TEMP` (cells).
+  // The delay of a place, days: its warmth, its facing, and a noise (no forest turns at once)
+  const ssn = cv.season && cv.STAND && cv.TEMP ? cv.season : null;
+  const delayAt = (k, wx, wy) => {
+    const j = (k / N) | 0, a = Math.max(0, j - 1), b = Math.min(N - 1, j + 1), i = k % N;
+    const north = Math.max(-1, Math.min(1, (E[b * N + i] - E[a * N + i]) / ((b - a) * 0.02) / 0.3));
+    return ssn.delay(cv.TEMP[k] / 4 - 30, north) + ssn.rule.days_place * (fbm(wx / 0.25, wy / 0.25, 171, 3) - 0.5);
+  };
+  // forest ground takes its stand's mix, read at five frayed points about 35 m apart so stands
+  // meet in a short noisy gradient; temperate and cold meadows follow the grass calendar,
+  // tundra, heath and scrub their shrubs'
+  function seasonal(c, k, px, py, wx, wy) {
+    if (!ssn) return c;
+    const d = [0, 0, 0];
+    if (isForest(k) && V[k] !== V_MANG) {
+      let n = 0;
+      for (let t = 0; t < 5; t++) {
+        const r = t ? scale * 1.7 : 0, an = t * Math.PI / 2 + 0.5;
+        const f = (s) => (vnoise(px / (scale * 1.4), py / (scale * 1.4), s) - 0.5) * 2 * scale;
+        const k2 = landOf[cell0(px + r * Math.cos(an) + f(172), py + r * Math.sin(an) + f(173))];
+        if (!cv.STAND[k2] || !isForest(k2)) continue;
+        const u = ssn.under(cv.STAND[k2], delayAt(k2, wx, wy));
+        for (let q = 0; q < 3; q++) d[q] += u[q];
+        n++;
+      }
+      if (!n) return c;
+      return c.map((v, q) => Math.max(0, Math.min(255, v + d[q] / n)));
+    }
+    if (V[k] === V_GRASS && cv.TEMP[k] / 4 - 30 < ssn.rule.grass_warmth_max) {
+      const g = ssn.grass(delayAt(k, wx, wy));
+      return c.map((v, q) => Math.max(0, Math.min(255, v + ssn.rule.share_grass * g[q])));
+    }
+    // tundra, heath and scrub take their shrubs' mix the same way, over their grass
+    if (cv.SHRUB && cv.SHRUB[k]) {
+      let n = 0;
+      for (let t = 0; t < 5; t++) {
+        const r = t ? scale * 1.7 : 0, an = t * Math.PI / 2 + 0.5;
+        const f = (s) => (vnoise(px / (scale * 1.4), py / (scale * 1.4), s) - 0.5) * 2 * scale;
+        const k2 = landOf[cell0(px + r * Math.cos(an) + f(176), py + r * Math.sin(an) + f(177))];
+        if (!cv.SHRUB[k2]) continue;
+        const late = delayAt(k2, wx, wy), u = ssn.scrub(cv.SHRUB[k2], late);
+        const g = V[k2] !== V_SCRUB && cv.TEMP[k2] / 4 - 30 < ssn.rule.grass_warmth_max ? ssn.grass(late) : [0, 0, 0];
+        for (let q = 0; q < 3; q++) { const b = c[q] + g[q] * ssn.rule.share_tussock; d[q] += b + (u[0][q] - b) * u[1]; }
+        n++;
+      }
+      if (n) return c.map((v, q) => Math.max(0, Math.min(255, d[q] / n)));
+    }
+    return c;
   }
   // dunes (2c-4b, Atlas duneLayers): the slip mask and dune height read smoothly between cells
   const cellBil = (px, py, f) => {
@@ -167,6 +252,25 @@ export function drawCover(cv, rivers, count, opts = {}) {
   const kind = (k) => isWater(k) ? -1 : isIce(k) ? -2 : G[landOf[k]] * 64 + V[landOf[k]];
   const crW = (t) => [(-t * t * t + 2 * t * t - t) / 2, (3 * t * t * t - 5 * t * t + 2) / 2, (-3 * t * t * t + 4 * t * t + t) / 2, (t * t * t - t * t) / 2];
   const fray = (px, py, s) => (vnoise(px / (scale * 0.8), py / (scale * 0.8), s) - 0.5) * scale * 0.6;
+  // the share of ice around each cell (about 40 m)
+  let IS = null;
+  {
+    let any = false;
+    for (let k = 0; k < N * N && !any; k++) any = isIce(k);
+    if (any) {
+      IS = new Float32Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        let s = 0, w = 0;
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+          const a = i + di, b = j + dj, g = Math.exp(-(di * di + dj * dj) / 2.5);
+          if (a < 0 || b < 0 || a >= N || b >= N) continue;
+          w += g; if (isIce(b * N + a)) s += g;
+        }
+        IS[j * N + i] = s / w;
+      }
+    }
+  }
+  const iceShare = (px, py) => cellBil(px, py, (k) => IS[k]);
   K = new Int32Array(PX * PX);
   const WV = new Float32Array(PX * PX); // the water weight, 0 to 1
   {
@@ -186,8 +290,15 @@ export function drawCover(cv, rivers, count, opts = {}) {
       const q = py * PX + px;
       WV[q] = wat;
       if (wat >= 0.5 && bk >= 0) { K[q] = bk; continue; }
+      // ice: its border follows the share of ice around, frayed at 12 to 90 m so rock and ice
+      // fingers interlock like an Alpine glacier's edge (user, 13 Dec, after a topo map, Proposed)
+      let isv = IS ? iceShare(px, py) : 0;
+      if (isv > 0.02 && isv < 0.98) {
+        const gx = (cv.x0 + px * kmPx) * 1000, gy = (cv.y0 + py * kmPx) * 1000;
+        isv += 1.1 * (fbm(gx / 80, gy / 80, 2911, 4) - 0.5) + 0.5 * (vnoise(gx / 14, gy / 14, 2912) - 0.5);
+      }
       let best = -1, bv = -1e9;
-      for (let t = 0; t < nk; t++) if (ks[t] !== -1 && kw[t] > bv) { bv = kw[t]; best = t; }
+      for (let t = 0; t < nk; t++) if (ks[t] !== -1 && (!IS || ks[t] !== -2 || isv >= 0.5) && kw[t] + (ks[t] === -2 ? 10 : 0) > bv) { bv = kw[t] + (ks[t] === -2 ? 10 : 0); best = t; }
       K[q] = best >= 0 ? kc[best] : cell0(px, py);
     }
   }
@@ -231,9 +342,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       c = W[k] === 2 ? C.waterLine : mix(C.water, C.waterLine, Math.max(0, Math.min(1, 1.6 - d)) * 0.95);
     } else {
       c = base(k, wx, wy);
+      c = seasonal(c, k, px, py, wx, wy);
       // rock borders blended (user, 5 Dec): a second sample, frayed wider by a two-scale noise,
       // half mixed in where rock meets another ground, so the frontier reads as a noisy blend
-      if (!isForest(k)) {
+      // (late snow keeps a crisp edge, like the ice, review D7)
+      if (!isForest(k) && G[landOf[k]] !== G_SNOW) {
         const f2 = (s3) => ((vnoise(px / (scale * 1.6), py / (scale * 1.6), s3) - 0.5) * 2.2 + (vnoise(px / (scale * 0.45), py / (scale * 0.45), s3 + 1) - 0.5) * 0.8) * scale;
         const k2 = cellAt(px + f2(31), py + f2(33)), g1 = G[landOf[k]], g2 = G[landOf[k2]];
         const rk = (g) => g === G_ROCK || g === G_SCREE;
@@ -246,7 +359,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
           for (let t4 = 0; t4 < 4; t4++) {
             const an = t4 * Math.PI / 2 + 0.6, r4 = scale * (1.2 + 0.8 * vnoise(px / (scale * 0.9), py / (scale * 0.9), 40 + t4));
             const k3 = cellAt(px + Math.cos(an) * r4 + f2(41 + t4) * 0.5, py + Math.sin(an) * r4 + f2(45 + t4) * 0.5);
-            if (k3 === k || isWater(k3) || isForest(k3) || isIce(k3) || G[landOf[k3]] === G_BAD || G[landOf[k3]] === G_ROCK) continue;
+            if (k3 === k || isWater(k3) || isForest(k3) || isIce(k3) || G[landOf[k3]] === G_BAD || G[landOf[k3]] === G_ROCK || G[landOf[k3]] === G_SNOW) continue;
             const b3 = base(k3, wx, wy); acc[0] += b3[0]; acc[1] += b3[1]; acc[2] += b3[2]; nw++;
           }
           if (nw > 1) c = mix(c, acc.map((v) => v / nw), 0.6);
@@ -255,7 +368,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // badland beds: coloured bands following the levels across the bare slopes, or along the
       // dipping beds where they are tilted (Atlas badBeds)
       if (G[landOf[k]] === G_BAD) {
-        const pal = badPal(landOf[k]), hm = h * 1000;
+        const pal = badPalAt(landOf[k], wx, wy), hm = h * 1000;
         const slp = Math.hypot(hp(px + 1, py) - hp(px - 1, py), hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx);
         let cls = 0;
         const u = badU(px, py);
@@ -265,10 +378,15 @@ export function drawCover(cv, rivers, count, opts = {}) {
             const w0 = (0.12 + 0.3 * hash(m + 300, 0, 153)) * (0.4 + 0.9 * fbm(wx / 0.4, wy / 0.4, 154 + m, 2));
             if (Math.min(f - 0.03, w0 - f) > 0 && fbm(wx / 0.45, wy / 0.45, 156 + m, 2) > 0.35) cls = cl;
           }
-        } else for (const bi of [1, 2]) {
-          let v = (hm + 9 * (fbm(wx / 0.225, wy / 0.225, 151, 2) - 0.5)) / 13; v -= Math.floor(v);
-          const lo = bi === 1 ? 0.1 : 0.55, hi = lo + 0.1 + 0.22 * fbm(wx / 0.35, wy / 0.35, 153 + bi, 2);
-          if (Math.min(v - lo, hi - v) > 0 && slp > 0.18 && fbm(wx / 0.275, wy / 0.275, 155 + bi, 2) > 0.42) cls = bi;
+        } else {
+          // the beds thin out as the slope eases (from about 0.25 down to 0.1, the limit frayed
+          // by a noise), so they taper off instead of stopping along one slope value
+          const sk = Math.min(1, Math.max(0, (slp - 0.1 - 0.08 * (fbm(wx / 0.3, wy / 0.3, 190, 2) - 0.5) * 2) / 0.15));
+          if (sk > 0) for (const bi of [1, 2]) {
+            let v = (hm + 9 * (fbm(wx / 0.225, wy / 0.225, 151, 2) - 0.5)) / 13; v -= Math.floor(v);
+            const lo = bi === 1 ? 0.1 : 0.55, hi = lo + (0.1 + 0.22 * fbm(wx / 0.35, wy / 0.35, 153 + bi, 2)) * sk;
+            if (Math.min(v - lo, hi - v) > 0 && fbm(wx / 0.275, wy / 0.275, 155 + bi, 2) > 0.42 + 0.12 * (1 - sk)) cls = bi;
+          }
         }
         if (cls) c = mix(c, pal[cls], 0.85);
       }
@@ -291,6 +409,9 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // dunes: barchan bodies outlined; slip faces in darker sand
       let crest = false;
       if (DU && DU[kk] > 0) {
+        // dark dunes on pale ground (G2 review, 15 Dec, Atlas): the sand darkens with the dune's
+        // height, so low dunes the 20 m contours miss still show
+        { const u = Math.min(1, Math.max(0, (duneAt(px, py) - 0.5) / 13.5)); c = mix(c, C.duneBody, 0.6 * u * u * (3 - 2 * u)); }
         const bh = barchAt(px, py);
         if (bh > 1.5) c = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => barchAt(px + dx, py + dy) <= 1.5) ? C.barchanLine : C.barchan;
         const sv = slipAt(px, py);
@@ -299,9 +420,18 @@ export function drawCover(cv, rivers, count, opts = {}) {
       }
       // forest edge line
       if (isForest(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return !isForest(k2) && !isWater(k2); })) c = C.forestEdge;
-      // glacier edge line (2c-4a)
+      // seasonal flats (Atlas): blue hatching every 16 m, a dashed shore #8FB2CC
+      // seasonal lakes (OSM intermittent water; user, 15 Dec): lake-blue stripes, no shore line
+      if (WET && wetPart(k) === 2 && wetKind(k) === 7) {
+        const per = 5 * sc, fr = (((wy / kmPx) % per) + per) % per;
+        if (fr < 0.6 * per) c = C.water.slice();
+      } else if (WET && wetPart(k) === 2) {
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k2 = cellAt(px + dx, py + dy); return wetPart(k2) !== 2 && !isWater(k2); })) { if ((px + py) % 5 < 3) c = [143, 178, 204]; }
+        else { const fr = ((wy / 0.016) % 1 + 1) % 1; if (Math.min(fr, 1 - fr) * 0.016 < 0.4 * kmPx) c = mix(c, [169, 196, 216], 0.9); }
+      }
+      // no line round the glacier (user, 13 Dec, after a topo map of an Alpine glacier): the ice's
+      // white and its blue contours meet the rock and its contours directly
       const ice = isIce(k);
-      if (ice && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isIce(cellAt(px + dx * 1.6 * sc, py + dy * 1.6 * sc)))) c = C.iceLine;
       // gentle shading (light from the north-west)
       const gx = (hp(px + 1, py) - hp(px - 1, py)) / (2 * kmPx), gy = (hp(px, py + 1) - hp(px, py - 1)) / (2 * kmPx), L = [-0.5, -0.5, 0.7071];
       const dot = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(gx * gx + gy * gy + 1);
@@ -311,9 +441,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
       // none on near-vertical walls, where they would merge into a blot (Atlas: above s98.5)
       const band = (v, s) => Math.floor(v / s), r = hp(px + 1, py), b = hp(px, py + 1);
       const rk = G[landOf[k]] === G_ROCK, wallV = Math.hypot(gx, gy) > CLIFF_V;
+      // low rainforest country (2c-4g, Atlas jgK): 5 m contours, index 20 m, in a warmer brown
+      const fine = cv.FINE && cv.FINE[k] === 1, ci2 = fine ? 0.005 : ci, ii2 = fine ? 0.02 : ii;
       if (wallV && !ice) { /* no contour */ }
-      else if (band(h, ii) !== band(r, ii) || band(h, ii) !== band(b, ii)) c = mix(c, ice ? C.iceLine : rk ? C.rockCi : C.contourIdx, ice ? 0.75 : 0.9);
-      else if (band(h, ci) !== band(r, ci) || band(h, ci) !== band(b, ci)) c = mix(c, ice ? C.iceLine : rk ? C.rockC : C.contour, ice ? 0.45 : 0.6);
+      else if (band(h, ii2) !== band(r, ii2) || band(h, ii2) !== band(b, ii2)) c = mix(c, ice ? C.iceLine : rk ? C.rockCi : fine ? C.contourJg : C.contourIdx, ice ? 0.75 : 0.9);
+      else if (band(h, ci2) !== band(r, ci2) || band(h, ci2) !== band(b, ci2)) c = mix(c, ice ? C.iceLine : rk ? C.rockC : fine ? C.contourJg : C.contour, ice ? 0.45 : fine ? 0.75 : 0.6);
       if (crest) c = mix(c, C.duneCrest, 0.85);
       // the land side of a shore takes part of the shore line (anti-aliasing)
       const d = SD[py * PX + px];
@@ -340,9 +472,17 @@ export function drawCover(cv, rivers, count, opts = {}) {
       fn(k, hash(i, j, seed + 2), px, py, wx, wy);
     }
   }
-  const treeSym = (px, py, form, scattered) => {
-    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), C.tree, 0.88);
-    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, C.tropic, 0.88);
+  const treeSym = (px, py, form, scattered, k) => {
+    // each tree is of one species of its stand, coloured by that species' calendar, with its
+    // own few days of difference
+    let col = null;
+    if (ssn && k !== undefined && form !== F_THORN && cv.STAND[k]) {
+      const wi = Math.round((cv.x0 + px * kmPx) * 1e4), wj = Math.round((cv.y0 + py * kmPx) * 1e4);
+      const t = ssn.pick(cv.STAND[k], hash(wi, wj, 174));
+      if (t) { form = t.form; col = ssn.symbol(t, delayAt(k, cv.x0 + px * kmPx, cv.y0 + py * kmPx) + ssn.rule.days_plant * (hash(wi, wj, 175) - 0.5)); }
+    }
+    if (form === F_CONIFER) tri(px, py, sc * (scattered ? 0.8 : 1), col || C.tree, 0.88);
+    else if (form === F_TROPICAL) disc(px, py, sc * 1.0, col || C.tropic, 0.88);
     else if (form === F_THORN) {
       // a flat-topped thorn tree (Atlas acacia: fill #8A9A55, edge #5E6B37): a wide, low crown
       const w = 2.3 * sc, h = 1.05 * sc;
@@ -351,11 +491,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
         if (q <= 1.15) put(px + dx, py + dy, q > 0.8 ? [94, 107, 55] : [138, 154, 85], 0.9);
       }
     }
-    else if (scattered) disc(px, py, sc * 1.1, C.savTree, 0.9);
-    else ring(px, py, sc * 1.25, C.tree, 0.8);
+    else if (scattered) disc(px, py, sc * 1.1, col || C.savTree, 0.9);
+    else { if (col) disc(px, py, sc * 0.8, col, 0.45); ring(px, py, sc * 1.25, col || C.tree, 0.8); }
   };
   // forest trees: density sets how many of the 25 m squares hold a symbol
-  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false); });
+  grid(25, 21, (k, r, px, py) => { if (!isForest(k)) return; const d = swampT(k) ? Math.max(0.75, VD[k] / 255) : VD[k] / 255; if (r > 0.045 + 0.5 * Math.pow(d, 1.6) + 0.125) return; treeSym(px, py, V[k] === V_KRUMM ? F_CONIFER : F[k], false, k); });
   // mangrove (2c-4e part 2, Atlas mangrove sheet): a crown over two arched stilt roots, on
   // three of four 40 m squares; mudflats dotted
   {
@@ -375,19 +515,62 @@ export function drawCover(cv, rivers, count, opts = {}) {
     }
   }
   // scattered trees (lone trees, savanna, gallery)
-  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true); });
+  grid(25, 31, (k, r, px, py) => { if (isForest(k) || r > 0.875 * T[k] / 255) return; treeSym(px, py, F[k], true, k); });
   // termite mounds on the open savanna (Atlas: brown dots on a 65 m grid, about 1 in 8)
   grid(65, 708, (k, r, px, py) => { if (F[k] !== F_THORN || T[k] > 38 || isWater(k) || r > 0.12) return; disc(px, py, 0.8 * sc, [176, 138, 90], 0.95); });
+  // a shrub of the place's stand, in its colour of the day
+  const bushAt = (k, px, py) => {
+    if (!ssn || !cv.SHRUB || !cv.SHRUB[k]) return null;
+    const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx, wi = Math.round(wx * 1e4), wj = Math.round(wy * 1e4);
+    const t = ssn.pick(cv.SHRUB[k], hash(wi, wj, 178), true);
+    return t && ssn.bush(t, delayAt(k, wx, wy) + ssn.rule.days_plant * (hash(wi, wj, 179) - 0.5), hash(wi, wj, 180));
+  };
   // shrubs on scrub
-  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.035 + 0.35 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, C.shrub, 0.9); });
+  grid(20, 41, (k, r, px, py) => { if (V[k] !== V_SCRUB) return; const d = VD[k] / 255; if (r < 0.035 + 0.35 * Math.pow(d, 1.5)) disc(px, py, sc * 0.85, bushAt(k, px, py) || C.shrub, 0.9); });
   // tussocks: small "v" marks on steppe, tundra and heath, denser where the cover is denser
-  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc; line(px - s, py - s * 0.8, px, py + s * 0.1, C.tussock); line(px, py + s * 0.1, px + s, py - s * 0.8, C.tussock); });
+  grid(30, 51, (k, r, px, py) => { const v = V[k]; if (v !== V_STEPPE && v !== V_TUNDRA && v !== V_HEATH) return; if (r > 0.125 + 0.475 * VD[k] / 255) return; const s = 1.3 * sc, bush = r * 97 % 1 < 0.5 ? bushAt(k, px, py) : null, col = bush || C.tussock; line(px - s, py - s * 0.8, px, py + s * 0.1, col); line(px, py + s * 0.1, px + s, py - s * 0.8, col); });
   // marsh marks: a base line with three stalks
-  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS)) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
-  // karst pavement (Atlas lapiaz): short joints along the strike, on a 25 m grid, 55% kept
-  grid(25, 91, (k, r, px, py) => {
+  // tropical swamp forest on the creek floors between rainforest domes (2c-4g, Atlas JSW): short
+  // blue dashes (20 m) in aligned rows 18 m apart, one every 30 m, every other row shifted by
+  // half a step, a few metres of jitter, 85% kept; light, over the canopy (user, 7 Dec)
+  {
+    const yS = 0.018, xS = 0.03, rj0 = Math.floor(cv.y0 / yS) - 1, rj1 = Math.ceil((cv.y0 + count) / yS) + 1;
+    for (let row = rj0; row < rj1; row++) {
+      const wy = row * yS, off = (((row % 2) + 2) % 2) * xS / 2;
+      for (let i = Math.floor(cv.x0 / xS) - 1; i < Math.ceil((cv.x0 + count) / xS) + 1; i++) {
+        if (hash(row, i, 199) >= 0.85) continue;
+        const wx = i * xS + off + (hash(row, i, 198) - 0.5) * 0.0075, px = (wx - cv.x0) / kmPx, py = (wy - cv.y0) / kmPx;
+        if (px < 0 || py < 0 || px >= PX || py >= PX) continue;
+        const k = cellAt(px, py);
+        if (isWater(k) || !swampT(k)) continue;
+        line(px - 0.01 / kmPx, py, px + 0.01 / kmPx, py, [79, 134, 192], 0.6);
+      }
+    }
+  }
+  // wetlands (Atlas ~4068): tree dots #4F7A40 on the islands (23 m grid, 70% kept); short blue
+  // dashes #5E93C4 over the marsh (16 m long, rows 22 m apart, one every 35 m, every other row
+  // shifted half a step, 5 m of jitter, 80% kept)
+  if (WET) {
+    grid(23, 167, (k, r, px, py) => { if (wetPart(k) !== 3 || r > 0.7) return; disc(px, py, 1.2 * sc, [79, 122, 64], 0.9); });
+    const yS = 0.022, xS = 0.035, rj0 = Math.floor(cv.y0 / yS) - 1, rj1 = Math.ceil((cv.y0 + count) / yS) + 1;
+    for (let row = rj0; row < rj1; row++) {
+      const wy = row * yS, off = (((row % 2) + 2) % 2) * xS / 2;
+      for (let i = Math.floor(cv.x0 / xS) - 1; i < Math.ceil((cv.x0 + count) / xS) + 1; i++) {
+        if (hash(row, i, 169) >= 0.8) continue;
+        const wx = i * xS + off + (hash(row, i, 168) - 0.5) * 0.01, px = (wx - cv.x0) / kmPx, py = (wy - cv.y0) / kmPx;
+        if (px < 0 || py < 0 || px >= PX || py >= PX) continue;
+        const k = cellAt(px, py);
+        if (isWater(k) || wetPart(k) !== 1) continue;
+        line(px - 0.008 / kmPx, py, px + 0.008 / kmPx, py, [94, 147, 196], 1);
+      }
+    }
+  }
+  grid(45, 61, (k, r, px, py) => { const g = G[k], v = V[k]; if (!(g === G_MARSH || g === G_BOG || v === V_REEDS) || swampT(k) || wetPart(k) !== 0) return; if (r > 0.45) return; const s = sc; line(px - 3 * s, py, px + 3 * s, py, C.marshSym); line(px - 1.5 * s, py - 2.4 * s, px - 1.5 * s, py, C.marshSym); line(px + 1.5 * s, py - 2.4 * s, px + 1.5 * s, py, C.marshSym); line(px, py - 3.2 * s, px, py, C.marshSym); });
+  // karst pavement (Atlas lapiaz): short joints along the strike, 55% kept; spaced about 9 px
+  // apart and a little longer (G1 review, 15 Dec: every 5 px they made a dense hatch close up)
+  grid(45, 91, (k, r, px, py) => {
     if (G[k] !== G_LAP || r > 0.55) return;
-    const a = (cv.STR ? cv.STR[k] : Math.PI / 2) + (r / 0.55 - 0.5) * 0.25, h = 1.6 * sc;
+    const a = (cv.STR ? cv.STR[k] : Math.PI / 2) + (r / 0.55 - 0.5) * 0.25, h = 2.4 * sc;
     line(px - Math.cos(a) * h, py - Math.sin(a) * h, px + Math.cos(a) * h, py + Math.sin(a) * h, [142, 133, 119], 0.75);
   });
   // rough lava: dense dark dots (Atlas lavaRough, 3 px grid, half kept); volcanic sand: sparse
@@ -396,12 +579,55 @@ export function drawCover(cv, rivers, count, opts = {}) {
   grid(25, 95, (k, r, px, py) => { if (G[k] === G_ASH && r < 0.3) disc(px, py, 0.6 * sc, [142, 138, 128], 0.85); });
   // scree dots
   grid(17.5, 71, (k, r, px, py) => { if (G[k] === G_SCREE && r < 0.45) put(px, py, C.scree); });
-  // gravel beds: fine grey dots; fans: sparse tan dots (2c-3)
+  grid(11, 72, (k, r, px, py) => { if (G[k] === G_SCREE && cv.RUB && cv.RUB[k] && r < 0.55) disc(px, py, (0.4 + 0.5 * r) * sc, [140, 130, 116], 0.75); });
+  // gravel beds: fine grey dots; fans: tan gravel stipple, coarse and fine (2c-3; C5 review, 12 Dec:
+  // the sparse dots did not read)
   grid(12, 81, (k, r, px, py) => { if (G[k] === G_GRAVEL && r < 0.5) put(px, py, C.gravelDot, 0.8); });
-  grid(20, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.4) put(px, py, C.fanDot, 0.8); });
+  grid(12, 83, (k, r, px, py) => { if (G[k] === G_FAN && r < 0.5) disc(px, py, (0.35 + 0.35 * r) * sc, C.fanDot, 0.85); });
   // cold features (2c-4a): moraine rubble stipple, crevasses on icefalls, ice-wedge polygon net
-  grid(9, 85, (k, r, px, py) => { if (G[k] === G_MORAINE && r < 0.55) put(px, py, C.moraineDot, 0.85); });
-  grid(30, 87, (k, r, px, py) => { if (G[k] !== G_ICEFALL || r > 0.7) return; const a = r * 9.7, s = 2.2 * sc; line(px - s * Math.cos(a), py - s * Math.sin(a) * 0.3, px + s * Math.cos(a), py + s * Math.sin(a) * 0.3, C.crev, 0.6); });
+  grid(9, 85, (k, r, px, py, wx, wy) => { if (G[k] === G_MORAINE && r < (cv.RUB && !medial[k] ? 0.1 + 0.6 * cv.RUB[k] / 255 : 0.55)) put(px, py, C.moraineDot, 0.85); });
+  // ice blocks (user, 13 Dec: Atlas style): small broken polygons of ice, outlined in blue, on
+  // icefalls (seracs) and in the windows of ice through a rubble-covered tongue
+  // a serac block: an angular broken slab, longer across the flow (ux, uy: down the flow),
+  // three to five corners of uneven reach (user, 13 Dec: not round)
+  const block = (px, py, r, h, ux = 1, uy = 0) => {
+    const n = 3 + Math.floor(h * 3) % 3, el = 1.3 + 1.2 * hash(Math.round(h * 1e4), 3, 625), tw = (hash(Math.round(h * 1e4), 4, 626) - 0.5) * 0.9;
+    const ca = Math.cos(tw), sa = Math.sin(tw), ax = -uy * ca - ux * sa, ay = ux * ca - uy * sa; // across the flow, turned a little
+    let qx = 0, qy = 0, fx = 0, fy = 0;
+    for (let t = 0; t <= n; t++) {
+      const a = (t % n) / n * 6.283 + h * 2.1 + (hash(t % n, Math.round(h * 1e4), 627) - 0.5) * 1.1;
+      const rr = r * (0.55 + 0.7 * hash(t % n, Math.round(h * 1e4), 616));
+      const c = Math.cos(a) * rr * el, d = Math.sin(a) * rr;
+      const x = px + ax * c + ux * d, y = py + ay * c + uy * d;
+      if (t === 0) { fx = x; fy = y; }
+      if (t > 0) line(qx, qy, t === n ? fx : x, t === n ? fy : y, [94, 143, 180], 0.85);
+      qx = x; qy = y;
+    }
+  };
+  // seracs: on icefalls, thick; on the glacier itself, in patches where the ice steepens (user,
+  // 13 Dec: seracs on the glaciers themselves); density and size vary from place to place
+  grid(14, 87, (k, r, px, py, wx, wy) => {
+    const fall = G[k] === G_ICEFALL;
+    if (!fall && G[k] !== G_ICE) return;
+    const d = patch(wx, wy, 621);
+    let want = fall ? 0.25 + 0.6 * d : 0;
+    if (!fall) {
+      const gx = (hp(px + 2, py) - hp(px - 2, py)) / (4 * kmPx), gy = (hp(px, py + 2) - hp(px, py - 2)) / (4 * kmPx), s = Math.hypot(gx, gy);
+      want = Math.max(0, Math.min(1, (s - 0.18) / 0.3)) * Math.max(0, (d - 0.45) / 0.55) * 0.5;
+    }
+    // the flow, down the ice surface; the ice breaks in bands across it (rows of seracs
+    // between crevasses, 25 to 45 m apart, wavering), with gaps
+    const gx = (hp(px + 3, py) - hp(px - 3, py)), gy = (hp(px, py + 3) - hp(px, py - 3)), gl = Math.hypot(gx, gy) || 1, ux = -gx / gl, uy = -gy / gl;
+    const along = (wx * ux + wy * uy) * 1000, band = 0.5 + 0.5 * Math.sin(along / (25 + 20 * patch(wx, wy, 628)) * 6.283 + 9 * patch(wx, wy, 629));
+    want *= 0.15 + 1.1 * band * band;
+    if (r > want) return;
+    const z = hash(Math.round(wx * 300), Math.round(wy * 300), 617);
+    block(px, py, (0.5 + 2.2 * z * z * z + 0.7 * patch(wx, wy, 622)) * sc, r * 1.9 + z, ux, uy);
+  });
+  // the rubble: short broken lines among the dots, and blue dots of ice showing between the
+  // stones, thick in some places and few in others
+  grid(15, 93, (k, r, px, py, wx, wy) => { if (!tongue(k) || r > 0.3) return; const a = r * 21, l = (1.2 + 1.2 * hash(Math.round(wx * 300), Math.round(wy * 300), 619)) * sc; line(px - l * Math.cos(a), py - l * Math.sin(a), px + l * Math.cos(a), py + l * Math.sin(a), C.moraineDot, 0.7); });
+  grid(8, 97, (k, r, px, py, wx, wy) => { if (!tongue(k) || r > 0.05 + 0.4 * patch(wx, wy, 623) ** 2) return; disc(px, py, (0.4 + 0.4 * hash(Math.round(wx * 300), Math.round(wy * 300), 624)) * sc, C.crev, 0.9); });
   // crevasses (Atlas glacier sheet): short curved blue strokes across the flow where the ice
   // steepens, one chance per ~40 m square, none on flat firn
   grid(40, 89, (k, r, px, py, wx, wy) => {
@@ -460,6 +686,15 @@ export function drawCover(cv, rivers, count, opts = {}) {
       tri(px, py, (0.35 + 0.35 * r) * sc, [74, 67, 60]);
     });
   }
+  // earth pinnacles (fairy chimneys, F4; user's map, 12 Dec): small upright spires, light on the
+  // left and dark on the right, scattered over their bare pocket
+  if (cv.BAD) grid(26, 3370, (k, r, px, py) => {
+    if (isWater(k) || isIce(k) || cv.BAD[landOf[k]] !== 7 || r > 0.5) return;
+    const h = (3.4 + 5 * r) * sc, w = (1.1 + 0.9 * r) * sc, INK = [112, 98, 84];
+    for (let t = 0; t <= 1; t += 0.25) line(px + w * t * 0.8, py, px, py - h * (1 - t), [150, 138, 122], 0.5);
+    line(px - w, py, px, py - h, INK, 0.7);
+    line(px + w, py, px, py - h, INK, 0.95);
+  });
   // rock drawn the survey way (final Atlas detail sheet, biomes.html 4084-4086, design "rock
   // hatching"): short strokes down the fall line, denser and longer where the rock is steeper,
   // a few cross-ticks; warm brown on high-mountain rock at middle slopes, near-black on every
@@ -503,14 +738,27 @@ export function drawCover(cv, rivers, count, opts = {}) {
     };
     const raw = new Float32Array(PX * PX);
     for (let py = 1; py < PX - 1; py++) for (let px = 1; px < PX - 1; px++) {
-      const k = cellAt(px, py); if (isWater(k) || isIce(k) || W[k] === 1 || W[k] === 5) continue;
+      const k = cellAt(px, py); if (isWater(k) || isIce(k)) continue; // (the rock runs down to the streams: their line is drawn over it)
       const [gx, gy] = grad(px, py), sl = Math.hypot(gx, gy);
       const g0 = G[landOf[k]], rocky = g0 === G_ROCK || g0 === G_SCREE;
       const cap = capNear(px, py);
-      // W31 (user, 5 Dec): cliffs more present, wider in high mountains: faces from 45° on
-      // high-mountain rock, 50° on other rock
+      // W31 (user, 5 Dec): cliffs more present, wider in high mountains; a little stricter
+      // again (user, 10 Dec: scree takes the rest): faces from 49° on high-mountain rock, 50°
+      // on other rock
       const alp = cv.A && cv.A[k] > 64;
-      if ((rocky && sl >= (alp ? 1.0 : 1.2)) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
+      // where faces stand (review E2, the user's mountain maps of 13 Dec, Proposed): sooner on
+      // convex ground (crests, spurs, rims, the lips of valley sides), later in hollows; and
+      // broken down the fall line into ribs between couloirs of scree
+      let fk = 1;
+      if (rocky && sl >= 0.8) {
+        const r = 60 / mPx, h0 = hs(px, py);
+        let m = 0; for (let t = 0; t < 8; t++) m += hs(px + Math.cos(t * Math.PI / 4) * r, py + Math.sin(t * Math.PI / 4) * r);
+        const cvx = (h0 - m / 8) * 1000, cf = Math.max(-1, Math.min(1, cvx / 5));
+        const ux = gx / sl, uy = gy / sl, wx = (cv.x0 + px * kmPx), wy = (cv.y0 + py * kmPx);
+        const rib = fbm((-wx * uy + wy * ux) / 0.05, (wx * ux + wy * uy) / 0.2, 2951, 2);
+        fk = (1 - 0.3 * cf) * (0.7 + 0.7 * rib);
+      }
+      if ((rocky && sl >= (alp ? 1.15 : 1.2) * fk) || (cap !== null && sl >= 0.55 && hs(px, py) <= cap + 0.0015)) raw[py * PX + px] = 1;
     }
     // soft borders: the mask blurred over ~10 m, kept above one half
     const rad = Math.max(1, Math.round(5 / mPx));
@@ -563,11 +811,12 @@ export function drawCover(cv, rivers, count, opts = {}) {
       { ink: [90, 62, 42] },  // 1 limestone: ledges stacked along the contours
       { ink: [110, 74, 44] }, // 2 soft beds: bedding crossed by gully flutes
       { ink: [52, 50, 60] },  // 3 volcanic: fine columns down the face
+      { ink: [46, 50, 56] },  // 4 schist and gneiss (E5 review): foliation along the strike
     ];
-    const lithOf = (k) => (cv.R ? Math.min(3, cv.R[k]) : 0);
+    const lithOf = (k) => (cv.R ? Math.min(4, cv.R[k]) : 0);
     const hiOf = (k) => cv.A && cv.A[k] > 64;
     // high mountains: the same inks, cooler (granite keeps the high-mountain grey)
-    const HI = [[56, 52, 50], [78, 62, 50], [92, 70, 52], [52, 50, 60]];
+    const HI = [[56, 52, 50], [78, 62, 50], [92, 70, 52], [52, 50, 60], [54, 58, 64]];
     const inkOf = (k) => (hiOf(k) ? HI[lithOf(k)] : ROCKS[lithOf(k)].ink);
     const seg = (ax, ay, bx, by, col, a0, clip) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 1.5)); for (let s2 = 0; s2 <= n; s2++) { const x = ax + (bx - ax) * s2 / n, y = ay + (by - ay) * s2 / n; if (!clip || inFace(x, y)) put(x, y, col, a0); } };
     const reach = (x, y, vx, vy) => { let t = 0; while (t < 200 / mPx && inFace(x + vx * (t + 1), y + vy * (t + 1))) t++; return t; };
@@ -626,7 +875,7 @@ export function drawCover(cv, rivers, count, opts = {}) {
         // high-mountain granite keeps its ribs (validated 5 Dec); other rocks their own look
         const kc = cellAt(px, py), lith = lithOf(kc), hiK = hiOf(kc) && lith === 0;
         // granite masses read with fewer edges, limestone ledges with more
-        if (!hiK) NL[qq] *= [0.5, 1.2, 0.75, 1.0][lith];
+        if (!hiK) NL[qq] *= [0.5, 1.2, 0.75, 1.0, 0.9][lith];
         let v = 0;
         for (const [di, dj, w] of [[0, 0, (1 - ta) * (1 - tb)], [1, 0, ta * (1 - tb)], [0, 1, (1 - ta) * tb], [1, 1, ta * tb]]) {
           const th = thAt(ia + di, ja + dj), dx = (wx - (ia + di) * A) * 1000, dy = (wy - (ja + dj) * A) * 1000; // m
@@ -645,6 +894,11 @@ export function drawCover(cv, rivers, count, opts = {}) {
           } else if (lith === 2) {
             // soft beds: bedding along the contours crossed by fine flutes down the face
             r = 0.7 * fbm2(u / (6 * f) + oa, q / (34 * f) + ob, 1231) + 0.3 * fbm2(u / (26 * f) + oa, q / (6 * f) + ob, 1233);
+          } else if (lith === 4) {
+            // schist and gneiss: thin foliation bands along the strike, whatever the face's
+            // direction, broken into slabs (design: foliated dark schist, fine hatching)
+            const st = cv.STR ? cv.STR[kc] : th, fu = dx * Math.cos(st) + dy * Math.sin(st), fq = -dx * Math.sin(st) + dy * Math.cos(st);
+            r = 0.8 * fbm2(fu / (45 * f) + oa, fq / (3.5 * f) + ob, 1251) + 0.2 * fbm2(dx / (12 * f), dy / (12 * f), 1253);
           } else {
             // volcanic: narrow columns down the face
             r = 0.85 * fbm2(u / (25 * f) + oa, q / (3.5 * f) + ob, 1241) + 0.15 * fbm2(dx / (8 * f), dy / (8 * f), 1243);
@@ -814,6 +1068,18 @@ export function drawCover(cv, rivers, count, opts = {}) {
         line(cx - rr, cy - rr, cx, cy + rr * 0.6, SWC, 1); line(cx, cy + rr * 0.6, cx + rr, cy - rr, SWC, 1);
         disc(cx, cy + 1.6 * sc, 1.1 * sc, SWD);
       }
+    }
+  }
+  // resurgences (user, 15 Dec): where a stream comes out of the hill, a blue ring at the slope's
+  // foot with a short spout down the stream
+  if (cv.SPRINGS) {
+    for (const [sx, sy, dx2, dy2] of cv.SPRINGS) {
+      const px = sx / kmPx, py = sy / kmPx, qx = dx2 / kmPx, qy = dy2 / kmPx;
+      if (px < -10 || py < -10 || px > PX + 10 || py > PX + 10) continue;
+      const dl = Math.hypot(qx - px, qy - py) || 1, ux = (qx - px) / dl, uy = (qy - py) / dl, r = 4 * sc;
+      for (let a = 0; a < 24; a++) { const t0 = a / 24 * 2 * Math.PI, t1 = (a + 1) / 24 * 2 * Math.PI; line(px + r * Math.cos(t0), py + r * Math.sin(t0), px + r * Math.cos(t1), py + r * Math.sin(t1), [31, 95, 153], 1.1); }
+      disc(px, py, 1.6 * sc, [63, 134, 194]);
+      line(px + ux * r, py + uy * r, px + ux * (r + 5 * sc), py + uy * (r + 5 * sc), [31, 95, 153], 1.4);
     }
   }
   // waterfalls (Atlas ~663 to ~672): bars across the stream at the lip (free fall two, tiered

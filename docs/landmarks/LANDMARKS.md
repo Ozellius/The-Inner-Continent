@@ -1,6 +1,6 @@
 # Landmark Reference
 
-Exported 5 Dec 2026 from the Claude Doc https://claude.ai/artifact/KR4NcNp3V5ZXawQKQpZDrk (source of truth).
+Exported 5 Dec 2026 from the Claude Doc (archived Claude artifact) (source of truth).
 
 ## How to use this reference
 

@@ -23,6 +23,13 @@ pub const MIN_AREA: f64 = 1.0;
 /// How far a channel's banks reach beyond its half-width, km.
 pub const BANK: f64 = 0.06;
 
+/// How far the banks of a channel `w` m wide reach beyond its half-width, km: 60 m for a
+/// stream, more for a big river, whose banks are low and gentle (user, 7 Dec: soft banks where
+/// the floor allows), up to 260 m.
+pub fn bank(w: f64) -> f64 {
+    BANK + (0.35 * w / 1000.0).min(0.2)
+}
+
 /// A point of a river line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RPoint {
@@ -222,7 +229,7 @@ pub(super) fn ease(p: &mut [RPoint], r: usize) {
 /// fading to nothing at both ends. Each bend draws its own length and size. On wide open floors
 /// some stretches of a stream that runs all year grow round, near-closed loops: the line is also
 /// pulled back and forth along its course, which narrows the neck of each bend.
-fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
+fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64], fac: &[f64]) {
     use std::f64::consts::PI;
     let n = p.len();
     if n < 4 {
@@ -239,19 +246,26 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
         let q = base[i];
         let s = s_at[i];
         let lam_w = 11.0 * q.w / 1000.0; // bend length from the width, km
-        let lam = lam_w.max(0.15);
+        // (a small river's bends are drawn no shorter than they can be drawn round)
+        let lam = lam_w.max(0.26);
         // the bend length drifts along the river, and each bend (half wave) draws its own
         // length, size and shape; they change only where the offset crosses the line (sin = 0)
         let bend = (phase / PI).floor();
         let drift = 0.75 + 0.5 * fbm(s / (6.0 * lam), seed, 31.0, 2);
-        let own = 0.6 + 0.8 * h2(bend, seed, 43.0);
-        let lam_e = lam * drift * own;
+        // (from short bends to long reaches: most are short, a few three times longer)
+        let own = 0.5 + 1.5 * h2(bend, seed, 43.0).powi(2);
+        // never under 200 m: shorter bends drew as zigzags on the 20 m points (user, 7 Dec: too
+        // pointy)
+        let lam_e = (lam * drift * own).max(0.2);
         phase += 2.0 * PI * (s - s_at[i - 1]) / lam_e;
         // open floor: the 100 m surface is nearly flat across a few hundred metres
         let h = 0.15;
         let sx = (height(g, q.x + h, q.y) - height(g, q.x - h, q.y)) / (2.0 * h);
         let sy = (height(g, q.x, q.y + h) - height(g, q.x, q.y - h)) / (2.0 * h);
-        let open = smoothc(0.08, 0.015, hypot(sx, sy));
+        // multi-convex rainforest hills (2c-4g; user, 7 Dec: meanders do not fit a country of
+        // domes): no loops, a lower, irregular winding between the domes
+        let domes = smoothc(0.15, 0.3, super::tropical::k(g, q.x, q.y));
+        let open = smoothc(0.08, 0.015, hypot(sx, sy)) * (1.0 - 0.55 * domes);
         // streams that run all year meander; intermittent beds only sway; braided beds do not
         // wander (design: braided rivers, 2c-3)
         let (ia, ib) = (i.saturating_sub(10), (i + 10).min(n - 1));
@@ -269,28 +283,42 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
                 1.0
             } else {
                 0.0
-            };
-        let size = 0.45 + 0.85 * h2(bend, seed, 45.0);
-        let plain = (0.25 * lam).min(0.15) * size * (0.4 + 0.6 * year);
+            }
+            * (1.0 - domes);
+        let size = 0.25 + 1.05 * h2(bend, seed, 45.0);
+        // the river winds along some stretches and runs nearly straight along others
+        let quiet = 0.5 + 0.5 * smoothc(0.35, 0.6, fbm(s / (7.0 * lam), seed, 53.0, 2));
+        // (C9, Proposed: a little wider than before, 0.25 of the bend length up to 150 m)
+        let plain = (0.3 * lam_e).min(0.2) * size * quiet * (0.4 + 0.6 * year);
         // loops too draw their own size, from a shallow horseshoe to a near-closed ring
         let round = ((0.28 + 0.22 * h2(bend, seed, 51.0)) * lam_e).min(0.2);
-        let amp = (open * (plain + (round - plain) * loopy) + 0.008 * (1.0 - open))
-            * (1.0 - 0.85 * braid);
+        // (on a braided bed the main thread runs with the bed: C10, Proposed)
+        let amp = (open * (plain + (round - plain) * loopy) + 0.008 * (1.0 - open)) * (1.0 - braid);
         let ends = smoothc(0.0, 1.5 * lam, s.min(total - s));
-        let mut off = amp
+        let skew = 0.6 * (h2(bend, seed, 55.0) - 0.5);
+        let bends = amp
             * ends
-            * (sin(phase) * (0.5 + 0.5 * open)
+            // (a third harmonic broadens the crests: round bends, not pointed ones)
+            // (each bend leans upstream or downstream)
+            * ((sin(phase + skew * sin(phase)) + 0.1 * sin(3.0 * phase)) * (0.5 + 0.5 * open)
                 + 0.2 * sin(2.3 * phase + 1.0) * open * (1.0 - loopy)
-                + 1.2 * (1.0 - 0.7 * loopy) * (fbm(s / (1.5 * lam), seed, 37.0, 2) - 0.5))
-            // every stream also drifts gently with the ground, on a few hundred metres
-            + 0.06 * ends * (fbm(s / 0.4, seed, 41.0, 2) - 0.5);
+                + 1.2 * (1.0 - 0.7 * loopy) * (fbm(s / (1.5 * lam), seed, 37.0, 2) - 0.5));
+        // every stream also drifts gently with the ground, on a few hundred metres
+        let swing = 0.06 * ends * (fbm(s / 0.4, seed, 41.0, 2) - 0.5)
+            // and its course swings over a kilometre or two, more on open ground
+            + (0.06 + 0.3 * open) * ends * (fbm(s / 1.5, seed, 57.0, 2) - 0.5);
         // the pull along the course, strong enough to turn the line back only in loops
         let beta = 0.85 * loopy * open * (round / (0.4 * lam_e)).min(1.0);
         let mut along = -beta * lam_e / (2.0 * PI) * ends * sin(2.0 * phase);
         // never more than 40% of the way to another stream, so streams never cross
+        // (a braided river loses its bends but keeps its slow swing: across a flat neck the
+        // 100 m flow path is a straight line, and a braided river followed it dead straight;
+        // Q2 review, 13 Dec)
+        let mut off = (bends * (1.0 - 0.8 * braid) + swing) * fac[i];
+        along *= fac[i];
         let reach = hypot(off, along);
-        if reach > 0.4 * room[i] {
-            let c = 0.4 * room[i] / reach;
+        if reach > room[i] {
+            let c = room[i] / reach;
             off *= c;
             along *= c;
         }
@@ -299,6 +327,84 @@ fn wander(p: &mut [RPoint], g: &Global, seed: f64, room: &[f64]) {
         let ang = atan2(b.y - a.y, b.x - a.x);
         p[i].x = q.x + along * cos(ang) - off * sin(ang);
         p[i].y = q.y + along * sin(ang) + off * cos(ang);
+    }
+}
+
+/// Rounds the rivers' turns at their junctions (user, 11 Dec: no sharp corners): the widest
+/// stream coming to a junction and the one leaving it are one river, eased as one line; the
+/// junction moves with it, and the last 400 m of the side streams lead to its new place. The
+/// junctions in `fixed` stay as they are.
+fn join_stems(reaches: &mut [(Reach, f64)], fixed: &std::collections::HashSet<(u64, u64)>) {
+    use std::collections::HashMap;
+    const TAIL: usize = 20;
+    let key = |p: &RPoint| (p.x.to_bits(), p.y.to_bits());
+    let last = |r: &Reach| r.pts[r.pts.len() - 1];
+    let mut main: HashMap<(u64, u64), usize> = HashMap::new();
+    for (ri, (r, _)) in reaches.iter().enumerate() {
+        let m = main.entry(key(&last(r))).or_insert(ri);
+        if last(r).w > last(&reaches[*m].0).w {
+            *m = ri;
+        }
+    }
+    // (a reach that carries on another one is not the start of a river)
+    let after: HashMap<(u64, u64), usize> = reaches
+        .iter()
+        .enumerate()
+        .map(|(ri, (r, _))| (key(&r.pts[0]), ri))
+        .collect();
+    let ends: Vec<(u64, u64)> = reaches.iter().map(|(r, _)| key(&last(r))).collect();
+    let mut moved: HashMap<(u64, u64), (f64, f64)> = HashMap::new();
+    let starts: Vec<(u64, u64)> = reaches.iter().map(|(r, _)| key(&r.pts[0])).collect();
+    for (first, start) in starts.iter().enumerate() {
+        if main.contains_key(start) && !fixed.contains(start) {
+            continue;
+        }
+        let mut stem = vec![first];
+        let mut cur = first;
+        while main.get(&ends[cur]) == Some(&cur)
+            && !fixed.contains(&ends[cur])
+            && let Some(&d) = after.get(&ends[cur])
+            && d != cur
+            && stem.len() < reaches.len()
+        {
+            stem.push(d);
+            cur = d;
+        }
+        if stem.len() < 2 {
+            continue;
+        }
+        let mut line: Vec<RPoint> = Vec::new();
+        let mut cuts = vec![0];
+        for &ri in &stem {
+            line.extend_from_slice(&reaches[ri].0.pts[usize::from(!line.is_empty())..]);
+            cuts.push(line.len() - 1);
+        }
+        ease(&mut line, 10);
+        for (c, &ri) in cuts.windows(2).zip(&stem) {
+            for (p, q) in reaches[ri].0.pts.iter_mut().zip(&line[c[0]..=c[1]]) {
+                (p.x, p.y) = (q.x, q.y);
+            }
+            if ri != cur {
+                moved.insert(ends[ri], (line[c[1]].x, line[c[1]].y));
+            }
+        }
+    }
+    for (ri, (r, _)) in reaches.iter_mut().enumerate() {
+        if main.get(&ends[ri]) == Some(&ri) {
+            continue;
+        }
+        if let Some(&(x, y)) = moved.get(&ends[ri]) {
+            let n = r.pts.len();
+            let end = r.pts[n - 1];
+            let (dx, dy) = (x - end.x, y - end.y);
+            let m = TAIL.min(n - 1);
+            for (i, p) in r.pts[n - m..].iter_mut().enumerate() {
+                let f = (i + 1) as f64 / m as f64;
+                p.x += dx * f;
+                p.y += dy * f;
+            }
+            (r.pts[n - 1].x, r.pts[n - 1].y) = (x, y);
+        }
     }
 }
 
@@ -347,10 +453,19 @@ pub fn trace(g: &Global, sd: f64) -> Network {
                 break;
             }
             let z = f64::from(fz[d]).min(pts[pts.len() - 1].z);
-            pts.push(point(d, z));
             if up_n[d] != 1 {
-                break; // a junction: the next reach starts here
+                // a junction: the next reach starts here. This reach keeps its own width to
+                // the junction (user, 7 Dec: a side stream flared to the main river's width
+                // over its last 100 m)
+                let RPoint { w, f, .. } = pts[pts.len() - 1];
+                pts.push(RPoint {
+                    w,
+                    f,
+                    ..point(d, z)
+                });
+                break;
             }
+            pts.push(point(d, z));
             cur = d;
         }
         if pts.len() < 2 {
@@ -360,6 +475,71 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         ease(&mut pts, 6);
         reaches.push((Reach { pts }, sd + start as f64 * 0.001));
     }
+    // where rounding a junction or wandering would make two streams cross, those streams
+    // wander less, by halves, and at the third time keep their plain course and that junction
+    // its place (C9, Proposed: at once, before)
+    let node = |p: &RPoint| (p.x.to_bits(), p.y.to_bits());
+    let mut fixed = std::collections::HashSet::new();
+    let mut damp: std::collections::HashMap<usize, u8> = std::collections::HashMap::new();
+    let mut rooms = std::collections::HashMap::new();
+    let mut net = wandered(g, &reaches, &fixed, &damp, &mut rooms);
+    for _ in 0..12 {
+        let cross = crossings(&net);
+        if cross.is_empty() {
+            break;
+        }
+        let nfixed = fixed.len();
+        let mut hit = std::collections::BTreeSet::new();
+        for (a, b, x, y) in cross {
+            // (a small stream crossed by a big river gives way first, so the river keeps its
+            // bends; the river too only once the small one runs its plain course: C9,
+            // Proposed)
+            let wmax = |ri: usize| reaches[ri].0.pts.iter().fold(0.0f64, |m, p| m.max(p.w));
+            let (wa, wb) = (wmax(a), wmax(b));
+            let small = if wa < wb { a } else { b };
+            let done = damp.get(&small).copied().unwrap_or(0) >= 3;
+            let which: Vec<usize> = if done || (wa < 1.5 * wb && wb < 1.5 * wa) {
+                vec![a, b]
+            } else {
+                vec![small]
+            };
+            for ri in which {
+                if !hit.insert(ri) {
+                    continue;
+                }
+                let d = damp.entry(ri).or_insert(0);
+                *d += 1;
+                if *d >= 3 {
+                    let p = &reaches[ri].0.pts;
+                    let (p0, p1) = (p[0], p[p.len() - 1]);
+                    for q in [p0, p1] {
+                        if hypot(q.x - x, q.y - y) < 0.6 {
+                            fixed.insert(node(&q));
+                        }
+                    }
+                }
+            }
+        }
+        // (a junction that keeps its place changes the lines around it: room again)
+        if fixed.len() != nfixed {
+            rooms.clear();
+        }
+        net = wandered(g, &reaches, &fixed, &damp, &mut rooms);
+    }
+    net.trunk = trunks(&net.reaches);
+    net
+}
+
+/// The traced lines with their junctions rounded and their wander, as a network.
+fn wandered(
+    g: &Global,
+    traced: &[(Reach, f64)],
+    fixed: &std::collections::HashSet<(u64, u64)>,
+    damp: &std::collections::HashMap<usize, u8>,
+    rooms: &mut std::collections::HashMap<Vec<usize>, Vec<f64>>,
+) -> Network {
+    let mut reaches = traced.to_vec();
+    join_stems(&mut reaches, fixed);
     let nt = g.size_km().ceil() as usize;
     let (lines, seeds): (Vec<Reach>, Vec<f64>) = reaches.into_iter().unzip();
     let mut net = Network {
@@ -368,19 +548,129 @@ pub fn trace(g: &Global, sd: f64) -> Network {
         nt,
         trunk: Vec::new(),
     };
-    // the wander, with its room measured to the other streams before any of them wanders
-    let mut moved = Vec::with_capacity(net.reaches.len());
-    for (ri, r) in net.reaches.iter().enumerate() {
-        let room: Vec<f64> = r.pts.iter().map(|p| room_at(&net, ri, p.x, p.y)).collect();
-        let mut pts = r.pts.clone();
-        wander(&mut pts, g, seeds[ri], &room);
+    // the wander, with its room measured to the other streams before any of them wanders.
+    // A river wanders as one line along its whole course, across the junctions where smaller
+    // streams join it (C9, Proposed: cut at every junction, with its bends fading out at both
+    // ends of each piece, a big river with many tributaries ran straight); the junctions move
+    // with it and the side streams' last stretch follows.
+    use std::collections::HashMap;
+    let key = |p: &RPoint| (p.x.to_bits(), p.y.to_bits());
+    let nr = net.reaches.len();
+    let level = |ri: usize| damp.get(&ri).copied().unwrap_or(0);
+    let calm: std::collections::HashSet<usize> = (0..nr).filter(|&ri| level(ri) >= 3).collect();
+    let last = |ri: usize| net.reaches[ri].pts[net.reaches[ri].pts.len() - 1];
+    let mut main: HashMap<(u64, u64), usize> = HashMap::new();
+    for ri in 0..nr {
+        let m = main.entry(key(&last(ri))).or_insert(ri);
+        if last(ri).w > last(*m).w {
+            *m = ri;
+        }
+    }
+    let after: HashMap<(u64, u64), usize> = (0..nr)
+        .map(|ri| (key(&net.reaches[ri].pts[0]), ri))
+        .collect();
+    // chains of reaches: each carries on the widest one coming to its start
+    let mut next: Vec<Option<usize>> = vec![None; nr];
+    let mut has_prev = vec![false; nr];
+    for (ri, nx) in next.iter_mut().enumerate() {
+        let e = key(&last(ri));
+        if calm.contains(&ri) || main.get(&e) != Some(&ri) || fixed.contains(&e) {
+            continue;
+        }
+        if let Some(&d) = after.get(&e)
+            && d != ri
+            && !calm.contains(&d)
+        {
+            *nx = Some(d);
+            has_prev[d] = true;
+        }
+    }
+    let mut out: Vec<Option<Vec<RPoint>>> = vec![None; nr];
+    let mut moved_j: HashMap<(u64, u64), (f64, f64)> = HashMap::new();
+    for first in 0..nr {
+        if has_prev[first] {
+            continue;
+        }
+        if calm.contains(&first) {
+            out[first] = Some(net.reaches[first].pts.clone());
+            continue;
+        }
+        let mut chain = vec![first];
+        while let Some(d) = next[*chain.last().unwrap()] {
+            if chain.contains(&d) {
+                break;
+            }
+            chain.push(d);
+        }
+        let mut line: Vec<RPoint> = Vec::new();
+        let mut cuts = vec![0];
+        for &ri in &chain {
+            line.extend_from_slice(&net.reaches[ri].pts[usize::from(!line.is_empty())..]);
+            cuts.push(line.len() - 1);
+        }
+        // (the side streams' last 150 m do not limit the swing: they follow the junction)
+        let joins: Vec<(f64, f64)> = cuts[1..cuts.len() - 1]
+            .iter()
+            .map(|&c| (line[c].x, line[c].y))
+            .collect();
+        // (the same chain on the next pass has the same room: the room is measured on the
+        // lines before any wander)
+        let room = rooms
+            .entry(chain.clone())
+            .or_insert_with(|| {
+                line.iter()
+                    .map(|p| room_at(&net, &chain, &joins, p))
+                    .collect()
+            })
+            .clone();
+        let old = line.clone();
+        let mut fac = vec![1.0; line.len()];
+        for (c, &ri) in cuts.windows(2).zip(&chain) {
+            for f in &mut fac[c[0]..=c[1]] {
+                *f = 0.5f64.powi(i32::from(level(ri)));
+            }
+        }
+        wander(&mut line, g, seeds[first], &room, &fac);
+        for (c, &ri) in cuts.windows(2).zip(&chain) {
+            out[ri] = Some(line[c[0]..=c[1]].to_vec());
+        }
+        for &c in &cuts[1..cuts.len() - 1] {
+            moved_j.insert(key(&old[c]), (line[c].x, line[c].y));
+        }
+    }
+    let mut moved = Vec::with_capacity(nr);
+    for (ri, o) in out.into_iter().enumerate() {
+        let mut pts = o.unwrap_or_else(|| net.reaches[ri].pts.clone());
+        // a side stream follows its junction where the river moved it
+        let e = key(&net.reaches[ri].pts[net.reaches[ri].pts.len() - 1]);
+        if main.get(&e) != Some(&ri)
+            && let Some(&(x, y)) = moved_j.get(&e)
+        {
+            let n = pts.len();
+            let end = pts[n - 1];
+            let (dx, dy) = (x - end.x, y - end.y);
+            let m = ((3.0 * hypot(dx, dy) / 0.02).ceil() as usize)
+                .max(20)
+                .min(n - 1);
+            for (i, p) in pts[n - m..].iter_mut().enumerate() {
+                let f = (i + 1) as f64 / m as f64;
+                let f = f * f * (3.0 - 2.0 * f);
+                p.x += dx * f;
+                p.y += dy * f;
+            }
+            (pts[n - 1].x, pts[n - 1].y) = (x, y);
+        }
+        if calm.contains(&ri) && !moved_j.contains_key(&e) {
+            moved.push(Reach { pts });
+            continue;
+        }
         // loops stretch the line: back to a point every 20 m
-        moved.push(Reach {
-            pts: resample(&pts, 0.02),
-        });
+        let mut pts = resample(&pts, 0.02);
+        // (no corner sharper than a bend: user, 11 Dec)
+        ease(&mut pts, 3);
+        moved.push(Reach { pts });
     }
     net.index = index_of(&moved, nt);
-    net.trunk = trunks(&moved);
     net.reaches = moved;
     net
 }
@@ -559,8 +849,10 @@ impl Network {
     }
 }
 
-/// Distance from (x, y) to the nearest other reach, km (at most 1 km).
-fn room_at(net: &Network, own: usize, x: f64, y: f64) -> f64 {
+/// How far a river point may swing, km: its share of the gap to the nearest other reach (at
+/// most 0.4 km).
+fn room_at(net: &Network, own: &[usize], joins: &[(f64, f64)], at: &RPoint) -> f64 {
+    let (x, y) = (at.x, at.y);
     // the tiles around too: a stream just across a tile edge is not listed in this tile, and
     // anything beyond them is more than 1 km away
     let (ti, tj) = (x.max(0.0) as usize, y.max(0.0) as usize);
@@ -574,13 +866,19 @@ fn room_at(net: &Network, own: usize, x: f64, y: f64) -> f64 {
     }
     seen.sort_unstable();
     seen.dedup();
-    let mut best: f64 = 1.0;
+    let mut best: f64 = 0.4;
     for &ri in &seen {
-        if ri as usize == own {
+        if own.contains(&(ri as usize)) {
             continue;
         }
-        for s in net.reaches[ri as usize].pts.windows(2) {
+        let pts = &net.reaches[ri as usize].pts;
+        let end = pts[pts.len() - 1];
+        let side = joins.iter().any(|j| hypot(j.0 - end.x, j.1 - end.y) < 1e-9);
+        for s in pts.windows(2) {
             let (p, q) = (s[0], s[1]);
+            if side && hypot(p.x - end.x, p.y - end.y) < 0.15 {
+                continue;
+            }
             let (dx, dy) = (q.x - p.x, q.y - p.y);
             let l2 = dx * dx + dy * dy;
             let t = if l2 > 0.0 {
@@ -588,7 +886,12 @@ fn room_at(net: &Network, own: usize, x: f64, y: f64) -> f64 {
             } else {
                 0.0
             };
-            best = best.min(hypot(x - (p.x + dx * t), y - (p.y + dy * t)));
+            // (two streams share the gap between them, 80% of it, by width: a big river
+            // swings over most of it, a small stream beside it keeps near its course; C9,
+            // Proposed; two of a size take 40% each, as before)
+            let wo = p.w + (q.w - p.w) * t;
+            let share = 0.8 * at.w.max(1.0) / (at.w.max(1.0) + wo.max(1.0));
+            best = best.min(share * hypot(x - (p.x + dx * t), y - (p.y + dy * t)));
         }
     }
     best
@@ -599,7 +902,7 @@ fn index_of(reaches: &[Reach], nt: usize) -> Vec<Vec<u32>> {
     let mut index: Vec<Vec<u32>> = vec![Vec::new(); nt * nt];
     for (ri, r) in reaches.iter().enumerate() {
         for s in r.pts.windows(2) {
-            let rad = s[0].w.max(s[1].w) / 2000.0 + BANK + 0.03;
+            let rad = s[0].w.max(s[1].w) / 2000.0 + bank(s[0].w.max(s[1].w)) + 0.03;
             let (x0, x1) = (s[0].x.min(s[1].x) - rad, s[0].x.max(s[1].x) + rad);
             let (y0, y1) = (s[0].y.min(s[1].y) - rad, s[0].y.max(s[1].y) + rad);
             let ti0 = (x0.floor().max(0.0) as usize).min(nt - 1);

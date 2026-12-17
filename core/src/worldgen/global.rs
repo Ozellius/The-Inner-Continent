@@ -77,6 +77,11 @@ pub struct Global {
     /// The lake mask softened (a 1-2-1 blur), for smooth shores at 20 m; derived, heights
     /// unchanged.
     pub lake_soft: Vec<f32>,
+    /// Lakes of warm desert, dried out to salt pans: the whole lake or none of it.
+    pub lake_dry: Vec<u8>,
+    /// How far the shore of a dried lake sways, km (0 away from them): up to 0.2 on flat
+    /// ground, where the 100 m shore can run dead straight, less where the shore climbs.
+    pub pan_sway: Vec<f32>,
     /// Relief age, 0 young (sharp) to 1 old (worn).
     pub age: Vec<f32>,
     /// The fabric (strike) as a doubled-angle vector: clarity × (cos 2a, sin 2a).
@@ -87,8 +92,25 @@ pub struct Global {
     pub tex_none: Vec<f32>,
     pub tex_bal: Vec<f32>,
     pub tex_amp: Vec<f32>,
+    /// Folded limestone (2c-4i): strength (0 to 1), the folded bed's base and thickness, km.
+    pub fold_k: Vec<f32>,
+    pub fold_hb: Vec<f32>,
+    pub fold_t: Vec<f32>,
+    /// How far the folded bed's rim is a cliff (1) rather than a collapsed slope (0).
+    pub fold_c: Vec<f32>,
+    /// How far the rock beds lie flat, in mesas rather than tilted or folded (0 to 1).
+    pub flat: Vec<f32>,
+    /// Distance (km) to the nearest real crystalline massif's front (midmtn `Folds::front`).
+    pub front: Vec<f32>,
+    /// Ground carved by the old glaciers (0 to 1): glacial.rs.
+    pub glac: Vec<f32>,
     /// Volcanoes at their real size and the lava flows of the young ones (2c-4d).
     pub volc: super::volcano::Volc,
+    /// Landscape units (TRANSMISSION 345): regions that follow the drainage, one terrain style
+    /// each, which the landform builders ask.
+    pub units: super::units::Units,
+    /// Hard-to-soft fronts in dry country (A10), for the 20 m pass.
+    pub fronts: super::fronts::Fronts,
     /// The volcanoes' radial ravines sampled at 100 m, km deep: in the surface, so rivers are
     /// traced down them; the tiles swap this sampling for the exact ravines.
     pub vrav: Vec<f32>,
@@ -105,6 +127,65 @@ impl Global {
 /// for 100 km² at 450 mm of runoff, about 100 m for 10,000 km².
 pub fn channel_width(q: f64) -> f64 {
     1.6 * q.max(0.0).sqrt()
+}
+
+/// The entry of a stream from beyond the map near `k0` (a cell one in from the edge): within
+/// 1 km along that edge, the land cell whose water runs furthest inland, following `down`
+/// (the final drainage) or else the receivers on the filled ground.
+#[allow(clippy::too_many_arguments)]
+fn entry(
+    e: &[f32],
+    sea: &[u8],
+    n: usize,
+    gk: f64,
+    sd: f64,
+    k0: usize,
+    down: Option<&[i32]>,
+    fz0: Option<&[f32]>,
+) -> usize {
+    let (i0, j0) = (k0 % n, k0 / n);
+    let along_i = j0 == 1 || j0 == n - 2;
+    let edge = |k: usize| {
+        let (i, j) = (k % n, k / n);
+        i == 0 || j == 0 || i == n - 1 || j == n - 1
+    };
+    let next = |c: usize| -> Option<usize> {
+        let d = match (down, fz0) {
+            (Some(dn), _) => i64::from(dn[c]),
+            (None, Some(f)) => v2::receiver(f, n, c, gk, sd + 420.0).0,
+            _ => -1,
+        };
+        (d >= 0).then_some(d as usize)
+    };
+    let reach = (1.0 / gk).round() as i64;
+    (-reach..=reach)
+        .filter_map(|o| {
+            let (ii, jj) = if along_i {
+                (i0 as i64 + o, j0 as i64)
+            } else {
+                (i0 as i64, j0 as i64 + o)
+            };
+            (ii >= 1 && jj >= 1 && ii <= n as i64 - 2 && jj <= n as i64 - 2)
+                .then(|| jj as usize * n + ii as usize)
+        })
+        .filter(|&k| sea[k] == 0)
+        .map(|k| {
+            let (mut c, mut len) = (k, 0usize);
+            while len < 20_000 && sea[c] == 0 && !edge(c) {
+                match next(c) {
+                    Some(d) => c = d,
+                    None => break,
+                }
+                len += 1;
+            }
+            (k, len)
+        })
+        .max_by(|a, b| {
+            a.1.cmp(&b.1)
+                .then(e[b.0].total_cmp(&e[a.0]))
+                .then(b.0.cmp(&a.0))
+        })
+        .map_or(k0, |(k, _)| k)
 }
 
 /// River class from channel width, as in the design's water table: 0 none, 1 brook (< 6 m),
@@ -128,8 +209,42 @@ pub fn dry_k(p_mm: f64) -> f64 {
     smoothc(600.0, 300.0, p_mm)
 }
 
+/// The extra flow a stream needs to run all year in a desert (user, 17 Dec: no small permanent
+/// stream there; amount Proposed): in full desert only rivers over about 8 m wide, which
+/// gathered their water over a large country, keep water in the dry season.
+const DESERT_NEED: f64 = 24.0;
+
+/// What is left, `gk` km further down, of the flow `f` of a stream that comes from wetter
+/// country into ground with rain `p` (mm) where its discharge is `q`: all of it, but in a desert
+/// the sand drinks it (user, 17 Dec: no small permanent stream in a desert; this narrows the
+/// rule of 4 Dec that flow never drops). A 7 m stream dries up within about 10 km, a river of
+/// 30 m or more crosses the whole desert. The rate is Proposed.
+pub fn carried(f: f32, q: f32, p: f32, gk: f64) -> f32 {
+    let des = smoothc(220.0, 150.0, f64::from(p));
+    if des <= 0.0 {
+        return f;
+    }
+    let q = f64::from(q).max(0.01);
+    // (a stream off wet, tight ground counts as far more than it needs: in the sand only the
+    // water itself counts)
+    let f = f64::from(f).min(f64::from(f) * (1.0 - des) + des * q / 1.75);
+    (f * (-gk * des / (0.25 * q)).exp()) as f32
+}
+
+/// The discharge (km² × m of runoff) a stream needs to run all year at a place: little on
+/// tight rock, more where the rock soaks water up (limestone; scoria, ash and jointed lava:
+/// user, 6 Dec), in dry country, through a savanna's long dry season, most in a desert.
+pub fn perm_need(lith: u8, p: f64, t: f64) -> f64 {
+    let porous = matches!(lith, v2::LIMESTONE | v2::VOLCANIC);
+    (if porous { 1.0 } else { 0.15 })
+        + 1.6 * dry_k(p)
+        // the savanna's smaller rivers are sand rivers (2c-4f)
+        + super::savanna::dry_season_need(t, p)
+        + DESERT_NEED * smoothc(300.0, 160.0, p)
+}
+
 /// Yearly runoff, metres: the rain that does not evaporate.
-fn runoff_m(p_mm: f64, t: f64) -> f64 {
+pub(super) fn runoff_m(p_mm: f64, t: f64) -> f64 {
     let pet = (300.0 + 35.0 * t).max(300.0);
     (p_mm - 0.7 * pet).max(0.05 * p_mm) / 1000.0
 }
@@ -518,11 +633,51 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         lith = lith2;
     }
 
+    // rivers from beyond the map (v3): the world's entries, on this grid one cell in from the
+    // same edge
+    let fz0 = if w.inflow.is_empty() {
+        Vec::new()
+    } else {
+        priority_flood(&e, &sea, n)
+    };
+    let inflow: Vec<(usize, f64, f64)> = w
+        .inflow
+        .iter()
+        .map(|&(wk, a, qv)| {
+            let (wi, wj) = (wk % w.n, wk / w.n);
+            let f = |c: usize| (((c as f64 + 0.5) * w.kmpp / gk) as usize).clamp(1, n - 2);
+            let (mut i, mut j) = (f(wi), f(wj));
+            if wi <= 1 {
+                i = 1;
+            } else if wi >= w.n - 2 {
+                i = n - 2;
+            }
+            if wj <= 1 {
+                j = 1;
+            } else if wj >= w.n - 2 {
+                j = n - 2;
+            }
+            // within 1 km along the edge, the cell whose water runs furthest inland on the
+            // ground as it is (the stream comes in down a valley that leads into the map)
+            (
+                entry(&e, &sea, n, gk, sd, j * n + i, None, Some(&fz0)),
+                a,
+                qv,
+            )
+        })
+        .collect();
+    // folded limestone (2c-4i, user 10 Dec: the folding came before the rivers): the folds
+    // raise the ground and the bed caps it before the erosion; the bed resists, the marl wears
+    let folds = super::midmtn::build(
+        &mut e, &sea, &mut lith, &lake_hint, &p, &t, &t_at, n, gk, sd,
+    );
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
         .collect();
-    let soft: Vec<f64> = (0..nn).map(|k| v2::erodibility(lith[k]) * kf[k]).collect();
+    let soft: Vec<f64> = (0..nn)
+        .map(|k| v2::erodibility(lith[k]) * kf[k] * folds.hard[k])
+        .collect();
     // channels start once about 0.3 km² drains in; between them, slopes smooth out
     let opts = v2::ErodeOpts {
         iters: Some(12),
@@ -540,6 +695,56 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         &age,
         sd + 420.0,
         &opts,
+        &inflow
+            .iter()
+            .map(|&(k, _, qv)| (k, qv / 0.45))
+            .collect::<Vec<_>>(),
+        w.version >= 3,
+    );
+    // generator v3 (user, 12 Dec: relief ended along a straight line at the edge): near a land
+    // edge little water gathers on this grid (the land beyond is not here), so a strip about
+    // half a kilometre wide stays uneroded. Within about 1 km of the edge (ragged) the ground is
+    // brought down to the slope of the ground further in, carried on outward; only lowered,
+    // fading inward
+    if w.version >= 3 && n > 40 {
+        let b0 = (1.0 / gk).round().max(4.0);
+        let e0 = e.clone();
+        for k in 0..nn {
+            if sea[k] != 0 {
+                continue;
+            }
+            let (i, j) = (k % n, k / n);
+            let d = [i, j, n - 1 - i, n - 1 - j];
+            let side = (0..4).min_by_key(|&q| d[q]).unwrap_or(0);
+            let s = d[side] as f64;
+            let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+            let bw = b0 * (0.7 + 0.6 * fbm(x / 1.5, y / 1.5, sd + 1545.0, 2));
+            if s >= bw {
+                continue;
+            }
+            // the cell at depth `t` in from the same edge
+            let cell = |t: usize| match side {
+                0 => j * n + t,
+                1 => t * n + i,
+                2 => j * n + (n - 1 - t),
+                _ => (n - 1 - t) * n + i,
+            };
+            let bi = bw.ceil() as usize;
+            // (not where the sea comes in behind)
+            if (0..=bi + 6).any(|t| sea[cell(t)] != 0) {
+                continue;
+            }
+            let (ea, eb) = (f64::from(e0[cell(bi)]), f64::from(e0[cell(bi + 6)]));
+            let ext = ea + (ea - eb) / 6.0 * (bi as f64 - s);
+            let wgt = smoothc(bw, 0.3 * bw, s);
+            let ek = f64::from(e[k]);
+            e[k] = (ek + wgt * (ek.min(ext) - ek)).max(0.002) as f32;
+        }
+    }
+    // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
+    let mut glac = vec![0f32; nn];
+    let ice_lakes = super::glacial::carve(
+        &mut e, &mut ice, &mut glac, &sea, &lith, &folds.k, &p, &t, &t_at, n, gk, sd,
     );
     // small vents and calderas stand on the eroded ground (Proposed): the 100 m erosion runs on
     // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
@@ -550,6 +755,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = (e[k] + vb[k] - vrav_post[k]).max(0.002);
         }
     }
+    super::midmtn::drain(&folds, &mut e, &sea, n, gk, sd);
 
     // lakes
     let fz = priority_flood(&e, &sea, n);
@@ -572,9 +778,10 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             }
         }
     }
-    // a lake under 0.3 km² is left to the detail maps (tarns, ponds): here it is silted up,
-    // unless the sheet has a lake there; a lake kept gets one flat water level
+    // a lake under 0.3 km² is left to the detail maps (ponds): here it is silted up,
+    // unless it is a glacial valley's or the sheet has a lake there; a lake kept gets one flat water level
     let mut lake_level = vec![0f32; nn];
+    let mut lake_dry = vec![0u8; nn];
     {
         let mut seen = vec![false; nn];
         for start in 0..nn {
@@ -605,7 +812,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             }
             let km2 = cells.len() as f64 * gk * gk;
             let sheet = cells.iter().any(|&k| lake_hint[k] > 0.3);
-            if km2 < 0.3 && !sheet {
+            let glacial = cells.len() > 6 && cells.iter().any(|&k| ice_lakes[k]);
+            if km2 < 0.3 && !sheet && !glacial {
                 for k in cells {
                     lake[k] = 0;
                 }
@@ -613,8 +821,14 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 // one water level for the whole lake, its lowest (the spill side): the routing
                 // surface keeps the fill's tiny steps, the tiles draw the lake flat
                 let level = cells.iter().map(|&k| e[k]).fold(f32::MAX, f32::min);
+                let mean = |v: &[f32]| {
+                    cells.iter().map(|&k| f64::from(v[k])).sum::<f64>() / cells.len() as f64
+                };
+                let dried =
+                    mean(&p) < super::detail::PAN_RAIN && mean(&t) >= super::detail::PAN_WARM;
                 for k in cells {
                     lake_level[k] = level;
+                    lake_dry[k] = u8::from(dried);
                 }
             }
         }
@@ -643,6 +857,13 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     }
     for &k in &order {
         if sea[k] != 0 {
+            continue;
+        }
+        // v3: water that reaches a land edge leaves the map (user, 7 Dec)
+        let (ie, je) = (k % n, k / n);
+        if w.version >= 3 && (ie == 0 || je == 0 || ie == n - 1 || je == n - 1) {
+            done[k] = true;
+            down[k] = -1;
             continue;
         }
         let (mut d, _) = v2::receiver(&fz, n, k, gk, sd + 420.0);
@@ -713,27 +934,50 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             q[d] += q[k];
         }
     }
+    // through rivers (v3, user 7 Dec): their water comes in at the entry and runs down the course
+    for &(start0, ain, qin) in &inflow {
+        // the entry again, on the final drainage
+        let start = entry(&e, &sea, n, gk, sd, start0, Some(&down), None);
+        let mut c = start;
+        let mut steps = 0usize;
+        for _ in 0..nn {
+            steps += 1;
+            if sea[c] != 0 {
+                break;
+            }
+            q[c] += qin as f32;
+            area[c] += ain as f32;
+            if down[c] < 0 {
+                break;
+            }
+            c = down[c] as usize;
+        }
+        if std::env::var("THROUGH_DBG").is_ok() && qin > 150.0 {
+            eprintln!(
+                "through river: enters at {:.1} {:.1} km, {:.0} m wide, course {:.1} km, ends {}",
+                (start % n) as f64 * gk,
+                (start / n) as f64 * gk,
+                channel_width(qin),
+                steps as f64 * gk,
+                if sea[c] != 0 {
+                    "in the sea"
+                } else {
+                    "at the edge"
+                }
+            );
+        }
+    }
     // flow all year: discharge over what a stream needs to run all year (prototype: 0.15, or 1
-    // on limestone, + 1.6 × dryness). Volcanic rock (scoria, ash, jointed lava) soaks water up
-    // like limestone (user, 6 Dec): its brooks run part of the year unless rain is heavy. Flow only grows downstream (user, 4 Dec): no bed losses,
+    // on limestone, + 1.6 × dryness; `perm_need`). Flow only grows downstream (user, 4 Dec): no bed losses,
     // and a stream that runs all year never turns intermittent further down.
     let mut flow: Vec<f32> = (0..nn)
-        .map(|k| {
-            let perm = if lith[k] == v2::LIMESTONE || lith[k] == v2::VOLCANIC {
-                1.0
-            } else {
-                0.15
-            } + 1.6 * dry_k(f64::from(p[k]))
-                // the savanna's long dry season: its smaller rivers are sand rivers (2c-4f)
-                + super::savanna::dry_season_need(f64::from(t[k]), f64::from(p[k]));
-            (f64::from(q[k]) / perm) as f32
-        })
+        .map(|k| (f64::from(q[k]) / perm_need(lith[k], f64::from(p[k]), f64::from(t[k]))) as f32)
         .collect();
     for &k in &order {
         let d = down[k];
         if sea[k] == 0 && d >= 0 {
             let d = d as usize;
-            flow[d] = flow[d].max(flow[k]);
+            flow[d] = flow[d].max(carried(flow[k], q[d], p[d], gk));
         }
     }
     let lake_soft: Vec<f32> = {
@@ -756,6 +1000,47 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             })
             .collect()
     };
+    let pan_sway: Vec<f32> = {
+        let at = |i: i64, j: i64| {
+            let c = |v: i64| v.clamp(0, n as i64 - 1) as usize;
+            c(j) * n + c(i)
+        };
+        let raw: Vec<f32> = (0..nn)
+            .map(|k| {
+                let (i, j) = ((k % n) as i64, (k / n) as i64);
+                let near =
+                    (-4i64..=4).any(|dj| (-4i64..=4).any(|di| lake_dry[at(i + di, j + dj)] != 0));
+                if !near {
+                    return 0.0;
+                }
+                let d = |a: usize, b: usize| f64::from(e[a] - e[b]) / (6.0 * gk);
+                let s = d(at(i + 3, j), at(i - 3, j)).hypot(d(at(i, j + 3), at(i, j - 3)));
+                // (open flat country only: where the ground within 700 m ranges over 15 to 40 m,
+                // a swaying shore let a canyon cut a step through the pan)
+                let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+                for dj in -7..=7 {
+                    for di in -7..=7 {
+                        let v = e[at(i + di, j + dj)];
+                        (lo, hi) = (lo.min(v), hi.max(v));
+                    }
+                }
+                let open = smoothc(0.04, 0.015, f64::from(hi - lo));
+                (open * 0.002 / (s + 0.01)) as f32
+            })
+            .collect();
+        (0..nn)
+            .map(|k| {
+                let (i, j) = ((k % n) as i64, (k / n) as i64);
+                let mut s = 0.0;
+                for dj in -2..=2 {
+                    for di in -2..=2 {
+                        s += raw[at(i + di, j + dj)];
+                    }
+                }
+                s / 25.0
+            })
+            .collect()
+    };
     // lava flows of the young vents, traced on the final surface
     let flows = super::volcano::flows(
         &vents,
@@ -769,10 +1054,12 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     );
     // the geology model: bedrock shares, deposits, base level (user, 6 Dec)
     let geo = super::geology::Geology::build(
-        n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &vents,
+        n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &q, &vents,
     );
-    Global {
+    let mut g = Global {
         geo,
+        units: super::units::Units::default(),
+        fronts: super::fronts::Fronts::default(),
         volc: super::volcano::Volc::new(vents, flows),
         n,
         m: gk * 1000.0,
@@ -790,6 +1077,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         q,
         flow,
         lake_soft,
+        lake_dry,
+        pan_sway,
         lake_level,
         age,
         fab_c,
@@ -798,7 +1087,17 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         tex_bal,
         tex_amp,
         vrav,
-    }
+        fold_k: folds.k,
+        fold_hb: folds.hb,
+        fold_t: folds.t,
+        fold_c: folds.c,
+        flat: folds.flat,
+        front: folds.front,
+        glac,
+    };
+    g.units = super::units::build(&g, sd);
+    g.fronts = super::fronts::build(&g, sd);
+    g
 }
 
 #[cfg(test)]
@@ -870,5 +1169,27 @@ mod tests {
         assert!((channel_width(44.5) - 10.7).abs() < 0.2); // 100 km² at 445 mm
         assert_eq!(river_class(channel_width(4000.0), 9000.0), 3);
         assert_eq!(river_class(3.0, 0.5), 0);
+    }
+}
+
+#[cfg(test)]
+mod desert_tests {
+    use super::*;
+
+    /// A stream from wetter country keeps its flow outside deserts (user, 4 Dec); in one, a
+    /// small stream dries up within about 25 km and a big river crosses it (user, 17 Dec).
+    #[test]
+    fn only_big_rivers_cross_a_desert() {
+        let after =
+            |q: f32, p: f32, km: usize| (0..km * 10).fold(10.0, |f, _| carried(f, q, p, 0.1));
+        assert_eq!(after(5.0, 250.0, 100), 10.0);
+        assert!(
+            after(17.0, 120.0, 25) < 1.0,
+            "a 7 m stream crosses the desert"
+        );
+        assert!(
+            after(500.0, 120.0, 60) > 1.0,
+            "a 36 m river dries up in the desert"
+        );
     }
 }

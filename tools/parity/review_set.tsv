@@ -1,0 +1,56 @@
+# title	world code	x0 km	y0 km	km across (review_find.py)
+Glaciers and horns (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	53	69	5
+Cirque (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	63	11	3
+Glacier snout and meltwater lake (Warm G2)	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	46	64	3
+Ice-polished knobs (roches moutonnees) (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	96	39	2
+Braided river (Falls G2)	G2_S100_R3_T8_P1800_C1_W1_Acollision_D0.6_Y0.5	69	32	4
+Floodplain river (Mangrove G2)	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	70	15	6
+Meanders and oxbows (Flat cold)	G3_S100_R1_T2_P700_C1_W1_Astable_D0.6_Y0.5	85	52	3
+Gorge (Karst G2)	G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5	63	67	3
+Stratovolcano (Volcano G2)	G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5	55	30	12
+Caldera (Volcano G2)	G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5	57	35	16
+Cinder cones (Volcano G2)	G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5	59	38	4
+Savanna inselberg (Savanna G2)	G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5	87	3	4
+Maar (Volcano G2)	G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5	68	34	3
+Eroded ring structure (Warm G2)	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	79	67	10
+Tors and boulder fields (Mangrove G2)	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	42	87	2
+Dikes (Karst G2)	G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5	70	63	3
+Hogbacks (Temperate 0 2)	G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5	68	33	4
+Rock ridges in the desert (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	65	9	4
+Folded limestone mid-mountains (Savanna G2)	G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5	0	42	8
+Worn crystalline mid-mountains (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	26	40	8
+Badlands (Temperate 0 2)	G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5	27	39	3
+Unit: eroded mountains (Savanna G2)	G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5	18	0	8
+Unit: tower karst (Karst G2)	G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5	2	53	6
+Unit: karst upland (dolines, dry valleys) (Flat cold)	G3_S100_R1_T2_P700_C1_W1_Astable_D0.6_Y0.5	23	0	6
+Unit: rainforest domes (Hot wet)	G3_S108_R1_T27_P2400_C1_W3_Astable_D0.6_Y0.5	29	0	4
+Unit: canyon country (Warm G2)	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	66	49	8
+Unit: badlands (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	90	8	4
+Unit: glacial (Cold)	G3_S100_R3_T0_P700_C1_W1_Acollision_D0.6_Y0.5	85	72	8
+Unit: volcanic (Volcano G2)	G2_S100_R3_T20_P900_C1_W3_Arift_D0.6_Y0.5	61	27	8
+Unit: cold plain (permafrost) (Cold)	G3_S100_R3_T0_P700_C1_W1_Acollision_D0.6_Y0.5	65	82	6
+Biome: rainforest (Flat tropical)	G3_S100_R1_T25_P2400_C1_W6_Astable_D0.6_Y0.5	40	96	4
+Biome: savanna (Savanna G2)	G2_S108_R3_T28_P1100_C1_W1_Astable_D0.6_Y0.5	6	35	6
+Biome: hot desert (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	86	40	6
+Biome: dry steppe (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	84	32	6
+Biome: temperate forest (Temperate 0 2)	G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5	86	34	4
+Biome: wet cool forest (Falls G2)	G2_S100_R3_T8_P1800_C1_W1_Acollision_D0.6_Y0.5	4	72	4
+Biome: boreal forest (Flat cold)	G3_S100_R1_T2_P700_C1_W1_Astable_D0.6_Y0.5	44	96	4
+Biome: tundra (Cold G2)	G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5	70	93	4
+Biome: treeline and alpine (Warm G2)	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	40	51	4
+Dunes (sand sea) (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	78	28	4
+Dunes (star and linear) (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	56	86	4
+Mesas and buttes (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	60	34	4
+Canyon network (Desert G2)	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	56	46	6
+Coastal swamp with hill islands (Mangrove G2)	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	20	35	4
+Mangrove coast (Mangrove G2)	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	14	46	8
+Peat mire and bog (Flat cold)	G3_S100_R1_T2_P700_C1_W1_Astable_D0.6_Y0.5	91	70	4
+Floodplain marsh and oxbow lakes (Flat temperate)	G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5	92	70	4
+Sea coast with cliffs and lagoons (Flat temperate)	G3_S100_R1_T10_P900_C1_W1_Astable_D0.6_Y0.5	8	95	3
+Permafrost thaw lakes and pingos (Cold G2)	G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5	83	13	4
+Waterfalls (Falls G2)	G2_S100_R3_T8_P1800_C1_W1_Acollision_D0.6_Y0.5	28	28	4
+Ice cap and outlet glaciers (Cold G2)	G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5	40	82	8
+Side canyons, close (Warm G2)	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	64	47	3
+Cone karst (Karst G2)	G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5	15	59	4
+Big river with islands (Hot wet)	G3_S108_R1_T27_P2400_C1_W3_Astable_D0.6_Y0.5	60	0	12
+Alluvial fan (Temperate 0)	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	57	32	3

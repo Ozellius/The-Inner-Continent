@@ -38,6 +38,8 @@ const ITERS: usize = 20;
 const K: f64 = 0.02;
 const M: f64 = 0.5;
 const D: f64 = 0.12;
+/// Creep steps a round.
+const CREEP: usize = 2;
 /// Erosion blocks: core side and overlap on each side, cells (5 km and 1 km).
 pub const BLOCK: usize = 250;
 pub const OVER: usize = 50;
@@ -57,8 +59,12 @@ const POND_CELLS: usize = 8;
 /// A salt pan: a closed hollow of at least this many cells (1 ha), filled flat, in country
 /// under `PAN_RAIN` mm a year (Atlas: every hollow filled below 280 mm), clear of dunes.
 const PAN_CELLS: usize = 25;
-const PAN_RAIN: f64 = 280.0;
+pub(super) const PAN_RAIN: f64 = 280.0;
 const PAN_DEPTH: f64 = 0.0005;
+/// Salt pans only form where the year averages at least this, °C.
+pub(super) const PAN_WARM: f64 = 4.0;
+/// Depth from which a hollow of cold, dry country holds water, km.
+const POND_DEPTH_COLD: f64 = 0.006;
 /// A canyon begins where a stream drains this much, km². The Atlas uses 0.12 on its smoother
 /// sheet; on the eroded 20 m ground that cut nearly every gully. Canyon rework (user, 6 Dec:
 /// canyons too aggressive): main canyons from 1 km², about 1 to 2 km apart as on real canyon
@@ -138,6 +144,8 @@ pub struct Sheet {
     pub dolines: Vec<[f64; 4]>,
     /// Waterfalls made by the knickpoints (lip and foot in world km).
     pub falls: Vec<super::falls::Fall>,
+    /// Resurgences (`karst::resurgences`): [x, y, a point a little downstream, width m], km.
+    pub springs: Vec<[f64; 5]>,
 }
 
 impl Sheet {
@@ -150,12 +158,26 @@ impl Sheet {
     }
 }
 
+/// A block of 20 m cells: the column and row of its top-left cell, and its width and height
+/// in cells (code review, 15 Dec: one value instead of four inputs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    pub cx0: usize,
+    pub cy0: usize,
+    pub nx: usize,
+    pub ny: usize,
+}
+
 fn threads() -> usize {
     std::thread::available_parallelism().map_or(4, |v| v.get())
 }
 
 /// Runs `f(a, b)` on every cell of an nx × ny block, rows shared among the cores.
-fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(nx: usize, ny: usize, f: F) -> Vec<T> {
+pub(super) fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(
+    nx: usize,
+    ny: usize,
+    f: F,
+) -> Vec<T> {
     let rows_per = ny.div_ceil(threads()).max(1);
     let f = &f;
     let mut parts: Vec<Vec<T>> = Vec::new();
@@ -174,8 +196,12 @@ fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(nx: usize, ny: usize, f: 
                 })
             })
             .collect();
+        // a worker that failed passes its own failure on (with its message), for `guarded`
         for h in hs {
-            parts.push(h.join().expect("detail worker"));
+            match h.join() {
+                Ok(v) => parts.push(v),
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
         }
     });
     parts.into_iter().flatten().collect()
@@ -367,21 +393,26 @@ fn evolve(
             let fk = K * ek[k] * f64::from(a[k]).powf(M) / dist(k, rk, nx);
             h[k] = (h[k] + fk * h[rk]) / (1.0 + fk);
         }
-        for j in 1..ny - 1 {
-            for i in 1..nx - 1 {
-                let k = j * nx + i;
-                if out[k] != 0 {
-                    continue;
+        // the slopes creep twice a round, so the brooks run in soft V's and not in sharp
+        // notches (user, 10 Dec)
+        for _ in 0..CREEP {
+            for j in 1..ny - 1 {
+                for i in 1..nx - 1 {
+                    let k = j * nx + i;
+                    if out[k] != 0 {
+                        continue;
+                    }
+                    let lap = h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx] - 4.0 * h[k];
+                    f[k] = h[k] + dk[k] * lap;
                 }
-                let lap = h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx] - 4.0 * h[k];
-                f[k] = h[k] + dk[k] * lap;
             }
+            h.copy_from_slice(f);
         }
     }
 }
 
 /// Box blur of radius r (cells), edges clamped.
-fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
+pub(super) fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
     let mut t = vec![0.0; v.len()];
     for j in 0..ny {
         for i in 0..nx {
@@ -436,7 +467,22 @@ fn erode_block(
             (y0 + j) as f64 * CELL_KM + CELL_KM / 2.0,
         );
         let free = smoothc(0.0, 0.2, lf.cold.ice_dist(g, wx, wy));
-        ek[k] = e * free;
+        // (the walls and heads of glacial valleys are young: ice-smoothed rock, few gullies; user,
+        // 11 Dec: no star of gullies in a cirque)
+        let young = match g
+            .lith
+            .get((wy * 1000.0 / g.m) as usize * g.n + ((wx * 1000.0 / g.m) as usize).min(g.n - 1))
+        {
+            Some(&l) if l != v2::SOFT => super::global::cubic(
+                &g.glac,
+                g.n,
+                wx * 1000.0 / g.m - 0.5,
+                wy * 1000.0 / g.m - 0.5,
+            )
+            .clamp(0.0, 1.0),
+            _ => 0.0,
+        };
+        ek[k] = e * free * (1.0 - 0.75 * young);
         // in mesa country hillslopes wear slowly (Atlas: caps last, buttes stand alone);
         // explicit diffusion is stable under 0.25
         dk[k] = (D * (1.0 - 0.6 * f64::from(c.mk)) * e).min(0.24) * free;
@@ -488,18 +534,15 @@ fn block_w(u: usize, b: usize) -> f64 {
 
 /// The eroded height of every cell of a sheet, from the world's fixed blocks (all cores; the
 /// blocks nearest `start`, world km, first).
-#[allow(clippy::too_many_arguments)]
 pub fn eroded(
     g: &Global,
     net: &Network,
     lf: &Landforms,
     sd: f64,
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: Area,
     start: Option<(f64, f64)>,
 ) -> Vec<f32> {
+    let Area { cx0, cy0, nx, ny } = blk;
     let world = net.nt * CELLS;
     let span = |b: usize| {
         let a = (b * BLOCK).saturating_sub(OVER);
@@ -590,34 +633,21 @@ fn runoff_m(p: f64, t: f64) -> f64 {
     (p - 0.7 * pet).max(0.05 * p) / 1000.0
 }
 
-/// Builds the sheet of nx × ny cells from world cell (cx0, cy0).
-#[allow(clippy::too_many_arguments)]
-pub fn build(
-    g: &Global,
-    net: &Network,
-    lf: &Landforms,
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
-    sd: f64,
-) -> Sheet {
-    build_from(g, net, lf, cx0, cy0, nx, ny, sd, None)
+/// Builds the sheet of the block's nx × ny cells from world cell (cx0, cy0).
+pub fn build(g: &Global, net: &Network, lf: &Landforms, blk: Area, sd: f64) -> Sheet {
+    build_from(g, net, lf, blk, sd, None)
 }
 
 /// `build`, the erosion blocks nearest `start` (world km) first.
-#[allow(clippy::too_many_arguments)]
 pub fn build_from(
     g: &Global,
     net: &Network,
     lf: &Landforms,
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: Area,
     sd: f64,
     start: Option<(f64, f64)>,
 ) -> Sheet {
+    let Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     let pos = |k: usize| {
         (
@@ -637,7 +667,7 @@ pub fn build_from(
     let pl = Place { cx0, cy0, sd };
     let wt = |k: usize, q: usize| rho8(pl, nx, k, q);
     // 1 and 2. the solid relief, eroded
-    let eroded = eroded(g, net, lf, sd, cx0, cy0, nx, ny, start);
+    let eroded = eroded(g, net, lf, sd, blk, start);
     tick("solid relief and erosion");
     // 3. the surface features
     let mut cells = par_cells(nx, ny, |a, b| {
@@ -653,24 +683,47 @@ pub fn build_from(
         )
     });
     tick("surface features");
+    // dunes leave steep ground (C2 review, 12 Dec): the dunes are laid from the 100 m slope,
+    // so a scarp that only the 20 m ground carries had linear dunes running up and over it; on
+    // the bare ground's 20 m slope the sand thins out from about 8° and is gone by 14°
+    dunes_off_steep(&mut cells, nx, ny);
     // 3b. canyon networks on raised dry plateaus (before the hollows, so the streams are
     // routed along the canyon floors)
-    let cany = canyons(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    let cany = canyons(g, lf, &mut cells, blk, sd, &wt);
     tick("canyons");
     // 3c. badlands under a rim (soft rock, dry, some relief), on the ground as the canyons left it
-    let bad = super::badlands::build(g, lf, &mut cells, cx0, cy0, nx, ny, sd, &wt, &cany);
+    let bad = super::badlands::build(g, lf, &mut cells, blk, sd, &wt, &cany);
     tick("badlands");
+    // 3c2. multi-convex hills and swampy creek floors in the humid tropics (2c-4g)
+    let swamp = super::tropical::hills(g, &mut cells, blk, sd, &wt);
+    for (c, s) in cells.iter_mut().zip(&swamp) {
+        c.swamp = *s && c.water == DRY;
+    }
+    drop(swamp);
+    tick("multi-convex hills");
+    // 3c3. short ravines in the edges of wet, soft plateaus (E13)
+    super::ravines::build(g, &mut cells, blk, sd, &wt);
+    tick("ravined edges");
     // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
-    let mut dol = super::karst::dolines(g, &mut cells, cx0, cy0, nx, ny, sd, &wt);
+    let mut dol = super::karst::dolines(g, &mut cells, blk, sd, &wt);
     tick("dolines");
     // 3e. blind valleys: streams coming onto a limestone mass sink at a swallow hole
     let sinks: Vec<usize> = dol.iter().map(|d| d.sink).collect();
-    let blind = super::karst::blind_valleys(g, &mut cells, cx0, cy0, nx, ny, sd, &wt, &sinks);
+    let blind = super::karst::blind_valleys(g, &mut cells, blk, sd, &wt, &sinks);
     drop(sinks);
     tick("blind valleys");
+    // 3e'. seasonal lakes (B6): shallow closed hollows on dry plains, sinks for the streams
+    let lag = super::wetlands::lagunas(g, &mut cells, blk, sd, &wt);
+    tick("seasonal lakes");
     // 3f. coasts (2c-4e, Atlas stage 7): cliffs, sand barriers and lagoons, estuaries, deltas
-    let delta_lines = super::coast::build(g, net, &mut cells, cx0, cy0, nx, ny, sd, &wt, lf);
+    let delta_lines = super::coast::build(g, net, &mut cells, blk, sd, &wt, lf);
     tick("coasts");
+    // 3g. the ice's borders smoothed (user, 11 Dec)
+    smooth_ice(&mut cells, nx, ny);
+    tick("ice borders");
+    // 3h. scree cones under the cliffs
+    super::scree::build(g, &mut cells, blk, sd);
+    tick("scree cones");
     // 4. hollows (a doline is a sink: it stays open)
     let mut out: Vec<u8> = (0..n)
         .map(|k| {
@@ -682,7 +735,7 @@ pub fn build_from(
     for d in &dol {
         out[d.sink] = 1;
     }
-    for &k in &blind {
+    for &k in blind.iter().chain(&lag) {
         out[k] = 1;
     }
     {
@@ -714,10 +767,19 @@ pub fn build_from(
                 }
             }
             let (x, y) = pos(s);
-            let (p, _) = climate(g, x, y);
+            let (p, t) = climate(g, x, y);
+            // (cold country dries out little: its hollows hold water however little it rains, and
+            // no salt gathers; in cold dry country only their deep parts, the rest is tundra:
+            // user, 11 Dec)
+            let cold = t < PAN_WARM;
+            let deep_min = if cold && dry_k(p) >= 0.5 {
+                POND_DEPTH_COLD
+            } else {
+                POND_DEPTH
+            };
             let n_deep = grp
                 .iter()
-                .filter(|&&k| rt.h[k as usize] - e0[k as usize] > POND_DEPTH)
+                .filter(|&&k| rt.h[k as usize] - e0[k as usize] > deep_min)
                 .count();
             let level = grp
                 .iter()
@@ -732,15 +794,25 @@ pub fn build_from(
                 .count();
             let karst = lime * 10 > grp.len() * 4 && grp.len() < 700;
             // no pond in badlands: the clay sheds water and the washes drain (geology model)
+            // nor on high crystalline crests: their lakes are the glacial valleys' (user, 11 Dec)
+            let gc = (y * 1000.0 / g.m) as usize * g.n + (x * 1000.0 / g.m) as usize;
+            let high = cells[s].rock == v2::CRYSTALLINE
+                && cells[s].e > 1.5
+                && g.relief.get(gc).is_some_and(|&r| r > 0.4);
             let in_bad = grp.iter().any(|&k| bad.zone[k as usize]);
-            let pond =
-                dry_k(p) < 0.5 && n_deep >= POND_CELLS && cells[s].ice == 0 && !karst && !in_bad;
+            let pond = (dry_k(p) < 0.5 || cold)
+                && n_deep >= POND_CELLS
+                && cells[s].ice == 0
+                && !karst
+                && !in_bad
+                && !high;
             // a salt pan: the flat floor of a closed hollow in desert, away from the dunes
             // (Atlas panM: no salt in the corridors between dunes)
             // a salt pan (design: closed hollows become pans where washes end): a real basin,
             // at least half a metre deep, clear of dune fields (Atlas panM: no salt in the
             // corridors between dunes) and of rivers that run all year (no river crosses a pan)
             let pan = p < PAN_RAIN
+                && !cold
                 && grp.len() >= PAN_CELLS
                 && grp
                     .iter()
@@ -773,12 +845,13 @@ pub fn build_from(
                 });
             for &k in &grp {
                 let k = k as usize;
-                if pond && rt.h[k] - e0[k] > POND_DEPTH {
+                if pond && rt.h[k] - e0[k] > deep_min {
                     cells[k].e = level as f32;
                     cells[k].water = POND;
                 } else if cells[k].water == DRY {
                     cells[k].e = rt.h[k] as f32;
-                    cells[k].pan = pan;
+                    // a desert lake already dried to a pan (tile.rs) keeps it
+                    cells[k].pan = pan || cells[k].pan;
                     cells[k].kdry = karst;
                 }
             }
@@ -807,14 +880,21 @@ pub fn build_from(
     for d in &dol {
         out[d.sink] = 1;
     }
-    for &k in &blind {
+    for &k in blind.iter().chain(&lag) {
         out[k] = 1;
     }
     // the routing surface: the ground, with a shallow groove along every 100 m course that
     // shapes a valley (not the trunks, already cut), so the routed river keeps to its valley
-    let (guide, floor) = course_guide(g, net, cx0, cy0, nx, ny, &fin);
+    let (guide, floor) = course_guide(g, net, blk, &fin, &cells);
     let rsurf: Vec<f64> = (0..n)
-        .map(|k| (fin[k] - GUIDE_DEPTH * f64::from(guide[k])).min(floor[k]))
+        // (no water crosses the land a glacier pushes up: it runs round it, user, 11 Dec)
+        .map(|k| {
+            if cells[k].push > 0.0015 {
+                fin[k] + PUSH_WALL
+            } else {
+                (fin[k] - GUIDE_DEPTH * f64::from(guide[k])).min(floor[k])
+            }
+        })
         .collect();
     drop(guide);
     drop(floor);
@@ -843,7 +923,11 @@ pub fn build_from(
     let a = area(&rt);
     // no channel on ice or on dunes (water soaks into the sand, Atlas `noChan: dunes`), nor on
     // other water (lakes, trunks, ponds), which the flow crosses without a line
-    let no_ch = |k: usize| cells[k].ice > 0 || cells[k].dune >= 2.0 || cells[k].water != DRY;
+    // nor on land pushed up by a glacier: the water the ice holds behind it seeps through the
+    // rubble and comes out at its foot
+    let no_ch = |k: usize| {
+        cells[k].ice > 0 || cells[k].dune >= 2.0 || cells[k].water != DRY || cells[k].push > 0.0015
+    };
     let mut inn: Vec<bool> = (0..n)
         .map(|k| out[k] == 0 && f64::from(hq[k]) >= HEAD && !no_ch(k))
         .collect();
@@ -986,10 +1070,7 @@ pub fn build_from(
     let flow_need = |k: usize| {
         let (x, y) = pos(k);
         let (p, t) = climate(g, x, y);
-        // limestone and volcanic rock soak water up (volcanic: user, 6 Dec)
-        let porous = matches!(cells[k].rock, v2::LIMESTONE | v2::VOLCANIC);
-        // the savanna's long dry season: its smaller rivers are sand rivers (2c-4f)
-        (if porous { 1.0 } else { 0.15 }) + 1.6 * dry_k(p) + super::savanna::dry_season_need(t, p)
+        super::global::perm_need(cells[k].rock, p, t)
     };
     // running all year: enough water, and (user, 7 Dec: water to find and to cross) a
     // catchment of at least `PERM_AREA`, so short headwater branches are seasonal even in
@@ -1004,7 +1085,10 @@ pub fn build_from(
         perm[k] =
             perm[k] || (qk(k) / flow_need(k) >= 1.0 && f64::from(a[k]) * cell_km2 >= PERM_AREA);
         let d = rr(k);
-        if perm[k] && d != k && inn[d] {
+        // (but in a desert a small stream from wetter country soon sinks in the sand)
+        let (x, y) = pos(d);
+        let desert = climate(g, x, y).0 < 185.0 && qk(d) / flow_need(d) < 1.0;
+        if perm[k] && d != k && inn[d] && !desert {
             perm[d] = true;
         }
     }
@@ -1079,18 +1163,21 @@ pub fn build_from(
                 if d * 1000.0 < KNICK_MIN || f64::from(a[k0]) * cell_km2 < KNICK_AREA {
                     continue;
                 }
-                // only streams that run all year wear ledges (a seasonal one falls only over
-                // the cliffs already there), at most one every `KNICK_GAP` along a stream
-                if !perennial(k0) || sacc[i0] - last_ledge < KNICK_GAP {
-                    continue;
-                }
                 let (x0, y0) = pos(k0);
                 let trough = tr_at(i1);
+                let hanging = trough > 0.3 && tr_at(i0) < 0.5;
+                // only streams that run all year wear ledges (a seasonal one falls only over
+                // the cliffs already there), but for a stream entering a glacial trough (a
+                // hanging valley) or in cold country (under 2 °C), whose snowmelt floods wear
+                // its bed (A7, Proposed); at most one every `KNICK_GAP` along a stream
+                let melt = climate(g, x0, y0).1 < 2.0;
+                if !(perennial(k0) || hanging || melt) || sacc[i0] - last_ledge < KNICK_GAP {
+                    continue;
+                }
                 let rock = cells[k0].rock;
                 let hard = matches!(rock, v2::CRYSTALLINE | v2::LIMESTONE | v2::VOLCANIC);
                 let r = h2(x0 * 50.0, y0 * 50.0, sd + 1640.0);
                 // broken rock and soft beds mostly keep a cascading torrent
-                let hanging = trough > 0.3 && tr_at(i0) < 0.5;
                 if !(hanging || (hard && r < 0.4) || (d > 0.05 && r < 0.12)) {
                     continue;
                 }
@@ -1356,6 +1443,9 @@ pub fn build_from(
         })
         .collect();
     drop(idx);
+    // resurgences: on limestone a permanent stream can come out at a slope's foot, its course
+    // above a dry valley (user, 15 Dec)
+    let springs = super::karst::resurgences(g, &cells, blk, &mut streams, &dol, sd);
     let mut routed = vec![false; n];
     for line in &streams {
         for seg in line.windows(2) {
@@ -1446,11 +1536,78 @@ pub fn build_from(
             }
         }
     }
+    // 5b'. small valleys of earth pinnacles opening on a river (on the finished ground, so the
+    // hollows between the spikes are not filled as ponds; the streams keep their beds)
+    {
+        let mut keep = vec![false; n];
+        for p in streams.iter().flatten() {
+            let (ci, cj) = (
+                (p.x / CELL_KM) as i64 - cx0 as i64,
+                (p.y / CELL_KM) as i64 - cy0 as i64,
+            );
+            for q in 0..9 {
+                let (i, j) = (ci + q % 3 - 1, cj + q / 3 - 1);
+                if i >= 0 && j >= 0 && i < nx as i64 && j < ny as i64 {
+                    keep[j as usize * nx + i as usize] = true;
+                }
+            }
+        }
+        super::badlands::pinnacles(g, &mut cells, blk, sd, &keep);
+    }
     // 5c. waterholes beside the savanna's sand rivers (2c-4f)
-    super::savanna::waterholes(g, &mut cells, cx0, cy0, nx, ny, &streams, sd);
+    super::savanna::waterholes(g, &mut cells, blk, &streams, sd);
+    // 5d. wetlands (2c-4h): drawn on the finished ground, ponds as open water
+    let creeks = super::wetlands::build(g, net, &mut cells, blk, sd, &wt);
+    // an oxbow lake that touches a pond (the hollows' or the wetlands'), or comes within 40 m of it (its drawn crescent is
+    // wider than its cells), joins it (B5, Proposed): one water body at the pond's level, with
+    // one shore round both
+    {
+        let mut seen = vec![false; n];
+        for s0 in 0..n {
+            if seen[s0] || !matches!(cells[s0].water, POND | tile::OXBOW) {
+                continue;
+            }
+            let mut grp = vec![s0];
+            seen[s0] = true;
+            let mut qi = 0;
+            while qi < grp.len() {
+                let c = grp[qi];
+                qi += 1;
+                let (ci, cj) = ((c % nx) as i64, (c / nx) as i64);
+                for dj in -2i64..=2 {
+                    for di in -2i64..=2 {
+                        let (i, j) = (ci + di, cj + dj);
+                        if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
+                            continue;
+                        }
+                        let kk = j as usize * nx + i as usize;
+                        if !seen[kk] && matches!(cells[kk].water, POND | tile::OXBOW) {
+                            seen[kk] = true;
+                            grp.push(kk);
+                        }
+                    }
+                }
+            }
+            // (every oxbow is drawn as a lake now, with or without a pond: C1/C6, 12 Dec)
+            let has = |w: u8| grp.iter().any(|&k| cells[k].water == w);
+            if !has(tile::OXBOW) {
+                continue;
+            }
+            let wl = if has(POND) { POND } else { tile::OXBOW };
+            let level = grp
+                .iter()
+                .filter(|&&k| cells[k].water == wl)
+                .map(|&k| cells[k].e)
+                .fold(f32::MIN, f32::max);
+            for k in grp {
+                cells[k].water = POND;
+                cells[k].e = level;
+            }
+        }
+    }
     tick("streams");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
-    super::volcano::lahar(&g.volc, &mut cells, cx0, cy0, nx, ny, &a);
+    super::volcano::lahar(&g.volc, &mut cells, blk, &a);
     // swallow holes: dolines where a routed stream ends
     for d in &mut dol {
         d.swallow = streams.iter().any(|l| {
@@ -1472,6 +1629,7 @@ pub fn build_from(
         }))
         .collect();
     streams.extend(delta_lines);
+    streams.extend(creeks);
     Sheet {
         cx0,
         cy0,
@@ -1483,8 +1641,13 @@ pub fn build_from(
         rills: bad.rills,
         dolines,
         falls,
+        springs,
     }
 }
+
+/// How much higher land pushed up by a glacier counts when the water finds its way, km: enough
+/// to send it round the ridge.
+const PUSH_WALL: f64 = 0.06;
 
 /// The guide of each sheet cell, 0 to 1: how close it lies to a 100 m course draining
 /// `GUIDE_AREA` or more that is not a trunk; and the course's floor on the routing surface
@@ -1492,12 +1655,11 @@ pub fn build_from(
 fn course_guide(
     g: &Global,
     net: &Network,
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: Area,
     fin: &[f64],
+    cells: &[CellOut],
 ) -> (Vec<f32>, Vec<f64>) {
+    let Area { cx0, cy0, nx, ny } = blk;
     let mut gd = vec![0f32; nx * ny];
     let mut floor = vec![f64::INFINITY; nx * ny];
     let area = |x: f64, y: f64| {
@@ -1560,6 +1722,11 @@ fn course_guide(
                             m3 = m3.min(fin[j as usize * nx + i as usize]);
                         }
                     }
+                    // (nor the land a glacier pushes up)
+                    if cells[k].push > 0.0015 {
+                        lev = f64::INFINITY;
+                        continue;
+                    }
                     if fin[k] - lev > GUIDE_HOLD {
                         lev = m3;
                     }
@@ -1600,18 +1767,15 @@ fn course_guide(
 /// slopes, the rim rock marked as a cliff; laid along a gently warped copy of the stream paths
 /// so canyons wind and their junctions curve. Water cells are never cut: a canyon reaching a
 /// river or lake is a hollow that the next step fills up to the water. Returns the cells cut.
-#[allow(clippy::too_many_arguments)]
 fn canyons(
     g: &Global,
     lf: &Landforms,
     cells: &mut [CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
+    blk: Area,
     sd: f64,
     wt: &(dyn Fn(usize, usize) -> f64 + Sync),
 ) -> Vec<bool> {
+    let Area { cx0, cy0, nx, ny } = blk;
     let n = nx * ny;
     let mut cut = vec![false; n];
     let pos = |k: usize| {
@@ -1656,10 +1820,17 @@ fn canyons(
     // side branches (Atlas: every stream over 0.12 km² cuts, so canyons ramify): a smaller
     // stream cuts too where it joins a main canyon within `BRANCH_LEN` down its course, so
     // the network branches while parallel gullies running alone down an even slope do not
+    // how densely the plateau is cut, by region (canyon rework, user 13 Dec, Proposed): from a
+    // web of canyons (from about 0.35 km², short side canyons from 0.03 km² into the walls) to
+    // a few lone canyons (from about 1.9 km², side canyons from 0.9 km²), in patches of 4 km
+    let dens = |k: usize| {
+        let (x, y) = pos(k);
+        0.35 + 1.55 * smoothc(0.3, 0.7, fbm(x / 4.0, y / 4.0, sd + 2125.0, 2))
+    };
     let mut to_main = vec![f64::MAX; n];
     for &k in &rt.ord {
         let k = k as usize;
-        if f64::from(a[k]) * cell_km2 > CANYON_AREA {
+        if f64::from(a[k]) * cell_km2 > CANYON_AREA * dens(k) {
             to_main[k] = 0.0;
         } else {
             let d = rt.r[k] as usize;
@@ -1684,8 +1855,10 @@ fn canyons(
     let mut river = vec![false; n];
     for k in 0..n {
         let ak = f64::from(a[k]) * cell_km2;
+        let dk = dens(k);
         if out[k] == 0
-            && (ak > CANYON_AREA || (ak > BRANCH_AREA && to_main[k] < BRANCH_LEN))
+            && (ak > CANYON_AREA * dk
+                || (ak > BRANCH_AREA * dk * dk && to_main[k] < BRANCH_LEN / dk.sqrt()))
             && ck_at(k) > 0.15
         {
             seed[k] = true;
@@ -1719,6 +1892,70 @@ fn canyons(
             seed[k] = false;
         }
     }
+    // side canyons eaten back into the plateau (headward sapping; canyon rework, user 13 Dec,
+    // from the Colorado plateau map; Proposed): from a canyon at least 30 m deep, every 250 to
+    // 700 m of its length (closer where the plateau is cut densely), a short canyon leaves it
+    // square to its course, winding a little, 150 to 700 m long, shallower toward its head,
+    // and stops before another canyon, water or the sheet's edge. It is cut by the same walls.
+    // Chosen at world cells, so neighbouring sheets agree where both see the canyon.
+    let main: Vec<usize> = (0..n).filter(|&k| seed[k] && dep[k] > 0.03).collect();
+    let mut side: Vec<(usize, f64)> = Vec::new();
+    for &k in &main {
+        let (i, j) = (k % nx, k / nx);
+        let (wi, wj) = ((cx0 + i) as f64, (cy0 + j) as f64);
+        let (x, y) = pos(k);
+        let dk = dens(k);
+        let spacing = 0.25 + 0.45 * smoothc(0.35, 1.9, dk);
+        if h2(wi, wj, sd + 2127.0) > 2.0 * CELL_KM / spacing {
+            continue;
+        }
+        // the canyon's course here, and the side to go
+        let r = rt.r[k] as usize;
+        if r == k {
+            continue;
+        }
+        let (ci, cj) = ((r % nx) as f64 - i as f64, (r / nx) as f64 - j as f64);
+        let sgn = if h2(wi, wj, sd + 2128.0) < 0.5 {
+            1.0
+        } else {
+            -1.0
+        };
+        let mut ang = libm::atan2(sgn * ci, -sgn * cj);
+        let len = 0.15 + 0.55 * h2(wi, wj, sd + 2129.0).powf(1.5);
+        let steps = (len / CELL_KM) as usize;
+        let (mut fx, mut fy) = (i as f64, j as f64);
+        let mut path: Vec<usize> = Vec::new();
+        for st in 0..steps {
+            ang += 0.35 * (fbm(x / 0.2 + st as f64 * 0.07, y / 0.2, sd + 2130.0, 2) - 0.5);
+            fx += libm::cos(ang);
+            fy += libm::sin(ang);
+            if fx < 1.0 || fy < 1.0 || fx > nx as f64 - 2.0 || fy > ny as f64 - 2.0 {
+                break;
+            }
+            let q = (fy.round() as usize) * nx + fx.round() as usize;
+            if out[q] != 0 || cells[q].water != DRY || (st > 3 && seed[q]) {
+                break;
+            }
+            path.push(q);
+        }
+        let m = path.len();
+        if m < 6 {
+            continue;
+        }
+        for (t, &q) in path.iter().enumerate() {
+            let f = t as f64 / m as f64;
+            side.push((
+                q,
+                dep[k] * (1.0 - 0.75 * f) * (0.6 + 0.4 * smoothc(0.0, 0.3, f)),
+            ));
+        }
+    }
+    for (q, dq) in side {
+        if !seed[q] || dq > dep[q] {
+            seed[q] = true;
+            dep[q] = dep[q].max(dq);
+        }
+    }
     // distance to the nearest canyon stream (km), carrying the stream cell: two chamfer sweeps
     let mut dc = vec![1e9f64; n];
     let mut src = vec![-1.0f64; n];
@@ -1734,7 +1971,9 @@ fn canyons(
     let mut dw = vec![1e9f64; n];
     let mut wl = vec![0.0f64; n];
     for k in 0..n {
-        if cells[k].water != DRY {
+        // (lakes, ponds, the sea and rivers only: small streams of differing levels made the
+        // floor jump along straight lines between them, 13 Dec)
+        if cells[k].water != DRY && !matches!(cells[k].water, STREAM | SEASONAL) {
             dw[k] = 0.0;
             wl[k] = e0[k];
         }
@@ -1781,31 +2020,92 @@ fn canyons(
         // bed m spans [bed_lo(m), bed_lo(m + 1)), km; thickness 15 to 40 m by a hash
         (m as f64) * 0.0275 + 0.006 * (h2(m as f64, 3.0, sd + 1131.0) - 0.5)
     };
+    // the floor under each cell: its canyon stream's ground less the depth, smoothed over about
+    // 80 m (taken from the nearest stream cell alone, a wide floor along a sloping stream broke
+    // into flat strips with straight edges, 13 Dec)
+    let raw: Vec<f64> = (0..n)
+        .map(|k| {
+            let (d, sk) = warped[k];
+            if d > 0.6 || sk < 0 {
+                return f64::NAN;
+            }
+            let sk = sk as usize;
+            let dp = if river[sk] { 0.0 } else { dep[sk] };
+            e0[sk] - dp
+        })
+        .collect();
+    let smooth_floor = {
+        let r = 4i64;
+        let blur = |v: &[f64], dx: i64, dy: i64| -> Vec<f64> {
+            (0..n)
+                .map(|k| {
+                    if v[k].is_nan() {
+                        return f64::NAN;
+                    }
+                    let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+                    let (mut s, mut c) = (0.0, 0.0);
+                    for t in -r..=r {
+                        let (a, b) = (i + t * dx, j + t * dy);
+                        if a < 0 || b < 0 || a >= nx as i64 || b >= ny as i64 {
+                            continue;
+                        }
+                        let q = v[(b as usize) * nx + a as usize];
+                        if !q.is_nan() {
+                            s += q;
+                            c += 1.0;
+                        }
+                    }
+                    s / c
+                })
+                .collect()
+        };
+        blur(&blur(&raw, 1, 0), 0, 1)
+    };
     for k in 0..n {
         let (d, sk) = warped[k];
         if d > 0.6 || sk < 0 || cells[k].water != DRY || cells[k].ice != 0 {
             continue;
         }
         let sk = sk as usize;
-        let dp = dep[sk];
-        if dp <= 0.0 {
+        if dep[sk] <= 0.0 {
             continue;
         }
+        // (a river already runs at the bottom of its canyon: digging it again left a wide flat
+        // floor at the water's level, stepped across the river: user, 11 Dec)
+        let dp = if river[sk] { 0.0 } else { dep[sk] };
         let (x, y) = pos(k);
         let ak = f64::from(a[sk]) * cell_km2;
         let la = (1.0 + ak / CANYON_AREA).log10();
         let geo = g.geo.at(x, y);
+        // a wet canyon (canyon rework, user 13 Dec, Proposed): a deep V with forested slopes,
+        // only a few hard beds standing out as cliff bands, no cap rock rim, a narrow floor
+        let wet = super::dry::canyon_wet(g, x, y);
         let hard_frac =
             (0.75 * geo.limestone + 0.3 * geo.soft + 0.85 * geo.crystalline + 0.75 * geo.volcanic)
-                .clamp(0.2, 0.9);
+                .clamp(0.2, 0.9)
+                * (1.0 - 0.85 * wet);
         // the floor: about 10 m each side of the axis, wider downstream
-        let fw = 0.008 + 0.014 * la;
+        let mut fw = (0.008 + 0.014 * la) * (1.0 - 0.6 * wet);
+        // some dry plateaus are cut by wide flat-floored wadis between cliff-rimmed mesas
+        // (Proposed, from the user's Saharan plateau maps), in patches of about 5 km
+        fw += (0.03 + 0.09 * smoothc(0.5, 0.9, la))
+            * smoothc(0.55, 0.7, fbm(x / 5.0, y / 5.0, sd + 2126.0, 2))
+            * (1.0 - wet);
+        if river[sk] {
+            // a river's floor opens into flats and closes between walls
+            fw += 0.09 * smoothc(0.4, 0.7, fbm(x / 0.8, y / 0.8, sd + 1134.0, 2));
+        }
         // alcoves and spurs: the walls wander in and out by a quarter
         let dn = d * (1.0 + 0.5 * (fbm(x / 0.12, y / 0.12, sd + 1124.0, 2) - 0.5));
         // the floor is the stream's ground less the canyon's depth; the wall rises from it and
         // cuts the ground only where it passes under it
         let rim = e0[k];
-        let fl = e0[sk] - dp;
+        let fl = if smooth_floor[k].is_nan() {
+            e0[sk] - dp
+        } else {
+            // (never above the stream's own floor nearer the stream, so the stream stays in it)
+            smooth_floor[k].min(e0[sk] - dp + 0.004)
+        };
         if fl >= rim {
             continue;
         }
@@ -1822,9 +2122,13 @@ fn canyons(
             }
             while z < rim {
                 let top = bed_lo(m + 1).min(rim);
-                let cap = rim - z < 0.012;
+                let cap = rim - z < 0.012 && wet < 0.5;
                 let hard = cap || h2(m as f64, 7.0, sd + 1132.0) < hard_frac;
-                let cot = if hard { 0.18 } else { 1.5 };
+                let cot = if hard {
+                    0.18 + 0.25 * wet
+                } else {
+                    1.5 + 0.35 * wet
+                };
                 let tz = top - z;
                 if r + cot * tz >= dn {
                     h = z + (dn - r) / cot;
@@ -1850,6 +2154,55 @@ fn canyons(
         }
     }
     cut
+}
+
+/// Dunes thin out on steep 20 m ground: from a bare-ground slope of 0.14 (about 8°), gone by
+/// 0.25 (14°), read as the steepest over the cell's 8 neighbours so a dune stops short of the
+/// scarp's foot and lip.
+fn dunes_off_steep(cells: &mut [CellOut], nx: usize, ny: usize) {
+    if !cells.iter().any(|c| c.dune > 0.0) {
+        return;
+    }
+    let bare: Vec<f64> = cells
+        .iter()
+        .map(|c| f64::from(c.e) - f64::from(c.dune) / 1000.0)
+        .collect();
+    let n = nx * ny;
+    let mut sl = vec![0.0f64; n];
+    for (k, slk) in sl.iter_mut().enumerate() {
+        let (i, j) = (k % nx, k / nx);
+        let (i0, i1) = (i.saturating_sub(1), (i + 1).min(nx - 1));
+        let (j0, j1) = (j.saturating_sub(1), (j + 1).min(ny - 1));
+        let gx = (bare[j * nx + i1] - bare[j * nx + i0]) / ((i1 - i0).max(1) as f64 * CELL_KM);
+        let gy = (bare[j1 * nx + i] - bare[j0 * nx + i]) / ((j1 - j0).max(1) as f64 * CELL_KM);
+        *slk = hypot(gx, gy);
+    }
+    for k in 0..n {
+        let du = f64::from(cells[k].dune);
+        if du <= 0.0 {
+            continue;
+        }
+        let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+        let mut m = 0.0f64;
+        for dj in -1..=1i64 {
+            for di in -1..=1i64 {
+                let (a, b) = (i + di, j + dj);
+                if a >= 0 && b >= 0 && (a as usize) < nx && (b as usize) < ny {
+                    m = m.max(sl[b as usize * nx + a as usize]);
+                }
+            }
+        }
+        let keep = smoothc(0.25, 0.14, m);
+        if keep >= 1.0 {
+            continue;
+        }
+        let c = &mut cells[k];
+        c.e = (bare[k] + du * keep / 1000.0) as f32;
+        c.dune = (du * keep) as f32;
+        if c.dune < 0.5 {
+            c.slip = 0;
+        }
+    }
 }
 
 /// Distance to the nearest seed (`d` 0 at seeds, large elsewhere), km, and the seed's value
@@ -1882,7 +2235,7 @@ pub(super) fn chamfer(d: &mut [f64], v: &mut [f64], nx: usize, ny: usize) {
 }
 
 /// A routed stream's cell holds no dune, cliff or other ground mark.
-fn clear_flags(c: &mut CellOut) {
+pub(super) fn clear_flags(c: &mut CellOut) {
     c.dune = 0.0;
     c.slip = 0;
     c.cliff = false;
@@ -1894,12 +2247,17 @@ fn clear_flags(c: &mut CellOut) {
     c.pan = false;
     c.kdry = false;
     c.trampled = false;
+    c.swamp = false;
+    c.ravine = 0;
     c.lahar = false;
+    c.scree = false;
     c.beach = false;
     c.coast = 0;
+    c.wet = 0;
     c.bad = 0;
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
+    c.tmark = 0;
     c.debris = false;
     c.outwash = false;
 }
@@ -1918,15 +2276,21 @@ pub struct Baked {
     /// Salt pan cells (1), limestone hollows filled dry (2) and lahar floors (3); absent
     /// in older bakes.
     pub pan: Vec<u8>,
+    /// Wetlands (kind × 4 + part); absent in older bakes.
+    pub wet: Vec<u8>,
     /// Badland colour set (0 none) and tilted-bed coordinate, and the rills; absent in older
     /// bakes.
     pub bad: Vec<u8>,
     pub badu: Vec<f32>,
+    /// Dune heights, m, after they left steep ground; absent in older bakes.
+    pub dune: Vec<f32>,
     pub rills: Vec<Vec<(f64, f64)>>,
     /// Dolines (x, y, r km, swallow); absent in older bakes.
     pub dolines: Vec<[f64; 4]>,
     /// Waterfalls of the knickpoints; absent in older bakes.
     pub falls: Vec<super::falls::Fall>,
+    /// Resurgences; absent in older bakes.
+    pub springs: Vec<[f64; 5]>,
     pub streams: Vec<Vec<RPoint>>,
 }
 
@@ -1953,7 +2317,9 @@ impl Baked {
         let w: Vec<u8> = s.cells.iter().map(|c| c.water).collect();
         std::fs::write(dir.join("water.u8"), w)?;
         // 1 salt pan, 2 limestone hollow filled dry, 3 lahar floor, 4 delta land, 5 barrier sand,
-        // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole
+        // 6 sea cliff face, 7 to 9 mangrove, mudflat, reef, 10 trampled ground by a waterhole,
+        // 11 swampy creek floor under rainforest, 12 scree cone,
+        // 13 to 20 ravine of a wet plateau, rim to floor
         let pan: Vec<u8> = s
             .cells
             .iter()
@@ -1962,6 +2328,8 @@ impl Baked {
                     1
                 } else if c.kdry {
                     2
+                } else if c.scree {
+                    12
                 } else if c.lahar {
                     3
                 } else if c.delta {
@@ -1970,20 +2338,28 @@ impl Baked {
                     5
                 } else if c.trampled {
                     10
+                } else if c.swamp {
+                    11
                 } else if c.coast != 0 {
                     6 + c.coast
                 } else if c.cliff && c.water == DRY && c.mk == 0.0 {
                     6
+                } else if c.ravine != 0 {
+                    12 + c.ravine
                 } else {
                     0
                 }
             })
             .collect();
         std::fs::write(dir.join("pan.u8"), pan)?;
+        let wet: Vec<u8> = s.cells.iter().map(|c| c.wet).collect();
+        std::fs::write(dir.join("wet.u8"), wet)?;
         let bad: Vec<u8> = s.cells.iter().map(|c| c.bad).collect();
         std::fs::write(dir.join("bad.u8"), bad)?;
         let badu: Vec<f32> = s.cells.iter().map(|c| c.badu).collect();
         std::fs::write(dir.join("badu.f32"), f32s(&badu))?;
+        let dune: Vec<f32> = s.cells.iter().map(|c| c.dune).collect();
+        std::fs::write(dir.join("dune.f32"), f32s(&dune))?;
         // rills: per line, point count, then x, y per point
         let mut rl: Vec<f32> = vec![s.rills.len() as f32];
         for l in &s.rills {
@@ -2002,6 +2378,8 @@ impl Baked {
             .map(|v| v as f32)
             .collect();
         std::fs::write(dir.join("falls.f32"), f32s(&fl))?;
+        let sp: Vec<f32> = s.springs.iter().flatten().map(|&v| v as f32).collect();
+        std::fs::write(dir.join("springs.f32"), f32s(&sp))?;
         let mut st: Vec<f32> = vec![s.streams.len() as f32];
         for l in &s.streams {
             st.push(l.len() as f32);
@@ -2069,8 +2447,12 @@ impl Baked {
             e: read_f32s(&std::fs::read(dir.join("e.f32"))?),
             water: std::fs::read(dir.join("water.u8"))?,
             pan: std::fs::read(dir.join("pan.u8")).unwrap_or_default(),
+            wet: std::fs::read(dir.join("wet.u8")).unwrap_or_default(),
             bad: std::fs::read(dir.join("bad.u8")).unwrap_or_default(),
             badu: std::fs::read(dir.join("badu.f32"))
+                .map(|b| read_f32s(&b))
+                .unwrap_or_default(),
+            dune: std::fs::read(dir.join("dune.f32"))
                 .map(|b| read_f32s(&b))
                 .unwrap_or_default(),
             rills: std::fs::read(dir.join("rills.f32"))
@@ -2114,24 +2496,24 @@ impl Baked {
                         .collect()
                 })
                 .unwrap_or_default(),
+            springs: std::fs::read(dir.join("springs.f32"))
+                .map(|b| {
+                    read_f32s(&b)
+                        .as_chunks::<5>()
+                        .0
+                        .iter()
+                        .map(|c| c.map(f64::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
             streams,
         })
     }
 
     /// The finished cells of a window, rebuilt from the bake (all cores), as a sheet holding
     /// every baked stream.
-    #[allow(clippy::too_many_arguments)]
-    pub fn sheet(
-        &self,
-        g: &Global,
-        net: &Network,
-        lf: &Landforms,
-        sd: f64,
-        cx0: usize,
-        cy0: usize,
-        nx: usize,
-        ny: usize,
-    ) -> Sheet {
+    pub fn sheet(&self, g: &Global, net: &Network, lf: &Landforms, sd: f64, blk: Area) -> Sheet {
+        let Area { cx0, cy0, nx, ny } = blk;
         let k_of = |a: usize, b: usize| (cy0 + b - self.cy0) * self.nx + cx0 + a - self.cx0;
         let cells = par_cells(nx, ny, |a, b| {
             let k = k_of(a, b);
@@ -2152,9 +2534,15 @@ impl Baked {
             c.pan = self.pan.get(k).is_some_and(|&v| v == 1);
             c.kdry = self.pan.get(k).is_some_and(|&v| v == 2);
             c.lahar = self.pan.get(k).is_some_and(|&v| v == 3);
+            c.scree = self.pan.get(k).is_some_and(|&v| v == 12);
             c.delta = self.pan.get(k).is_some_and(|&v| v == 4);
             c.beach = self.pan.get(k).is_some_and(|&v| v == 5);
             c.trampled = self.pan.get(k).is_some_and(|&v| v == 10);
+            c.swamp = self.pan.get(k).is_some_and(|&v| v == 11);
+            c.ravine = match self.pan.get(k) {
+                Some(&v) if (13..=20).contains(&v) => v - 12,
+                _ => 0,
+            };
             c.coast = match self.pan.get(k) {
                 Some(&v) if (7..=9).contains(&v) => v - 6,
                 _ => 0,
@@ -2164,7 +2552,14 @@ impl Baked {
                 c.cap = c.e;
             }
             c.bad = self.bad.get(k).copied().unwrap_or(0);
+            c.wet = self.wet.get(k).copied().unwrap_or(0);
             c.badu = self.badu.get(k).copied().unwrap_or(super::badlands::NO_BED);
+            if let Some(&du) = self.dune.get(k) {
+                c.dune = du;
+                if du < 0.5 {
+                    c.slip = 0;
+                }
+            }
             c
         });
         let eroded = (0..nx * ny)
@@ -2181,6 +2576,48 @@ impl Baked {
             rills: self.rills.clone(),
             dolines: self.dolines.clone(),
             falls: self.falls.clone(),
+            springs: self.springs.clone(),
+        }
+    }
+}
+
+/// Smooths the borders of the ice over about 60 m: a dry cell is ice where most of the cells
+/// around it are, so ragged edges, specks of rock in the firn and specks of firn on the rock
+/// go, and the real rock islands stay. Heights stay as they are.
+fn smooth_ice(cells: &mut [CellOut], nx: usize, ny: usize) {
+    const R: i64 = 3;
+    if cells.iter().all(|c| c.ice == 0) {
+        return;
+    }
+    for _ in 0..2 {
+        let m: Vec<u8> = cells.iter().map(|c| c.ice).collect();
+        for j in R..ny as i64 - R {
+            for i in R..nx as i64 - R {
+                let k = j as usize * nx + i as usize;
+                // (far from any border: the corners of the window agree)
+                let o = |di: i64, dj: i64| m[(j + dj) as usize * nx + (i + di) as usize];
+                if cells[k].water != DRY {
+                    continue;
+                }
+                let (mut ice, mut all) = (0, 0);
+                for dj in -R..=R {
+                    for di in -R..=R {
+                        if di * di + dj * dj <= R * R + 1 {
+                            all += 1;
+                            ice += i32::from(o(di, dj) != 0);
+                        }
+                    }
+                }
+                let c = &mut cells[k];
+                if m[k] == 0 && ice * 2 > all {
+                    c.ice = 1;
+                    c.cliff = false;
+                    c.moraine = false;
+                } else if m[k] != 0 && ice * 2 < all {
+                    c.ice = 0;
+                    c.debris = false;
+                }
+            }
         }
     }
 }
@@ -2231,7 +2668,18 @@ mod tests {
         let m = 400;
         let cx0 = (best.0 * 50).saturating_sub(100).min(world - m);
         let cy0 = (best.1 * 50).saturating_sub(100).min(world - m);
-        let s = build(&g, &net, &lf, cx0, cy0, m, m, sd);
+        let s = build(
+            &g,
+            &net,
+            &lf,
+            Area {
+                cx0,
+                cy0,
+                nx: m,
+                ny: m,
+            },
+            sd,
+        );
         assert!(
             !s.streams.is_empty(),
             "{code}: no routed stream at {cx0} {cy0}"

@@ -174,7 +174,84 @@ pub fn vents(w: &World, sd: f64) -> Vec<Vent> {
         }
     }
     let n_own = v.len();
-    v.extend(post);
+    // small vents only on ground where a cone can stand and be seen (A2, Proposed): not on a
+    // steep slope (over 0.35) nor sunk in a valley (over 250 m below the ground 1.2 km
+    // around); such a vent moves to the best place within about 4 km (at worst 1.4 times
+    // these limits), its whole foot off the sea, lakes and other vents, or is left out
+    let n_own = {
+        let ground = |x: f64, y: f64| {
+            let (fx, fy) = (x / w.kmpp - 0.5, y / w.kmpp - 0.5);
+            cubic(&w.e, w.n, fx, fy) - cubic(&w.vh, w.n, fx, fy)
+        };
+        let side = w.n as f64 * w.kmpp;
+        let bad = |x: f64, y: f64| {
+            let h = 0.5;
+            let sl = hypot(
+                ground(x + h, y) - ground(x - h, y),
+                ground(x, y + h) - ground(x, y - h),
+            ) / (2.0 * h);
+            let ring = (0..8)
+                .map(|t| {
+                    let t = f64::from(t) * TAU / 8.0;
+                    ground(x + 1.2 * cos(t), y + 1.2 * sin(t))
+                })
+                .sum::<f64>()
+                / 8.0;
+            (sl / 0.35).max((ring - ground(x, y)) / 0.25)
+        };
+        let wet = |x: f64, y: f64| {
+            let (i, j) = (
+                ((x / w.kmpp) as usize).min(w.n - 1),
+                ((y / w.kmpp) as usize).min(w.n - 1),
+            );
+            w.sea[j * w.n + i] != 0 || w.lake[j * w.n + i] != 0
+        };
+        let mut keep = vec![true; n_own];
+        for i in 0..n_own {
+            if !matches!(v[i].kind, Kind::Cone) || bad(v[i].x, v[i].y) <= 1.0 {
+                continue;
+            }
+            let (mut best, mut at) = (f64::MAX, None);
+            for q in 0..60 {
+                let (rr, t) = (0.75 * f64::from(1 + q / 12), f64::from(q % 12) * TAU / 12.0);
+                let (x, y) = (v[i].x + rr * cos(t), v[i].y + rr * sin(t));
+                let r = v[i].r;
+                if x < r
+                    || y < r
+                    || x > side - r
+                    || y > side - r
+                    || (0..9).any(|t| {
+                        let (rr, t) = (if t == 8 { 0.0 } else { r }, f64::from(t) * TAU / 8.0);
+                        wet(x + rr * cos(t), y + rr * sin(t))
+                    })
+                {
+                    continue;
+                }
+                let clear = v.iter().enumerate().all(|(o, u)| {
+                    // (a big volcano is the flank a cone may sit on, not an obstacle)
+                    o == i
+                        || !keep.get(o).copied().unwrap_or(true)
+                        || matches!(u.kind, Kind::Strato | Kind::Shield | Kind::Caldera)
+                        || hypot(u.x - x, u.y - y) > u.r + v[i].r
+                });
+                let b = bad(x, y);
+                if clear && b <= 1.4 && b < best {
+                    (best, at) = (b, Some((x, y)));
+                }
+            }
+            match at {
+                Some((x, y)) => (v[i].x, v[i].y) = (x, y),
+                None => keep[i] = false,
+            }
+        }
+        let mut q = 0;
+        v.retain(|_| {
+            q += 1;
+            q > n_own || keep[q - 1]
+        });
+        v.extend(post);
+        keep.iter().filter(|&&k| k).count()
+    };
     for (i, vt) in v.iter_mut().enumerate() {
         let vi = i as f64;
         vt.id = i;
@@ -615,16 +692,8 @@ pub fn lahar_vents(vo: &Volc) -> impl Iterator<Item = &Vent> {
 /// volcanic sand whose width grows downstream (60 to 180 m, less on a dormant volcano); never
 /// on slopes over 0.3. `a` is the drainage area in cells of the detail routing. Sets the
 /// cells' lahar flag.
-#[allow(clippy::too_many_arguments)]
-pub fn lahar(
-    vo: &Volc,
-    cells: &mut [super::tile::CellOut],
-    cx0: usize,
-    cy0: usize,
-    nx: usize,
-    ny: usize,
-    a: &[f32],
-) {
+pub fn lahar(vo: &Volc, cells: &mut [super::tile::CellOut], blk: super::detail::Area, a: &[f32]) {
+    let super::detail::Area { cx0, cy0, nx, ny } = blk;
     use super::tile::{CELL_KM, DRY};
     let lv: Vec<&Vent> = lahar_vents(vo).collect();
     if lv.is_empty() {

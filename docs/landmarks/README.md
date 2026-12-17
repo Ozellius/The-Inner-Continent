@@ -2,7 +2,7 @@
 
 Ground truth for the 42 landmarks the world generator must build, taken from the Biome Atlas prototype v71 (`reference/prototypes/biomes.html`). Use it when porting world generation (M1) and whenever a generated landmark looks wrong.
 
-The full description of each landmark (where it appears, how it is built, what the map shows, the checks a port must pass) is in `LANDMARKS.md`, an export of the Claude Doc "Landmark Reference" (https://claude.ai/artifact/KR4NcNp3V5ZXawQKQpZDrk). The Claude Doc is the source of truth: re-export it after changes.
+The full description of each landmark (where it appears, how it is built, what the map shows, the checks a port must pass) is in `LANDMARKS.md`, an export of the Claude Doc "Landmark Reference" (archived Claude artifact). The Claude Doc is the source of truth: re-export it after changes.
 
 ## Files
 

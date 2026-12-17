@@ -1,5 +1,5 @@
 //! Cold features (M1 step 2c-4a): glaciers in their troughs with their moraines, cirques with
-//! tarns, and the permafrost lowland's thaw lakes, drained basins, pingos and ice-wedge polygons.
+//! and the permafrost lowland's thaw lakes, drained basins, pingos and ice-wedge polygons.
 //!
 //! Design (detail sheet table, high mountains v25 to v27, permafrost v47 to v49; Landmark
 //! Reference "Glaciers and horns", "Ice cap", "Permafrost"): old glaciers carved the valleys into
@@ -18,19 +18,19 @@
 //!
 //! Water first: rivers never move. Troughs, cirque bowls and basins only cut the ground, never
 //! below the valley floor; moraines, basin banks and pingos raise it, and every river channel is
-//! cut after them (in `tile`), so no stream is blocked. A tarn or thaw lake is kept clear of
+//! cut after them (in `tile`), so no stream is blocked. A thaw lake is kept clear of
 //! every stream and holds its water behind a bank at least half a metre above it; a meltwater
 //! lake is crossed by its stream and stands at the level the stream leaves it.
 
+use super::climate;
 use super::global::{Global, cubic};
 use super::js::{atan2, cos, hypot, sin, smoothc};
 use super::landforms::stream_distance;
-use super::noise::{fbm, h2};
+use super::noise::{fbm, h2, rid};
 use super::rivers::{self, Network, RPoint};
 use super::world::priority_flood;
 
 /// Basin kinds.
-pub const TARN: u8 = 0;
 pub const THAW: u8 = 1;
 pub const DRAINED: u8 = 2;
 /// The ice margin's profile, km: thickness √(MARGIN_K × distance from the edge) (2 τ / ρ g with
@@ -65,6 +65,9 @@ pub struct IPoint {
     /// Rubble the tongue carries (0 to 1) and the line's turn (signed, -1 to 1).
     pub load: f64,
     pub turn: f64,
+    /// The glacier's turn over 400 m each way (signed, part of a right angle, -1.3 to 1.3): a big
+    /// turn pushes up a big moraine outside.
+    pub bend: f64,
     /// Outwash gravel half-width below a snout, km (0: none).
     pub ow: f64,
     /// The ice breaks into seracs here.
@@ -93,18 +96,39 @@ pub struct Snout {
     pub h: f64,
 }
 
-/// A cirque: a bowl under a peak, open to the north.
-pub struct Cirque {
+/// An arc the glacier left when it was longer: a low ridge across the valley, grown over, with a
+/// gap where each stream runs out (user, 11 Dec).
+pub struct OldArc {
+    /// Centre of the arc, downstream direction (unit), radius km.
     pub x: f64,
     pub y: f64,
+    pub dx: f64,
+    pub dy: f64,
     pub r: f64,
-    /// Peak height and floor height, km.
-    pub pk: f64,
-    pub fl: f64,
+    /// Ridge height and half-width, km; a number of its own for its noises.
+    pub h: f64,
+    pub w: f64,
     pub id: f64,
 }
 
-/// A tarn, thaw lake, drained basin or meltwater lake: an ellipse with a flat level.
+/// A cirque: an amphitheatre at the head of a mountain valley (see `cirques`).
+pub struct Cirque {
+    pub x: f64,
+    pub y: f64,
+    /// Unit vector towards its open side.
+    pub ox: f64,
+    pub oy: f64,
+    pub r: f64,
+    /// Height of the floor at its middle and where it opens on the valley, km; a number of its
+    /// own for its noises.
+    pub fl: f64,
+    pub lip: f64,
+    pub id: f64,
+    /// How steeply the floor falls to the mouth.
+    pub fall: f64,
+}
+
+/// A thaw lake, drained basin or meltwater lake: an ellipse with a flat level.
 pub struct Basin {
     pub kind: u8,
     pub x: f64,
@@ -117,11 +141,29 @@ pub struct Basin {
     pub level: f64,
     /// Pingo height km (0: none), drained basins only.
     pub pingo: f64,
+    /// The shore's look, thaw lakes and drained basins only (review B3, Proposed): 0 plain,
+    /// ORIENTED, LOBED or RAGGED.
+    pub look: u8,
 }
+
+/// How high the ground stands over a cirque's floor on its closed sides, at least, km.
+const CIRQUE_WALL: f64 = 0.28;
+/// How high it stands on average round its head, at least, km: a real landmark.
+const CIRQUE_HEAD: f64 = 0.42;
+/// The least distance between two cirques, km.
+const CIRQUE_APART: f64 = 6.0;
+
+/// Thaw-lake looks: long ovals on one axis; round lakes with scalloped shores, often merged
+/// in clusters; ragged rock-basin lakes with islands, on crystalline ground.
+const ORIENTED: u8 = 1;
+const LOBED: u8 = 2;
+const RAGGED: u8 = 3;
 
 pub struct Cold {
     pub lines: Vec<ILine>,
     pub snouts: Vec<Snout>,
+    /// Old moraine arcs down the valley from today's glaciers.
+    pub olds: Vec<OldArc>,
     /// Medial moraines: debris bands on the ice below glacier junctions.
     pub medials: Vec<Vec<[f64; 2]>>,
     pub cirques: Vec<Cirque>,
@@ -138,11 +180,14 @@ pub struct Cold {
     trough_g: Vec<f32>,
     /// 100 m field: distance to today's ice, km, for the cover (firn counted 150 m nearer).
     ice_d: Vec<f32>,
+    /// 100 m field: the highest point of the nearest glacier, km (far above when none is near).
+    ice_top: Vec<f32>,
     sd: f64,
     nt: usize,
     lindex: Vec<Vec<u32>>,
     mindex: Vec<Vec<u32>>,
     sindex: Vec<Vec<u32>>,
+    oindex: Vec<Vec<u32>>,
     cindex: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
 }
@@ -159,14 +204,21 @@ pub struct CAt {
     pub surf: f64,
     /// On a moraine ridge (raised by more than 1.5 m); on a debris band on the ice.
     pub moraine: bool,
+    /// How thick the rubble lies, 0 to 1: none beside the upper glacier, thin where the ice
+    /// follows the slope, thick where it pushes the land (user, 11 Dec).
+    pub rub: f64,
+    /// How much the ice has pushed the ground up here, km.
+    pub push: f64,
     pub debris: bool,
     /// On the outwash gravel below a snout.
     pub outwash: bool,
-    /// In a tarn, thaw lake or meltwater lake: its level.
+    /// In a thaw lake or meltwater lake: its level.
     pub pond: Option<f64>,
     /// On a drained basin floor; on ice-wedge polygon ground.
     pub drained: bool,
     pub polygons: bool,
+    /// Where a cirque cuts the ground.
+    pub cirque: bool,
 }
 
 // ---- tunable values (Proposed, Claude, 5 Dec; the Atlas values converted to km²) ----
@@ -198,8 +250,12 @@ const RUN_K: f64 = 1.2;
 const RUN_MAX: f64 = 8.0;
 /// How much wider the snout's lobe is than the tongue, at its very end.
 const SNOUT_LOBE: f64 = 0.6;
+/// How far down the valley the old moraine arcs reach, km.
+const OLD_FAR: f64 = 7.0;
 /// The convex front: the ice thins to nothing over its last stretch, km.
 const FRONT_L: f64 = 0.2;
+/// How far beside a tongue its moraines reach, km.
+const NEAR_ICE: f64 = 0.42;
 /// How much faster today's ice melts outside the last cold age's glaciers (world sheet `ice`),
 /// °C: today's glaciers stay inside the old ones.
 const OUTSIDE_OLD: f64 = 3.0;
@@ -295,11 +351,6 @@ fn run_max(peak: f64) -> f64 {
     (RUN_K * peak.max(0.0).powf(0.6)).clamp(0.15, RUN_MAX)
 }
 
-/// The last cold age's ice thickness from its flux, km (today's law, without the snout cut).
-fn old_thick(fp: f64) -> f64 {
-    (4.0 + 3.2 * (fp / C20).powf(0.35)).min(150.0) / 1000.0
-}
-
 fn tongue(ft: f64) -> (f64, f64) {
     let i = ft / C20;
     let wd = WD_K * ft.max(1e-6).powf(0.3);
@@ -327,9 +378,11 @@ fn reach(p: &IPoint) -> f64 {
     };
     // the snout: in a valley it narrows a little to a rounded end; it spreads into a lobe only
     // where the ground opens beside it (a piedmont, a broad valley floor)
-    let end = smoothc(SNOUT_L, 0.0, p.de);
+    // (over a longer stretch the wider it is)
+    let end = smoothc(SNOUT_L.max(2.0 * p.wd), 0.0, p.de);
+    let thin = 0.3 + 0.25 * smoothc(0.3, 0.7, p.wd);
     let op = smoothc(0.4, 0.9, p.op);
-    r * (1.0 + end * (SNOUT_LOBE * op - 0.3 * (1.0 - op)))
+    r * (1.0 + end * (SNOUT_LOBE * op - thin * (1.0 - op)))
 }
 
 impl Cold {
@@ -337,6 +390,7 @@ impl Cold {
         Cold {
             lines: Vec::new(),
             snouts: Vec::new(),
+            olds: Vec::new(),
             medials: Vec::new(),
             cirques: Vec::new(),
             basins: Vec::new(),
@@ -346,11 +400,13 @@ impl Cold {
             ice_g: Vec::new(),
             trough_g: Vec::new(),
             ice_d: Vec::new(),
+            ice_top: Vec::new(),
             sd: 0.0,
             nt,
             lindex: vec![Vec::new(); nt * nt],
             mindex: vec![Vec::new(); nt * nt],
             sindex: vec![Vec::new(); nt * nt],
+            oindex: vec![Vec::new(); nt * nt],
             cindex: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
         }
@@ -368,14 +424,18 @@ impl Cold {
             return -99.0;
         }
         let p = field(g, &g.p, x, y);
-        // prototype eLxy: -4.5 °C, far colder on cold lowlands (no glaciers on continental
-        // plains), colder in dry lands, warmer on shaded slopes, a broad regional swing
-        let line = -4.5 - 14.0 * lowland(g, x, y) - 5.0 * smoothc(1500.0, 300.0, p)
-            + 1.1 * field(g, &self.asp, x, y)
-            + 3.6 * (fbm(x / 2.1, y / 2.1, self.sd + 801.0, 2) - 0.5);
+        // prototype eLxy: far colder on cold lowlands (no glaciers on continental plains),
+        // warmer on shaded slopes, a broad regional swing; by the yearly rain and snow (user,
+        // 11 Dec, after real glaciers): mild under heavy snow, very cold in dry lands
+        let line = climate::snow_line(p) - 14.0 * lowland(g, x, y)
+            + climate::SHADE * field(g, &self.asp, x, y)
+            + 2.0 * climate::SWING * (fbm(x / 2.1, y / 2.1, self.sd + 3309.0, 2) - 0.5);
+        // (together the shade, the hollows and the swing lower the snow line by 500 m at most,
+        // as on real mountains; they reached 750 m and left glaciers among the woods: user,
+        // 17 Dec, "a bit low")
         // hollows hold more snow
         let hol = (field(g, &self.hol, x, y) / 0.03).clamp(-0.6, 1.0);
-        line + 2.0 * hol - temp(g, x, y, e)
+        line + climate::HOLLOW * hol - temp(g, x, y, e)
     }
 
     /// Length of today's glacier tongues, km.
@@ -394,15 +454,14 @@ impl Cold {
             .sum()
     }
 
-    /// Snouts, cirques, tarns, thaw lakes, drained basins, pingos, meltwater lakes, medial
+    /// Snouts, cirques, thaw lakes, drained basins, pingos, meltwater lakes, medial
     /// moraines.
-    pub fn counts(&self) -> [usize; 8] {
+    pub fn counts(&self) -> [usize; 7] {
         let n = |k: u8| self.basins.iter().filter(|b| b.kind == k).count();
         let pingos = self.basins.iter().filter(|b| b.pingo > 0.0).count();
         [
             self.snouts.len(),
             self.cirques.len(),
-            n(TARN),
             n(THAW),
             n(DRAINED),
             pingos,
@@ -423,6 +482,16 @@ impl Cold {
 }
 
 impl Cold {
+    /// How far ground at height e stands above the top of the nearest glacier, km (far below 0
+    /// where there is none).
+    pub fn above_ice(&self, g: &Global, x: f64, y: f64, e: f64) -> f64 {
+        if self.ice_top.is_empty() {
+            return -9.0;
+        }
+        let gk = g.m / 1000.0;
+        e - super::cover::lin(&self.ice_top, g.n, x / gk - 0.5, y / gk - 0.5)
+    }
+
     /// Distance from (x, y) to today's ice, km (9 in a world without cold features).
     pub fn ice_dist(&self, g: &Global, x: f64, y: f64) -> f64 {
         if self.ice_d.is_empty() {
@@ -438,6 +507,106 @@ fn dome_at(c: &Cold, g: &Global, x: f64, y: f64) -> f64 {
     let gk = g.m / 1000.0;
     cubic(&c.dome, g.n, x / gk - 0.5, y / gk - 0.5).max(0.0)
 }
+
+/// Tundra relief (review D7, user 13 Dec with seven tundra maps; values Proposed), km added
+/// to the eroded ground of permafrost country, and whether its contours are drawn every 5 m.
+/// On gentle frozen slopes: dense branching gullies cut a few metres deep, so the contours
+/// run crenulated, with 5 m contours on the gentlest ground. On ice-scoured crystalline
+/// ground: low streamlined ridges all one way, 0.6 to 1.5 km long and up to about 14 m high.
+/// Never under or beside the ice, nor on slopes steeper than about 8 %. Lakes keep their own
+/// levels (set after). Third: a mark on the ground, `BLOWOUT`, `SNOWBED` or 0.
+pub fn tundra(c: &Cold, g: &Global, x: f64, y: f64) -> (f64, bool, u8) {
+    if c.hol.is_empty() {
+        return (0.0, false, 0);
+    }
+    let tm = temp(g, x, y, height(g, x, y));
+    let pf = smoothc(-1.5, -5.0, tm) * smoothc(0.6, 0.25, field(g, &g.relief, x, y));
+    if pf <= 0.0 {
+        return (0.0, false, 0);
+    }
+    // (gentle ground only: on steep slopes the gullies would only crowd the contours)
+    let (ex, ey) = grad(g, x, y, 0.1);
+    let k = pf * smoothc(0.1, 0.5, c.ice_dist(g, x, y)) * smoothc(0.08, 0.04, hypot(ex, ey));
+    if k <= 0.0 {
+        return (0.0, false, 0);
+    }
+    let sd = c.sd;
+    // scoured where the rock is crystalline, read over about 1.5 km (as the ragged lakes)
+    let gk = g.m / 1000.0;
+    let crys = (0..9)
+        .filter(|&s| {
+            let (u, v) = (
+                x + 0.75 * ((s % 3) as f64 - 1.0),
+                y + 0.75 * ((s / 3) as f64 - 1.0),
+            );
+            let (ci, cj) = (
+                ((u / gk).max(0.0) as usize).min(g.n - 1),
+                ((v / gk).max(0.0) as usize).min(g.n - 1),
+            );
+            g.lith[cj * g.n + ci] == super::v2::CRYSTALLINE
+        })
+        .count() as f64
+        / 9.0;
+    let sc = smoothc(0.35, 0.75, crys);
+    // dense branching gullies cut into the gentle slopes (thaw erosion of frozen silt and
+    // sand): narrow V-notches, 4 to 9 m deep, at three spacings (about 600, 250 and 100 m)
+    // that join one another; on the flat itself there is nothing to cut (user maps 13 Dec)
+    let sl = hypot(ex, ey);
+    let wx = x + 0.12 * (fbm(x / 0.5, y / 0.5, sd + 2926.0, 2) - 0.5);
+    let wy = y + 0.12 * (fbm(x / 0.5, y / 0.5, sd + 2927.0, 2) - 0.5);
+    let line = |q: f64, s: f64, w: f64| {
+        let r = 1.0 - (2.0 * super::noise::vn(wx / q, wy / q, sd + s) - 1.0).abs();
+        smoothc(1.0 - w, 1.0, r)
+    };
+    let (g1, g2, g3) = (
+        line(0.6, 2921.0, 0.1),
+        line(0.25, 2922.0, 0.12),
+        line(0.1, 2928.0, 0.14),
+    );
+    let gul = g1.max(0.75 * g2).max(0.45 * g3);
+    let gullies = -0.008
+        * gul
+        * smoothc(0.004, 0.02, sl)
+        * (0.6 + 0.8 * fbm(x / 2.0, y / 2.0, sd + 2929.0, 2));
+    // streamlined ridges along the old ice's flow
+    let ang = h2(3.0, 5.0, sd + 2923.0) * std::f64::consts::PI
+        + 0.35 * (fbm(x / 12.0, y / 12.0, sd + 2924.0, 2) - 0.5);
+    let (u, w) = (x * cos(ang) + y * sin(ang), -x * sin(ang) + y * cos(ang));
+    let n = fbm(u / 0.9, w / 0.16, sd + 2925.0, 3);
+    let ridges = 0.014 * smoothc(0.5, 0.78, n);
+    // marks (user maps 13 Dec, Proposed): late snow lying on in short pieces of the narrow
+    // gullies where the summers are cold, longest on north-facing ground; pale sand blowouts on the shoulders
+    // by the gully heads, in some regions of soft ground only
+    let north = field(g, &c.asp, x, y);
+    let mark = if k > 0.3
+        && sc < 0.5
+        && g2.max(g3) > 0.8
+        && sl > 0.008
+        && tm + 2.0 * north < -4.0
+        && fbm(x / 0.15, y / 0.15, sd + 2934.0, 2) > 0.56
+    {
+        SNOWBED
+    } else if k > 0.4
+        && sc < 0.5
+        && (0.08..0.5).contains(&gul)
+        && sl > 0.004
+        && fbm(x / 8.0, y / 8.0, sd + 2933.0, 2) > 0.52
+        && fbm(x / 0.35, y / 0.35, sd + 2932.0, 3) > 0.64
+    {
+        BLOWOUT
+    } else {
+        0
+    };
+    (
+        k * ((1.0 - sc) * gullies + sc * ridges),
+        k > 0.5 && sc < 0.5 && hypot(ex, ey) < 0.03,
+        mark,
+    )
+}
+
+/// Tundra marks (`tundra`): a sand blowout; late snow in a gully.
+pub const BLOWOUT: u8 = 1;
+pub const SNOWBED: u8 = 2;
 
 /// A lake under firn: the snow outlasts the summer at its level (the ice lies flat at the
 /// basin's rim).
@@ -507,13 +676,14 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     let mut order: Vec<usize> = (0..nn).filter(|&k| g.sea[k] == 0).collect();
     order.sort_by(|&a, &b| g.e[b].total_cmp(&g.e[a]).then(a.cmp(&b)));
     let cell_a = gk * gk;
-    let route = |cool: f64, outside: f64| {
+    let route = |cool: f64, outside: f64, pass: &[f64]| {
         let mut f = vec![0f64; nn];
         let mut top = vec![f64::MIN; nn];
         let mut peak = vec![0f64; nn];
         // distance run below the snow line along the biggest feeder, km, and that feeder's flux
         let mut run = vec![0f64; nn];
         let mut best = vec![0f64; nn];
+        let mut stop = vec![0f64; nn];
         for &k in &order {
             let d = def[k] + cool - outside * (1.0 - smoothc(0.15, 0.5, f64::from(g.ice[k])));
             if d > 0.0 {
@@ -526,8 +696,15 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             }
             f[k] = f[k].max(0.0);
             peak[k] = peak[k].max(f[k]);
-            // a glacier ends a little below its snow line, further the more ice it carries
-            if run[k] > run_max(peak[k]) {
+            // a glacier ends a little below its snow line, further the more ice it carries (one
+            // that joins another just below runs on to `pass` km of its end)
+            if !pass.is_empty() && pass[k] > 0.0 {
+                run[k] = run[k].min(run_max(peak[k]) - pass[k]);
+                f[k] = f[k].max(0.15 * peak[k]);
+            }
+            // (or where the last of a fair glacier melts)
+            if run[k] > run_max(peak[k]) || f[k] <= 0.0 && peak[k] > 0.5 {
+                stop[k] = run_max(peak[k]);
                 f[k] = 0.0;
             }
             let dn = g.down[k];
@@ -543,10 +720,34 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 peak[dn] = peak[dn].max(peak[k]);
             }
         }
-        (f, top, peak)
+        (f, top, peak, stop)
     };
-    let (ft, top, peak) = route(0.0, OUTSIDE_OLD);
-    let (fp, _, _) = route(PAST_COOL, 0.0);
+    // a glacier that would stop just above another lying in its valley runs on into it (user,
+    // 11 Dec: no cliff of ice above the glacier below), by up to 2.5 km
+    let (f0, _, _, stop) = route(0.0, OUTSIDE_OLD, &[]);
+    let mut pass = vec![0f64; nn];
+    for (k, &long) in stop.iter().enumerate() {
+        if long <= 0.0 {
+            continue;
+        }
+        let (mut q, mut gone, mut way) = (k, 0.0, vec![k]);
+        while gone < (0.6 * long).min(2.5) && g.down[q] >= 0 && g.lake[q] == 0 {
+            let d = g.down[q] as usize;
+            let (a, b) = (xy(q), xy(d));
+            gone += hypot(b.0 - a.0, b.1 - a.1);
+            way.push(d);
+            q = d;
+            if f0[q] >= TMIN {
+                // (and ends a little below the junction)
+                for &w in &way {
+                    pass[w] = 0.08 * long;
+                }
+                break;
+            }
+        }
+    }
+    let (ft, top, peak, _) = route(0.0, OUTSIDE_OLD, &pass);
+    let (fp, _, _, _) = route(PAST_COOL, 0.0, &[]);
 
     // ---- the ice lines: every valley either ice ran down, traced like the rivers ----
     let fz = priority_flood(&g.e, &g.sea, n);
@@ -650,7 +851,18 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             let r = reach(&p);
             let side = |s: f64| height(g, p.x + nx * s * 0.9 * r, p.y + ny * s * 0.9 * r);
             let room = side(1.0).min(side(-1.0)) - p.z;
-            pts[i].th = p.th.min((0.7 * room).max(0.004));
+            // (a big glacier stays whole over the lip of a hanging valley: an icefall, not a gap
+            // of bare rock)
+            let least = 0.004f64.max(0.35 * p.th * smoothc(0.5, 3.0, p.ft));
+            pts[i].th = p.th.min((0.7 * room).max(least));
+        }
+        // (and its thickness changes smoothly down the valley)
+        let th: Vec<f64> = pts.iter().map(|p| p.th).collect();
+        for i in 0..m {
+            let r = 8.min(i).min(m - 1 - i);
+            if th[i - r..=i + r].iter().all(|&v| v > 0.0) {
+                pts[i].th = th[i - r..=i + r].iter().sum::<f64>() / (2 * r + 1) as f64;
+            }
         }
         // the turn over 100 m each way (outside of a bend: more rubble)
         for i in 0..m {
@@ -738,7 +950,9 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     de += hypot(l[i + 1].x - l[i].x, l[i + 1].y - l[i].y);
                 }
                 l[i].de = de;
-                l[i].th *= smoothc(0.0, FRONT_L, de).powf(0.5).max(0.15);
+                l[i].th *= smoothc(0.0, FRONT_L.max(1.6 * l[i].wd), de)
+                    .powf(0.5)
+                    .max(0.15);
                 l[i].s = l[i].z + l[i].th;
             }
             // ease into the trunk at a junction
@@ -761,6 +975,87 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 if l[i].th > 0.0 && l[i + 1].th > 0.0 && l[i].s < l[i + 1].s {
                     l[i].s = l[i + 1].s;
                 }
+            }
+        }
+    }
+
+    // ---- big turns, read 400 m up and down the glacier, across junctions (up the biggest
+    // feeder) ----
+    {
+        let up = |lines: &[ILine], li: usize, i: usize| -> Option<(usize, usize)> {
+            if i > 0 {
+                return Some((li, i - 1));
+            }
+            ends.get(&key(&lines[li].pts[0]))?
+                .iter()
+                .map(|&l| (l, lines[l].pts.len().saturating_sub(2)))
+                .max_by(|a, b| {
+                    lines[a.0].pts[a.1]
+                        .ft
+                        .total_cmp(&lines[b.0].pts[b.1].ft)
+                        .then(b.0.cmp(&a.0))
+                })
+        };
+        let mut bends: Vec<Vec<f64>> = Vec::new();
+        for li in 0..c.lines.len() {
+            let mut v = vec![0.0; c.lines[li].pts.len()];
+            for (i, v) in v.iter_mut().enumerate() {
+                let p = c.lines[li].pts[i];
+                if p.th <= 0.0 {
+                    continue;
+                }
+                let (mut a, mut b) = ((li, i), (li, i));
+                for _ in 0..20 {
+                    if let Some(q) =
+                        up(&c.lines, a.0, a.1).filter(|q| c.lines[q.0].pts[q.1].th > 0.0)
+                    {
+                        a = q;
+                    }
+                    // (a side glacier's turn into the trunk at its end does not count)
+                    if let Some(q) = next(&c.lines, b.0, b.1)
+                        .filter(|q| q.0 == b.0 || up(&c.lines, q.0, 0).is_some_and(|u| u.0 == b.0))
+                    {
+                        b = q;
+                    }
+                }
+                let (a, b) = (c.lines[a.0].pts[a.1], c.lines[b.0].pts[b.1]);
+                let (ux, uy, wx, wy) = (p.x - a.x, p.y - a.y, b.x - p.x, b.y - p.y);
+                if hypot(ux, uy) > 0.2 && hypot(wx, wy) > 0.2 {
+                    *v = (atan2(ux * wy - uy * wx, ux * wx + uy * wy)
+                        / std::f64::consts::FRAC_PI_2)
+                        .clamp(-1.3, 1.3);
+                }
+            }
+            // (changing smoothly along the glacier)
+            let n = v.len();
+            bends.push(
+                (0..n)
+                    .map(|i| {
+                        let (a, b) = (i.saturating_sub(6), (i + 6).min(n - 1));
+                        v[a..=b].iter().sum::<f64>() / (b - a + 1) as f64
+                    })
+                    .collect(),
+            );
+        }
+        for (l, v) in c.lines.iter_mut().zip(bends) {
+            for (p, b) in l.pts.iter_mut().zip(v) {
+                p.bend = b;
+            }
+            // (so does its rubble: where a line joins another its first points know no head wall,
+            // which would leave a gap across the moraine)
+            let n = l.pts.len();
+            let over =
+                |v: &[f64], i: usize, r: usize| (i.saturating_sub(r), (i + r + 1).min(v.len()));
+            let raw: Vec<f64> = l.pts.iter().map(|p| p.load).collect();
+            let full: Vec<f64> = (0..n)
+                .map(|i| {
+                    let (a, b) = over(&raw, i, 4);
+                    raw[a..b].iter().copied().fold(0.0, f64::max)
+                })
+                .collect();
+            for (i, p) in l.pts.iter_mut().enumerate() {
+                let (a, b) = over(&full, i, 4);
+                p.load = full[a..b].iter().sum::<f64>() / (b - a) as f64;
             }
         }
     }
@@ -838,9 +1133,14 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         // the first ground clear of the ice
         let (x0, y0) = (s.x + dx * s.wd, s.y + dy * s.wd);
         let (gx, gy) = grad(g, x0 + dx * 0.06, y0 + dy * 0.06, 0.05);
-        let lake = h2(si as f64, 3.0, sd + 861.0) < 0.45 && hypot(gx, gy) < 0.3;
+        let lake = h2(si as f64, 3.0, sd + 861.0) < 0.75 && hypot(gx, gy) < 0.3;
+        let big = 1.0 + 1.5 * h2(si as f64, 4.0, sd + 863.0);
         let (cx, cy, rl) = if lake {
-            (x0 + dx * wdk * 0.8, y0 + dy * wdk * 0.8, wdk * 0.85)
+            (
+                x0 + dx * wdk * 0.8 * big,
+                y0 + dy * wdk * 0.8 * big,
+                wdk * 0.85 * big,
+            )
         } else {
             (x0, y0, wdk * 0.7)
         };
@@ -875,13 +1175,64 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 x: cx,
                 y: cy,
                 a: rl,
-                b: rl * 0.85,
+                b: rl * (0.55 + 0.35 * h2(si as f64, 5.0, sd + 865.0)),
                 ang: atan2(dy, dx),
                 level: pt(out).z,
                 pingo: 0.0,
+                look: 0,
             });
             let rb = rl * 1.5;
             mark(&mut c.bindex, nt, q, [cx - rb, cy - rb, cx + rb, cy + rb]);
+        }
+        // the arcs left when the glacier was longer: one to three down the valley, at uneven
+        // distances, the far ones older and lower
+        let (mut far, mut k, mut cur) = (0.0, 0, path[0]);
+        let r1 = |q: f64| h2(si as f64 * 7.0 + q, 11.0, sd + 1860.0);
+        let mut want = 0.45 + 0.9 * r1(1.0);
+        while k < 3 {
+            let Some(nx) = next(&c.lines, cur.0, cur.1) else {
+                break;
+            };
+            let (a, b) = (pt(cur), pt(nx));
+            far += hypot(b.x - a.x, b.y - a.y);
+            cur = nx;
+            // (only down the valley the old ice filled, on land today's ice left)
+            if far > OLD_FAR || b.wt <= 0.0 || b.fp < PMIN {
+                break;
+            }
+            if far < want || b.th > 0.0 {
+                continue;
+            }
+            let q = k as f64 * 10.0;
+            want = far + 0.7 + 1.8 * r1(q + 2.0);
+            k += 1;
+            // (nor two glaciers' arcs at one place)
+            if r1(q + 3.0) < 0.2
+                || c.olds
+                    .iter()
+                    .any(|o| hypot(o.x + o.dx * o.r - b.x, o.y + o.dy * o.r - b.y) < 0.5)
+            {
+                continue;
+            }
+            let l = hypot(b.x - a.x, b.y - a.y).max(1e-9);
+            let (ux, uy) = ((b.x - a.x) / l, (b.y - a.y) / l);
+            let r = (b.wt * (0.4 + 0.6 * r1(q + 4.0))).clamp(0.16, 1.0);
+            let h = (0.012 + 0.034 * r1(q + 5.0)) * (0.6 + 0.4 * load) * (1.0 - 0.2 * k as f64);
+            let w = 0.04 + 0.06 * r1(q + 6.0);
+            let (ox, oy) = (b.x - ux * r, b.y - uy * r);
+            let id = c.olds.len() as u32;
+            c.olds.push(OldArc {
+                x: ox,
+                y: oy,
+                dx: ux,
+                dy: uy,
+                r,
+                h,
+                w,
+                id: f64::from(id),
+            });
+            let rb = r + w + 0.15;
+            mark(&mut c.oindex, nt, id, [ox - rb, oy - rb, ox + rb, oy + rb]);
         }
         // the meltwater spreads gravel over the floor below
         for (j, &(lj, pj)) in path.iter().enumerate().skip(1).take(45) {
@@ -1010,7 +1361,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     // the lines by tile
     for (li, l) in c.lines.iter().enumerate() {
         for p in &l.pts {
-            let e = p.wt.max(reach(p) + 0.2).max(p.ow) + 0.02;
+            let e = p.wt.max(reach(p) + NEAR_ICE).max(p.ow) + 0.02;
             mark(
                 &mut c.lindex,
                 nt,
@@ -1074,120 +1425,8 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
         c.dome = box_blur(&add, 2).iter().map(|&v| v as f32).collect();
     }
 
-    // ---- cirques under cold peaks, open to the north, with tarns ----
+    cirques(&mut c, g, net, &e64, nt, sd);
     let land = |x: f64, y: f64| x > 0.6 && y > 0.6 && x < size - 0.6 && y < size - 0.6;
-    let rad = (0.8 / gk).round() as i64;
-    let mut cand: Vec<(f64, usize)> = Vec::new();
-    for j in 0..n as i64 {
-        for i in 0..n as i64 {
-            let k = (j as usize) * n + i as usize;
-            if g.sea[k] != 0 || g.lake[k] != 0 {
-                continue;
-            }
-            let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
-            let tpk = temp(g, x, y, e64[k]);
-            let k_c = smoothc(3.0, -1.0, tpk) * smoothc(0.3, 0.7, field(g, &g.relief, x, y));
-            if k_c < 0.1 || !land(x, y) {
-                continue;
-            }
-            let mut top = true;
-            'p: for b in (j - rad).max(0)..=(j + rad).min(n as i64 - 1) {
-                for a in (i - rad).max(0)..=(i + rad).min(n as i64 - 1) {
-                    if g.e[b as usize * n + a as usize] > g.e[k] {
-                        top = false;
-                        break 'p;
-                    }
-                }
-            }
-            if top {
-                cand.push((k_c, k));
-            }
-        }
-    }
-    for (k_c, k) in cand {
-        let (px, py) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
-        let id = c.cirques.len() as f64;
-        let hh = h2(px * 7.1, py * 3.3, sd + 810.0);
-        if hh > 0.3 + 0.7 * k_c {
-            continue;
-        }
-        let r = 0.3 + 0.25 * h2(px, py, sd + 811.0);
-        let cx = px + (h2(px, py, sd + 812.0) - 0.5) * 0.15;
-        let cy = py - r * 0.75;
-        let relief = field(g, &g.relief, px, py);
-        let pk = e64[k];
-        // the bowl opens to the north: its floor is never below the lowest ground of its
-        // northern lip, so it drains out that way and is not a pit
-        let mut lip = f64::MAX;
-        for s in 0..9 {
-            let t = -std::f64::consts::PI * (0.15 + 0.7 * s as f64 / 8.0);
-            lip = lip.min(height(
-                g,
-                cx + 1.3 * r * cos(t),
-                cy + 1.3 * r * 0.55f64.recip() * sin(t),
-            ));
-        }
-        let fl = (pk - relief * 0.4 * k_c).max(lip + 0.004);
-        if pk - fl < 0.08 || pk - lip < 0.15 {
-            continue;
-        }
-        if stream_distance(net, cx, cy, 1.0) < r * 1.3
-            || water_near(g, cx, cy, r * 1.3)
-            || c.cirques
-                .iter()
-                .any(|o| hypot(o.x - cx, o.y - cy) < o.r + r)
-        {
-            continue;
-        }
-        let q = c.cirques.len() as u32;
-        c.cirques.push(Cirque {
-            x: cx,
-            y: cy,
-            r,
-            pk,
-            fl,
-            id,
-        });
-        let rb = r * 2.0;
-        mark(&mut c.cindex, nt, q, [cx - rb, cy - rb, cx + rb, cy + rb]);
-        // a tarn in the floor, below the lowest point of its rim
-        let ci = c.cirques.last().unwrap();
-        let (tx, ty) = (cx, cy + r * 0.1);
-        let a = r * 0.28 * (1.0 + 0.4 * h2(px, py, sd + 813.0));
-        let b = r * 0.2;
-        let ang = h2(px, py, sd + 814.0) * std::f64::consts::PI;
-        let mut rim = f64::MAX;
-        for s in 0..16 {
-            let t = s as f64 / 16.0 * std::f64::consts::TAU;
-            let (u, v) = (1.1 * a * cos(t), 1.1 * b * sin(t));
-            let (x, y) = (
-                tx + u * cos(ang) - v * sin(ang),
-                ty + u * sin(ang) + v * cos(ang),
-            );
-            let e0 = height(g, x, y);
-            rim = rim.min(cut(bowl(ci, x, y, sd), e0));
-        }
-        // a cirque still holding ice has no tarn
-        let level = rim - 0.0008;
-        if at(&c, g, tx, ty, level, f64::MIN, 0.0).ice > 0
-            || at(&c, g, tx, ty, height(g, tx, ty), f64::MIN, 0.0).ice > 0
-        {
-            continue;
-        }
-        let q = c.basins.len() as u32;
-        c.basins.push(Basin {
-            kind: TARN,
-            x: tx,
-            y: ty,
-            a,
-            b,
-            ang,
-            level,
-            pingo: 0.0,
-        });
-        let rb = a * 1.5;
-        mark(&mut c.bindex, nt, q, [tx - rb, ty - rb, tx + rb, ty + rb]);
-    }
 
     // ---- distance to today's ice (tongues to their reach, firn where the snow outlasts the
     // summer on gentle ground), for the cover: no forest at a glacier's edge ----
@@ -1260,117 +1499,476 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             dist[k] = v;
         }
     }
+    c.ice_top = ice_tops(&dist, &e64, n, gk);
     c.ice_d = dist.iter().map(|&v| v.clamp(-0.15, 9.0) as f32).collect();
 
     // ---- thaw lakes on flat permafrost, aligned on one axis; some drained, with pingos ----
-    let axis = h2(1.0, 2.0, sd + 820.0) * std::f64::consts::PI;
-    let l = 0.45;
-    let m = (size / l).ceil() as i64;
-    for q in 0..m * m {
-        let (i, j) = ((q % m) as f64, (q / m) as f64);
-        let x = (i + h2(i, j, sd + 821.0)) * l;
-        let y = (j + h2(i, j, sd + 822.0)) * l;
-        if !land(x, y) {
-            continue;
-        }
-        let pf = smoothc(-1.5, -5.0, temp(g, x, y, height(g, x, y)))
-            * smoothc(0.6, 0.25, field(g, &g.relief, x, y));
-        let (ex, ey) = grad(g, x, y, 0.1);
-        if pf < 0.4 || hypot(ex, ey) > 0.02 || h2(i, j, sd + 823.0) > 0.6 * pf {
-            continue;
-        }
-        let hs = h2(i, j, sd + 824.0);
-        let a = 0.06 + 0.2 * hs * hs;
-        let b = a * (0.45 + 0.25 * h2(i, j, sd + 825.0));
-        let ang = axis + 0.3 * (h2(i, j, sd + 826.0) - 0.5);
-        // none under today's ice or firn, nor at its edge
-        let iced = (0..9).any(|s| {
-            let (u, v) = if s == 8 {
-                (x, y)
+    let axis = h2(1.0, 2.0, sd + 3311.0) * std::f64::consts::PI;
+    // (a second, finer pass in lake country: many small lakes crowd the lowland between the
+    // others, review D7 with the user's maps of 13 Dec, Proposed; its cells hash apart from
+    // the first pass's)
+    for pass in 0..2 {
+        let l = if pass == 0 { 0.45 } else { 0.2 };
+        let m = (size / l).ceil() as i64;
+        for q in 0..m * m {
+            let (i0, j0) = ((q % m) as f64, (q / m) as f64);
+            let (i, j) = (i0 + 10000.0 * pass as f64, j0);
+            let x = (i0 + h2(i, j, sd + 821.0)) * l;
+            let y = (j0 + h2(i, j, sd + 822.0)) * l;
+            if !land(x, y) {
+                continue;
+            }
+            let pf = smoothc(-1.5, -5.0, temp(g, x, y, height(g, x, y)))
+                * smoothc(0.6, 0.25, field(g, &g.relief, x, y));
+            let (ex, ey) = grad(g, x, y, 0.1);
+            let keep = if pass == 0 {
+                0.6 * pf
             } else {
-                let t = s as f64 / 8.0 * std::f64::consts::TAU;
-                (x + (a + 0.12) * cos(t), y + (a + 0.12) * sin(t))
+                // (in clumps and gaps of about 1.5 km, not evenly spread)
+                0.95 * pf
+                    * smoothc(0.5, 0.62, fbm(x / 9.0, y / 9.0, sd + 2931.0, 2))
+                    * smoothc(0.25, 0.5, fbm(x / 1.5, y / 1.5, sd + 2935.0, 3))
             };
-            c.ice_dist(g, u, v) < 0.08 || frozen(&c, g, u, v, height(g, u, v))
-        });
-        if iced
-            || stream_distance(net, x, y, 1.0) < 0.04 + 1.0 * a
-            || water_near(g, x, y, a + 0.12)
-            || c.basins
-                .iter()
-                .rev()
-                .take(400)
-                .any(|o| hypot(o.x - x, o.y - y) < 1.1 * (o.a + a))
-        {
-            continue;
+            if pf < 0.4 || hypot(ex, ey) > 0.02 || h2(i, j, sd + 823.0) > keep {
+                continue;
+            }
+            let hs = h2(i, j, sd + 824.0);
+            // (the look of the lake field, by region: ragged where the rock around is mostly
+            // crystalline, otherwise oriented on about a third of the ground, lobed on the rest)
+            let gk = g.m / 1000.0;
+            let crys = (0..9)
+                .filter(|&s| {
+                    let (u, v) = (
+                        x + 1.5 * ((s % 3) as f64 - 1.0),
+                        y + 1.5 * ((s / 3) as f64 - 1.0),
+                    );
+                    let (ci, cj) = (
+                        ((u / gk).max(0.0) as usize).min(g.n - 1),
+                        ((v / gk).max(0.0) as usize).min(g.n - 1),
+                    );
+                    g.lith[cj * g.n + ci] == super::v2::CRYSTALLINE
+                })
+                .count();
+            let look = if crys >= 5 {
+                RAGGED
+            } else if fbm(x / 8.0, y / 8.0, sd + 870.0, 2) > 0.56 {
+                ORIENTED
+            } else {
+                LOBED
+            };
+            let hb = h2(i, j, sd + 825.0);
+            let (a, b, ang) = match look {
+                ORIENTED => {
+                    let a = 1.25 * (0.06 + 0.2 * hs * hs);
+                    (
+                        a,
+                        a * (0.3 + 0.2 * hb),
+                        axis + 0.12 * (h2(i, j, sd + 826.0) - 0.5),
+                    )
+                }
+                LOBED => {
+                    let a = 0.06 + 0.2 * hs * hs;
+                    (
+                        a,
+                        a * (0.75 + 0.25 * hb),
+                        std::f64::consts::PI * h2(i, j, sd + 871.0),
+                    )
+                }
+                _ => {
+                    let a = 0.06 + 0.22 * hs * hs;
+                    (
+                        a,
+                        a * (0.5 + 0.3 * hb),
+                        axis + 0.5 * (h2(i, j, sd + 826.0) - 0.5),
+                    )
+                }
+            };
+            let (a, b) = if pass == 0 {
+                (a, b)
+            } else {
+                {
+                    // (sizes from a pond to a mid-sized lake)
+                    let f = 0.3 + 0.9 * h2(i, j, sd + 2936.0).powi(2);
+                    (f * a, f * b)
+                }
+            };
+            // none under today's ice or firn, nor at its edge
+            let iced = (0..9).any(|s| {
+                let (u, v) = if s == 8 {
+                    (x, y)
+                } else {
+                    let t = s as f64 / 8.0 * std::f64::consts::TAU;
+                    (x + (a + 0.12) * cos(t), y + (a + 0.12) * sin(t))
+                };
+                c.ice_dist(g, u, v) < 0.08 || frozen(&c, g, u, v, height(g, u, v))
+            });
+            if iced
+                || stream_distance(net, x, y, 1.0) < 0.04 + 1.0 * a
+                || water_near(g, x, y, a + 0.12)
+                || (pass == 1
+                    && [(-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)]
+                        .iter()
+                        .any(|&(u, v)| {
+                            c.bindex[c.tile(x + u, y + v)].iter().any(|&o| {
+                                let o = &c.basins[o as usize];
+                                hypot(o.x - x, o.y - y) < 1.25 * (o.a + a)
+                            })
+                        }))
+                || c.basins.iter().rev().take(400).any(|o| {
+                    let dd = hypot(o.x - x, o.y - y);
+                    // (lobed lakes may run into a lobed neighbour: a cluster, one water)
+                    dd < 1.1 * (o.a + a)
+                        && !(look == LOBED
+                            && o.look == LOBED
+                            && dd > 0.6 * (o.a + a)
+                            && h2(i, j, sd + 872.0) < 0.5)
+                })
+            {
+                continue;
+            }
+            let mut rim = f64::MAX;
+            for s in 0..16 {
+                let t = s as f64 / 16.0 * std::f64::consts::TAU;
+                let (u, v) = (1.15 * a * cos(t), 1.15 * b * sin(t));
+                rim = rim.min(height(
+                    g,
+                    x + u * cos(ang) - v * sin(ang),
+                    y + u * sin(ang) + v * cos(ang),
+                ));
+            }
+            // (a lake run into others takes their state and the lowest level of them all)
+            let n0 = c.basins.len();
+            let mates: Vec<usize> = (n0.saturating_sub(400)..n0)
+                .filter(|&k| {
+                    let o = &c.basins[k];
+                    o.look == LOBED && look == LOBED && hypot(o.x - x, o.y - y) < 1.1 * (o.a + a)
+                })
+                .collect();
+            let drained = match mates.first() {
+                Some(&k) => c.basins[k].kind == DRAINED,
+                None => h2(i, j, sd + 827.0) < 0.35,
+            };
+            for &k in &mates {
+                rim = rim.min(c.basins[k].level + 0.0008);
+            }
+            for &k in &mates {
+                c.basins[k].level = rim - 0.0008;
+            }
+            let pingo = if drained && mates.is_empty() && h2(i, j, sd + 828.0) < 0.45 {
+                (10.0 + 25.0 * h2(i, j, sd + 829.0)) / 1000.0
+            } else {
+                0.0
+            };
+            let q = c.basins.len() as u32;
+            c.basins.push(Basin {
+                kind: if drained { DRAINED } else { THAW },
+                x,
+                y,
+                a,
+                b,
+                ang,
+                level: rim - 0.0008,
+                pingo,
+                look,
+            });
+            let rb = a * if look == RAGGED { 2.6 } else { 1.6 };
+            mark(&mut c.bindex, nt, q, [x - rb, y - rb, x + rb, y + rb]);
         }
-        let mut rim = f64::MAX;
-        for s in 0..16 {
-            let t = s as f64 / 16.0 * std::f64::consts::TAU;
-            let (u, v) = (1.15 * a * cos(t), 1.15 * b * sin(t));
-            rim = rim.min(height(
-                g,
-                x + u * cos(ang) - v * sin(ang),
-                y + u * sin(ang) + v * cos(ang),
-            ));
-        }
-        let drained = h2(i, j, sd + 827.0) < 0.35;
-        let pingo = if drained && h2(i, j, sd + 828.0) < 0.45 {
-            (10.0 + 25.0 * h2(i, j, sd + 829.0)) / 1000.0
-        } else {
-            0.0
-        };
-        let q = c.basins.len() as u32;
-        c.basins.push(Basin {
-            kind: if drained { DRAINED } else { THAW },
-            x,
-            y,
-            a,
-            b,
-            ang,
-            level: rim - 0.0008,
-            pingo,
-        });
-        let rb = a * 1.5;
-        mark(&mut c.bindex, nt, q, [x - rb, y - rb, x + rb, y + rb]);
     }
     c
 }
 
-/// A cirque's bowl surface at a point, km, and how fully it replaces the ground (it fades out
-/// at the rim); None outside it.
-fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<(f64, f64)> {
+/// How far from a glacier its height tells where plants stop, km (it fades out over the last 2).
+const ICE_TELLS: f64 = 5.0;
+
+/// The height of the nearest glacier's top at every 100 m cell, km. Where a glacier lives, the
+/// ground above its top is too cold for plants, whatever the climate grid says (user, 17 Dec).
+/// `dist`: distance to the ice, km. A glacier is a connected patch of ice, at least 4 cells.
+fn ice_tops(dist: &[f64], e: &[f64], n: usize, gk: f64) -> Vec<f32> {
+    let nn = n * n;
+    let mut top = vec![f64::MAX; nn];
+    let mut d = vec![f64::MAX; nn];
+    let mut seen = vec![false; nn];
+    for s in 0..nn {
+        if seen[s] || dist[s] > 0.0 {
+            continue;
+        }
+        seen[s] = true;
+        let (mut body, mut at, mut hi) = (vec![s], 0, e[s]);
+        while at < body.len() {
+            let k = body[at];
+            at += 1;
+            hi = hi.max(e[k]);
+            let (i, j) = (k % n, k / n);
+            for b in j.saturating_sub(1)..=(j + 1).min(n - 1) {
+                for a in i.saturating_sub(1)..=(i + 1).min(n - 1) {
+                    let q = b * n + a;
+                    if !seen[q] && dist[q] <= 0.0 {
+                        seen[q] = true;
+                        body.push(q);
+                    }
+                }
+            }
+        }
+        if body.len() >= 4 {
+            for k in body {
+                (d[k], top[k]) = (0.0, hi);
+            }
+        }
+    }
+    // the nearest glacier's top, two sweeps
+    let dg = gk * std::f64::consts::SQRT_2;
+    for back in [false, true] {
+        for s in 0..nn {
+            let k = if back { nn - 1 - s } else { s };
+            let (i, j) = ((k % n) as i64, (k / n) as i64);
+            let f: i64 = if back { 1 } else { -1 };
+            for (di, dj, c) in [(f, 0, gk), (0, f, gk), (-1, f, dg), (1, f, dg)] {
+                let (u, v) = (i + di, j + dj);
+                if u >= 0 && v >= 0 && u < n as i64 && v < n as i64 {
+                    let q = v as usize * n + u as usize;
+                    if d[q] < f64::MAX && d[q] + c < d[k] {
+                        (d[k], top[k]) = (d[q] + c, top[q]);
+                    }
+                }
+            }
+        }
+    }
+    let v: Vec<f64> = (0..nn)
+        .map(|k| {
+            if d[k] >= ICE_TELLS {
+                9.0
+            } else {
+                top[k] + 3.0 * smoothc(ICE_TELLS - 2.0, ICE_TELLS, d[k])
+            }
+        })
+        .collect();
+    super::detail::box_blur(&v, n, n, 4)
+        .iter()
+        .map(|&v| v as f32)
+        .collect()
+}
+
+/// Finds the cirques (rebuilt after the final 2c review, user 17 Dec: a mountain landmark,
+/// carved by water, under the glaciers and not over them; shapes and numbers Proposed, after
+/// Gavarnie): the biggest steep valley heads of hard, cold mountains, where high ground closes
+/// more than half the circle and the valley runs out on the open side. Never in the crystalline
+/// massifs, whose glacial valleys have their own cirques at their heads (glacial.rs), nor on
+/// folded limestone, whose plateaus drain underground.
+fn cirques(c: &mut Cold, g: &Global, net: &Network, e64: &[f64], nt: usize, sd: f64) {
+    let n = g.n;
+    let gk = g.m / 1000.0;
+    let size = n as f64 * gk;
+    let e = |x: f64, y: f64| {
+        let i = ((x / gk).max(0.0) as usize).min(n - 1);
+        let j = ((y / gk).max(0.0) as usize).min(n - 1);
+        e64[j * n + i]
+    };
+    let dirs: Vec<(f64, f64)> = (0..16)
+        .map(|q| {
+            let t = q as f64 * std::f64::consts::FRAC_PI_8;
+            (cos(t), sin(t))
+        })
+        .collect();
+    let mut cand: Vec<(f64, usize, f64, usize)> = Vec::new();
+    for j in (0..n).step_by(2) {
+        for i in (0..n).step_by(2) {
+            let k = j * n + i;
+            let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+            if g.sea[k] != 0
+                || g.lake[k] != 0
+                || f64::from(g.relief[k]) < 0.45
+                || f64::from(g.fold_k[k]) > 0.2
+                || matches!(g.lith[k], super::v2::CRYSTALLINE | super::v2::SOFT)
+                || x.min(y) < 2.0
+                || x.max(y) > size - 2.0
+            {
+                continue;
+            }
+            let r = 0.5 + 0.35 * h2(x, y, sd + 3440.0);
+            // the ground around: how many sides stand over it, how high, and where it opens
+            let ring: Vec<f64> = dirs
+                .iter()
+                .map(|d| e(x + 1.2 * r * d.0, y + 1.2 * r * d.1) - e64[k])
+                .collect();
+            let high = ring.iter().filter(|&&h| h > CIRQUE_WALL).count();
+            if high < 8 {
+                continue;
+            }
+            let o = (0..16)
+                .min_by(|&a, &b| ring[a].total_cmp(&ring[b]))
+                .unwrap_or(0);
+            // (the open side leads down into a valley, not against another rise)
+            let (ox, oy) = dirs[o];
+            let out = e(x + 2.2 * r * ox, y + 2.2 * r * oy) - e64[k];
+            if ring[o] > 0.0 || out > ring[o] {
+                continue;
+            }
+            // (high ground closes its head: two high valley sides alone make no cirque)
+            let head: Vec<f64> = (5..=11).map(|q| ring[(o + q) % 16]).collect();
+            if head[1..6].iter().any(|&h| h < 0.7 * CIRQUE_WALL)
+                || head.iter().sum::<f64>() / 7.0 < CIRQUE_HEAD
+            {
+                continue;
+            }
+            let wall = ring
+                .iter()
+                .map(|&h| h.min(0.6))
+                .filter(|&h| h > 0.0)
+                .sum::<f64>()
+                / 12.0;
+            // cold enough up there for the ice of the last cold age
+            let cold = smoothc(5.0, 0.0, temp(g, x, y, e64[k] + wall));
+            if cold <= 0.0 {
+                continue;
+            }
+            cand.push((wall * (0.5 + 0.5 * cold), k, r, o));
+        }
+    }
+    cand.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    for (_, k, r, o) in cand {
+        let (x, y) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
+        let (ox, oy) = dirs[o];
+        // rare: no two within some kilometres
+        if c.cirques
+            .iter()
+            .any(|q| hypot(q.x - x, q.y - y) < CIRQUE_APART)
+        {
+            continue;
+        }
+        // its floor falls gently from the foot of the headwall out to the valley
+        let lip = (0..4)
+            .map(|s| {
+                e(
+                    x + r * (1.2 + 0.2 * f64::from(s)) * ox,
+                    y + r * (1.2 + 0.2 * f64::from(s)) * oy,
+                )
+            })
+            .fold(f64::MAX, f64::min);
+        // (as steep as the valley it stands in allows)
+        let fall = (0.9 * (e64[k] - lip) / (1.6 * r)).clamp(0.06, 0.22);
+        let ci = Cirque {
+            x,
+            y,
+            ox,
+            oy,
+            r,
+            lip,
+            fl: lip + fall * 1.6 * r,
+            fall,
+            id: h2(x, y, sd + 3441.0) * 1000.0,
+        };
+        // it lies under the glaciers: no ice in it, and none near it lower than its walls
+        let ice = c.lines.iter().flat_map(|l| &l.pts).any(|p| {
+            let d = hypot(p.x - x, p.y - y);
+            p.th > 0.0 && (d < 1.3 * r + reach(p) || (d < 4.0 * r && p.s < ci.fl + 0.15))
+        });
+        if ice || c.deficit(g, x, y, ci.fl) > 0.0 {
+            continue;
+        }
+        // the rivers of the 100 m pass keep their level
+        let dams = net.reaches.iter().flat_map(|q| &q.pts).any(|p| {
+            hypot(p.x - x, p.y - y) < 2.0 * r
+                && bowl(&ci, p.x, p.y, sd).is_some_and(|b| b < p.z + 0.001)
+        });
+        if dams || water_near(g, x, y, 1.3 * r) {
+            continue;
+        }
+        let q = c.cirques.len() as u32;
+        c.cirques.push(ci);
+        let rb = r * 2.1;
+        mark(&mut c.cindex, nt, q, [x - rb, y - rb, x + rb, y + rb]);
+    }
+    if std::env::var("CIRQUE_DBG").is_ok() {
+        for q in &c.cirques {
+            eprintln!(
+                "cirque at {:.1} {:.1} km, r {:.2}, floor {:.0} m",
+                q.x,
+                q.y,
+                q.r,
+                q.fl * 1000.0
+            );
+        }
+    }
+}
+
+/// A cirque's ground at a point, km (None outside): a horseshoe drawn out towards the valley, a
+/// floor falling gently to it, an apron of scree, then a wall of cliffs in tiers, ledges between
+/// them. The wall goes on up; the rim is where it meets the mountain, so it follows the
+/// summits and cols behind and no edge of it stands free.
+fn bowl(ci: &Cirque, x: f64, y: f64, sd: f64) -> Option<f64> {
     let (dx, dy) = (x - ci.x, y - ci.y);
-    if dx.abs() > ci.r * 1.5 || dy.abs() > ci.r * 2.4 {
+    if hypot(dx, dy) > ci.r * 2.0 {
         return None;
     }
-    // stretched to the north (open side), a wavy rim
-    let d = hypot(dx, if dy < 0.0 { dy * 0.55 } else { dy }) / ci.r
-        * (1.0
-            + 0.45 * (fbm(atan2(dy, dx) * 1.6 + ci.id, 3.0, sd + 830.0, 3) - 0.5)
-            + 0.2 * (fbm(x / 0.09, y / 0.09, sd + 831.0, 2) - 0.5));
-    if d > 1.25 {
+    // v towards the open side, u across it
+    let (u, v) = (dx * ci.oy - dy * ci.ox, dx * ci.ox + dy * ci.oy);
+    let rr = hypot(u, v).max(1e-6);
+    // the wall bends in and out: wide bays and buttresses, then ribs and gullies
+    let wave = 0.4 * (fbm(1.2 * v / rr + ci.id, 1.2 * u / rr, sd + 3442.0, 2) - 0.5)
+        + 0.3 * (fbm(x / 0.4, y / 0.4, sd + 3443.0, 3) - 0.5)
+        + 0.1 * (fbm(x / 0.09, y / 0.09, sd + 3444.0, 2) - 0.5);
+    let d = hypot(u, if v > 0.0 { v / 1.8 } else { v }) / ci.r * (1.0 + wave);
+    if d > 1.15 {
         return None;
     }
-    let tg = ci.fl
-        + (ci.pk - ci.fl) * d.powf(2.4)
-        + 0.008 * (fbm(x / 0.1, y / 0.1, sd + 832.0, 2) - 0.5);
-    Some((tg, smoothc(1.25, 0.95, d)))
-}
-
-/// The ground e cut by a bowl.
-fn cut(b: Option<(f64, f64)>, e: f64) -> f64 {
-    match b {
-        Some((tg, k)) if tg < e => e + (tg - e) * k,
-        _ => e,
+    // the floor is the head of a valley, not a level bowl (user, 17 Dec: more eroded,
+    // valley-like): it falls all the way to the mouth, its sides rise from a winding axis, and
+    // brooks have cut it into low ribs and gullies that run down to the axis
+    let back = (1.6 * ci.r - v).max(0.0);
+    let bend = 0.5 * ci.r * (fbm(v / 0.7, ci.id, sd + 3445.0, 2) - 0.5);
+    let off = (u - bend).abs();
+    // (slantwise down to the axis: side brooks join it as branches do)
+    let (p, q) = (v - 0.7 * off, if u > bend { 3.0 } else { 0.0 });
+    let rib = rid(
+        p / 0.26 + 0.5 * (fbm(x / 0.25, y / 0.25, sd + 3449.0, 2) - 0.5),
+        off / 1.2 + q,
+        sd + 3450.0,
+        2,
+    );
+    let fl = ci.lip + ci.fall * back + 0.34 * off.powf(1.2)
+        - 0.11 * smoothc(0.02, 0.22, off) * (rib.powi(3) - 0.3)
+        + 0.035 * (fbm(x / 0.2, y / 0.2, sd + 3451.0, 3) - 0.5);
+    // (no gully digs below the way out: it would hold a lake)
+    let fl = fl.max(ci.lip + 0.4 * ci.fall * back + 0.03 * off);
+    // from the foot of the apron, km
+    let s = (d - 0.5) * ci.r;
+    if s <= 0.0 {
+        return Some(fl);
     }
+    let apron = 0.05 + 0.05 * fbm(x / 0.3, y / 0.3, sd + 3446.0, 2);
+    let mut z = fl + 0.6 * s.min(apron);
+    let mut w = s - apron;
+    let mut tier = 0.0;
+    while w > 0.0 {
+        // (each tier of its own height; the ledges pinch out here and there)
+        let h = |o: f64| h2(ci.id + tier, 5.0, sd + o);
+        let run = 0.03 + 0.03 * h(3447.0);
+        let ledge = 0.05
+            * smoothc(
+                0.35,
+                0.6,
+                fbm(x / 0.25 + 9.0 * tier, y / 0.25, sd + 3448.0, 2),
+            );
+        z += 2.8 * w.min(run) + 0.5 * (w - run).clamp(0.0, ledge);
+        w -= run + ledge;
+        tier += 1.0;
+    }
+    Some(z)
 }
 
-/// The cold features at a point with ground height e (km, after the valleys). `keep` is the
-/// lowest level a trough may cut to there (a lake's level nearby), km.
+/// The cold features at a point with ground height e (km, after the valleys).
 /// `bare`: bare rock of the rugged mountains there (0 to 1): arêtes, horns and knife-edge crests
 /// are too steep to hold snow.
-pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) -> CAt {
+pub fn at(
+    c: &Cold,
+    g: &Global,
+    x: f64,
+    y: f64,
+    e: f64,
+    bare: f64,
+    stream: impl Fn() -> f64,
+) -> CAt {
     let mut o = CAt {
         lo: f64::MIN,
         hi: f64::MAX,
@@ -1384,26 +1982,33 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
     // cirque bowls cut the ground
     for &q in &c.cindex[t] {
         let ci = &c.cirques[q as usize];
-        o.hi = o.hi.min(cut(bowl(ci, x, y, c.sd), e));
+        if let Some(z) = bowl(ci, x, y, c.sd).filter(|&z| z < e) {
+            o.hi = o.hi.min(z);
+            o.cirque = true;
+        }
     }
     // ---- the ice lines: troughs cut, today's tongues read ----
     // (Atlas `stampU`: a flat floor over 0.3 of the half-width, walls steepening to the old
     // ground; today's surface: a weighted mean of the centreline levels around, slightly convex)
     let (mut sw, mut ww) = (0.0, 0.0);
+    // the same for big tongues away from their snouts, the nearest points counting most
+    let (mut so, mut wo, mut big) = (0.0, 0.0, 0.0f64);
     let (mut un, mut serac, mut rn) = (9.0f64, false, 0.0);
+    // (inward only: past its reach the ice would spread over the lakes before its snout; a
+    // fine, fractal fray, rock and ice fingers interlocking over 20 to 100 m, user 13 Dec with
+    // a topo map of an Alpine glacier, Proposed)
+    let edge = (1.1
+        + 0.3 * (fbm(x / 0.1, y / 0.1, c.sd + 2905.0, 3) - 0.5)
+        + 0.25 * (fbm(x / 0.03, y / 0.03, c.sd + 2906.0, 2) - 0.5))
+        .min(1.0);
     // the nearest tongue point for the moraines: (point, distance, side, line)
     let mut near: Option<(IPoint, f64, f64, usize)> = None;
-    // the trough: its floor level from the line points nearest the point, weighted
-    // e^(-(d - dmin) / 5 m) over all lines (never the lowest segment in reach: on a steep
-    // valley the floor a little downstream lies far lower, and would cut the whole valley
-    // side), its shape from the nearest one
-    let (mut fw, mut fs) = (0.0, 0.0);
-    let mut tn: Option<(f64, f64, f64, f64)> = None; // (d, wt, kt, fp)
+    // (the old ice's valleys are in the 100 m ground: glacial.rs)
     for &li in &c.lindex[t] {
         let p = &c.lines[li as usize].pts;
         for s in 0..p.len() - 1 {
             let (a, b) = (p[s], p[s + 1]);
-            let ext = a.wt.max(reach(&a) + 0.2).max(a.ow) + 0.02;
+            let ext = a.wt.max(reach(&a) + NEAR_ICE).max(a.ow) + 0.02;
             if x < a.x.min(b.x) - ext
                 || x > a.x.max(b.x) + ext
                 || y < a.y.min(b.y) - ext
@@ -1421,24 +2026,6 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
             let d = hypot(x - a.x - dx * tt, y - a.y - dy * tt);
             let lerp = |u: f64, v: f64| u + (v - u) * tt;
             let z = lerp(a.z, b.z);
-            let (wt, kt) = (lerp(a.wt, b.wt), lerp(a.kt, b.kt));
-            if kt > 0.0 && d < wt {
-                let d0 = tn.map_or(d, |q| q.0.min(d));
-                if let Some(q) = tn
-                    && d < q.0
-                {
-                    // a nearer point: the weights so far shrink
-                    let k = ((d - q.0) / 0.005).exp();
-                    fw *= k;
-                    fs *= k;
-                }
-                let w = (-(d - d0) / 0.005).exp() * l2.sqrt();
-                fw += w;
-                fs += w * z;
-                if tn.is_none_or(|q| d < q.0) {
-                    tn = Some((d, wt, kt, lerp(a.fp, b.fp)));
-                }
-            }
             let ow = lerp(a.ow, b.ow);
             if ow > 0.0 && d < ow {
                 o.outwash = true;
@@ -1448,7 +2035,9 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
             }
             let th = lerp(a.th, b.th);
             let sf = lerp(a.s, b.s);
-            let rr = lerp(reach(&a), reach(&b));
+            // (a ragged edge, user 13 Dec: the reach across the flow wavers by about a third, in
+            // lobes of 60 to 250 m, Proposed)
+            let rr = lerp(reach(&a), reach(&b)) * edge;
             if d < rr {
                 let u = d / rr;
                 // the bigger glacier rules where two meet
@@ -1458,50 +2047,77 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
                 // snow line)
                 sw += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
                 ww += w;
+                let part = smoothc(0.4, 0.8, lerp(a.de, b.de).min(9.0))
+                    * smoothc(0.5, 3.0, lerp(a.ft, b.ft));
+                big = big.max(part);
+                let w = w * part / (d * d + 0.015).powi(2);
+                so += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
+                wo += w;
                 if u < un {
                     un = u;
                     rn = rr;
                     serac = (a.serac || b.serac) && u < 0.6;
                 }
             }
-            if d < rr + 0.2 && near.is_none_or(|n| d < n.1) {
+            if d < rr + NEAR_ICE && near.is_none_or(|n| d < n.1) {
                 let mut q = a;
                 (q.z, q.wd, q.th, q.s) = (z, rr, th, sf);
                 q.def = lerp(a.def, b.def);
                 q.load = lerp(a.load, b.load);
                 q.turn = lerp(a.turn, b.turn);
+                q.bend = lerp(a.bend, b.bend);
                 let side = dx * (y - a.y) - dy * (x - a.x);
                 near = Some((q, d, side, li as usize));
             }
         }
     }
-    if let Some((d, wt, kt, fp)) = tn
-        && fw > 0.0
-    {
-        let fl = (fs / fw + 0.001).max(keep + 0.0005);
-        if e > fl {
-            let u = ((d / wt - 0.3) / 0.7).max(0.0);
-            // no deeper than the old ice could carve (about 0.6 of its thickness): a small old
-            // glacier leaves a shallow trough, not a trench
-            let deep = (e - fl).min(0.6 * old_thick(fp));
-            let tg = e - deep * (1.0 - u.powf(2.2).min(1.0));
-            o.hi = o.hi.min(e + kt * (tg - e));
-        }
-    }
     let e1 = e.min(o.hi);
-    // tarns, thaw lakes and meltwater lakes: water inside, a bank around; drained floors and
+    let mut pushed = false;
+    // (rubble of the moraines; the ground raised by a side moraine alone)
+    let (mut rub, mut side_only) = (0.0f64, false);
+    // thaw lakes and meltwater lakes: water inside, a bank around; drained floors and
     // pingos
     for &q in &c.bindex[t] {
         let b = &c.basins[q as usize];
         let (dx, dy) = (x - b.x, y - b.y);
         let u = (dx * cos(b.ang) + dy * sin(b.ang)) / b.a;
         let v = (-dx * sin(b.ang) + dy * cos(b.ang)) / b.b;
-        let wob = if b.kind == THAW || b.kind == DRAINED {
-            0.1
-        } else {
-            0.15
+        // (the shore by look: scalloped lobes, a ragged scoured edge, or a smooth oval)
+        let sh = h2(b.x * 97.0, b.y * 97.0, c.sd + 873.0);
+        let wob = match b.look {
+            LOBED => {
+                let th = atan2(v, u);
+                0.16 * cos((3.0 + (4.0 * sh).floor()) * th + 6.3 * sh)
+                    + 0.3 * (fbm(x / 0.05, y / 0.05, c.sd + 874.0, 2) - 0.5)
+            }
+            RAGGED => {
+                // (scoured along the grain: bays and arms run with the long axis)
+                let (p, q) = (
+                    x * cos(b.ang) + y * sin(b.ang),
+                    -x * sin(b.ang) + y * cos(b.ang),
+                );
+                0.9 * (fbm(p / 0.3, q / 0.08, c.sd + 875.0, 3) - 0.5)
+                    + 0.35 * (fbm(x / 0.035, y / 0.035, c.sd + 876.0, 2) - 0.5)
+            }
+            ORIENTED => 0.12 * (fbm(x / 0.04, y / 0.04, c.sd + 3312.0, 2) - 0.5),
+            _ => 0.0,
         };
-        let d = hypot(u, v) * (1.0 + wob * (fbm(x / 0.04, y / 0.04, c.sd + 840.0, 2) - 0.5));
+        // (a meltwater lake has bays and points, not a round shore)
+        let bays = if b.kind == PROGLACIAL {
+            1.1 * (fbm(x / (1.1 * b.a), y / (1.1 * b.a), c.sd + 843.0, 3) - 0.5)
+        } else {
+            0.0
+        };
+        let mut d = hypot(u, v) * (1.0 + bays.max(-0.25) + wob);
+        // (low rock islands in a ragged lake)
+        if b.look == RAGGED
+            && b.kind == THAW
+            && b.a > 0.1
+            && d < 0.8
+            && fbm(x / 0.07, y / 0.07, c.sd + 877.0, 2) > 0.7
+        {
+            d = 1.05;
+        }
         if d < 1.0 {
             if b.kind == DRAINED {
                 o.hi = o.hi.min(b.level + 0.0003);
@@ -1530,17 +2146,57 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
     // surface (a little above it in the middle, where rock knobs stay under the ice)
     // (the surface drawn there, the weighted one: never the nearest point's alone, which at the
     // snout is the thin tip)
-    if ww > 0.0 && e1 <= sw / ww + 0.002 + if un < 0.6 { 0.014 } else { 0.0 } {
+    // (over a lip the mean of the levels around falls below the ground: there the ice keeps its
+    // own thickness, an icefall)
+    // (the ice's border follows the land, not every bump of it: the 20 m bumps are mostly smoothed
+    // under the ice; a crag well over them still stands out; user, 11 Dec)
+    let eb = {
+        let hs = height(g, x, y);
+        let d = e1 - hs;
+        hs + d * (0.2 + 0.8 * smoothc(0.015, 0.045, d.abs()))
+    };
+    let top = if ww > 0.0 {
+        let mean = sw / ww;
+        let own = if wo > 0.0 { so / wo } else { mean };
+        mean + big * (own - mean).max(0.0) * smoothc(0.08, 0.0, mean - eb)
+    } else {
+        f64::MIN
+    };
+    // (where the ice meets a valley wall its edge frays the same way: the ice laps up to about
+    // 8 m higher or lower, in fingers of 20 to 100 m)
+    let rag = 0.012 * (fbm(x / 0.08, y / 0.08, c.sd + 2907.0, 3) - 0.5)
+        + 0.01 * (fbm(x / 0.025, y / 0.025, c.sd + 2908.0, 2) - 0.5);
+    if ww > 0.0 && eb <= top + 0.002 + rag + 0.014 * smoothc(0.8, 0.45, un) {
         // where no wall stops it, the ice thins to nothing at the end of its reach
         // ice thins to its margin like a plastic sheet: at most √(2 τ x / ρ g) thick at x from
         // its edge (about 20 m at 20 m, 50 m at 100 m in), so a lobe on open ground ends in a
         // convex front, never a cliff
         let xm = ((1.0 - un) * rn).max(0.0);
-        let h = (sw / ww - e1).max(0.0).min((MARGIN_K * xm).sqrt());
-        o.surf = e1 + h + dome_at(c, g, x, y);
+        let h = (top - eb).max(0.0).min((MARGIN_K * xm).sqrt());
+        o.surf = eb + h + dome_at(c, g, x, y);
         o.ice = if serac { 2 } else { 1 };
-        o.lo = o.lo.max(o.surf);
+        (o.lo, o.hi) = (o.surf, o.surf);
         o.pond = None;
+        // a rubble-covered tongue (D3 review, 13 Dec, Proposed): a glacier carrying much rubble
+        // melts out of it near its end, which lies grey under the stones; the cover starts in
+        // scattered patches and closes towards the snout, longer the more rubble it carries
+        if let Some((p, _, _, _)) = near
+            && p.load > 0.35
+            && p.def < 0.0
+        {
+            let reach = (0.3 + 2.4 * (p.load - 0.35))
+                * (0.7 + 0.6 * h2(p.x * 9.0, p.y * 9.0, c.sd + 2901.0));
+            let patchy = fbm(x / 0.12, y / 0.12, c.sd + 2902.0, 3);
+            if p.de < reach * (0.55 + 0.9 * patchy) {
+                o.debris = true;
+                // (marks the cover for the drawing: ice shows through it in places)
+                o.rub = 1.0;
+                // melting unevenly under the stones, its surface is hummocky (a few metres)
+                let hum = fbm(x / 0.07, y / 0.07, c.sd + 2903.0, 3) - 0.5;
+                o.surf += 0.008 * hum * smoothc(0.0, 0.1, p.de);
+                (o.lo, o.hi) = (o.surf, o.surf);
+            }
+        }
         // debris bands below glacier junctions
         for &q in &c.mindex[t] {
             let m = &c.medials[q as usize];
@@ -1559,26 +2215,32 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
             }
         }
     } else {
-        // lateral moraines: a sharp rubble ridge just outside the melting tongue, higher for a
+        let lo0 = o.lo;
+        // lateral moraines: a rubble ridge just outside the melting tongue, higher for a
         // glacier carrying more rubble, widest on the outside of bends, none high on the walls
         if let Some((p, d, side, li)) = near
             && p.def <= 1.2
             && p.load >= 0.05
         {
+            // none at the top: from the snow line down
+            let low = smoothc(0.2, -2.0, p.def);
             let s_ext = p.s - p.th * convex(p.def) * (d / p.wd).min(1.0).powi(2);
             // read on the smooth ground (the 100 m surface, cut like the cell): the 20 m bumps
             // would break the ridge into chunks
             let rise = height(g, x, y) + (e1 - e) - s_ext;
-            if rise > -0.001 {
+            if rise > -0.001 || d > p.wd {
                 let (ex, ey) = grad(g, x, y, 0.04);
                 let dm = (rise.max(0.0) / hypot(ex, ey).max(0.08)).max(d - p.wd) / 0.02;
                 let bend = 1.0
                     + smoothc(0.15, 0.7, p.turn.abs())
                         * if side * p.turn < 0.0 { 1.1 } else { -0.35 };
-                let wm = (0.8 + 2.6 * p.load) * bend.max(0.6);
+                // (wide and low: a ridge, not a wall; none piled on a steep wall, only rubble)
+                let wm = (2.0 + 2.6 * p.load) * bend.max(0.6);
+                let slope = hypot(ex, ey);
                 let u = (dm - 0.5 - wm) / wm;
                 if u.abs() < 1.0 {
-                    let hm = (3.0 + 30.0 * p.load)
+                    let hm = (4.0 + 14.0 * p.load)
+                        * smoothc(1.0, 0.45, slope)
                         * bend
                         * (0.8 + 0.4 * h2(li as f64, 7.0, c.sd + 863.0))
                         / 1000.0;
@@ -1588,8 +2250,53 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
                         o.lo = o.lo.max(e1 + add);
                     }
                 }
+                // a big turn: the ice pushes the land up outside it into one big ridge, an older
+                // lower one behind, broken here and there (user, 11 Dec)
+                let big =
+                    smoothc(0.1, 0.42, p.bend.abs()) * if side * p.bend < 0.0 { 1.0 } else { 0.0 };
+                if big > 0.0 {
+                    let hb = 0.095
+                        * big
+                        * (0.6 + 0.4 * p.load)
+                        * (p.wd / 0.35).min(1.0)
+                        * (0.7 + 0.6 * fbm(x / 0.35, y / 0.35, c.sd + 865.0, 2))
+                        * (0.25
+                            + 0.75 * smoothc(0.28, 0.36, fbm(x / 0.5, y / 0.5, c.sd + 866.0, 2)))
+                        * smoothc(1.2, 0.6, slope);
+                    let x0 = dm * 0.02 + 0.03 * (fbm(x / 0.2, y / 0.2, c.sd + 867.0, 2) - 0.5);
+                    let crest = 0.07 + 0.08 * big;
+                    let out = 0.16 + 0.24 * big;
+                    let ridge = |x0: f64, c0: f64, w: f64| {
+                        if x0 < c0 {
+                            smoothc(0.0, c0, x0)
+                        } else {
+                            smoothc(c0 + w, c0, x0)
+                        }
+                    };
+                    let add = hb
+                        * ridge(x0, crest, out - crest)
+                            .max(0.45 * ridge(x0 - 0.16 * big, 0.08, 0.14));
+                    if add > 0.001 {
+                        o.lo = o.lo.max(e1 + add);
+                        // (its old outer side has grown over)
+                        pushed = x0 > crest * (0.9 + fbm(x / 0.1, y / 0.1, c.sd + 868.0, 2));
+                        o.push = add;
+                        if !pushed {
+                            rub = rub.max(big.sqrt() * smoothc(0.0, 0.012, add));
+                        }
+                    }
+                }
+                // the rubble the ice left on its walls as it thinned
+                let strip = 2.0 + 4.0 * fbm(x / 0.15, y / 0.15, c.sd + 864.0, 2);
+                if dm < strip && rise < 0.06 && slope < 1.3 {
+                    rub = rub.max(0.4 * low);
+                } else if slope < 1.3 && !pushed {
+                    rub = rub.max(0.3 * low * smoothc(0.3, 0.05, d - p.wd));
+                }
+                o.moraine = rub > 0.7 * fbm(x / 0.1, y / 0.1, c.sd + 869.0, 3);
             }
         }
+        let lo1 = o.lo;
         // terminal moraines: an arc beyond the snout
         for &q in &c.sindex[t] {
             let s = &c.snouts[q as usize];
@@ -1599,28 +2306,64 @@ pub fn at(c: &Cold, g: &Global, x: f64, y: f64, e: f64, keep: f64, bare: f64) ->
                 continue;
             }
             let u = (d - 1.2 * s.r) / (0.2 * s.r);
-            o.lo = o.lo.max(e1 + 1.3 * s.h * (1.0 - u * u).powi(2));
+            let add = 1.3 * s.h * (1.0 - u * u).powi(2);
+            o.lo = o.lo.max(e1 + add);
+            if add > 0.0015 {
+                rub = rub.max(0.8);
+            }
         }
+        side_only = lo1 > lo0 && o.lo <= lo1;
         // firn and snow fields where the snow outlasts the summer (not on steep rock); a dome
         // where the firn is broad
-        if temp(g, x, y, e1) < 4.0 {
-            let dd = c.deficit(g, x, y, e1);
+        if temp(g, x, y, eb) < 4.0 {
+            let dd = c.deficit(g, x, y, eb);
             let (ex, ey) = grad(g, x, y, 0.04);
             let s = hypot(ex, ey);
             let asp = field(g, &c.asp, x, y).max(0.0);
             let holds = dd > 0.0
                 && s < 0.6 + 0.55 * smoothc(0.0, 8.0, dd) + 0.4 * asp * smoothc(0.5, 3.0, dd)
                 // rock ribs and nunataks stand out of the firn (Atlas)
-                && bare < 0.45 + 0.1 * (fbm(x / 0.08, y / 0.08, c.sd + 870.0, 2) - 0.5);
-            // a tarn or thaw lake keeps its open water (placed where the summer melts it)
+                && bare < 0.5;
+            // a thaw lake keeps its open water (placed where the summer melts it)
             if holds && o.pond.is_none() {
                 o.ice = 1;
                 o.lo = o.lo.max(e1 + dome_at(c, g, x, y));
             }
         }
     }
-    if o.ice == 0 && o.lo > e1 + 0.0015 && !o.drained && o.pond.is_none() {
+    if o.ice == 0 && o.lo > e1 + 0.0015 && !side_only && !o.drained && o.pond.is_none() {
         o.moraine = true;
+        rub = rub.max(0.6);
+    }
+    if o.moraine {
+        o.rub = rub;
+    }
+    // the arcs of the longer glacier: grown over, so no rubble shows
+    if o.ice == 0 && o.pond.is_none() {
+        for &q in &c.oindex[t] {
+            let m = &c.olds[q as usize];
+            let (dx, dy) = (x - m.x, y - m.y);
+            let d = hypot(dx, dy);
+            // (its arms die out up the valley)
+            let arm = smoothc(0.0, 0.45, (dx * m.dx + dy * m.dy) / d.max(1e-9));
+            let s = c.sd + m.id * 3.0;
+            let wob = 0.14 * (fbm(x / 0.3, y / 0.3, s + 1870.0, 3) - 0.5);
+            let u = (d + wob - m.r) / m.w;
+            if arm <= 0.0 || u.abs() >= 1.0 {
+                continue;
+            }
+            let (ex, ey) = grad(g, x, y, 0.06);
+            let worn = 0.5 + fbm(x / 0.2, y / 0.2, s + 1871.0, 2);
+            let add = m.h
+                * (1.0 - u * u).powi(2)
+                * arm
+                * worn.min(1.2)
+                * smoothc(0.7, 0.3, hypot(ex, ey));
+            if add > 0.0005 {
+                let add = add * smoothc(0.012, 0.06, stream());
+                o.lo = o.lo.max(e1 + add);
+            }
+        }
     }
     // ice-wedge polygons on flat permafrost (and drained floors)
     if o.ice == 0 && o.pond.is_none() {

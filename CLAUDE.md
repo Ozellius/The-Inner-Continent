@@ -15,7 +15,7 @@ Claude writes all the code. The user directs, reviews and tests. The user reads 
 | Developer guide | `docs/DEV_GUIDE.md` | Layout, commands, data export and checks, CI. |
 | Prototype guide | `docs/DEV_GUIDE_prototype.md` | How the Biome Atlas prototype works (for the M1 port). |
 | Prototypes | `reference/prototypes/` | Read-only references. Never edit them. |
-| Landmark reference | `docs/landmarks/` (LANDMARKS.md, landmarks.json, Atlas renders, regression sheets) | Ground truth for the 42 landmarks the generator builds. Compare each generated landmark with its Atlas render; never use a weaker method than the Atlas build. |
+| Landmark reference | `docs/landmarks/` (LANDMARKS.md, landmarks.json, Atlas renders, regression sheets) | A reference for the 42 landmarks, no longer the golden one (user, 12 Dec, TRANSMISSION 327: the generator is getting better than the Atlas). The user's judgement and real-world maps lead; the Atlas renders are a baseline to stay above, not a look to copy. |
 
 The repository is the only source of truth (TRANSMISSION 228). The claude.ai Docs and Sheets (Design Reference, Build Roadmap, Text Library, Item Database) are archived as of 3 Dec: never read them for current values.
 
@@ -28,7 +28,7 @@ The repository is the only source of truth (TRANSMISSION 228). The claude.ai Doc
 
 ## Current state
 
-- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. M1 step 1 done (TRANSMISSION 229): the world sheet is ported to Rust and matches the Atlas on 20 gate worlds (CI checks it). Generator v2 (tailored relief, geology, rain, erosion, lakes, glaciers) frozen and merged (TRANSMISSION 233). M1 step 2a (100 m global pass, structured ground, tectonic strike) and 2b (20 m tiles, rivers as lines, seam and river tests) built (TRANSMISSION 235 to 237). Next: **M1 step 2c** (landforms and vegetation).
+- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. M1 step 1 done (TRANSMISSION 229): the world sheet is ported to Rust and matches the Atlas on 20 gate worlds (CI checks it). Generator v2 (tailored relief, geology, rain, erosion, lakes, glaciers) frozen and merged (TRANSMISSION 233). Generator G3 (user, 7 Dec, TRANSMISSION 295): rivers leave the map at land edges and some worlds get through rivers from beyond; G2 codes rebuild unchanged. M1 step 2a (100 m global pass, structured ground, tectonic strike) and 2b (20 m tiles, rivers as lines, seam and river tests) built (TRANSMISSION 235 to 237). M1 step 2c (landforms and vegetation) built, reviewed and checked on the 17 test worlds (TRANSMISSION 408), waiting for its pull request to be merged.
 - Decided (TRANSMISSION 221 to 228): title The Inner Continent; licence MIT; public repository `Ozellius/The-Inner-Continent`; CI on GitHub Actions; the repository is the single source of truth.
 - Division of work (user, 3 Dec): the user directs the game and its writing; Claude runs the technical side on its own initiative (installs, CI, GitHub, data and docs upkeep) and brings design and creative choices to the user.
 - Update this section at the end of every milestone.

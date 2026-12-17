@@ -1,0 +1,365 @@
+[
+ {
+  "id": "T01",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 118,
+  "turn": 278,
+  "peak": 292,
+  "fall": 308,
+  "spring_colour": "#B9D77A",
+  "summer_colour": "#4F7E40",
+  "autumn_colour": "#B8612A",
+  "bare_colour": "#8C7F6E"
+ },
+ {
+  "id": "T02",
+  "form": "conifer",
+  "evergreen": true,
+  "summer_colour": "#3F6E38",
+  "bare_colour": "#355E3A"
+ },
+ {
+  "id": "T03",
+  "form": "conifer",
+  "evergreen": true,
+  "summer_colour": "#466F3C",
+  "bare_colour": "#3B623D"
+ },
+ {
+  "id": "T04",
+  "form": "conifer",
+  "evergreen": false,
+  "bud": 120,
+  "turn": 282,
+  "peak": 296,
+  "fall": 312,
+  "spring_colour": "#B5D46E",
+  "summer_colour": "#5D8B3E",
+  "autumn_colour": "#D9A72F",
+  "bare_colour": "#8D7E62"
+ },
+ {
+  "id": "T05",
+  "form": "conifer",
+  "evergreen": true,
+  "summer_colour": "#4F7552",
+  "bare_colour": "#446850"
+ },
+ {
+  "id": "T06",
+  "form": "conifer",
+  "evergreen": true,
+  "summer_colour": "#4A7040",
+  "bare_colour": "#3F6340"
+ },
+ {
+  "id": "T07",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 112,
+  "turn": 272,
+  "peak": 286,
+  "fall": 300,
+  "spring_colour": "#C3DB84",
+  "summer_colour": "#527F3E",
+  "autumn_colour": "#D9A321",
+  "bare_colour": "#8E8070"
+ },
+ {
+  "id": "T08",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 108,
+  "turn": 266,
+  "peak": 280,
+  "fall": 296,
+  "spring_colour": "#CFE08C",
+  "summer_colour": "#5E8C44",
+  "autumn_colour": "#E2C23A",
+  "bare_colour": "#A39886"
+ },
+ {
+  "id": "T09",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 116,
+  "turn": 262,
+  "peak": 276,
+  "fall": 296,
+  "spring_colour": "#C1D982",
+  "summer_colour": "#517E3F",
+  "autumn_colour": "#C2432B",
+  "bare_colour": "#8E7F6C"
+ },
+ {
+  "id": "T11",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 106,
+  "turn": 290,
+  "peak": 304,
+  "fall": 314,
+  "spring_colour": "#BBD580",
+  "summer_colour": "#4A7A42",
+  "autumn_colour": "#7F8A48",
+  "bare_colour": "#857A6C"
+ },
+ {
+  "id": "T12",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 126,
+  "turn": 288,
+  "peak": 302,
+  "fall": 400,
+  "spring_colour": "#BCD47C",
+  "summer_colour": "#4C7A3C",
+  "autumn_colour": "#9B6A35",
+  "bare_colour": "#8A6B45"
+ },
+ {
+  "id": "T13",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 124,
+  "turn": 284,
+  "peak": 298,
+  "fall": 312,
+  "spring_colour": "#C6DA80",
+  "summer_colour": "#588440",
+  "autumn_colour": "#CFA03A",
+  "bare_colour": "#8C7D6A"
+ },
+ {
+  "id": "T14",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 114,
+  "turn": 270,
+  "peak": 284,
+  "fall": 298,
+  "spring_colour": "#C6DD86",
+  "summer_colour": "#55843F",
+  "autumn_colour": "#DDBE45",
+  "bare_colour": "#8D8070"
+ },
+ {
+  "id": "T15",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 96,
+  "turn": 284,
+  "peak": 300,
+  "fall": 316,
+  "spring_colour": "#CFDE9A",
+  "summer_colour": "#86A272",
+  "autumn_colour": "#CDBE62",
+  "bare_colour": "#968A70"
+ },
+ {
+  "id": "T16",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 104,
+  "turn": 272,
+  "peak": 286,
+  "fall": 298,
+  "spring_colour": "#D6E0B0",
+  "summer_colour": "#548040",
+  "autumn_colour": "#C75F33",
+  "bare_colour": "#8C7B6C"
+ },
+ {
+  "id": "T18",
+  "form": "conifer",
+  "evergreen": true,
+  "summer_colour": "#557A48",
+  "bare_colour": "#4A6C46"
+ },
+ {
+  "id": "T19",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 114,
+  "turn": 270,
+  "peak": 284,
+  "fall": 298,
+  "spring_colour": "#C7DD88",
+  "summer_colour": "#5A8742",
+  "autumn_colour": "#E8B52A",
+  "bare_colour": "#9C907E"
+ },
+ {
+  "id": "T20",
+  "form": "broadleaf",
+  "evergreen": true,
+  "summer_colour": "#59724A",
+  "bare_colour": "#566E4A"
+ },
+ {
+  "id": "T21",
+  "form": "conifer",
+  "evergreen": true,
+  "summer_colour": "#5F8048",
+  "bare_colour": "#5A7A48"
+ },
+ {
+  "id": "T22",
+  "form": "broadleaf",
+  "evergreen": true,
+  "summer_colour": "#4F7042",
+  "bare_colour": "#4F7042"
+ },
+ {
+  "id": "T23",
+  "form": "broadleaf",
+  "evergreen": true,
+  "summer_colour": "#82906A",
+  "bare_colour": "#808E6A"
+ },
+ {
+  "id": "T28",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 130,
+  "turn": 290,
+  "peak": 310,
+  "fall": 330,
+  "spring_colour": "#B4CB78",
+  "summer_colour": "#6F8E4C",
+  "autumn_colour": "#B8A55C",
+  "bare_colour": "#958672"
+ },
+ {
+  "id": "T29",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 125,
+  "turn": 290,
+  "peak": 312,
+  "fall": 332,
+  "spring_colour": "#B6CE7A",
+  "summer_colour": "#66894A",
+  "autumn_colour": "#C2AC58",
+  "bare_colour": "#938470"
+ },
+ {
+  "id": "T30",
+  "form": "broadleaf",
+  "evergreen": false,
+  "bud": 120,
+  "turn": 270,
+  "peak": 300,
+  "fall": 340,
+  "spring_colour": "#B8C878",
+  "summer_colour": "#6C8C48",
+  "autumn_colour": "#B4713C",
+  "bare_colour": "#92806A"
+ },
+ {
+  "id": "T31",
+  "form": "broadleaf",
+  "evergreen": true,
+  "summer_colour": "#527E48",
+  "bare_colour": "#587E48"
+ },
+ {
+  "id": "T32",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#4C7A48",
+  "bare_colour": "#4C7A48"
+ },
+ {
+  "id": "T33",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#3F7042",
+  "bare_colour": "#3F7042"
+ },
+ {
+  "id": "T34",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#386A40",
+  "bare_colour": "#386A40"
+ },
+ {
+  "id": "T35",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#5E8C4C",
+  "bare_colour": "#5E8C4C"
+ },
+ {
+  "id": "T36",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#467646",
+  "bare_colour": "#467646"
+ },
+ {
+  "id": "T37",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#4F7F44",
+  "bare_colour": "#4F7F44"
+ },
+ {
+  "id": "T38",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#5C9450",
+  "bare_colour": "#5C9450"
+ },
+ {
+  "id": "T39",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#6C9468",
+  "bare_colour": "#6C9468"
+ },
+ {
+  "id": "T40",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#587E54",
+  "bare_colour": "#587E54"
+ },
+ {
+  "id": "T41",
+  "form": "broadleaf",
+  "evergreen": true,
+  "summer_colour": "#4A6E48",
+  "bare_colour": "#4A6E48"
+ },
+ {
+  "id": "T43",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#4F8258",
+  "bare_colour": "#4F8258"
+ },
+ {
+  "id": "T44",
+  "form": "tropical",
+  "evergreen": true,
+  "summer_colour": "#5E8C62",
+  "bare_colour": "#5E8C62"
+ },
+ {
+  "id": "T47",
+  "form": "conifer",
+  "evergreen": true,
+  "summer_colour": "#3E6246",
+  "bare_colour": "#385A44"
+ },
+ {
+  "id": "T48",
+  "form": "broadleaf",
+  "evergreen": true,
+  "summer_colour": "#60784C",
+  "bare_colour": "#60784C"
+ }
+]

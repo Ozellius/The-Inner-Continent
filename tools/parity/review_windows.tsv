@@ -1,0 +1,20 @@
+# Review windows per review item: item, world code, x km, y km, side km, title (tab separated).
+# Used by tools/parity/compare.py --item=<item>. Add a row when a review item gets a test window.
+F6	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	62	32	2	Desert G2 62 32, echo dune before a butte
+F6	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	60	30	4	Desert G2 60 30, dune field meeting mesas
+E11	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	44	28	12	Desert G2 44 28, mesa borders, dikes
+E11	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	60	60	12	Desert G2 60 60, canyon country, salt pans
+E11	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	18	66	12	Desert G2 18 66, badland edge
+E3	G2_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5	60	31	6	Desert G2 60 31, mesas
+E9	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	60	81	2	Temperate 0 60 81, scree cones
+E9	G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5	70	60	8	Temperate 0 2 70 60, scree under big walls
+E10	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	22	37	2	Mangrove G2 22 37, jungle ravines
+E10	G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5	32	32	4	Temperate 0 32 32, temperate ravines
+E12	G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5	73	76	4	Temperate 0 2 73 76, hogbacks
+E5	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	44	62	2	Warm G2 44 62, schist
+E6	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	19	58	2	Warm G2 19 58, dolines
+E6	G2_S100_R3_T28_P1800_C1_W1_Acollision_D0.6_Y0.5	28	78	4	Karst G2 28 78, wet karst dolines
+SEED	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	22	37	4	Mangrove G2 22 37, rainforest domes
+SEED	G2_S100_R3_T20_P900_C1_W1_Acollision_D0.6_Y0.5	40	70	4	Warm G2 40 70, rugged peaks
+SEED	G2_S105_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5	68	12	4	Mangrove G2 68 12, coast
+SEED	G2_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5	83	20	4	Cold G2 83 20, frozen ground

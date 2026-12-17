@@ -19,6 +19,10 @@ function createWindow(): BrowserWindow {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.removeMenu();
+  // The window only ever shows the game's own page: no navigation away from it and no new
+  // windows (code review, 15 Dec).
+  win.webContents.on("will-navigate", (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   void win.loadFile(CLIENT_PAGE);
   return win;
 }
