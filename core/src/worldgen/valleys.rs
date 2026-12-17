@@ -38,7 +38,7 @@ pub const NAMES: [&str; 5] = [
 ];
 
 /// The valley at one river point.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq)]
 pub struct VPoint {
     pub style: u8,
     /// How clearly the style holds there, 0 to 1.
@@ -55,7 +55,7 @@ pub struct VPoint {
 /// An oxbow lake: a meander loop cut off beside the river (C6 review, user 12 Dec: no more
 /// arcs of a circle), along the line `pts` (km, evenly spaced), its neck facing the river;
 /// (x, y) and r bound it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Oxbow {
     pub x: f64,
     pub y: f64,
@@ -108,7 +108,7 @@ impl Oxbow {
 }
 
 /// An alluvial fan: a cone from its apex (x, y, z) opening along (dx, dy).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Fan {
     pub x: f64,
     pub y: f64,
@@ -122,7 +122,7 @@ pub struct Fan {
 }
 
 /// A side channel of a braided bed: points (x, y, water level km), width m, runs part of the year.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Thread {
     pub pts: Vec<[f64; 3]>,
     pub w: f64,
@@ -132,13 +132,14 @@ pub struct Thread {
 /// An island in a big river (C11, Proposed): a long lens of land splitting the river into two
 /// arms. Per point of its stretch of the river (`ri`, from `i0`): the lens's middle line
 /// (x, y), the water level, the lens's half-width and each arm's width, km.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Island {
     /// The river points the arms replace: (reach, first, last index), one per reach crossed.
     pub spans: Vec<(usize, usize, usize)>,
     pub pts: Vec<[f64; 5]>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Valleys {
     /// Per reach, one point per river point; empty where the whole reach is a plain valley.
     pub at: Vec<Vec<VPoint>>,

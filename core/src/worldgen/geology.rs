@@ -28,7 +28,7 @@ use super::noise::fbm;
 const BASE_AREA: f64 = 2.0;
 
 /// The geology at the 100 m cells.
-#[derive(Clone, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
 pub struct Geology {
     n: usize,
     gk: f64,

@@ -45,7 +45,7 @@ pub const PROGLACIAL: u8 = 3;
 
 /// A point of an ice line, every 20 m: a valley that the ice of the last cold age or today's
 /// ice runs down.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq)]
 pub struct IPoint {
     pub x: f64,
     pub y: f64,
@@ -81,11 +81,13 @@ pub struct IPoint {
     pub op: f64,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct ILine {
     pub pts: Vec<IPoint>,
 }
 
 /// A glacier's end: the terminal moraine arc around it.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Snout {
     pub x: f64,
     pub y: f64,
@@ -98,6 +100,7 @@ pub struct Snout {
 
 /// An arc the glacier left when it was longer: a low ridge across the valley, grown over, with a
 /// gap where each stream runs out (user, 11 Dec).
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct OldArc {
     /// Centre of the arc, downstream direction (unit), radius km.
     pub x: f64,
@@ -112,6 +115,7 @@ pub struct OldArc {
 }
 
 /// A cirque: an amphitheatre at the head of a mountain valley (see `cirques`).
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Cirque {
     pub x: f64,
     pub y: f64,
@@ -129,6 +133,7 @@ pub struct Cirque {
 }
 
 /// A thaw lake, drained basin or meltwater lake: an ellipse with a flat level.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Basin {
     pub kind: u8,
     pub x: f64,
@@ -159,6 +164,7 @@ const ORIENTED: u8 = 1;
 const LOBED: u8 = 2;
 const RAGGED: u8 = 3;
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Cold {
     pub lines: Vec<ILine>,
     pub snouts: Vec<Snout>,

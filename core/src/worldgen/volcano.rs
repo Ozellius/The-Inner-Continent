@@ -30,7 +30,7 @@ const CRC: f64 = 0.38;
 /// Cone rim, as a share of the radius (Atlas rimU).
 const RIM_U: f64 = 0.3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Strato,
     Cone,
@@ -41,7 +41,7 @@ pub enum Kind {
 }
 
 /// One vent, at its real size (km).
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Vent {
     pub kind: Kind,
     pub x: f64,
@@ -66,7 +66,7 @@ pub struct Vent {
 }
 
 /// The volcanic part of the global pass: the vents and the lava flows of the young ones.
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Volc {
     pub vents: Vec<Vent>,
     /// Lava flows: points x, y (km) and half-width (km).

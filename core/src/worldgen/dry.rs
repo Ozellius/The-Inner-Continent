@@ -49,6 +49,7 @@ const BOX: usize = 15;
 /// star dunes near its ceiling (0.28).
 pub const SLIP: [f64; 6] = [0.1, 0.11, 0.18, 0.24, 1.0, 0.16];
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Dry {
     /// 100 m fields: duneK and sand supply, 0 to 1.
     dk: Vec<f32>,

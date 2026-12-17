@@ -35,6 +35,7 @@ pub enum Fabric {
 }
 
 /// The world at about 100 m.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Global {
     /// The geology model: rock shares, deposits, base level, landform rules (`geology`).
     pub geo: super::geology::Geology,
@@ -294,6 +295,7 @@ fn linear(g: &[f64], n: usize, fx: f64, fy: f64) -> f64 {
 /// Builds the global pass from a world sheet. `seed` is the world seed's stream base (the
 /// sheet's `sd`), so the pass is a pure function of the world code.
 pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
+    let mut tm = super::timing::Steps::new("global");
     let n = ((size_km * 10.0).round() as usize).clamp(10, 2000);
     let gk = size_km / n as f64; // km per global cell
     let nw = w.n;
@@ -557,6 +559,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
 
+    tm.tick("sheet read and relief");
     // rock contacts follow the ground (geology model, user 6 Dec): where soft basin beds meet a
     // harder rock within about 800 m, the harder rock holds the high ground and the soft beds
     // fill the low ground, so the contact runs along the foot of the high ground instead of
@@ -671,6 +674,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let folds = super::midmtn::build(
         &mut e, &sea, &mut lith, &lake_hint, &p, &t, &t_at, n, gk, sd,
     );
+    tm.tick("rock contacts, entries, folds");
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
@@ -741,6 +745,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = (ek + wgt * (ek.min(ext) - ek)).max(0.002) as f32;
         }
     }
+    tm.tick("erosion");
     // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
     let mut glac = vec![0f32; nn];
     let ice_lakes = super::glacial::carve(
@@ -757,6 +762,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     }
     super::midmtn::drain(&folds, &mut e, &sea, n, gk, sd);
 
+    tm.tick("old ice, vents");
     // lakes
     let fz = priority_flood(&e, &sea, n);
     let flooded: Vec<bool> = (0..nn).map(|k| sea[k] == 0 && fz[k] > e[k]).collect();
@@ -840,6 +846,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
 
+    tm.tick("lakes");
     // drainage: receivers on the filled surface, area and discharge summed downhill
     let fz = priority_flood(&e, &sea, n);
     let mut order: Vec<usize> = (0..nn).collect();
@@ -1041,6 +1048,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             })
             .collect()
     };
+    tm.tick("drainage and flow");
     // lava flows of the young vents, traced on the final surface
     let flows = super::volcano::flows(
         &vents,
@@ -1056,6 +1064,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let geo = super::geology::Geology::build(
         n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &q, &vents,
     );
+    tm.tick("lava, geology");
     let mut g = Global {
         geo,
         units: super::units::Units::default(),
