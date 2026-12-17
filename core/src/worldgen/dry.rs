@@ -62,6 +62,8 @@ pub struct Dry {
     sd: f64,
     /// How deep the canyons have cut at each 100 m cell, km (canyon rework, see `canyon_cut`).
     cdep: Vec<f32>,
+    /// How far a 100 m cell lies inside wide country of soft beds alone, 0 to 1.
+    steps: Vec<f32>,
 }
 
 /// What the dry lands give one point.
@@ -89,6 +91,7 @@ impl Dry {
             hgt: [0.0; 6],
             sd: 0.0,
             cdep: Vec::new(),
+            steps: Vec::new(),
         }
     }
 
@@ -294,7 +297,12 @@ pub fn mesa(d: &Dry, g: &Global, x: f64, y: f64, e: f64, slope: f64) -> Mesa {
         })
         .sum::<f64>()
         / 8.0;
-    let high = smoothc(0.0, 0.015, at(x, y) - ring);
+    // (wide soft badland country keeps them all: every hard bed shows as a step down its
+    // slopes; user, 17 Dec, liked better than a smooth plain between rare tables. Never near
+    // other rocks, canyons or a hard front, which have their own forms)
+    let steps = cubic(&d.steps, g.n, x / gk - 0.5, y / gk - 0.5).clamp(0.0, 1.0)
+        * g.units.share(super::units::BADLAND, x, y);
+    let high = smoothc(0.0, 0.015, at(x, y) - ring).max(steps);
     // bed levels wobble by up to about a tenth of the spacing (Atlas: 2.5 w at 350 m)
     let off = 0.1 * spc * 2.0 * (fbm(x / 0.35, y / 0.35, d.sd + 1480.0, 2) - 0.5);
     let t = (e + off) / spc;
@@ -306,7 +314,7 @@ pub fn mesa(d: &Dry, g: &Global, x: f64, y: f64, e: f64, slope: f64) -> Mesa {
     let k = mk
         * (1.6 * fbm(x / 0.55, y / 0.55, d.sd + 1485.0 + 13.0 * t.floor(), 2) - 0.25)
             .clamp(0.0, 1.0)
-        * smoothc(0.4, 0.6, h2(t.floor(), 7.0, d.sd + 2964.0))
+        * smoothc(0.4, 0.6, h2(t.floor(), 7.0, d.sd + 2964.0)).max(steps)
         * high;
     if k <= 0.01 {
         return remnant(d, g, x, y, none);
@@ -629,6 +637,13 @@ pub fn build(g: &Global, sd: f64) -> Dry {
     d.sand = vec![0f32; nn];
     d.mesa = vec![0f32; nn];
     d.spc = vec![0.05f32; nn];
+    d.steps = {
+        let share: Vec<f32> = (0..nn).map(|k| so[k] / land[k].max(0.01)).collect();
+        blur(&share)
+            .iter()
+            .map(|&v| smoothc(0.95, 0.995, f64::from(v)) as f32)
+            .collect()
+    };
     // the rock right here (soft beds or limestone), over about 250 m, so a mesa fades out at a
     // rock contact instead of stepping
     let bedded: Vec<f32> = {
@@ -910,6 +925,9 @@ fn round(d: &Dry, t: usize, x: f64, y: f64, sp: f64) -> f64 {
     }
 }
 
+/// The steepest 100 m ground a barchan stands on.
+const BARCHAN_SLOPE: f64 = 0.05;
+
 /// Barchans: lone crescents, horns downwind. One candidate per cell of a grid as wide as the
 /// crest spacing; it stands where the barchan weight, the ground and the supply allow, and no
 /// stronger candidate stands within 2.2 radii (Atlas: no two closer than 2.2 radii).
@@ -938,7 +956,15 @@ fn barchans(
             return None;
         }
         let sup = (1.5 * fbm(bx / 1.5, by / 1.2, d.sd + 1404.0, 3) - 0.2).clamp(0.0, 1.0);
-        if sup < 0.05 || slope(bx, by) > 0.35 {
+        // on flat ground only: a crescent walks over plains, and one lying across a slope is
+        // a nonsense (user, 17 Dec; limit Proposed)
+        if sup < 0.05 || slope(bx, by) > BARCHAN_SLOPE {
+            return None;
+        }
+        // and on sand or at its edge, never alone in grass or scrub (user, 17 Dec)
+        let gk = g.m / 1000.0;
+        let rain = super::cover::lin(&g.p, g.n, bx / gk - 0.5, by / gk - 0.5);
+        if rain > super::cover::sand_rain(bx, by, d.sd) {
             return None;
         }
         // none in a stream's way: the crescent stays clear of the stream line

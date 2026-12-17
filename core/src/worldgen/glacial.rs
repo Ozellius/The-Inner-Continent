@@ -11,7 +11,10 @@
 //!    neighbouring valleys meet in sharp ridges.
 //! 4. Some floors are dug deeper behind a rock bar: a glacial lake.
 //!
-//! Only crystalline rock, and only cut, never raised. All values Proposed.
+//! In any hard rock (user, 17 Dec: a massif high and cold enough for ice was carved all round,
+//! whatever its rock and even if no ice is left today; only crystalline rock before). Not in
+//! soft beds, whose valleys have worn open since, nor in the folded limestone strips, which
+//! have their own forms. Only cut, never raised. All values Proposed.
 
 use super::js::{exp, smoothc, sqrt};
 use super::noise::{fbm, h2, rid};
@@ -20,8 +23,6 @@ use super::world::priority_flood;
 
 /// Seed offset of this module's noises.
 const SEED: f64 = 1960.0;
-/// Colder than today in the last cold age, °C (as the world sheet's).
-const COOL: f64 = 8.0;
 /// A valley glacier from this much snowfield, km²; its cirque from this much.
 const VALLEY: f64 = 1.2;
 const HEAD: f64 = 0.25;
@@ -30,7 +31,7 @@ const SIDE: f64 = 0.3;
 /// Wall slope far from the floor.
 const WALL: f64 = 0.9;
 
-/// Carves the old glacial valleys into the 100 m ground `e`, in crystalline rock. `keep` is how
+/// Carves the old glacial valleys into the 100 m ground `e`, in hard rock. `keep` is how
 /// far each cell's ground is left as it is (folded limestone, 0 to 1). Marks the carved ground
 /// in `ice` (0 to 1) and returns the cells of the lake basins it dug.
 #[allow(clippy::too_many_arguments)]
@@ -41,6 +42,7 @@ pub fn carve(
     sea: &[u8],
     lith: &[u8],
     keep: &[f32],
+    p: &[f32],
     t: &[f32],
     t_at: &[f32],
     n: usize,
@@ -56,6 +58,13 @@ pub fn carve(
     let crys = v2::smooth(
         &(0..nn)
             .map(|k| f64::from(u8::from(lith[k] == v2::CRYSTALLINE)))
+            .collect::<Vec<f64>>(),
+        n,
+        (0.3 / gk).round() as usize,
+    );
+    let hard = v2::smooth(
+        &(0..nn)
+            .map(|k| f64::from(u8::from(lith[k] != v2::SOFT)))
             .collect::<Vec<f64>>(),
         n,
         (0.3 / gk).round() as usize,
@@ -109,9 +118,9 @@ pub fn carve(
         // (each massif, side and valley had more or less ice, so some glaciers reached far down
         // and others stopped high)
         let (x, y) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
-        let cool = COOL + 9.0 * (fbm(x / 4.0, y / 4.0, s + 11.0, 2) - 0.5);
+        let cool = super::climate::COLD_AGE + 9.0 * (fbm(x / 4.0, y / 4.0, s + 11.0, 2) - 0.5);
         let ta = f64::from(t[k]) - 6.5 * (f64::from(e[k]) - f64::from(t_at[k])) - cool;
-        flux[k] += smoothc(-2.0, -6.0, ta) * cell;
+        flux[k] += super::climate::old_ice(ta, f64::from(p[k])) * cell;
         flux[k] = (flux[k] - 0.05 * ta.max(0.0) * gk).max(0.0);
         let (d, _) = v2::receiver(&fz, n, k, gk, s);
         if d >= 0 && sea[d as usize] == 0 {
@@ -119,7 +128,7 @@ pub fn carve(
             flux[d as usize] += flux[k];
         }
     }
-    let on = |k: usize| flux[k] >= HEAD && lith[k] == v2::CRYSTALLINE;
+    let on = |k: usize| flux[k] >= HEAD && lith[k] != v2::SOFT && f64::from(keep[k]) < 0.3;
     if !(0..nn).any(|k| flux[k] >= VALLEY) {
         return lakes;
     }
@@ -431,7 +440,7 @@ pub fn carve(
                         let some = smoothc(0.5, 0.62, fbm(qx / 1.8, qy / 1.8, s + 41.0, 2));
                         (wall + some * ledge * smoothc(0.05, 0.2, wall)).max(0.0)
                     };
-                    let free = (1.0 - f64::from(keep[q]).min(1.0)) * smoothc(0.3, 0.8, crys[q]);
+                    let free = (1.0 - f64::from(keep[q]).min(1.0)) * smoothc(0.3, 0.8, hard[q]);
                     if free <= 0.0 {
                         continue;
                     }

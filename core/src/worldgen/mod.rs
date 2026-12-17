@@ -40,6 +40,7 @@
 
 pub mod badlands;
 pub mod biomes;
+pub mod climate;
 pub mod coast;
 pub mod cold;
 pub mod cover;

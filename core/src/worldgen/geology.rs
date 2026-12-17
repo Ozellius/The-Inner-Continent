@@ -40,6 +40,61 @@ pub struct Geology {
     coastal: Vec<f32>,
     /// Height above the base level, km.
     hand: Vec<f32>,
+    /// Height above the water table that big water holds, km (see `big_water_table`).
+    above: Vec<f32>,
+}
+
+/// A river this wide (m) sets the level of the country's groundwater.
+const BIG_W: f64 = 10.0;
+/// How the water table rises away from big water, km per km (Proposed).
+const TABLE_RISE: f64 = 0.003;
+/// How far big water holds the table up, km.
+const TABLE_REACH: f64 = 10.0;
+
+/// The water table that big water holds under the country around, km: the level of the nearest
+/// sea or big river (a braided river always is one), rising slowly with the distance from it;
+/// none (far below) beyond `TABLE_REACH`. Limestone hardly above it holds water to its surface,
+/// so nothing sinks there (user, 17 Dec: dolines need some height over big water, which may be
+/// 10 km away).
+pub fn big_water_table(n: usize, gk: f64, e: &[f32], sea: &[u8], q: &[f32]) -> Vec<f64> {
+    // (distance km, level km) of the nearest big water
+    let mut z: Vec<(f64, f64)> = (0..n * n)
+        .map(|k| {
+            if sea[k] != 0 {
+                (0.0, 0.0)
+            } else if super::global::channel_width(f64::from(q[k])) >= BIG_W {
+                (0.0, f64::from(e[k]))
+            } else {
+                (1e9, 0.0)
+            }
+        })
+        .collect();
+    let (a, b) = (gk, gk * std::f64::consts::SQRT_2);
+    for back in [false, true] {
+        for s in 0..n * n {
+            let k = if back { n * n - 1 - s } else { s };
+            let (i, j) = ((k % n) as i64, (k / n) as i64);
+            let f: i64 = if back { 1 } else { -1 };
+            for (di, dj, c) in [(f, 0, a), (0, f, a), (-1, f, b), (1, f, b)] {
+                let (u, v) = (i + di, j + dj);
+                if u >= 0 && v >= 0 && u < n as i64 && v < n as i64 {
+                    let o = z[v as usize * n + u as usize];
+                    if o.0 + c < z[k].0 {
+                        z[k] = (o.0 + c, o.1);
+                    }
+                }
+            }
+        }
+    }
+    z.iter()
+        .map(|&(d, l)| {
+            if d > TABLE_REACH {
+                -9.0
+            } else {
+                l + TABLE_RISE * d
+            }
+        })
+        .collect()
 }
 
 /// The geology at one point.
@@ -55,6 +110,8 @@ pub struct Geo {
     pub coastal: f64,
     /// Height above the base level, km.
     pub hand: f64,
+    /// Height above the water table held by big water, km.
+    pub above: f64,
 }
 
 /// The landforms the rules cover.
@@ -73,7 +130,8 @@ pub enum Feature {
 ///   debris) nor under glacial till;
 /// - mesas: flat-lying soft beds or limestone, not under an apron or till;
 /// - canyons: limestone and soft beds (crystalline a third), not under an apron;
-/// - dolines: limestone with the water table at least 12 m down (full from 30 m), not under
+/// - dolines: limestone with the water table at least 12 m down (full from 30 m), standing at
+///   least 30 m (full from 65 m) above the level of big water within some 10 km, not under
 ///   an apron, rarer under till;
 /// - tower karst: limestone, not under an apron.
 pub fn allow(f: Feature, s: &Geo) -> f64 {
@@ -86,6 +144,7 @@ pub fn allow(f: Feature, s: &Geo) -> f64 {
         Feature::Doline => {
             s.limestone
                 * smoothc(0.012, 0.03, s.hand)
+                * smoothc(0.03, 0.065, s.above)
                 * no_ash
                 * (1.0 - 0.6 * smoothc(0.3, 0.7, s.till))
         }
@@ -133,6 +192,7 @@ impl Geology {
         ice: &[f32],
         down: &[i32],
         area: &[f32],
+        q: &[f32],
         vents: &[super::volcano::Vent],
     ) -> Geology {
         let nn = n * n;
@@ -202,6 +262,11 @@ impl Geology {
         let hand: Vec<f32> = (0..nn)
             .map(|k| (e[k] - e[base[k] as usize].max(0.0)).max(0.0))
             .collect();
+        let above: Vec<f32> = big_water_table(n, gk, e, sea, q)
+            .iter()
+            .zip(e)
+            .map(|(&z, &e)| (f64::from(e) - z).clamp(0.0, 9.0) as f32)
+            .collect();
         // glacial till: the last cold age's ice on gentle ground
         let till: Vec<f32> = (0..nn)
             .map(|k| {
@@ -248,6 +313,7 @@ impl Geology {
             alluvium,
             coastal,
             hand,
+            above,
         }
     }
 
@@ -282,6 +348,7 @@ impl Geology {
             alluvium: r(&self.alluvium),
             coastal: r(&self.coastal),
             hand: r(&self.hand),
+            above: r(&self.above),
         }
     }
 }

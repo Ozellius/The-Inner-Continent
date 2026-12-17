@@ -20,6 +20,8 @@ use super::v2;
 
 /// The squares that each may hold a cone, km.
 const STEP: f64 = 0.34;
+/// The least slope of the face above a cone over 60 m (50°).
+const WALL: f64 = 1.2;
 /// How far from its foot a cone and its couloir can reach, cells.
 const REACH: i64 = 30;
 const SEED: f64 = 1950.0;
@@ -143,6 +145,19 @@ pub fn build(g: &Global, cells: &mut [CellOut], blk: super::detail::Area, sd: f6
         }
         let drop = e0[at(pi, pj)] - e0[k];
         if drop < 0.045 {
+            return None;
+        }
+        // stones fall from a real cliff only: on an even hillside, however steep, the grooves
+        // stood side by side like cuts of a tool (user, 17 Dec)
+        let wall = path
+            .windows(4)
+            .map(|s| {
+                let (a, b) = (s[0], s[3]);
+                (e0[at(b.0, b.1)] - e0[at(a.0, a.1)])
+                    / (CELL_KM * hypot((b.0 - a.0) as f64, (b.1 - a.1) as f64).max(1.0))
+            })
+            .fold(0.0, f64::max);
+        if wall < WALL {
             return None;
         }
         // (two cells past the rim, so the niche notches it)
@@ -271,7 +286,8 @@ pub fn build(g: &Global, cells: &mut [CellOut], blk: super::detail::Area, sd: f6
                 // a narrow couloir opening into a niche under the rim
                 let f = s as f64 / n.max(1.0);
                 let wide = 1.3 + 2.2 * f * f;
-                let deep = c.depth * smoothc(-0.3, 0.4, f);
+                // (its head eases into the slope above instead of ending in a round pit)
+                let deep = c.depth * smoothc(-0.3, 0.4, f) * (1.0 - 0.6 * smoothc(0.6, 1.0, f));
                 for j in pj - 4..=pj + 4 {
                     for i in pi - 4..=pi + 4 {
                         if i < 0 || j < 0 || i >= w || j >= h {

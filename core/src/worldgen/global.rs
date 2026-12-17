@@ -209,6 +209,40 @@ pub fn dry_k(p_mm: f64) -> f64 {
     smoothc(600.0, 300.0, p_mm)
 }
 
+/// The extra flow a stream needs to run all year in a desert (user, 17 Dec: no small permanent
+/// stream there; amount Proposed): in full desert only rivers over about 8 m wide, which
+/// gathered their water over a large country, keep water in the dry season.
+const DESERT_NEED: f64 = 24.0;
+
+/// What is left, `gk` km further down, of the flow `f` of a stream that comes from wetter
+/// country into ground with rain `p` (mm) where its discharge is `q`: all of it, but in a desert
+/// the sand drinks it (user, 17 Dec: no small permanent stream in a desert; this narrows the
+/// rule of 4 Dec that flow never drops). A 7 m stream dries up within about 10 km, a river of
+/// 30 m or more crosses the whole desert. The rate is Proposed.
+pub fn carried(f: f32, q: f32, p: f32, gk: f64) -> f32 {
+    let des = smoothc(220.0, 150.0, f64::from(p));
+    if des <= 0.0 {
+        return f;
+    }
+    let q = f64::from(q).max(0.01);
+    // (a stream off wet, tight ground counts as far more than it needs: in the sand only the
+    // water itself counts)
+    let f = f64::from(f).min(f64::from(f) * (1.0 - des) + des * q / 1.75);
+    (f * (-gk * des / (0.25 * q)).exp()) as f32
+}
+
+/// The discharge (km² × m of runoff) a stream needs to run all year at a place: little on
+/// tight rock, more where the rock soaks water up (limestone; scoria, ash and jointed lava:
+/// user, 6 Dec), in dry country, through a savanna's long dry season, most in a desert.
+pub fn perm_need(lith: u8, p: f64, t: f64) -> f64 {
+    let porous = matches!(lith, v2::LIMESTONE | v2::VOLCANIC);
+    (if porous { 1.0 } else { 0.15 })
+        + 1.6 * dry_k(p)
+        // the savanna's smaller rivers are sand rivers (2c-4f)
+        + super::savanna::dry_season_need(t, p)
+        + DESERT_NEED * smoothc(300.0, 160.0, p)
+}
+
 /// Yearly runoff, metres: the rain that does not evaporate.
 pub(super) fn runoff_m(p_mm: f64, t: f64) -> f64 {
     let pet = (300.0 + 35.0 * t).max(300.0);
@@ -710,7 +744,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
     let mut glac = vec![0f32; nn];
     let ice_lakes = super::glacial::carve(
-        &mut e, &mut ice, &mut glac, &sea, &lith, &folds.k, &t, &t_at, n, gk, sd,
+        &mut e, &mut ice, &mut glac, &sea, &lith, &folds.k, &p, &t, &t_at, n, gk, sd,
     );
     // small vents and calderas stand on the eroded ground (Proposed): the 100 m erosion runs on
     // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
@@ -934,26 +968,16 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
     // flow all year: discharge over what a stream needs to run all year (prototype: 0.15, or 1
-    // on limestone, + 1.6 × dryness). Volcanic rock (scoria, ash, jointed lava) soaks water up
-    // like limestone (user, 6 Dec): its brooks run part of the year unless rain is heavy. Flow only grows downstream (user, 4 Dec): no bed losses,
+    // on limestone, + 1.6 × dryness; `perm_need`). Flow only grows downstream (user, 4 Dec): no bed losses,
     // and a stream that runs all year never turns intermittent further down.
     let mut flow: Vec<f32> = (0..nn)
-        .map(|k| {
-            let perm = if lith[k] == v2::LIMESTONE || lith[k] == v2::VOLCANIC {
-                1.0
-            } else {
-                0.15
-            } + 1.6 * dry_k(f64::from(p[k]))
-                // the savanna's long dry season: its smaller rivers are sand rivers (2c-4f)
-                + super::savanna::dry_season_need(f64::from(t[k]), f64::from(p[k]));
-            (f64::from(q[k]) / perm) as f32
-        })
+        .map(|k| (f64::from(q[k]) / perm_need(lith[k], f64::from(p[k]), f64::from(t[k]))) as f32)
         .collect();
     for &k in &order {
         let d = down[k];
         if sea[k] == 0 && d >= 0 {
             let d = d as usize;
-            flow[d] = flow[d].max(flow[k]);
+            flow[d] = flow[d].max(carried(flow[k], q[d], p[d], gk));
         }
     }
     let lake_soft: Vec<f32> = {
@@ -1030,7 +1054,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     );
     // the geology model: bedrock shares, deposits, base level (user, 6 Dec)
     let geo = super::geology::Geology::build(
-        n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &vents,
+        n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &q, &vents,
     );
     let mut g = Global {
         geo,
@@ -1145,5 +1169,27 @@ mod tests {
         assert!((channel_width(44.5) - 10.7).abs() < 0.2); // 100 km² at 445 mm
         assert_eq!(river_class(channel_width(4000.0), 9000.0), 3);
         assert_eq!(river_class(3.0, 0.5), 0);
+    }
+}
+
+#[cfg(test)]
+mod desert_tests {
+    use super::*;
+
+    /// A stream from wetter country keeps its flow outside deserts (user, 4 Dec); in one, a
+    /// small stream dries up within about 25 km and a big river crosses it (user, 17 Dec).
+    #[test]
+    fn only_big_rivers_cross_a_desert() {
+        let after =
+            |q: f32, p: f32, km: usize| (0..km * 10).fold(10.0, |f, _| carried(f, q, p, 0.1));
+        assert_eq!(after(5.0, 250.0, 100), 10.0);
+        assert!(
+            after(17.0, 120.0, 25) < 1.0,
+            "a 7 m stream crosses the desert"
+        );
+        assert!(
+            after(500.0, 120.0, 60) > 1.0,
+            "a 36 m river dries up in the desert"
+        );
     }
 }

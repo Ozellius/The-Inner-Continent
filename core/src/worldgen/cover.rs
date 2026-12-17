@@ -48,6 +48,11 @@ pub const G_SALT: u8 = 10;
 pub const G_BAD: u8 = 9;
 /// Karst pavement (2c-4c): bare limestone cut by joints (lapiaz).
 pub const G_LAP: u8 = 23;
+/// Under this much rain (mm) open ground is sand; the limit wavers from place to place.
+pub fn sand_rain(x: f64, y: f64, sd: f64) -> f64 {
+    150.0 + 120.0 * (fbm(x / 0.6, y / 0.6, sd + 718.0, 3) - 0.5)
+}
+
 /// Rough young lava (2c-4d): flows and the tops of young vents.
 pub const G_LAVA: u8 = 8;
 /// Volcanic sand and ash (2c-4d): lahar floors and the ash flats around an active vent.
@@ -239,11 +244,15 @@ pub struct Site {
     pub tmark: u8,
     /// On the top of a lone table or butte (review E3, user: rocky, not sand).
     pub table: bool,
+    /// In a cirque (its walls are never limestone pavement).
+    pub cirque: bool,
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
     /// Dune height, m (2c-4b).
     pub dune: f64,
+    /// How far it stands above the top of the nearest glacier, km (`Cold::above_ice`).
+    pub above_ice: f64,
     /// Distance to today's ice, km (large when none near).
     pub ice_d: f64,
     /// Below a rock wall: the talus of fallen blocks at its foot (geology model).
@@ -307,6 +316,18 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let t0 = at(&g.t);
     let south = (-s.ey).clamp(-0.6, 0.6);
     let t = t0 - 6.5 * (s.e - at(&g.t_at)) + 3.5 * south;
+    // how warm the land is at sea level: it tells a cold land from a high one. The tree line
+    // lies colder (-4.5 °C) in cold lands, whose short summers are warm (taiga), than on the
+    // mountains of temperate lands (+1.3 °C); read from the mountain's own cold, it put the
+    // forest 900 m too high, over the glaciers (user, 17 Dec)
+    let t_sea = t0 + 6.5 * at(&g.t_at);
+    // a glacier tells where the plants stop (user, 17 Dec): no ground near it carries any
+    // higher than its top; the forest ends some 200 m lower, then the pasture thins out
+    // (ragged: woods climb in some places and stay far below in others)
+    let over = s.above_ice
+        + 0.35 * (fbm(x / 0.8, y / 0.8, sd + 3452.0, 5) - 0.5)
+        + 0.12 * (fbm(x / 0.1, y / 0.1, sd + 3453.0, 3) - 0.5);
+    let t = t + (t.min(-13.0) - t) * smoothc(-0.35, 0.02, over);
     let p = at(&g.p);
     // facing north (the ground rises to the south): shaded, so moister (design: north faces
     // keep trees)
@@ -377,11 +398,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // deep (some 450 m) above the tree line, its upper edge ragged. Its turf holds on slopes up
     // to about 45° (user's cliff rule, 13 Dec: alpine grass is semi-solid ground), so scree
     // there only comes on steeper ground and in couloir patches
-    let tl_a = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
-    let alp_top = tl_a - 3.0 + 1.2 * (fbm(x / 0.4, y / 0.4, sd + 3313.0, 3) - 0.5);
-    // (a mountain land, not a cold one: judged by its warmth at sea level, the sheet's ground
-    // being high and cold in the mountains)
-    let t_sea = t0 + 6.5 * at(&g.t_at);
+    let tl_a = super::climate::tree_line(t_sea);
+    let alp_top =
+        tl_a - super::climate::PASTURE + 1.2 * (fbm(x / 0.4, y / 0.4, sd + 3313.0, 3) - 0.5);
+    // (a mountain land, not a cold one: judged by its warmth at sea level)
     let alpine = mtn > 0.0 && t < tl_a + 0.5 && t > alp_top && t_sea > 2.0 && pf_low < 0.5;
     let scree_m = if alpine && rock_m <= 0.0 {
         scree_m.min(
@@ -447,7 +467,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         -1.0
     };
     // the desert edge wavers (the rain field is smooth, so a plain threshold draws a straight line)
-    let p_sand = 150.0 + 120.0 * (fbm(x / 0.6, y / 0.6, sd + 718.0, 3) - 0.5);
+    let p_sand = sand_rain(x, y, sd);
     // sand: very dry ground, or a dune (Atlas desertM: dune height over 2 m)
     // or a sand tail behind a rock ridge (Atlas desertM: tail over 1 m)
     let desert_m = ((p_sand - p) / 40.0)
@@ -459,9 +479,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // limestone that holds no soil, above the tree line, on ground gentler than a face, out of
     // the drainage lines (the combe floors keep their turf), in patches; never under glacial or
     // river deposits
-    let tl0 = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
+    let tl0 = super::climate::tree_line(t_sea);
     let covered = s.moraine || s.bed || s.outwash || s.fan || s.drained || s.polygons || s.pan;
-    let lap_m = if s.rock == super::v2::LIMESTONE && !covered && !s.kdry {
+    let lap_m = if s.rock == super::v2::LIMESTONE && !covered && !s.kdry && !s.cirque {
         // (the high folded plateaus are bare lower down too, among open forest: the Vercors)
         ((tl0 - 0.2 + 3.0 * super::midmtn::fold_k(g, x, y) - t) / 0.6)
             .min((0.45 - s.slope) / 0.08)
@@ -566,15 +586,17 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         if t0 < 4.0 { G_BOG } else { G_MARSH }
     } else if beach_m > 0.0 {
         G_BEACH
-    } else if s.table && (desert_m > 0.0 || p < 500.0) {
-        // a dry table top is bare rock with stony patches and a little blown sand in its
-        // hollows (review E3, user); with more rain the sand gives way to soil patches that
-        // carry the country's plants, still mostly rock (user, 14 Dec)
-        let w = smoothc(450.0, 200.0, p).max(desert_m.min(1.0));
+    } else if s.table && (desert_m > 0.0 || p < 750.0) {
+        // a dry table top is bare rock with stony patches; its hollows hold the country's own
+        // ground (user, 17 Dec): blown sand only where the country around is sand, else soil
+        // patches that carry its plants, more of them with more rain (user, 14 Dec)
+        // (user, 17 Dec: the wetter the climate, the less bare rock)
+        let w = desert_m.min(1.0);
+        let soil = 0.38 + 0.34 * smoothc(120.0, 520.0, p);
         let f = fbm(x / 0.18, y / 0.18, sd + 2972.0, 3);
-        if w > 0.5 && f < 0.3 + 0.14 * w {
+        if desert_m > 0.0 && f < 0.3 + 0.14 * w {
             G_SAND
-        } else if f < 0.22 + 0.3 * (1.0 - w) {
+        } else if desert_m <= 0.0 && f < soil {
             G_SOIL
         } else if fbm(x / 0.12, y / 0.12, sd + 2971.0, 2) > 0.6 {
             G_BOULDERS
@@ -613,7 +635,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         && t > frost + 1.0
         && s.ice_d > 0.12
     {
-        let tl = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
+        let tl = super::climate::tree_line(t_sea);
         let warm = smoothc(tl - 4.0, tl + 1.5, t);
         let moist = smoothc(1.6, -0.8, dry0 - 0.6 * north);
         let hold = smoothc(1.8, 0.6, s.slope);
@@ -707,7 +729,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     });
     // tree line: -4.5 °C in cold lands (between tundra, to -3 °C, and taiga, from -6 °C, in the
     // biome table), +1.3 °C in temperate mountains
-    let tl = -4.5 + 5.8 * smoothc(-3.0, 3.0, t0);
+    let tl = super::climate::tree_line(t_sea);
     // the glacier's foreland: how far from the ice a cell counts, its frontier with the forest
     // ragged at all scales (user, 11 Dec): the forest comes to the ice in some places and stays
     // half a kilometre off in others
@@ -719,7 +741,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         s.ice_d
     };
     let for_m = ((t - tl + 0.35 * (fbm(x / 0.3, y / 0.3, sd + 731.0, 2) - 0.5))
-        / (0.6 - 0.4 * smoothc(0.0, 3.0, t0)))
+        / (0.6 - 0.4 * smoothc(0.0, 3.0, t_sea)))
     .min(-bare - 0.2)
     .min(-dry)
     .min((fbm(x / 0.55, y / 0.55, sd + 710.0, 3) - 0.16) / 0.05)
@@ -738,7 +760,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         1.0
     });
     // (in the mountains the tundra starts no lower than the alpine pasture's upper edge)
-    let tundra_top = 0.5 - 4.0 * smoothc(0.0, 3.0, t0);
+    let tundra_top = 0.5 - 4.0 * smoothc(0.0, 3.0, t_sea);
     let tundra_top = if alpine {
         tundra_top.min(alp_top)
     } else {

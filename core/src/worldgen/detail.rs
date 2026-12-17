@@ -473,7 +473,7 @@ fn erode_block(
             .lith
             .get((wy * 1000.0 / g.m) as usize * g.n + ((wx * 1000.0 / g.m) as usize).min(g.n - 1))
         {
-            Some(&v2::CRYSTALLINE) => super::global::cubic(
+            Some(&l) if l != v2::SOFT => super::global::cubic(
                 &g.glac,
                 g.n,
                 wx * 1000.0 / g.m - 0.5,
@@ -1070,10 +1070,7 @@ pub fn build_from(
     let flow_need = |k: usize| {
         let (x, y) = pos(k);
         let (p, t) = climate(g, x, y);
-        // limestone and volcanic rock soak water up (volcanic: user, 6 Dec)
-        let porous = matches!(cells[k].rock, v2::LIMESTONE | v2::VOLCANIC);
-        // the savanna's long dry season: its smaller rivers are sand rivers (2c-4f)
-        (if porous { 1.0 } else { 0.15 }) + 1.6 * dry_k(p) + super::savanna::dry_season_need(t, p)
+        super::global::perm_need(cells[k].rock, p, t)
     };
     // running all year: enough water, and (user, 7 Dec: water to find and to cross) a
     // catchment of at least `PERM_AREA`, so short headwater branches are seasonal even in
@@ -1088,7 +1085,10 @@ pub fn build_from(
         perm[k] =
             perm[k] || (qk(k) / flow_need(k) >= 1.0 && f64::from(a[k]) * cell_km2 >= PERM_AREA);
         let d = rr(k);
-        if perm[k] && d != k && inn[d] {
+        // (but in a desert a small stream from wetter country soon sinks in the sand)
+        let (x, y) = pos(d);
+        let desert = climate(g, x, y).0 < 185.0 && qk(d) / flow_need(d) < 1.0;
+        if perm[k] && d != k && inn[d] && !desert {
             perm[d] = true;
         }
     }

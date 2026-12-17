@@ -243,6 +243,7 @@ pub fn window_with(
             s.polygons = o.polygons;
             s.tmark = o.tmark;
             s.table = o.table;
+            s.cirque = o.cirque;
             // convexity of the 20 m ground: the cell against the ring about 60 m around
             s.conv = {
                 let ring = [
@@ -396,10 +397,12 @@ pub fn site(
         polygons: false,
         tmark: 0,
         table: false,
+        cirque: false,
         debris: false,
         outwash: false,
         dune: 0.0,
         ice_d: lf.cold.ice_dist(g, x, y),
+        above_ice: lf.cold.above_ice(g, x, y, f64::from(e)),
         talus: false,
         worn: if rock == v2::CRYSTALLINE {
             lf.rugged.mid_at(g, x, y).0
@@ -755,6 +758,8 @@ pub struct CellOut {
     pub tmark: u8,
     /// On the top of a lone table or butte (review E3).
     pub table: bool,
+    /// In a cirque.
+    pub cirque: bool,
     /// A debris band on the ice; outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
@@ -852,6 +857,7 @@ pub fn cell_stage(
         polygons: false,
         tmark: 0,
         table: false,
+        cirque: false,
         debris: false,
         outwash: false,
         dune: 0.0,
@@ -1301,6 +1307,7 @@ pub fn cell_stage(
             0
         },
         table: ms.table && water == DRY,
+        cirque: ca.cirque && water == DRY,
         debris: ca.debris && water == DRY && ca.ice == 1,
         outwash: ca.outwash && water == DRY && ca.ice == 0,
         dune: if water == DRY && !ms.table {
@@ -1421,6 +1428,104 @@ mod tests {
             across < 2.5 * inside + 1e-4,
             "{CODE}: height steps at tile edges ({across} km) against {inside} km inside"
         );
+    }
+
+    /// The cold's height belts agree (user, 17 Dec): every hard massif that the last cold age
+    /// covered with ice is carved by it, whatever its rock; no forest stands within 100 m of the
+    /// height of a glacier's top near it, or above it, and well above it no plant at all.
+    #[test]
+    fn glaciers_fit_the_climate() {
+        const CODE: &str = "G2_S40_R3_T6_P1300_C1_W2_Acollision_D0.6_Y0.5";
+        let ws = world::WorldSettings::parse(CODE).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let sd = ws.seed * 101.0;
+        let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+        let n = g.n;
+        // (cells under ice, carved within 1 km) for crystalline rock and limestone
+        let mut seen = [(0usize, 0usize); 2];
+        for j in (10..n - 10).step_by(3) {
+            for i in (10..n - 10).step_by(3) {
+                let k = j * n + i;
+                let t = f64::from(g.t[k]) - 6.5 * f64::from(g.e[k] - g.t_at[k]);
+                let iced = super::super::climate::old_ice(
+                    t - super::super::climate::COLD_AGE,
+                    f64::from(g.p[k]),
+                ) > 0.9;
+                if g.sea[k] != 0
+                    || !iced
+                    || g.relief[k] < 0.7
+                    || g.fold_k[k] > 0.05
+                    || g.lith[k] > 1
+                {
+                    continue;
+                }
+                let s = &mut seen[usize::from(g.lith[k])];
+                s.0 += 1;
+                let near = (j - 10..=j + 10).step_by(2).any(|b| {
+                    (i - 10..=i + 10)
+                        .step_by(2)
+                        .any(|a| g.glac[b * n + a] > 0.3)
+                });
+                s.1 += usize::from(near);
+            }
+        }
+        eprintln!("{CODE}: under the old ice, carved: {seen:?}");
+        for (iced, carved) in seen {
+            assert!(iced > 50, "{CODE}: no massif to test: {seen:?}");
+            assert!(
+                carved * 10 >= iced * 7,
+                "{CODE}: massifs left uncarved: {seen:?}"
+            );
+        }
+        let mut net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &mut net, sd);
+        // the window with the most ground above a glacier near it
+        let gk = g.m / 1000.0;
+        let over = |x: f64, y: f64| {
+            let k = ((y / gk) as usize).min(n - 1) * n + ((x / gk) as usize).min(n - 1);
+            lf.cold.above_ice(&g, x, y, f64::from(g.e[k]))
+        };
+        let size = ws.size_km as usize;
+        let (mut most, mut at) = (0, (2, 2));
+        for tj in 2..size - 4 {
+            for ti in 2..size - 4 {
+                let c = (0..400)
+                    .filter(|q| {
+                        over(
+                            ti as f64 + 0.1 * (q % 20) as f64,
+                            tj as f64 + 0.1 * (q / 20) as f64,
+                        ) > -0.1
+                    })
+                    .count();
+                if c > most {
+                    (most, at) = (c, (ti, tj));
+                }
+            }
+        }
+        assert!(most > 20, "{CODE}: no ground as high as a glacier to test");
+        let c = window(
+            &g,
+            &net,
+            &lf,
+            at.0 * CELLS,
+            at.1 * CELLS,
+            2 * CELLS,
+            2 * CELLS,
+            sd,
+        );
+        for k in 0..c.e.len() {
+            let x = ((at.0 * CELLS + k % (2 * CELLS)) as f64 + 0.5) * CELL_KM;
+            let y = ((at.1 * CELLS + k / (2 * CELLS)) as f64 + 0.5) * CELL_KM;
+            let up = lf.cold.above_ice(&g, x, y, f64::from(c.e[k]));
+            assert!(
+                up < -0.1 || c.veg[k] != cover::V_FOREST,
+                "{CODE}: forest {up:.2} km above a glacier at ({x:.2}, {y:.2})"
+            );
+            assert!(
+                up < 0.3 || c.veg[k] == cover::V_NONE,
+                "{CODE}: plants {up:.2} km above a glacier at ({x:.2}, {y:.2})"
+            );
+        }
     }
 
     #[test]
