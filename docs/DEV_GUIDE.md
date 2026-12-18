@@ -35,6 +35,8 @@ All from the repository root.
 | Build client and shell | `npm run build` |
 | Open the game window | `npm start` |
 | Window smoke test | `npm run smoke` (exit 0 once the client has drawn its stage) |
+| Prepare the sandbox worlds | `py tools/sandbox/build.py` (for each world in `tools/sandbox/worlds.txt` with an index in `target/index/`, writes `target/sandbox/<code>/`: world.json, overview.jpg, index.json) |
+| Picture of the window | from `shell/`, after `npm run build`: `npx electron . --shot=<file.png>`; add `--shot-sandbox` to open the sandbox, `--shot-record=<n>` to open the card of record n, `--shot-detail` to draw its 20 m map. Drawn off-screen (Windows refuses to capture the window). |
 | Check the data sources and write `data/game/` | `py tools/data/export.py` |
 | Check only, write nothing | `py tools/data/export.py --check` |
 | Tests of the data checks | `py -m unittest discover -s tools/data` |

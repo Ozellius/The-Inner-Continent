@@ -79,6 +79,8 @@ M2 is the first key development (GM6a): a working menu, and a sandbox that is id
 
 **Gate:** two sandbox launches hash the same, the debug layer names every object it shows, and one scenario runs in CI.
 
+Early part built 18 Dec (TRANSMISSION 414): the menu with its entries as placeholders (New game, Continue, Tutorial, Settings, Quit; keyboard by arrows and key letters) and the Sandbox button; a sandbox with a picker over the 17 test worlds, the world overview with one layer per kind of place, zoom and pan, a card per place, the records, and the 20 m map drawn on demand around a place. Still to come in M2: Settings, texts from the text data, the fixed 3 × 3 content, the hash, the live panel, the debug layer and scenarios.
+
 ## M3 The big map
 
 M3 makes the map walkable: you can cross the sandbox for a day, see it unfold and read what you see.

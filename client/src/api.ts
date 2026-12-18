@@ -1,0 +1,69 @@
+// What the shell offers the page (shell/src/preload.ts). Absent when the page runs outside the
+// shell (vite dev): the sandbox then says so.
+
+export interface WorldInfo {
+  code: string;
+  label: string;
+  /** Map side, km. */
+  km: number;
+}
+
+/** One place of the land index (core/src/sites, Place). */
+export interface Place {
+  id: number;
+  kind: string;
+  x: number;
+  y: number;
+  z: number;
+  biome: string;
+  m: Record<string, number>;
+  line?: [number, number][][];
+  links?: number[];
+  seed: number;
+  why: string;
+}
+
+export interface Record_ {
+  what: string;
+  id: number;
+  value: number;
+  unit: string;
+}
+
+export interface Index {
+  code: string;
+  stamp: string;
+  counts: Record<string, number>;
+  records: Record_[];
+  places: Place[];
+}
+
+export interface World extends WorldInfo {
+  index: Index;
+  /** The 100 m overview picture, a data URL. */
+  overview: string;
+}
+
+export interface Detail {
+  x0: number;
+  y0: number;
+  km: number;
+  image: string;
+}
+
+interface GameApi {
+  quit(): Promise<void>;
+  worlds(): Promise<WorldInfo[]>;
+  world(code: string): Promise<World>;
+  detail(code: string, x0: number, y0: number, km: number): Promise<Detail>;
+}
+
+declare global {
+  interface Window {
+    game?: GameApi;
+    /** Read by the shell's smoke test: "ready" once the menu is up, or the error text. */
+    gameStatus?: string;
+  }
+}
+
+export const api = (): GameApi | undefined => window.game;
