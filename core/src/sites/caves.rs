@@ -612,14 +612,25 @@ pub fn find(
     };
     let shafts = split(TOP, "shaft");
     let windows = split(SIDE, "window");
+    // the mix follows the ground (user, 18 Dec: coherent, a bit random, not balanced): each
+    // kind's share grows with how rich the world is in its ground against a usual world
+    // (mix_ref, per km² of limestone; damped by mix_power), times a lean of its own per world
+    let rich = |v: &[(usize, f64, f64)], q: usize| {
+        let a = v.iter().map(|c| c.1).sum::<f64>() / lime_km2.max(1.0);
+        (a / r.mix_ref[q]).max(0.0).powf(r.mix_power)
+            * (r.mix_spread * normal(sd, "cave mix", q as f64, 0.0)).exp()
+    };
+    let w3 = [rich(&shafts, 0), rich(&windows, 1), rich(&cracks, 2)];
+    let tot = (w3[0] + w3[1] + w3[2]).max(1e-9);
+    let n3 = w3.map(|w| (want as f64 * w / tot).round() as usize);
     let mut chosen: Vec<(usize, &'static str)> = Vec::new();
-    for i in pick(l, &shafts, want / 3, r.min_gap / 1000.0, &mut taken) {
+    for i in pick(l, &shafts, n3[0], r.min_gap / 1000.0, &mut taken) {
         chosen.push((shafts[i].0, "shaft"));
     }
-    let n_shafts = chosen.len();
-    for i in pick(l, &windows, n_shafts, r.min_gap / 1000.0, &mut taken) {
+    for i in pick(l, &windows, n3[1], r.min_gap / 1000.0, &mut taken) {
         chosen.push((windows[i].0, "window"));
     }
+    // (what the shafts and windows could not hold goes to the holes)
     let rest = want.saturating_sub(chosen.len());
     for i in pick(l, &cracks, rest, r.min_gap / 1000.0, &mut taken) {
         chosen.push((cracks[i].0, "hole"));
