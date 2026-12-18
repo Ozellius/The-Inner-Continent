@@ -65,7 +65,7 @@ pub struct Entrance {
     /// Water flows through it (a sinking stream, a spring).
     pub active: bool,
     /// The cave it opens: depth below the entrance, m; its spread on the map (the longest
-    /// straight span, m); its floors (levels) and ways (branches); its length, m, as a survey
+    /// straight span, m); its floors (levels) and ways (branches); its length, m (a real-world size index, user 18 Dec), as a survey
     /// gives it: every passage of every floor and branch, pitches included.
     pub depth: f64,
     pub extent: f64,
