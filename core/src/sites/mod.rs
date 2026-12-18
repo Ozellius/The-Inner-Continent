@@ -170,6 +170,15 @@ pub fn index(
     clock.tick("land read and ground rebuilt");
     let n = l.side;
     let h = |k: usize| f64::from(l.e[k]) * 1000.0;
+    let ck = crate::worldgen::tile::CELL_KM;
+    // the map-edge tiles cannot be entered (user): no place in them
+    let bc = ((r.border.km / ck).round() as usize).max(1);
+    let inside = |k: usize| {
+        let (x, y) = (k % n, k / n);
+        x >= bc && y >= bc && x + bc < n && y + bc < n
+    };
+    let side_km = n as f64 * ck;
+    let inside_pt = |x: f64, y: f64| x.min(y) >= r.border.km && x.max(y) <= side_km - r.border.km;
     let mut b = Builder {
         l: &l,
         zones: std::env::var("SITES_ZONES").is_ok_and(|v| v == "1"),
@@ -183,7 +192,6 @@ pub fn index(
         (r.col.min_rise.min(r.summit.min_prominence) / 1000.0) as f32,
     );
     clock.tick("tops");
-    let ck = crate::worldgen::tile::CELL_KM;
     let bucket = |k: usize| ((k % n) / 50, (k / n) / 50); // 1 km buckets
     let near_in = |grid: &BTreeMap<(usize, usize), Vec<usize>>, k: usize, rad_km: f64| {
         let (bx, by) = bucket(k);
@@ -224,6 +232,7 @@ pub fn index(
     for p in &peaks {
         let prom = f64::from(p.prom) * 1000.0;
         if prom < r.summit.min_prominence
+            || !inside(p.k)
             || f64::from(l.dune[p.k]) > r.summit.max_dune
             || l.water[p.k] != crate::worldgen::tile::DRY
         {
@@ -373,7 +382,7 @@ pub fn index(
         } else {
             r.col.cluster
         };
-        if col_of.contains_key(&c) || !near_in(&cgrid, c, rad / 1000.0).is_empty() {
+        if !inside(c) || col_of.contains_key(&c) || !near_in(&cgrid, c, rad / 1000.0).is_empty() {
             continue;
         }
         let id = b.add(
@@ -409,16 +418,10 @@ pub fn index(
             (0..n)
                 .map(|x| {
                     let k = y * n + x;
-                    x > 0
-                        && y > 0
-                        && x < n - 1
-                        && y < n - 1
-                        && l.water[k] == crate::worldgen::tile::DRY
-                        && !cmask[k]
-                        && {
-                            let (gx, gy) = cliffs::slope(&l, x, y);
-                            gx.hypot(gy) < r.ridge.walk_slope
-                        }
+                    inside(k) && l.water[k] == crate::worldgen::tile::DRY && !cmask[k] && {
+                        let (gx, gy) = cliffs::slope(&l, x, y);
+                        gx.hypot(gy) < r.ridge.walk_slope
+                    }
                 })
                 .collect::<Vec<bool>>()
         })
@@ -877,6 +880,44 @@ pub fn index(
         }
     }
 
+    // nothing in the map-edge tiles: drop the places that sit, start, end or run there, and
+    // renumber the rest
+    {
+        let keep: Vec<bool> = b
+            .places
+            .iter()
+            .map(|p| {
+                inside_pt(p.x, p.y)
+                    && p.line
+                        .iter()
+                        .flatten()
+                        .all(|q| inside_pt(f64::from(q[0]), f64::from(q[1])))
+            })
+            .collect();
+        let mut new_id = vec![u32::MAX; keep.len()];
+        let mut next = 0u32;
+        for (i, &k) in keep.iter().enumerate() {
+            if k {
+                new_id[i] = next;
+                next += 1;
+            }
+        }
+        let old = std::mem::take(&mut b.places);
+        for (i, mut p) in old.into_iter().enumerate() {
+            if !keep[i] {
+                continue;
+            }
+            p.id = new_id[i];
+            p.links = p
+                .links
+                .iter()
+                .map(|&q| new_id[q as usize])
+                .filter(|&q| q != u32::MAX)
+                .collect();
+            b.places.push(p);
+        }
+    }
+
     // records (superlatives): one place each
     let mut records = Vec::new();
     let best = |b: &Builder, kind: &str, key: &dyn Fn(&Place) -> f64| {
@@ -916,7 +957,7 @@ pub fn index(
     }
     // the lowest point, away from the sea: a basin, not a beach
     {
-        let gap = (r.records.sea_gap / crate::worldgen::tile::CELL_KM).ceil() as usize;
+        let gap = ((r.records.sea_gap / ck).ceil() as usize).max(bc);
         let bs = gap.max(1);
         let nb = n.div_ceil(bs);
         let mut sea_blk = vec![false; nb * nb];

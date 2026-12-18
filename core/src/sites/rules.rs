@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 #[derive(Deserialize, Clone, Debug)]
 pub struct Rules {
+    pub border: Border,
     pub summit: Summit,
     pub col: Col,
     pub ridge: Ridge,
@@ -16,6 +17,12 @@ pub struct Rules {
     pub fall: Fall,
     pub lake: Lake,
     pub records: Records,
+}
+
+/// The ring of map-edge tiles that cannot be entered (user, 18 Dec).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Border {
+    pub km: f64,
 }
 
 #[derive(Deserialize, Clone, Debug)]

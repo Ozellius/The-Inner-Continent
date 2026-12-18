@@ -1,4 +1,8 @@
 {
+ "border": {
+  "_about": "The 1 km tiles along every map edge cannot be entered: they are there for coherence and display only (user, 18 Dec). No place is found in them, and none starts, ends or runs in them.",
+  "km": 1.0
+ },
  "_about": "Rules of the land index (M1 step 2d slice 1, design reference PL1, PL2, PL7, RJ1 to RJ4, KC2, KC10). Rules from the user's review (18 Dec, target: hundreds of each kind on a 100 km world, not thousands); the exact values are Proposed (Claude). Heights and lengths in metres, areas in hectares. Kept outside data/game/world so changing them keeps the saved worlds and bakes.",
  "summit": {
   "_about": "Only the tops of sizeable massifs: at least min_prominence above the col that joins them to higher ground. Within cluster m of a higher summit only the higher is kept, unless the ground between them drops valley_drop below the lower. In tower karst (the wide_biomes, or where the generator's tower or cone karst strength reaches wide_karst) and in the low_relief_biomes when the top stands less than low_relief above its col (low desert relief), only the highest within wide_cluster m is kept, with no exception. A top on a dune is a dune crest, not a summit. In the jungle_biomes, towers and cones (karst strength from wide_karst) keep only the highest within jungle_karst_cluster m (user, 18 Dec).",

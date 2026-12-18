@@ -76,6 +76,9 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const view = new Container();
   const ground = new Sprite();
   view.addChild(ground);
+  // the map-edge tiles, 1 km wide, cannot be entered: veiled
+  const edge = new Graphics();
+  view.addChild(edge);
   const marks = new Map<string, Graphics>();
   for (const k of KINDS) {
     const g = new Graphics();
@@ -275,6 +278,14 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     ground.texture = Texture.from(img);
     ground.width = world.km;
     ground.height = world.km;
+    const km = world.km;
+    edge
+      .clear()
+      .rect(0, 0, km, 1)
+      .rect(0, km - 1, km, 1)
+      .rect(0, 1, 1, km - 2)
+      .rect(km - 1, 1, 1, km - 2)
+      .fill({ color: 0x8a8578, alpha: 0.45 });
     show(null);
     // layers with their counts
     layers.replaceChildren(el("h4", undefined, "Layers"));

@@ -27,6 +27,24 @@ fn sites_counts_hold() {
         unsafe { std::env::set_var("WORLD_CACHE", root.join("target/worlds")) };
         let t = game_core::worldgen::cache::terrain(code).unwrap();
         let ix = game_core::sites::index(&t, code, &bake).unwrap();
+        // the map-edge tiles cannot be entered: no place in them
+        let side = t.g.size_km();
+        let inside = |x: f64, y: f64| x.min(y) >= 1.0 && x.max(y) <= side - 1.0;
+        for p in &ix.places {
+            let pts = p
+                .line
+                .iter()
+                .flatten()
+                .map(|q| (f64::from(q[0]), f64::from(q[1])));
+            assert!(
+                std::iter::once((p.x, p.y))
+                    .chain(pts)
+                    .all(|(x, y)| inside(x, y)),
+                "{code}: {} {} in the map-edge tiles",
+                p.kind,
+                p.id
+            );
+        }
         for (k, want) in head[1..].iter().zip(&v[1..]) {
             let got = ix.counts.get(*k).copied().unwrap_or(0);
             assert_eq!(got.to_string(), *want, "{code}: {k}");

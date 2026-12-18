@@ -1,4 +1,4 @@
-# The 17 test worlds of M1 step 2c-2d (code|label), shown in the sandbox's world picker.
+# The 17 test worlds of M1 step 2c-2d (code, a bar, then the label), shown in the sandbox's world picker.
 G3_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5|Temperate 0
 G3_S100_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5|Temperate 0 2
 G3_S100_R3_T0_P700_C1_W1_Acollision_D0.6_Y0.5|Cold
