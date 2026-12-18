@@ -972,6 +972,7 @@ pub fn index(
                 ("spring", _) => "spring: a cave mouth where the underground river comes out".into(),
                 ("shaft", _) => "shaft: an open hole in a limestone plateau, high above the spring its water reaches".into(),
                 ("window", _) => "window: a cave mouth at the foot of a limestone cliff".into(),
+                ("hole", _) => "hole: a crack or pothole opening in the rocky limestone ground".into(),
                 ("skylight", _) => "skylight: the roof of a lava tube fallen in".into(),
                 (w, _) => format!("{w}: a small cave at the foot of a cliff"),
             };

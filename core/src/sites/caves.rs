@@ -531,7 +531,7 @@ pub fn find(
         if drop < r.shaft_min_drop {
             continue;
         }
-        let w = r.shaft_weight * smoothc(r.shaft_min_drop, 400.0, drop).max(0.05);
+        let w = smoothc(r.shaft_min_drop, 400.0, drop).max(0.05);
         dry.push((k, w, unit(sd, "cave pick", x, y)));
         dry_what.push((TOP, "shaft", drop));
     }
@@ -565,11 +565,7 @@ pub fn find(
         match (gr.rock_at)(x, y) {
             LIMESTONE => {
                 let drop = outlet(x, y, z_m(k), false).map_or(0.0, |o| o.1);
-                dry.push((
-                    k,
-                    r.window_weight * (0.3 + 0.7 * smoothc(20.0, 300.0, drop)),
-                    u,
-                ));
+                dry.push((k, 0.3 + 0.7 * smoothc(20.0, 300.0, drop), u));
                 dry_what.push((SIDE, "window", drop));
             }
             SOFT if desert(x, y) => shelter_c.push((k, 1.0, u)),
@@ -579,17 +575,63 @@ pub fn find(
             _ => {}
         }
     }
+    // holes and cracks in the rocky limestone ground (neither shafts nor windows): one try per
+    // 100 m square, bare rock first, then scree, then ground under soil or wood
+    let cracks: Vec<Option<(usize, f64, f64)>> = par_map(&squares, |&c| {
+        if gr.lith[c] != LIMESTONE || f64::from(gr.hand[c]) < r.min_hand {
+            return None;
+        }
+        let (i, j) = (c % gn, c / gn);
+        let (gx, gy) = gpos(c);
+        let q = ((unit(sd, "crack cell", gx, gy) * (per * per) as f64) as usize).min(per * per - 1);
+        let k = (j * per + q / per) * n + i * per + q % per;
+        let (x, y) = l.pos(k);
+        if l.water[k] != DRY || cmask[k] || !inside(k) || iced(k) || (gr.rock_at)(x, y) != LIMESTONE
+        {
+            return None;
+        }
+        let ground = match l.ground[k] {
+            1 => 1.0,
+            2 => 0.6,
+            _ => 0.25,
+        };
+        let w = ground * (0.3 + 0.7 * smoothc(30.0, 300.0, f64::from(gr.hand[c])));
+        Some((k, w, unit(sd, "cave pick", x, y)))
+    });
+    let cracks: Vec<(usize, f64, f64)> = cracks.into_iter().flatten().collect();
+    // the dry entrances: a third shafts, as many windows as shafts (user), the rest holes and
+    // cracks
     let want = (r.per_km2 * lime_km2).round() as usize;
     let first_dry = out.entrances.len();
-    for i in pick(l, &dry, want, r.min_gap / 1000.0, &mut taken) {
-        let (k, _, _) = dry[i];
-        let (way, what, drop) = dry_what[i];
+    let split = |want_way: u8, what: &str| -> Vec<(usize, f64, f64)> {
+        dry.iter()
+            .zip(&dry_what)
+            .filter(|(_, w)| w.0 == want_way && w.1 == what)
+            .map(|(d, _)| *d)
+            .collect()
+    };
+    let shafts = split(TOP, "shaft");
+    let windows = split(SIDE, "window");
+    let mut chosen: Vec<(usize, &'static str)> = Vec::new();
+    for i in pick(l, &shafts, want / 3, r.min_gap / 1000.0, &mut taken) {
+        chosen.push((shafts[i].0, "shaft"));
+    }
+    let n_shafts = chosen.len();
+    for i in pick(l, &windows, n_shafts, r.min_gap / 1000.0, &mut taken) {
+        chosen.push((windows[i].0, "window"));
+    }
+    let rest = want.saturating_sub(chosen.len());
+    for i in pick(l, &cracks, rest, r.min_gap / 1000.0, &mut taken) {
+        chosen.push((cracks[i].0, "hole"));
+    }
+    for (k, what) in chosen {
         let (x, y) = l.pos(k);
+        let drop = outlet(x, y, z_m(k), false).map_or(0.0, |o| o.1);
         let u = unit(sd, "cave depth", x, y);
-        let depth = if way == TOP {
-            deep(drop * 0.9 * u.powf(2.2)).max(8.0)
-        } else {
-            deep(drop * 0.3 * u.powi(3)).max(2.0)
+        let (way, depth, len) = match what {
+            "shaft" => (TOP, deep(drop * 0.9 * u.powf(2.2)).max(8.0), r.length_m),
+            "window" => (SIDE, deep(drop * 0.3 * u.powi(3)).max(2.0), r.length_m),
+            _ => (TOP, deep(drop * 0.5 * u.powi(3)).max(3.0), r.length_m * 0.6),
         };
         out.entrances.push(Entrance {
             k,
@@ -598,7 +640,7 @@ pub fn find(
             rock: LIMESTONE,
             active: false,
             depth,
-            length: lognormal("cave length", x, y, r.length_m, r.length_spread)
+            length: lognormal("cave length", x, y, len, r.length_spread)
                 * (1.0 + drop / 1000.0).min(3.0)
                 + depth,
             spring: None,

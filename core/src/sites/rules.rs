@@ -137,8 +137,6 @@ pub struct Cave {
     pub reach_km: f64,
     pub reach_ease_km: f64,
     pub shaft_min_drop: f64,
-    pub shaft_weight: f64,
-    pub window_weight: f64,
     pub join_drop: f64,
     pub join_share: f64,
     pub blind_km: f64,
