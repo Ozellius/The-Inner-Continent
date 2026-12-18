@@ -559,15 +559,18 @@ pub fn index(
                 }
             }
         }
-        let Some(&top_summit) = tops
+        let top_summit = tops
             .iter()
             .max_by(|&&a, &&c| l.e[a].total_cmp(&l.e[c]).then(c.cmp(&a)))
-        else {
-            continue;
-        };
+            .copied();
         let (a, z) = rg.ends;
         let (ra, rz) = (reached(a), reached(z));
         if !ra && !rz {
+            continue;
+        }
+        // a ridge reached from one end needs a summit to stop at; one reached from both ends
+        // does not, and its highest point becomes a summit (user, 18 Dec)
+        if top_summit.is_none() && !(ra && rz) {
             continue;
         }
         let mut keep: std::collections::HashSet<usize> = cells.iter().copied().collect();
@@ -576,12 +579,12 @@ pub fn index(
         if ra != rz {
             // reached from one end only: the ridge stops at its highest summit
             let from = if ra { a } else { z };
+            let ts = top_summit.expect("a ridge reached from one end has a summit");
             let s = *cells
                 .iter()
                 .min_by(|&&p, &&q| {
                     let d = |k: usize| {
-                        ((k % n) as f64 - (top_summit % n) as f64)
-                            .hypot((k / n) as f64 - (top_summit / n) as f64)
+                        ((k % n) as f64 - (ts % n) as f64).hypot((k / n) as f64 - (ts / n) as f64)
                     };
                     d(p).total_cmp(&d(q)).then(p.cmp(&q))
                 })
@@ -668,6 +671,22 @@ pub fn index(
         }
         b.places[id].line = line;
         ridge_cells.push((id, kept.clone()));
+        if top_summit.is_none() {
+            // the ridge's highest point, as a summit
+            let sid = b.add(
+                "summit",
+                l.pos(top),
+                h(top),
+                "highest point of a ridge that has no other top".into(),
+            );
+            b.m(sid, "tier", 1.0);
+            b.m(sid, "ridge_top", 1.0);
+            if let Some(p) = peaks.iter().find(|p| p.k == top) {
+                b.m(sid, "prominence", f64::from(p.prom) * 1000.0);
+            }
+            summit_of.insert(top, sid);
+            sgrid.entry(bucket(top)).or_default().push(top);
+        }
         let mut linked = Vec::new();
         for &k in kept.iter().step_by(3) {
             for q in near_in(&sgrid, k, near)

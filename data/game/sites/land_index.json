@@ -5,8 +5,8 @@
  },
  "_about": "Rules of the land index (M1 step 2d slice 1, design reference PL1, PL2, PL7, RJ1 to RJ4, KC2, KC10). Rules from the user's review (18 Dec, target: hundreds of each kind on a 100 km world, not thousands); the exact values are Proposed (Claude). Heights and lengths in metres, areas in hectares. Kept outside data/game/world so changing them keeps the saved worlds and bakes.",
  "summit": {
-  "_about": "Only the tops of sizeable massifs: at least min_prominence above the col that joins them to higher ground. Within cluster m of a higher summit only the higher is kept, unless the ground between them drops valley_drop below the lower. In tower karst (the wide_biomes, or where the generator's tower or cone karst strength reaches wide_karst) and in the low_relief_biomes when the top stands less than low_relief above its col (low desert relief), only the highest within wide_cluster m is kept, with no exception. A top on a dune is a dune crest, not a summit. In the jungle_biomes, towers and cones (karst strength from wide_karst) keep only the highest within jungle_karst_cluster m (user, 18 Dec).",
-  "min_prominence": 100,
+  "_about": "Only the tops of sizeable massifs: at least min_prominence above (65 m, user 18 Dec, definitive; was 100) the col that joins them to higher ground. Within cluster m of a higher summit only the higher is kept, unless the ground between them drops valley_drop below the lower. In tower karst (the wide_biomes, or where the generator's tower or cone karst strength reaches wide_karst) and in the low_relief_biomes when the top stands less than low_relief above its col (low desert relief), only the highest within wide_cluster m is kept, with no exception. A top on a dune is a dune crest, not a summit. In the jungle_biomes, towers and cones (karst strength from wide_karst) keep only the highest within jungle_karst_cluster m (user, 18 Dec).",
+  "min_prominence": 65,
   "notable_prominence": 250,
   "major_prominence": 500,
   "max_dune": 1,
@@ -35,10 +35,10 @@
   "cluster": 100
  },
  "ridge": {
-  "_about": "RJ1: divides between the catchments of streams draining at least divide_area_km2. A divide cell is a landmark crest where the ground falls at least side_drop within side_dist on both sides, side_drop multiplied by the biome's factor (higher: rarer); a crest carries on along the divide while it keeps grow of that drop. RJ4: end branches rising less than prune_rise above their junction are dropped, and ridges shorter than min_length from end to end along the crest too. A ridge needs a summit within near_node of its crest, and one end on walkable ground (dry, no cliff, slope under walk_slope) joined to at least plain_area_km2 of it; a patch of walkable ground ringed by cliffs counts only where a climbing way leads up to it. When only one end can be reached, the ridge stops at its highest summit.",
+  "_about": "RJ1: divides between the catchments of streams draining at least divide_area_km2. A divide cell is a landmark crest where the ground falls at least side_drop within side_dist on both sides, side_drop multiplied by the biome's factor (higher: rarer); a crest carries on along the divide while it keeps grow of that drop. RJ4: end branches rising less than prune_rise above their junction are dropped, and ridges shorter than min_length from end to end along the crest too. A ridge needs one end on walkable ground (dry, no cliff, slope under walk_slope) joined to at least plain_area_km2 of it; a patch of walkable ground ringed by cliffs counts only where a climbing way leads up to it. When only one end can be reached, the ridge needs a summit within near_node of its crest and stops at the highest; a ridge reached from both ends needs none, and its highest point becomes a summit when it has none (user, 18 Dec).",
   "divide_area_km2": 0.05,
   "side_dist": 100,
-  "side_drop": 55,
+  "side_drop": 47,
   "grow": 0.6,
   "prune_rise": 20,
   "min_length": 300,
