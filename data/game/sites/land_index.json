@@ -1,0 +1,156 @@
+{
+ "_about": "Rules of the land index (M1 step 2d slice 1, design reference PL1, PL2, PL7, RJ1 to RJ4, KC2, KC10). Rules from the user's review (18 Dec, target: hundreds of each kind on a 100 km world, not thousands); the exact values are Proposed (Claude). Heights and lengths in metres, areas in hectares. Kept outside data/game/world so changing them keeps the saved worlds and bakes.",
+ "summit": {
+  "_about": "Only the tops of sizeable massifs: at least min_prominence above the col that joins them to higher ground. Within cluster m of a higher summit only the higher is kept, unless the ground between them drops valley_drop below the lower. In tower karst (the wide_biomes, or where the generator's tower or cone karst strength reaches wide_karst) and in the low_relief_biomes when the top stands less than low_relief above its col (low desert relief), only the highest within wide_cluster m is kept, with no exception. A top on a dune is a dune crest, not a summit. In the jungle_biomes, towers and cones (karst strength from wide_karst) keep only the highest within jungle_karst_cluster m (user, 18 Dec).",
+  "min_prominence": 100,
+  "notable_prominence": 250,
+  "major_prominence": 500,
+  "max_dune": 1,
+  "cluster": 300,
+  "valley_drop": 200,
+  "wide_cluster": 1000,
+  "wide_biomes": [
+   "karst"
+  ],
+  "wide_karst": 0.3,
+  "jungle_biomes": [
+   "jungle"
+  ],
+  "jungle_karst_cluster": 10000,
+  "low_relief_biomes": [
+   "desert",
+   "highdesert",
+   "barrens"
+  ],
+  "low_relief": 300
+ },
+ "col": {
+  "_about": "A high passage between two higher places that joins two lower places; found on the land itself, not from the summits. The ground rises at least min_rise to the lower of the two high places and falls at least min_drop on both sides. Within cluster m only the lowest col is kept (the way through). In tower karst (as for summits) only the lowest within the summits' wide_cluster is kept.",
+  "min_rise": 50,
+  "min_drop": 100,
+  "cluster": 100
+ },
+ "ridge": {
+  "_about": "RJ1: divides between the catchments of streams draining at least divide_area_km2. A divide cell is a landmark crest where the ground falls at least side_drop within side_dist on both sides, side_drop multiplied by the biome's factor (higher: rarer); a crest carries on along the divide while it keeps grow of that drop. RJ4: end branches rising less than prune_rise above their junction are dropped, and ridges shorter than min_length from end to end along the crest too. A ridge needs a summit within near_node of its crest, and one end on walkable ground (dry, no cliff, slope under walk_slope) joined to at least plain_area_km2 of it; a patch of walkable ground ringed by cliffs counts only where a climbing way leads up to it. When only one end can be reached, the ridge stops at its highest summit.",
+  "divide_area_km2": 0.05,
+  "side_dist": 100,
+  "side_drop": 55,
+  "grow": 0.6,
+  "prune_rise": 20,
+  "min_length": 300,
+  "near_node": 60,
+  "notch_drop": 20,
+  "biome_factor": {
+   "alpine": 0.9,
+   "sierra": 0.9,
+   "rocky": 0.9,
+   "fjord": 0.9,
+   "gorges": 1.0,
+   "canyon": 1.0,
+   "volcanic": 1.0,
+   "geothermal": 1.0,
+   "karst": 1.1,
+   "cloud": 1.1,
+   "jungle": 1.1,
+   "temperate": 1.1,
+   "med": 1.1,
+   "heath": 1.2,
+   "taiga": 1.2,
+   "highdesert": 1.2,
+   "desert": 1.3,
+   "barrens": 1.3,
+   "steppe": 1.4,
+   "savanna": 1.4,
+   "tundra": 1.4,
+   "permafrost": 1.4,
+   "river": 1.6,
+   "sandcoast": 1.6,
+   "mangrove": 1.6,
+   "estuary": 1.6
+  },
+  "walk_slope": 0.7,
+  "plain_area_km2": 1.0
+ },
+ "cliff": {
+  "_about": "A cliff cell, for paths and for plants and animals (not a place): bare rock or scree steeper than slope (slope_high in high mountains), or a cap's cliff steeper than cap_slope.",
+  "slope": 1.2,
+  "slope_high": 1.15,
+  "cap_slope": 0.55
+ },
+ "wall": {
+  "_about": "Climbing walls (CW, B6, B9, B10, CL3; user 18 Dec; values Proposed). Wall cells are the cliff cells on bare rock or a cap's cliff, never scree or ice. A way line runs from a walkable cell at a wall's foot straight up the face, across ledges up to join m, to the ground above; it is a way when it is at least min_height high (less is a boulder), dry (no water line within 30 m of its foot or top), on wall cells for most of its length, and ends on walkable ground. Lines whose feet are within 40 m, facing within turn_deg and with heights within height_ratio form one wall segment; a good wall has steep_min of its lines on the wall and a foot gentler than easy_foot_slope on average. The world gets one way per km_per_way of good and lesser wall, at most cap per 100 km of map side plus cap_per_km_height for every 1000 m of the highest ground above the first 1000 m (user: 2000 m on 100 km gives 2000, 4000 m on 50 km gives 3500), spent on the best walls first (score: rock weight by biome x steep share x the square root of the height, so short walls get ways too, B10): mostly lonely ways, and crag sectors of crag_ways ways side by side (B9) on walls of crag_min_lines lines or more, at most crag_share of the places, never in high mountains (user). A way from long_from m is a Long Climb. Every ridge gets a face route: the best way whose top is within face_route_reach m of its crest, outside the budget (Ridge mode). Rock weights: limestone and granite country more, soft sandstone country less (CW). Lesser walls (user, 18 Dec): segments with lesser_steep_min of their lines on the wall and a walkable foot (lesser_foot_slope) come after every good wall, with ways up to lesser_max_height only, so poorer walls give more small Classics; both count toward the budget's wall length, the cap stays a maximum. Heights (user): no way over max_height; ways over each tall height stay within its share of the budget (over 500 m rare, over 1000 m very rare). A crag's ways stand side by side, each foot at most crag_spacing m from another way's foot, and never share a cell or a top on the way up (user, 18 Dec). A way's foot or top must be on ground that can be reached: walkable ground of the ridges' plain_area_km2, or a patch another chosen way leads to (user, 18 Dec: one side is enough). Face routes follow the same rule and prefer ways up to the first tall height.",
+  "join": 40,
+  "min_height": 6,
+  "steep_min": 0.7,
+  "easy_foot_slope": 0.5,
+  "lesser_steep_min": 0.4,
+  "lesser_foot_slope": 0.7,
+  "lesser_max_height": 100,
+  "max_height": 1500,
+  "tall": [
+   [
+    500,
+    0.05
+   ],
+   [
+    1000,
+    0.01
+   ]
+  ],
+  "turn_deg": 60,
+  "height_ratio": 2.0,
+  "km_per_way": 1.5,
+  "cap": 1000,
+  "cap_per_km_height": 1000,
+  "crag_ways": [
+   2,
+   6
+  ],
+  "crag_min_lines": 4,
+  "crag_share": 0.25,
+  "crag_spacing": 40,
+  "long_from": 100,
+  "face_route_reach": 60,
+  "rock_weight": {
+   "karst": 2.0,
+   "alpine": 2.0,
+   "sierra": 2.0,
+   "rocky": 2.0,
+   "fjord": 2.0,
+   "desert": 0.5,
+   "highdesert": 0.5,
+   "canyon": 0.5,
+   "barrens": 0.5
+  }
+ },
+ "rapid": {
+  "_about": "KC2: a water grade from the slope of the water over window and the width (stream power index: slope times the square root of width over 10 m). Boats need min_width and flowing water all year, at least min_flow of the year-round flow index (1 = never dry; the 20 m streams carry 1 or 0.5, seasonal). Grades I, II, III and IV+ (portage) from the four thresholds. Water steeper than torrent_slope is a torrent of cascades (drawn, not a place; falls.rs). KC10: grades II and III are rapids, places of the collection; runs closer than join are one rapid, kept from min_length. KC2: a stretch of IV+ is a portage, one place for the whole stretch, joined the same way, of any length (it cannot be run, KC6).",
+  "min_width": 4,
+  "min_flow": 1.0,
+  "window": 100,
+  "grades": [
+   0.004,
+   0.01,
+   0.025,
+   0.05
+  ],
+  "min_length": 300,
+  "torrent_slope": 0.15,
+  "join": 150
+ },
+ "fall": {
+  "_about": "Falls of the 20 m pass at least min_height high, on water that flows all year: at least min_flow of the year-round flow index at the lip (1 = never dry; the 20 m streams carry 1 or 0.5, seasonal), as for rapids (user, 18 Dec). Dry falls are not places.",
+  "min_height": 20,
+  "min_flow": 1.0
+ },
+ "lake": {
+  "_about": "Still water: lakes, tarns, oxbows. Smaller than min_area is a pond, described in Look but not a place. An island is land wholly ringed by one lake, at least island_min_area and island_min_width across (a block of that side fits in it).",
+  "min_area": 1,
+  "island_min_area": 0.16,
+  "island_min_width": 40
+ },
+ "records": {
+  "_about": "The lowest point is looked for at least sea_gap km from the sea and from the map edge, so it is a basin, not a beach or a river leaving the map.",
+  "sea_gap": 1.0
+ }
+}

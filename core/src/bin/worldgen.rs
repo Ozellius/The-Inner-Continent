@@ -656,6 +656,35 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, bake, out] if cmd == "index" => {
+            // the land index (M1 2d slice 1): the places of a baked world, as JSON, and their
+            // counts on stderr
+            let run = || -> Result<(), String> {
+                let t = std::time::Instant::now();
+                let terrain = game_core::worldgen::cache::terrain(code)?;
+                let ix = game_core::sites::index(&terrain, code, Path::new(bake))?;
+                let json = serde_json::to_string(&ix).map_err(|e| e.to_string())?;
+                std::fs::write(out, json).map_err(|e| e.to_string())?;
+                for (k, v) in &ix.counts {
+                    eprintln!("{k}: {v}");
+                }
+                for r in &ix.records {
+                    eprintln!(
+                        "record, {}: {} {} (place {})",
+                        r.what, r.value, r.unit, r.id
+                    );
+                }
+                eprintln!("total {:.1} s", t.elapsed().as_secs_f64());
+                Ok(())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code, dir, rest @ ..] if cmd == "bake" && rest.len() <= 2 => {
             // the detail pass on the whole world, kept in a folder (read by `tiles` with
             // BAKE=<folder>); [x y]: the start point (km), whose area is eroded first
@@ -711,7 +740,8 @@ fn main() -> ExitCode {
             eprintln!(
                 "usage: worldgen dump|global <world settings> <folder> [contour]
        worldgen tiles <world settings> <folder> <x0 km> <y0 km> <count>
-       worldgen bake <world settings> <folder> [start x km] [start y km]"
+       worldgen bake <world settings> <folder> [start x km] [start y km]
+       worldgen index <world settings> <bake folder> <out.json>"
             );
             ExitCode::FAILURE
         }
