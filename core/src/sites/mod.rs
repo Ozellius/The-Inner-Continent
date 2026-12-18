@@ -981,6 +981,9 @@ pub fn index(
             b.m(id, "rock", f64::from(en.rock));
             b.m(id, "active", f64::from(u8::from(en.active)));
             b.m(id, "depth", en.depth.round());
+            b.m(id, "extent", en.extent.round());
+            b.m(id, "floors", f64::from(en.floors));
+            b.m(id, "ways", f64::from(en.ways));
             b.m(id, "length", en.length.round());
             cave_id.push(id);
         }
@@ -1043,6 +1046,9 @@ pub fn index(
             b.m(id, "entrances", nw.entrances.len() as f64);
             b.m(id, "depth", nw.depth.round());
             b.m(id, "drop", nw.drop.round());
+            b.m(id, "extent", nw.extent.round());
+            b.m(id, "floors", f64::from(nw.floors));
+            b.m(id, "ways", f64::from(nw.ways));
             b.m(id, "length", nw.length.round());
             for &e in &nw.entrances {
                 b.link(id, cave_id[e]);

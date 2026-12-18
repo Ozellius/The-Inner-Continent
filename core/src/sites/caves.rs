@@ -64,8 +64,13 @@ pub struct Entrance {
     pub rock: u8,
     /// Water flows through it (a sinking stream, a spring).
     pub active: bool,
-    /// Depth below the entrance and length of the cave it opens, m.
+    /// The cave it opens: depth below the entrance, m; its spread on the map (the longest
+    /// straight span, m); its floors (levels) and ways (branches); its length, m, as a survey
+    /// gives it: every passage of every floor and branch, pitches included.
     pub depth: f64,
+    pub extent: f64,
+    pub floors: u32,
+    pub ways: u32,
     pub length: f64,
     /// The spring its water reaches, for a swallow hole.
     pub spring: Option<usize>,
@@ -90,6 +95,10 @@ pub struct Network {
     pub depth: f64,
     /// The fall of its water from the highest entrance to its lowest spring, m (0 for none).
     pub drop: f64,
+    /// Spread on the map, floors, ways and survey length, as for a cave.
+    pub extent: f64,
+    pub floors: u32,
+    pub ways: u32,
     pub length: f64,
     /// A lava tube, with its course (km).
     pub tube: Vec<(f64, f64)>,
@@ -474,6 +483,39 @@ pub fn find(
     let lognormal = |tag: &str, x: f64, y: f64, median: f64, spread: f64| {
         median * (spread * normal(sd, tag, x, y)).exp()
     };
+    // the shape of a cave (Scialet 46 topos: Jeunesse d'Automne spreads about 200 m on the map
+    // for 1,374 m surveyed and 499 m deep; the Pullis about 550 m for 2,394 m and 682 m; the
+    // Cholet spring about 950 m for 4,331 m; a maze can hold 150 km under 1 km, user):
+    // spread = a lognormal part plus a part of the depth; floors grow with the fall of the
+    // water and the spread; ways (branches) with the spread; survey length = depth + spread x
+    // winding x floors and ways factors, times a maze factor in a few caves
+    let shape = |tag: &str, x: f64, y: f64, depth: f64, drop: f64, ext_med: f64| {
+        let u = |t: &str| unit(sd, &format!("{tag} {t}"), x, y);
+        let extent = ext_med * (r.extent_spread * normal(sd, &format!("{tag} spread"), x, y)).exp()
+            + depth * (r.extent_depth[0] + (r.extent_depth[1] - r.extent_depth[0]) * u("lean"));
+        let floors = (1.0
+            + u("floors").powf(1.3)
+                * (1.0 + drop.max(0.0) / r.floor_drop)
+                * (extent / 100.0).min(1.0))
+        .floor()
+        .min(r.max_floors) as u32;
+        let ways = (1.0 - u("ways").max(1e-9).ln() * (0.3 + extent / r.way_span))
+            .floor()
+            .min(r.max_ways) as u32;
+        let wind = r.tortuosity[0] + (r.tortuosity[1] - r.tortuosity[0]) * u("winding");
+        let mut length = depth
+            + extent
+                * wind
+                * (1.0 + r.floor_gain * f64::from(floors - 1))
+                * (1.0 + r.way_gain * f64::from(ways - 1));
+        if u("maze") < r.maze_share {
+            let f = (r.maze_factor
+                * (r.maze_spread * normal(sd, &format!("{tag} maze"), x, y)).exp())
+            .min(r.maze_max);
+            length = (length * f).min(depth + extent.min(r.maze_spread_m) * r.maze_max);
+        }
+        (extent, floors, ways, length)
+    };
 
     // 1. swallow holes: every stream that sinks reaches a spring (PL3)
     for d in &l.dolines {
@@ -498,6 +540,7 @@ pub fn find(
         }
         let u = unit(sd, "cave depth", x, y);
         let depth = deep(drop.max(0.0) * (0.4 + 0.6 * u)).max(5.0);
+        let (extent, floors, ways, length) = shape("cave", x, y, depth, drop, r.extent_m * 2.0);
         out.entrances.push(Entrance {
             k,
             way: TOP,
@@ -505,7 +548,10 @@ pub fn find(
             rock: LIMESTONE,
             active: true,
             depth,
-            length: lognormal("cave length", x, y, r.length_m * 2.0, r.length_spread) + depth,
+            extent,
+            floors,
+            ways,
+            length,
             spring: Some(s),
         });
         mark(&mut taken, x, y, r.min_gap / 1000.0);
@@ -639,11 +685,10 @@ pub fn find(
         let (x, y) = l.pos(k);
         let drop = outlet(x, y, z_m(k), false).map_or(0.0, |o| o.1);
         let u = unit(sd, "cave depth", x, y);
-        let (way, depth, len) = match what {
-            "shaft" => (TOP, deep(drop * 0.9 * u.powf(2.2)).max(8.0), r.length_m),
-            "window" => (SIDE, deep(drop * 0.3 * u.powi(3)).max(2.0), r.length_m),
-            _ => (TOP, deep(drop * 0.5 * u.powi(3)).max(3.0), r.length_m * 0.6),
-        };
+        // one law for shafts, windows and holes: any can be small or large (user, 18 Dec)
+        let way = if what == "window" { SIDE } else { TOP };
+        let depth = deep(drop * 0.9 * u.powf(2.2)).max(3.0);
+        let (extent, floors, ways, length) = shape("cave", x, y, depth, drop, r.extent_m);
         out.entrances.push(Entrance {
             k,
             way,
@@ -651,9 +696,10 @@ pub fn find(
             rock: LIMESTONE,
             active: false,
             depth,
-            length: lognormal("cave length", x, y, len, r.length_spread)
-                * (1.0 + drop / 1000.0).min(3.0)
-                + depth,
+            extent,
+            floors,
+            ways,
+            length,
             spring: None,
         });
     }
@@ -679,14 +725,19 @@ pub fn find(
         for i in pick(l, &rare[q], want, r.min_gap / 1000.0, &mut taken) {
             let k = rare[q][i].0;
             let (x, y) = l.pos(k);
-            let length = lognormal("cave length", x, y, r.length_m * 0.4, r.length_spread * 0.6);
+            let depth = (4.0 + 30.0 * unit(sd, "cave depth", x, y).powi(3)).round();
+            let (extent, floors, ways, length) =
+                shape("cave", x, y, depth, 0.0, r.extent_m * r.rare_extent);
             out.entrances.push(Entrance {
                 k,
                 way: SIDE,
                 what,
                 rock,
                 active: false,
-                depth: (length * 0.2 * unit(sd, "cave depth", x, y)).max(1.0),
+                depth,
+                extent,
+                floors,
+                ways,
                 length,
                 spring: None,
             });
@@ -785,9 +836,15 @@ pub fn find(
             rock: LIMESTONE,
             active: true,
             depth: 0.0,
-            length: lognormal("cave length", x, y, r.length_m * 3.0, r.length_spread),
+            extent: 0.0,
+            floors: 1,
+            ways: 1,
+            length: 0.0,
             spring: Some(s),
         });
+        let (extent, floors, ways, length) = shape("cave", x, y, 0.0, 0.0, r.extent_m * 3.0);
+        let en = &mut out.entrances[e];
+        (en.extent, en.floors, en.ways, en.length) = (extent, floors, ways, length);
         out.springs[s].cave = Some(e);
     }
     // gather: entrances first, then springs, in one numbering
@@ -854,6 +911,7 @@ pub fn find(
         // ways form a tree grown from its springs (each entrance joined to the nearest point
         // already joined), a share of it surveyed (the rest sumps, chokes and unknown ground)
         let mut length: f64 = ens.iter().map(|&e| out.entrances[e].length).sum();
+        let mut tree_km = 0.0;
         {
             let pts: Vec<(f64, f64)> = ens.iter().map(|&e| l.pos(out.entrances[e].k)).collect();
             let mut joined: Vec<(f64, f64)> =
@@ -877,7 +935,7 @@ pub fn find(
                 .min_by(|&a, &b| best[a].total_cmp(&best[b]).then(a.cmp(&b)))
             {
                 done[i] = true;
-                length += 1000.0 * best[i] * tort * r.link_share;
+                tree_km += best[i];
                 for q in 0..pts.len() {
                     let d = (pts[q].0 - pts[i].0).hypot(pts[q].1 - pts[i].1);
                     if d < best[q] {
@@ -890,11 +948,51 @@ pub fn find(
             .iter()
             .map(|&s| top - z_m(out.springs[s].k))
             .fold(0.0, f64::max);
+        // its floors: the most of its caves', one more for every three dry (fossil) entrances
+        // above the water, at most max_floors; its ways: all its caves' ways
+        let fossil = ens.iter().filter(|&&e| !out.entrances[e].active).count() as u32;
+        let floors = (ens
+            .iter()
+            .map(|&e| out.entrances[e].floors)
+            .max()
+            .unwrap_or(1)
+            + fossil / 3)
+            .min(r.max_floors as u32);
+        let ways: u32 = ens.iter().map(|&e| out.entrances[e].ways).sum();
+        // the ways between entrances run on every floor
+        length +=
+            1000.0 * tree_km * tort * r.link_share * (1.0 + r.floor_gain * f64::from(floors - 1));
+        // its spread on the map: the longest span between its entrances and springs
+        let pts: Vec<(f64, f64)> = ens
+            .iter()
+            .map(|&e| l.pos(out.entrances[e].k))
+            .chain(sps.iter().map(|&s| l.pos(out.springs[s].k)))
+            .collect();
+        let mut extent = ens
+            .iter()
+            .map(|&e| out.entrances[e].extent)
+            .fold(0.0, f64::max);
+        for a in 0..pts.len() {
+            for b in a + 1..pts.len() {
+                extent = extent.max(1000.0 * (pts[a].0 - pts[b].0).hypot(pts[a].1 - pts[b].1));
+            }
+        }
+        // a maze: many passages packed under a small spread
+        if unit(sd, "network maze", cx, cy) < r.maze_share * 2.0 {
+            let f = (r.maze_factor * (r.maze_spread * normal(sd, "network maze", cx, cy)).exp())
+                .min(r.maze_max);
+            length = (length * f)
+                .min(extent.min(r.maze_spread_m) * r.maze_max)
+                .max(length);
+        }
         out.networks.push(Network {
             through,
             active: !sps.is_empty(),
             depth: deep(top - low),
             drop,
+            extent,
+            floors,
+            ways,
             length,
             entrances: ens,
             springs: sps,
@@ -1002,6 +1100,9 @@ pub fn find(
                 rock: VOLCANIC,
                 active: false,
                 depth: 4.0 + 16.0 * unit(sd, "tube depth", x, y),
+                extent: 0.0,
+                floors: 1,
+                ways: 1,
                 length: 0.0,
                 spring: None,
             });
@@ -1015,6 +1116,7 @@ pub fn find(
         let length = km * 1000.0;
         for &e in &ens {
             out.entrances[e].length = length / ens.len() as f64;
+            out.entrances[e].extent = out.entrances[e].length;
         }
         let depth = ens
             .iter()
@@ -1028,6 +1130,11 @@ pub fn find(
             active: false,
             depth,
             drop: 0.0,
+            extent: 1000.0
+                * (gpos(path[0]).0 - gpos(*path.last().unwrap_or(&0)).0)
+                    .hypot(gpos(path[0]).1 - gpos(*path.last().unwrap_or(&0)).1),
+            floors: 1,
+            ways: 1,
             length,
             tube: path.iter().map(|&c| gpos(c)).collect(),
         });
