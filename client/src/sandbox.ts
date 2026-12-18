@@ -14,6 +14,8 @@ interface KindStyle {
   shape: "triangle" | "diamond" | "square" | "dot" | "ring" | "cross" | "line";
   /** Drawn from the start. */
   on: boolean;
+  /** Also draws the place's line, thin (a cave's underground river). */
+  track?: boolean;
 }
 
 const KINDS: KindStyle[] = [
@@ -28,6 +30,11 @@ const KINDS: KindStyle[] = [
   { kind: "lake", name: "Lakes", colour: 0x2f7fc8, shape: "ring", on: false },
   { kind: "island", name: "Lake islands", colour: 0x3a8a3a, shape: "dot", on: false },
   { kind: "low point", name: "Lowest point", colour: 0x111111, shape: "cross", on: true },
+  { kind: "cave", name: "Caves", colour: 0x3b2a4a, shape: "dot", on: false, track: true },
+  { kind: "spring", name: "Karst springs", colour: 0x00a0d0, shape: "diamond", on: false },
+  { kind: "cave network", name: "Cave networks", colour: 0x3b2a4a, shape: "ring", on: false },
+  { kind: "lava tube", name: "Lava tubes", colour: 0xb03a00, shape: "line", on: false },
+  { kind: "shelter", name: "Rock shelters", colour: 0xa86a2a, shape: "square", on: false },
 ];
 
 const MARK = 5; // marker radius, screen pixels
@@ -129,6 +136,14 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
           }
           g.stroke({ width: (k.kind === "ridge" ? 3 : 2.5) / zoom, color: k.colour });
           continue;
+        }
+        if (k.track && p.line) {
+          for (const seg of p.line) {
+            if (seg.length < 2) continue;
+            g.moveTo(seg[0][0], seg[0][1]);
+            for (const q of seg.slice(1)) g.lineTo(q[0], q[1]);
+          }
+          g.stroke({ width: 1 / zoom, color: 0x00a0d0, alpha: 0.8 });
         }
         const { x, y } = p;
         switch (k.shape) {

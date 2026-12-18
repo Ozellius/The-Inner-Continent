@@ -32,6 +32,11 @@ pub struct Land {
     pub falls: Vec<crate::worldgen::falls::Fall>,
     /// Every water line: the trunk rivers, then the streams of the 20 m pass.
     pub lines: Vec<Vec<RPoint>>,
+    /// Dolines of the bake: [x, y, radius km, 0 dry, 1 a stream sinks in it, 2 the swallow hole
+    /// of a blind valley].
+    pub dolines: Vec<[f64; 4]>,
+    /// Resurgences the map shows: [x, y, a point a little downstream, width m], km.
+    pub springs: Vec<[f64; 5]>,
 }
 
 impl Land {
@@ -259,6 +264,8 @@ pub fn load(t: &Terrain, code: &str, dir: &std::path::Path) -> Result<Land, Stri
         sheet_km: w.kmpp,
         falls: bk.falls,
         lines,
+        dolines: bk.dolines,
+        springs: bk.springs,
     })
 }
 
@@ -285,6 +292,8 @@ impl Land {
             sheet_km: 1000.0,
             falls: Vec::new(),
             lines: Vec::new(),
+            dolines: Vec::new(),
+            springs: Vec::new(),
         }
     }
 }

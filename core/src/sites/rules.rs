@@ -17,6 +17,7 @@ pub struct Rules {
     pub fall: Fall,
     pub lake: Lake,
     pub records: Records,
+    pub cave: Cave,
 }
 
 /// The ring of map-edge tiles that cannot be entered (user, 18 Dec).
@@ -123,6 +124,37 @@ pub struct Fall {
 #[derive(Deserialize, Clone, Debug)]
 pub struct Records {
     pub sea_gap: f64,
+}
+
+/// Caves, springs, lava tubes and shelters (slice 2; PL3, PL4a, WS2).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Cave {
+    pub per_km2: f64,
+    pub min_hand: f64,
+    pub min_gap: f64,
+    pub river_area_km2: f64,
+    pub sink_min_drop: f64,
+    pub reach_km: f64,
+    pub reach_ease_km: f64,
+    pub shaft_min_drop: f64,
+    pub shaft_weight: f64,
+    pub window_weight: f64,
+    pub join_drop: f64,
+    pub join_share: f64,
+    pub blind_km: f64,
+    pub blind_share: f64,
+    pub spring_enter: f64,
+    pub length_m: f64,
+    pub length_spread: f64,
+    pub tortuosity: [f64; 2],
+    pub link_share: f64,
+    pub depth_scale: f64,
+    pub rare_rock: [f64; 3],
+    pub shelter_biomes: Vec<String>,
+    pub tube_slope: [f64; 2],
+    pub tube_km: f64,
+    pub tube_spread: f64,
+    pub skylight_m: [f64; 2],
 }
 
 /// The rules built into the program.

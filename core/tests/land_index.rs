@@ -1,4 +1,5 @@
-//! The land index (M1 2d slice 1) holds its counts on the baked test worlds.
+//! The land index (M1 2d slices 1 and 2) holds its counts on the baked test worlds, keeps out
+//! of the map-edge tiles, and every sinking stream has its spring.
 //!
 //! Needs the bakes (`worldgen bake <code> target/bakes/<code>`, about 9 minutes and 490 MB a
 //! world), so it is ignored by default: `cargo test --release --test land_index -- --ignored`.
@@ -42,6 +43,20 @@ fn sites_counts_hold() {
                     .all(|(x, y)| inside(x, y)),
                 "{code}: {} {} in the map-edge tiles",
                 p.kind,
+                p.id
+            );
+        }
+        // every stream that sinks comes out at a spring lower down (PL3)
+        for p in ix.places.iter().filter(|p| {
+            p.kind == "cave" && p.m.get("active") == Some(&1.0) && p.m.get("way") == Some(&1.0)
+        }) {
+            let out =
+                p.links.iter().map(|&q| &ix.places[q as usize]).find(|q| {
+                    q.kind == "spring" || (q.kind == "cave" && q.m.get("way") == Some(&3.0))
+                });
+            assert!(
+                out.is_some_and(|q| q.z < p.z),
+                "{code}: swallow hole {} has no spring below it",
                 p.id
             );
         }

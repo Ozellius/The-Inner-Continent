@@ -2,9 +2,12 @@
 //!
 //! Slice 1, the land index: the places the land already holds (PL2, found places), found on the
 //! finished 20 m land of a bake: summits and cols, ridges (RJ1 to RJ4), cliffs, falls, rapids
-//! (KC2, KC10), lakes and lake islands, and the world's records (superlatives). The code sits
+//! (KC2, KC10), lakes and lake islands, and the world's records (superlatives). Slice 2 adds
+//! the placed places underground (`caves`): caves and their networks, karst springs, lava tubes
+//! and rock shelters. The code sits
 //! outside `worldgen`, so changing it keeps the saved worlds and bakes valid.
 
+pub mod caves;
 pub mod cliffs;
 pub mod land;
 pub mod par;
@@ -899,6 +902,176 @@ pub fn index(
         }
     }
 
+    // caves, springs, lava tubes and shelters (slice 2)
+    let cave_area: [f64; 4];
+    {
+        let g = &t.g;
+        let gn = g.n;
+        let gkm = g.m / 1000.0;
+        let open_water: Vec<bool> = (0..gn * gn)
+            .map(|c| {
+                g.sea[c] == 1
+                    || g.lake[c] != 0
+                    || (f64::from(g.area[c]) >= r.cave.river_area_km2 && g.flow[c] >= 1.0)
+            })
+            .collect();
+        let cells: Vec<usize> = (0..gn * gn).collect();
+        let hand: Vec<f32> = par::par_map(&cells, |&c| {
+            let (x, y) = (((c % gn) as f64 + 0.5) * gkm, ((c / gn) as f64 + 0.5) * gkm);
+            (g.geo.at(x, y).hand * 1000.0) as f32
+        });
+        let sd = t.sd;
+        let rock_at = |x: f64, y: f64| crate::worldgen::geology::rock_at(g, x, y, sd);
+        let schist = |x: f64, y: f64| crate::worldgen::geology::schist(g, x, y, sd);
+        let ground = caves::Ground {
+            n: gn,
+            km: gkm,
+            lith: &g.lith,
+            e: &g.e,
+            open_water,
+            hand,
+            rock_at: &rock_at,
+            schist: &schist,
+        };
+        let cv = caves::find(&l, &ground, &r.cave, &cmask, &inside, sd);
+        clock.tick("caves");
+        // springs a caver cannot enter are places of their own
+        let mut spring_id: Vec<usize> = vec![usize::MAX; cv.springs.len()];
+        for (s, sp) in cv.springs.iter().enumerate() {
+            // (a placed spring that no cave drains to is not kept)
+            if sp.cave.is_some()
+                || (!sp.on_map && !cv.entrances.iter().any(|en| en.spring == Some(s)))
+            {
+                continue;
+            }
+            let id = b.add(
+                "spring",
+                l.pos(sp.k),
+                h(sp.k),
+                if sp.on_map {
+                    "karst spring: a stream rises from the limestone".into()
+                } else {
+                    "karst spring: water from the limestone rises at the valley floor".into()
+                },
+            );
+            b.m(id, "on_map", f64::from(u8::from(sp.on_map)));
+            spring_id[s] = id;
+        }
+        let mut cave_id: Vec<usize> = Vec::with_capacity(cv.entrances.len());
+        for en in &cv.entrances {
+            let (x, y) = l.pos(en.k);
+            let why = match (en.what, en.spring) {
+                ("swallow hole", Some(s)) => {
+                    let (sx, sy) = l.pos(cv.springs[s].k);
+                    format!(
+                        "swallow hole: a stream sinks into the limestone and rises at a spring {:.1} km away, {:.0} m lower",
+                        (sx - x).hypot(sy - y),
+                        h(en.k) - h(cv.springs[s].k)
+                    )
+                }
+                ("spring", _) => "spring: a cave mouth where the underground river comes out".into(),
+                ("shaft", _) => "shaft: an open hole in a limestone plateau, high above the spring its water reaches".into(),
+                ("window", _) => "window: a cave mouth at the foot of a limestone cliff".into(),
+                ("skylight", _) => "skylight: the roof of a lava tube fallen in".into(),
+                (w, _) => format!("{w}: a small cave at the foot of a cliff"),
+            };
+            let id = b.add("cave", (x, y), h(en.k), why);
+            b.m(id, "way", f64::from(en.way));
+            b.m(id, "rock", f64::from(en.rock));
+            b.m(id, "active", f64::from(u8::from(en.active)));
+            b.m(id, "depth", en.depth.round());
+            b.m(id, "length", en.length.round());
+            cave_id.push(id);
+        }
+        for (s, sp) in cv.springs.iter().enumerate() {
+            if let Some(e) = sp.cave {
+                spring_id[s] = cave_id[e];
+            }
+        }
+        for (e, en) in cv.entrances.iter().enumerate() {
+            if let Some(s) = en.spring
+                && spring_id[s] != cave_id[e]
+            {
+                b.link(cave_id[e], spring_id[s]);
+                // the underground river, straight from sink to spring (its course is drawn when
+                // the cave is opened)
+                if en.active {
+                    b.places[cave_id[e]].line =
+                        vec![vec![pt(l.pos(en.k)), pt(l.pos(cv.springs[s].k))]];
+                }
+            }
+        }
+        for nw in &cv.networks {
+            let top = *nw
+                .entrances
+                .iter()
+                .max_by(|&&a, &&c| {
+                    l.e[cv.entrances[a].k]
+                        .total_cmp(&l.e[cv.entrances[c].k])
+                        .then(c.cmp(&a))
+                })
+                .unwrap_or(&nw.entrances[0]);
+            let k = cv.entrances[top].k;
+            let tube = !nw.tube.is_empty();
+            let id = if tube {
+                b.add(
+                    "lava tube",
+                    l.pos(k),
+                    h(k),
+                    format!(
+                        "lava tube {:.1} km long with {} skylights",
+                        nw.length / 1000.0,
+                        nw.entrances.len()
+                    ),
+                )
+            } else {
+                b.add(
+                    "cave network",
+                    l.pos(k),
+                    h(k),
+                    format!(
+                        "{} network of {} entrances, {:.0} m deep",
+                        if nw.through { "through" } else { "blind" },
+                        nw.entrances.len(),
+                        nw.depth
+                    ),
+                )
+            };
+            b.m(id, "through", f64::from(u8::from(nw.through)));
+            b.m(id, "active", f64::from(u8::from(nw.active)));
+            b.m(id, "entrances", nw.entrances.len() as f64);
+            b.m(id, "depth", nw.depth.round());
+            b.m(id, "drop", nw.drop.round());
+            b.m(id, "length", nw.length.round());
+            for &e in &nw.entrances {
+                b.link(id, cave_id[e]);
+            }
+            for &s in &nw.springs {
+                if spring_id[s] != usize::MAX {
+                    b.link(id, spring_id[s]);
+                }
+            }
+            if tube {
+                b.places[id].line = vec![nw.tube.iter().map(|&q| pt(q)).collect()];
+            }
+        }
+        for sh in &cv.shelters {
+            let id = b.add(
+                "shelter",
+                l.pos(sh.k),
+                h(sh.k),
+                format!(
+                    "sandstone overhang {:.0} m wide, reaching {:.0} m back",
+                    sh.width, sh.depth
+                ),
+            );
+            b.m(id, "depth", sh.depth.round());
+            b.m(id, "width", sh.width.round());
+            b.m(id, "height", sh.height.round());
+        }
+        cave_area = cv.area;
+    }
+
     // nothing in the map-edge tiles: drop the places that sit, start, end or run there, and
     // renumber the rest
     {
@@ -963,6 +1136,10 @@ pub fn index(
         ("largest lake", "lake", &mv("area_ha"), "ha"),
         ("biggest lake island", "island", &mv("area_ha"), "ha"),
         ("longest portage", "portage", &mv("length"), "m"),
+        ("deepest cave network", "cave network", &mv("depth"), "m"),
+        ("longest cave network", "cave network", &mv("length"), "m"),
+        ("deepest single cave", "cave", &mv("depth"), "m"),
+        ("longest lava tube", "lava tube", &mv("length"), "m"),
     ] {
         if let Some((id, v)) = best(&b, kind, key) {
             let value = v;
@@ -1033,6 +1210,10 @@ pub fn index(
             "way" if p.m["height"] >= r.wall.long_from => Some("way long".to_string()),
             "ridge" if p.m["both_ends"] > 0.5 => Some("ridge both ends".to_string()),
             "lake" => Some(format!("lake {}", p.why.split(',').next().unwrap_or(""))),
+            "cave" => Some(format!("cave {}", p.why.split(':').next().unwrap_or(""))),
+            "cave network" if p.m["through"] > 0.5 => Some("cave network through".to_string()),
+            "cave network" => Some("cave network blind".to_string()),
+            "spring" if p.m["on_map"] < 0.5 => Some("spring placed".to_string()),
             _ => None,
         };
         if let Some(s) = sub {
@@ -1042,6 +1223,17 @@ pub fn index(
     counts.insert("wall good km".into(), wl.good_km.round() as usize);
     counts.insert("wall cap".into(), wl.cap.round() as usize);
     counts.insert("wall budget".into(), wl.budget);
+    for (name, a) in [
+        "limestone",
+        "other soft rock",
+        "crystalline",
+        "volcanic gentle",
+    ]
+    .iter()
+    .zip(cave_area)
+    {
+        counts.insert(format!("cave area km2 {name}"), a.round() as usize);
+    }
     Ok(Index {
         code: code.to_string(),
         stamp: crate::worldgen::cache::STAMP,
