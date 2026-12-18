@@ -163,11 +163,18 @@ pub fn moisture_row_from(e: &[f64], sea: &[bool], kmpp: f64, q0: f64) -> Vec<f64
 /// Rain factor over the whole grid: `moisture_row` on every row, smoothed across rows (about
 /// 8 km) so the wind's single direction leaves no streaks.
 pub fn moisture(e: &[f32], sea: &[u8], n: usize, kmpp: f64) -> Vec<f64> {
+    moisture_q(e, sea, n, kmpp, 1.0)
+}
+
+/// `moisture` for air that comes in over land carrying `q0_land` of a full load (over sea, a
+/// full load; generator v4, where the west edge may be land: 0.85, as the rain fronts).
+pub fn moisture_q(e: &[f32], sea: &[u8], n: usize, kmpp: f64, q0_land: f64) -> Vec<f64> {
     let mut raw = vec![0f64; n * n];
     for j in 0..n {
         let row: Vec<f64> = (0..n).map(|i| f64::from(e[j * n + i])).collect();
         let wet: Vec<bool> = (0..n).map(|i| sea[j * n + i] != 0).collect();
-        raw[j * n..(j + 1) * n].copy_from_slice(&moisture_row(&row, &wet, kmpp));
+        let q0 = if wet[0] { 1.0 } else { q0_land };
+        raw[j * n..(j + 1) * n].copy_from_slice(&moisture_row_from(&row, &wet, kmpp, q0));
     }
     let rad = ((4.0 / kmpp).round() as usize).max(1);
     let out = blur_axis(&raw, n, rad, false);
