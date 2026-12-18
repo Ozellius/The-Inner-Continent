@@ -156,7 +156,7 @@ async function runSmokeTest(win: BrowserWindow): Promise<void> {
 
 // --shot=<file.png> saves a picture of the window once the client is ready, then quits (for
 // reviews); with --shot-sandbox it first opens the sandbox and waits for its world, with
-// --shot-layers=<kinds> it shows only those layers, with --shot-record=<n> it opens the card of the world's n-th record, and with --shot-detail it
+// --shot-layers=<kinds> it shows only those layers, with --shot-world=<label> it opens that world, with --shot-record=<n> it opens the card of the world's n-th record, and with --shot-detail it
 // draws that place's 20 m map.
 const argValue = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 
@@ -169,6 +169,15 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
   if (process.argv.includes("--shot-sandbox")) {
     await js("document.querySelector('.menu-sandbox').click()");
     await wait("document.querySelector('.layers .layer') !== null");
+    // --shot-world=<label start>: open that world first (e.g. "Volcano G2")
+    const world = argValue("shot-world");
+    if (world) {
+      await js(`(() => { const p = document.querySelector('select.pick');
+        const o = [...p.options].find((o) => o.textContent.startsWith(${JSON.stringify(world)}));
+        if (o && p.value !== o.value) { p.value = o.value; p.dispatchEvent(new Event('change')); } })()`);
+      await new Promise((r) => setTimeout(r, 500));
+      await wait("document.querySelector('.layers .layer') !== null");
+    }
     // --shot-layers=summit,ridge: only these layers shown
     const layers = argValue("shot-layers");
     if (layers) {
