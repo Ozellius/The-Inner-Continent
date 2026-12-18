@@ -48,13 +48,8 @@ fn main() -> ExitCode {
         [cmd, code, x0, y0, x1, y1, steps] if cmd == "geo" => {
             // the geology model along a line, for debugging: worldgen geo <code> x0 y0 x1 y1 n
             let run = || -> Result<(), String> {
-                let settings = world::WorldSettings::parse(code)?;
-                let table = biomes::load_default()?;
-                let w = world::generate(&settings, &table);
-                let sd = settings.seed * 101.0;
-                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let mut net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &mut net, sd);
+                let game_core::worldgen::cache::Terrain { g, lf, .. } =
+                    game_core::worldgen::cache::terrain(code)?;
                 let f = |s: &String| s.parse::<f64>().map_err(|e| e.to_string());
                 let (x0, y0, x1, y1, m) = (f(x0)?, f(y0)?, f(x1)?, f(y1)?, f(steps)? as usize);
                 println!(
@@ -99,13 +94,8 @@ fn main() -> ExitCode {
         [cmd, code] if cmd == "fjords" => {
             // trunk rivers reaching the sea in a trough of the last cold age (fjord candidates)
             let run = || -> Result<(), String> {
-                let settings = world::WorldSettings::parse(code)?;
-                let table = biomes::load_default()?;
-                let w = world::generate(&settings, &table);
-                let sd = settings.seed * 101.0;
-                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let mut net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &mut net, sd);
+                let game_core::worldgen::cache::Terrain { g, net, lf, .. } =
+                    game_core::worldgen::cache::terrain(code)?;
                 let gk = g.m / 1000.0;
                 for (ri, r) in net.reaches.iter().enumerate() {
                     let last = r.pts[r.pts.len() - 1];
@@ -142,13 +132,13 @@ fn main() -> ExitCode {
         }
         [cmd, code] if cmd == "landforms" => {
             let run = || -> Result<(), String> {
-                let settings = world::WorldSettings::parse(code)?;
-                let table = biomes::load_default()?;
-                let w = world::generate(&settings, &table);
-                let sd = settings.seed * 101.0;
-                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let mut net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &mut net, sd);
+                let game_core::worldgen::cache::Terrain {
+                    settings,
+                    sd,
+                    g,
+                    net,
+                    lf,
+                } = game_core::worldgen::cache::terrain(code)?;
                 for it in &lf.items {
                     println!(
                         "{} {:.2} {:.2}",
@@ -564,17 +554,22 @@ fn main() -> ExitCode {
         [cmd, code, dir, x0, y0, count] if cmd == "tiles" => {
             let run = || -> Result<(), String> {
                 let num = |v: &str| v.parse::<usize>().map_err(|_| format!("not a number: {v}"));
-                let settings = world::WorldSettings::parse(code)?;
-                let table = biomes::load_default()?;
-                let w = world::generate(&settings, &table);
-                let sd = settings.seed * 101.0;
-                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let mut net = rivers::trace(&g, sd);
-                // NO_LANDFORMS=1: the tiles without landforms, for before/after pictures
-                let mut lf = if std::env::var("NO_LANDFORMS").is_ok_and(|v| v == "1") {
-                    landforms::Landforms::none(net.nt)
+                // NO_LANDFORMS=1: the tiles without landforms, for before/after pictures (the
+                // rivers are then not sunk either, so this world is built, not read from the
+                // cache)
+                let (sd, g, net, mut lf) = if std::env::var("NO_LANDFORMS").is_ok_and(|v| v == "1")
+                {
+                    let settings = world::WorldSettings::parse(code)?;
+                    let table = biomes::load_default()?;
+                    let w = world::generate(&settings, &table);
+                    let sd = settings.seed * 101.0;
+                    let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
+                    let net = rivers::trace(&g, sd);
+                    let lf = landforms::Landforms::none(net.nt);
+                    (sd, g, net, lf)
                 } else {
-                    landforms::place(&g, &mut net, sd)
+                    let t = game_core::worldgen::cache::terrain(code)?;
+                    (t.sd, t.g, t.net, t.lf)
                 };
                 // NO_VALLEYS=1: the tiles without valley styles (2c-3), for before/after pictures
                 if std::env::var("NO_VALLEYS").is_ok_and(|v| v == "1") {
@@ -611,13 +606,8 @@ fn main() -> ExitCode {
             let run = || -> Result<(), String> {
                 let num = |v: &str| v.parse::<usize>().map_err(|_| format!("not a number: {v}"));
                 let text = std::fs::read_to_string(list).map_err(|e| e.to_string())?;
-                let settings = world::WorldSettings::parse(code)?;
-                let table = biomes::load_default()?;
-                let w = world::generate(&settings, &table);
-                let sd = settings.seed * 101.0;
-                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let mut net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &mut net, sd);
+                let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
+                    game_core::worldgen::cache::terrain(code)?;
                 for line in text.lines().filter(|l| !l.trim().is_empty()) {
                     let p: Vec<&str> = line.split_whitespace().collect();
                     let [dir, x0, y0, count] = p[..] else {
@@ -653,15 +643,39 @@ fn main() -> ExitCode {
                 let stride: usize = stride
                     .parse()
                     .map_err(|_| format!("not a number: {stride}"))?;
-                let settings = world::WorldSettings::parse(code)?;
-                let table = biomes::load_default()?;
-                let w = world::generate(&settings, &table);
-                let sd = settings.seed * 101.0;
-                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let mut net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &mut net, sd);
+                let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
+                    game_core::worldgen::cache::terrain(code)?;
                 dump::write_features(&g, &net, &lf, stride.max(1), sd, Path::new(dir))
                     .map_err(|e| e.to_string())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, bake, out] if cmd == "index" => {
+            // the land index (M1 2d slice 1): the places of a baked world, as JSON, and their
+            // counts on stderr
+            let run = || -> Result<(), String> {
+                let t = std::time::Instant::now();
+                let terrain = game_core::worldgen::cache::terrain(code)?;
+                let ix = game_core::sites::index(&terrain, code, Path::new(bake))?;
+                let json = serde_json::to_string(&ix).map_err(|e| e.to_string())?;
+                std::fs::write(out, json).map_err(|e| e.to_string())?;
+                for (k, v) in &ix.counts {
+                    eprintln!("{k}: {v}");
+                }
+                for r in &ix.records {
+                    eprintln!(
+                        "record, {}: {} {} (place {})",
+                        r.what, r.value, r.unit, r.id
+                    );
+                }
+                eprintln!("total {:.1} s", t.elapsed().as_secs_f64());
+                Ok(())
             };
             match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -676,13 +690,8 @@ fn main() -> ExitCode {
             // BAKE=<folder>); [x y]: the start point (km), whose area is eroded first
             let run = || -> Result<(), String> {
                 let t = std::time::Instant::now();
-                let settings = world::WorldSettings::parse(code)?;
-                let table = biomes::load_default()?;
-                let w = world::generate(&settings, &table);
-                let sd = settings.seed * 101.0;
-                let g = global::build(&w, settings.size_km, sd, global::Fabric::Strike);
-                let mut net = rivers::trace(&g, sd);
-                let lf = landforms::place(&g, &mut net, sd);
+                let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
+                    game_core::worldgen::cache::terrain(code)?;
                 eprintln!(
                     "world, global pass, rivers, landforms: {:.1} s",
                     t.elapsed().as_secs_f64()
@@ -731,7 +740,8 @@ fn main() -> ExitCode {
             eprintln!(
                 "usage: worldgen dump|global <world settings> <folder> [contour]
        worldgen tiles <world settings> <folder> <x0 km> <y0 km> <count>
-       worldgen bake <world settings> <folder> [start x km] [start y km]"
+       worldgen bake <world settings> <folder> [start x km] [start y km]
+       worldgen index <world settings> <bake folder> <out.json>"
             );
             ExitCode::FAILURE
         }

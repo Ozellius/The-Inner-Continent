@@ -40,6 +40,7 @@
 
 pub mod badlands;
 pub mod biomes;
+pub mod cache;
 pub mod climate;
 pub mod coast;
 pub mod cold;
@@ -66,6 +67,7 @@ pub mod savanna;
 pub mod scree;
 pub mod stands;
 pub mod tile;
+pub mod timing;
 pub mod tropical;
 pub mod units;
 pub mod v2;

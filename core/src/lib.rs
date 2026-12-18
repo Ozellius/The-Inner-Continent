@@ -2,6 +2,7 @@
 //!
 //! See docs/design/build_roadmap.md for the milestones.
 
+pub mod sites;
 pub mod worldgen;
 
 /// Version of the core, taken from Cargo.toml.

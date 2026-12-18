@@ -1,0 +1,135 @@
+//! The rules of the land index, read from `data/game/sites/land_index.json` (Proposed values;
+//! see the `_about` notes there). That folder is outside the terrain stamp, so changing a rule
+//! keeps the saved worlds and bakes.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Rules {
+    pub summit: Summit,
+    pub col: Col,
+    pub ridge: Ridge,
+    pub cliff: Cliff,
+    pub wall: Wall,
+    pub rapid: Rapid,
+    pub fall: Fall,
+    pub lake: Lake,
+    pub records: Records,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Summit {
+    pub min_prominence: f64,
+    pub notable_prominence: f64,
+    pub major_prominence: f64,
+    pub max_dune: f64,
+    pub cluster: f64,
+    pub valley_drop: f64,
+    pub wide_cluster: f64,
+    pub wide_biomes: Vec<String>,
+    pub wide_karst: f64,
+    pub jungle_biomes: Vec<String>,
+    pub jungle_karst_cluster: f64,
+    pub low_relief_biomes: Vec<String>,
+    pub low_relief: f64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Col {
+    pub min_rise: f64,
+    pub min_drop: f64,
+    pub cluster: f64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Ridge {
+    pub divide_area_km2: f64,
+    pub side_dist: f64,
+    pub side_drop: f64,
+    pub grow: f64,
+    pub prune_rise: f64,
+    pub min_length: f64,
+    pub near_node: f64,
+    pub notch_drop: f64,
+    pub walk_slope: f64,
+    pub plain_area_km2: f64,
+    pub biome_factor: BTreeMap<String, f64>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Cliff {
+    pub slope: f64,
+    pub slope_high: f64,
+    pub cap_slope: f64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Wall {
+    pub join: f64,
+    pub min_height: f64,
+    pub steep_min: f64,
+    pub easy_foot_slope: f64,
+    pub lesser_steep_min: f64,
+    pub lesser_foot_slope: f64,
+    pub lesser_max_height: f64,
+    pub max_height: f64,
+    pub tall: Vec<(f64, f64)>,
+    pub turn_deg: f64,
+    pub height_ratio: f64,
+    pub km_per_way: f64,
+    pub cap: f64,
+    pub cap_per_km_height: f64,
+    pub crag_ways: [usize; 2],
+    pub crag_min_lines: usize,
+    pub crag_share: f64,
+    pub crag_spacing: f64,
+    pub long_from: f64,
+    pub face_route_reach: f64,
+    pub rock_weight: BTreeMap<String, f64>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Rapid {
+    pub min_width: f64,
+    pub min_flow: f64,
+    pub window: f64,
+    pub grades: [f64; 4],
+    pub min_length: f64,
+    pub torrent_slope: f64,
+    pub join: f64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Lake {
+    pub min_area: f64,
+    pub island_min_area: f64,
+    pub island_min_width: f64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Fall {
+    pub min_height: f64,
+    pub min_flow: f64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Records {
+    pub sea_gap: f64,
+}
+
+/// The rules built into the program.
+pub fn load() -> Result<Rules, String> {
+    serde_json::from_str(include_str!("../../../data/game/sites/land_index.json"))
+        .map_err(|e| format!("data/game/sites/land_index.json: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn rules_load() {
+        let r = super::load().unwrap();
+        assert!(r.summit.min_prominence > 0.0);
+        assert!(r.rapid.grades.windows(2).all(|w| w[0] < w[1]));
+    }
+}

@@ -37,7 +37,7 @@ const WIN: usize = 12;
 const GULLY: f64 = 0.06;
 
 /// A horn: a summit sharpened into a pyramid with radiating arêtes.
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Horn {
     pub x: f64,
     pub y: f64,
@@ -59,6 +59,7 @@ pub struct Horn {
     pub twist: f64,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Rugged {
     /// 100 m fields: strength (0 to 1), local floor and relief, km.
     alp: Vec<f32>,

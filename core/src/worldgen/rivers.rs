@@ -31,7 +31,7 @@ pub fn bank(w: f64) -> f64 {
 }
 
 /// A point of a river line.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct RPoint {
     /// Position, km.
     pub x: f64,
@@ -52,12 +52,13 @@ impl RPoint {
 }
 
 /// A river between two nodes (source, junction, outlet). Points run downstream.
-#[derive(Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Reach {
     pub pts: Vec<RPoint>,
 }
 
 /// The network, with the reaches near each 1 km tile listed for quick lookup.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Network {
     pub reaches: Vec<Reach>,
     /// Tiles per side.
@@ -410,6 +411,7 @@ fn join_stems(reaches: &mut [(Reach, f64)], fixed: &std::collections::HashSet<(u
 
 /// Traces the network on the whole world. `sd` is the world's stream base (as for the pass).
 pub fn trace(g: &Global, sd: f64) -> Network {
+    let mut tm = super::timing::Steps::new("rivers");
     let n = g.n;
     let nn = n * n;
     let gk = g.m / 1000.0;
@@ -482,9 +484,12 @@ pub fn trace(g: &Global, sd: f64) -> Network {
     let mut fixed = std::collections::HashSet::new();
     let mut damp: std::collections::HashMap<usize, u8> = std::collections::HashMap::new();
     let mut rooms = std::collections::HashMap::new();
+    tm.tick("courses");
     let mut net = wandered(g, &reaches, &fixed, &damp, &mut rooms);
+    tm.tick("wander");
     for _ in 0..12 {
         let cross = crossings(&net);
+        tm.tick("crossings found");
         if cross.is_empty() {
             break;
         }
@@ -525,8 +530,10 @@ pub fn trace(g: &Global, sd: f64) -> Network {
             rooms.clear();
         }
         net = wandered(g, &reaches, &fixed, &damp, &mut rooms);
+        tm.tick("wander again");
     }
     net.trunk = trunks(&net.reaches);
+    tm.tick("traced");
     net
 }
 
@@ -587,6 +594,9 @@ fn wandered(
     }
     let mut out: Vec<Option<Vec<RPoint>>> = vec![None; nr];
     let mut moved_j: HashMap<(u64, u64), (f64, f64)> = HashMap::new();
+    // the chains, in order; each is wandered on its own (the room and the wander read only
+    // the lines before this pass), on all cores, and the results are taken back in this order
+    let mut chains: Vec<Vec<usize>> = Vec::new();
     for first in 0..nr {
         if has_prev[first] {
             continue;
@@ -602,9 +612,13 @@ fn wandered(
             }
             chain.push(d);
         }
+        chains.push(chain);
+    }
+    let done = super::detail::par_map(&chains, |chain| {
+        let first = chain[0];
         let mut line: Vec<RPoint> = Vec::new();
         let mut cuts = vec![0];
-        for &ri in &chain {
+        for &ri in chain {
             line.extend_from_slice(&net.reaches[ri].pts[usize::from(!line.is_empty())..]);
             cuts.push(line.len() - 1);
         }
@@ -615,27 +629,34 @@ fn wandered(
             .collect();
         // (the same chain on the next pass has the same room: the room is measured on the
         // lines before any wander)
-        let room = rooms
-            .entry(chain.clone())
-            .or_insert_with(|| {
-                line.iter()
-                    .map(|p| room_at(&net, &chain, &joins, p))
-                    .collect()
-            })
-            .clone();
+        let known = rooms.get(chain);
+        let room: Vec<f64> = match known {
+            Some(r) => r.clone(),
+            None => line
+                .iter()
+                .map(|p| room_at(&net, chain, &joins, p))
+                .collect(),
+        };
         let old = line.clone();
         let mut fac = vec![1.0; line.len()];
-        for (c, &ri) in cuts.windows(2).zip(&chain) {
+        for (c, &ri) in cuts.windows(2).zip(chain) {
             for f in &mut fac[c[0]..=c[1]] {
                 *f = 0.5f64.powi(i32::from(level(ri)));
             }
         }
         wander(&mut line, g, seeds[first], &room, &fac);
+        let new_room = if known.is_none() { Some(room) } else { None };
+        (line, cuts, old, new_room)
+    });
+    for (chain, (line, cuts, old, new_room)) in chains.into_iter().zip(done) {
         for (c, &ri) in cuts.windows(2).zip(&chain) {
             out[ri] = Some(line[c[0]..=c[1]].to_vec());
         }
         for &c in &cuts[1..cuts.len() - 1] {
             moved_j.insert(key(&old[c]), (line[c].x, line[c].y));
+        }
+        if let Some(r) = new_room {
+            rooms.insert(chain, r);
         }
     }
     let mut moved = Vec::with_capacity(nr);

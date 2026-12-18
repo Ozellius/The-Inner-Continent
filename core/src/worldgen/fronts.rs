@@ -18,7 +18,7 @@ const FOOT: f64 = 1.3;
 const WALL: f64 = 0.3;
 
 /// The fronts at the 100 m cells (empty: no front anywhere).
-#[derive(Clone, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
 pub struct Fronts {
     /// How far the ground is lowered, km.
     pub low: Vec<f32>,
