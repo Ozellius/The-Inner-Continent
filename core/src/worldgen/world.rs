@@ -634,6 +634,22 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         (0.4 + 0.3 * rnd.next()) * s
     };
     let ax_y = (0.3 + 0.4 * rnd.next()) * s;
+    // v4 (user, 18 Dec): the tectonic axis is not held to the middle of the map. A coastal
+    // range stands 15 to 45% of the side from the coast; any other axis runs anywhere across
+    // the map, even just past an edge, so the main range can follow a border, be cut by it, or
+    // show only its foothills. Drawn after the older draws, so G2 and G3 keep theirs.
+    let (ax_x, ax_y) = if !v4 {
+        (ax_x, ax_y)
+    } else if setting == Setting::Subduction {
+        (
+            (0.15 + 0.3 * rnd5.next()) * s,
+            (0.3 + 0.4 * rnd5.next()) * s,
+        )
+    } else {
+        let d = (rnd5.next() - 0.5) * 1.1 * s; // across the axis
+        let u = (rnd5.next() - 0.5) * 0.3 * s; // along it
+        (0.5 * s + u * tc - d * ts, 0.5 * s + u * ts + d * tc)
+    };
     let basin_side = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
     let arc_off = 0.13 * s;
     let along_ax = |x: f64, y: f64| (x - ax_x) * tc + (y - ax_y) * ts;
@@ -841,6 +857,15 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         } else {
             ax_y
         };
+        // v4: a side belt can lie anywhere, partly past the map's edges
+        let (x, y) = if v4 && bq > 0 {
+            (
+                (-0.1 + 1.2 * rnd5.next()) * s,
+                (-0.1 + 1.2 * rnd5.next()) * s,
+            )
+        } else {
+            (x, y)
+        };
         let a = if bq > 0 { ba } else { trend1 };
         let w = (0.06 + 0.05 * rnd.next()) * s;
         let l = (0.7 + 0.6 * rnd.next()) * s;
@@ -914,6 +939,35 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         } else {
             px0 = (0.18 + 0.8 * rnd.next()) * s;
             py0 = rnd.next() * s;
+            if v4 {
+                // v4: a lone massif can stand anywhere, cut by the map's edge too
+                px0 = (-0.1 + 1.2 * rnd5.next()) * s;
+                py0 = (-0.1 + 1.2 * rnd5.next()) * s;
+            }
+        }
+        // v4: the biggest massif stays on the map, so the world reaches its height (R) even when
+        // its range runs along or past an edge: another place along its belt, else pulled in
+        if v4 && q == 0 && setting != Setting::Rift {
+            let on_map = |x: f64, y: f64| x.min(y) >= 0.12 * s && x.max(y) <= 0.88 * s;
+            if !on_map(px0, py0) {
+                let bt = belts.first();
+                for _ in 0..40 {
+                    let Some(bt) = bt else { break };
+                    let u0 = (rnd5.next() - 0.5) * bt.l;
+                    let v0 = (rnd5.next() - 0.5) * bt.w + bt.bend.at(u0);
+                    let (x, y) = (
+                        bt.x + u0 * cos(bt.a) - v0 * sin(bt.a),
+                        bt.y + u0 * sin(bt.a) + v0 * cos(bt.a),
+                    );
+                    if on_map(x, y) {
+                        (px0, py0) = (x, y);
+                        follow = Some((bt.bend, u0));
+                        break;
+                    }
+                }
+                px0 = px0.clamp(0.12 * s, 0.88 * s);
+                py0 = py0.clamp(0.12 * s, 0.88 * s);
+            }
         }
         if setting == Setting::Rift {
             let sd2 = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
@@ -982,6 +1036,73 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             bend,
             age,
         });
+    }
+    // v4 (user, 18 Dec): now and then, more than one highest top. A cordillera strings several
+    // massifs of full height along the main belt; twin highs set a second massif of full
+    // height far from the first. Neither on every world (own stream).
+    let mut rnd6 = Stream::new(sd + 3456.0);
+    if v4 && !belts.is_empty() && setting != Setting::Stable {
+        let pick = rnd6.next();
+        let bt = &belts[0];
+        let len0 = massifs.first().map_or(0.3 * s, |m| m.a);
+        if pick < 0.14 {
+            // the first massif no longer stands above the string of high massifs
+            if let Some(m0) = massifs.first_mut() {
+                m0.h = 0.8;
+            }
+            // cordillera: 3 to 5 high massifs along the main belt
+            let k = 3 + (rnd6.next() * 3.0).floor() as usize;
+            for i in 0..k {
+                let u0 = ((i as f64 + 0.5) / k as f64 - 0.5 + (rnd6.next() - 0.5) * 0.12) * bt.l;
+                let off = bt.bend.at(u0);
+                let v0 = (rnd6.next() - 0.5) * 0.6 * bt.w + off;
+                let a = (0.35 + 0.2 * rnd6.next()) * bt.l / k as f64;
+                massifs.push(Massif {
+                    x: bt.x + u0 * cos(bt.a) - v0 * sin(bt.a),
+                    y: bt.y + u0 * sin(bt.a) + v0 * cos(bt.a),
+                    ang: bt.a + bt.bend.turn(u0) + (rnd6.next() - 0.5) * 0.3,
+                    a,
+                    b: a * (0.25 + 0.15 * rnd6.next()),
+                    h: 0.9 + 0.1 * rnd6.next(),
+                    ov: false,
+                    bend: Bend::default(),
+                    age: bt.age,
+                });
+            }
+        } else if pick < 0.36 {
+            // twin highs: a second high massif at least 0.45 of the side from the first
+            let (fx, fy) = massifs.first().map_or((0.5 * s, 0.5 * s), |m| (m.x, m.y));
+            // on a belt if one passes far enough away, else anywhere on the map
+            for t in 0..60 {
+                let b2 = &belts[(rnd6.next() * belts.len() as f64).floor() as usize];
+                let u0 = (rnd6.next() - 0.5) * b2.l;
+                let off = b2.bend.at(u0);
+                let (x, y) = if t < 30 {
+                    (
+                        b2.x + u0 * cos(b2.a) - off * sin(b2.a),
+                        b2.y + u0 * sin(b2.a) + off * cos(b2.a),
+                    )
+                } else {
+                    ((0.1 + 0.8 * rnd6.next()) * s, (0.1 + 0.8 * rnd6.next()) * s)
+                };
+                let inside = (0.1 * s..0.9 * s).contains(&x) && (0.1 * s..0.9 * s).contains(&y);
+                if inside && hypot(x - fx, y - fy) >= 0.4 * s {
+                    massifs.push(Massif {
+                        x,
+                        y,
+                        ang: b2.a + b2.bend.turn(u0) + (rnd6.next() - 0.5) * 0.3,
+                        a: len0 * (0.8 + 0.3 * rnd6.next()),
+                        b: len0 * (0.2 + 0.1 * rnd6.next()),
+                        // off the belts it lacks their uplift: it stands higher on its own
+                        h: (0.95 + 0.05 * rnd6.next()) * if t < 30 { 1.0 } else { 1.3 },
+                        ov: false,
+                        bend: Bend::default(),
+                        age: b2.age,
+                    });
+                    break;
+                }
+            }
+        }
     }
     let mut sing = Vec::new();
     if rnd.next() < 0.7 {
