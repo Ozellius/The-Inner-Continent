@@ -224,5 +224,39 @@
    150,
    700
   ]
+ },
+ "canyon": {
+  "_about": "Canyons and gorges (slice 2; PL5, CN2, CN9; values Proposed). A canyon is a stretch of river or stream with cliffs for banks on both sides (user, PL5): a cliff starts within bank_m of the channel's edge on each side and the lower wall rises at least min_wall above the water (measured up the face, at most top_m out); the canyon runs on while one wall stands (a break in the other wall is an exit) and ends where both walls stop for more than join or one stops for more than open_max; kept from min_length. A bed steeper than max_bed_slope over 100 m is a face, not a canyon, unless it is one of the bake's falls. Drops: the bake's falls on it and steps of the bed steeper than step_slope dropping step_min or more, a long step split into pitches of at most step_max. Water: wet when it flows all year, dry when it is a wash (wash_width or wider) or in dry_biomes, else seasonal (pools and potholes). Grade CN9: the highest of the drop grade (drop_grades) and the water grade (swims 1, potholes 3 in limestone or crystalline beds with two drops or more, potholes with strong flow 5 from strong_width), +1 when more than commit_km remains after the first drop over downclimb_m, capped at 6. Exits: breaks in a wall. A gorge is the larger structure: walls of gorge_wall or more on both sides within gorge_reach_m (talus and a floor allowed), from gorge_min_length; it may hold canyons. No cave opens in a canyon's floor or walls (PL5).",
+  "bank_m": 30,
+  "top_m": 400,
+  "min_wall": 8,
+  "min_length": 150,
+  "join": 100,
+  "open_max": 250,
+  "step_slope": 0.4,
+  "step_min": 2,
+  "step_max": 40,
+  "max_bed_slope": 0.7,
+  "drop_grades": [
+   10,
+   20,
+   35,
+   50,
+   70
+  ],
+  "strong_width": 8,
+  "downclimb_m": 4,
+  "commit_km": 2.0,
+  "wash_width": 6,
+  "dry_biomes": [
+   "desert",
+   "highdesert",
+   "canyon",
+   "barrens"
+  ],
+  "gorge_reach_m": 300,
+  "gorge_top_m": 800,
+  "gorge_wall": 150,
+  "gorge_min_length": 500
  }
 }

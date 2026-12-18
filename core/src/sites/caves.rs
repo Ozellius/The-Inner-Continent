@@ -211,6 +211,7 @@ pub fn find(
     r: &Rules,
     cmask: &[bool],
     inside: &(dyn Fn(usize) -> bool + Sync),
+    closed: &(dyn Fn(usize) -> bool + Sync),
     sd: f64,
 ) -> Caves {
     let mut out = Caves::default();
@@ -240,6 +241,8 @@ pub fn find(
         (y.saturating_sub(2)..=(y + 2).min(n - 1))
             .any(|b| (x.saturating_sub(2)..=(x + 2).min(n - 1)).any(|a| l.ground[b * n + a] == 3))
     };
+    // nor in a canyon's floor or walls: no canyon leads into a cave (PL5)
+    let shut = |k: usize| iced(k) || closed(k);
     // a 100 m cell is inside when all its 20 m cells are
     let ginside = |c: usize| {
         let (i, j) = (c % gn, c / gn);
@@ -524,7 +527,7 @@ pub fn find(
         }
         let (x, y) = (d[0], d[1]);
         let k = k_at(x, y);
-        if !inside(k) || iced(k) {
+        if !inside(k) || shut(k) {
             continue;
         }
         let z = z_m(k);
@@ -570,7 +573,7 @@ pub fn find(
         }
         let (x, y) = (d[0], d[1]);
         let k = k_at(x, y);
-        if !inside(k) || iced(k) || (gr.rock_at)(x, y) != LIMESTONE {
+        if !inside(k) || shut(k) || (gr.rock_at)(x, y) != LIMESTONE {
             continue;
         }
         let drop = outlet(x, y, z_m(k), false).map_or(0.0, |o| o.1);
@@ -608,7 +611,12 @@ pub fn find(
     for k in feet.into_iter().flatten() {
         let (x, y) = l.pos(k);
         let u = unit(sd, "cave pick", x, y);
-        match (gr.rock_at)(x, y) {
+        // (a shelter may stand in a canyon wall; a cave may not)
+        let rock = (gr.rock_at)(x, y);
+        if closed(k) && !(rock == SOFT && desert(x, y)) {
+            continue;
+        }
+        match rock {
             LIMESTONE => {
                 let drop = outlet(x, y, z_m(k), false).map_or(0.0, |o| o.1);
                 dry.push((k, 0.3 + 0.7 * smoothc(20.0, 300.0, drop), u));
@@ -632,7 +640,7 @@ pub fn find(
         let q = ((unit(sd, "crack cell", gx, gy) * (per * per) as f64) as usize).min(per * per - 1);
         let k = (j * per + q / per) * n + i * per + q % per;
         let (x, y) = l.pos(k);
-        if l.water[k] != DRY || cmask[k] || !inside(k) || iced(k) || (gr.rock_at)(x, y) != LIMESTONE
+        if l.water[k] != DRY || cmask[k] || !inside(k) || shut(k) || (gr.rock_at)(x, y) != LIMESTONE
         {
             return None;
         }
@@ -825,7 +833,7 @@ pub fn find(
     for s in 0..out.springs.len() {
         let k = out.springs[s].k;
         let (x, y) = l.pos(k);
-        if unit(sd, "spring enter", x, y) >= r.spring_enter {
+        if unit(sd, "spring enter", x, y) >= r.spring_enter || closed(k) {
             continue;
         }
         let e = out.entrances.len();
@@ -1089,7 +1097,7 @@ pub fn find(
             }
             let (x, y) = gpos(path[w]);
             let k = k_at(x, y);
-            if l.water[k] != DRY || !inside(k) || iced(k) {
+            if l.water[k] != DRY || !inside(k) || shut(k) {
                 continue;
             }
             let e = out.entrances.len();
@@ -1189,7 +1197,7 @@ mod tests {
         };
         let r = super::super::rules::load().unwrap().cave;
         let cmask = vec![false; 100 * 100];
-        let cv = find(&l, &gr, &r, &cmask, &|_| true, 7.0);
+        let cv = find(&l, &gr, &r, &cmask, &|_| true, &|_| false, 7.0);
         let sink = cv
             .entrances
             .iter()

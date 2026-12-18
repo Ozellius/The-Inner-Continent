@@ -18,6 +18,7 @@ pub struct Rules {
     pub lake: Lake,
     pub records: Records,
     pub cave: Cave,
+    pub canyon: Canyon,
 }
 
 /// The ring of map-edge tiles that cannot be entered (user, 18 Dec).
@@ -169,6 +170,31 @@ pub struct Cave {
     pub tube_km: f64,
     pub tube_spread: f64,
     pub skylight_m: [f64; 2],
+}
+
+/// Canyons and gorges (slice 2; PL5, CN2, CN9).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Canyon {
+    pub bank_m: f64,
+    pub top_m: f64,
+    pub min_wall: f64,
+    pub min_length: f64,
+    pub join: f64,
+    pub open_max: f64,
+    pub step_slope: f64,
+    pub step_min: f64,
+    pub step_max: f64,
+    pub max_bed_slope: f64,
+    pub drop_grades: [f64; 5],
+    pub strong_width: f64,
+    pub downclimb_m: f64,
+    pub commit_km: f64,
+    pub wash_width: f64,
+    pub dry_biomes: Vec<String>,
+    pub gorge_reach_m: f64,
+    pub gorge_top_m: f64,
+    pub gorge_wall: f64,
+    pub gorge_min_length: f64,
 }
 
 /// The rules built into the program.

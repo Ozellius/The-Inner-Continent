@@ -35,6 +35,8 @@ const KINDS: KindStyle[] = [
   { kind: "cave network", name: "Cave networks", colour: 0x3b2a4a, shape: "ring", on: false },
   { kind: "lava tube", name: "Lava tubes", colour: 0xb03a00, shape: "line", on: false },
   { kind: "shelter", name: "Rock shelters", colour: 0xa86a2a, shape: "square", on: false },
+  { kind: "gorge", name: "Gorges", colour: 0x6b4a2b, shape: "line", on: false },
+  { kind: "canyon", name: "Canyons", colour: 0xd0262e, shape: "line", on: false },
 ];
 
 const MARK = 5; // marker radius, screen pixels
@@ -134,7 +136,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
             g.moveTo(seg[0][0], seg[0][1]);
             for (const q of seg.slice(1)) g.lineTo(q[0], q[1]);
           }
-          g.stroke({ width: (k.kind === "ridge" ? 3 : 2.5) / zoom, color: k.colour });
+          g.stroke({ width: (k.kind === "ridge" ? 3 : k.kind === "canyon" || k.kind === "gorge" ? 4 : 2.5) / zoom, color: k.colour });
           continue;
         }
         if (k.track && p.line) {

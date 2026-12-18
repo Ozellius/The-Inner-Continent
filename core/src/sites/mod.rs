@@ -7,6 +7,7 @@
 //! and rock shelters. The code sits
 //! outside `worldgen`, so changing it keeps the saved worlds and bakes valid.
 
+pub mod canyons;
 pub mod caves;
 pub mod cliffs;
 pub mod land;
@@ -902,6 +903,83 @@ pub fn index(
         }
     }
 
+    // canyons and gorges (slice 2): their cells are closed to caves (PL5)
+    let mut closed = vec![false; n * n];
+    {
+        let sd = t.sd;
+        let g = &t.g;
+        let rock_at = |x: f64, y: f64| crate::worldgen::geology::rock_at(g, x, y, sd);
+        let (cs, gs) = canyons::find(&l, &r.canyon, &cmask, &inside, &rock_at);
+        clock.tick("canyons");
+        let rock_name =
+            |q: u8| ["crystalline", "limestone", "soft rock", "volcanic"][q.min(3) as usize];
+        let mut gorge_ids: Vec<(usize, usize, usize, usize)> = Vec::new();
+        for go in &gs {
+            let pts = &l.lines[go.line];
+            let id = b.add(
+                "gorge",
+                (pts[go.a].x, pts[go.a].y),
+                pts[go.a].z * 1000.0,
+                format!(
+                    "gorge in {}: {:.1} km between walls of {:.0} m (up to {:.0} m)",
+                    rock_name(go.rock),
+                    go.length_m / 1000.0,
+                    go.wall_m,
+                    go.wall_max_m
+                ),
+            );
+            b.m(id, "length", go.length_m);
+            b.m(id, "wall", go.wall_m);
+            b.m(id, "wall_max", go.wall_max_m);
+            b.m(id, "rock", f64::from(go.rock));
+            b.places[id].line = vec![pts[go.a..=go.b].iter().map(|q| pt((q.x, q.y))).collect()];
+            gorge_ids.push((go.line, go.a, go.b, id));
+        }
+        for c in &cs {
+            let pts = &l.lines[c.line];
+            let water = ["dry", "seasonal", "wet"][c.water as usize];
+            let id = b.add(
+                "canyon",
+                (pts[c.a].x, pts[c.a].y),
+                pts[c.a].z * 1000.0,
+                format!(
+                    "{water} canyon in {}: {:.2} km falling {:.0} m between walls of {:.0} m, {} drops (biggest {:.0} m), {} exits, grade {}",
+                    rock_name(c.rock),
+                    c.length_m / 1000.0,
+                    c.drop_m,
+                    c.wall_m,
+                    c.drops,
+                    c.big_drop_m,
+                    c.exits,
+                    c.grade
+                ),
+            );
+            b.m(id, "length", c.length_m);
+            b.m(id, "drop", c.drop_m);
+            b.m(id, "wall", c.wall_m);
+            b.m(id, "wall_max", c.wall_max_m);
+            b.m(id, "width", c.width_m);
+            b.m(id, "water", f64::from(c.water));
+            b.m(id, "flow", c.flow);
+            b.m(id, "drops", c.drops as f64);
+            b.m(id, "big_drop", c.big_drop_m);
+            b.m(id, "exits", c.exits as f64);
+            b.m(id, "grade", f64::from(c.grade));
+            b.m(id, "rock", f64::from(c.rock));
+            b.places[id].line = vec![pts[c.a..=c.b].iter().map(|q| pt((q.x, q.y))).collect()];
+            b.zone(id, &c.cells);
+            for &k in &c.cells {
+                closed[k] = true;
+            }
+            // a canyon inside a gorge
+            for &(gl, ga, gb, gid) in &gorge_ids {
+                if gl == c.line && c.a <= gb && c.b >= ga {
+                    b.link(id, gid);
+                }
+            }
+        }
+    }
+
     // caves, springs, lava tubes and shelters (slice 2)
     let cave_area: [f64; 4];
     {
@@ -933,7 +1011,7 @@ pub fn index(
             rock_at: &rock_at,
             schist: &schist,
         };
-        let cv = caves::find(&l, &ground, &r.cave, &cmask, &inside, sd);
+        let cv = caves::find(&l, &ground, &r.cave, &cmask, &inside, &|k| closed[k], sd);
         clock.tick("caves");
         // springs a caver cannot enter are places of their own
         let mut spring_id: Vec<usize> = vec![usize::MAX; cv.springs.len()];
@@ -1147,6 +1225,11 @@ pub fn index(
         ("longest cave network", "cave network", &mv("length"), "m"),
         ("deepest single cave", "cave", &mv("depth"), "m"),
         ("longest lava tube", "lava tube", &mv("length"), "m"),
+        ("longest canyon", "canyon", &mv("length"), "m"),
+        ("deepest canyon", "canyon", &mv("wall_max"), "m"),
+        ("hardest canyon", "canyon", &mv("grade"), "grade"),
+        ("longest gorge", "gorge", &mv("length"), "m"),
+        ("deepest gorge", "gorge", &mv("wall_max"), "m"),
     ] {
         if let Some((id, v)) = best(&b, kind, key) {
             let value = v;
@@ -1221,6 +1304,10 @@ pub fn index(
             "cave network" if p.m["through"] > 0.5 => Some("cave network through".to_string()),
             "cave network" => Some("cave network blind".to_string()),
             "spring" if p.m["on_map"] < 0.5 => Some("spring placed".to_string()),
+            "canyon" => Some(format!(
+                "canyon {}",
+                ["dry", "seasonal", "wet"][p.m["water"] as usize]
+            )),
             _ => None,
         };
         if let Some(s) = sub {

@@ -60,6 +60,15 @@ fn sites_counts_hold() {
                 p.id
             );
         }
+        // every canyon has cliffs for banks (PL5, the slice 2 gate)
+        let min_wall = game_core::sites::rules::load().unwrap().canyon.min_wall;
+        for p in ix.places.iter().filter(|p| p.kind == "canyon") {
+            assert!(
+                p.m["wall"] >= min_wall,
+                "{code}: canyon {} has no cliffs for banks",
+                p.id
+            );
+        }
         for (k, want) in head[1..].iter().zip(&v[1..]) {
             let got = ix.counts.get(*k).copied().unwrap_or(0);
             assert_eq!(got.to_string(), *want, "{code}: {k}");

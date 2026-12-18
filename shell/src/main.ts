@@ -188,9 +188,14 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           if (b.checked !== on) b.click();
         }); })()`);
     }
-    const rec = Number(argValue("shot-record"));
-    if (Number.isInteger(rec)) {
-      await js(`document.querySelectorAll('.record')[${rec}].click()`);
+    // --shot-record=<n> or --shot-record=<name start>, e.g. "longest canyon"
+    const recArg = argValue("shot-record");
+    const rec = Number(recArg);
+    if (recArg !== undefined) {
+      const pick = Number.isInteger(rec)
+        ? `document.querySelectorAll('.record')[${rec}]`
+        : `[...document.querySelectorAll('.record')].find((r) => r.textContent.startsWith(${JSON.stringify(recArg)}))`;
+      await js(`${pick}.click()`);
       if (process.argv.includes("--shot-detail")) {
         await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))");
         await wait("document.querySelector('.detail-pic img') !== null || /Could not/.test(document.querySelector('.status').textContent)");
