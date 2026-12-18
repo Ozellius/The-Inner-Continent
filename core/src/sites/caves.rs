@@ -797,27 +797,40 @@ pub fn find(
         let (cx, cy) = (cx / ens.len() as f64, cy / ens.len() as f64);
         let tort = r.tortuosity[0]
             + (r.tortuosity[1] - r.tortuosity[0]) * unit(sd, "cave winding", cx, cy);
-        // the ways between them: from each entrance to its spring or its nearest fellow, a
-        // share of it surveyed (the rest sumps, chokes and unknown ground)
+        // the ways between them: the waters of a network gather into one collector, so the
+        // ways form a tree grown from its springs (each entrance joined to the nearest point
+        // already joined), a share of it surveyed (the rest sumps, chokes and unknown ground)
         let mut length: f64 = ens.iter().map(|&e| out.entrances[e].length).sum();
-        for &e in &ens {
-            let (x, y) = l.pos(out.entrances[e].k);
-            let d = match out.entrances[e].spring {
-                Some(s) if out.springs[s].cave != Some(e) => {
-                    let (sx, sy) = l.pos(out.springs[s].k);
-                    (sx - x).hypot(sy - y)
+        {
+            let pts: Vec<(f64, f64)> = ens.iter().map(|&e| l.pos(out.entrances[e].k)).collect();
+            let mut joined: Vec<(f64, f64)> =
+                sps.iter().map(|&s| l.pos(out.springs[s].k)).collect();
+            let mut done = vec![false; pts.len()];
+            if joined.is_empty() {
+                joined.push(pts[0]);
+                done[0] = true;
+            }
+            let mut best: Vec<f64> = pts
+                .iter()
+                .map(|p| {
+                    joined
+                        .iter()
+                        .map(|q| (q.0 - p.0).hypot(q.1 - p.1))
+                        .fold(f64::MAX, f64::min)
+                })
+                .collect();
+            while let Some(i) = (0..pts.len())
+                .filter(|&i| !done[i])
+                .min_by(|&a, &b| best[a].total_cmp(&best[b]).then(a.cmp(&b)))
+            {
+                done[i] = true;
+                length += 1000.0 * best[i] * tort * r.link_share;
+                for q in 0..pts.len() {
+                    let d = (pts[q].0 - pts[i].0).hypot(pts[q].1 - pts[i].1);
+                    if d < best[q] {
+                        best[q] = d;
+                    }
                 }
-                _ => ens
-                    .iter()
-                    .filter(|&&f| f != e)
-                    .map(|&f| {
-                        let (fx, fy) = l.pos(out.entrances[f].k);
-                        (fx - x).hypot(fy - y)
-                    })
-                    .fold(f64::MAX, f64::min),
-            };
-            if d < f64::MAX {
-                length += 1000.0 * d * tort * r.link_share;
             }
         }
         let drop = sps
