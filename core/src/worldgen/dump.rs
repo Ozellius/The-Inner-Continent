@@ -193,15 +193,17 @@ pub fn write_tiles(
     };
     let sheet = if let Some(bk) = &baked {
         let t = std::time::Instant::now();
-        // one cell more on each side: the cover reads each cell's slope from its neighbours
+        // a margin on each side: the cover reads up to 4 cells around each cell (slope and
+        // its neighbours)
+        const MARGIN: usize = 4;
         let world = net.nt * CELLS;
         let (x0, y0) = (
-            (ti0 * CELLS).saturating_sub(1),
-            (tj0 * CELLS).saturating_sub(1),
+            (ti0 * CELLS).saturating_sub(MARGIN),
+            (tj0 * CELLS).saturating_sub(MARGIN),
         );
         let (x1, y1) = (
-            ((ti0 + count) * CELLS + 1).min(world),
-            ((tj0 + count) * CELLS + 1).min(world),
+            ((ti0 + count) * CELLS + MARGIN).min(world),
+            ((tj0 + count) * CELLS + MARGIN).min(world),
         );
         let s = bk.sheet(
             g,
@@ -293,7 +295,12 @@ pub fn write_tiles(
                     CELLS,
                     CELLS,
                     sd,
-                    |cx, cy| sh.at(cx, cy).expect("inside the sheet").clone(),
+                    // at the world's edge the margin is cut: the nearest cell of the sheet
+                    |cx, cy| {
+                        let cx = cx.clamp(sh.cx0, sh.cx0 + sh.nx - 1);
+                        let cy = cy.clamp(sh.cy0, sh.cy0 + sh.ny - 1);
+                        sh.at(cx, cy).expect("inside the sheet").clone()
+                    },
                 ),
                 None => tile(g, net, lf, ti0 + ti, tj0 + tj, sd),
             };
