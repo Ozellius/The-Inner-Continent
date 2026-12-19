@@ -260,12 +260,13 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
         }
     }
     // one extra big field on a volcanic world, now and then, never systematic (user, 19 Dec):
-    // a boiling field or hot springs, sought on a flat basin ringed by relief
+    // hot springs to a fuming or acid field (a valley of smokes), sought on a flat basin ringed
+    // by relief
     if unit(inp.sd, "geo huge world", inp.world_key, 0.0) < r.huge_world_share {
         let pick = cand
             .iter()
             .enumerate()
-            .filter(|(_, c)| matches!(c.source, "vent" | "caldera") && c.class <= 3)
+            .filter(|(_, c)| matches!(c.source, "vent" | "caldera"))
             .max_by(|a, b| {
                 unit(inp.sd, "geo huge pick", a.1.x, a.1.y).total_cmp(&unit(
                     inp.sd,
@@ -464,29 +465,80 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
                 slope,
             )
         } else {
-            // big and extra big fields: patches scattered over their disc, on flat ground
-            // near their own level
+            // big and extra big fields: patches scattered over their ground, on flat ground
+            // near their own level; the field is not a disc (user, 19 Dec): it stretches along
+            // the flat ground it stands on (a valley floor gives a long field) and its edge is
+            // lobed
             let want = (disc(width_m) * r.fill[tier as usize]).round() as usize;
             let rc = width_m / 2000.0 / CELL_KM;
             let wide = r.wide_rise_m[tier as usize - 2];
             let z0 = f64::from(l.e[k]);
             let (kx, ky) = ((k % n) as f64, (k / n) as f64);
-            let mut seeds: Vec<(f64, usize)> = Vec::new();
-            let rci = rc.ceil() as usize;
-            for j in ((k / n).saturating_sub(rci)..=(k / n + rci).min(n - 1)).step_by(2) {
-                for i in ((k % n).saturating_sub(rci)..=(k % n + rci).min(n - 1)).step_by(2) {
+            let fits = |q: usize| {
+                ok(q)
+                    && !used[q]
+                    && slope_at(q) <= r.patch_slope[tier as usize - 2]
+                    && (f64::from(l.e[q]) - z0).abs() * 1000.0 <= wide
+            };
+            // the lie of the suitable ground around it, out to twice the field's radius
+            let far = 2.0 * rc;
+            let fi = far.ceil() as usize;
+            let mut pool: Vec<(f64, f64, usize)> = Vec::new();
+            for j in ((k / n).saturating_sub(fi)..=(k / n + fi).min(n - 1)).step_by(2) {
+                for i in ((k % n).saturating_sub(fi)..=(k % n + fi).min(n - 1)).step_by(2) {
+                    let (dx, dy) = (i as f64 - kx, j as f64 - ky);
                     let q = j * n + i;
-                    if (i as f64 - kx).hypot(j as f64 - ky) <= rc
-                        && ok(q)
-                        && !used[q]
-                        && slope_at(q) <= r.patch_slope[tier as usize - 2]
-                        && (f64::from(l.e[q]) - z0).abs() * 1000.0 <= wide
-                    {
-                        let (qx, qy) = l.pos(q);
-                        seeds.push((unit(inp.sd, "geo patch", qx, qy), q));
+                    if dx.hypot(dy) <= far && fits(q) {
+                        pool.push((dx, dy, q));
                     }
                 }
             }
+            let m = pool.len().max(1) as f64;
+            let (sxx, syy, sxy) = pool.iter().fold((0.0, 0.0, 0.0), |a, p| {
+                (
+                    a.0 + p.0 * p.0 / m,
+                    a.1 + p.1 * p.1 / m,
+                    a.2 + p.0 * p.1 / m,
+                )
+            });
+            let ang = 0.5 * (2.0 * sxy).atan2(sxx - syy);
+            let tr = sxx + syy;
+            let det = (sxx * syy - sxy * sxy).max(0.0);
+            let disc_l = (tr * tr / 4.0 - det).max(0.0).sqrt();
+            let (l1, l2) = (tr / 2.0 + disc_l, (tr / 2.0 - disc_l).max(1e-6));
+            let stretch = (l1 / l2).sqrt().clamp(1.0, 2.5);
+            // a lobed edge: a few waves around it, drawn from its place
+            let (gx0, gy0) = l.pos(k);
+            let wave: Vec<(f64, f64)> = (2..=4)
+                .map(|w| {
+                    let t = format!("geo lobe {w}");
+                    (
+                        unit(inp.sd, &t, gx0, gy0) * 0.5,
+                        unit(inp.sd, &t, gy0, gx0) * std::f64::consts::TAU,
+                    )
+                })
+                .collect();
+            let reach = |dx: f64, dy: f64| {
+                let (ca, sa) = (ang.cos(), ang.sin());
+                let (a, b) = (dx * ca + dy * sa, -dx * sa + dy * ca);
+                let th = b.atan2(a);
+                let lobe = 1.0
+                    + 0.3
+                        * wave
+                            .iter()
+                            .enumerate()
+                            .map(|(w, &(amp, ph))| amp * ((w as f64 + 2.0) * th + ph).cos())
+                            .sum::<f64>();
+                (a / (rc * stretch.sqrt())).hypot(b * stretch.sqrt() / rc) / lobe
+            };
+            let mut seeds: Vec<(f64, usize)> = pool
+                .iter()
+                .filter(|p| reach(p.0, p.1) <= 1.0)
+                .map(|p| {
+                    let (qx, qy) = l.pos(p.2);
+                    (unit(inp.sd, "geo patch", qx, qy), p.2)
+                })
+                .collect();
             seeds.sort_by(|a, b| a.0.total_cmp(&b.0));
             let mut set = std::collections::HashSet::new();
             let mut centres: Vec<(f64, f64, f64)> = Vec::new();
@@ -633,6 +685,7 @@ mod tests {
             dm: 0.0,
             na: 0.0,
             hummocks: Vec::new(),
+            horse: None,
         };
         // the whole land is one canyon; its bed is the band of columns 50 to 70
         let canyon = vec![true; side * side];

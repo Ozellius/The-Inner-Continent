@@ -63,6 +63,8 @@ pub struct Vent {
     pub na: f64,
     /// Debris avalanche hummocks: x, y, radius km, height km.
     pub hummocks: Vec<[f64; 4]>,
+    /// A summit horseshoe with a lava dome in it: its open side (radians).
+    pub horse: Option<f64>,
 }
 
 /// The volcanic part of the global pass: the vents and the lava flows of the young ones.
@@ -136,6 +138,7 @@ pub fn vents(w: &World, sd: f64) -> Vec<Vent> {
         dm: 0.0,
         na: 8.0,
         hummocks: Vec::new(),
+        horse: None,
     };
     let mut post = Vec::new();
     for ed in &w.edifices {
@@ -272,18 +275,30 @@ pub fn vents(w: &World, sd: f64) -> Vec<Vent> {
         if vt.kind == Kind::Strato && vt.age >= 1 && h2(vi, 9.0, s + 6.0) < 0.35 {
             vt.hum = Some(h2(vi, 10.0, s + 6.0) * TAU);
         }
+        // a summit horseshoe with a lava dome in it (Montagne Pelée, St Helens; user 19 Dec,
+        // Proposed): a quarter of the young and dormant stratovolcanoes whose flank has not
+        // collapsed (own seeds, `sd + 3454` on)
+        if vt.kind == Kind::Strato
+            && vt.age <= 1
+            && vt.hum.is_none()
+            && h2(vi, 1.0, sd + 3541.0) < 0.25
+        {
+            vt.horse = Some(h2(vi, 2.0, sd + 3541.0) * TAU);
+        }
         // ravines: deeper on old and wet volcanoes (rain read at the vent)
         let (fx, fy) = (vt.x / w.kmpp - 0.5, vt.y / w.kmpp - 0.5);
         let pm = cubic(&w.p, w.n, fx, fy);
         let wet = 0.6 + 0.7 * smoothc(500.0, 2200.0, pm);
         let age_k = [0.25, 0.6, 1.0][vt.age];
+        // heavy rain cuts as hard as age (user, 19 Dec: Montagne Pelée's deep ravines)
+        let rain_k = smoothc(1200.0, 3200.0, pm);
         let kf = match vt.kind {
             Kind::Maar | Kind::LDome => 0.0,
             Kind::Cone => 0.35,
             Kind::Shield => 0.4,
             _ => 1.0,
         };
-        vt.dm = kf * (5.0 + 45.0 * age_k) * wet * (vt.h / 0.7).min(1.0) / 1000.0;
+        vt.dm = kf * (5.0 + 45.0 * age_k + 40.0 * rain_k) * wet * (vt.h / 0.7).min(1.0) / 1000.0;
         vt.na = (TAU * 0.4 * vt.r / 0.35).max(8.0);
         // the hummocks of the collapsed flank, at its foot
         if let Some(hum) = vt.hum {
@@ -323,11 +338,166 @@ pub fn crater(vents: &[Vent], x: f64, y: f64) -> f64 {
         let u = hypot(x - v.x, y - v.y) / v.r;
         c += match v.kind {
             Kind::Cone if u < RIM_U => 0.32 * v.h * (1.0 - (u / RIM_U).powi(2)),
-            Kind::Strato if u < 0.05 => 0.07 * v.h * (1.0 - (u / 0.05).powi(2)),
+            Kind::Strato => strato_crater(v, x, y),
             _ => 0.0,
         };
     }
     c
+}
+
+/// A stratovolcano's summit crater depth at (x, y), km: a bowl with a ragged rim, not a compass
+/// circle (user, 19 Dec), its size varying from vent to vent; none where a horseshoe opens the
+/// summit (its own hollow).
+fn strato_crater(v: &Vent, x: f64, y: f64) -> f64 {
+    if v.horse.is_some() {
+        return 0.0;
+    }
+    let (dx, dy) = (x - v.x, y - v.y);
+    let d = hypot(dx, dy);
+    let rc = v.r * 0.05 * (0.7 + 0.6 * h2(v.id as f64, 3.0, 3455.0));
+    if d > rc * 1.4 {
+        return 0.0;
+    }
+    let th = atan2(dy, dx);
+    let vi = v.id as f64;
+    let u = d / rc
+        * (1.0 + 0.22 * (fbm(cos(th) * 1.8 + vi, sin(th) * 1.8, 3456.0 + vi * 7.0, 3) - 0.5) * 2.0);
+    if u < 1.0 {
+        0.07 * v.h * (1.0 - u * u)
+    } else {
+        0.0
+    }
+}
+
+/// A summit horseshoe's frame at distance `d` and bearing `th` from its vent.
+struct HorseFrame {
+    rs: f64,
+    along: f64,
+    across: f64,
+    ds: f64,
+    depth: f64,
+    w0: f64,
+    hard: bool,
+}
+
+fn horse_frame(v: &Vent, d: f64, th: f64) -> Option<HorseFrame> {
+    let dir = v.horse?;
+    let vi = v.id as f64;
+    let rs = (0.06 * v.r).clamp(0.4, 0.9) * (0.85 + 0.3 * h2(vi, 4.0, 3457.0));
+    // three wall styles (user, 19 Dec): soft 30%, medium 40%, hard (cliff-walled) 30%
+    let hs = h2(vi, 5.0, 3531.0);
+    let (dk, dmax, w0) = if hs < 0.3 {
+        (0.12, 0.3, 0.88)
+    } else if hs < 0.7 {
+        (0.16, 0.4, 0.93)
+    } else {
+        (0.22, 0.55, 0.97)
+    };
+    let along = d * cos(th - dir);
+    let across = (d * sin(th - dir)).abs();
+    // the hollow reaches further down its open side; a ragged rim
+    let a = if along > 0.0 { along * 0.7 } else { along };
+    let ds = hypot(a, across) / rs
+        * (1.0 + 0.12 * (fbm(cos(th) * 2.2 + vi, sin(th) * 2.2, 3458.0 + vi * 7.0, 3) - 0.5) * 2.0);
+    Some(HorseFrame {
+        rs,
+        along,
+        across,
+        ds,
+        depth: (dk * v.h).min(dmax),
+        w0,
+        hard: hs >= 0.7,
+    })
+}
+
+/// The hard-style summit horseshoes at (x, y), for the 20 m pass: (how much the point lies on
+/// a wall, 0 to 1; the height to add, km). The 100 m pass softens a wall into a slope of
+/// about 27°; the 20 m pass gathers it back into a step (the inner foot lowered, the lip
+/// raised, the same overall shape) and draws it as rock. Fades out towards the opening.
+pub fn horse_hard(vents: &[Vent], x: f64, y: f64) -> (f64, f64) {
+    let (mut m, mut add) = (0.0f64, 0.0);
+    for v in vents {
+        if v.horse.is_none() {
+            continue;
+        }
+        let (dx, dy) = (x - v.x, y - v.y);
+        let d = hypot(dx, dy);
+        if d > 0.2 * v.r + 2.0 {
+            continue;
+        }
+        let Some(f) = horse_frame(v, d, atan2(dy, dx)) else {
+            continue;
+        };
+        if !f.hard {
+            continue;
+        }
+        let open = if f.along > 0.0 {
+            smoothc(0.9 * f.rs, 0.6 * f.rs, f.across) * smoothc(0.0, 0.3 * f.rs, f.along)
+        } else {
+            0.0
+        };
+        let k = 1.0 - open;
+        if k <= 0.0 {
+            continue;
+        }
+        // a ragged lip at 100 to 300 m, the wall broken here and there by couloirs
+        let vi = v.id as f64;
+        let ds = f.ds
+            * (1.0
+                + 0.1 * (fbm(x / 0.25 + vi, y / 0.25, 3545.0, 3) - 0.5) * 2.0
+                + 0.04 * (fbm(x / 0.08, y / 0.08 + vi, 3546.0, 2) - 0.5) * 2.0);
+        let th = atan2(dy, dx);
+        let gap = smoothc(
+            0.62,
+            0.72,
+            fbm(cos(th) * 6.0 + vi, sin(th) * 6.0, 3547.0, 2),
+        );
+        let wd = 0.85 * f.depth * (1.0 - 0.6 * gap);
+        let sharp = smoothc(1.02, 0.96, ds);
+        let soft = smoothc(1.2, 0.75, ds);
+        // (the lip raised fully, the foot lowered less, so little water stands at the foot)
+        let step = sharp - soft;
+        add -= k * wd * if step > 0.0 { 0.6 * step } else { step };
+        m = m.max(k * (1.0 - gap) * smoothc(0.8, 0.9, ds).min(smoothc(1.12, 1.04, ds)));
+    }
+    (m, add)
+}
+
+/// A summit horseshoe (Montagne Pelée's Caldeira, St Helens): a hollow cut into the top with
+/// steep walls, its floor falling towards its open side so it drains (no lake), a breach
+/// running on down the flank below the opening, and a lava dome on the floor against its back
+/// wall. `c` is the cone's height there; returns the new height, km.
+fn horseshoe(v: &Vent, d: f64, th: f64, c: f64) -> f64 {
+    let Some(f) = horse_frame(v, d, th) else {
+        return c;
+    };
+    let (rs, along, across, ds, depth, w0) = (f.rs, f.along, f.across, f.ds, f.depth, f.w0);
+    let (dir, vi) = (v.horse.unwrap_or(0.0), v.id as f64);
+    // its floor: a plane falling towards the opening
+    // (gently behind the vent, so the back wall keeps most of its height; steeply ahead)
+    let tilt = if along > 0.0 { 0.8 } else { 0.3 };
+    let floor = v.h - depth - tilt * depth * along / rs;
+    let wall = smoothc(1.0, w0, ds);
+    let mut h = c - wall * (c - floor).max(0.0);
+    // the breach below the opening: it starts at the hollow's floor where the rim would be and
+    // keeps falling with the flank, its depth below the cone tapering to nothing, so no dam
+    let run = 0.3 * v.r;
+    let a_rim = rs / 0.7;
+    let c_rim = v.h * pow((1.0 - a_rim / v.r).max(0.0), 1.7);
+    let d0 = (c_rim - (v.h - depth - 0.8 * depth * a_rim / rs)).max(0.0);
+    if along > 0.5 * a_rim {
+        let t = ((along - a_rim) / run).clamp(0.0, 1.0);
+        let wb = rs * (0.8 - 0.45 * t);
+        let side = smoothc(wb, wb * 0.6, across);
+        h = h.min(c - d0 * (1.0 - t) * side);
+    }
+    // the dome, on the floor against the back wall
+    let (px, py) = (d * cos(th), d * sin(th));
+    let (cx, cy) = (-cos(dir) * 0.3 * rs, -sin(dir) * 0.3 * rs);
+    let rd = 0.42 * rs;
+    let dd = hypot(px - cx, py - cy) / rd
+        * (1.0 + 0.2 * (fbm(px / 0.12 + vi, py / 0.12, 3459.0 + vi * 7.0, 2) - 0.5) * 2.0);
+    h + 0.6 * depth * pow(smoothc(1.05, 0.4, dd), 0.7) * wall
 }
 
 /// The body of a vent at (x, y): height added, km (negative in craters below the ground), and
@@ -363,13 +533,8 @@ pub fn body(v: &Vent, x: f64, y: f64) -> (f64, bool) {
             hh
         }
         Kind::Strato => {
-            let rc = 0.05;
-            v.h * pow((1.0 - u).max(0.0), 1.7)
-                - if u < rc {
-                    v.h * 0.07 * (1.0 - (u / rc).powi(2))
-                } else {
-                    0.0
-                }
+            let c = v.h * pow((1.0 - u).max(0.0), 1.7) - strato_crater(v, x, y);
+            horseshoe(v, d, th, c)
         }
         Kind::Shield => v.h * pow((1.0 - u * u).max(0.0), 1.6),
         Kind::Maar => {

@@ -360,7 +360,7 @@ fn main() -> ExitCode {
                 // volcanoes (2c-4d): each vent, and the lava flows
                 for v in &g.volc.vents {
                     println!(
-                        "vent {:?} age {} at {:.1} {:.1}, r {:.2} km, h {:.0} m{}{}",
+                        "vent {:?} age {} at {:.1} {:.1}, r {:.2} km, h {:.0} m{}{}{}",
                         v.kind,
                         v.age,
                         v.x,
@@ -370,6 +370,11 @@ fn main() -> ExitCode {
                         if v.brk.is_some() { ", breached" } else { "" },
                         if v.hum.is_some() {
                             ", collapsed flank"
+                        } else {
+                            ""
+                        },
+                        if v.horse.is_some() {
+                            ", summit horseshoe"
                         } else {
                             ""
                         }

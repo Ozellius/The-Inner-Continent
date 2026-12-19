@@ -543,7 +543,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         && s.perm_d.min(s.arm_d) < bar_w * (0.6 + 0.8 * fbm(x / 0.08, y / 0.08, sd + 1691.0, 2))
         && fbm(x / 0.3, y / 0.3, sd + 1690.0, 2) > 0.4;
     let wet_part = super::wetlands::part(s.wet);
-    let ground = if fresh_lava {
+    // (cliff-steep walls on fresh lava, such as a summit horseshoe's, are drawn as rock)
+    let ground = if fresh_lava && s.lf_rock <= 0.5 {
         G_LAVA
     } else if s.beach || river_sand {
         G_BEACH

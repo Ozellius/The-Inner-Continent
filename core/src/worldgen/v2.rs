@@ -283,7 +283,7 @@ pub fn erode(
     soft: &[f64],
     age: &[f32],
     sd: f64,
-    opts: &ErodeOpts,
+    opts: &ErodeOpts<'_>,
     inflow: &[(usize, f64)],
     open_edges: bool,
 ) {
@@ -350,14 +350,16 @@ pub fn erode(
                     continue;
                 }
                 let a = f64::from(age[k]);
-                let c = (0.06 * (1.0 + 1.5 * a) * (0.7 + 0.3 * soft[k])).min(0.2);
+                let hold = opts.hold.map_or(1.0, |h| h[k]);
+                let c = (0.06 * (1.0 + 1.5 * a) * (0.7 + 0.3 * soft[k])).min(0.2) * hold;
                 let lap = f64::from(e2[k - 1])
                     + f64::from(e2[k + 1])
                     + f64::from(e2[k - n])
                     + f64::from(e2[k + n])
                     - 4.0 * f64::from(e2[k]);
                 let ek = f64::from(e2[k]);
-                e[k] = (ek + c * lap - wear * 0.003 * soft[k] * (1.0 + a) * ek.max(0.0)) as f32;
+                e[k] =
+                    (ek + c * lap - wear * hold * 0.003 * soft[k] * (1.0 + a) * ek.max(0.0)) as f32;
             }
         }
         // generator v3 (user, 7 Dec): the map's edge is not a rim. Each land edge cell goes
@@ -397,20 +399,24 @@ pub fn erode(
 
 /// Settings of `erode` for a scale. `WORLD` is the frozen world-sheet erosion (generator v2):
 /// never change it.
-pub struct ErodeOpts {
+pub struct ErodeOpts<'a> {
     /// Passes; None: 10 on large grids, 16 otherwise.
     pub iters: Option<usize>,
     /// Smallest water (rain-weighted drainage area, km²) that cuts a channel.
     pub min_area: f64,
     /// Slope-relaxing steps per pass.
     pub diffuse_steps: usize,
+    /// Per cell, how much of the slope relaxing and the wearing down it takes (1 all, less
+    /// for ground that holds its shape, such as a stratovolcano's cone); None: all everywhere.
+    pub hold: Option<&'a [f64]>,
 }
 
-impl ErodeOpts {
-    pub const WORLD: ErodeOpts = ErodeOpts {
+impl ErodeOpts<'static> {
+    pub const WORLD: ErodeOpts<'static> = ErodeOpts {
         iters: None,
         min_area: 0.0,
         diffuse_steps: 1,
+        hold: None,
     };
 }
 

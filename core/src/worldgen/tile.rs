@@ -276,6 +276,16 @@ pub fn window_with(
             if o.cliff {
                 s.lf_rock = 1.0;
             }
+            // the wall of a hard-style summit horseshoe is rock (user, 19 Dec): the 100 m
+            // pass softens it below the rock slope
+            if w == DRY && o.ice == 0 && sl20 > 0.3 {
+                let x = (cx0 as f64 + a as f64 + 0.5) * CELL_KM;
+                let y = (cy0 as f64 + b as f64 + 0.5) * CELL_KM;
+                let hw = super::volcano::horse_hard(&g.volc.vents, x, y).0;
+                if hw > 0.0 {
+                    s.lf_rock = s.lf_rock.max(0.6 + 0.4 * hw);
+                }
+            }
             // rock from about 56° (a scree fringe just below), only where the wall is steep
             // enough to matter, so gentler ground keeps its cover exactly as before
             // (sooner on convex ground and in the ribs, later in hollows and couloirs: review E2)
@@ -1030,7 +1040,9 @@ pub fn cell_stage(
     // trough it was traced down
     let vfine = |kr: f64| {
         let (a, gd) = super::volcano::fine_all(&g.volc.vents, x, y, sd);
-        a + crat + kr * (cubic(&g.vrav, n, fx, fy) - gd)
+        a + crat
+            + kr * (cubic(&g.vrav, n, fx, fy) - gd)
+            + super::volcano::horse_hard(&g.volc.vents, x, y).1
     };
     let rav_k = |riv: &Option<(f64, f64, f64, f64, u32)>| {
         riv.map_or(1.0, |(d, _, w, _, _)| {
