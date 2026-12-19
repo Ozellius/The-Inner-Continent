@@ -1,0 +1,329 @@
+{
+ "_about": "Slice 4, traces (LP1 to LP12, PL8 to PL10). User rules: teams chosen by terrain, fewer than four when the land fits fewer, the dive team only where more than two caves have a sump, two or three empty regions of 10 to 15 km, a landing spot on open gentle ground near water with two kinds of place within a day's walk, 'The trail' among teams whose first site lies 10 to 20 km from the landing, 25 to 40 lore places per 100 km world, hints that fit one place only. Everything else here is Proposed: the site needs of each team (read from its site descriptions in data/source/text/teams.csv), the remains' needs, the collection biome of each map biome, the distances and the walking speed. Site needs: landing (open gentle ground by fresh water), beach, moraine, meadow, high_meadow, valley_camp, forest_camp, river_camp, stream_crossing, lake_shore, crater_lake, crater_rim, ridge, col, summit, summit_high, summit_shelter (gentle ground 80 to 400 m below a summit, within 1.5 km), cliff (a climbing wall), boulder (the foot of a climbing wall or a shelter), gully (a canyon, gorge or fall), cave_mouth, cave_sump (all its sites at one cave with a sump), cove, headland, sea_stack (a steep headland), coast_hut (gentle ground by the sea), station (gentle open ground; its other sites within 400 m). slot_types: the feature kinds a hint slot accepts where its sentence needs one (river: a big river, a gorge or a fall; height: a summit, col, ridge, cliff, glacier or volcano; not_cave).",
+ "teams": [
+  {
+   "id": "LT-01",
+   "sites": [
+    "landing",
+    "ridge",
+    "river_camp",
+    "cave_mouth"
+   ],
+   "aim": 1
+  },
+  {
+   "id": "LT-02",
+   "sites": [
+    "valley_camp",
+    "meadow",
+    "ridge",
+    "lake_shore"
+   ],
+   "aim": 3
+  },
+  {
+   "id": "LT-03",
+   "sites": [
+    "beach",
+    "col",
+    "summit_shelter",
+    "summit"
+   ],
+   "aim": 3
+  },
+  {
+   "id": "LT-04",
+   "sites": [
+    "moraine",
+    "summit_shelter",
+    "col",
+    "summit_high"
+   ],
+   "aim": 3
+  },
+  {
+   "id": "LT-05",
+   "sites": [
+    "river_camp",
+    "cliff",
+    "boulder",
+    "col"
+   ],
+   "aim": 3
+  },
+  {
+   "id": "LT-06",
+   "sites": [
+    "beach",
+    "cove",
+    "headland",
+    "sea_stack"
+   ],
+   "aim": 3
+  },
+  {
+   "id": "LT-07",
+   "sites": [
+    "meadow",
+    "gully",
+    "boulder",
+    "crater_lake"
+   ],
+   "aim": 3
+  },
+  {
+   "id": "LT-08",
+   "sites": [
+    "landing",
+    "meadow",
+    "crater_lake",
+    "summit"
+   ],
+   "aim": 2,
+   "with": "LT-07",
+   "follows": [
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     3
+    ]
+   ]
+  },
+  {
+   "id": "LT-09",
+   "sites": [
+    "landing",
+    "col",
+    "summit",
+    "river_camp"
+   ],
+   "aim": 2
+  },
+  {
+   "id": "LT-10",
+   "sites": [
+    "boulder",
+    "stream_crossing",
+    "forest_camp",
+    "coast_hut"
+   ],
+   "aim": 3
+  },
+  {
+   "id": "LT-11",
+   "sites": [
+    "station",
+    "station",
+    "station",
+    "station"
+   ],
+   "aim": 0,
+   "close": true
+  },
+  {
+   "id": "LT-12",
+   "sites": [
+    "landing",
+    "valley_camp",
+    "ridge",
+    "crater_rim"
+   ],
+   "aim": 3
+  },
+  {
+   "id": "LT-13",
+   "sites": [
+    "cave_sump",
+    "cave_sump",
+    "cave_sump",
+    "cave_sump"
+   ],
+   "aim": 0,
+   "dive": true
+  },
+  {
+   "id": "LT-14",
+   "sites": [
+    "high_meadow",
+    "high_meadow",
+    "forest_camp",
+    "beach"
+   ],
+   "aim": 3
+  }
+ ],
+ "remains": {
+  "Scientists' last camp": {
+   "need": "meadow",
+   "max": 4
+  },
+  "Field lab": {
+   "need": "valley_camp",
+   "max": 3
+  },
+  "Crashed rescue helicopter": {
+   "need": "meadow",
+   "max": 2
+  },
+  "Boat wreck on a shore": {
+   "need": "beach",
+   "max": 2
+  },
+  "Boat wreck in a lake": {
+   "need": "lake_shore",
+   "max": 1
+  },
+  "Failed drilling camp": {
+   "need": "valley_camp",
+   "max": 1
+  },
+  "Supply depot": {
+   "need": "meadow",
+   "max": 3
+  },
+  "A line of survey posts": {
+   "need": "valley_camp",
+   "max": 2
+  },
+  "A grave or memorial cairn": {
+   "need": "meadow",
+   "max": 3
+  },
+  "An altar or crafted temple": {
+   "need": "cliff",
+   "max": 1,
+   "cave_row": "LR-26"
+  },
+  "A military camp left empty": {
+   "need": "valley_camp",
+   "max": 2
+  },
+  "Single remains, no note": {
+   "need": "meadow",
+   "max": 4
+  }
+ },
+ "rare_share": {
+  "Failed drilling camp": 0.5,
+  "An altar or crafted temple": 0.5
+ },
+ "collection_biome": {
+  "tundra": 4,
+  "permafrost": 4,
+  "taiga": 3,
+  "steppe": 6,
+  "temperate": 2,
+  "heath": 2,
+  "med": 9,
+  "canyon": 7,
+  "barrens": 8,
+  "desert": 7,
+  "savanna": 10,
+  "jungle": 11,
+  "alpine": 1,
+  "sierra": 1,
+  "highdesert": 8,
+  "cloud": 12,
+  "fjord": 14,
+  "rocky": 14,
+  "sandcoast": 14,
+  "mangrove": 15,
+  "estuary": 13,
+  "river": 2,
+  "karst": 1,
+  "gorges": 1,
+  "volcanic": 16,
+  "geothermal": 16
+ },
+ "warm_coast_biomes": [
+  "med",
+  "savanna",
+  "jungle",
+  "mangrove",
+  "sandcoast",
+  "desert"
+ ],
+ "teams_per_world": [
+  4,
+  8
+ ],
+ "lore_per_100km": [
+  25,
+  40
+ ],
+ "empty_regions": [
+  2,
+  3
+ ],
+ "empty_size_km": [
+  10,
+  15
+ ],
+ "route_km": [
+  6,
+  28
+ ],
+ "after_aim_km": [
+  1.0,
+  8.0
+ ],
+ "site_search_km": 3.0,
+ "site_gap_km": 0.4,
+ "station_km": 0.4,
+ "team_gap_km": 4.0,
+ "remains_gap_km": 1.5,
+ "grid_m": 200,
+ "gentle_slope": 0.12,
+ "water_near_m": 300,
+ "high_meadow_share": 0.7,
+ "summit_high_share": 0.1,
+ "river_width_m": 6,
+ "crossing_width_m": [
+  2,
+  15
+ ],
+ "big_river_m": 30,
+ "walk_kmh": 4.0,
+ "climb_m_per_h": 400,
+ "steep_cost": 8.0,
+ "river_cost_km": 1.5,
+ "feature_km": [
+  0.3,
+  2.5
+ ],
+ "region_km": 10.0,
+ "match_dir_deg": 40,
+ "clear_ratio": 2.0,
+ "remains_min": 6,
+ "match_time": [
+  0.5,
+  1.8
+ ],
+ "large_lake_ha": 20,
+ "landing_walk_km": 15,
+ "trail_km": [
+  10,
+  20
+ ],
+ "sump_share": 0.6,
+ "slot_types": {
+  "LT-01-2": {
+   "F1": "river"
+  },
+  "LT-01-3": {
+   "F1": "not_cave"
+  },
+  "LT-03-1": {
+   "F1": "height",
+   "F2": "height"
+  },
+  "LT-09-1": {
+   "F1": "height",
+   "F2": "height"
+  }
+ },
+ "landing_edge_km": 5
+}

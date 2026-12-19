@@ -45,8 +45,8 @@ M1 moves the Atlas generator into the Rust core and proves it makes the same wor
    | 1 Land index | Summits, cols, ridge network (RJ1 to RJ4), climbing walls (ways and crags), falls, rapids (KC10), lakes, the world's records | Counts for the 17 test worlds, contact sheets reviewed |
    | 2 Underground and canyons | Underground rivers, cave entrances and links, canyons, natural shelters (WS2, WS3) | Every sunk river has its spring, every canyon has cliffs for banks |
    | 3 Geothermal | The five classes (GT1), crust, warm streams, geysers, fault springs | Before and after pictures reviewed |
-   | 4 Traces | Teams chosen by terrain, routes, single remains, hints checked on the map (LP7) | Each hint fits one place only |
-   | 5 Life and oddities | Animal trails (AT1), beaver dams (GC7), fossil and crystal spots, special places, names (PN), landing spot | Counts and contact sheets reviewed |
+   | 4 Traces | Teams chosen by terrain, routes, single remains, hints checked on the map (LP7), landing spot (PL10) and "The trail" (LP10) | Each hint fits one place only |
+   | 5 Life and oddities | Animal trails (AT1), beaver dams (GC7), fossil and crystal spots, special places, names (PN) | Counts and contact sheets reviewed |
 
    Slice 0 done 18 Dec (TRANSMISSION 412): a world in 44 s instead of 104, read back from disk in about 4 s, a full 20 m bake in 519 s instead of 1,025, same output.
    Slice 1 done 18 Dec (TRANSMISSION 413): the land index, counted over the 17 test worlds (`tools/parity/land_index_counts.tsv`, held by an ignored test) and reviewed on contact sheets. The clickable world map of the routine is replaced by an early part of M2 (user): the game menu and a sandbox with a world picker and the index's layers, built next, before slice 2.

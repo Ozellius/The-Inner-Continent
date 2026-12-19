@@ -1,5 +1,5 @@
 //! The land index (M1 2d slices 1 and 2) holds its counts on the baked test worlds, keeps out
-//! of the map-edge tiles, and every sinking stream has its spring.
+//! of the map-edge tiles, every sinking stream has its spring, and the traces keep their rules.
 //!
 //! Needs the bakes (`worldgen bake <code> target/bakes/<code>`, about 9 minutes and 490 MB a
 //! world), so it is ignored by default: `cargo test --release --test land_index -- --ignored`.
@@ -69,6 +69,28 @@ fn sites_counts_hold() {
                 p.id
             );
         }
+        // the traces (slice 4): one landing, at most eight teams of four sites or fewer, and the
+        // dive team only where more than two caves have a sump (PL8, PL10)
+        let n = |k: &str| ix.places.iter().filter(|p| p.kind == k).count();
+        assert_eq!(n("landing"), 1, "{code}: one landing spot");
+        let mut teams: Vec<i64> = ix
+            .places
+            .iter()
+            .filter(|p| p.kind == "lore")
+            .map(|p| p.m["team"] as i64)
+            .collect();
+        teams.sort();
+        teams.dedup();
+        assert!(teams.len() <= 8, "{code}: {} teams", teams.len());
+        let sumps = ix
+            .places
+            .iter()
+            .filter(|p| p.kind == "cave" && p.m.get("sump") == Some(&1.0))
+            .count();
+        assert!(
+            sumps > 2 || !teams.contains(&13),
+            "{code}: the dive team with {sumps} sumps"
+        );
         for (k, want) in head[1..].iter().zip(&v[1..]) {
             let got = ix.counts.get(*k).copied().unwrap_or(0);
             assert_eq!(got.to_string(), *want, "{code}: {k}");

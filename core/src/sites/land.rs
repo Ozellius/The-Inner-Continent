@@ -67,7 +67,7 @@ impl Land {
     }
 }
 
-fn ground_index(id: &str) -> Result<u8, String> {
+pub(crate) fn ground_index(id: &str) -> Result<u8, String> {
     #[derive(serde::Deserialize)]
     struct Row {
         id: String,

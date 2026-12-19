@@ -20,7 +20,7 @@ ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 EXE = Path(os.environ.get("WORLDGEN_EXE", ROOT / "target/wip/release" / ("worldgen.exe" if sys.platform == "win32" else "worldgen")))
 COLS = ["summit", "summit notable", "summit major", "col", "ridge", "ridge both ends", "crag", "way", "way long",
         "way face route", "wall budget", "fall", "rapid", "rapid II", "rapid III", "portage", "lake", "lake tarn",
-        "island"]
+        "island", "lore", "remains", "empty region"]
 
 
 def main():

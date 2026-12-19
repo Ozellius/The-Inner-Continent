@@ -1,0 +1,1447 @@
+//! Traces (slice 4; LP1 to LP12, PL8 to PL10): the remains of the lost early teams and the
+//! player's landing spot, placed on the land the index has already found.
+//!
+//! In order: two or three empty regions left almost without remains (PL9); the lost teams
+//! whose sites the land can hold (PL8), each traced on a walking route from its landing toward
+//! its aim, its sites on the places along the way (LP2); a hint on each logbook page that
+//! points to the team's next site, built from the rarest features around it and checked so it
+//! fits one place only, or a hint that follows the way where the land has nothing distinctive
+//! (LP7); single remains up to 25 to 40 lore places a world (LP3); the landing spot (PL10) and
+//! the team of "The trail" (LP10). Rules in `data/game/sites/traces.json`.
+
+use super::Place;
+use super::land::Land;
+use crate::worldgen::tile::{CELL_KM, DRY, LAKE, OXBOW, POND, SEA};
+use crate::worldgen::volcano::{Kind, Vent};
+use serde::Deserialize;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
+
+#[derive(Deserialize)]
+pub struct Team {
+    pub id: String,
+    pub sites: Vec<String>,
+    pub aim: usize,
+    #[serde(default)]
+    pub close: bool,
+    #[serde(default)]
+    pub dive: bool,
+    #[serde(default)]
+    pub with: Option<String>,
+    #[serde(default)]
+    pub follows: Vec<[usize; 2]>,
+}
+
+#[derive(Deserialize)]
+pub struct Remain {
+    pub need: String,
+    pub max: usize,
+    #[serde(default)]
+    pub cave_row: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct Rules {
+    pub teams: Vec<Team>,
+    pub remains: BTreeMap<String, Remain>,
+    pub rare_share: BTreeMap<String, f64>,
+    pub collection_biome: BTreeMap<String, u8>,
+    pub warm_coast_biomes: Vec<String>,
+    pub teams_per_world: [usize; 2],
+    pub lore_per_100km: [usize; 2],
+    pub empty_regions: [usize; 2],
+    pub empty_size_km: [f64; 2],
+    pub route_km: [f64; 2],
+    pub after_aim_km: [f64; 2],
+    pub site_search_km: f64,
+    pub site_gap_km: f64,
+    pub station_km: f64,
+    pub team_gap_km: f64,
+    pub remains_gap_km: f64,
+    pub grid_m: f64,
+    pub gentle_slope: f64,
+    pub water_near_m: f64,
+    pub high_meadow_share: f64,
+    pub summit_high_share: f64,
+    pub river_width_m: f64,
+    pub crossing_width_m: [f64; 2],
+    pub big_river_m: f64,
+    pub walk_kmh: f64,
+    pub climb_m_per_h: f64,
+    pub steep_cost: f64,
+    pub river_cost_km: f64,
+    pub feature_km: [f64; 2],
+    pub region_km: f64,
+    pub match_dir_deg: f64,
+    pub clear_ratio: f64,
+    pub remains_min: usize,
+    pub match_time: [f64; 2],
+    pub large_lake_ha: f64,
+    pub landing_walk_km: f64,
+    pub trail_km: [f64; 2],
+    pub sump_share: f64,
+    pub slot_types: BTreeMap<String, BTreeMap<String, String>>,
+    pub landing_edge_km: f64,
+}
+
+pub fn load() -> Result<Rules, String> {
+    serde_json::from_str(include_str!("../../../data/game/sites/traces.json"))
+        .map_err(|e| format!("data/game/sites/traces.json: {e}"))
+}
+
+// the written texts (data/game/text), read for names, years, hints and remains
+#[derive(Deserialize)]
+struct TeamRow {
+    id: String,
+    team: String,
+    year_after_emergence: String,
+    site: usize,
+    site_kind: String,
+}
+#[derive(Deserialize)]
+struct HintRow {
+    page_id: String,
+    hint: String,
+    fallback_hint: String,
+}
+#[derive(Deserialize)]
+struct PhraseRow {
+    id: String,
+    phrasing_1: String,
+    phrasing_2: String,
+    phrasing_3: String,
+    #[serde(default)]
+    more: String,
+}
+#[derive(Deserialize)]
+struct RemainRow {
+    id: String,
+    kind: String,
+    biomes: String,
+    the_thing_to_read: String,
+}
+
+type Texts = (Vec<TeamRow>, Vec<HintRow>, Vec<PhraseRow>, Vec<RemainRow>);
+
+fn texts() -> Result<Texts, String> {
+    let p = |e: serde_json::Error| format!("data/game/text: {e}");
+    Ok((
+        serde_json::from_str(include_str!("../../../data/game/text/teams.json")).map_err(p)?,
+        serde_json::from_str(include_str!("../../../data/game/text/team_hints.json")).map_err(p)?,
+        serde_json::from_str(include_str!("../../../data/game/text/hint_phrases.json"))
+            .map_err(p)?,
+        serde_json::from_str(include_str!("../../../data/game/text/remains.json")).map_err(p)?,
+    ))
+}
+
+pub struct Input<'a> {
+    pub vents: &'a [Vent],
+    pub sd: f64,
+    /// Whole world code, so worlds that share a seed still draw apart.
+    pub world_key: f64,
+    pub inside: &'a dyn Fn(usize) -> bool,
+}
+
+/// A place made here, for the index.
+pub struct Out {
+    pub kind: &'static str,
+    pub x: f64,
+    pub y: f64,
+    pub why: String,
+    pub m: Vec<(&'static str, f64)>,
+    pub line: Vec<Vec<[f32; 2]>>,
+    pub hint: Option<String>,
+}
+
+fn unit(sd: f64, tag: &str, x: f64, y: f64) -> f64 {
+    (super::seed(sd, tag, x, y) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Pt {
+    x: f64,
+    y: f64,
+    /// Grid node.
+    g: usize,
+}
+
+/// The walking grid: one node every `grid_m`, its height, whether it can be walked, and the
+/// big rivers to cross.
+struct Grid {
+    n: usize,
+    step: usize,
+    km: f64,
+    e: Vec<f64>,
+    walk: Vec<bool>,
+    river: Vec<f64>,
+}
+
+impl Grid {
+    fn node(&self, x: f64, y: f64) -> usize {
+        let i = ((x / self.km) as usize).min(self.n - 1);
+        let j = ((y / self.km) as usize).min(self.n - 1);
+        j * self.n + i
+    }
+    fn pos(&self, g: usize) -> (f64, f64) {
+        (
+            ((g % self.n) as f64 + 0.5) * self.km,
+            ((g / self.n) as f64 + 0.5) * self.km,
+        )
+    }
+    /// The nearest walkable node within `r` nodes.
+    fn snap(&self, x: f64, y: f64, r: usize) -> Option<usize> {
+        let g = self.node(x, y);
+        let (i, j) = ((g % self.n) as i64, (g / self.n) as i64);
+        let mut best: Option<(f64, usize)> = None;
+        for dj in -(r as i64)..=r as i64 {
+            for di in -(r as i64)..=r as i64 {
+                let (a, b) = (i + di, j + dj);
+                if a < 0 || b < 0 || a >= self.n as i64 || b >= self.n as i64 {
+                    continue;
+                }
+                let q = (b as usize) * self.n + a as usize;
+                if !self.walk[q] {
+                    continue;
+                }
+                let d = (di * di + dj * dj) as f64;
+                if best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, q));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    }
+}
+
+/// A walking route between two nodes: the nodes and the time, hours (Dijkstra, walking time
+/// with climbing, steep ground slower, big rivers costly to cross).
+fn route(gr: &Grid, r: &Rules, a: usize, b: usize, max_h: f64) -> Option<(Vec<usize>, f64)> {
+    let n = gr.n;
+    let mut best: HashMap<usize, (f64, usize)> = HashMap::new();
+    let mut heap = BinaryHeap::new();
+    best.insert(a, (0.0, a));
+    heap.push(Reverse(((0.0f64).to_bits(), a)));
+    let (bx, by) = gr.pos(b);
+    while let Some(Reverse((tb, g))) = heap.pop() {
+        let t = f64::from_bits(tb);
+        if best.get(&g).is_some_and(|&(bt, _)| t > bt) {
+            continue;
+        }
+        if g == b {
+            let mut path = vec![b];
+            let mut q = b;
+            while q != a {
+                q = best[&q].1;
+                path.push(q);
+            }
+            path.reverse();
+            return Some((path, t));
+        }
+        let (gx, gy) = gr.pos(g);
+        // (a bound: the straight remaining distance at walking speed)
+        if t + (gx - bx).hypot(gy - by) / r.walk_kmh > max_h {
+            continue;
+        }
+        let (i, j) = ((g % n) as i64, (g / n) as i64);
+        for (di, dj) in [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ] {
+            let (ii, jj) = (i + di, j + dj);
+            if ii < 0 || jj < 0 || ii >= n as i64 || jj >= n as i64 {
+                continue;
+            }
+            let q = (jj as usize) * n + ii as usize;
+            if !gr.walk[q] {
+                continue;
+            }
+            let d = gr.km * f64::from((di * di + dj * dj) as u8).sqrt();
+            let dz = gr.e[q] - gr.e[g];
+            let grade = dz.abs() / (d * 1000.0);
+            if grade > 1.2 {
+                continue;
+            }
+            let steep = 1.0 + r.steep_cost * (grade - 0.25).max(0.0).powi(2);
+            let mut dt = d / r.walk_kmh * steep + dz.max(0.0) / r.climb_m_per_h;
+            if gr.river[q] >= r.big_river_m && gr.river[g] < r.big_river_m {
+                dt += r.river_cost_km / r.walk_kmh;
+            }
+            let nt = t + dt;
+            if best.get(&q).is_none_or(|&(bt, _)| nt < bt) {
+                best.insert(q, (nt, g));
+                heap.push(Reverse((nt.to_bits(), q)));
+            }
+        }
+    }
+    None
+}
+
+/// Feature types for hints (LP7a), by their row in hint_phrases.
+const F_LAKE_LARGE: usize = 2;
+const F_LAKE_SMALL: usize = 3;
+const F_FALL: usize = 5;
+const F_GORGE: usize = 6;
+const F_RIVER: usize = 7;
+const F_CLIFF: [usize; 4] = [11, 9, 10, 8]; // crystalline, limestone, soft rock, volcanic
+const F_SUMMIT_HIGH: usize = 12;
+const F_SUMMIT_LONE: usize = 13;
+const F_COL: usize = 14;
+const F_RIDGE: usize = 15;
+const F_GLACIER: usize = 16;
+const F_DUNES: usize = 17;
+const F_HOT: usize = 19;
+const F_HEADLAND: usize = 21;
+const F_BAY: usize = 22;
+const F_CAVE: usize = 23;
+const F_CRATER: usize = 26;
+const F_VENT: usize = 27;
+const P_TIME: usize = 28;
+const P_DIR: usize = 29;
+
+struct Feat {
+    t: usize,
+    x: f64,
+    y: f64,
+}
+
+/// Features by 2 km bucket.
+struct Feats {
+    all: Vec<Feat>,
+    by: HashMap<(i64, i64), Vec<usize>>,
+}
+impl Feats {
+    fn near(&self, x: f64, y: f64, r: f64) -> Vec<usize> {
+        let (bx, by) = ((x / 2.0) as i64, (y / 2.0) as i64);
+        let rb = (r / 2.0).ceil() as i64;
+        let mut out = Vec::new();
+        for j in by - rb..=by + rb {
+            for i in bx - rb..=bx + rb {
+                for &f in self.by.get(&(i, j)).map_or(&[][..], |v| &v[..]) {
+                    let ft = &self.all[f];
+                    if (ft.x - x).hypot(ft.y - y) <= r {
+                        out.push(f);
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A filled slot that opens a sentence takes a capital.
+fn capital(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut up = true;
+    for c in s.chars() {
+        if up && c.is_alphabetic() {
+            out.extend(c.to_uppercase());
+            up = false;
+            continue;
+        }
+        if c.is_alphanumeric() || c == '(' || c == '"' {
+            up = false;
+        }
+        out.push(c);
+        if matches!(c, '.' | '!' | '?') {
+            up = true;
+        }
+    }
+    out
+}
+
+/// The traces of a world.
+pub fn find(l: &Land, places: &mut [Place], r: &Rules, inp: &Input) -> Result<Vec<Out>, String> {
+    let (team_rows, hint_rows, phrases, remain_rows) = texts()?;
+    let sd = inp.sd;
+    let wk = inp.world_key;
+    let u = |tag: &str, a: f64, b: f64| unit(sd, tag, a + wk, b);
+    let n = l.side;
+    let side_km = n as f64 * CELL_KM;
+    let moraine = super::land::ground_index("moraine")?;
+
+    // caves with a sump (user, 19 Dec): many caves that carry water
+    for p in places.iter_mut() {
+        if matches!(p.kind, "cave" | "cave network") {
+            let wet = p.m.get("active").copied().unwrap_or(0.0) > 0.5;
+            let sump = wet && unit(sd, "sump", p.x, p.y) < r.sump_share;
+            p.m.insert("sump", f64::from(u8::from(sump)));
+        }
+    }
+
+    // the walking grid
+    let step = ((r.grid_m / 1000.0 / CELL_KM).round() as usize).max(1);
+    let gn = n / step;
+    let gkm = step as f64 * CELL_KM;
+    let centre = |g: usize| ((g / gn) * step + step / 2) * n + (g % gn) * step + step / 2;
+    let mut river = vec![0f64; gn * gn];
+    for line in &l.lines {
+        for p in line {
+            let g = ((p.y / gkm) as usize).min(gn - 1) * gn + ((p.x / gkm) as usize).min(gn - 1);
+            river[g] = river[g].max(p.w);
+        }
+    }
+    let e: Vec<f64> = (0..gn * gn)
+        .map(|g| f64::from(l.e[centre(g)]) * 1000.0)
+        .collect();
+    let still = |w: u8| matches!(w, LAKE | SEA | POND | OXBOW);
+    let walk: Vec<bool> = (0..gn * gn)
+        .map(|g| {
+            let k = centre(g);
+            (inp.inside)(k) && !still(l.water[k])
+        })
+        .collect();
+    let gr = Grid {
+        n: gn,
+        step,
+        km: gkm,
+        e,
+        walk,
+        river,
+    };
+    let _ = gr.step;
+    // the cell slope at a node's centre (20 m)
+    let slope = |g: usize| {
+        let k = centre(g);
+        let (x, y) = (k % n, k / n);
+        if x == 0 || y == 0 || x + 1 >= n || y + 1 >= n {
+            return 1.0;
+        }
+        let dx = f64::from(l.e[k + 1] - l.e[k - 1]) / (2.0 * CELL_KM);
+        let dy = f64::from(l.e[k + n] - l.e[k - n]) / (2.0 * CELL_KM);
+        dx.hypot(dy)
+    };
+    // distance to fresh water and to the sea, in nodes (up to 8)
+    let near = |is: &dyn Fn(usize) -> bool| -> Vec<u8> {
+        let mut d = vec![u8::MAX; gn * gn];
+        let mut q = std::collections::VecDeque::new();
+        for (g, dg) in d.iter_mut().enumerate() {
+            if is(g) {
+                *dg = 0;
+                q.push_back(g);
+            }
+        }
+        while let Some(g) = q.pop_front() {
+            if d[g] >= 8 {
+                continue;
+            }
+            let (i, j) = (g % gn, g / gn);
+            for (a, b) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+                let (ii, jj) = (i as i64 + a, j as i64 + b);
+                if ii < 0 || jj < 0 || ii >= gn as i64 || jj >= gn as i64 {
+                    continue;
+                }
+                let o = jj as usize * gn + ii as usize;
+                if d[o] == u8::MAX {
+                    d[o] = d[g] + 1;
+                    q.push_back(o);
+                }
+            }
+        }
+        d
+    };
+    let fresh = near(&|g| {
+        let w = l.water[centre(g)];
+        gr.river[g] >= 2.0 || (w != DRY && w != SEA)
+    });
+    let sea_d = near(&|g| l.water[centre(g)] == SEA);
+    let water_steps = (r.water_near_m / 1000.0 / gkm).ceil() as u8;
+    // the sea's share within 3 nodes, for headlands and coves
+    let sea_share = |g: usize| {
+        let (i, j) = ((g % gn) as i64, (g / gn) as i64);
+        let (mut s, mut t) = (0, 0);
+        for b in -3..=3i64 {
+            for a in -3..=3i64 {
+                let (ii, jj) = (i + a, j + b);
+                if ii < 0 || jj < 0 || ii >= gn as i64 || jj >= gn as i64 {
+                    continue;
+                }
+                t += 1;
+                if l.water[centre(jj as usize * gn + ii as usize)] == SEA {
+                    s += 1;
+                }
+            }
+        }
+        f64::from(s) / f64::from(t.max(1))
+    };
+    let biome = |x: f64, y: f64| l.biome_at(x, y).to_string();
+    let forest = |b: &str| matches!(b, "taiga" | "temperate" | "jungle" | "cloud" | "mangrove");
+
+    // the empty regions (PL9)
+    let mut empty: Vec<(f64, f64, f64)> = Vec::new();
+    let ne = r.empty_regions[0]
+        + ((u("empty count", 0.0, 0.0) * (r.empty_regions[1] - r.empty_regions[0] + 1) as f64)
+            as usize)
+            .min(r.empty_regions[1] - r.empty_regions[0]);
+    for t in 0..200 {
+        if empty.len() >= ne {
+            break;
+        }
+        let tf = t as f64;
+        let rad = (r.empty_size_km[0]
+            + u("empty size", tf, 1.0) * (r.empty_size_km[1] - r.empty_size_km[0]))
+            / 2.0;
+        let x = rad + u("empty x", tf, 2.0) * (side_km - 2.0 * rad);
+        let y = rad + u("empty y", tf, 3.0) * (side_km - 2.0 * rad);
+        let land_here = {
+            let g = gr.node(x, y);
+            l.water[centre(g)] != SEA
+        };
+        if land_here
+            && empty
+                .iter()
+                .all(|&(a, b, c)| (a - x).hypot(b - y) > c + rad)
+        {
+            empty.push((x, y, rad));
+        }
+    }
+    let in_empty = |x: f64, y: f64| empty.iter().any(|&(a, b, c)| (a - x).hypot(b - y) < c);
+
+    // candidate spots for each site need
+    let vents = inp.vents;
+    let crater_kind = |v: &Vent| matches!(v.kind, Kind::Cone | Kind::Caldera | Kind::Maar);
+    let mut cands: HashMap<&str, Vec<Pt>> = HashMap::new();
+    let mut push = |need: &'static str, x: f64, y: f64| {
+        if x.min(y) < 0.0 || x.max(y) >= side_km {
+            return;
+        }
+        let g = gr.node(x, y);
+        if !gr.walk[g] || in_empty(x, y) {
+            return;
+        }
+        cands.entry(need).or_default().push(Pt { x, y, g });
+    };
+    // gentle ground, by kind
+    let dry_e: Vec<f64> = (0..gn * gn)
+        .filter(|&g| gr.walk[g])
+        .map(|g| gr.e[g])
+        .collect();
+    let high_e = {
+        let mut v = dry_e.clone();
+        v.sort_by(f64::total_cmp);
+        v.get(((v.len() as f64) * r.high_meadow_share) as usize)
+            .copied()
+            .unwrap_or(f64::MAX)
+    };
+    for g in 0..gn * gn {
+        if !gr.walk[g] {
+            continue;
+        }
+        let (x, y) = gr.pos(g);
+        let k = centre(g);
+        let sl = slope(g);
+        let b = biome(x, y);
+        let gentle = sl < r.gentle_slope && l.water[k] == DRY;
+        if l.ground[k] == moraine && sl < 0.3 {
+            push("moraine", x, y);
+        }
+        if sea_d[g] == 1 {
+            let ss = sea_share(g);
+            if gentle {
+                push("beach", x, y);
+                push("coast_hut", x, y);
+            }
+            if ss > 0.55 {
+                push("headland", x, y);
+                if sl > 0.3 {
+                    push("sea_stack", x, y);
+                }
+            } else if ss < 0.3 && ss > 0.05 {
+                push("cove", x, y);
+            }
+        }
+        if gr.river[g] >= r.river_width_m && sl < 0.3 {
+            push("river_camp", x, y);
+        }
+        if (r.crossing_width_m[0]..=r.crossing_width_m[1]).contains(&gr.river[g]) {
+            push("stream_crossing", x, y);
+        }
+        if !gentle {
+            continue;
+        }
+        if fresh[g] <= water_steps {
+            push("landing", x, y);
+            if x.min(y) >= r.landing_edge_km && x.max(y) <= side_km - r.landing_edge_km {
+                push("player_landing", x, y);
+            }
+        }
+        if sea_d[g] > 2 {
+            if forest(&b) {
+                push("forest_camp", x, y);
+            } else {
+                push("meadow", x, y);
+            }
+            if gr.e[g] >= high_e {
+                push("high_meadow", x, y);
+            }
+            if sl < r.gentle_slope / 2.0 {
+                push("station", x, y);
+            }
+            // a valley floor: by water, below the ground around
+            if fresh[g] <= 1 {
+                let (i, j) = ((g % gn) as i64, (g / gn) as i64);
+                let mut s = 0.0;
+                let mut c = 0.0;
+                for (a, bb) in [(5i64, 0i64), (-5, 0), (0, 5), (0, -5)] {
+                    let (ii, jj) = (i + a, j + bb);
+                    if ii >= 0 && jj >= 0 && ii < gn as i64 && jj < gn as i64 {
+                        s += gr.e[jj as usize * gn + ii as usize];
+                        c += 1.0;
+                    }
+                }
+                if c > 0.0 && s / c > gr.e[g] + 20.0 {
+                    push("valley_camp", x, y);
+                }
+            }
+        }
+    }
+    // the land index's own places
+    let summit_z: Vec<f64> = places
+        .iter()
+        .filter(|p| p.kind == "summit")
+        .map(|p| p.z)
+        .collect();
+    let high_summit = {
+        let mut v = summit_z.clone();
+        v.sort_by(|a, b| b.total_cmp(a));
+        let i = ((v.len() as f64 * r.summit_high_share) as usize).min(v.len().saturating_sub(1));
+        v.get(i).copied().unwrap_or(f64::MAX)
+    };
+    for p in places.iter() {
+        let (x, y) = (p.x, p.y);
+        match p.kind {
+            "summit" => {
+                push("summit", x, y);
+                if p.z >= high_summit {
+                    push("summit_high", x, y);
+                }
+                // a shelter below it: gentle ground 80 to 400 m lower, within 1.5 km
+                let g0 = gr.node(x, y);
+                let rr = (1.5 / gkm) as i64;
+                let (i, j) = ((g0 % gn) as i64, (g0 / gn) as i64);
+                let mut best: Option<(f64, usize)> = None;
+                for b in -rr..=rr {
+                    for a in -rr..=rr {
+                        let (ii, jj) = (i + a, j + b);
+                        if ii < 0 || jj < 0 || ii >= gn as i64 || jj >= gn as i64 {
+                            continue;
+                        }
+                        let g = jj as usize * gn + ii as usize;
+                        let drop = p.z - gr.e[g];
+                        if gr.walk[g] && (80.0..400.0).contains(&drop) && slope(g) < 0.25 {
+                            let key = unit(sd, "shelter", gr.pos(g).0, gr.pos(g).1);
+                            if best.is_none_or(|(bk, _)| key < bk) {
+                                best = Some((key, g));
+                            }
+                        }
+                    }
+                }
+                if let Some((_, g)) = best {
+                    let (sx, sy) = gr.pos(g);
+                    push("summit_shelter", sx, sy);
+                }
+            }
+            "col" => push("col", x, y),
+            "ridge" => push("ridge", x, y),
+            "crag" | "way" => {
+                push("cliff", x, y);
+                push("boulder", x, y);
+            }
+            "shelter" => push("boulder", x, y),
+            "canyon" | "gorge" | "fall" => push("gully", x, y),
+            "cave" | "cave network" | "lava tube" => {
+                push("cave_mouth", x, y);
+                if p.m.get("sump").copied().unwrap_or(0.0) > 0.5 {
+                    push("cave_sump", x, y);
+                }
+            }
+            "lake" if p.m.get("area_ha").copied().unwrap_or(0.0) >= 1.0 => {
+                // the shore: the nearest walkable node
+                if let Some(g) = gr.snap(x, y, 4) {
+                    let (sx, sy) = gr.pos(g);
+                    push("lake_shore", sx, sy);
+                    if vents.iter().any(|v| {
+                        (crater_kind(v) || matches!(v.kind, Kind::Strato))
+                            && (v.x - x).hypot(v.y - y) < 0.5 * v.r
+                    }) {
+                        push("crater_lake", sx, sy);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for v in vents.iter().filter(|v| crater_kind(v)) {
+        let rim = match v.kind {
+            Kind::Caldera => 0.38,
+            Kind::Maar => 0.45,
+            _ => 0.3,
+        } * v.r;
+        let a = unit(sd, "rim", v.x, v.y) * std::f64::consts::TAU;
+        push("crater_rim", v.x + rim * a.cos(), v.y + rim * a.sin());
+    }
+    // a seeded order within each list
+    for (need, v) in cands.iter_mut() {
+        v.sort_by(|a, b| unit(sd, need, a.x + wk, a.y).total_cmp(&unit(sd, need, b.x + wk, b.y)));
+    }
+    let empty_v: Vec<Pt> = Vec::new();
+    let cand = |need: &str| cands.get(need).unwrap_or(&empty_v);
+
+    // features for the hints (LP7a)
+    let mut all: Vec<Feat> = Vec::new();
+    for p in places.iter() {
+        let (x, y) = (p.x, p.y);
+        let mut f = |t: usize| all.push(Feat { t, x, y });
+        let m = |k: &str| p.m.get(k).copied().unwrap_or(0.0);
+        match p.kind {
+            "lake" if m("area_ha") >= r.large_lake_ha => f(F_LAKE_LARGE),
+            "lake" if m("area_ha") >= 1.0 => f(F_LAKE_SMALL),
+            "fall" if m("height") >= 10.0 => f(F_FALL),
+            "gorge" | "canyon" => f(F_GORGE),
+            "crag" | "way" => f(F_CLIFF[(m("rock") as usize).min(3)]),
+            "summit" => {
+                if m("tier") >= 2.0 {
+                    f(F_SUMMIT_HIGH);
+                }
+                if m("isolation_km") >= 5.0 {
+                    f(F_SUMMIT_LONE);
+                }
+            }
+            "col" => f(F_COL),
+            "ridge" => f(F_RIDGE),
+            "glacier" => f(F_GLACIER),
+            "geothermal" => f(F_HOT),
+            "cave" | "cave network" | "lava tube" => f(F_CAVE),
+            _ => {}
+        }
+    }
+    for v in vents {
+        all.push(Feat {
+            t: if crater_kind(v) { F_CRATER } else { F_VENT },
+            x: v.x,
+            y: v.y,
+        });
+    }
+    {
+        // big rivers, dunes and coast shapes, one per km at most
+        let mut seen: HashMap<(usize, i64, i64), ()> = HashMap::new();
+        let mut once = |t: usize, x: f64, y: f64, all: &mut Vec<Feat>| {
+            if seen.insert((t, x as i64, y as i64), ()).is_none() {
+                all.push(Feat { t, x, y });
+            }
+        };
+        for g in 0..gn * gn {
+            let (x, y) = gr.pos(g);
+            if gr.river[g] >= r.big_river_m {
+                once(F_RIVER, x, y, &mut all);
+            }
+            let k = centre(g);
+            if l.dune[k] > 0.0 {
+                once(F_DUNES, x, y, &mut all);
+            }
+            if sea_d[g] == 1 && gr.walk[g] {
+                let ss = sea_share(g);
+                if ss > 0.55 {
+                    once(F_HEADLAND, x, y, &mut all);
+                } else if ss < 0.3 && ss > 0.05 {
+                    once(F_BAY, x, y, &mut all);
+                }
+            }
+        }
+    }
+    let mut by: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, f) in all.iter().enumerate() {
+        by.entry(((f.x / 2.0) as i64, (f.y / 2.0) as i64))
+            .or_default()
+            .push(i);
+    }
+    let feats = Feats { all, by };
+
+    // a phrasing row by its feature type (HP-01 is type 0)
+    let ph = |i: usize| -> &PhraseRow {
+        let id = format!("HP-{:02}", i + 1);
+        phrases.iter().find(|p| p.id == id).unwrap_or(&phrases[i])
+    };
+    let phrase = |row: usize, tag: f64| -> String {
+        let p = ph(row);
+        let opts = [&p.phrasing_1, &p.phrasing_2, &p.phrasing_3];
+        opts[((tag * 3.0) as usize).min(2)].clone()
+    };
+    // the hours a time word stands for
+    let time_band = |h: f64| -> (f64, f64) {
+        let b = [0.0, 1.5, 5.0, 9.0, 13.0, 22.0, 99.0];
+        let i = b.iter().rposition(|&x| h >= x).unwrap_or(0).min(5);
+        (b[i], b[i + 1])
+    };
+    let time_words = |h: f64| -> String {
+        let p = ph(P_TIME);
+        let more: Vec<&str> = p.more.split(';').map(str::trim).collect();
+        let w = if h < 1.5 {
+            p.phrasing_1.as_str()
+        } else if h < 5.0 {
+            p.phrasing_2.as_str()
+        } else if h < 9.0 {
+            p.phrasing_3.as_str()
+        } else if h < 13.0 {
+            more.first().copied().unwrap_or("a long day")
+        } else if h < 22.0 {
+            more.get(1).copied().unwrap_or("two days")
+        } else {
+            more.get(2).copied().unwrap_or("three days")
+        };
+        w.to_string()
+    };
+    // the four winds (map y grows southward)
+    let dir_of = |dx: f64, dy: f64| -> (usize, f64) {
+        let a = (-dy).atan2(dx).to_degrees();
+        let a = (a + 360.0) % 360.0;
+        // north 90, east 0, south 270, west 180
+        let (i, c) = if (45.0..135.0).contains(&a) {
+            (0, 90.0)
+        } else if (225.0..315.0).contains(&a) {
+            (1, 270.0)
+        } else if (135.0..225.0).contains(&a) {
+            (3, 180.0)
+        } else {
+            (2, 0.0)
+        };
+        (i, c)
+    };
+    let dir_word = |i: usize| -> String {
+        let p = ph(P_DIR);
+        let more: Vec<&str> = p.more.split(';').map(str::trim).collect();
+        match i {
+            0 => p.phrasing_1.clone(),
+            1 => p.phrasing_2.clone(),
+            2 => p.phrasing_3.clone(),
+            _ => more.first().copied().unwrap_or("west").to_string(),
+        }
+    };
+
+    // the hint on a page at site `a` pointing to site `b` (LP7), or the way's (LP7e)
+    let make_hint = |page: &str, a: Pt, b: Pt, hours: f64, plain: bool| -> (String, u8) {
+        let Some(h) = hint_rows.iter().find(|h| h.page_id == page) else {
+            return (String::new(), 0);
+        };
+        let slots = usize::from(h.hint.contains("{F1}")) + usize::from(h.hint.contains("{F2}"));
+        let fall = |h: &HintRow| {
+            let (di, _) = dir_of(b.x - a.x, b.y - a.y);
+            (
+                capital(
+                    &h.fallback_hint
+                        .replace("{DIR}", &dir_word(di))
+                        .replace("{TIME}", &time_words(hours)),
+                ),
+                2u8,
+            )
+        };
+        if plain {
+            return fall(h);
+        }
+        // the rarest feature types around the site
+        let mut types: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+        for f in feats.near(b.x, b.y, r.feature_km[1]) {
+            let ft = &feats.all[f];
+            if (ft.x - b.x).hypot(ft.y - b.y) >= r.feature_km[0] {
+                types.entry(ft.t).or_insert((0, f));
+            }
+        }
+        for (t, v) in types.iter_mut() {
+            v.0 = feats
+                .near(b.x, b.y, r.region_km)
+                .iter()
+                .filter(|&&f| feats.all[f].t == *t)
+                .count();
+        }
+        // the kinds a slot accepts, where its sentence needs one
+        let accepts = |slot: &str, t: usize| -> bool {
+            let Some(kind) = r.slot_types.get(page).and_then(|m| m.get(slot)) else {
+                return true;
+            };
+            match kind.as_str() {
+                "river" => [F_RIVER, F_GORGE, F_FALL].contains(&t),
+                "height" => {
+                    [
+                        F_SUMMIT_HIGH,
+                        F_SUMMIT_LONE,
+                        F_COL,
+                        F_RIDGE,
+                        F_GLACIER,
+                        F_CRATER,
+                        F_VENT,
+                    ]
+                    .contains(&t)
+                        || F_CLIFF.contains(&t)
+                }
+                "not_cave" => t != F_CAVE,
+                _ => true,
+            }
+        };
+        let mut order: Vec<(usize, usize, usize)> =
+            types.iter().map(|(&t, &(c, f))| (c, t, f)).collect();
+        order.sort();
+        order.truncate(6);
+        let d = (b.x - a.x).hypot(b.y - a.y);
+        let (di, dc) = dir_of(b.x - a.x, b.y - a.y);
+        // a place described by type t1 (and t2 near it), in that direction and walking time
+        let (b0, b1) = time_band(hours);
+        let pace = d / hours.max(0.1);
+        let (lo, hi) = (b0 * pace, b1 * pace);
+        let matches = |t1: usize, t2: Option<usize>| -> bool {
+            let reach = hi + r.feature_km[1];
+            let hits: Vec<(f64, f64)> = feats
+                .near(a.x, a.y, reach)
+                .into_iter()
+                .filter(|&f| {
+                    let ft = &feats.all[f];
+                    if ft.t != t1 {
+                        return false;
+                    }
+                    let dd = (ft.x - a.x).hypot(ft.y - a.y);
+                    if dd < lo - r.feature_km[1] || dd > hi + r.feature_km[1] {
+                        return false;
+                    }
+                    let ang = (-(ft.y - a.y)).atan2(ft.x - a.x).to_degrees();
+                    let diff = ((ang - dc + 540.0) % 360.0 - 180.0).abs();
+                    if diff > r.match_dir_deg {
+                        return false;
+                    }
+                    t2.is_none_or(|t2| {
+                        feats
+                            .near(ft.x, ft.y, r.feature_km[1])
+                            .iter()
+                            .any(|&g| feats.all[g].t == t2)
+                    })
+                })
+                .map(|f| (feats.all[f].x, feats.all[f].y))
+                .collect();
+            // a reader walks the stated way for the stated time: the right feature must be
+            // the nearest match to where the words point, clearly nearer than any other
+            let (px, py) = (
+                a.x + 0.5 * (lo + hi) * dc.to_radians().cos(),
+                a.y - 0.5 * (lo + hi) * dc.to_radians().sin(),
+            );
+            let mut right = f64::MAX;
+            let mut other = f64::MAX;
+            for (x, y) in hits {
+                let dp = (x - px).hypot(y - py);
+                if (x - b.x).hypot(y - b.y) <= r.feature_km[1] {
+                    right = right.min(dp);
+                } else {
+                    other = other.min(dp);
+                }
+            }
+            right < f64::MAX && other > r.clear_ratio * right.max(r.feature_km[0])
+        };
+        let mut pick: Option<Vec<usize>> = None;
+        if slots == 1 {
+            for &(_, t, _) in &order {
+                if accepts("F1", t) && matches(t, None) {
+                    pick = Some(vec![t]);
+                    break;
+                }
+            }
+        } else if slots >= 2 {
+            'o: for i in 0..order.len() {
+                for j in 0..order.len() {
+                    if i != j
+                        && accepts("F1", order[i].1)
+                        && accepts("F2", order[j].1)
+                        && matches(order[i].1, Some(order[j].1))
+                    {
+                        pick = Some(vec![order[i].1, order[j].1]);
+                        break 'o;
+                    }
+                }
+            }
+        } else {
+            pick = Some(Vec::new());
+        }
+        let Some(ts) = pick else {
+            return fall(h);
+        };
+        let mut s = h.hint.clone();
+        for (i, t) in ts.iter().enumerate() {
+            let w = phrase(*t, unit(sd, "hint word", b.x + i as f64, b.y));
+            s = s.replace(if i == 0 { "{F1}" } else { "{F2}" }, &w);
+        }
+        (
+            capital(
+                &s.replace("{DIR}", &dir_word(di))
+                    .replace("{TIME}", &time_words(hours)),
+            ),
+            1u8,
+        )
+    };
+
+    // the lost teams (PL8, LP2)
+    let mut out: Vec<Out> = Vec::new();
+    let mut taken: Vec<(f64, f64)> = Vec::new();
+    let free = |p: &Pt, taken: &[(f64, f64)], gap: f64| {
+        taken.iter().all(|&(x, y)| (x - p.x).hypot(y - p.y) >= gap)
+    };
+    let want = r.teams_per_world[0]
+        + ((u("team count", 0.0, 0.0) * (r.teams_per_world[1] - r.teams_per_world[0] + 1) as f64)
+            as usize)
+            .min(r.teams_per_world[1] - r.teams_per_world[0]);
+    let mut order: Vec<&Team> = r.teams.iter().collect();
+    order.sort_by(|a, b| {
+        let ka = unit(sd + wk, &format!("team {}", a.id), 0.0, 0.0);
+        let kb = unit(sd + wk, &format!("team {}", b.id), 0.0, 0.0);
+        // (a team that follows another comes after it)
+        (a.with.is_some(), ka)
+            .partial_cmp(&(b.with.is_some(), kb))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut placed: HashMap<String, Vec<Pt>> = HashMap::new();
+    let mut first_sites: Vec<(usize, Pt)> = Vec::new();
+    let team_no = |id: &str| id[3..].parse::<usize>().unwrap_or(0);
+    let max_h = 60.0;
+    for tm in order {
+        if placed.len() >= want {
+            break;
+        }
+        if let Some(w) = &tm.with
+            && !placed.contains_key(w)
+        {
+            continue;
+        }
+        let ns = tm.sites.len();
+        let mut sites: Option<Vec<Pt>> = None;
+        // (user: teams as spread out as they can be; where they cannot, still placed closer)
+        for gap in [r.team_gap_km, r.site_gap_km] {
+            if sites.is_some() {
+                break;
+            }
+            if tm.dive {
+                // (user: the dive team only where more than two caves have a sump)
+                if cand("cave_sump").len() > 2 {
+                    sites = cand("cave_sump")
+                        .iter()
+                        .find(|p| free(p, &taken, gap))
+                        .map(|&p| vec![p; ns]);
+                }
+            } else if tm.close {
+                for &p in cand(&tm.sites[0]).iter().take(40) {
+                    if !free(&p, &taken, gap) {
+                        continue;
+                    }
+                    let mut v = vec![p];
+                    for i in 1..ns {
+                        let a = unit(sd, "station", p.x + i as f64, p.y) * std::f64::consts::TAU;
+                        let rr =
+                            r.station_km * (0.3 + 0.7 * unit(sd, "station r", p.x, p.y + i as f64));
+                        let (x, y) = (p.x + rr * a.cos(), p.y + rr * a.sin());
+                        if let Some(g) = gr.snap(x, y, 1) {
+                            v.push(Pt { x, y, g });
+                        }
+                    }
+                    if v.len() == ns {
+                        sites = Some(v);
+                        break;
+                    }
+                }
+            } else {
+                let follow = |i: usize| -> Option<Pt> {
+                    let w = tm.with.as_ref()?;
+                    let f = tm.follows.iter().find(|f| f[0] == i)?;
+                    placed.get(w).and_then(|v| v.get(f[1])).copied()
+                };
+                let aim_c: Vec<Pt> = if let Some(p) = follow(tm.aim) {
+                    vec![p]
+                } else {
+                    // (teams spread over the map: the aims farthest from the teams already placed)
+                    let near = |p: &Pt| {
+                        taken
+                            .iter()
+                            .map(|&(x, y)| (x - p.x).hypot(y - p.y))
+                            .fold(f64::MAX, f64::min)
+                    };
+                    let mut c: Vec<Pt> = cand(&tm.sites[tm.aim])
+                        .iter()
+                        .filter(|p| free(p, &taken, gap))
+                        .take(60)
+                        .copied()
+                        .collect();
+                    c.sort_by(|a, b| near(b).total_cmp(&near(a)));
+                    c.truncate(12);
+                    c
+                };
+                'aim: for aim in aim_c {
+                    let mut v: Vec<Option<Pt>> = vec![None; ns];
+                    v[tm.aim] = Some(aim);
+                    if tm.aim > 0 {
+                        // the landing, at a sensible walk from the aim
+                        let starts: Vec<Pt> = if let Some(p) = follow(0) {
+                            vec![p]
+                        } else {
+                            cand(&tm.sites[0])
+                                .iter()
+                                .filter(|p| {
+                                    let d = (p.x - aim.x).hypot(p.y - aim.y);
+                                    (r.route_km[0]..=r.route_km[1]).contains(&d)
+                                        && free(p, &taken, gap)
+                                })
+                                .take(6)
+                                .copied()
+                                .collect()
+                        };
+                        let mut ok = false;
+                        'start: for s in starts {
+                            let Some((path, _)) = route(&gr, r, s.g, aim.g, max_h) else {
+                                continue;
+                            };
+                            v[0] = Some(s);
+                            let mut used = vec![(s.x, s.y), (aim.x, aim.y)];
+                            for i in 1..tm.aim {
+                                if let Some(p) = follow(i) {
+                                    v[i] = Some(p);
+                                    continue;
+                                }
+                                let tgt = path[(path.len() - 1) * i / tm.aim];
+                                let (tx, ty) = gr.pos(tgt);
+                                let best = cand(&tm.sites[i])
+                                    .iter()
+                                    .filter(|p| {
+                                        (p.x - tx).hypot(p.y - ty) <= r.site_search_km
+                                            && free(p, &used, r.site_gap_km)
+                                            && free(p, &taken, gap)
+                                    })
+                                    .min_by(|a, b| {
+                                        (a.x - tx)
+                                            .hypot(a.y - ty)
+                                            .total_cmp(&(b.x - tx).hypot(b.y - ty))
+                                    });
+                                match best {
+                                    Some(&p) => {
+                                        v[i] = Some(p);
+                                        used.push((p.x, p.y));
+                                    }
+                                    None => continue 'start,
+                                }
+                            }
+                            ok = true;
+                            break;
+                        }
+                        if !ok {
+                            continue 'aim;
+                        }
+                    }
+                    // sites after the aim, a short walk on from the one before
+                    for i in tm.aim + 1..ns {
+                        if let Some(p) = follow(i) {
+                            v[i] = Some(p);
+                            continue;
+                        }
+                        let prev = v[i - 1].unwrap_or(aim);
+                        let used: Vec<(f64, f64)> =
+                            v.iter().flatten().map(|p| (p.x, p.y)).collect();
+                        let next = cand(&tm.sites[i]).iter().find(|p| {
+                            let d = (p.x - prev.x).hypot(p.y - prev.y);
+                            (r.after_aim_km[0]..=r.after_aim_km[1]).contains(&d)
+                                && free(p, &used, r.site_gap_km)
+                                && free(p, &taken, gap)
+                                && route(&gr, r, prev.g, p.g, max_h).is_some()
+                        });
+                        match next {
+                            Some(&p) => v[i] = Some(p),
+                            None => continue 'aim,
+                        }
+                    }
+                    sites = Some(v.into_iter().flatten().collect());
+                    break;
+                }
+            }
+        }
+        let Some(sites) = sites else {
+            continue;
+        };
+        if sites.len() != ns {
+            continue;
+        }
+        let rows: Vec<&TeamRow> = team_rows
+            .iter()
+            .filter(|t| t.id.starts_with(&format!("{}-", tm.id)))
+            .collect();
+        let name = rows.first().map_or(tm.id.clone(), |t| t.team.clone());
+        let year: f64 = rows
+            .first()
+            .and_then(|t| {
+                t.year_after_emergence
+                    .trim_start_matches("Year ")
+                    .parse()
+                    .ok()
+            })
+            .unwrap_or(0.0);
+        let tno = team_no(&tm.id) as f64;
+        // the walk between sites, and the hint on each page
+        let mut legs: Vec<(Vec<usize>, f64)> = Vec::new();
+        for w in sites.windows(2) {
+            legs.push(if w[0].g == w[1].g {
+                (vec![w[0].g], 0.25)
+            } else {
+                route(&gr, r, w[0].g, w[1].g, max_h).unwrap_or((vec![w[0].g, w[1].g], 99.0))
+            });
+        }
+        for (i, p) in sites.iter().enumerate() {
+            let row = rows.iter().find(|t| t.site == i + 1);
+            let what = row.map_or(String::new(), |t| t.site_kind.clone());
+            let underground = tm.dive && i > 0;
+            let mut m = vec![
+                ("team", tno),
+                ("site", (i + 1) as f64),
+                ("year", year),
+                ("underground", f64::from(u8::from(underground))),
+            ];
+            let mut hint = None;
+            if i + 1 < sites.len() {
+                let page = format!("{}-{}", tm.id, i + 1);
+                let plain = tm.dive || tm.close;
+                let (h, ok) = make_hint(&page, *p, sites[i + 1], legs[i].1, plain);
+                if ok > 0 {
+                    m.push(("hint", f64::from(ok)));
+                    m.push(("next_h", (legs[i].1 * 10.0).round() / 10.0));
+                    hint = Some(h);
+                }
+            }
+            let line = if i > 0 {
+                vec![
+                    legs[i - 1]
+                        .0
+                        .iter()
+                        .map(|&g| {
+                            let (x, y) = gr.pos(g);
+                            [x as f32, y as f32]
+                        })
+                        .collect(),
+                ]
+            } else {
+                Vec::new()
+            };
+            out.push(Out {
+                kind: "lore",
+                x: p.x,
+                y: p.y,
+                why: format!(
+                    "{name}, site {} of {}: {what}{}",
+                    i + 1,
+                    sites.len(),
+                    if underground { " (underground)" } else { "" }
+                ),
+                m,
+                line,
+                hint,
+            });
+            taken.push((p.x, p.y));
+        }
+        first_sites.push((team_no(&tm.id), sites[0]));
+        placed.insert(tm.id.clone(), sites);
+    }
+
+    // single remains (LP3), up to the world's share of 25 to 40 lore places
+    let area = (side_km / 100.0).powi(2);
+    let target = ((r.lore_per_100km[0] as f64
+        + u("lore count", 0.0, 0.0) * (r.lore_per_100km[1] - r.lore_per_100km[0]) as f64)
+        * area)
+        .round() as usize;
+    let chain = out.len();
+    let mut left = target.saturating_sub(chain).max(r.remains_min);
+    let collect_at = |p: &Pt, need: &str| -> Vec<u8> {
+        let b = biome(p.x, p.y);
+        let mut v = vec![r.collection_biome.get(&b).copied().unwrap_or(2)];
+        if need == "beach" {
+            v.push(if r.warm_coast_biomes.contains(&b) {
+                15
+            } else {
+                14
+            });
+        }
+        if need == "cave_mouth" {
+            v.push(17);
+        }
+        if vents
+            .iter()
+            .any(|w| (w.x - p.x).hypot(w.y - p.y) < 1.5 * w.r)
+        {
+            v.push(16);
+        }
+        v
+    };
+    let fits = |spec: &str, have: &[u8]| -> bool {
+        let s = spec.trim();
+        if s == "Any" {
+            return true;
+        }
+        if let Some(no) = s.strip_prefix("Any but ") {
+            let no: u8 = no.trim().parse().unwrap_or(0);
+            return !have.contains(&no);
+        }
+        s.split(';')
+            .filter_map(|t| t.trim().parse::<u8>().ok())
+            .any(|b| have.contains(&b))
+    };
+    let mut used_kind: BTreeMap<String, usize> = BTreeMap::new();
+    let mut tries = 0;
+    while left > 0 && tries < 400 {
+        tries += 1;
+        let tf = tries as f64;
+        let row = &remain_rows[((u("remains row", tf, 0.0) * remain_rows.len() as f64) as usize)
+            .min(remain_rows.len() - 1)];
+        let Some(rule) = r.remains.get(&row.kind) else {
+            continue;
+        };
+        if used_kind.get(&row.kind).copied().unwrap_or(0) >= rule.max {
+            continue;
+        }
+        if let Some(&share) = r.rare_share.get(&row.kind)
+            && unit(sd + wk, &format!("rare {}", row.kind), 0.0, 0.0) >= share
+        {
+            continue;
+        }
+        let need = if rule.cave_row.as_deref() == Some(row.id.as_str()) {
+            "cave_mouth"
+        } else {
+            rule.need.as_str()
+        };
+        let list = cand(need);
+        if list.is_empty() {
+            continue;
+        }
+        let start = ((u("remains at", tf, 1.0) * list.len() as f64) as usize).min(list.len() - 1);
+        let spot = (0..list.len().min(300))
+            .map(|i| list[(start + i * 7919) % list.len()])
+            .find(|p| free(p, &taken, r.remains_gap_km) && fits(&row.biomes, &collect_at(p, need)));
+        let Some(p) = spot else {
+            continue;
+        };
+        *used_kind.entry(row.kind.clone()).or_default() += 1;
+        taken.push((p.x, p.y));
+        let rid: f64 = row.id[3..].parse().unwrap_or(0.0);
+        out.push(Out {
+            kind: "remains",
+            x: p.x,
+            y: p.y,
+            why: format!("{}: {}", row.kind, row.the_thing_to_read.to_lowercase()),
+            m: vec![("row", rid)],
+            line: Vec::new(),
+            hint: None,
+        });
+        left -= 1;
+    }
+
+    // the landing spot (PL10): open gentle ground by fresh water, two kinds of place within a
+    // day's walk; and the team of "The trail" (LP10)
+    let natural = [
+        "summit",
+        "col",
+        "ridge",
+        "fall",
+        "rapid",
+        "lake",
+        "cave",
+        "canyon",
+        "gorge",
+        "glacier",
+        "geothermal",
+        "spring",
+        "crag",
+        "way",
+        "shelter",
+        "island",
+    ];
+    let mut by_km: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, p) in places.iter().enumerate() {
+        if natural.contains(&p.kind) {
+            by_km
+                .entry(((p.x / 5.0) as i64, (p.y / 5.0) as i64))
+                .or_default()
+                .push(i);
+        }
+    }
+    let kinds_near = |x: f64, y: f64| -> usize {
+        let rr = (r.landing_walk_km / 5.0).ceil() as i64;
+        let (bx, by) = ((x / 5.0) as i64, (y / 5.0) as i64);
+        let mut ks: Vec<&str> = Vec::new();
+        for j in by - rr..=by + rr {
+            for i in bx - rr..=bx + rr {
+                for &q in by_km.get(&(i, j)).map_or(&[][..], |v| &v[..]) {
+                    let p = &places[q];
+                    if (p.x - x).hypot(p.y - y) <= r.landing_walk_km && !ks.contains(&p.kind) {
+                        ks.push(p.kind);
+                    }
+                }
+            }
+        }
+        ks.len()
+    };
+    // (a landing with a team's first site at trail distance first, so "The trail" can start)
+    let trail_ok = |p: &Pt| {
+        first_sites
+            .iter()
+            .any(|&(_, s)| (r.trail_km[0]..=r.trail_km[1]).contains(&(s.x - p.x).hypot(s.y - p.y)))
+    };
+    let landing_c: Vec<Pt> = cand("player_landing")
+        .iter()
+        .take(2000)
+        .filter(|p| free(p, &taken, r.site_gap_km))
+        .copied()
+        .collect();
+    let landing = landing_c
+        .iter()
+        .find(|p| trail_ok(p) && kinds_near(p.x, p.y) >= 2)
+        .or_else(|| landing_c.iter().find(|p| kinds_near(p.x, p.y) >= 2))
+        .copied();
+    if let Some(p) = landing {
+        let trail: Vec<(usize, f64)> = first_sites
+            .iter()
+            .map(|&(t, s)| (t, (s.x - p.x).hypot(s.y - p.y)))
+            .filter(|&(_, d)| (r.trail_km[0]..=r.trail_km[1]).contains(&d))
+            .collect();
+        let tt = if trail.is_empty() {
+            0
+        } else {
+            trail[((u("trail", 0.0, 0.0) * trail.len() as f64) as usize).min(trail.len() - 1)].0
+        };
+        out.push(Out {
+            kind: "landing",
+            x: p.x,
+            y: p.y,
+            why: format!(
+                "the landing spot: open gentle ground by fresh water, {} kinds of place within {:.0} km{}",
+                kinds_near(p.x, p.y),
+                r.landing_walk_km,
+                if tt > 0 {
+                    format!("; the trail starts with team LT-{tt:02}'s logbook")
+                } else {
+                    "; no team's first site 10 to 20 km away for the trail".to_string()
+                }
+            ),
+            m: vec![
+                ("kinds_near", kinds_near(p.x, p.y) as f64),
+                ("trail_team", tt as f64),
+            ],
+            line: Vec::new(),
+            hint: None,
+        });
+    }
+    for &(x, y, rad) in &empty {
+        out.push(Out {
+            kind: "empty region",
+            x,
+            y,
+            why: format!(
+                "an empty region {:.0} km across: no lost team or remains",
+                2.0 * rad
+            ),
+            m: vec![("radius_km", (rad * 100.0).round() / 100.0)],
+            line: Vec::new(),
+            hint: None,
+        });
+    }
+    Ok(out)
+}

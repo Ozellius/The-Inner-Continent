@@ -17,6 +17,7 @@ pub mod par;
 pub mod peaks;
 pub mod ridges;
 pub mod rules;
+pub mod traces;
 pub mod walls;
 pub mod water;
 
@@ -49,6 +50,9 @@ pub struct Place {
     /// Elements standing in it, for the map (geothermal fields): kind, x and y, km.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<(&'static str, f32, f32)>,
+    /// The hint on a lost team's logbook page here, pointing to the team's next site (LP7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
     pub seed: u64,
     pub why: String,
 }
@@ -108,6 +112,7 @@ impl Builder<'_> {
             links: Vec::new(),
             zone: Vec::new(),
             marks: Vec::new(),
+            hint: None,
             seed: seed(self.sd, kind, x, y),
             why,
         });
@@ -1341,6 +1346,33 @@ pub fn index(
                 })
                 .collect();
         }
+    }
+
+    // traces (slice 4): the lost teams, single remains, empty regions and the landing spot
+    {
+        let tr = traces::load()?;
+        let inp = traces::Input {
+            vents: &t.g.volc.vents,
+            sd: t.sd,
+            world_key: code
+                .bytes()
+                .fold(0.0, |a: f64, c| (a * 31.0 + f64::from(c)) % 1e6),
+            inside: &inside,
+        };
+        let outs = traces::find(&l, &mut b.places, &tr, &inp)?;
+        for o in outs {
+            let k = l.k(
+                ((o.x / ck) as usize).min(n - 1),
+                ((o.y / ck) as usize).min(n - 1),
+            );
+            let id = b.add(o.kind, (o.x, o.y), h(k), o.why);
+            for (name, v) in o.m {
+                b.m(id, name, v);
+            }
+            b.places[id].line = o.line;
+            b.places[id].hint = o.hint;
+        }
+        clock.tick("traces");
     }
 
     // nothing in the map-edge tiles: drop the places that sit, start, end or run there, and
