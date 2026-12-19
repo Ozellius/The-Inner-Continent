@@ -19,6 +19,7 @@ pub struct Rules {
     pub records: Records,
     pub cave: Cave,
     pub canyon: Canyon,
+    pub glacier: Glacier,
 }
 
 /// The ring of map-edge tiles that cannot be entered (user, 18 Dec).
@@ -181,6 +182,7 @@ pub struct Canyon {
     pub min_length: f64,
     pub join: f64,
     pub open_max: f64,
+    pub merge_gap: f64,
     pub step_slope: f64,
     pub step_min: f64,
     pub step_max: f64,
@@ -195,6 +197,14 @@ pub struct Canyon {
     pub gorge_top_m: f64,
     pub gorge_wall: f64,
     pub gorge_min_length: f64,
+}
+
+/// Glaciers, places of their own (user: they are played).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Glacier {
+    pub min_area_ha: f64,
+    pub snout_join_m: f64,
+    pub merge_below_ha: f64,
 }
 
 /// The rules built into the program.

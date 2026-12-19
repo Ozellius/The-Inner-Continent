@@ -10,6 +10,7 @@
 pub mod canyons;
 pub mod caves;
 pub mod cliffs;
+pub mod glaciers;
 pub mod land;
 pub mod par;
 pub mod peaks;
@@ -903,6 +904,29 @@ pub fn index(
         }
     }
 
+    // glaciers (slice 2; user: they are played): the ice split by where it flows, placed at
+    // each glacier's snout
+    for gl in glaciers::find_all(&l, &r.glacier) {
+        let id = b.add(
+            "glacier",
+            l.pos(gl.snout),
+            h(gl.snout),
+            format!(
+                "glacier of {:.0} ha, {:.1} km long, from {:.0} m down to its snout at {:.0} m",
+                gl.area_ha,
+                gl.length_km,
+                h(gl.top),
+                h(gl.snout)
+            ),
+        );
+        b.m(id, "area_ha", gl.area_ha);
+        b.m(id, "length_km", gl.length_km);
+        b.m(id, "top", h(gl.top));
+        b.m(id, "snout", h(gl.snout));
+        b.zone(id, &gl.cells);
+    }
+    clock.tick("glaciers");
+
     // canyons and gorges (slice 2): their cells are closed to caves (PL5)
     let mut closed = vec![false; n * n];
     {
@@ -913,13 +937,23 @@ pub fn index(
         clock.tick("canyons");
         let rock_name =
             |q: u8| ["crystalline", "limestone", "soft rock", "volcanic"][q.min(3) as usize];
-        let mut gorge_ids: Vec<(usize, usize, usize, usize)> = Vec::new();
+        let segs = |spans: &[(usize, usize, usize)]| -> Vec<Vec<[f32; 2]>> {
+            spans
+                .iter()
+                .map(|&(li, a, z)| l.lines[li][a..=z].iter().map(|q| pt((q.x, q.y))).collect())
+                .collect()
+        };
+        let head = |spans: &[(usize, usize, usize)]| {
+            let q = &l.lines[spans[0].0][spans[0].1];
+            ((q.x, q.y), q.z * 1000.0)
+        };
+        let mut gorge_ids: Vec<(Vec<canyons::Span>, usize)> = Vec::new();
         for go in &gs {
-            let pts = &l.lines[go.line];
+            let (hp, hz) = head(&go.spans);
             let id = b.add(
                 "gorge",
-                (pts[go.a].x, pts[go.a].y),
-                pts[go.a].z * 1000.0,
+                hp,
+                hz,
                 format!(
                     "gorge in {}: {:.1} km between walls of {:.0} m (up to {:.0} m)",
                     rock_name(go.rock),
@@ -932,16 +966,16 @@ pub fn index(
             b.m(id, "wall", go.wall_m);
             b.m(id, "wall_max", go.wall_max_m);
             b.m(id, "rock", f64::from(go.rock));
-            b.places[id].line = vec![pts[go.a..=go.b].iter().map(|q| pt((q.x, q.y))).collect()];
-            gorge_ids.push((go.line, go.a, go.b, id));
+            b.places[id].line = segs(&go.spans);
+            gorge_ids.push((go.spans.clone(), id));
         }
         for c in &cs {
-            let pts = &l.lines[c.line];
+            let (hp, hz) = head(&c.spans);
             let water = ["dry", "seasonal", "wet"][c.water as usize];
             let id = b.add(
                 "canyon",
-                (pts[c.a].x, pts[c.a].y),
-                pts[c.a].z * 1000.0,
+                hp,
+                hz,
                 format!(
                     "{water} canyon in {}: {:.2} km falling {:.0} m between walls of {:.0} m, {} drops (biggest {:.0} m), {} exits, grade {}",
                     rock_name(c.rock),
@@ -966,15 +1000,20 @@ pub fn index(
             b.m(id, "exits", c.exits as f64);
             b.m(id, "grade", f64::from(c.grade));
             b.m(id, "rock", f64::from(c.rock));
-            b.places[id].line = vec![pts[c.a..=c.b].iter().map(|q| pt((q.x, q.y))).collect()];
+            b.places[id].line = segs(&c.spans);
             b.zone(id, &c.cells);
             for &k in &c.cells {
                 closed[k] = true;
             }
             // a canyon inside a gorge
-            for &(gl, ga, gb, gid) in &gorge_ids {
-                if gl == c.line && c.a <= gb && c.b >= ga {
-                    b.link(id, gid);
+            for (gsp, gid) in &gorge_ids {
+                let over = gsp.iter().any(|&(gl, ga, gb)| {
+                    c.spans
+                        .iter()
+                        .any(|&(cl, ca, cb)| cl == gl && ca <= gb && cb >= ga)
+                });
+                if over {
+                    b.link(id, *gid);
                 }
             }
         }
@@ -1225,6 +1264,8 @@ pub fn index(
         ("longest cave network", "cave network", &mv("length"), "m"),
         ("deepest single cave", "cave", &mv("depth"), "m"),
         ("longest lava tube", "lava tube", &mv("length"), "m"),
+        ("largest glacier", "glacier", &mv("area_ha"), "ha"),
+        ("longest glacier", "glacier", &mv("length_km"), "km"),
         ("longest canyon", "canyon", &mv("length"), "m"),
         ("deepest canyon", "canyon", &mv("wall_max"), "m"),
         ("hardest canyon", "canyon", &mv("grade"), "grade"),

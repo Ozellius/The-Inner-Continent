@@ -15,11 +15,14 @@ use super::par::par_map;
 use crate::worldgen::rivers::RPoint;
 use crate::worldgen::tile::{CELL_KM, LAKE, OXBOW, POND, SEA};
 
+/// A stretch of water: (line in `Land::lines`, first point, last point).
+pub type Span = (usize, usize, usize);
+
 pub struct Canyon {
-    /// The line it is on (index in `Land::lines`), first and last point.
-    pub line: usize,
-    pub a: usize,
-    pub b: usize,
+    /// Its stretches of water, head first: (line in `Land::lines`, first point, last point).
+    /// Close canyons are merged into one (user), so a canyon may span several lines.
+    pub spans: Vec<(usize, usize, usize)>,
+    /// Length along the water, open gaps included, m.
     pub length_m: f64,
     /// Fall of the water from head to foot, m.
     pub drop_m: f64,
@@ -44,10 +47,9 @@ pub struct Canyon {
     pub cells: Vec<usize>,
 }
 
+/// A landmark for the land, its climate, plants and animals; only canyons are played (user).
 pub struct Gorge {
-    pub line: usize,
-    pub a: usize,
-    pub b: usize,
+    pub spans: Vec<(usize, usize, usize)>,
     pub length_m: f64,
     pub wall_m: f64,
     pub wall_max_m: f64,
@@ -169,6 +171,21 @@ fn runs(d: &[f64], keep: &[bool], join: f64) -> Vec<(usize, usize, usize)> {
     v
 }
 
+/// A walled stretch of one line, before close ones are merged.
+struct Piece {
+    span: (usize, usize, usize),
+    len: f64,
+    walls: Vec<f64>,
+    widths: Vec<f64>,
+    drops: Vec<f64>,
+    flow: f64,
+    exits: usize,
+    rock: u8,
+    /// Water left below its first pull-down, m.
+    after_pull: Option<f64>,
+    cells: Vec<usize>,
+}
+
 fn median(mut v: Vec<f64>) -> f64 {
     if v.is_empty() {
         return 0.0;
@@ -211,9 +228,7 @@ pub fn find(
             }
             let hs: Vec<f64> = (a..=b).map(|i| gw[i].0).filter(|&h| h > 0.0).collect();
             gs.push(Gorge {
-                line: li,
-                a,
-                b,
+                spans: vec![(li, a, b)],
                 length_m: len,
                 wall_m: median(hs.clone()),
                 wall_max_m: hs.iter().copied().fold(0.0, f64::max),
@@ -275,7 +290,7 @@ pub fn find(
         }
         for (a, b) in spans {
             let len = (d[b] - d[a]) * 1000.0;
-            if len < r.min_length {
+            if len <= 0.0 {
                 continue;
             }
             // exits: each break in the walls along it
@@ -288,11 +303,10 @@ pub fn find(
                 .filter(|f| (a..=b).any(|i| near(pts[i].x, pts[i].y, f.lip)))
                 .map(|f| f.h)
                 .collect();
-            let in_fall = fall_at;
             let mut i = a;
             while i < b {
                 let s = (pts[i].z - pts[i + 1].z) / (d[i + 1] - d[i]).max(1e-6);
-                if s < r.step_slope || in_fall(i) {
+                if s < r.step_slope || fall_at(i) {
                     i += 1;
                     continue;
                 }
@@ -311,72 +325,217 @@ pub fn find(
                     }
                 }
             }
-            let big = drop_h.iter().copied().fold(0.0, f64::max);
-            let flow = pts[a..=b].iter().map(|p| p.f).fold(f64::MAX, f64::min);
-            let width = median(pts[a..=b].iter().map(|p| p.w).collect());
-            let (mx, my) = (pts[(a + b) / 2].x, pts[(a + b) / 2].y);
-            let water = if flow >= 1.0 {
-                2
-            } else if width >= r.wash_width || r.dry_biomes.iter().any(|x| x == l.biome_at(mx, my))
-            {
-                0
-            } else {
-                1
-            };
-            let rock = mid_rock(a, b);
-            // CN9: the highest of the drop grade and the water grade, +1 when the stretch after
-            // the first pull-down (a drop over downclimb_m) is longer than commit_km
-            let dg = 1 + r.drop_grades.iter().filter(|&&t| big >= t).count() as u8;
-            let potholes = water >= 1
-                && (rock == super::caves::LIMESTONE || rock == super::caves::CRYSTALLINE)
-                && drop_h.len() >= 2;
-            let wg = match (water, potholes) {
-                (0, _) => 0,
-                (_, false) => 1,
-                (2, true) if width >= r.strong_width => 5,
-                (_, true) => 3,
-            };
-            let mut grade = dg.max(wg);
             let first_pull = (a..b).find(|&i| {
                 (pts[i].z - pts[(i + 1).min(b)].z) * 1000.0 >= r.downclimb_m
                     || l.falls
                         .iter()
                         .any(|f| f.h >= r.downclimb_m && near(pts[i].x, pts[i].y, f.lip))
             });
-            if first_pull.is_some_and(|i| d[b] - d[i] > r.commit_km) {
-                grade += 1;
-            }
             let mut cells: Vec<usize> = (a..=b).flat_map(|i| cw[i].2.iter().copied()).collect();
             cells.sort_unstable();
             cells.dedup();
-            cs.push(Canyon {
-                line: li,
-                a,
-                b,
-                length_m: len,
-                drop_m: (pts[a].z - pts[b].z) * 1000.0,
-                wall_m: median(hs.clone()),
-                wall_max_m: hs.iter().copied().fold(0.0, f64::max),
-                width_m: width,
-                water,
-                flow,
-                drops: drop_h.len(),
-                big_drop_m: big,
+            cs.push(Piece {
+                span: (li, a, b),
+                len,
+                walls: hs,
+                widths: pts[a..=b].iter().map(|p| p.w).collect(),
+                drops: drop_h,
+                flow: pts[a..=b].iter().map(|p| p.f).fold(f64::MAX, f64::min),
                 exits: gaps,
-                rock,
-                grade: grade.min(6),
+                rock: mid_rock(a, b),
+                after_pull: first_pull.map(|i| (d[b] - d[i]) * 1000.0),
                 cells,
             });
         }
         (cs, gs)
     });
-    let mut cs = Vec::new();
+    let mut ps: Vec<Piece> = Vec::new();
     let mut gs = Vec::new();
     for (c, g) in per {
-        cs.extend(c);
+        ps.extend(c);
         gs.extend(g);
     }
+    let cs = merge(l, r, ps);
+    // a canyon with gorge-high walls is in a gorge too: it counts as both (user)
+    for c in &cs {
+        let inside_gorge = gs.iter().any(|g| {
+            g.spans.iter().any(|&(gl, ga, gb)| {
+                c.spans
+                    .iter()
+                    .any(|&(cl, ca, cb)| cl == gl && ca <= gb && cb >= ga)
+            })
+        });
+        if c.wall_m >= r.gorge_wall && !inside_gorge {
+            let (cl, ca, cb) = c.spans[c.spans.len() / 2];
+            let m = &l.lines[cl][(ca + cb) / 2];
+            gs.push(Gorge {
+                spans: c.spans.clone(),
+                length_m: c.length_m,
+                wall_m: c.wall_m,
+                wall_max_m: c.wall_max_m,
+                rock: rock_at(m.x, m.y),
+            });
+        }
+    }
     (cs, gs)
+}
+
+/// Joins pieces whose foot is close upstream of another's head, along the water (user: close
+/// canyons merge into longer ones), then keeps canyons from `min_length` and grades them.
+fn merge(l: &Land, r: &super::rules::Canyon, ps: Vec<Piece>) -> Vec<Canyon> {
+    let dist: Vec<Vec<f64>> = l
+        .lines
+        .iter()
+        .map(|pts| {
+            let mut d = vec![0.0; pts.len()];
+            for i in 1..pts.len() {
+                d[i] = d[i - 1] + (pts[i].x - pts[i - 1].x).hypot(pts[i].y - pts[i - 1].y);
+            }
+            d
+        })
+        .collect();
+    let gap_max = r.merge_gap / 1000.0;
+    // the water's way from the foot of piece p to the head of piece q, km
+    let gap = |p: &Piece, q: &Piece| -> Option<f64> {
+        let (pl, _, pb) = p.span;
+        let (ql, qa, _) = q.span;
+        let (lp, lq) = (&l.lines[pl], &l.lines[ql]);
+        let (f, h) = (&lp[pb], &lq[qa]);
+        if (f.x - h.x).hypot(f.y - h.y) > gap_max || h.z > f.z + 0.002 {
+            return None;
+        }
+        if pl == ql {
+            return (qa > pb).then(|| dist[pl][qa] - dist[pl][pb]);
+        }
+        // down to the end of p's line, then along q's line from where that end meets it
+        let e = &lp[lp.len() - 1];
+        let ga = dist[pl][lp.len() - 1] - dist[pl][pb];
+        let (j, dj) = (0..=qa)
+            .map(|j| (j, (lq[j].x - e.x).hypot(lq[j].y - e.y)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))?;
+        (dj <= 0.04).then(|| ga + dj + dist[ql][qa] - dist[ql][j])
+    };
+    // each piece flows on into at most one, and takes at most one from upstream: closest first
+    let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
+    for (i, p) in ps.iter().enumerate() {
+        for (j, q) in ps.iter().enumerate() {
+            if i != j
+                && let Some(g) = gap(p, q).filter(|&g| g <= gap_max)
+            {
+                pairs.push((g, i, j));
+            }
+        }
+    }
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let mut next: Vec<Option<(usize, f64)>> = vec![None; ps.len()];
+    let mut has_prev = vec![false; ps.len()];
+    for (g, i, j) in pairs {
+        if next[i].is_none() && !has_prev[j] {
+            next[i] = Some((j, g));
+            has_prev[j] = true;
+        }
+    }
+    let mut out = Vec::new();
+    for (start, &taken) in has_prev.iter().enumerate() {
+        if taken {
+            continue;
+        }
+        let mut chain = vec![(start, 0.0)];
+        let mut at = start;
+        while let Some((j, g)) = next[at] {
+            if chain.iter().any(|c| c.0 == j) {
+                break;
+            }
+            chain.push((j, g));
+            at = j;
+        }
+        let mut length = 0.0;
+        let mut after_pull: Option<f64> = None;
+        let (mut walls, mut widths, mut drops, mut cells) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut flow, mut exits) = (f64::MAX, 0);
+        let mut spans = Vec::new();
+        for &(k, g) in &chain {
+            let p = &ps[k];
+            let g_m = g * 1000.0;
+            // a gap between two pieces is open ground: an exit
+            if g_m > 0.0 {
+                exits += 1;
+            }
+            after_pull = match (after_pull, p.after_pull) {
+                (Some(a), _) => Some(a + g_m + p.len),
+                (None, b) => b,
+            };
+            length += g_m + p.len;
+            walls.extend_from_slice(&p.walls);
+            widths.extend_from_slice(&p.widths);
+            drops.extend_from_slice(&p.drops);
+            cells.extend_from_slice(&p.cells);
+            flow = flow.min(p.flow);
+            exits += p.exits;
+            spans.push(p.span);
+        }
+        if length < r.min_length {
+            continue;
+        }
+        let longest = chain
+            .iter()
+            .map(|c| &ps[c.0])
+            .max_by(|a, b| a.len.total_cmp(&b.len))
+            .unwrap();
+        let rock = longest.rock;
+        let (hl, ha, _) = spans[0];
+        let (fl, _, fb) = spans[spans.len() - 1];
+        let (head, foot) = (&l.lines[hl][ha], &l.lines[fl][fb]);
+        let (ll, la, lb) = longest.span;
+        let mid = &l.lines[ll][(la + lb) / 2];
+        let width = median(widths);
+        let water = if flow >= 1.0 {
+            2
+        } else if width >= r.wash_width
+            || r.dry_biomes.iter().any(|x| x == l.biome_at(mid.x, mid.y))
+        {
+            0
+        } else {
+            1
+        };
+        let big = drops.iter().copied().fold(0.0, f64::max);
+        // CN9: the highest of the drop grade and the water grade, +1 when the stretch after the
+        // first pull-down is longer than commit_km
+        let dg = 1 + r.drop_grades.iter().filter(|&&t| big >= t).count() as u8;
+        let potholes = water >= 1
+            && (rock == super::caves::LIMESTONE || rock == super::caves::CRYSTALLINE)
+            && drops.len() >= 2;
+        let wg = match (water, potholes) {
+            (0, _) => 0,
+            (_, false) => 1,
+            (2, true) if width >= r.strong_width => 5,
+            (_, true) => 3,
+        };
+        let mut grade = dg.max(wg);
+        if after_pull.is_some_and(|a| a > r.commit_km * 1000.0) {
+            grade += 1;
+        }
+        cells.sort_unstable();
+        cells.dedup();
+        out.push(Canyon {
+            spans,
+            length_m: length,
+            drop_m: (head.z - foot.z) * 1000.0,
+            wall_m: median(walls.clone()),
+            wall_max_m: walls.iter().copied().fold(0.0, f64::max),
+            width_m: width,
+            water,
+            flow,
+            drops: drops.len(),
+            big_drop_m: big,
+            exits,
+            rock,
+            grade: grade.min(6),
+            cells,
+        });
+    }
+    out
 }
 
 #[cfg(test)]
@@ -419,7 +578,7 @@ mod tests {
         assert_eq!(c.water, 2);
         assert!(c.wall_m >= 30.0, "wall {}", c.wall_m);
         // the canyon ends where the cliffs end
-        let foot_y = l.lines[0][c.b].y;
+        let foot_y = l.lines[0][c.spans[0].2].y;
         assert!(
             foot_y < 121.0 * CELL_KM && foot_y > 110.0 * CELL_KM,
             "foot {foot_y}"

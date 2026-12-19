@@ -37,6 +37,7 @@ const KINDS: KindStyle[] = [
   { kind: "shelter", name: "Rock shelters", colour: 0xa86a2a, shape: "square", on: false },
   { kind: "gorge", name: "Gorges", colour: 0x6b4a2b, shape: "line", on: false },
   { kind: "canyon", name: "Canyons", colour: 0xd0262e, shape: "line", on: false },
+  { kind: "glacier", name: "Glaciers", colour: 0x4fb3d9, shape: "ring", on: false },
 ];
 
 const MARK = 5; // marker radius, screen pixels
