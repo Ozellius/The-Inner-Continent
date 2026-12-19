@@ -1351,6 +1351,13 @@ pub fn index(
     // traces (slice 4): the lost teams, single remains, empty regions and the landing spot
     {
         let tr = traces::load()?;
+        let probe: std::cell::OnceCell<Option<land::Probe>> = std::cell::OnceCell::new();
+        let forest = |x: f64, y: f64| {
+            probe
+                .get_or_init(|| land::Probe::new(t, code, bake).ok())
+                .as_ref()
+                .map_or(1.0, |p| p.forest(x, y, 0.1))
+        };
         let inp = traces::Input {
             vents: &t.g.volc.vents,
             sd: t.sd,
@@ -1359,6 +1366,7 @@ pub fn index(
                 .fold(0.0, |a: f64, c| (a * 31.0 + f64::from(c)) % 1e6),
             inside: &inside,
             ice_km: &|x, y| t.lf.cold.ice_dist(&t.g, x, y),
+            forest: &forest,
             on_ice: &|x, y, e| {
                 crate::worldgen::cold::at(&t.lf.cold, &t.g, x, y, e, 0.0, || 0.0).ice > 0
                     || crate::worldgen::cold::tundra(&t.lf.cold, &t.g, x, y).2

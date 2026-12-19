@@ -69,7 +69,7 @@ fn sites_counts_hold() {
                 p.id
             );
         }
-        // the traces (slice 4): one landing, at most eight teams of four sites or fewer, and the
+        // the traces (slice 4): one landing, at most eight teams per 100 km of side, and the
         // dive team only where more than two caves have a sump (PL8, PL10)
         let n = |k: &str| ix.places.iter().filter(|p| p.kind == k).count();
         assert_eq!(n("landing"), 1, "{code}: one landing spot");
@@ -81,7 +81,9 @@ fn sites_counts_hold() {
             .collect();
         teams.sort();
         teams.dedup();
-        assert!(teams.len() <= 8, "{code}: {} teams", teams.len());
+        // (eight on a 100 km side, scaled with the side, at most the 14 written stories)
+        let most = ((8.0 * side / 100.0).round() as usize).min(14);
+        assert!(teams.len() <= most, "{code}: {} teams", teams.len());
         let sumps = ix
             .places
             .iter()

@@ -297,3 +297,82 @@ impl Land {
         }
     }
 }
+
+/// The map's own cover rebuilt on demand, one 1 km tile at a time and kept: for the few spots
+/// where a finder must know what the map draws there (slice 4: a forest camp stands among the
+/// trees the map shows).
+pub struct Probe<'a> {
+    t: &'a Terrain,
+    bk: Baked,
+    wnet: crate::worldgen::rivers::Network,
+    stands: std::cell::RefCell<std::collections::HashMap<usize, Vec<u8>>>,
+}
+
+impl<'a> Probe<'a> {
+    pub fn new(t: &'a Terrain, code: &str, dir: &std::path::Path) -> Result<Probe<'a>, String> {
+        let bk = Baked::read(dir, code).map_err(|e| e.to_string())?;
+        let wnet = t.net.with_routed(&bk.streams);
+        Ok(Probe {
+            t,
+            bk,
+            wnet,
+            stands: Default::default(),
+        })
+    }
+
+    /// The forest stand of each cell of 1 km tile `ti` (0 where no tree grows).
+    fn tile(&self, ti: usize) -> Vec<u8> {
+        if let Some(v) = self.stands.borrow().get(&ti) {
+            return v.clone();
+        }
+        use crate::worldgen::tile::window_with;
+        let (g, net, lf, sd) = (&self.t.g, &self.t.net, &self.t.lf, self.t.sd);
+        let tc = crate::worldgen::tile::CELLS;
+        let side = net.nt * tc;
+        let (x0, y0) = ((ti % net.nt) * tc, (ti / net.nt) * tc);
+        let (sx0, sy0) = (x0.saturating_sub(5), y0.saturating_sub(5));
+        let (sx1, sy1) = ((x0 + tc + 5).min(side), (y0 + tc + 5).min(side));
+        let sh = self.bk.sheet(
+            g,
+            net,
+            lf,
+            sd,
+            Area {
+                cx0: sx0,
+                cy0: sy0,
+                nx: sx1 - sx0,
+                ny: sy1 - sy0,
+            },
+        );
+        let c = window_with(g, net, &self.wnet, lf, x0, y0, tc, tc, sd, |cx, cy| {
+            sh.at(cx, cy).expect("inside the margin").clone()
+        });
+        self.stands.borrow_mut().insert(ti, c.stand.clone());
+        c.stand
+    }
+
+    /// Share of the cells within `r` km of (x, y) where the map draws a forest.
+    pub fn forest(&self, x: f64, y: f64, r: f64) -> f64 {
+        let tc = crate::worldgen::tile::CELLS;
+        let nt = self.t.net.nt;
+        let side = nt * tc;
+        let n = (r / CELL_KM).ceil() as i64;
+        let (cx, cy) = ((x / CELL_KM) as i64, (y / CELL_KM) as i64);
+        let (mut hit, mut all) = (0usize, 0usize);
+        for j in cy - n..=cy + n {
+            for i in cx - n..=cx + n {
+                if i < 0 || j < 0 || i >= side as i64 || j >= side as i64 {
+                    continue;
+                }
+                let (i, j) = (i as usize, j as usize);
+                let ti = (j / tc) * nt + i / tc;
+                let st = self.tile(ti);
+                all += 1;
+                if st[(j % tc) * tc + i % tc] > 0 {
+                    hit += 1;
+                }
+            }
+        }
+        hit as f64 / all.max(1) as f64
+    }
+}
