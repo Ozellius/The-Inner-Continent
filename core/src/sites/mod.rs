@@ -46,6 +46,9 @@ pub struct Place {
     /// last column], 20 m cells.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub zone: Vec<[u32; 3]>,
+    /// Elements standing in it, for the map (geothermal fields): kind, x and y, km.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<(&'static str, f32, f32)>,
     pub seed: u64,
     pub why: String,
 }
@@ -104,6 +107,7 @@ impl Builder<'_> {
             line: Vec::new(),
             links: Vec::new(),
             zone: Vec::new(),
+            marks: Vec::new(),
             seed: seed(self.sd, kind, x, y),
             why,
         });
@@ -113,9 +117,12 @@ impl Builder<'_> {
         self.places[id].m.insert(name, (v * 100.0).round() / 100.0);
     }
     fn zone(&mut self, id: usize, cells: &[usize]) {
-        if !self.zones {
-            return;
+        if self.zones {
+            self.ground(id, cells);
         }
+    }
+    /// The ground a place covers, written always (geothermal fields: the map draws it).
+    fn ground(&mut self, id: usize, cells: &[usize]) {
         let n = self.l.side;
         let mut c = cells.to_vec();
         c.sort_unstable();
@@ -1324,7 +1331,15 @@ pub fn index(
                 b.places[id].line =
                     vec![l.lines[li][a..=z].iter().map(|q| pt((q.x, q.y))).collect()];
             }
-            b.zone(id, &sp.cells);
+            b.ground(id, &sp.cells);
+            b.places[id].marks = sp
+                .marks
+                .iter()
+                .map(|&(kind, q)| {
+                    let (x, y) = l.pos(q);
+                    (geothermal::MARKS[kind as usize], x as f32, y as f32)
+                })
+                .collect();
         }
     }
 

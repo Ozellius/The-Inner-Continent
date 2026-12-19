@@ -40,7 +40,12 @@ pub struct Spot {
     pub rock: u8,
     /// A warm stream below it: its line, first and last point, and length, m.
     pub warm: Option<(usize, usize, usize, f64)>,
+    /// Where its elements stand, for the map: (kind, cell), kinds in `MARKS`.
+    pub marks: Vec<(u8, usize)>,
 }
+
+/// The element kinds of `Spot::marks`.
+pub const MARKS: [&str; 5] = ["pool", "geyser", "mud pot", "fumarole", "gas hollow"];
 
 pub struct Input<'a> {
     pub vents: &'a [Vent],
@@ -137,6 +142,17 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
         seen.insert(k0);
         heap.push(Front(std::cmp::Reverse(0), k0));
         let (x0, y0) = ((k0 % n) as f64, (k0 / n) as f64);
+        // a lobed reach, so a field on an even slope is not a disc (user: not circular)
+        let (kx, ky) = l.pos(k0);
+        let ph: Vec<f64> = (0..3)
+            .map(|i| unit(inp.sd, &format!("geo spread {i}"), kx, ky) * std::f64::consts::TAU)
+            .collect();
+        let lobe = |qx: f64, qy: f64| {
+            let th = (qy - y0).atan2(qx - x0);
+            1.0 + 0.3 * (2.0 * th + ph[0]).sin()
+                + 0.18 * (3.0 * th + ph[1]).sin()
+                + 0.1 * (5.0 * th + ph[2]).sin()
+        };
         while let Some(Front(_, k)) = heap.pop() {
             out.push(k);
             if out.len() >= cells {
@@ -153,7 +169,8 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             .flatten()
             {
                 let dz = (f64::from(l.e[q]) - z0).abs() * 1000.0;
-                let dist = ((q % n) as f64 - x0).hypot((q / n) as f64 - y0);
+                let (qx, qy) = ((q % n) as f64, (q / n) as f64);
+                let dist = (qx - x0).hypot(qy - y0) / lobe(qx, qy);
                 if seen.contains(&q) || !ok(q) || dz > rise || dist > rmax {
                     continue;
                 }
@@ -602,11 +619,12 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             0
         };
         // gas pools in hollows: the spot's cells lower than all their neighbours
-        let gas_hollows = if class >= 4 {
+        let hollows: Vec<usize> = if class >= 4 {
             let set: std::collections::HashSet<usize> = cells.iter().copied().collect();
             cells
                 .iter()
-                .filter(|&&q| {
+                .copied()
+                .filter(|&q| {
                     let (x, y) = (q % n, q / n);
                     x > 0
                         && y > 0
@@ -616,10 +634,57 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
                             .iter()
                             .all(|&o| set.contains(&o) && l.e[o] > l.e[q])
                 })
-                .count()
-                .max(1)
+                .collect()
         } else {
-            0
+            Vec::new()
+        };
+        let gas_hollows = if class >= 4 { hollows.len().max(1) } else { 0 };
+        // where the elements stand: the cells in a fixed shuffled order, each element at least
+        // its spacing from the others already placed (gas in the hollows, or the lowest cell)
+        let marks = {
+            let mut order: Vec<(f64, usize)> = cells
+                .iter()
+                .map(|&q| {
+                    let (qx, qy) = l.pos(q);
+                    (unit(inp.sd, "geo mark", qx, qy), q)
+                })
+                .collect();
+            order.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut got: Vec<(u8, usize)> = Vec::new();
+            let mut gas = hollows.clone();
+            if class >= 4
+                && gas.is_empty()
+                && let Some(&q) = cells.iter().min_by(|&&a, &&b| l.e[a].total_cmp(&l.e[b]))
+            {
+                gas.push(q);
+            }
+            for q in gas {
+                got.push((4, q));
+            }
+            // (spacing, m: geysers stand apart, pools and vents closer)
+            for (kind, count, gap_m) in [
+                (1u8, geysers, 80.0),
+                (0, pools, 28.0),
+                (2, mud_pots, 24.0),
+                (3, fumaroles, 24.0),
+            ] {
+                let mut left = count;
+                for &(_, q) in &order {
+                    if left == 0 {
+                        break;
+                    }
+                    let (qx, qy) = l.pos(q);
+                    let far = got.iter().all(|&(_, o)| {
+                        let (ox, oy) = l.pos(o);
+                        (qx - ox).hypot(qy - oy) * 1000.0 >= gap_m
+                    });
+                    if far {
+                        got.push((kind, q));
+                        left -= 1;
+                    }
+                }
+            }
+            got
         };
         // a stream through it runs warm downstream until it cools to warm_until
         let warm = cells
@@ -656,6 +721,7 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             crust: class >= 3 && volcanic,
             rock,
             warm,
+            marks,
         });
     }
     out

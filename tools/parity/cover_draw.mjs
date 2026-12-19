@@ -53,6 +53,33 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // symbol size factor (Atlas pixels to picture pixels) and symbol spacing factor (Atlas metres to metres)
   const sc = symbols === "ground" ? 5 / mPx : 1, stepK = symbols === "ground" ? 1 : mPx / 5;
   const scale = PX / N, kmPx = count / PX;
+  // geothermal fields (slice 3): the field's cells are patchy, so they are blurred into one
+  // ground (as the approved mock-up, 19 Dec) and cut with a noise for a ragged edge; GM holds
+  // each pixel's field ground (1 wet ground with mats, 2 travertine, 3 sinter crust, 4 sulphur,
+  // 5 acid); no trees or shrubs on it
+  let GM = null;
+  if (cv.GEO && cv.GEO.some((t) => t)) {
+    const R = 2, F = new Float32Array(N * N), TT = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      let s2 = 0, n2 = 0, t = 0;
+      for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) {
+        const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue;
+        const w = 1 - Math.hypot(a, b) / (R + 1); if (w <= 0) continue;
+        const g = cv.GEO[jj * N + ii]; s2 += w * (g ? 1 : 0); n2 += w; if (g) t = Math.max(t, g);
+      }
+      F[j * N + i] = s2 / n2; TT[j * N + i] = t;
+    }
+    GM = new Uint8Array(PX * PX);
+    for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+      const fx = px / scale - 0.5, fy = py / scale - 0.5, i = Math.max(0, Math.min(N - 2, Math.floor(fx))), j = Math.max(0, Math.min(N - 2, Math.floor(fy)));
+      const tx = Math.max(0, Math.min(1, fx - i)), ty = Math.max(0, Math.min(1, fy - j));
+      const f = (F[j * N + i] * (1 - tx) + F[j * N + i + 1] * tx) * (1 - ty) + (F[(j + 1) * N + i] * (1 - tx) + F[(j + 1) * N + i + 1] * tx) * ty;
+      if (f < 0.12) continue;
+      const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx;
+      if (f > 0.32 + 0.3 * (fbm(wx / 0.06, wy / 0.06, 3550, 3) - 0.5)) GM[py * PX + px] = TT[Math.round(fy) * N + Math.round(fx)] || TT[j * N + i] || 1;
+    }
+    for (let k = 0; k < N * N; k++) if (F[k] > 0.3) { T[k] = 0; V[k] = 0; VD[k] = 0; if (cv.SHRUB) cv.SHRUB[k] = 0; }
+  }
   const rgb = new Uint8Array(PX * PX * 3);
   // nothing is drawn from a cell's square (user, 6 Dec, TRANSMISSION 262): each pixel's cell is
   // chosen once on a smooth interpolation of the cells around it (K, below); cell0 is the raw
@@ -141,7 +168,17 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (a < -1e5 || b < -1e5 || c2 < -1e5 || d < -1e5 || Math.abs(a - d) > 3 || Math.abs(b - c2) > 3) return null;
     return (a * (1 - tx) + b * tx) * (1 - ty) + (c2 * (1 - tx) + d * tx) * ty;
   };
+  // geothermal ground (mock-up approved 19 Dec): wet ground with orange mats, travertine, sinter
+  // crust, sulphur-stained or rust (acid) bare ground; contour lines show through it
+  const GEOC = [null, [222, 205, 160], [238, 226, 200], [240, 236, 224], [226, 214, 140], [205, 150, 95]];
+  const geoAt = (wx, wy) => {
+    if (!GM) return 0;
+    const px = Math.round((wx - cv.x0) / kmPx), py = Math.round((wy - cv.y0) / kmPx);
+    return px >= 0 && py >= 0 && px < PX && py < PX ? GM[py * PX + px] : 0;
+  };
   function base(k0, wx, wy) {
+    const gt = geoAt(wx, wy);
+    if (gt) return GEOC[gt];
     const k = landOf[k0], g = G[k], v = V[k], d = VD[k] / 255;
     // wetlands (Atlas fills): tree islands #BCD3A2 (bog #C9D7B0), seasonal flats #EDF0EA, marsh
     // #D6E5CC (bog #E6E4CC, by the sea #DCE6D2)
@@ -1068,6 +1105,40 @@ export function drawCover(cv, rivers, count, opts = {}) {
         line(cx - rr, cy - rr, cx, cy + rr * 0.6, SWC, 1); line(cx, cy + rr * 0.6, cx + rr, cy - rr, SWC, 1);
         disc(cx, cy + 1.6 * sc, 1.1 * sc, SWD);
       }
+    }
+  }
+  // geothermal fields: stipple on crust and sulphur, orange mats round hot water, travertine
+  // rims, then the warm stream (orange cooling to blue) and the elements
+  if (GM) {
+    const at = (px, py) => { const X = Math.round(px), Y = Math.round(py); return X >= 0 && Y >= 0 && X < PX && Y < PX ? GM[Y * PX + X] : 0; };
+    const fine = Math.max(1, Math.round(2 / mPx));
+    for (let py = 0; py < PX; py += fine) for (let px = 0; px < PX; px += fine) {
+      const t = at(px, py); if (!t) continue;
+      const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx, hh = hash(Math.floor(wx * 500), Math.floor(wy * 500), 3551);
+      if ((t === 3 && hh < 0.025) || (t >= 4 && hh < 0.07)) put(px, py, t >= 4 ? [200, 170, 30] : [150, 140, 120]);
+      // the field's rim: orange mats round warm and hot water (not on crust or acid ground)
+      if ((t === 1 || t === 2) && hh < 0.6) { const r = Math.max(1, 3 / mPx); if (!at(px + r, py) || !at(px - r, py) || !at(px, py + r) || !at(px, py - r)) put(px, py, [214, 140, 60], 0.9); }
+      // travertine: small rimstone arcs
+      if (t === 2 && hh > 0.9985) { const R = 6 * sc; for (let a = 0; a < 8; a++) { const t0 = 0.35 + a / 8 * 2.4, t1 = 0.35 + (a + 1) / 8 * 2.4; line(px + R * Math.cos(t0), py + R * 0.66 * Math.sin(t0), px + R * Math.cos(t1), py + R * 0.66 * Math.sin(t1), [185, 140, 90], 0.9); } }
+    }
+    for (const seg of cv.GEOL || []) {
+      for (let i = 0; i + 1 < seg.length; i++) {
+        // (orange to amber, then fading out over the river's blue: a straight blend would pass
+        // through purple)
+        const t = i / Math.max(1, seg.length - 2), col = mix([222, 96, 40], [236, 160, 60], Math.min(1, t * 1.5)), al = Math.min(1, 2.5 * (1 - t));
+        const w = Math.max(1, 1.6 * sc);
+        for (let o = -w / 2; o <= w / 2; o += 0.5) line(seg[i][0] / kmPx + o, seg[i][1] / kmPx, seg[i + 1][0] / kmPx + o, seg[i + 1][1] / kmPx, col, al);
+      }
+    }
+    for (const [kind, x, y, cls] of cv.GEOM || []) {
+      const px = x / kmPx, py = y / kmPx;
+      if (px < -20 || py < -20 || px > PX + 20 || py > PX + 20) continue;
+      const u = sc;
+      if (kind === "pool") { const r = 3.4 * u; for (let dy = -r; dy <= r; dy += 0.5) for (let dx = -r; dx <= r; dx += 0.5) { const q = (dx / r) ** 2 + (dy / (0.8 * r)) ** 2; if (q <= 1) put(px + dx, py + dy, q > 0.7 ? [20, 80, 130] : cls >= 2 ? [64, 190, 205] : [110, 170, 215]); } }
+      else if (kind === "geyser") { disc(px, py, 2.2 * u, [40, 120, 200]); for (let a = 0; a < 8; a++) { const an = a * Math.PI / 4; line(px + 3.2 * u * Math.cos(an), py + 3.2 * u * Math.sin(an), px + 5.2 * u * Math.cos(an), py + 5.2 * u * Math.sin(an), [10, 40, 90], 1); } }
+      else if (kind === "mud pot") { disc(px, py, 1.6 * u, [60, 45, 35]); disc(px, py, 1.1 * u, [120, 100, 85]); }
+      else if (kind === "fumarole") { const S = [70, 70, 70]; disc(px, py, 1.6 * u, S); for (const o of [-0.4, 0, 0.4]) { line(px + o, py - 1.6 * u, px + 1.5 * u + o, py - 3.6 * u, S); line(px + 1.5 * u + o, py - 3.6 * u, px - 0.6 * u + o, py - 5.6 * u, S); line(px - 0.6 * u + o, py - 5.6 * u, px + 1.4 * u + o, py - 7.6 * u, S); } }
+      else if (kind === "gas hollow") { const R = 4.5 * u; for (let a = 0; a < 12; a++) { const t0 = a * Math.PI / 6; line(px + R * Math.cos(t0), py + R * Math.sin(t0), px + R * Math.cos(t0 + 0.26), py + R * Math.sin(t0 + 0.26), [140, 40, 150], 1); } }
     }
   }
   // resurgences (user, 15 Dec): where a stream comes out of the hill, a blue ring at the slope's
