@@ -1,0 +1,240 @@
+[
+ {
+  "id": "RP-01",
+  "kind": "step",
+  "read_from_the_route": "follows a river downstream",
+  "phrasing_1": "follow the river down",
+  "phrasing_2": "keep to the water as it drops",
+  "phrasing_3": "go down along the stream",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-02",
+  "kind": "step",
+  "read_from_the_route": "follows a river upstream",
+  "phrasing_1": "follow the river up",
+  "phrasing_2": "walk the stream back toward its head",
+  "phrasing_3": "climb with the water at your side",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-03",
+  "kind": "step",
+  "read_from_the_route": "crosses a river",
+  "phrasing_1": "cross the river",
+  "phrasing_2": "wade over at the first shallows",
+  "phrasing_3": "find a ford",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-04",
+  "kind": "step",
+  "read_from_the_route": "crosses a col",
+  "phrasing_1": "go over the col",
+  "phrasing_2": "take the low gap in the ridge",
+  "phrasing_3": "cross the saddle",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-05",
+  "kind": "step",
+  "read_from_the_route": "keeps to a ridge crest",
+  "phrasing_1": "keep to the crest",
+  "phrasing_2": "walk the ridge line",
+  "phrasing_3": "stay on the top of the ridge",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-06",
+  "kind": "step",
+  "read_from_the_route": "follows the sea shore",
+  "phrasing_1": "follow the coast",
+  "phrasing_2": "keep to the shore",
+  "phrasing_3": "walk the beach and the rocks above it",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-07",
+  "kind": "step",
+  "read_from_the_route": "follows a lake shore",
+  "phrasing_1": "go round the lake",
+  "phrasing_2": "keep to the lake's edge",
+  "phrasing_3": "follow the shore of the lake",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-08",
+  "kind": "step",
+  "read_from_the_route": "climbs (net gain over 150 m)",
+  "phrasing_1": "climb",
+  "phrasing_2": "head uphill",
+  "phrasing_3": "go up the slope",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-09",
+  "kind": "step",
+  "read_from_the_route": "descends (net loss over 150 m)",
+  "phrasing_1": "go down",
+  "phrasing_2": "drop down the slope",
+  "phrasing_3": "head downhill",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-10",
+  "kind": "step",
+  "read_from_the_route": "crosses flat open ground",
+  "phrasing_1": "cross the flat",
+  "phrasing_2": "go over the open ground",
+  "phrasing_3": "walk straight across the plain",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-11",
+  "kind": "step",
+  "read_from_the_route": "goes through forest (the trees the map draws)",
+  "phrasing_1": "go through the trees",
+  "phrasing_2": "keep under the trees",
+  "phrasing_3": "push through the forest",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-12",
+  "kind": "step",
+  "read_from_the_route": "crosses ice",
+  "phrasing_1": "cross the ice",
+  "phrasing_2": "go over the glacier",
+  "phrasing_3": "keep to the ice",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-13",
+  "kind": "step",
+  "read_from_the_route": "goes up a valley floor",
+  "phrasing_1": "go up the valley",
+  "phrasing_2": "keep to the valley floor, going up",
+  "phrasing_3": "follow the valley toward its head",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RP-14",
+  "kind": "step",
+  "read_from_the_route": "goes down into a valley",
+  "phrasing_1": "drop into the valley",
+  "phrasing_2": "go down to the valley floor",
+  "phrasing_3": "come down into the next valley",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-01",
+  "kind": "end",
+  "read_from_the_route": "where a river forks",
+  "phrasing_1": "until the river splits",
+  "phrasing_2": "to where two streams meet",
+  "phrasing_3": "as far as the fork",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-02",
+  "kind": "end",
+  "read_from_the_route": "on a river bank",
+  "phrasing_1": "to the bank",
+  "phrasing_2": "to the water's edge",
+  "phrasing_3": "to where the river slows",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-03",
+  "kind": "end",
+  "read_from_the_route": "on a top",
+  "phrasing_1": "to the top",
+  "phrasing_2": "to the highest point",
+  "phrasing_3": "until there is no more up",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-04",
+  "kind": "end",
+  "read_from_the_route": "at a col",
+  "phrasing_1": "to the col",
+  "phrasing_2": "to the gap",
+  "phrasing_3": "to the saddle",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-05",
+  "kind": "end",
+  "read_from_the_route": "on the sea shore",
+  "phrasing_1": "to the shore",
+  "phrasing_2": "down to the sea",
+  "phrasing_3": "to the beach",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-06",
+  "kind": "end",
+  "read_from_the_route": "by a lake",
+  "phrasing_1": "to the lake",
+  "phrasing_2": "to the water",
+  "phrasing_3": "down to the lake shore",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-07",
+  "kind": "end",
+  "read_from_the_route": "on open flat ground",
+  "phrasing_1": "to the first open ground",
+  "phrasing_2": "to the clearing",
+  "phrasing_3": "to the flat place",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-08",
+  "kind": "end",
+  "read_from_the_route": "at the foot of a cliff",
+  "phrasing_1": "to the foot of the rock",
+  "phrasing_2": "to the wall",
+  "phrasing_3": "to the base of the cliffs",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-09",
+  "kind": "end",
+  "read_from_the_route": "at a cave mouth",
+  "phrasing_1": "to the dark opening in the rock",
+  "phrasing_2": "to the cave",
+  "phrasing_3": "to the hole in the hillside",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RE-10",
+  "kind": "end",
+  "read_from_the_route": "in forest",
+  "phrasing_1": "into the trees",
+  "phrasing_2": "to the shelter of the forest",
+  "phrasing_3": "into the forest",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RW-01",
+  "kind": "shape",
+  "read_from_the_route": "one step",
+  "phrasing_1": "{S1} {END}, {TIME} {DIR}",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RW-02",
+  "kind": "shape",
+  "read_from_the_route": "two steps",
+  "phrasing_1": "{S1} and {S2} {END}, {TIME} {DIR}",
+  "phrasing_2": "{S1}, {S2} {END}, {TIME} {DIR}",
+  "status": "draft, hints 2"
+ },
+ {
+  "id": "RW-03",
+  "kind": "shape",
+  "read_from_the_route": "three steps",
+  "phrasing_1": "{S1}, {S2} and {S3} {END}, {TIME} {DIR}",
+  "status": "draft, hints 2"
+ }
+]
