@@ -39,6 +39,10 @@ const KINDS: KindStyle[] = [
   { kind: "canyon", name: "Canyons", colour: 0xd0262e, shape: "line", on: false },
   { kind: "glacier", name: "Glaciers", colour: 0x4fb3d9, shape: "ring", on: false },
   { kind: "geothermal", name: "Geothermal spots", colour: 0xe08a00, shape: "diamond", on: false, track: true },
+  { kind: "lore", name: "Lost teams (sites, routes)", colour: 0xd0108a, shape: "dot", on: false, track: true },
+  { kind: "remains", name: "Single remains", colour: 0x303030, shape: "square", on: false },
+  { kind: "landing", name: "Landing spot", colour: 0xd8a000, shape: "cross", on: false },
+  { kind: "empty region", name: "Empty regions", colour: 0x606060, shape: "ring", on: false },
 ];
 
 const MARK = 5; // marker radius, screen pixels
@@ -147,7 +151,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
             g.moveTo(seg[0][0], seg[0][1]);
             for (const q of seg.slice(1)) g.lineTo(q[0], q[1]);
           }
-          g.stroke({ width: 1 / zoom, color: 0x00a0d0, alpha: 0.8 });
+          g.stroke({ width: (k.kind === "lore" ? 2 : 1) / zoom, color: k.kind === "lore" ? k.colour : 0x00a0d0, alpha: 0.8 });
         }
         const { x, y } = p;
         switch (k.shape) {
@@ -161,7 +165,8 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
             g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6).fill(k.colour);
             break;
           case "ring":
-            g.circle(x, y, r).stroke({ width: lw, color: k.colour });
+            // (an empty region is drawn at its own size)
+            g.circle(x, y, p.m.radius_km ?? r).stroke({ width: lw, color: k.colour });
             break;
           case "cross":
             g.moveTo(x - r, y - r).lineTo(x + r, y + r).moveTo(x - r, y + r).lineTo(x + r, y - r);
@@ -219,6 +224,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       for (const [k, v] of Object.entries(p.m)) row(k.replace(/_/g, " "), fmt(v));
       row("seed", String(p.seed));
       const why = el("p", "why", p.why);
+      if (p.hint) why.append(el("br"), el("em", undefined, `Page: ${p.hint}`));
       const links = el("div", "links");
       for (const id of p.links ?? []) {
         const q = world.index.places[id];

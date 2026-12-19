@@ -21,6 +21,8 @@ export interface Place {
   links?: number[];
   seed: number;
   why: string;
+  /** A logbook page's hint toward the team's next site (slice 4). */
+  hint?: string;
 }
 
 export interface Record_ {
