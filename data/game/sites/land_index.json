@@ -267,7 +267,7 @@
   "merge_below_ha": 30
  },
  "geothermal": {
-  "_about": "Geothermal spots (slice 3; GT1, GT2, PL6, PL13; method and values Proposed). Around each active vent active_spots and each dormant vent dormant_spots, times the square root of its radius over ref_radius_km (0.5 to 2), at up to reach_r radii from it; the class follows the distance in radii (class_dist: under the first a fuming field, an acid field acid_share of the time; then boiling field, hot springs, warm springs beyond), a dormant vent's classes lowered by dormant_shift and kept at dormant_max_class or less (fumaroles stay on dormant volcanoes; acid fields only on active ones). A caldera's floor holds a basin (boiling field when active, hot springs when dormant) basin_area times larger, on its lowest dry floor within basin_search_r of its radius (a lake often fills its middle). An extinct vent keeps warm springs extinct_share of the time. Away from volcanoes, deep faults (PL6): where a stream at least fault_min_width wide (a valley bottom) enters the front of a crystalline massif (within fault_front_km), fault_share of the time (rift worlds rift_factor times more), hot springs fault_hot_share of the time, else warm springs. Each spot takes the lowest allowed cell within floor_search_m (the nearest for fuming and acid fields, which stand on slopes too) and spreads from it as a compact patch at its own level, level ground first, never more than floor_rise_m above or below it nor further than compact times the radius of a disc of its area (so it never runs down a stream bed), to an area from area_ha by class: never on a cliff, ice, a lake or the sea, in a canyon only on its bed, not within 40 m of a cave entrance or a fall, and spots at least min_gap_m apart. Temperatures by class (temp, °C). Elements (GT2): pools pools_per_ha (none in a fuming field), geysers up to geysers_max in boiling fields on volcanic rock, mud pots mud_per_ha in classes 3 to 5 off limestone, fumaroles fumaroles_per_ha from class 3, gas in the hollows of fuming and acid fields, travertine terraces for warm and hot springs on limestone, sinter crust on volcanic boiling, fuming and acid fields. A stream at least warm_min_width wide through a spot runs warm downstream, cooling by cool_per_km °C a km (slower on bigger streams) to warm_until.",
+  "_about": "Geothermal spots (slice 3; GT1, GT2, PL6, PL13; method and values Proposed, sizes from the user, 19 Dec). Around each active vent active_spots and each dormant vent dormant_spots, times the square root of its radius over ref_radius_km (0.5 to 2), at up to reach_r radii from it; the class follows the distance in radii (class_dist: under the first a fuming field, an acid field acid_share of the time; then boiling field, hot springs, warm springs beyond), a dormant vent's classes lowered by dormant_shift and kept at dormant_max_class or less. A caldera's floor holds a big basin (boiling field when active, hot springs when dormant) on its lowest dry floor within basin_search_r of its radius. An extinct vent keeps warm springs extinct_share of the time. Away from volcanoes, deep faults (PL6): where a stream at least fault_min_width wide enters the front of a crystalline massif (within fault_front_km), fault_share of the time (rift worlds rift_factor times more), times a world factor drawn once per world: none at all fault_world_none of the time (never on rift worlds), else from fault_world_factor (user: some springs or none, never forced); hot springs fault_hot_share of the time, else warm springs. Sizes (user, 19 Dec), as the field's width size_m: small, regular, big, extra big. A spot is small small_share of the time by class, else regular; a vent's spot is big big_share of the time; a volcanic world has one extra big field huge_world_share of the time (never systematic), sought around its volcano (within its spots' reach plus huge_search_m) where its disc holds the most flat ground near its level, ringed by relief (Yellowstone-like basins, user 19 Dec: ground rising huge_ring_rise_m within huge_ring_m on most sides); with less than huge_min_flat of its disc flat it stays a big field (extra big fields belong on valley floors and flats). Small and regular spots take the lowest allowed cell within floor_search_m (the nearest for fuming and acid fields) and spread as one compact patch at their own level, level ground first, never more than floor_rise_m above or below it nor further than compact times the radius of a disc of their area. Big and extra big fields are scattered patches (patch_m wide) over fill of their disc, on ground gentler than patch_slope within wide_rise_m of their centre; flat ground is ground gentler than flat_slope. Never on a cliff, ice, a lake or the sea, in a canyon only on its bed, not within 40 m of a cave entrance or a fall; spot centres at least min_gap_m apart beyond a field's radius. Temperatures by class (temp, °C). Elements (GT2): pools pools_per_ha (none in a fuming field), geysers up to geysers_max in boiling fields on volcanic rock (more in bigger fields), mud pots mud_per_ha in classes 3 to 5 off limestone, fumaroles fumaroles_per_ha from class 3, gas in the hollows of fuming and acid fields, travertine terraces for warm and hot springs on limestone, sinter crust on volcanic boiling, fuming and acid fields. A stream at least warm_min_width wide through a spot runs warm downstream, cooling by cool_per_km °C a km (slower on bigger streams) to warm_until.",
   "active_spots": [
    2,
    6
@@ -287,36 +287,68 @@
   "acid_share": 0.3,
   "dormant_shift": 1,
   "dormant_max_class": 4,
-  "basin_area": 4,
   "basin_search_r": 0.7,
   "fault_front_km": 0.3,
   "fault_min_width": 3,
   "fault_share": 0.25,
   "fault_hot_share": 0.35,
   "rift_factor": 3,
+  "fault_world_none": 0.35,
+  "fault_world_factor": [
+   0.15,
+   1.0
+  ],
+  "big_share": 0.06,
+  "huge_world_share": 0.3,
+  "huge_search_m": 2500,
+  "huge_ring_m": 1500,
+  "huge_ring_rise_m": 40,
+  "huge_min_flat": 0.25,
   "floor_search_m": 200,
   "min_gap_m": 400,
-  "area_ha": [
+  "size_m": [
    [
-    0.05,
-    0.6
+    30,
+    80
    ],
    [
-    0.2,
-    2.5
+    150,
+    300
    ],
    [
-    1.5,
-    15
+    600,
+    1000
    ],
    [
-    1,
-    10
-   ],
-   [
-    0.5,
-    5
+    1600,
+    2400
    ]
+  ],
+  "small_share": [
+   0.75,
+   0.55,
+   0.2,
+   0.3,
+   0.4
+  ],
+  "fill": [
+   1,
+   1,
+   0.45,
+   0.3
+  ],
+  "patch_m": [
+   40,
+   160
+  ],
+  "wide_rise_m": [
+   40,
+   80
+  ],
+  "flat_slope": 0.15,
+  "patch_slope": [
+   0.6,
+   0.3
   ],
   "floor_rise_m": [
    3,

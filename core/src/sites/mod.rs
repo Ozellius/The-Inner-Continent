@@ -1239,6 +1239,10 @@ pub fn index(
             gn: g.n,
             gkm: g.m / 1000.0,
             rift: t.settings.setting == Some(crate::worldgen::world::Setting::Rift),
+            // the whole world code, so worlds that share a seed still draw apart
+            world_key: code
+                .bytes()
+                .fold(0.0, |a: f64, c| (a * 31.0 + f64::from(c)) % 1e6),
             rock_at: &rock_at,
             inside: &inside,
             blocked: &blocked,
@@ -1264,14 +1268,14 @@ pub fn index(
             let area = sp.cells.len() as f64 * ha;
             let mut parts = vec![format!("{:.0} °C", sp.temp), format!("{area:.1} ha")];
             for (v, what) in [
-                (sp.pools, "pools"),
-                (sp.geysers, "geysers"),
-                (sp.mud_pots, "mud pots"),
-                (sp.fumaroles, "fumaroles"),
-                (sp.gas_hollows, "gas hollows"),
+                (sp.pools, "pool"),
+                (sp.geysers, "geyser"),
+                (sp.mud_pots, "mud pot"),
+                (sp.fumaroles, "fumarole"),
+                (sp.gas_hollows, "gas hollow"),
             ] {
                 if v > 0 {
-                    parts.push(format!("{v} {what}"));
+                    parts.push(format!("{v} {what}{}", if v == 1 { "" } else { "s" }));
                 }
             }
             if sp.terraces {
@@ -1288,7 +1292,8 @@ pub fn index(
                 l.pos(sp.k),
                 h(sp.k),
                 format!(
-                    "{} (class {}) on {} by {}: {}",
+                    "{}{} (class {}) on {} by {}: {}",
+                    ["small ", "", "big ", "extra big "][sp.size as usize],
                     names[sp.class as usize],
                     sp.class,
                     rock_name(sp.rock),
@@ -1313,6 +1318,7 @@ pub fn index(
             b.m(id, "crust", f64::from(u8::from(sp.crust)));
             b.m(id, "rock", f64::from(sp.rock));
             b.m(id, "fault", f64::from(u8::from(sp.source == "fault")));
+            b.m(id, "size", f64::from(sp.size));
             if let Some((li, a, z, len)) = sp.warm {
                 b.m(id, "warm_stream", len);
                 b.places[id].line =

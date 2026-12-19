@@ -27,6 +27,8 @@ pub struct Spot {
     pub temp: f64,
     /// "vent", "caldera", "extinct vent" or "fault".
     pub source: &'static str,
+    /// 0 small, 1 regular, 2 big, 3 extra big (user, 19 Dec).
+    pub size: u8,
     pub cells: Vec<usize>,
     pub pools: usize,
     pub geysers: usize,
@@ -47,6 +49,8 @@ pub struct Input<'a> {
     pub gn: usize,
     pub gkm: f64,
     pub rift: bool,
+    /// A number drawn from the world code, for the draws made once per world.
+    pub world_key: f64,
     pub rock_at: &'a (dyn Fn(f64, f64) -> u8 + Sync),
     pub inside: &'a (dyn Fn(usize) -> bool + Sync),
     /// Cells no spot may take (cave entrances, falls).
@@ -64,6 +68,20 @@ fn unit(sd: f64, tag: &str, x: f64, y: f64) -> f64 {
 
 fn lerp(a: [f64; 2], u: f64) -> f64 {
     a[0] + (a[1] - a[0]) * u
+}
+
+/// A spot before its placement.
+struct Cand {
+    x: f64,
+    y: f64,
+    class: u8,
+    source: &'static str,
+    /// 0 small, 1 regular, 2 big, 3 extra big.
+    tier: u8,
+    /// How far to look for its floor, km (0: the usual reach).
+    search: f64,
+    /// Its volcano: x, y and the reach of its spots, km.
+    home: Option<(f64, f64, f64)>,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -159,9 +177,10 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
         }
     }
 
-    // candidates: (x, y, class, source, area factor)
-    // (x, y, class, source, area factor, search radius km)
-    type Cand = (f64, f64, u8, &'static str, f64, f64);
+    // a spot's size (user, 19 Dec): small or regular by class; a vent's now and then big
+    let small_or_regular = |class: u8, x: f64, y: f64| -> u8 {
+        u8::from(unit(inp.sd, "geo small", x, y) >= r.small_share[class as usize - 1])
+    };
     let mut cand: Vec<Cand> = Vec::new();
     for v in inp.vents {
         let u = |tag: &str| unit(inp.sd, tag, v.x + v.id as f64, v.y);
@@ -169,29 +188,32 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             if u("geo extinct") < r.extinct_share {
                 let a = u("geo extinct a") * std::f64::consts::TAU;
                 let d = v.r * r.reach_r * u("geo extinct d").sqrt();
-                cand.push((
-                    v.x + d * a.cos(),
-                    v.y + d * a.sin(),
-                    1,
-                    "extinct vent",
-                    1.0,
-                    0.0,
-                ));
+                let (x, y) = (v.x + d * a.cos(), v.y + d * a.sin());
+                cand.push(Cand {
+                    x,
+                    y,
+                    class: 1,
+                    source: "extinct vent",
+                    tier: small_or_regular(1, x, y),
+                    search: 0.0,
+                    home: None,
+                });
             }
             continue;
         }
         let active = v.age == 0;
-        // a caldera's floor: a geothermal basin, on its lowest dry floor (a lake often fills
-        // its middle)
+        // a caldera's floor: a big geothermal basin, on its lowest dry floor (a lake often
+        // fills its middle)
         if v.kind == Kind::Caldera {
-            cand.push((
-                v.x,
-                v.y,
-                if active { 3 } else { 2 },
-                "caldera",
-                r.basin_area,
-                v.r * r.basin_search_r,
-            ));
+            cand.push(Cand {
+                x: v.x,
+                y: v.y,
+                class: if active { 3 } else { 2 },
+                source: "caldera",
+                tier: 2,
+                search: v.r * r.basin_search_r,
+                home: Some((v.x, v.y, v.r * r.reach_r)),
+            });
         }
         let span = if active {
             r.active_spots
@@ -221,14 +243,44 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
                     .saturating_sub(r.dormant_shift)
                     .clamp(1, r.dormant_max_class);
             }
-            cand.push((
-                v.x + d * a.cos(),
-                v.y + d * a.sin(),
+            let (x, y) = (v.x + d * a.cos(), v.y + d * a.sin());
+            cand.push(Cand {
+                x,
+                y,
                 class,
-                "vent",
-                1.0,
-                0.0,
-            ));
+                source: "vent",
+                tier: if unit(inp.sd, "geo big", x, y) < r.big_share {
+                    2
+                } else {
+                    small_or_regular(class, x, y)
+                },
+                search: 0.0,
+                home: Some((v.x, v.y, v.r * r.reach_r)),
+            });
+        }
+    }
+    // one extra big field on a volcanic world, now and then, never systematic (user, 19 Dec):
+    // a boiling field or hot springs, sought on a flat basin ringed by relief
+    if unit(inp.sd, "geo huge world", inp.world_key, 0.0) < r.huge_world_share {
+        let pick = cand
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| matches!(c.source, "vent" | "caldera") && c.class <= 3)
+            .max_by(|a, b| {
+                unit(inp.sd, "geo huge pick", a.1.x, a.1.y).total_cmp(&unit(
+                    inp.sd,
+                    "geo huge pick",
+                    b.1.x,
+                    b.1.y,
+                ))
+            })
+            .map(|(i, _)| i);
+        if let Some(i) = pick {
+            cand[i].tier = 3;
+            cand[i].class = cand[i].class.max(2);
+            if let Some((_, _, reach)) = cand[i].home {
+                cand[i].search = reach + r.huge_search_m / 1000.0;
+            }
         }
     }
     // deep faults: where a stream crosses a crystalline massif's front (PL6, classes 1 and 2)
@@ -237,7 +289,19 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
         let j = ((y / inp.gkm) as usize).min(inp.gn - 1);
         j * inp.gn + i
     };
-    let share = r.fault_share * if inp.rift { r.rift_factor } else { 1.0 };
+    // a world has some deep-fault springs or none (user, 19 Dec): one factor for the world
+    let wu = unit(inp.sd, "geo fault world", inp.world_key, 0.0);
+    let world = if inp.rift {
+        r.rift_factor * lerp(r.fault_world_factor, wu)
+    } else if wu < r.fault_world_none {
+        0.0
+    } else {
+        lerp(
+            r.fault_world_factor,
+            (wu - r.fault_world_none) / (1.0 - r.fault_world_none),
+        )
+    };
+    let share = r.fault_share * world;
     for pts in &l.lines {
         let mut was = false;
         for p in pts {
@@ -253,48 +317,213 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
                 } else {
                     1
                 };
-                cand.push((p.x, p.y, class, "fault", 1.0, 0.0));
+                cand.push(Cand {
+                    x: p.x,
+                    y: p.y,
+                    class,
+                    source: "fault",
+                    tier: small_or_regular(class, p.x, p.y),
+                    search: 0.0,
+                    home: None,
+                });
             }
             was = now;
         }
     }
 
-    // place them, hottest first, apart from each other
+    // the ground's slope at a cell (rise over run)
+    let slope_at = |k: usize| {
+        let (x, y) = (k % n, k / n);
+        let (xa, xb) = (x.saturating_sub(1), (x + 1).min(n - 1));
+        let (ya, yb) = (y.saturating_sub(1), (y + 1).min(n - 1));
+        let e = |i: usize, j: usize| f64::from(l.e[j * n + i]);
+        let gx = (e(xb, y) - e(xa, y)) / ((xb - xa).max(1) as f64 * CELL_KM);
+        let gy = (e(x, yb) - e(x, ya)) / ((yb - ya).max(1) as f64 * CELL_KM);
+        gx.hypot(gy)
+    };
+    // an extra big field's place (user, 19 Dec: on valley floors and flats, Yellowstone-like
+    // basins ringed by relief): within `rad` km, the allowed cell whose disc of `fr` km holds
+    // the most flat ground near its level, plus a share for the sides where the ground rises
+    // ring_rise within ring; with its flat share
+    let basin = |x: f64, y: f64, rad: f64, fr: f64| -> Option<(usize, f64)> {
+        let c = k_at(x, y);
+        let (cx, cy) = (c % n, c / n);
+        let rc = (rad / CELL_KM).ceil() as usize;
+        let frc = (fr / CELL_KM) as isize;
+        let ring = (r.huge_ring_m / 1000.0 / CELL_KM) as usize;
+        let wide = r.wide_rise_m[1];
+        let mut best: Option<(f64, usize, f64)> = None;
+        for j in (cy.saturating_sub(rc)..=(cy + rc).min(n - 1)).step_by(5) {
+            for i in (cx.saturating_sub(rc)..=(cx + rc).min(n - 1)).step_by(5) {
+                let k = j * n + i;
+                let d = (i as f64 - cx as f64).hypot(j as f64 - cy as f64) * CELL_KM;
+                if d > rad || !ok(k) || slope_at(k) > r.flat_slope {
+                    continue;
+                }
+                let z0 = f64::from(l.e[k]);
+                let (mut flat, mut all) = (0usize, 0usize);
+                for b in (-frc..=frc).step_by(4) {
+                    for a in (-frc..=frc).step_by(4) {
+                        if ((a * a + b * b) as f64).sqrt() > frc as f64 {
+                            continue;
+                        }
+                        all += 1;
+                        let (qi, qj) = (i as isize + a, j as isize + b);
+                        if qi < 0 || qj < 0 || qi as usize >= n || qj as usize >= n {
+                            continue;
+                        }
+                        let q = qj as usize * n + qi as usize;
+                        if ok(q)
+                            && slope_at(q) <= r.flat_slope
+                            && (f64::from(l.e[q]) - z0).abs() * 1000.0 <= wide
+                        {
+                            flat += 1;
+                        }
+                    }
+                }
+                let share = flat as f64 / all.max(1) as f64;
+                let rings = (0..16)
+                    .filter(|&t| {
+                        let a = f64::from(t) * std::f64::consts::TAU / 16.0;
+                        (5..=ring).step_by(5).any(|s| {
+                            let qi = i as f64 + a.cos() * s as f64;
+                            let qj = j as f64 + a.sin() * s as f64;
+                            qi >= 0.0
+                                && qj >= 0.0
+                                && (qi as usize) < n
+                                && (qj as usize) < n
+                                && (f64::from(l.e[qj as usize * n + qi as usize]) - z0) * 1000.0
+                                    >= r.huge_ring_rise_m
+                        })
+                    })
+                    .count();
+                let score = share + 0.3 * rings as f64 / 16.0;
+                if best.is_none_or(|b| score > b.0) {
+                    best = Some((score, k, share));
+                }
+            }
+        }
+        best.map(|b| (b.1, b.2))
+    };
+
+    // place them, biggest then hottest first, apart from each other
     cand.sort_by(|a, b| {
-        b.2.cmp(&a.2)
-            .then(a.0.total_cmp(&b.0))
-            .then(a.1.total_cmp(&b.1))
+        b.tier
+            .cmp(&a.tier)
+            .then(b.class.cmp(&a.class))
+            .then(a.x.total_cmp(&b.x))
+            .then(a.y.total_cmp(&b.y))
     });
-    let mut taken: Vec<(f64, f64)> = Vec::new();
+    // (x, y, field radius km) of the spots placed
+    let mut taken: Vec<(f64, f64, f64)> = Vec::new();
     let mut used = vec![false; n * n];
     let mut out = Vec::new();
-    for (x, y, class, source, area_f, search) in cand {
+    for c in cand {
+        let (class, source, mut tier) = (c.class, c.source, c.tier);
         let ci = class as usize - 1;
-        let slope = class >= 4;
-        let Some(k) = floor(x, y, (r.floor_search_m / 1000.0).max(search), slope) else {
+        let slope = class >= 4 && tier <= 1;
+        let rad = (r.floor_search_m / 1000.0).max(c.search);
+        let mut site = None;
+        if tier == 3 {
+            let (hx, hy, _) = c.home.unwrap_or((c.x, c.y, 0.0));
+            let fr = r.size_m[3][0] / 2000.0;
+            match basin(hx, hy, rad, fr) {
+                Some((k, share)) if share >= r.huge_min_flat => site = Some(k),
+                // no flat ground enough around its volcano: a big field where it stood
+                _ => tier = 2,
+            }
+        }
+        let frad = if c.tier == 3 {
+            r.floor_search_m / 1000.0
+        } else {
+            rad
+        };
+        let site = site.or_else(|| floor(c.x, c.y, frad, slope));
+        let Some(k) = site else {
             continue;
         };
         if used[k] {
             continue;
         }
         let (px, py) = l.pos(k);
+        let u = |tag: &str| unit(inp.sd, tag, px, py);
+        let width_m = lerp(r.size_m[tier as usize], u("geo width"));
+        let field_r = if tier >= 2 { width_m / 2000.0 } else { 0.0 };
         if taken
             .iter()
-            .any(|&(tx, ty)| (tx - px).hypot(ty - py) * 1000.0 < r.min_gap_m)
+            .any(|&(tx, ty, tr)| (tx - px).hypot(ty - py) < r.min_gap_m / 1000.0 + tr + field_r)
         {
             continue;
         }
-        let u = |tag: &str| unit(inp.sd, tag, px, py);
-        let ha = lerp(r.area_ha[ci], u("geo area")) * area_f;
-        let cells_want = ((ha / (CELL_KM * CELL_KM * 100.0)).round() as usize).max(1);
-        let cells: Vec<usize> = spread(k, cells_want, r.floor_rise_m[ci], slope)
-            .into_iter()
-            .filter(|&q| !used[q])
-            .collect();
+        let disc = |w_m: f64| std::f64::consts::PI * (w_m / 2000.0 / CELL_KM).powi(2);
+        let cells: Vec<usize> = if tier <= 1 {
+            spread(
+                k,
+                (disc(width_m).round() as usize).max(1),
+                r.floor_rise_m[ci],
+                slope,
+            )
+        } else {
+            // big and extra big fields: patches scattered over their disc, on flat ground
+            // near their own level
+            let want = (disc(width_m) * r.fill[tier as usize]).round() as usize;
+            let rc = width_m / 2000.0 / CELL_KM;
+            let wide = r.wide_rise_m[tier as usize - 2];
+            let z0 = f64::from(l.e[k]);
+            let (kx, ky) = ((k % n) as f64, (k / n) as f64);
+            let mut seeds: Vec<(f64, usize)> = Vec::new();
+            let rci = rc.ceil() as usize;
+            for j in ((k / n).saturating_sub(rci)..=(k / n + rci).min(n - 1)).step_by(2) {
+                for i in ((k % n).saturating_sub(rci)..=(k % n + rci).min(n - 1)).step_by(2) {
+                    let q = j * n + i;
+                    if (i as f64 - kx).hypot(j as f64 - ky) <= rc
+                        && ok(q)
+                        && !used[q]
+                        && slope_at(q) <= r.patch_slope[tier as usize - 2]
+                        && (f64::from(l.e[q]) - z0).abs() * 1000.0 <= wide
+                    {
+                        let (qx, qy) = l.pos(q);
+                        seeds.push((unit(inp.sd, "geo patch", qx, qy), q));
+                    }
+                }
+            }
+            seeds.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut set = std::collections::HashSet::new();
+            let mut centres: Vec<(f64, f64, f64)> = Vec::new();
+            for q in std::iter::once(k).chain(seeds.into_iter().map(|s| s.1)) {
+                if set.len() >= want {
+                    break;
+                }
+                let (qx, qy) = ((q % n) as f64, (q / n) as f64);
+                let (gx, gy) = l.pos(q);
+                let pw = lerp(r.patch_m, unit(inp.sd, "geo patch w", gx, gy));
+                let pr = pw / 2000.0 / CELL_KM;
+                if set.contains(&q)
+                    || centres
+                        .iter()
+                        .any(|&(cx, cy, cr)| (cx - qx).hypot(cy - qy) < (cr + pr) * 0.8)
+                {
+                    continue;
+                }
+                centres.push((qx, qy, pr));
+                set.extend(spread(
+                    q,
+                    (disc(pw).round() as usize).max(1),
+                    r.floor_rise_m[ci],
+                    false,
+                ));
+            }
+            let mut v: Vec<usize> = set.into_iter().collect();
+            v.sort_unstable();
+            v
+        }
+        .into_iter()
+        .filter(|&q| !used[q])
+        .collect();
         for &q in &cells {
             used[q] = true;
         }
-        taken.push((px, py));
+        taken.push((px, py, field_r));
         let rock = (inp.rock_at)(px, py);
         let temp = lerp(r.temp[ci], u("geo temp"));
         let area = cells.len() as f64 * CELL_KM * CELL_KM * 100.0;
@@ -306,7 +535,7 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             per_ha(r.pools_per_ha, "geo pools").max(1)
         };
         let geysers = if class == 3 && volcanic {
-            (u("geo geysers") * (r.geysers_max + 1) as f64) as usize
+            (u("geo geysers") * (r.geysers_max * [1, 1, 2, 4][tier as usize] + 1) as f64) as usize
         } else {
             0
         };
@@ -364,6 +593,7 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             class,
             temp,
             source,
+            size: tier,
             cells,
             pools,
             geysers,
@@ -417,6 +647,7 @@ mod tests {
             gn: 2,
             gkm: 1.2,
             rift: false,
+            world_key: 0.0,
             rock_at: &|_, _| 3,
             inside: &|_| true,
             blocked: &none,
