@@ -10,6 +10,7 @@
 pub mod canyons;
 pub mod caves;
 pub mod cliffs;
+pub mod geothermal;
 pub mod glaciers;
 pub mod land;
 pub mod par;
@@ -929,6 +930,7 @@ pub fn index(
 
     // canyons and gorges (slice 2): their cells are closed to caves (PL5)
     let mut closed = vec![false; n * n];
+    let mut bed = vec![false; n * n];
     {
         let sd = t.sd;
         let g = &t.g;
@@ -970,6 +972,14 @@ pub fn index(
             gorge_ids.push((go.spans.clone(), id));
         }
         for c in &cs {
+            for &(li, a, z) in &c.spans {
+                for q in &l.lines[li][a..=z] {
+                    let (i, j) = ((q.x / ck) as usize, (q.y / ck) as usize);
+                    if i < n && j < n {
+                        bed[j * n + i] = true;
+                    }
+                }
+            }
             let (hp, hz) = head(&c.spans);
             let water = ["dry", "seasonal", "wet"][c.water as usize];
             let id = b.add(
@@ -1021,6 +1031,7 @@ pub fn index(
 
     // caves, springs, lava tubes and shelters (slice 2)
     let cave_area: [f64; 4];
+    let mut blocked = vec![false; n * n];
     {
         let g = &t.g;
         let gn = g.n;
@@ -1194,6 +1205,121 @@ pub fn index(
             b.m(id, "height", sh.height.round());
         }
         cave_area = cv.area;
+        // no geothermal spot on a cave entrance or a fall (within 40 m)
+        let mut block_at = |k: usize| {
+            let (x, y) = (k % n, k / n);
+            for j in y.saturating_sub(2)..=(y + 2).min(n - 1) {
+                for i in x.saturating_sub(2)..=(x + 2).min(n - 1) {
+                    blocked[j * n + i] = true;
+                }
+            }
+        };
+        for en in &cv.entrances {
+            block_at(en.k);
+        }
+        for fl in &l.falls {
+            for p in [fl.lip, fl.foot] {
+                let (i, j) = (
+                    ((p.0 / ck) as usize).min(n - 1),
+                    ((p.1 / ck) as usize).min(n - 1),
+                );
+                block_at(j * n + i);
+            }
+        }
+    }
+
+    // geothermal spots (slice 3; GT1, GT2, PL6)
+    {
+        let g = &t.g;
+        let sd = t.sd;
+        let rock_at = |x: f64, y: f64| crate::worldgen::geology::rock_at(g, x, y, sd);
+        let inp = geothermal::Input {
+            vents: &g.volc.vents,
+            front: &g.front,
+            gn: g.n,
+            gkm: g.m / 1000.0,
+            rift: t.settings.setting == Some(crate::worldgen::world::Setting::Rift),
+            rock_at: &rock_at,
+            inside: &inside,
+            blocked: &blocked,
+            canyon: &closed,
+            bed: &bed,
+            cmask: &cmask,
+            sd,
+        };
+        let spots = geothermal::find(&l, &r.geothermal, &inp);
+        clock.tick("geothermal");
+        let names = [
+            "",
+            "warm springs",
+            "hot springs",
+            "boiling field",
+            "fuming field",
+            "acid field",
+        ];
+        let rock_name =
+            |q: u8| ["crystalline", "limestone", "soft rock", "volcanic"][q.min(3) as usize];
+        let ha = ck * ck * 100.0;
+        for sp in &spots {
+            let area = sp.cells.len() as f64 * ha;
+            let mut parts = vec![format!("{:.0} °C", sp.temp), format!("{area:.1} ha")];
+            for (v, what) in [
+                (sp.pools, "pools"),
+                (sp.geysers, "geysers"),
+                (sp.mud_pots, "mud pots"),
+                (sp.fumaroles, "fumaroles"),
+                (sp.gas_hollows, "gas hollows"),
+            ] {
+                if v > 0 {
+                    parts.push(format!("{v} {what}"));
+                }
+            }
+            if sp.terraces {
+                parts.push("travertine terraces".into());
+            }
+            if sp.crust {
+                parts.push("sinter crust".into());
+            }
+            if let Some(w) = sp.warm {
+                parts.push(format!("a warm stream for {:.0} m", w.3));
+            }
+            let id = b.add(
+                "geothermal",
+                l.pos(sp.k),
+                h(sp.k),
+                format!(
+                    "{} (class {}) on {} by {}: {}",
+                    names[sp.class as usize],
+                    sp.class,
+                    rock_name(sp.rock),
+                    match sp.source {
+                        "vent" => "a vent",
+                        "caldera" => "a caldera floor",
+                        "extinct vent" => "an extinct vent",
+                        _ => "a deep fault",
+                    },
+                    parts.join(", ")
+                ),
+            );
+            b.m(id, "class", f64::from(sp.class));
+            b.m(id, "temp", sp.temp);
+            b.m(id, "area_ha", area);
+            b.m(id, "pools", sp.pools as f64);
+            b.m(id, "geysers", sp.geysers as f64);
+            b.m(id, "mud_pots", sp.mud_pots as f64);
+            b.m(id, "fumaroles", sp.fumaroles as f64);
+            b.m(id, "gas_hollows", sp.gas_hollows as f64);
+            b.m(id, "terraces", f64::from(u8::from(sp.terraces)));
+            b.m(id, "crust", f64::from(u8::from(sp.crust)));
+            b.m(id, "rock", f64::from(sp.rock));
+            b.m(id, "fault", f64::from(u8::from(sp.source == "fault")));
+            if let Some((li, a, z, len)) = sp.warm {
+                b.m(id, "warm_stream", len);
+                b.places[id].line =
+                    vec![l.lines[li][a..=z].iter().map(|q| pt((q.x, q.y))).collect()];
+            }
+            b.zone(id, &sp.cells);
+        }
     }
 
     // nothing in the map-edge tiles: drop the places that sit, start, end or run there, and
@@ -1267,6 +1393,14 @@ pub fn index(
         ("largest glacier", "glacier", &mv("area_ha"), "ha"),
         ("longest glacier", "glacier", &mv("length_km"), "km"),
         ("longest canyon", "canyon", &mv("length"), "m"),
+        ("hottest geothermal spot", "geothermal", &mv("temp"), "°C"),
+        (
+            "largest geothermal field",
+            "geothermal",
+            &mv("area_ha"),
+            "ha",
+        ),
+        ("longest warm stream", "geothermal", &mv("warm_stream"), "m"),
         ("deepest canyon", "canyon", &mv("wall_max"), "m"),
         ("hardest canyon", "canyon", &mv("grade"), "grade"),
         ("longest gorge", "gorge", &mv("length"), "m"),
@@ -1345,6 +1479,7 @@ pub fn index(
             "cave network" if p.m["through"] > 0.5 => Some("cave network through".to_string()),
             "cave network" => Some("cave network blind".to_string()),
             "spring" if p.m["on_map"] < 0.5 => Some("spring placed".to_string()),
+            "geothermal" => Some(format!("geothermal class {}", p.m["class"])),
             "canyon" => Some(format!(
                 "canyon {}",
                 ["dry", "seasonal", "wet"][p.m["water"] as usize]

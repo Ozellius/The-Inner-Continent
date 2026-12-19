@@ -20,6 +20,7 @@ pub struct Rules {
     pub cave: Cave,
     pub canyon: Canyon,
     pub glacier: Glacier,
+    pub geothermal: Geothermal,
 }
 
 /// The ring of map-edge tiles that cannot be entered (user, 18 Dec).
@@ -205,6 +206,40 @@ pub struct Glacier {
     pub min_area_ha: f64,
     pub snout_join_m: f64,
     pub merge_below_ha: f64,
+}
+
+/// Geothermal spots (slice 3; GT1, GT2, PL6).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Geothermal {
+    pub active_spots: [f64; 2],
+    pub dormant_spots: [f64; 2],
+    pub ref_radius_km: f64,
+    pub extinct_share: f64,
+    pub reach_r: f64,
+    pub class_dist: [f64; 3],
+    pub acid_share: f64,
+    pub dormant_shift: u8,
+    pub dormant_max_class: u8,
+    pub basin_area: f64,
+    pub basin_search_r: f64,
+    pub fault_front_km: f64,
+    pub fault_min_width: f64,
+    pub fault_share: f64,
+    pub fault_hot_share: f64,
+    pub rift_factor: f64,
+    pub floor_search_m: f64,
+    pub min_gap_m: f64,
+    pub area_ha: [[f64; 2]; 5],
+    pub floor_rise_m: [f64; 5],
+    pub compact: f64,
+    pub temp: [[f64; 2]; 5],
+    pub pools_per_ha: f64,
+    pub mud_per_ha: f64,
+    pub fumaroles_per_ha: f64,
+    pub geysers_max: usize,
+    pub warm_min_width: f64,
+    pub warm_until: f64,
+    pub cool_per_km: f64,
 }
 
 /// The rules built into the program.
