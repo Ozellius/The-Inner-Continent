@@ -298,6 +298,8 @@
  "match_dir_deg": 40,
  "clear_ratio": 2.0,
  "remains_min": 6,
+ "ice_clear_km": 0.15,
+ "moraine_km": 0.8,
  "match_time": [
   0.5,
   1.8

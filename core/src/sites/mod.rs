@@ -1358,6 +1358,12 @@ pub fn index(
                 .bytes()
                 .fold(0.0, |a: f64, c| (a * 31.0 + f64::from(c)) % 1e6),
             inside: &inside,
+            ice_km: &|x, y| t.lf.cold.ice_dist(&t.g, x, y),
+            on_ice: &|x, y, e| {
+                crate::worldgen::cold::at(&t.lf.cold, &t.g, x, y, e, 0.0, || 0.0).ice > 0
+                    || crate::worldgen::cold::tundra(&t.lf.cold, &t.g, x, y).2
+                        == crate::worldgen::cold::SNOWBED
+            },
         };
         let outs = traces::find(&l, &mut b.places, &tr, &inp)?;
         for o in outs {

@@ -75,6 +75,8 @@ pub struct Rules {
     pub match_dir_deg: f64,
     pub clear_ratio: f64,
     pub remains_min: usize,
+    pub ice_clear_km: f64,
+    pub moraine_km: f64,
     pub match_time: [f64; 2],
     pub large_lake_ha: f64,
     pub landing_walk_km: f64,
@@ -140,6 +142,10 @@ pub struct Input<'a> {
     /// Whole world code, so worlds that share a seed still draw apart.
     pub world_key: f64,
     pub inside: &'a dyn Fn(usize) -> bool,
+    /// Distance to today's ice, km.
+    pub ice_km: &'a dyn Fn(f64, f64) -> f64,
+    /// Whether the map draws ice at (x, y) with ground height e (km).
+    pub on_ice: &'a dyn Fn(f64, f64, f64) -> bool,
 }
 
 /// A place made here, for the index.
@@ -363,7 +369,6 @@ pub fn find(l: &Land, places: &mut [Place], r: &Rules, inp: &Input) -> Result<Ve
     let u = |tag: &str, a: f64, b: f64| unit(sd, tag, a + wk, b);
     let n = l.side;
     let side_km = n as f64 * CELL_KM;
-    let moraine = super::land::ground_index("moraine")?;
 
     // caves with a sump (user, 19 Dec): many caves that carry water
     for p in places.iter_mut() {
@@ -536,8 +541,14 @@ pub fn find(l: &Land, places: &mut [Place], r: &Rules, inp: &Input) -> Result<Ve
         let k = centre(g);
         let sl = slope(g);
         let b = biome(x, y);
-        let gentle = sl < r.gentle_slope && l.water[k] == DRY;
-        if l.ground[k] == moraine && sl < 0.3 {
+        // (no camp, meadow or landing on ice; moraines lie just beyond it)
+        let id = (inp.ice_km)(x, y);
+        let cold = l.ground[k] == 3
+            || id < r.ice_clear_km
+            || (id < 1.0 && (inp.on_ice)(x, y, f64::from(l.e[k])));
+
+        let gentle = sl < r.gentle_slope && l.water[k] == DRY && !cold;
+        if !cold && id < r.moraine_km && sl < 0.3 {
             push("moraine", x, y);
         }
         if sea_d[g] == 1 {
@@ -555,7 +566,7 @@ pub fn find(l: &Land, places: &mut [Place], r: &Rules, inp: &Input) -> Result<Ve
                 push("cove", x, y);
             }
         }
-        if gr.river[g] >= r.river_width_m && sl < 0.3 {
+        if gr.river[g] >= r.river_width_m && sl < 0.3 && !cold {
             push("river_camp", x, y);
         }
         if (r.crossing_width_m[0]..=r.crossing_width_m[1]).contains(&gr.river[g]) {
