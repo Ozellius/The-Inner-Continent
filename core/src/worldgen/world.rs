@@ -471,6 +471,7 @@ fn fronts_rain(
     n: usize,
     kmpp: f64,
     inland_k: f64,
+    r5: Option<&v2::Rain5>,
 ) -> (Vec<f64>, Vec<f64>) {
     let (mut m, mut mi) = (vec![0.0f64; n * n], vec![0.0f64; n * n]);
     for f in fronts {
@@ -478,7 +479,7 @@ fn fronts_rain(
             let b = (f.from_deg + turn).to_radians();
             // it blows away from where it comes from (x east, y south)
             let (ax, ay) = (-b.sin(), b.cos());
-            let (mf, u) = super::v2::moisture_dir(e, sea, n, kmpp, ax, ay, 0.85);
+            let (mf, u) = super::v2::moisture_dirv(e, sea, n, kmpp, ax, ay, 0.85, r5);
             for k in 0..n * n {
                 m[k] += f.share * w * mf[k];
                 mi[k] += f.share * w * mf[k] * (1.0 - inland_k * u[k]);
@@ -503,6 +504,11 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     // direction or a position (strike, volcanoes, trend) is turned back at the end. The wind
     // and the rain are worked on the map itself, so they keep their own directions.
     let v4 = ws.version >= 4;
+    // generator v5 (user, 20 Dec): two layers of air, held water capped by height, the
+    // wettest band part way up the slopes, air slipping round peaks and through gaps
+    // (`v2::Rain5`); the rain no longer grows with height by itself
+    let r5 = (ws.version >= 5).then(|| v2::Rain5::new(ws.t0, sd));
+    let alt = |e2: f64| if r5.is_some() { 1.0 } else { 1.0 + 0.5 * e2 };
     let mut rnd5 = Stream::new(sd + 3454.0);
     let real_sides: Vec<u8> = [SEA_W, SEA_N, SEA_E, SEA_S]
         .into_iter()
@@ -1692,12 +1698,19 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         // the climate at the edge, estimated as the rain and temperature below will be
         // (on the ground before erosion): streams come in only where the land beyond is wet
         let wind0 = if v2 {
-            v2::moisture_q(&e_grid, &sea, n, kmpp, if v4 { 0.85 } else { 1.0 })
+            v2::moisture_qv(
+                &e_grid,
+                &sea,
+                n,
+                kmpp,
+                if v4 { 0.85 } else { 1.0 },
+                r5.as_ref(),
+            )
         } else {
             vec![1.0; nn]
         };
         let fr0 = (!ws.fronts.is_empty())
-            .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).1);
+            .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k, r5.as_ref()).1);
         let runoff = |k: usize| {
             let (x2, y2) = (((k % n) as f64 + 0.5) * kmpp, ((k / n) as f64 + 0.5) * kmpp);
             let e2 = f64::from(e_grid[k]).max(0.0);
@@ -1710,8 +1723,8 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * 2.0,
             );
             let p = match &fr0 {
-                Some(fr) => ws.p0 * reg * (1.0 + 0.5 * e2) * fr[k],
-                None => ws.p0 * reg * (1.0 + 0.5 * e2) * wind0[k] * (1.0 - inland_k * x2 / s),
+                Some(fr) => ws.p0 * reg * alt(e2) * fr[k],
+                None => ws.p0 * reg * alt(e2) * wind0[k] * (1.0 - inland_k * x2 / s),
             };
             let t = ws.t0 + lat * (y2 / s - 0.5) - 6.5 * e2;
             super::global::runoff_m(p, t)
@@ -1756,12 +1769,19 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     };
     if v2 {
         let wind = if ws.fronts.is_empty() {
-            v2::moisture_q(&e_grid, &sea, n, kmpp, if v4 { 0.85 } else { 1.0 })
+            v2::moisture_qv(
+                &e_grid,
+                &sea,
+                n,
+                kmpp,
+                if v4 { 0.85 } else { 1.0 },
+                r5.as_ref(),
+            )
         } else {
-            fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).0
+            fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k, r5.as_ref()).0
         };
         let rain: Vec<f64> = (0..nn)
-            .map(|k| wind[k] * (1.0 + 0.5 * f64::from(e_grid[k]).max(0.0)))
+            .map(|k| wind[k] * alt(f64::from(e_grid[k]).max(0.0)))
             .collect();
         let soft: Vec<f64> = geo_lith.iter().map(|&l| v2::erodibility(l)).collect();
         // their water in the erosion's units (km² × the land's mean rain index)
@@ -1819,13 +1839,20 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     // behind a crest is dry; the air takes moisture back slowly over land, fast over sea.
     // The shadow's length therefore grows with the height of the range. Smoothed across rows.
     let rain_v2 = if v2 {
-        v2::moisture_q(&e_grid, &sea, n, kmpp, if v4 { 0.85 } else { 1.0 })
+        v2::moisture_qv(
+            &e_grid,
+            &sea,
+            n,
+            kmpp,
+            if v4 { 0.85 } else { 1.0 },
+            r5.as_ref(),
+        )
     } else {
         Vec::new()
     };
     // with rain fronts (F): their rain, the drying inland already in
     let rain_f = (v2 && !ws.fronts.is_empty())
-        .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).1);
+        .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k, r5.as_ref()).1);
     for j in 0..n {
         let mut trail: std::collections::VecDeque<f64> = std::collections::VecDeque::new();
         for i in 0..n {
@@ -1848,9 +1875,9 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * 2.0,
             );
             p_grid[k] = if let Some(rf) = &rain_f {
-                (ws.p0 * reg * (1.0 + 0.5 * e2) * rf[k]) as f32
+                (ws.p0 * reg * alt(e2) * rf[k]) as f32
             } else if v2 {
-                (ws.p0 * reg * (1.0 + 0.5 * e2) * rain_v2[k] * (1.0 - inland_k * x2 / s)) as f32
+                (ws.p0 * reg * alt(e2) * rain_v2[k] * (1.0 - inland_k * x2 / s)) as f32
             } else {
                 (ws.p0 * reg * (1.0 + 0.5 * e2) / (1.0 + 0.9 * shadow) * (1.0 - inland_k * x2 / s))
                     as f32

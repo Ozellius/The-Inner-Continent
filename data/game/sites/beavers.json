@@ -1,0 +1,19 @@
+{
+  "_about": "Beaver dams and ponds (slice 5; GC7, PL13). A dam stands on a small stream that flows all year and runs gently through forest country, in temperate lowland forest (collection biome 2) and boreal forest (3): user's rule, 20 Dec: a catchment of 0.5 to 15 km² (kept as a channel width_m wide: the width follows the discharge), under max_slope of slope over slope_m metres, at least min_forest of forest within forest_m metres, one dam system every spacing_km of such stream, chain_share of them in chains of up to chain_max dams. A dam height_m high holds its pond up to its crest: the ground upstream lower than the crest floods, within reach_m of the dam, between min_cells cells of 20 m and max_pond_ha (a lower dam is tried if the pond would be bigger); the dam must close the valley within max_dam_m. At most max_per_km dams per km of map width (user, 20 Dec: 50 on a 100 km world); beyond it whole dam systems are dropped at random. Ground up to marsh_m above the water around the pond is drawn as marsh. A dam is a crossing; a pond is water and marsh. Dams breaking and ponds emptying belong to the live world, later (user, 20 Dec). Values Proposed except the user's rule.",
+  "width_m": [1.1, 6.0],
+  "max_slope": 0.03,
+  "slope_m": 200,
+  "biomes": ["temperate", "taiga"],
+  "min_forest": 0.3,
+  "forest_m": 100,
+  "spacing_km": [2.0, 5.0],
+  "height_m": [0.8, 2.0],
+  "chain_share": 0.35,
+  "chain_max": 4,
+  "reach_m": 400,
+  "max_pond_ha": 4.0,
+  "min_cells": 3,
+  "marsh_m": 0.5,
+  "max_dam_m": 80,
+  "max_per_km": 0.5
+}

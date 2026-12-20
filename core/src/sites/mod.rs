@@ -7,9 +7,11 @@
 //! and rock shelters. The code sits
 //! outside `worldgen`, so changing it keeps the saved worlds and bakes valid.
 
+pub mod beavers;
 pub mod canyons;
 pub mod caves;
 pub mod cliffs;
+pub mod finds;
 pub mod geothermal;
 pub mod glaciers;
 pub mod land;
@@ -17,7 +19,9 @@ pub mod par;
 pub mod peaks;
 pub mod ridges;
 pub mod rules;
+pub mod specials;
 pub mod traces;
+pub mod trails;
 pub mod walls;
 pub mod water;
 
@@ -72,6 +76,19 @@ pub struct Index {
     pub counts: BTreeMap<String, usize>,
     pub records: Vec<Record>,
     pub places: Vec<Place>,
+    /// Every crystal and fossil of the collection lists and what became of it here (CF2):
+    /// placed, revealed by an event, absent (and why) or waiting for its special place.
+    pub finds: Vec<FindRow>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct FindRow {
+    pub id: String,
+    pub name: String,
+    pub collection: String,
+    pub rarity: String,
+    pub status: &'static str,
+    pub why: String,
 }
 
 fn seed(sd: f64, kind: &str, x: f64, y: f64) -> u64 {
@@ -1389,6 +1406,269 @@ pub fn index(
         clock.tick("traces");
     }
 
+    // animal trails (slice 5, AT1 to AT4): a fixed network, hidden in play until found
+    {
+        let ar = trails::load()?;
+        let cols: Vec<(f64, f64)> = b
+            .places
+            .iter()
+            .filter(|p| p.kind == "col")
+            .map(|p| (p.x, p.y))
+            .collect();
+        let on_ice = |x: f64, y: f64, e: f64| {
+            crate::worldgen::cold::at(&t.lf.cold, &t.g, x, y, e, 0.0, || 0.0).ice > 0
+        };
+        for tr in trails::find(&l, &ar, t.sd, &inside, &on_ice, &cols) {
+            let [x, y] = tr.line[tr.line.len() / 2];
+            let (x, y) = (f64::from(x), f64::from(y));
+            let k = l.k(
+                ((x / ck) as usize).min(n - 1),
+                ((y / ck) as usize).min(n - 1),
+            );
+            let id = b.add(
+                "animal trail",
+                (x, y),
+                h(k),
+                "a trail of the fixed network, hidden until found (AT1, AT2)".to_string(),
+            );
+            b.m(id, "km", tr.km);
+            b.m(id, "herd", f64::from(u8::from(tr.herd)));
+            b.places[id].line = vec![tr.line];
+        }
+        clock.tick("trails");
+    }
+
+    // beaver dams and ponds (slice 5, GC7, PL13): on small streams of the forest country
+    {
+        let br = beavers::load()?;
+        let probe: std::cell::OnceCell<Option<land::Probe>> = std::cell::OnceCell::new();
+        let forest = |x: f64, y: f64, rad: f64| {
+            probe
+                .get_or_init(|| land::Probe::new(t, code, bake).ok())
+                .as_ref()
+                .map_or(1.0, |p| p.forest(x, y, rad))
+        };
+        let ha = ck * ck * 100.0;
+        for chain in beavers::find(&l, &br, t.sd, &inside, &forest) {
+            let nc = chain.len();
+            let mut ids = Vec::new();
+            for (ci, d) in chain.iter().enumerate() {
+                let k = l.k(
+                    ((d.x / ck) as usize).min(n - 1),
+                    ((d.y / ck) as usize).min(n - 1),
+                );
+                let area = d.pond.len() as f64 * ha;
+                let place = if nc > 1 {
+                    format!(", dam {} of a chain of {nc} (from downstream)", ci + 1)
+                } else {
+                    String::new()
+                };
+                let id = b.add(
+                    "beaver dam",
+                    (d.x, d.y),
+                    h(k),
+                    format!(
+                        "beaver dam {:.1} m high and {:.0} m long across a {:.1} m stream, holding a pond of {:.2} ha{place}",
+                        d.height_m, d.length_m, d.stream_m, area
+                    ),
+                );
+                b.m(id, "height_m", d.height_m);
+                b.m(id, "length_m", d.length_m);
+                b.m(id, "stream_m", d.stream_m);
+                b.m(id, "pond_ha", area);
+                b.m(id, "level_m", d.level_m);
+                b.m(id, "chain", nc as f64);
+                b.places[id].line = vec![d.crest.to_vec()];
+                b.ground(id, &d.pond);
+                ids.push(id);
+            }
+            for w in ids.windows(2) {
+                b.places[w[0]].links.push(w[1] as u32);
+                b.places[w[1]].links.push(w[0] as u32);
+            }
+        }
+        clock.tick("beaver dams");
+    }
+
+    // crystal and fossil spots (slice 5; CF2, CF2a)
+    let mut find_rows = Vec::new();
+    {
+        let fr = finds::load()?;
+        let sd = t.sd;
+        let g = &t.g;
+        let rock_at = |x: f64, y: f64| crate::worldgen::geology::rock_at(g, x, y, sd);
+        let of = |kinds: &[&str]| -> Vec<(f64, f64)> {
+            b.places
+                .iter()
+                .filter(|p| kinds.contains(&p.kind))
+                .map(|p| (p.x, p.y))
+                .collect()
+        };
+        let caves = of(&["cave", "cave network", "lava tube", "shelter"]);
+        let vents = of(&["geothermal"]);
+        let rank = |r: &str| match r {
+            "Common" => 1.0,
+            "Uncommon" => 2.0,
+            "Rare" => 3.0,
+            "Very rare" => 4.0,
+            _ => 5.0,
+        };
+        for f in finds::find(&l, g, &fr, sd, &rock_at, &inside, &caves, &vents)? {
+            let e = &f.entry;
+            let kind = if f.fossil { "fossil" } else { "crystal" };
+            let num = e.id[3..].parse::<f64>().unwrap_or(0.0);
+            let (status, why) = match &f.outcome {
+                finds::Outcome::Placed { x, y, spot } => {
+                    let k = l.k(
+                        ((x / ck) as usize).min(n - 1),
+                        ((y / ck) as usize).min(n - 1),
+                    );
+                    let why = format!(
+                        "{} {} ({}, {}): {}; on {} ground, at a {spot} spot",
+                        e.id, e.name, e.collection, e.rarity, e.where_exposed, f.host
+                    );
+                    let id = b.add(kind, (*x, *y), h(k), why.clone());
+                    b.m(id, "entry", num);
+                    b.m(id, "rarity", rank(&e.rarity));
+                    ("placed", why)
+                }
+                finds::Outcome::Event {
+                    event,
+                    x,
+                    y,
+                    cells,
+                    spot,
+                } => {
+                    let k = l.k(
+                        ((x / ck) as usize).min(n - 1),
+                        ((y / ck) as usize).min(n - 1),
+                    );
+                    let why = format!(
+                        "{} {} ({}, {}): {}; revealed only by a {event}, on {} ground at a {spot} spot: {} spots of 100 m where it can happen, {:.0} % chance per {event} there",
+                        e.id,
+                        e.name,
+                        e.collection,
+                        e.rarity,
+                        e.where_exposed,
+                        f.host,
+                        cells.len(),
+                        fr.event_chance * 100.0
+                    );
+                    let id = b.add("fossil reveal zone", (*x, *y), h(k), why.clone());
+                    b.m(id, "entry", num);
+                    b.m(id, "rarity", rank(&e.rarity));
+                    b.m(id, "spots", cells.len() as f64);
+                    b.m(id, "chance", fr.event_chance);
+                    b.zone(id, cells);
+                    ("event", why)
+                }
+                finds::Outcome::Absent(w) => ("absent", w.clone()),
+                finds::Outcome::Unique => ("unique", "tied to a special place (later)".to_string()),
+            };
+            find_rows.push(FindRow {
+                id: e.id.clone(),
+                name: e.name.clone(),
+                collection: e.collection.clone(),
+                rarity: e.rarity.clone(),
+                status,
+                why,
+            });
+        }
+        clock.tick("crystals and fossils");
+    }
+
+    // special places, natural rarities, and the oldest trees (slice 5); then the homes of the
+    // unique crystals and fossil (accepted proposal, 20 Dec)
+    {
+        let sr = specials::load()?;
+        let sd = t.sd;
+        let g = &t.g;
+        let rock_at = |x: f64, y: f64| crate::worldgen::geology::rock_at(g, x, y, sd);
+        let probe: std::cell::OnceCell<Option<land::Probe>> = std::cell::OnceCell::new();
+        let forest = |x: f64, y: f64, rad: f64| {
+            probe
+                .get_or_init(|| land::Probe::new(t, code, bake).ok())
+                .as_ref()
+                .map_or(0.0, |p| p.forest(x, y, rad))
+        };
+        let holes: Vec<(f64, f64)> = b
+            .places
+            .iter()
+            .filter(|p| p.kind == "cave" && p.why.starts_with("swallow hole"))
+            .map(|p| (p.x, p.y))
+            .collect();
+        let inp = specials::Inputs {
+            l: &l,
+            g,
+            lf: &t.lf,
+            lakes: &lk,
+            sd,
+            salt: (seed(sd, code, 0.0, 0.0) % 1_000_003) as f64 / 1_000_003.0 * 1000.0,
+            rock_at: &rock_at,
+            inside: &inside,
+            holes,
+            forest: &forest,
+        };
+        let mut homes: Vec<(&'static str, u8, f64, f64)> = Vec::new();
+        for sp in specials::find(&inp, &sr) {
+            let k = l.k(
+                ((sp.x / ck) as usize).min(n - 1),
+                ((sp.y / ck) as usize).min(n - 1),
+            );
+            let id = b.add(sp.kind, (sp.x, sp.y), h(k), sp.why);
+            for (name, v) in sp.m {
+                b.m(id, name, v);
+            }
+            b.places[id].line = sp.line;
+            b.places[id].marks = sp.marks;
+            b.ground(id, &sp.zone);
+            homes.push((sp.kind, sp.rank, sp.x, sp.y));
+        }
+        clock.tick("special places");
+        // the uniques: the Listening Stone in an arch, the geode in a fissure, the Sleeper in
+        // the cave at the foot of a waterfall into a hole; else the rarest special place there is
+        let mut taken: Vec<usize> = Vec::new();
+        for row in find_rows.iter_mut().filter(|r| r.status == "unique") {
+            let want = match row.id.as_str() {
+                "CR-049" => "natural arch",
+                "CR-050" => "open fissure",
+                _ => "waterfall into a hole",
+            };
+            let free = |i: &usize| !taken.contains(i);
+            let home = (0..homes.len())
+                .filter(free)
+                .find(|&i| homes[i].0 == want)
+                .or_else(|| {
+                    (0..homes.len())
+                        .filter(free)
+                        .filter(|&i| homes[i].1 < 12)
+                        .min_by_key(|&i| homes[i].1)
+                });
+            let Some(i) = home else {
+                row.status = "absent";
+                row.why = "no special place in this world to hold it".to_string();
+                continue;
+            };
+            taken.push(i);
+            let (hk, _, x, y) = homes[i];
+            let kind = if row.id.starts_with("FS") {
+                "fossil"
+            } else {
+                "crystal"
+            };
+            let why = format!("{} {} (Unique): kept in the {hk} here", row.id, row.name);
+            let k = l.k(
+                ((x / ck) as usize).min(n - 1),
+                ((y / ck) as usize).min(n - 1),
+            );
+            let id = b.add(kind, (x, y), h(k), why.clone());
+            b.m(id, "entry", row.id[3..].parse::<f64>().unwrap_or(0.0));
+            b.m(id, "rarity", 5.0);
+            row.status = "placed";
+            row.why = why;
+        }
+    }
+
     // nothing in the map-edge tiles: drop the places that sit, start, end or run there, and
     // renumber the rest
     {
@@ -1577,5 +1857,6 @@ pub fn index(
         counts,
         records,
         places: b.places,
+        finds: find_rows,
     })
 }

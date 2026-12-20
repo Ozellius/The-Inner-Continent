@@ -49,20 +49,32 @@ function knownWorld(code: unknown): WorldInfo {
 function worldgenExe(): string {
   const env = process.env.WORLDGEN_EXE;
   if (env) return env;
-  for (const dir of ["target/wip/release", "target/release"]) {
+  for (const dir of ["target/release", "target/wip/release"]) {
     const p = path.join(ROOT, dir, EXE_NAME);
     if (fs.existsSync(p)) return p;
   }
   throw new Error("no worldgen program: build it with cargo build --release --bin worldgen");
 }
 
-function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<void> {
+function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { cwd: ROOT, env: { ...process.env, ...env }, maxBuffer: 64 << 20 }, (err, _o, stderr) =>
-      err ? reject(new Error(`${path.basename(file)}: ${stderr.slice(-400) || err.message}`)) : resolve(),
+    execFile(file, args, { cwd: ROOT, env: { ...process.env, ...env }, maxBuffer: 64 << 20 }, (err, out, stderr) =>
+      err ? reject(new Error(`${path.basename(file)}: ${stderr.slice(-400) || err.message}`)) : resolve(out),
     );
   });
 }
+
+/** The world baked by `worldgen bake` (tools/sandbox/build.py), if there is one. */
+function bakeDir(code: string): string | undefined {
+  const d = path.join(ROOT, "target", "bakes", code);
+  return fs.existsSync(path.join(d, "meta.json")) ? d : undefined;
+}
+
+/** A number in a range, from the page. */
+const num = (v: unknown, lo: number, hi: number) => {
+  if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("bad number");
+  return Math.min(Math.max(v, lo), hi);
+};
 
 let detailRuns = 0;
 
@@ -73,16 +85,19 @@ function registerSandbox(): void {
     const dir = path.join(SANDBOX, w.code);
     const index: unknown = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf-8"));
     const overview = `data:image/jpeg;base64,${fs.readFileSync(path.join(dir, "overview.jpg")).toString("base64")}`;
-    return { ...w, index, overview };
+    // the rules that chose the places (data/game/sites), shown on each place's card
+    const rules: Record<string, unknown> = {};
+    for (const f of ["land_index", "traces", "trails", "beavers", "finds", "specials"]) {
+      const p = path.join(ROOT, "data", "game", "sites", `${f}.json`);
+      if (fs.existsSync(p)) rules[f] = JSON.parse(fs.readFileSync(p, "utf-8"));
+    }
+    return { ...w, index, overview, rules };
   });
   // the 20 m map of a square, drawn as the review sheets draw it (the detail pass, then the
   // map drawing of tools/parity/tiles.mjs); a few seconds to a minute
   ipcMain.handle("sandbox:detail", async (_e, code: unknown, x0: unknown, y0: unknown, km: unknown) => {
     const w = knownWorld(code);
-    const n = (v: unknown, lo: number, hi: number) => {
-      if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("bad square");
-      return Math.min(Math.max(Math.round(v), lo), hi);
-    };
+    const n = (v: unknown, lo: number, hi: number) => Math.round(num(v, lo, hi));
     const size = n(km, 1, 6);
     const [x, y] = [n(x0, 0, Math.floor(w.km) - size), n(y0, 0, Math.floor(w.km) - size)];
     const work = path.join(SANDBOX, "_detail", String(detailRuns++));
@@ -94,7 +109,15 @@ function registerSandbox(): void {
     fs.writeFileSync(list, `${tiles} ${x} ${y} ${size}\n`);
     try {
       const exe = worldgenExe();
-      await run(exe, ["tiles-batch", w.code, list], { DETAIL: "1" });
+      // read from the baked world when there is one (fast, and the same cells the probe
+      // reads); a bake made by another version is refused: then the detail pass of the square
+      const bake = bakeDir(w.code);
+      try {
+        if (!bake) throw new Error("no bake");
+        await run(exe, ["tiles-batch", w.code, list], { BAKE: bake });
+      } catch {
+        await run(exe, ["tiles-batch", w.code, list], { DETAIL: "1" });
+      }
       await run("node", ["tools/parity/tiles.mjs", w.code, String(x), String(y), String(size), "--px=900", "--day=196"], {
         WORLDGEN_EXE: exe,
         TILES_DIR: tiles,
@@ -104,6 +127,15 @@ function registerSandbox(): void {
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
+  });
+  // what the 20 m map holds at a point (debug): the detail pass's cell and the cover, read
+  // from the baked world
+  ipcMain.handle("sandbox:probe", async (_e, code: unknown, x: unknown, y: unknown) => {
+    const w = knownWorld(code);
+    const bake = bakeDir(w.code);
+    if (!bake) throw new Error("this world has no bake: run py tools/sandbox/build.py");
+    const at = (v: unknown) => num(v, 0, w.km - 0.01).toFixed(3);
+    return run(worldgenExe(), ["probe", w.code, bake, at(x), at(y)], {});
   });
 }
 

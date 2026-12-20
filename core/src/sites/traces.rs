@@ -95,6 +95,8 @@ pub struct Rules {
     /// The walk read from a route: the least length of a step, km, and the height the ground
     /// beside the walk must rise or fall, m, for a crest or a valley floor.
     pub way_step_km: f64,
+    /// No site within this of a canyon (km), but the canyon's own and its caves.
+    pub canyon_clear_km: f64,
     pub big_peak_prominence_m: f64,
     pub big_peak_km: f64,
     pub lone_hill_prominence_m: f64,
@@ -568,12 +570,46 @@ pub fn find(l: &Land, places: &mut [Place], r: &Rules, inp: &Input) -> Result<Ve
     let vents = inp.vents;
     let crater_kind = |v: &Vent| matches!(v.kind, Kind::Cone | Kind::Caldera | Kind::Maar);
     let mut cands: HashMap<&str, Vec<Pt>> = HashMap::new();
+    // canyons (user, 19 Dec): no site down in one, unless the site is the canyon or a cave in
+    // it; gorges keep theirs (their floor is walkable)
+    let mut canyon_pts: HashMap<(i64, i64), Vec<(f64, f64)>> = HashMap::new();
+    for p in places.iter().filter(|p| p.kind == "canyon") {
+        let pts: Vec<(f64, f64)> = if p.line.is_empty() {
+            vec![(p.x, p.y)]
+        } else {
+            p.line
+                .iter()
+                .flatten()
+                .map(|q| (f64::from(q[0]), f64::from(q[1])))
+                .collect()
+        };
+        for (x, y) in pts {
+            canyon_pts
+                .entry(((x / 0.5) as i64, (y / 0.5) as i64))
+                .or_default()
+                .push((x, y));
+        }
+    }
+    let in_canyon = |x: f64, y: f64| {
+        let (bi, bj) = ((x / 0.5) as i64, (y / 0.5) as i64);
+        (-1..=1).any(|dj| {
+            (-1..=1).any(|di| {
+                canyon_pts.get(&(bi + di, bj + dj)).is_some_and(|v| {
+                    v.iter()
+                        .any(|&(qx, qy)| (qx - x).hypot(qy - y) < r.canyon_clear_km)
+                })
+            })
+        })
+    };
     let mut push = |need: &'static str, x: f64, y: f64| {
         if x.min(y) < 0.0 || x.max(y) >= side_km {
             return;
         }
         let g = gr.node(x, y);
         if !gr.walk[g] || in_empty(x, y) {
+            return;
+        }
+        if !matches!(need, "gully" | "cave_mouth" | "cave_sump") && in_canyon(x, y) {
             return;
         }
         cands.entry(need).or_default().push(Pt { x, y, g });

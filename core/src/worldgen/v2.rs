@@ -169,12 +169,28 @@ pub fn moisture(e: &[f32], sea: &[u8], n: usize, kmpp: f64) -> Vec<f64> {
 /// `moisture` for air that comes in over land carrying `q0_land` of a full load (over sea, a
 /// full load; generator v4, where the west edge may be land: 0.85, as the rain fronts).
 pub fn moisture_q(e: &[f32], sea: &[u8], n: usize, kmpp: f64, q0_land: f64) -> Vec<f64> {
+    moisture_qv(e, sea, n, kmpp, q0_land, None)
+}
+
+/// `moisture_q`, with the generator v5 air (`Rain5`) when given.
+pub fn moisture_qv(
+    e: &[f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    q0_land: f64,
+    r5: Option<&Rain5>,
+) -> Vec<f64> {
     let mut raw = vec![0f64; n * n];
-    for j in 0..n {
-        let row: Vec<f64> = (0..n).map(|i| f64::from(e[j * n + i])).collect();
-        let wet: Vec<bool> = (0..n).map(|i| sea[j * n + i] != 0).collect();
-        let q0 = if wet[0] { 1.0 } else { q0_land };
-        raw[j * n..(j + 1) * n].copy_from_slice(&moisture_row_from(&row, &wet, kmpp, q0));
+    let rows: Vec<Vec<f64>> = (0..n)
+        .map(|j| (0..n).map(|i| f64::from(e[j * n + i])).collect())
+        .collect();
+    let wets: Vec<Vec<bool>> = (0..n)
+        .map(|j| (0..n).map(|i| sea[j * n + i] != 0).collect())
+        .collect();
+    let lines = march_lines(&rows, &wets, kmpp, q0_land, r5);
+    for (j, line) in lines.iter().enumerate() {
+        raw[j * n..(j + 1) * n].copy_from_slice(line);
     }
     let rad = ((4.0 / kmpp).round() as usize).max(1);
     let out = blur_axis(&raw, n, rad, false);
@@ -195,6 +211,21 @@ pub fn moisture_dir(
     ax: f64,
     ay: f64,
     q0_land: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    moisture_dirv(e, sea, n, kmpp, ax, ay, q0_land, None)
+}
+
+/// `moisture_dir`, with the generator v5 air (`Rain5`) when given.
+#[allow(clippy::too_many_arguments)]
+pub fn moisture_dirv(
+    e: &[f32],
+    sea: &[u8],
+    n: usize,
+    kmpp: f64,
+    ax: f64,
+    ay: f64,
+    q0_land: f64,
+    r5: Option<&Rain5>,
 ) -> (Vec<f64>, Vec<f64>) {
     let side = n as f64 * kmpp;
     let corners = [(0.0, 0.0), (side, 0.0), (0.0, side), (side, side)];
@@ -225,6 +256,7 @@ pub fn moisture_dir(
             + (v((j + 1) * n + i) * (1.0 - u) + v((j + 1) * n + i + 1) * u) * w
     };
     let mut raw = vec![0.0f64; na * nc];
+    let (mut rows, mut wets) = (Vec::with_capacity(nc), Vec::with_capacity(nc));
     for j in 0..nc {
         let cc = c0 + (j as f64 + 0.5) * kmpp;
         let (mut row, mut wet) = (vec![0.0f64; na], vec![false; na]);
@@ -235,8 +267,12 @@ pub fn moisture_dir(
             row[i] = bil(&|k| f64::from(e[k]), fx, fy);
             wet[i] = sea[(fy.round() as usize) * n + fx.round() as usize] != 0;
         }
-        let q0 = if wet[0] { 1.0 } else { q0_land };
-        raw[j * na..(j + 1) * na].copy_from_slice(&moisture_row_from(&row, &wet, kmpp, q0));
+        rows.push(row);
+        wets.push(wet);
+    }
+    let lines = march_lines(&rows, &wets, kmpp, q0_land, r5);
+    for (j, line) in lines.iter().enumerate() {
+        raw[j * na..(j + 1) * na].copy_from_slice(line);
     }
     // smoothed across the lines (two box passes of about 4 km)
     let rad = ((4.0 / kmpp).round() as usize).max(1);
@@ -263,6 +299,270 @@ pub fn moisture_dir(
         u[k] = (along(x, y) - a0) / (a1 - a0);
     }
     (m, u)
+}
+
+/// Generator v5 rain (user, 20 Dec; values Proposed). The air the wind carries has two
+/// layers: a moist low layer (about two thirds of the water) and a drier upper one that only
+/// high ground lifts. Each layer holds at most what air at its height can hold, so a plateau
+/// stays dry however far the air has come; the low layer travels a little short of full, so
+/// it rains only once lifted some way (the cloud base), which puts the wettest band part way
+/// up a windward slope with drier summits above. The air goes partly around lone peaks and
+/// through gaps: it is lifted by a low reading of the ground across its way, not by the peak.
+/// Cheap (two numbers per column of air), so the live weather can run it too.
+#[derive(Clone, Copy, Debug)]
+pub struct Rain5 {
+    /// Heights scale with the climate: the wettest band sits highest in temperate worlds
+    /// (about 2 to 2.5 km), lower in the tropics (about 1.5 km) and in cold worlds.
+    pub tf: f64,
+    /// The world seed, for the slow bends of the lines of air.
+    pub sd: f64,
+    /// Lines of air mix sideways as they go (user, 20 Dec): their water spreads across the
+    /// wind, and the lines bend slowly, so a rain shadow frays and fans out downwind instead of
+    /// ending in a straight edge. Off only in the unit tests that follow single lines.
+    pub mix: bool,
+}
+
+impl Rain5 {
+    /// Share of the water in the low layer.
+    const LOW: f64 = 0.65;
+    /// Loss of what the low layer can hold, per km of lift (scaled by `tf`).
+    const K_LOW: f64 = 0.35;
+    /// The upper layer's floor, km (scaled), and its loss per km above it.
+    const H_HIGH: f64 = 1.8;
+    const K_HIGH: f64 = 0.38;
+    /// How full the low layer travels (below 1: it rains once lifted about 0.65 km).
+    const RH: f64 = 0.75;
+    /// Rain from the water a slope strips out of the air, for a full climb.
+    const ORO: f64 = 40.0;
+    /// Most extra rain a windward slope gets (× normal).
+    const ORO_MAX: f64 = 2.0;
+    /// Across the wind, how far the air looks for a way around (km), and the low reading's rank.
+    const AROUND_KM: f64 = 6.0;
+    const AROUND_RANK: f64 = 0.3;
+    /// How much of the lift follows that low reading rather than the ground itself.
+    const AROUND: f64 = 0.5;
+    /// Sideways spread of the air's water (km): after d km of travel it has spread over about
+    /// sqrt(2 × MIX_KM × d), some 8 km after 60 km.
+    const MIX_KM: f64 = 0.5;
+    /// The slow bends of the lines of air: their sideways swing (km) and its length scale (km).
+    const BEND_KM: f64 = 8.0;
+    const BEND_LEN: f64 = 30.0;
+
+    /// The v5 air for a world of sea-level mean temperature `t0` (°C).
+    pub fn new(t0: f64, sd: f64) -> Self {
+        Rain5 {
+            tf: (1.25 - 0.03 * (t0 - 10.0).abs()).clamp(0.7, 1.25),
+            sd,
+            mix: true,
+        }
+    }
+
+    /// What the low layer can hold at height `a` (km), 1 at sea level.
+    fn cap_low(&self, a: f64) -> f64 {
+        exp(-Self::K_LOW * a.max(0.0) / self.tf)
+    }
+
+    /// What the upper layer can hold at height `a` (km).
+    fn cap_high(&self, a: f64) -> f64 {
+        exp(-Self::K_HIGH * (a.max(0.0) / self.tf - Self::H_HIGH).max(0.0))
+    }
+}
+
+/// Rain factor along every line of air (`rows`, heights in km, in the wind's order), the
+/// generator v2 air (`moisture_row_from`) without `r5`, the v5 air with it.
+fn march_lines(
+    rows: &[Vec<f64>],
+    wets: &[Vec<bool>],
+    kmpp: f64,
+    q0_land: f64,
+    r5: Option<&Rain5>,
+) -> Vec<Vec<f64>> {
+    let q0 = |w: &[bool]| if w[0] { 1.0 } else { q0_land };
+    match r5 {
+        None => rows
+            .iter()
+            .zip(wets)
+            .map(|(row, wet)| moisture_row_from(row, wet, kmpp, q0(wet)))
+            .collect(),
+        Some(r5) => {
+            let (nc, na) = (rows.len(), rows.first().map_or(0, Vec::len));
+            // where each line of air runs: line j at step i lies `bend` lines aside (a slow
+            // swing, the same for neighbouring lines, so the lines do not cross)
+            let bend = |i: usize, j: f64| -> f64 {
+                if !r5.mix {
+                    return 0.0;
+                }
+                let (a, c) = (i as f64 * kmpp, j * kmpp);
+                let f = fbm(a / Rain5::BEND_LEN, c / Rain5::BEND_LEN, r5.sd + 3573.0, 3);
+                Rain5::BEND_KM * 2.0 * (f - 0.5) / kmpp
+            };
+            let at = |v: &[Vec<f64>], i: usize, y: f64| -> f64 {
+                let y = y.clamp(0.0, (nc - 1) as f64);
+                let j = (y as usize).min(nc.saturating_sub(2));
+                let t = (y - j as f64).min(1.0);
+                if nc < 2 {
+                    v[0][i]
+                } else {
+                    v[j][i] * (1.0 - t) + v[j + 1][i] * t
+                }
+            };
+            let (mut br, mut bw) = (vec![vec![0.0; na]; nc], vec![vec![false; na]; nc]);
+            for j in 0..nc {
+                for i in 0..na {
+                    let y = j as f64 + bend(i, j as f64);
+                    br[j][i] = at(rows, i, y);
+                    let jn = (y.round().max(0.0) as usize).min(nc - 1);
+                    bw[j][i] = wets[jn][i];
+                }
+            }
+            let lift = lift_ground(&br, kmpp);
+            let q0s: Vec<f64> = bw.iter().map(|w| q0(w)).collect();
+            let res = march_v5(&br, &lift, &bw, kmpp, &q0s, r5);
+            if !r5.mix {
+                return res;
+            }
+            // back on the straight lines: line j at step i reads the bent line that passes there
+            (0..nc)
+                .map(|j| {
+                    (0..na)
+                        .map(|i| at(&res, i, j as f64 - bend(i, j as f64)))
+                        .collect()
+                })
+                .collect()
+        }
+    }
+}
+
+/// The ground the air is lifted by (v5): half the ground itself, half a low reading of it
+/// across the wind (the 30th rank within about 6 km on each side), so the air slips round a
+/// lone peak and through a gap and is lifted in full only by a long range.
+fn lift_ground(rows: &[Vec<f64>], kmpp: f64) -> Vec<Vec<f64>> {
+    let nc = rows.len();
+    let rad = ((Rain5::AROUND_KM / kmpp).round() as usize).max(1);
+    let mut out = Vec::with_capacity(nc);
+    let mut win: Vec<f64> = Vec::with_capacity(2 * rad + 1);
+    for j in 0..nc {
+        let (lo, hi) = (j.saturating_sub(rad), (j + rad).min(nc - 1));
+        let na = rows[j].len();
+        let mut line = vec![0.0; na];
+        for (i, v) in line.iter_mut().enumerate() {
+            win.clear();
+            win.extend((lo..=hi).map(|t| rows[t][i].max(0.0)));
+            win.sort_by(f64::total_cmp);
+            let low = win[((win.len() - 1) as f64 * Rain5::AROUND_RANK).round() as usize];
+            let here = rows[j][i].max(0.0);
+            *v = here + Rain5::AROUND * (low - here);
+        }
+        out.push(line);
+    }
+    out
+}
+
+/// Rain factor along one line of air, generator v5 (`Rain5`): 1 on flat land at sea level
+/// far from any range. `e` the ground (km), `lift` the ground the air is lifted by.
+#[cfg(test)]
+fn moisture_row_v5(
+    e: &[f64],
+    lift: &[f64],
+    sea: &[bool],
+    kmpp: f64,
+    q0: f64,
+    r5: &Rain5,
+) -> Vec<f64> {
+    let one = |v: &[f64]| vec![v.to_vec()];
+    march_v5(&one(e), &one(lift), &[sea.to_vec()], kmpp, &[q0], r5)
+        .pop()
+        .unwrap_or_default()
+}
+
+/// Rain factor along all lines of air at once, generator v5 (`Rain5`), step by step down the
+/// wind: 1 on flat land at sea level far from any range. `e` the ground (km), `lift` the ground
+/// the air is lifted by, `q0` each line's load as it comes in. With `mix`, after each step the
+/// water spreads a little to the neighbouring lines.
+fn march_v5(
+    e: &[Vec<f64>],
+    lift: &[Vec<f64>],
+    sea: &[Vec<bool>],
+    kmpp: f64,
+    q0: &[f64],
+    r5: &Rain5,
+) -> Vec<Vec<f64>> {
+    let (land_l, sea_l) = (1.0 - exp(-kmpp / 150.0), 1.0 - exp(-kmpp / 40.0));
+    let (land_h, sea_h) = (1.0 - exp(-kmpp / 400.0), 1.0 - exp(-kmpp / 150.0));
+    let nc = e.len();
+    let na = e.first().map_or(0, Vec::len);
+    let mut out = vec![vec![0.0; na]; nc];
+    // the water each layer carries, as a share of what it holds at sea level (the low layer
+    // travels at most `RH` full)
+    let mut ql: Vec<f64> = q0.iter().map(|q| q * Rain5::RH).collect();
+    let mut qh: Vec<f64> = q0.to_vec();
+    let mut air: Vec<f64> = lift
+        .iter()
+        .map(|l| l.first().map_or(0.0, |v| v.max(0.0)))
+        .collect();
+    // sideways spread per step, in lines² (a few gentle passes of a three-line mix)
+    let var = 2.0 * Rain5::MIX_KM / kmpp;
+    let passes = if r5.mix && nc > 1 {
+        (var / 0.5).ceil() as usize
+    } else {
+        0
+    };
+    let w = if passes > 0 {
+        var / (2.0 * passes as f64)
+    } else {
+        0.0
+    };
+    let mut tmp = vec![0.0; nc];
+    for i in 0..na {
+        for j in 0..nc {
+            let (g, e2) = (lift[j][i].max(0.0), e[j][i].max(0.0));
+            if g > air[j] {
+                air[j] = g;
+            } else {
+                air[j] = g.max(air[j] - 0.012 * kmpp); // the air settles slowly behind a crest
+            }
+            // lifted air sheds what it can no longer hold
+            let (cl, ch) = (r5.cap_low(air[j]), r5.cap_high(air[j]));
+            let strip =
+                Rain5::LOW * (ql[j] - cl).max(0.0) + (1.0 - Rain5::LOW) * (qh[j] - ch).max(0.0);
+            ql[j] = ql[j].min(cl);
+            qh[j] = qh[j].min(ch);
+            let held = Rain5::LOW * ql[j] / Rain5::RH + (1.0 - Rain5::LOW) * qh[j];
+            let oro = (Rain5::ORO * strip / kmpp).min(Rain5::ORO_MAX);
+            out[j][i] = held / (1.0 + 0.7 * (air[j] - e2).max(0.0)) + oro;
+            // the air takes water back, fast over sea, slowly over land, up to what it holds
+            let (tl, th) = (Rain5::RH * r5.cap_low(g), r5.cap_high(g));
+            let (rl, rh) = if sea[j][i] {
+                (sea_l, sea_h)
+            } else {
+                (land_l, land_h)
+            };
+            if ql[j] < tl {
+                ql[j] += (tl - ql[j]) * rl;
+            }
+            if qh[j] < th {
+                qh[j] += (th - qh[j]) * rh;
+            }
+        }
+        // the lines mix sideways (their water and how high their air rides); a line never ends
+        // up holding more than its own air can
+        for _ in 0..passes {
+            for q in [&mut ql, &mut qh, &mut air] {
+                for j in 0..nc {
+                    let (a, b) = (q[j.saturating_sub(1)], q[(j + 1).min(nc - 1)]);
+                    tmp[j] = q[j] + w * (a + b - 2.0 * q[j]);
+                }
+                q.copy_from_slice(&tmp);
+            }
+        }
+        if passes > 0 {
+            for j in 0..nc {
+                ql[j] = ql[j].min(r5.cap_low(air[j]));
+                qh[j] = qh[j].min(r5.cap_high(air[j]));
+            }
+        }
+    }
+    out
 }
 
 /// Large-scale erosion, v2. Like v1 (fill hollows, route water, cut by stream power, relax
@@ -804,5 +1104,158 @@ mod tests {
         let lake = find_lakes(&mut e, &fz, &sea, &p, n);
         assert_eq!(lake.iter().filter(|&&l| l == 1).count(), 3);
         assert!(e[12] >= 1.0, "the lake surface sits at the rim");
+    }
+
+    /// One line of v5 air over a profile (heights in km, 1 km steps, temperate world).
+    fn v5_line(e: &[f64]) -> Vec<f64> {
+        moisture_row_v5(
+            e,
+            e,
+            &vec![false; e.len()],
+            1.0,
+            1.0,
+            &Rain5 {
+                mix: false,
+                ..Rain5::new(10.0, 0.0)
+            },
+        )
+    }
+
+    #[test]
+    fn v5_high_plateau_stays_dry_inland() {
+        let mut e = vec![0.0; 30];
+        e.extend((0..40).map(|i| f64::from(i) / 10.0));
+        e.extend(vec![4.0; 200]);
+        let r = v5_line(&e);
+        let (rim, far) = (r[80], r[260]);
+        println!("v5 plateau: rim {rim:.2}, 190 km in {far:.2}");
+        assert!(
+            far <= rim + 1e-9,
+            "no wetter inland on a plateau: {rim} {far}"
+        );
+        assert!(far < 0.6, "a 4 km plateau is dry: {far}");
+    }
+
+    #[test]
+    fn v5_wettest_band_then_drier_summits() {
+        let mut e = vec![0.0; 20];
+        e.extend((0..50).map(|i| f64::from(i) / 10.0));
+        let r = v5_line(&e);
+        let best = (20..70).max_by(|&a, &b| r[a].total_cmp(&r[b])).unwrap();
+        println!(
+            "v5 climb: wettest {:.2} at {:.1} km, {:.2} at 4.9 km",
+            r[best], e[best], r[69]
+        );
+        assert!(
+            (1.0..=3.0).contains(&e[best]),
+            "wettest band at {} km",
+            e[best]
+        );
+        assert!(r[69] < 0.6 * r[best], "summits drier than the band");
+    }
+
+    #[test]
+    fn v5_low_hills_cast_a_light_shadow() {
+        let ridge = |h: f64| -> f64 {
+            let e: Vec<f64> = (0..400)
+                .map(|i| h * exp(-pow((f64::from(i) - 100.0) / 8.0, 2.0)))
+                .collect();
+            v5_line(&e)[140]
+        };
+        let (low, high) = (ridge(0.5), ridge(2.5));
+        println!("v5 lee 40 km behind: 0.5 km hills {low:.2}, 2.5 km range {high:.2}");
+        assert!(low > 0.8 && high < 0.5, "{low} {high}");
+    }
+
+    #[test]
+    fn v5_air_slips_round_a_lone_peak() {
+        // a lone 2.5 km peak and a long 2.5 km range, 60 km apart across the wind: behind the
+        // peak the air is less dry
+        let n = 160;
+        let mut e = vec![0f32; n * n];
+        for j in 0..n {
+            for i in 0..n {
+                let (x, y) = (i as f64 - 50.0, j as f64);
+                let peak = 2.5 * exp(-(x * x + (y - 40.0) * (y - 40.0)) / 18.0);
+                let range = if (90.0..150.0).contains(&y) {
+                    2.5 * exp(-x * x / 18.0)
+                } else {
+                    0.0
+                };
+                e[j * n + i] = peak.max(range) as f32;
+            }
+        }
+        let r = moisture_qv(
+            &e,
+            &vec![0u8; n * n],
+            n,
+            1.0,
+            1.0,
+            Some(&Rain5 {
+                mix: false,
+                ..Rain5::new(10.0, 0.0)
+            }),
+        );
+        let (behind_peak, behind_range) = (r[40 * n + 70], r[120 * n + 70]);
+        println!("v5 20 km behind: lone peak {behind_peak:.2}, long range {behind_range:.2}");
+        assert!(
+            behind_peak > behind_range + 0.2,
+            "{behind_peak} {behind_range}"
+        );
+    }
+
+    #[test]
+    fn v5_shadow_edge_frays_downwind() {
+        // a long 2.5 km range across the north half of the map: far behind it, the edge of its
+        // rain shadow is soft and wanders across the wind instead of running straight
+        let (n, kmpp) = (300, 0.5);
+        let mut e = vec![0f32; n * n];
+        for j in 0..n / 2 {
+            for i in 0..n {
+                let x = (i as f64 - 40.0) * kmpp;
+                e[j * n + i] = (2.5 * exp(-x * x / 18.0)) as f32;
+            }
+        }
+        let edge = |mix: bool| -> (f64, f64) {
+            let r5 = Rain5 {
+                mix,
+                ..Rain5::new(10.0, 7.0)
+            };
+            let r = moisture_qv(&e, &vec![0u8; n * n], n, kmpp, 1.0, Some(&r5));
+            // across-wind position of the half-way rain, at several places downwind, and the
+            // width of the change at 60 km behind the range
+            let ys: Vec<f64> = (160..n)
+                .step_by(20)
+                .map(|i| {
+                    let col: Vec<f64> = (0..n).map(|j| r[j * n + i]).collect();
+                    let (lo, hi) = (col[60], col[240]);
+                    let mid = 0.5 * (lo + hi);
+                    (60..240).find(|&j| col[j] >= mid).unwrap_or(240) as f64 * kmpp
+                })
+                .collect();
+            let wander = ys.iter().cloned().fold(f64::MIN, f64::max)
+                - ys.iter().cloned().fold(f64::MAX, f64::min);
+            let i = 40 + (60.0 / kmpp) as usize;
+            let col: Vec<f64> = (0..n).map(|j| r[j * n + i]).collect();
+            let (lo, hi) = (col[60], col[240]);
+            let at = |f: f64| {
+                (60..240)
+                    .find(|&j| col[j] >= lo + f * (hi - lo))
+                    .unwrap_or(240)
+            };
+            (wander, (at(0.8) - at(0.2)) as f64 * kmpp)
+        };
+        let ((w0, s0), (w1, s1)) = (edge(false), edge(true));
+        println!(
+            "v5 shadow edge: straight lines wander {w0:.1} km, width {s0:.1} km; mixed wander {w1:.1} km, width {s1:.1} km"
+        );
+        assert!(w1 > w0 + 2.0, "the mixed edge wanders: {w0} {w1}");
+        assert!(s1 > s0 + 2.0, "the mixed edge is softer: {s0} {s1}");
+    }
+
+    #[test]
+    fn v5_flat_lowland_is_normal() {
+        let r = v5_line(&[0.0; 100]);
+        assert!(r.iter().all(|v| (v - 1.0).abs() < 1e-9));
     }
 }

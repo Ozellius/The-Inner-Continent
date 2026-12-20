@@ -12,4 +12,6 @@ contextBridge.exposeInMainWorld("game", {
   /** The 20 m map of a square of a world, drawn by the review tools (a data URL). */
   detail: (code: string, x0: number, y0: number, km: number): Promise<unknown> =>
     ipcRenderer.invoke("sandbox:detail", code, x0, y0, km),
+  /** What the 20 m map holds at a point (debug text). */
+  probe: (code: string, x: number, y: number): Promise<unknown> => ipcRenderer.invoke("sandbox:probe", code, x, y),
 });

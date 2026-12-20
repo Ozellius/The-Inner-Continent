@@ -44,6 +44,8 @@ export interface World extends WorldInfo {
   index: Index;
   /** The 100 m overview picture, a data URL. */
   overview: string;
+  /** The rules that chose the places, by file (data/game/sites: land_index, traces, trails). */
+  rules?: Record<string, Record<string, unknown>>;
 }
 
 export interface Detail {
@@ -58,6 +60,7 @@ interface GameApi {
   worlds(): Promise<WorldInfo[]>;
   world(code: string): Promise<World>;
   detail(code: string, x0: number, y0: number, km: number): Promise<Detail>;
+  probe(code: string, x: number, y: number): Promise<string>;
 }
 
 declare global {

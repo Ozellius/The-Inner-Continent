@@ -267,6 +267,7 @@ pub fn window_with(
             s.debris = o.debris;
             s.outwash = o.outwash;
             s.dune = f64::from(o.dune);
+            s.dune_bare = o.dune_bare;
             c.dune[k] = o.dune.round().clamp(0.0, 255.0) as u8;
             c.slip[k] = o.slip;
             c.cliff[k] = u8::from(o.cliff);
@@ -411,6 +412,7 @@ pub fn site(
         debris: false,
         outwash: false,
         dune: 0.0,
+        dune_bare: false,
         ice_d: lf.cold.ice_dist(g, x, y),
         above_ice: lf.cold.above_ice(g, x, y, f64::from(e)),
         talus: false,
@@ -773,9 +775,11 @@ pub struct CellOut {
     /// A debris band on the ice; outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
-    /// Dune height, m, and the slip code (see `Cells::slip`).
+    /// Dune height, m, and the slip code (see `Cells::slip`); bare moving sand or a dune held
+    /// by plants.
     pub dune: f32,
     pub slip: u8,
+    pub dune_bare: bool,
     /// On a cap's cliff (mesas), and the height of its top edge, km.
     pub cliff: bool,
     pub cap: f32,
@@ -872,6 +876,7 @@ pub fn cell_stage(
         outwash: false,
         dune: 0.0,
         slip: 0,
+        dune_bare: false,
         cliff: false,
         cap: 0.0,
         mk: 0.0,
@@ -1327,11 +1332,14 @@ pub fn cell_stage(
         } else {
             0.0
         },
+        // (a slip face only on bare moving sand: plants round a fixed dune off)
         slip: if water == DRY && !ms.table && da.dune >= 0.5 {
-            u8::from(super::dry::slip(&lf.dry, g, net, x, y, rock)) + 2 * (da.kind as u8 + 1)
+            u8::from(da.bare && super::dry::slip(&lf.dry, g, net, x, y, rock))
+                + 2 * (da.kind as u8 + 1)
         } else {
             0
         },
+        dune_bare: da.bare,
         cliff: ms.cliff && water == DRY,
         cap: if ms.cliff && water == DRY {
             ms.top as f32

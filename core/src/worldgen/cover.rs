@@ -53,6 +53,13 @@ pub fn sand_rain(x: f64, y: f64, sd: f64) -> f64 {
     150.0 + 120.0 * (fbm(x / 0.6, y / 0.6, sd + 718.0, 3) - 0.5)
 }
 
+/// `sand_rain` for ground of mean temperature `t` (°C) (user, 20 Dec; Proposed): a cold desert
+/// is stony ground and tundra or steppe more than sand, so the limit falls with the desert
+/// limit (about 10 mm per °C + 70 mm) below 8 °C, to 30 % at −4 °C and colder; never higher.
+pub fn sand_rain_t(x: f64, y: f64, sd: f64, t: f64) -> f64 {
+    sand_rain(x, y, sd) * ((10.0 * t + 70.0) / 150.0).clamp(0.3, 1.0)
+}
+
 /// Rough young lava (2c-4d): flows and the tops of young vents.
 pub const G_LAVA: u8 = 8;
 /// Volcanic sand and ash (2c-4d): lahar floors and the ash flats around an active vent.
@@ -249,8 +256,9 @@ pub struct Site {
     /// A debris band on the glacier (medial moraine); outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
-    /// Dune height, m (2c-4b).
+    /// Dune height, m (2c-4b), and whether its sand is bare (`dry::DAt::bare`).
     pub dune: f64,
+    pub dune_bare: bool,
     /// How far it stands above the top of the nearest glacier, km (`Cold::above_ice`).
     pub above_ice: f64,
     /// Distance to today's ice, km (large when none near).
@@ -467,11 +475,13 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         -1.0
     };
     // the desert edge wavers (the rain field is smooth, so a plain threshold draws a straight line)
-    let p_sand = sand_rain(x, y, sd);
+    let p_sand = sand_rain_t(x, y, sd, t_flat);
     // sand: very dry ground, or a dune (Atlas desertM: dune height over 2 m)
-    // or a sand tail behind a rock ridge (Atlas desertM: tail over 1 m)
-    let desert_m = ((p_sand - p) / 40.0)
-        .max((s.dune - 2.0) / 2.0)
+    // or a sand tail behind a rock ridge (Atlas desertM: tail over 1 m). A dune held by plants
+    // (user, 20 Dec) keeps the country's own ground and plants, even in very dry country.
+    let held = s.dune > 0.5 && !s.dune_bare;
+    let desert_m = (if held { -1.0 } else { (p_sand - p) / 40.0 })
+        .max(if held { -1.0 } else { (s.dune - 2.0) / 2.0 })
         .max((s.tail - 1.0 - 1.6 * (fbm(x / 0.12, y / 0.12, sd + 719.0, 3) - 0.5)) / 0.8)
         .min(-rock_m);
 
@@ -1030,6 +1040,57 @@ pub(super) fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
     let a = f64::from(v[y0 * n + x0]) * (1.0 - tx) + f64::from(v[y0 * n + x1]) * tx;
     let b = f64::from(v[y1 * n + x0]) * (1.0 - tx) + f64::from(v[y1 * n + x1]) * tx;
     a * (1.0 - ty) + b * ty
+}
+
+/// The name of a ground code (sandbox probe).
+pub fn ground_name(v: u8) -> String {
+    match v {
+        G_SOIL => "soil",
+        G_ROCK => "rock",
+        G_SCREE => "scree",
+        G_BOULDERS => "boulders",
+        G_GRAVEL => "gravel",
+        G_MARSH => "marsh",
+        G_SAND => "sand",
+        G_SNOW => "snow",
+        G_ICE => "ice",
+        G_ICEFALL => "icefall",
+        G_MORAINE => "moraine",
+        G_POLYGONS => "polygons",
+        G_WATER => "water",
+        G_BEACH => "beach",
+        G_BOG => "bog",
+        G_CLAYFLAT => "clayflat",
+        G_FAN => "fan",
+        G_SALT => "salt",
+        G_BAD => "bad",
+        G_LAP => "lap",
+        G_LAVA => "lava",
+        G_ASH => "ash",
+        G_MUD => "mud",
+        _ => return format!("code {v}"),
+    }
+    .to_string()
+}
+
+/// The name of a plant cover code (sandbox probe).
+pub fn veg_name(v: u8) -> String {
+    match v {
+        V_NONE => "none",
+        V_GRASS => "grass",
+        V_STEPPE => "steppe",
+        V_TUNDRA => "tundra",
+        V_SCRUB => "scrub",
+        V_FOREST => "forest",
+        V_RAINFOREST => "rainforest",
+        V_REEDS => "reeds",
+        V_HEATH => "heath",
+        V_KRUMMHOLZ => "krummholz",
+        V_SWAMPFOREST => "swampforest",
+        V_MANGROVE => "mangrove",
+        _ => return format!("code {v}"),
+    }
+    .to_string()
 }
 
 #[cfg(test)]

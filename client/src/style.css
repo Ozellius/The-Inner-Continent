@@ -272,6 +272,9 @@ button {
   top: 0.8rem;
   transform: translateX(-50%);
 }
+.detail[hidden] {
+  display: none;
+}
 .detail {
   position: absolute;
   inset: 0;
@@ -315,4 +318,71 @@ button {
   margin: -11px 0 0 -11px;
   border: 3px solid #ff7a00;
   border-radius: 50%;
+}
+.whole {
+  position: absolute;
+  right: 0.8rem;
+  top: 0.8rem;
+}
+.detail-btns {
+  display: flex;
+  gap: 0.4rem;
+  flex: none;
+}
+.detail-body {
+  display: flex;
+  gap: 0.6rem;
+  min-height: 0;
+}
+.detail-pic img {
+  cursor: crosshair;
+}
+.probe {
+  width: 22rem;
+  max-height: calc(100vh - 6rem);
+  overflow: auto;
+  font-size: 12px;
+}
+.probe h4 {
+  margin: 0 0 0.3rem;
+}
+.probe pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 11px;
+}
+.rules {
+  margin-top: 0.5rem;
+  font-size: 12px;
+}
+.rules summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rules p {
+  margin: 0.3rem 0;
+}
+.rules pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 11px;
+}
+.probe-pin {
+  border-color: #1f5fbf;
+}
+.detail-pic img + .pin,
+.pin {
+  pointer-events: none;
+}
+.grid-ref {
+  position: absolute;
+  left: 0.5rem;
+  top: 0.5rem;
+  padding: 0.15rem 0.45rem;
+  background: rgba(243, 238, 223, 0.9);
+  border-radius: 3px;
+  font-family: var(--names);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  pointer-events: none;
 }

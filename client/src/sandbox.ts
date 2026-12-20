@@ -1,7 +1,9 @@
 // The sandbox (M2, early part; GM6): the test worlds with the places of their land index.
 // A world picker, the 100 m overview with one layer per kind of place, zoom (wheel) and pan
-// (drag), a card for the place clicked with its measures, reason and links, the world's
-// records, and the 20 m map of the square around a place, drawn on request by the review tools.
+// (drag), a card for the place or point clicked with its measures, reason, links and the places
+// near it, the world's records, the whole map back at one key (F), and the 20 m map of the 4 km
+// square around a place or point, drawn on request by the review tools; a click on that map
+// probes the 20 m cell there (debug).
 // Still to come in M2: the fixed sandbox world and its hash, the live panel, the debug layer
 // and the scenarios.
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
@@ -43,9 +45,82 @@ const KINDS: KindStyle[] = [
   { kind: "remains", name: "Single remains", colour: 0x303030, shape: "square", on: false },
   { kind: "landing", name: "Landing spot", colour: 0xd8a000, shape: "cross", on: false },
   { kind: "empty region", name: "Empty regions", colour: 0x606060, shape: "ring", on: false },
+  { kind: "animal trail", name: "Animal trails (hidden in play)", colour: 0x9a5a2a, shape: "line", on: false },
+  { kind: "beaver dam", name: "Beaver dams", colour: 0x7a4e2c, shape: "dot", on: false },
+  { kind: "crystal", name: "Crystals", colour: 0x2a9db0, shape: "diamond", on: false },
+  { kind: "fossil", name: "Fossils", colour: 0x8a6d3b, shape: "square", on: false },
+  { kind: "fossil reveal zone", name: "Fossils revealed by events", colour: 0xb08a50, shape: "ring", on: false },
+  { kind: "inselberg", name: "Inselbergs (special)", colour: 0xa0522d, shape: "triangle", on: false },
+  { kind: "doline far from limestone", name: "Dolines far from limestone (special)", colour: 0x5c4033, shape: "ring", on: false },
+  { kind: "island in a lake", name: "Islands in a lake (special)", colour: 0x2e8b57, shape: "dot", on: false },
+  { kind: "frost hollow", name: "Frost hollows (summer snow) (special)", colour: 0x7fb2d9, shape: "ring", on: false },
+  { kind: "natural arch", name: "Natural arches (special)", colour: 0x8b0000, shape: "diamond", on: false },
+  { kind: "waterfall into a hole", name: "Waterfalls into a hole (special)", colour: 0x1e3a8a, shape: "diamond", on: false },
+  { kind: "natural bridge", name: "Natural bridges (special)", colour: 0x4b4b4b, shape: "square", on: false },
+  { kind: "erratic", name: "Erratics (special)", colour: 0x6a5acd, shape: "square", on: false },
+  { kind: "lake with two outlets", name: "Lakes with two outlets (special)", colour: 0x0077be, shape: "ring", on: false },
+  { kind: "rock pillar or sea stack", name: "Rock pillars and sea stacks (special)", colour: 0x222222, shape: "triangle", on: false },
+  { kind: "open fissure", name: "Open fissures (special)", colour: 0x000000, shape: "cross", on: false },
+  { kind: "oldest tree", name: "Oldest trees (special)", colour: 0x1f6b1f, shape: "dot", on: false },
 ];
 
 const MARK = 5; // marker radius, screen pixels
+/** Side of the 20 m map drawn around a place or point, km (user, 20 Dec). */
+const DETAIL_KM = 4;
+/** How far around a point its card lists the places, km. */
+const NEAR_KM = 0.5;
+
+/** Where the rules of each kind of place are: the file of data/game/sites and its section. */
+const RULES: Record<string, [string, string]> = {
+  summit: ["land_index", "summit"],
+  col: ["land_index", "col"],
+  ridge: ["land_index", "ridge"],
+  crag: ["land_index", "wall"],
+  way: ["land_index", "wall"],
+  fall: ["land_index", "fall"],
+  rapid: ["land_index", "rapid"],
+  portage: ["land_index", "rapid"],
+  lake: ["land_index", "lake"],
+  island: ["land_index", "lake"],
+  "low point": ["land_index", "records"],
+  cave: ["land_index", "cave"],
+  spring: ["land_index", "cave"],
+  "cave network": ["land_index", "cave"],
+  "lava tube": ["land_index", "cave"],
+  shelter: ["land_index", "cave"],
+  gorge: ["land_index", "canyon"],
+  canyon: ["land_index", "canyon"],
+  glacier: ["land_index", "glacier"],
+  geothermal: ["land_index", "geothermal"],
+  lore: ["traces", ""],
+  remains: ["traces", ""],
+  landing: ["traces", ""],
+  "empty region": ["traces", ""],
+  "animal trail": ["trails", ""],
+  "beaver dam": ["beavers", ""],
+  crystal: ["finds", ""],
+  fossil: ["finds", ""],
+  "fossil reveal zone": ["finds", ""],
+  "inselberg": ["specials", ""],
+  "doline far from limestone": ["specials", ""],
+  "island in a lake": ["specials", ""],
+  "frost hollow": ["specials", ""],
+  "natural arch": ["specials", ""],
+  "waterfall into a hole": ["specials", ""],
+  "natural bridge": ["specials", ""],
+  "erratic": ["specials", ""],
+  "lake with two outlets": ["specials", ""],
+  "rock pillar or sea stack": ["specials", ""],
+  "open fissure": ["specials", ""],
+  "oldest tree": ["specials", ""],
+};
+
+/** The world map's grid square of a point: 25 columns A to Y, rows 1 to 25. */
+const gridRef = (x: number, y: number, km: number) => {
+  const c = Math.min(24, Math.max(0, Math.floor((x / km) * 25)));
+  const r = Math.min(24, Math.max(0, Math.floor((y / km) * 25)));
+  return `${"ABCDEFGHIJKLMNOPQRSTUVWXY"[c]}${r + 1}`;
+};
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -83,10 +158,13 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   app.resizeTo = mapBox;
   const scale = el("div", "scale");
   const where = el("div", "where");
+  const whole = el("button", "small whole");
+  whole.type = "button";
+  whole.append(el("span", "key", "F"), " Whole map");
   const status = el("div", "status");
   const detail = el("div", "detail");
   detail.hidden = true;
-  mapBox.append(scale, where, status, detail);
+  mapBox.append(scale, where, status, whole, detail);
 
   const view = new Container();
   const ground = new Sprite();
@@ -107,6 +185,8 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
 
   let world: World | null = null;
   let chosen: Place | null = null;
+  // a point picked on the map where no place is
+  let point: { x: number; y: number } | null = null;
   // view: screen = (km - origin) * zoom
   let zoom = 1;
   let ox = 0;
@@ -142,7 +222,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
             g.moveTo(seg[0][0], seg[0][1]);
             for (const q of seg.slice(1)) g.lineTo(q[0], q[1]);
           }
-          g.stroke({ width: (k.kind === "ridge" ? 3 : k.kind === "canyon" || k.kind === "gorge" ? 4 : 2.5) / zoom, color: k.colour });
+          g.stroke({ width: (k.kind === "ridge" ? 3 : k.kind === "canyon" || k.kind === "gorge" ? 4 : k.kind === "animal trail" ? 1.2 : 2.5) / zoom, color: k.colour });
           continue;
         }
         if (k.track && p.line) {
@@ -181,6 +261,13 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     if (chosen) {
       ring.circle(chosen.x, chosen.y, r * 2.2).stroke({ width: lw * 1.5, color: 0xff7a00 });
     }
+    if (point) {
+      const { x, y } = point;
+      ring.moveTo(x - r * 2, y).lineTo(x + r * 2, y).moveTo(x, y - r * 2).lineTo(x, y + r * 2);
+      ring.stroke({ width: lw * 1.5, color: 0xff7a00 });
+      const h = DETAIL_KM / 2;
+      ring.rect(x - h, y - h, DETAIL_KM, DETAIL_KM).stroke({ width: lw, color: 0xff7a00, alpha: 0.7 });
+    }
   };
 
   const fit = () => {
@@ -202,9 +289,73 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     apply();
   };
 
+  // the places within `r` km of a point, nearest first, as buttons that open their cards
+  const nearList = (x: number, y: number, r: number) => {
+    const box = el("div", "links");
+    if (!world) return box;
+    const near: [number, Place][] = [];
+    for (const q of world.index.places) {
+      let d = Math.hypot(q.x - x, q.y - y);
+      for (const seg of q.line ?? []) for (const c of seg) d = Math.min(d, Math.hypot(c[0] - x, c[1] - y));
+      if (d <= r) near.push([d, q]);
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [d, q] of near.slice(0, 30)) {
+      const b = el("button", "link", `${q.kind} ${q.id} · ${Math.round(d * 1000)} m`);
+      b.type = "button";
+      b.title = q.why;
+      b.addEventListener("click", () => {
+        detail.hidden = true;
+        show(q, true);
+      });
+      box.append(b);
+    }
+    if (!near.length) box.append(el("span", "count", "none"));
+    return box;
+  };
+
+  const drawButton = (x: number, y: number) => {
+    const draw = el("button", "small");
+    draw.type = "button";
+    draw.append(el("span", "key", "D"), ` Draw the 20 m map here (${DETAIL_KM} km)`);
+    draw.addEventListener("click", () => void drawDetail(x, y));
+    return draw;
+  };
+
+  // the rules that chose a kind of place: the data section's description and its values
+  const rulesBox = (kind: string) => {
+    const box = el("details", "rules");
+    box.open = true;
+    const [file, section] = RULES[kind] ?? ["", ""];
+    const data = world?.rules?.[file];
+    const sec = (section ? data?.[section] : data) as Record<string, unknown> | undefined;
+    box.append(el("summary", undefined, `Rules that chose it (data/game/sites/${file}.json${section ? `, ${section}` : ""})`));
+    if (!sec) {
+      box.append(el("p", "count", "No rules found for this kind."));
+      return box;
+    }
+    if (typeof sec._about === "string") box.append(el("p", undefined, sec._about));
+    const vals = Object.entries(sec).filter(([k]) => !k.startsWith("_"));
+    box.append(el("pre", undefined, vals.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n")));
+    return box;
+  };
+
+  // the card of a point where no place is
+  const showPoint = (x: number, y: number) => {
+    chosen = null;
+    point = { x, y };
+    card.hidden = false;
+    const t = el("h3", undefined, `Point ${x.toFixed(2)}, ${y.toFixed(2)} km`);
+    card.replaceChildren(t, el("h4", undefined, `Places within ${NEAR_KM * 1000} m`), nearList(x, y, NEAR_KM), drawButton(x, y));
+    drawMarks();
+  };
+
   // the card of a place
-  const show = (p: Place | null, centre = false) => {
+  const show = (p: Place | null, centre = false, clicked: { x: number; y: number } | null = null) => {
     chosen = p;
+    // the point clicked on the map (the 20 m map is drawn around it), or none when the card
+    // is opened from a list
+    point = clicked;
     card.hidden = !p;
     if (p && world) {
       const style = KINDS.find((k) => k.kind === p.kind);
@@ -234,30 +385,21 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
         b.addEventListener("click", () => show(q, true));
         links.append(b);
       }
-      const draw = el("button", "small");
-      draw.type = "button";
-      draw.append(el("span", "key", "D"), " Draw the 20 m map here");
-      draw.addEventListener("click", () => void drawDetail(p));
-      card.replaceChildren(t, why, rows, links, draw);
+      const at = point ?? { x: p.x, y: p.y };
+      card.replaceChildren(t, why, rows, rulesBox(p.kind), links, el("h4", undefined, `Places within ${NEAR_KM * 1000} m`), nearList(p.x, p.y, NEAR_KM), drawButton(at.x, at.y));
       if (centre) centreOn(p);
     }
     drawMarks();
   };
 
-  // the 20 m map around a place
-  const drawDetail = async (p: Place) => {
+  // the 20 m map of the 4 km square around a point; a click on it probes the cell there
+  const drawDetail = async (px: number, py: number) => {
     const g = api();
     if (!g || !world) return;
-    const xs = [p.x];
-    const ys = [p.y];
-    for (const seg of p.line ?? []) for (const q of seg) (xs.push(q[0]), ys.push(q[1]));
-    const ext = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-    const km = Math.min(6, Math.max(2, Math.ceil(ext + 0.6)));
-    const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
-    const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    const km = DETAIL_KM;
     status.textContent = "Drawing the 20 m map (up to a minute)…";
     try {
-      const d = await g.detail(world.code, cx - km / 2, cy - km / 2, km);
+      const d = await g.detail(world.code, px - km / 2, py - km / 2, km);
       const img = el("img");
       img.src = d.image;
       img.alt = `20 m map, ${d.km} km across`;
@@ -267,11 +409,22 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       close.type = "button";
       close.append(el("span", "key", "Esc"), " Close");
       close.addEventListener("click", () => (detail.hidden = true));
-      cap.append(el("span", undefined, `${world.label}, ${d.x0}–${d.x0 + d.km} km east, ${d.y0}–${d.y0 + d.km} km south: ${d.km} km across`), close);
-      // where the place sits on the picture
+      const back = el("button", "small");
+      back.type = "button";
+      back.append(el("span", "key", "F"), " Whole map");
+      back.addEventListener("click", () => {
+        detail.hidden = true;
+        fit();
+      });
+      const btns = el("span", "detail-btns");
+      btns.append(back, close);
+      cap.append(el("span", undefined, `${world.label}, ${d.x0}–${d.x0 + d.km} km east, ${d.y0}–${d.y0 + d.km} km south: ${d.km} km across. Click the map to probe a cell.`), btns);
+      // where the point sits on the picture
       const pin = el("div", "pin");
-      pin.style.left = `${((p.x - d.x0) / d.km) * 100}%`;
-      pin.style.top = `${((p.y - d.y0) / d.km) * 100}%`;
+      pin.style.left = `${((px - d.x0) / d.km) * 100}%`;
+      pin.style.top = `${((py - d.y0) / d.km) * 100}%`;
+      const probePin = el("div", "pin probe-pin");
+      probePin.hidden = true;
       // a scale bar of about a quarter of the picture
       const step = [0.1, 0.2, 0.25, 0.5, 1, 2].reduce((a, b) => (Math.abs(b - d.km / 4) < Math.abs(a - d.km / 4) ? b : a));
       const sc = el("div", "scale pic-scale");
@@ -281,8 +434,29 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       window.addEventListener("resize", size);
       sc.append(bar, el("span", undefined, step < 1 ? `${step * 1000} m` : `${step} km`));
       const pic = el("div", "detail-pic");
-      pic.append(img, pin, sc);
-      box.append(cap, pic);
+      // the grid square of the point in the corner, as on the game map (PN0, user 20 Dec)
+      pic.append(img, pin, probePin, sc, el("div", "grid-ref", gridRef(px, py, world.km)));
+      const probe = el("div", "probe");
+      probe.append(el("p", "count", "Click the map: what the 20 m map holds there, and the places near it."));
+      img.addEventListener("click", async (ev) => {
+        const r = img.getBoundingClientRect();
+        const x = d.x0 + ((ev.clientX - r.left) / r.width) * d.km;
+        const y = d.y0 + ((ev.clientY - r.top) / r.height) * d.km;
+        probePin.hidden = false;
+        probePin.style.left = `${((x - d.x0) / d.km) * 100}%`;
+        probePin.style.top = `${((y - d.y0) / d.km) * 100}%`;
+        probe.replaceChildren(el("h4", undefined, `${x.toFixed(3)}, ${y.toFixed(3)} km`), el("h4", undefined, "Places within 300 m"), nearList(x, y, 0.3), el("p", "count", "Reading the cell…"));
+        try {
+          const text = await g.probe(world?.code ?? "", x, y);
+          probe.lastChild?.remove();
+          probe.append(el("pre", undefined, text));
+        } catch (e) {
+          probe.lastChild?.replaceWith(el("p", "count", `Could not probe: ${String(e)}`));
+        }
+      });
+      const body = el("div", "detail-body");
+      body.append(pic, probe);
+      box.append(cap, body);
       detail.replaceChildren(box);
       detail.hidden = false;
       status.textContent = "";
@@ -311,6 +485,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       .rect(0, 1, 1, km - 2)
       .rect(km - 1, 1, 1, km - 2)
       .fill({ color: 0x8a8578, alpha: 0.45 });
+    point = null;
     show(null);
     // layers with their counts
     layers.replaceChildren(el("h4", undefined, "Layers"));
@@ -389,24 +564,42 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
         best = p;
       }
     }
-    show(best);
+    if (best) show(best, false, { x, y });
+    else showPoint(x, y);
+  };
+  // a double click draws the 20 m map of the 4 km square around the point at once
+  const onDouble = (ev: MouseEvent) => {
+    if (!world) return;
+    const [x, y] = km(ev);
+    void drawDetail(x, y);
   };
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("dblclick", onDouble);
 
   const onKey = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLSelectElement) return;
     if (ev.key === "Escape") {
       if (!detail.hidden) detail.hidden = true;
-      else if (chosen) show(null);
-      else back();
-    } else if (ev.key.toUpperCase() === "D" && chosen) {
-      void drawDetail(chosen);
+      else if (chosen || point) {
+        point = null;
+        show(null);
+      } else back();
+    } else if (ev.key.toUpperCase() === "D") {
+      if (point) void drawDetail(point.x, point.y);
+      else if (chosen) void drawDetail(chosen.x, chosen.y);
+    } else if (ev.key.toUpperCase() === "F") {
+      detail.hidden = true;
+      fit();
     }
   };
   window.addEventListener("keydown", onKey);
+  whole.addEventListener("click", () => {
+    detail.hidden = true;
+    fit();
+  });
   const onResize = () => apply();
   window.addEventListener("resize", onResize);
 
@@ -430,6 +623,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     canvas.removeEventListener("pointerdown", onDown);
     canvas.removeEventListener("pointermove", onMove);
     canvas.removeEventListener("pointerup", onUp);
+    canvas.removeEventListener("dblclick", onDouble);
     app.stage.removeChild(view);
     view.destroy({ children: true });
     page.remove();

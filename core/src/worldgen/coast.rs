@@ -49,6 +49,9 @@ use super::rivers::{Network, RPoint, resample, smooth};
 use super::tile::{CELL_KM, CellOut, DRY, LAKE, OXBOW, POND, RIVER, SEA, STREAM};
 use super::v2;
 
+/// No delta or estuary at a river mouth with today's glacier ice this close, km.
+const ICE_MOUTH_KM: f64 = 1.5;
+
 /// Coast styles.
 pub const BEACH: u8 = 1;
 pub const CLIFF: u8 = 2;
@@ -594,6 +597,12 @@ pub fn build(
             }
         }
         if m.area < 20.0 {
+            continue;
+        }
+        // a glacier ending at or near the sea (user, 20 Dec): the ice meets the water in a
+        // calving front, or its river runs over bare outwash gravel to the beach; the tide
+        // builds no delta and floods no estuary among the ice and its rubble
+        if lf.cold.ice_dist(g, mouth.x, mouth.y) < ICE_MOUTH_KM {
             continue;
         }
         if std::env::var("COAST_DBG").is_ok() && !delta {

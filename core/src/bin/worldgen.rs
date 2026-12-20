@@ -690,6 +690,87 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, bake, x, y] if cmd == "probe" => {
+            // what the 20 m map holds at a point (sandbox debug, user 20 Dec): the cell of the
+            // detail pass, read from the world baked in `bake`, and the cover drawn there
+            let run = || -> Result<(), String> {
+                use game_core::worldgen::{cover, detail, tile};
+                let num = |v: &str| v.parse::<f64>().map_err(|_| format!("not a number: {v}"));
+                let (x, y) = (num(x)?, num(y)?);
+                let t = game_core::worldgen::cache::terrain(code)?;
+                let side = t.net.nt * tile::CELLS;
+                let c = |v: f64| ((v / tile::CELL_KM) as usize).min(side - 1);
+                let (cx, cy) = (c(x), c(y));
+                const MARGIN: usize = 4;
+                let (x0, y0) = (cx.saturating_sub(MARGIN), cy.saturating_sub(MARGIN));
+                let (x1, y1) = ((cx + MARGIN + 1).min(side), (cy + MARGIN + 1).min(side));
+                let area = detail::Area {
+                    cx0: x0,
+                    cy0: y0,
+                    nx: x1 - x0,
+                    ny: y1 - y0,
+                };
+                // the baked world; without a bake of this version (bake folder "-" or refused),
+                // the detail pass of the 7 km square around the point (slower)
+                let sh = match detail::Baked::read(Path::new(bake), code) {
+                    Ok(bk) => bk.sheet(&t.g, &t.net, &t.lf, t.sd, area),
+                    Err(e) => {
+                        eprintln!("no bake ({e}): the detail pass of the square around the point");
+                        const HALO: usize = 150;
+                        let (a0, b0) = (cx.saturating_sub(HALO), cy.saturating_sub(HALO));
+                        let (a1, b1) = ((cx + HALO + 1).min(side), (cy + HALO + 1).min(side));
+                        let blk = detail::Area {
+                            cx0: a0,
+                            cy0: b0,
+                            nx: a1 - a0,
+                            ny: b1 - b0,
+                        };
+                        detail::build(&t.g, &t.net, &t.lf, blk, t.sd)
+                    }
+                };
+                let wnet = t.net.with_routed(&sh.streams);
+                let cell = |a: usize, b: usize| {
+                    let a = a.clamp(sh.cx0, sh.cx0 + sh.nx - 1);
+                    let b = b.clamp(sh.cy0, sh.cy0 + sh.ny - 1);
+                    sh.at(a, b).expect("inside the sheet").clone()
+                };
+                let w = tile::window_with(&t.g, &t.net, &wnet, &t.lf, cx, cy, 1, 1, t.sd, cell);
+                let o = sh.at(cx, cy).ok_or("outside the sheet")?;
+                let (cxk, cyk) = (
+                    (cx as f64 + 0.5) * tile::CELL_KM,
+                    (cy as f64 + 0.5) * tile::CELL_KM,
+                );
+                println!(
+                    "cell {cx} {cy} ({cxk:.2}, {cyk:.2} km), height {:.1} m",
+                    f64::from(o.e) * 1000.0
+                );
+                println!("ground: {}", cover::ground_name(w.ground[0]));
+                println!(
+                    "plants: {} (density {}, trees {}, shrubs {}, form {}, stand {})",
+                    cover::veg_name(w.veg[0]),
+                    w.vden[0],
+                    w.trees[0],
+                    w.shrub[0],
+                    w.form[0],
+                    w.stand[0]
+                );
+                let (on_ice, thick) = t.lf.cold.ice_at(&t.g, cxk, cyk);
+                println!(
+                    "ice (100 m): on {on_ice}, thickness {:.0} m, distance to ice {:.2} km",
+                    thick * 1000.0,
+                    t.lf.cold.ice_dist(&t.g, cxk, cyk)
+                );
+                println!("{o:#?}");
+                Ok(())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code, dir, rest @ ..] if cmd == "bake" && rest.len() <= 2 => {
             // the detail pass on the whole world, kept in a folder (read by `tiles` with
             // BAKE=<folder>); [x y]: the start point (km), whose area is eroded first
@@ -746,7 +827,8 @@ fn main() -> ExitCode {
                 "usage: worldgen dump|global <world settings> <folder> [contour]
        worldgen tiles <world settings> <folder> <x0 km> <y0 km> <count>
        worldgen bake <world settings> <folder> [start x km] [start y km]
-       worldgen index <world settings> <bake folder> <out.json>"
+       worldgen index <world settings> <bake folder> <out.json>
+       worldgen probe <world settings> <bake folder> <x km> <y km>"
             );
             ExitCode::FAILURE
         }

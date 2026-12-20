@@ -1,5 +1,6 @@
 //! The land index (M1 2d slices 1 and 2) holds its counts on the baked test worlds, keeps out
-//! of the map-edge tiles, every sinking stream has its spring, and the traces keep their rules.
+//! of the map-edge tiles, every sinking stream has its spring, the traces keep their rules, and
+//! the animal trails their density and passes.
 //!
 //! Needs the bakes (`worldgen bake <code> target/bakes/<code>`, about 9 minutes and 490 MB a
 //! world), so it is ignored by default: `cargo test --release --test land_index -- --ignored`.
@@ -92,6 +93,41 @@ fn sites_counts_hold() {
         assert!(
             sumps > 2 || !teams.contains(&13),
             "{code}: the dive team with {sumps} sumps"
+        );
+        // animal trails (slice 5, AT1 to AT4): about 1 km per km² at most in open country,
+        // less elsewhere, so the world's mean stays well under it; and passes have trails
+        // through them (user, 20 Dec)
+        let trails: Vec<_> = ix
+            .places
+            .iter()
+            .filter(|p| p.kind == "animal trail")
+            .collect();
+        let km: f64 = trails.iter().map(|p| p.m["km"]).sum();
+        let per = km / (side * side);
+        assert!(
+            (0.05..=1.2).contains(&per),
+            "{code}: {per:.2} km of animal trail per km²"
+        );
+        let pts: Vec<(f64, f64)> = trails
+            .iter()
+            .flat_map(|p| p.line.iter().flatten())
+            .map(|q| (f64::from(q[0]), f64::from(q[1])))
+            .collect();
+        // (cols in the alpine and permafrost belts, on ice or bare rock, have few or none: they
+        // are left out, and a third of the others is the floor)
+        let cols: Vec<_> = ix
+            .places
+            .iter()
+            .filter(|p| p.kind == "col" && !matches!(p.biome.as_str(), "alpine" | "permafrost"))
+            .collect();
+        let served = cols
+            .iter()
+            .filter(|c| pts.iter().any(|&(x, y)| (x - c.x).hypot(y - c.y) < 0.3))
+            .count();
+        assert!(
+            cols.is_empty() || served * 3 >= cols.len(),
+            "{code}: trails through {served} of {} cols",
+            cols.len()
         );
         for (k, want) in head[1..].iter().zip(&v[1..]) {
             let got = ix.counts.get(*k).copied().unwrap_or(0);

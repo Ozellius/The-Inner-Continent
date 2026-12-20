@@ -143,7 +143,66 @@ if (atlas) {
       for (const seg of p.line || []) GEOL.push(seg.map(([x, y]) => [x - x0, y - y0]));
     }
   }
-  const drawn = drawCover({ N, x0, y0, E, W, G, V, VD, T: rd("trees.u8"), SHRUB: existsSync(join(dir, "shrub.u8")) ? rd("shrub.u8") : null, RUB: existsSync(join(dir, "rub.u8")) ? rd("rub.u8") : null, F: rd("form.u8"), ...(existsSync(join(dir, "stand.u8")) && opt("day") !== "none" ? { STAND: rd("stand.u8"), TEMP: rd("temp.u8"), season: season(ROOT, +(opt("day") || 196)) } : {}), FINE: existsSync(join(dir, "fine.u8")) ? rd("fine.u8") : null, WET: existsSync(join(dir, "wet.u8")) ? rd("wet.u8") : null, A: rd("alp.u8"), R: rd("rock.u8"), DU: existsSync(join(dir, "dune.u8")) ? rd("dune.u8") : null, SL: existsSync(join(dir, "slip.u8")) ? rd("slip.u8") : null, CL: existsSync(join(dir, "cliff.u8")) ? rd("cliff.u8") : null, CAP: existsSync(join(dir, "cap.f32")) ? (() => { const b = readFileSync(join(dir, "cap.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null, lf, BAD: existsSync(join(dir, "bad.u8")) ? rd("bad.u8") : null, CO: existsSync(join(dir, "coast.u8")) ? rd("coast.u8") : null, BU: existsSync(join(dir, "badu.f32")) ? (() => { const b = readFileSync(join(dir, "badu.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null, RILLS: existsSync(join(dir, "rills.json")) ? JSON.parse(readFileSync(join(dir, "rills.json"), "utf8")) : null, DOL: existsSync(join(dir, "dolines.json")) ? JSON.parse(readFileSync(join(dir, "dolines.json"), "utf8")) : null, FALLS: existsSync(join(dir, "falls.json")) ? JSON.parse(readFileSync(join(dir, "falls.json"), "utf8")) : null, SPRINGS: existsSync(join(dir, "springs.json")) ? JSON.parse(readFileSync(join(dir, "springs.json"), "utf8")) : null, GEO, GEOM, GEOL, STR: existsSync(join(dir, "strike.f32")) ? (() => { const b = readFileSync(join(dir, "strike.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null }, rivers, count, { mpp: count * 1000 / PX, symbols: opt("symbols") || "screen", labels: process.argv.includes("--labels") });
+  // beaver ponds (slice 5, GC7), from the same index: the pond's cells are still water at the
+  // pond's level, ground just above it round the pond is marsh, and the dam a short line
+  let DAML = null;
+  const TR = rd("trees.u8");
+  if (existsSync(geoPath)) {
+    const ix = JSON.parse(readFileSync(geoPath, "utf8"));
+    const cpk = Math.round(1000 / meta.cell), i0 = x0 * cpk, j0 = y0 * cpk;
+    const marshM = 0.0005; // 0.5 m, km
+    DAML = [];
+    for (const p of ix.places || []) {
+      if (p.kind !== "beaver dam") continue;
+      const lv = p.m.level_m / 1000, mine = []; // heights here are km
+      for (const [r, a, b] of p.zone || []) {
+        const j = r - j0; if (j < -3 || j >= N + 3) continue;
+        for (let c = a; c <= b; c++) mine.push([c - i0, j]);
+      }
+      for (const [i, j] of mine) {
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+          const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue;
+          const k = jj * N + ii;
+          if ((W[k] === 0 || W[k] === 1) && E[k] < lv + marshM && G[k] !== 5) { G[k] = 5; V[k] = 0; VD[k] = 0; TR[k] = 0; }
+        }
+      }
+      for (const [i, j] of mine) {
+        if (i < 0 || j < 0 || i >= N || j >= N) continue;
+        const k = j * N + i; W[k] = 7; E[k] = Math.min(E[k], lv); G[k] = 13; V[k] = 0; VD[k] = 0; TR[k] = 0;
+      }
+      for (const seg of p.line || []) DAML.push(seg.map(([x, y]) => [x - x0, y - y0]));
+    }
+  }
+  // special places (slice 5; PL13 extended): the small changes they make to the ground, from
+  // the index: a sinkhole, a summer snow patch, a pillar or stack, a crack; their lines and
+  // marks are drawn over the map (SPL)
+  const SPL = { lines: [], marks: [] };
+  // falls of the map, and the falls special places make into swallow holes
+  const FALLS = existsSync(join(dir, "falls.json")) ? JSON.parse(readFileSync(join(dir, "falls.json"), "utf8")) : [];
+  if (existsSync(geoPath)) {
+    const ix = JSON.parse(readFileSync(geoPath, "utf8"));
+    const cpk = Math.round(1000 / meta.cell), i0 = x0 * cpk, j0 = y0 * cpk, ck = meta.cell / 1000;
+    const cells = (p, f) => { for (const [r, a, b] of p.zone || []) { const j = r - j0; if (j < 0 || j >= N) continue; for (let c = Math.max(a, i0); c <= Math.min(b, i0 + N - 1); c++) f(j * N + c - i0, c - i0, j); } };
+    for (const p of ix.places || []) {
+      const kd = p.kind, m = p.m || {};
+      if (kd === "doline far from limestone") cells(p, (k, i, j) => { const d = Math.hypot((i + 0.5) * ck + x0 - p.x, (j + 0.5) * ck + y0 - p.y) * 1000 / Math.max(1, m.radius_m); E[k] -= m.depth_m / 1000 * Math.max(0, 1 - d * d); TR[k] = 0; });
+      else if (kd === "frost hollow") cells(p, (k) => { if (W[k] === 0) { G[k] = 7; V[k] = 0; VD[k] = 0; TR[k] = 0; } });
+      // (a pillar is narrower than a cell: drawn as a symbol, its cell bare rock; a stack's cell
+      // is land)
+      else if (kd === "rock pillar or sea stack") cells(p, (k) => { W[k] = 0; G[k] = 1; V[k] = 0; VD[k] = 0; TR[k] = 0; });
+      else if (kd === "open fissure") cells(p, (k) => { E[k] -= m.depth_m / 1000; G[k] = 1; V[k] = 0; TR[k] = 0; });
+      else continue;
+    }
+    for (const p of ix.places || []) {
+      if (!["natural bridge", "lake with two outlets", "open fissure", "waterfall into a hole", "natural arch", "oldest tree", "doline far from limestone", "rock pillar or sea stack"].includes(p.kind)) continue;
+      if (p.kind === "waterfall into a hole") {
+        // drawn as the map's own fall: a free fall from its lip into the hole
+        for (const seg of p.line || []) if (seg.length >= 2) FALLS.push([seg[0][0] - x0, seg[0][1] - y0, seg[1][0] - x0, seg[1][1] - y0, p.m.fall_m || p.m.drop_m, 1, 0, 2, 0]);
+      } else for (const seg of p.line || []) SPL.lines.push([p.kind, seg.map(([x, y]) => [x - x0, y - y0])]);
+      for (const [kind, x, y] of p.marks || []) SPL.marks.push([kind, x - x0, y - y0]);
+    }
+  }
+  const drawn = drawCover({ N, x0, y0, E, W, G, V, VD, T: TR, SHRUB: existsSync(join(dir, "shrub.u8")) ? rd("shrub.u8") : null, RUB: existsSync(join(dir, "rub.u8")) ? rd("rub.u8") : null, F: rd("form.u8"), ...(existsSync(join(dir, "stand.u8")) && opt("day") !== "none" ? { STAND: rd("stand.u8"), TEMP: rd("temp.u8"), season: season(ROOT, +(opt("day") || 196)) } : {}), FINE: existsSync(join(dir, "fine.u8")) ? rd("fine.u8") : null, WET: existsSync(join(dir, "wet.u8")) ? rd("wet.u8") : null, A: rd("alp.u8"), R: rd("rock.u8"), DU: existsSync(join(dir, "dune.u8")) ? rd("dune.u8") : null, SL: existsSync(join(dir, "slip.u8")) ? rd("slip.u8") : null, CL: existsSync(join(dir, "cliff.u8")) ? rd("cliff.u8") : null, CAP: existsSync(join(dir, "cap.f32")) ? (() => { const b = readFileSync(join(dir, "cap.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null, lf, BAD: existsSync(join(dir, "bad.u8")) ? rd("bad.u8") : null, CO: existsSync(join(dir, "coast.u8")) ? rd("coast.u8") : null, BU: existsSync(join(dir, "badu.f32")) ? (() => { const b = readFileSync(join(dir, "badu.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null, RILLS: existsSync(join(dir, "rills.json")) ? JSON.parse(readFileSync(join(dir, "rills.json"), "utf8")) : null, DOL: existsSync(join(dir, "dolines.json")) ? JSON.parse(readFileSync(join(dir, "dolines.json"), "utf8")).filter(([dx, dy]) => SPL.marks.every(([kd, mx, my]) => kd !== "hole" || Math.hypot(mx - dx, my - dy) > 0.04)) : null, FALLS: FALLS.length ? FALLS : null, SPRINGS: existsSync(join(dir, "springs.json")) ? JSON.parse(readFileSync(join(dir, "springs.json"), "utf8")) : null, GEO, GEOM, GEOL, DAML, SPL, STR: existsSync(join(dir, "strike.f32")) ? (() => { const b = readFileSync(join(dir, "strike.f32")); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); })() : null }, rivers, count, { mpp: count * 1000 / PX, symbols: opt("symbols") || "screen", labels: process.argv.includes("--labels") });
   right = drawn.rgb;
 } else {
   right = drawTerrain(E, (k) => W[k], N, 0.02, true, coverColour);

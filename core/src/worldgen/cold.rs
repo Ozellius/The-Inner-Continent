@@ -304,6 +304,27 @@ fn water_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
     hit
 }
 
+/// Sea within `r` km of a point (read on the 100 m grid, as `water_near`).
+fn sea_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
+    (0..8).any(|a| {
+        let t = a as f64 * std::f64::consts::FRAC_PI_4;
+        [r * 0.5, r]
+            .iter()
+            .any(|rr| g.sea[cell_of(g, x + rr * cos(t), y + rr * sin(t))] != 0)
+    })
+}
+
+/// How far a tongue point lies inside its glacier's rubble cover, 0 (clean) to 1 (D3 review,
+/// 13 Dec, Proposed): a glacier carrying much rubble melts out of it near its end, longer the
+/// more rubble it carries; the cover starts in scattered patches and closes towards the snout.
+fn covered(p: &IPoint, sd: f64) -> f64 {
+    if p.load <= 0.35 || p.def >= 0.0 {
+        return 0.0;
+    }
+    let reach = (0.3 + 2.4 * (p.load - 0.35)) * (0.7 + 0.6 * h2(p.x * 9.0, p.y * 9.0, sd + 2901.0));
+    smoothc(reach * 1.45, reach * 0.55, p.de)
+}
+
 /// Cold lowland, 0 to 1 (prototype `pfLow`): cold country with little relief.
 fn lowland(g: &Global, x: f64, y: f64) -> f64 {
     smoothc(-1.5, -5.0, field(g, &g.t, x, y)) * smoothc(0.6, 0.25, field(g, &g.relief, x, y))
@@ -1999,6 +2020,10 @@ pub fn at(
     let (mut sw, mut ww) = (0.0, 0.0);
     // the same for big tongues away from their snouts, the nearest points counting most
     let (mut so, mut wo, mut big) = (0.0, 0.0, 0.0f64);
+    // the rubble cover of the tongues around, weighted like the surface: where tongues meet in
+    // one lobe the cover passes from one to the other instead of stopping on the line halfway
+    // between them (user, 20 Dec)
+    let mut sdeb = 0.0;
     let (mut un, mut serac, mut rn) = (9.0f64, false, 0.0);
     // (inward only: past its reach the ice would spread over the lakes before its snout; a
     // fine, fractal fray, rock and ice fingers interlocking over 20 to 100 m, user 13 Dec with
@@ -2043,7 +2068,13 @@ pub fn at(
             let sf = lerp(a.s, b.s);
             // (a ragged edge, user 13 Dec: the reach across the flow wavers by about a third, in
             // lobes of 60 to 250 m, Proposed)
-            let rr = lerp(reach(&a), reach(&b)) * edge;
+            // (on open ground the edge also swings broadly, by up to 40 % of the reach in bays
+            // of 300 m to 1.5 km, so a tongue spread over a plain and the banks beside it are
+            // not drawn straight along its line; user, 20 Dec: "borders a bit geometrical")
+            let open = smoothc(0.4, 0.9, lerp(a.op, b.op));
+            let swing =
+                1.0 - 0.4 * open * smoothc(0.35, 0.7, fbm(x / 0.7, y / 0.7, c.sd + 3574.0, 3));
+            let rr = lerp(reach(&a), reach(&b)) * edge * swing;
             if d < rr {
                 let u = d / rr;
                 // the bigger glacier rules where two meet
@@ -2053,6 +2084,7 @@ pub fn at(
                 // snow line)
                 sw += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
                 ww += w;
+                sdeb += w * covered(&a, c.sd);
                 let part = smoothc(0.4, 0.8, lerp(a.de, b.de).min(9.0))
                     * smoothc(0.5, 3.0, lerp(a.ft, b.ft));
                 big = big.max(part);
@@ -2186,14 +2218,17 @@ pub fn at(
         // a rubble-covered tongue (D3 review, 13 Dec, Proposed): a glacier carrying much rubble
         // melts out of it near its end, which lies grey under the stones; the cover starts in
         // scattered patches and closes towards the snout, longer the more rubble it carries
+        // (a tongue reaching the sea calves fast and stays clean, user 20 Dec)
+        let cover = if sdeb > 0.0 && ww > 0.0 && !sea_near(g, x, y, 0.8) {
+            sdeb / ww
+        } else {
+            0.0
+        };
         if let Some((p, _, _, _)) = near
-            && p.load > 0.35
-            && p.def < 0.0
+            && cover > 0.0
         {
-            let reach = (0.3 + 2.4 * (p.load - 0.35))
-                * (0.7 + 0.6 * h2(p.x * 9.0, p.y * 9.0, c.sd + 2901.0));
             let patchy = fbm(x / 0.12, y / 0.12, c.sd + 2902.0, 3);
-            if p.de < reach * (0.55 + 0.9 * patchy) {
+            if cover > 1.0 - patchy {
                 o.debris = true;
                 // (marks the cover for the drawing: ice shows through it in places)
                 o.rub = 1.0;
@@ -2292,12 +2327,16 @@ pub fn at(
                         }
                     }
                 }
-                // the rubble the ice left on its walls as it thinned
+                // the rubble the ice left on its walls as it thinned: on the walls only; on
+                // open, flat ground beside a tongue there is no wall to leave it on, only the
+                // ragged strip at the ice's edge (user, 20 Dec: wide rubble strips beside a
+                // tongue on a coastal plain made no sense)
                 let strip = 2.0 + 4.0 * fbm(x / 0.15, y / 0.15, c.sd + 864.0, 2);
+                let wall = smoothc(0.08, 0.25, slope);
                 if dm < strip && rise < 0.06 && slope < 1.3 {
                     rub = rub.max(0.4 * low);
                 } else if slope < 1.3 && !pushed {
-                    rub = rub.max(0.3 * low * smoothc(0.3, 0.05, d - p.wd));
+                    rub = rub.max(0.3 * low * wall * smoothc(0.3, 0.05, d - p.wd));
                 }
                 o.moraine = rub > 0.7 * fbm(x / 0.1, y / 0.1, c.sd + 869.0, 3);
             }

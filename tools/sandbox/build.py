@@ -20,7 +20,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 OPT = dict((a[2:].split("=", 1) + ["1"])[:2] for a in sys.argv[1:] if a.startswith("--"))
-EXE = os.environ.get("WORLDGEN_EXE", str(ROOT / "target/wip/release" / ("worldgen.exe" if sys.platform == "win32" else "worldgen")))
+EXE = os.environ.get("WORLDGEN_EXE", str(ROOT / "target/release" / ("worldgen.exe" if sys.platform == "win32" else "worldgen")))
 OUT = ROOT / "target/sandbox"
 # height tints (km), as tools/parity/review.py
 RAMP = [(0, (150, 190, 140)), (0.25, (205, 214, 160)), (0.5, (240, 226, 178)), (0.9, (232, 196, 138)),
