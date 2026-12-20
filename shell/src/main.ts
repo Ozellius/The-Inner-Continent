@@ -94,12 +94,13 @@ function registerSandbox(): void {
     return { ...w, index, overview, rules };
   });
   // the 20 m map of a square, drawn as the review sheets draw it (the detail pass, then the
-  // map drawing of tools/parity/tiles.mjs); a few seconds to a minute
+  // map drawing of the core); a few seconds
   ipcMain.handle("sandbox:detail", async (_e, code: unknown, x0: unknown, y0: unknown, km: unknown) => {
     const w = knownWorld(code);
     const n = (v: unknown, lo: number, hi: number) => Math.round(num(v, lo, hi));
     const size = n(km, 1, 6);
     const [x, y] = [n(x0, 0, Math.floor(w.km) - size), n(y0, 0, Math.floor(w.km) - size)];
+    const dir0 = path.join(SANDBOX, w.code);
     const work = path.join(SANDBOX, "_detail", String(detailRuns++));
     fs.rmSync(work, { recursive: true, force: true });
     fs.mkdirSync(work, { recursive: true });
@@ -118,11 +119,9 @@ function registerSandbox(): void {
       } catch {
         await run(exe, ["tiles-batch", w.code, list], { DETAIL: "1" });
       }
-      await run("node", ["tools/parity/tiles.mjs", w.code, String(x), String(y), String(size), "--px=900", "--day=196"], {
-        WORLDGEN_EXE: exe,
-        TILES_DIR: tiles,
-        TILES_OUT: png,
-      });
+      // the map drawing in the core (core/src/mapdraw, a port of tools/parity/tiles.mjs)
+      const index = path.join(dir0, "index.json");
+      await run(exe, ["draw", tiles, png, `--index=${index}`, "--px=900", "--symbols=screen", "--day=196"], {});
       return { x0: x, y0: y, km: size, image: `data:image/png;base64,${fs.readFileSync(png).toString("base64")}` };
     } finally {
       fs.rmSync(work, { recursive: true, force: true });

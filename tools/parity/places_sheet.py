@@ -26,7 +26,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 OPT = dict((a[2:].split("=", 1) + ["1"])[:2] for a in sys.argv[1:] if a.startswith("--"))
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
-EXE = os.environ.get("WORLDGEN_EXE", str(ROOT / "target/wip/release" / ("worldgen.exe" if sys.platform == "win32" else "worldgen")))
+EXE = os.environ.get("WORLDGEN_EXE", str(ROOT / "target/release" / ("worldgen.exe" if sys.platform == "win32" else "worldgen")))
 PARITY = ROOT / "target/parity"
 PX = int(OPT.get("px", 560))
 MEASURE = {"summit": "prominence", "col": "fall", "ridge": "length_km", "cliff": "height", "fall": "height",
