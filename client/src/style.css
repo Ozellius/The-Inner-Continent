@@ -1243,3 +1243,10 @@ button {
 .paper-wait[hidden] {
   display: none;
 }
+
+/* the tectonic provinces (G6), listed like the winds */
+.prov-list { display: flex; flex-direction: column; gap: 0.25rem; }
+.prov-row { display: flex; align-items: center; gap: 0.35rem; }
+.prov-row select { flex: 1 1 auto; min-width: 0; }
+.prov-name { width: 2.6rem; flex: none; font-size: 0.8rem; }
+.prov-list > button { align-self: flex-start; }

@@ -1046,6 +1046,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn field_a_reads_province_lists() {
+        use super::super::WorldSettings;
+        let p =
+            |a: &str| WorldSettings::parse(&format!("G6_S400_R3_T10_P900_CW_W1_A{a}_D0.6_Y0.5"));
+        assert!(p("auto").unwrap().provinces.is_empty());
+        let w = p("collision+random+rift").unwrap();
+        assert_eq!(
+            w.provinces,
+            vec![Some(Setting::Collision), None, Some(Setting::Rift)]
+        );
+        assert_eq!(w.setting, Some(Setting::Collision));
+        assert_eq!(p("random").unwrap().provinces, vec![None]);
+        assert!(p("stable+stable+stable+stable+stable+stable+stable").is_err());
+        assert!(p("collision+lava").is_err());
+        // before G6, one setting only
+        assert!(WorldSettings::parse("G5_S100_R3_T10_P900_CW_W1_Arift+stable_D0.6_Y0.5").is_err());
+    }
+
+    #[test]
     fn counts_follow_the_size() {
         assert_eq!(count_range(25.0), (1, 2));
         assert_eq!(count_range(100.0), (1, 2));

@@ -183,7 +183,7 @@ pub struct WorldSettings {
     /// Plate setting (A), or None for "auto": drawn from the seed. From G6, the first
     /// province's.
     pub setting: Option<Setting>,
-    /// G6 tectonic provinces (A, `+` between them, each a setting or `auto`): empty for
+    /// G6 tectonic provinces (A, `+` between them, each a setting or `random`): empty for
     /// `Aauto`, where the seed draws how many (from the size) and which.
     pub provinces: Vec<Option<Setting>>,
     /// Diversity (D), 0..1: from a uniform world to a mosaic.
@@ -238,9 +238,13 @@ impl WorldSettings {
                 ))
             }
         };
-        // G6: one to six provinces, `+` between them
+        // G6: one to six provinces, `+` between them, `random` (or `auto` in a list) for a
+        // province whose setting the seed picks
         let provinces = if version >= 6 && set != "auto" {
-            let list = set.split('+').map(one).collect::<Result<Vec<_>, _>>()?;
+            let list = set
+                .split('+')
+                .map(|v| one(if v == "random" { "auto" } else { v }))
+                .collect::<Result<Vec<_>, _>>()?;
             if list.len() > 6 {
                 return Err(format!("{code}: at most six tectonic provinces"));
             }

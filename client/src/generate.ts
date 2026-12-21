@@ -38,12 +38,17 @@ const SEASONS: [string, string][] = [
 const seasonWords = (c: string) =>
   c ? SEASONS.filter(([l]) => c.includes(l)).map(([, n]) => n.toLowerCase()).join(" and ") : "all year";
 const SETTINGS: [string, string][] = [
-  ["auto", "Left to the seed"],
+  ["random", "Random"],
   ["stable", "Stable shield"],
   ["collision", "Collision belt"],
   ["subduction", "Subduction coast"],
   ["rift", "Rift"],
 ];
+/** The most tectonic provinces a world of this size may hold (G6, user 21 Dec): two up to
+ * 100 km, then two more than the fewest the seed would draw, never more than six. */
+const provCap = (km: number) => (km <= 100 ? 2 : Math.min(6, Math.max(1, Math.floor(0.4 + km / 250)) + 2));
+/** The provinces of field A: "auto" leaves their number and settings to the seed. */
+const provList = (a: string) => (a === "auto" ? [] : a.split("+").map((p) => (p === "auto" ? "random" : p)));
 /** The largest world the sandbox makes until the bake works region by region: a 100 km bake peaks at 7.3 GB of memory, growing with the area (16 GB on this PC). */
 /** The largest world this computer can make: the bake needs about 0.65 MB a km² (6.1 GB at
  * 100 km), kept within 80% of the memory; 130 km until the memory is known. The engine has
@@ -81,7 +86,7 @@ const DEFAULT: Form = {
   t: 10,
   p: 900,
   h: 3000,
-  a: "auto",
+  a: "random",
   d: 0.6,
   y: 0.5,
   seed: 1,
@@ -152,7 +157,8 @@ function roll(f: Form, k: Key): void {
       f.h = step(rand(800, 4500), 100);
       break;
     case "a":
-      f.a = Math.random() < 0.4 ? "auto" : pick(["stable", "collision", "subduction", "rift"]);
+      // the seed draws how many provinces and their settings
+      f.a = "auto";
       break;
     case "d":
       f.d = step(rand(0.2, 1), 0.05);
@@ -172,7 +178,10 @@ const rollDice = (f: Form) => KEYS.filter((k) => f.rnd[k]).forEach((k) => roll(f
 const num = (v: number) => String(Math.round(v * 100) / 100);
 function codeOf(f: Form, version: number): string {
   const sides = (["N", "E", "S", "W"] as const).filter((s) => f.sea[s]).join("") || "0";
-  let c = `G${version}_S${f.size}_R${num(f.h / 1000)}_T${num(f.t)}_P${Math.round(f.p)}_C${sides}_W${f.seed}_A${f.a}_D${num(f.d)}_Y${num(f.y)}`;
+  // (a list longer than the size allows is cut)
+  const provs = provList(f.a).slice(0, provCap(f.size));
+  const a = f.rnd.a ? "auto" : provs.length ? provs.join("+") : "random";
+  let c = `G${version}_S${f.size}_R${num(f.h / 1000)}_T${num(f.t)}_P${Math.round(f.p)}_C${sides}_W${f.seed}_A${a}_D${num(f.d)}_Y${num(f.y)}`;
   if (f.winds.length) c += `_F${f.winds.map((w) => `${DIRS[w.dir]}${w.share}${w.season}`).join("+")}`;
   return c;
 }
@@ -187,7 +196,10 @@ function summary(f: Form): string {
   const winds = f.winds.length
     ? f.winds.map((w) => `wind from ${DIRS[w.dir]} (${seasonWords(w.season)})`).join(", ")
     : "west wind";
-  const set = SETTINGS.find((s) => s[0] === f.a)?.[1].toLowerCase() ?? f.a;
+  const provs = f.rnd.a ? [] : provList(f.a);
+  const set = provs.length
+    ? provs.map((p) => SETTINGS.find((s) => s[0] === p)?.[1].toLowerCase() ?? p).join(" + ")
+    : "random tectonics";
   const div = f.d < 0.33 ? "uniform" : f.d < 0.66 ? "a few landscapes" : "a mosaic";
   return `${tempWord(f.t)} and ${rainWord(f.p)} (${num(f.t)} °C, ${Math.round(f.p)} mm), ${reliefWord(f.h)}, ${sea}, ${winds}; ${set}, ${div}; ${f.size} km.`;
 }
@@ -1003,23 +1015,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         const col = el("div", "custom-col");
         col.append(
           group("h", "Relief", numberInput({ value: f.h, min: 0, max: 5000, stepBy: 100, unit: "m", label: "Relief, m (the preview shows the real highest ground)", disabled: f.rnd.h, onChange: (v) => set(() => (form.h = v)) }), EXAMPLES[4]),
-          group(
-            "a",
-            "Tectonics",
-            (() => {
-              const s = el("select");
-              s.disabled = f.rnd.a;
-              s.setAttribute("aria-label", "Tectonics");
-              for (const [v, name] of SETTINGS) {
-                const o = el("option", undefined, name);
-                o.value = v;
-                o.selected = v === f.a;
-                s.append(o);
-              }
-              s.addEventListener("change", () => set(() => (form.a = s.value)));
-              return s;
-            })(),
-          ),
+          group("a", "Tectonics", provinceList(f)),
           group("d", "Diversity", slider({ min: 0, max: 1, stepBy: 0.05, value: f.d, left: "uniform", right: "mosaic", disabled: f.rnd.d, onChange: (v) => set(() => (form.d = v)) }), EXAMPLES[0]),
           group("y", "Age mix", slider({ min: 0, max: 1, stepBy: 0.05, value: f.y, left: "one age", right: "mixed ages", disabled: f.rnd.y, onChange: (v) => set(() => (form.y = v)) }), EXAMPLES[1]),
           group("size", "Size", numberInput({ value: f.size, min: 10, max: MAX_KM, stepBy: 10, unit: "km", label: "Size, km a side", disabled: f.rnd.size, onChange: (v) => set(() => (form.size = v)) })),
@@ -1032,11 +1028,66 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     body.replaceChildren(grid);
   };
 
+  /** The tectonic provinces, listed like the winds (user, 21 Dec): each one's setting picked
+   * or random, as many as the size allows; the first is the main one, holding the highest
+   * ground. With the dice, the seed draws them all. */
+  const provinceList = (f: Form) => {
+    const box = el("div", "prov-list");
+    if (f.rnd.a) {
+      box.append(el("p", "count", "The seed picks how many and which."));
+      return box;
+    }
+    const cap = provCap(f.size);
+    const list = provList(f.a);
+    if (!list.length) list.push("random");
+    if (list.length > cap) list.length = cap;
+    const store = () => (form.a = list.join("+"));
+    list.forEach((v, k) => {
+      const row = el("div", "prov-row");
+      const s = el("select");
+      s.setAttribute("aria-label", k ? `Province ${k + 1}` : "Main province");
+      for (const [val, name] of SETTINGS) {
+        const o = el("option", undefined, name);
+        o.value = val;
+        o.selected = val === v;
+        s.append(o);
+      }
+      s.addEventListener("change", () =>
+        set(() => {
+          list[k] = s.value;
+          store();
+        }),
+      );
+      const rm = button("small", "×");
+      rm.title = "Remove this province";
+      rm.disabled = list.length < 2;
+      rm.addEventListener("click", () =>
+        set(() => {
+          list.splice(k, 1);
+          store();
+        }),
+      );
+      row.append(el("span", "prov-name", k ? `${k + 1}.` : "Main"), s, rm);
+      box.append(row);
+    });
+    const add = button("small", "+ Province");
+    add.disabled = list.length >= cap;
+    add.title = list.length >= cap ? `At most ${cap} at ${f.size} km` : "Add a province";
+    add.addEventListener("click", () =>
+      set(() => {
+        list.push("random");
+        store();
+      }),
+    );
+    box.append(add, el("p", "count", `Up to ${cap} at this size.`));
+    return box;
+  };
+
   const renderCode = () => {
     const p = el("div", "from-code");
     const ta = el("textarea");
     ta.rows = 3;
-    ta.placeholder = "G5_S100_R3_T10_P900_CW_W1_Acollision_D0.6_Y0.5";
+    ta.placeholder = "G6_S400_R3_T10_P900_CW_W1_Acollision+auto_D0.6_Y0.5";
     ta.value = pasted;
     ta.setAttribute("aria-label", "World code");
     ta.addEventListener("input", () => {

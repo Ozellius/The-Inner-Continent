@@ -55,7 +55,7 @@ All from the repository root.
 | Draw a world (or `--region=<x>,<y>,<km>` of it) at 1 m/px as 1 km tiles `<x>_<y>.webp` (lossless) | `BAKE=target/bakes/<settings> worldgen draw-world <settings> <out dir>` (`--block=<km>` 8, `--margin=<cells>` 15, i.e. 300 m: the land drawn around each block so the tiles join; the next block's cells are made while one is drawn; prints the time per km² and the size of a whole world) |
 | Draw the big paper map: the whole world in one picture at 20 m/px (`--mpp=`), from cells made in memory, with the simplified paper symbols (about 3 min and 4.1 GB for 100 km; over 16383 px, i.e. a world over 327 km, WebP sheets `<name>_<column>_<row>.webp`) | `BAKE=target/bakes/<settings> worldgen paper <settings> <out.webp or .png>` (`--index=`, `--day=`, `--style=screen` for the screen symbols) |
 | Make a world for the sandbox (sheet, terrain, bake, index; JSON progress lines on stdout; writes target/sandbox/<code>/) | `worldgen make <settings> --label=<name>` |
-| World sheet preview and its facts (JSON) | `worldgen preview <settings> <out.png>` |
+| World sheet preview and its facts (JSON) | `worldgen preview <settings> <out.png>` (`PROVINCES=1`: G6 province borders in dark red, for review) |
 | Check a world code (`ok <km> <canonical code>` or the reason it is refused); the generator version | `worldgen check <settings>`, `worldgen version` |
 | Check the core's map drawing against `tiles.mjs`, pixel by pixel, with the time of each | `py tools/parity/draw_parity.py <windows.txt> <out dir> [--km=2] [--fast]` (lines `<settings> <x0> <y0> [label]`; writes both pictures and a difference picture per window) |
 
