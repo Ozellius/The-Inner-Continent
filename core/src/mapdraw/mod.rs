@@ -65,8 +65,59 @@ pub fn write_png(path: &std::path::Path, w: usize, h: usize, rgb: &[u8]) -> Resu
 
 /// Writes RGB pixels as a lossless WebP (the same pixels as the PNG; user, 21 Dec).
 pub fn write_webp(path: &std::path::Path, w: usize, h: usize, rgb: &[u8]) -> Result<(), String> {
-    let f = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    image_webp::WebPEncoder::new(std::io::BufWriter::new(f))
-        .encode(rgb, w as u32, h as u32, image_webp::ColorType::Rgb8)
-        .map_err(|e| e.to_string())
+    let bytes = encode_webp(w, h, rgb)?;
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Lossless WebP through libwebp at its default effort (method 4): about a
+/// third smaller than the pure-Rust encoder on map tiles.
+pub fn encode_webp(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
+    assert_eq!(rgb.len(), w * h * 3);
+    let mut out: *mut u8 = std::ptr::null_mut();
+    // SAFETY: `rgb` holds w*h*3 bytes with stride w*3; libwebp allocates
+    // `out`, which is copied then freed with WebPFree.
+    unsafe {
+        let n = libwebp_sys::WebPEncodeLosslessRGB(
+            rgb.as_ptr(),
+            w as i32,
+            h as i32,
+            (w * 3) as i32,
+            &mut out,
+        );
+        if n == 0 || out.is_null() {
+            return Err("libwebp could not encode the picture".into());
+        }
+        let v = std::slice::from_raw_parts(out, n).to_vec();
+        libwebp_sys::WebPFree(out.cast());
+        Ok(v)
+    }
+}
+
+/// Decodes a WebP file back to RGB (tests and tile reading).
+pub fn read_webp(bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
+    let mut d =
+        image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let (w, h) = d.dimensions();
+    let mut buf = vec![0u8; d.output_buffer_size().ok_or("picture too large")?];
+    d.read_image(&mut buf).map_err(|e| e.to_string())?;
+    if d.has_alpha() {
+        buf = buf
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2]])
+            .collect();
+    }
+    Ok((w as usize, h as usize, buf))
+}
+
+#[cfg(test)]
+mod webp_tests {
+    #[test]
+    fn lossless_round_trip() {
+        let (w, h) = (37, 23);
+        let rgb: Vec<u8> = (0..w * h * 3).map(|i| (i * 7 % 251) as u8).collect();
+        let b = super::encode_webp(w, h, &rgb).unwrap();
+        assert_eq!(super::read_webp(&b).unwrap(), (w, h, rgb));
+    }
 }
