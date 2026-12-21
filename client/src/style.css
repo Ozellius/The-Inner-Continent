@@ -115,7 +115,7 @@ button {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: 22rem 1fr;
+  grid-template-columns: 17.5rem 1fr;
 }
 .side {
   overflow-y: auto;
@@ -856,7 +856,7 @@ button {
 }
 /* the world widget: preview in the sea square, wind ring around it */
 .world-widget {
-  max-width: 352px;
+  max-width: 452px;
 }
 .world-widget .wind-list {
   min-width: 0;
@@ -932,4 +932,27 @@ button {
 }
 .ctl-head {
   flex-wrap: wrap;
+}
+/* (user, 21 Dec: the maps bigger, the settings smaller) */
+.side {
+  font-size: 12px;
+}
+.custom .ctl {
+  font-size: 12px;
+}
+.custom-col {
+  min-width: 10.5rem;
+}
+.vs {
+  width: 6.4rem;
+}
+.vs-tube,
+.vs-marks {
+  height: 330px;
+}
+.vs-marks {
+  font-size: 10px;
+}
+.gen-preview {
+  font-size: 12px;
 }

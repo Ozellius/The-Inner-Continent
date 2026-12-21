@@ -374,102 +374,97 @@ pub fn build(
     let dbg = std::env::var("WET_DBG").is_ok();
     // (each cell on its own, on all cores)
     #[allow(clippy::type_complexity)]
-    let per: Vec<((f64, f64), f64, bool, bool, [usize; 5])> =
-        super::detail::par_cells(nx, ny, |i, j| {
-            let k = j * nx + i;
-            let c = &cells[k];
-            let (x, y) = pos(k);
-            let p = at(&g.p, x, y);
-            let t = at(&g.t, x, y) - 6.5 * (f64::from(c.e) - at(&g.t_at, x, y)).max(0.0);
-            if c.water == SEA
-                || c.kdry
-                || c.ice != 0
-                || c.pan
-                || c.beach
-                || c.coast != 0
-                || c.bad != 0
-                || c.dune > 2.0
-                || c.swamp
-                || c.lahar
-                || i == 0
-                || j == 0
-                || i == nx - 1
-                || j == ny - 1
-            {
-                return ((p, t), 0.0, false, false, [0usize; 5]);
-            }
-            let sl =
-                ((bf[k + 1] - bf[k - 1]).hypot(bf[k + nx] - bf[k - nx])) / (2.0 * CELL_KM * 1000.0);
-            let flat = smoothc(0.035, 0.01, sl);
-            let hol = smoothc(-1.0, 3.0, bf[k] - f[k]);
-            // distances in Atlas pixels (4 a cell), widths in pixels (5 m)
-            let (dp10, wp10) = (f64::from(d10[k]) * 4.0, f64::from(w10[k]) / 5.0);
-            let (dp3, wp3) = (f64::from(d3[k]) * 4.0, f64::from(w3[k]) / 5.0);
-            let by_sea = if soft[k] { 1.0 } else { 0.0 };
-            let near_w = (by_sea
-                * smoothc(60.0, 10.0, f64::from(ds[k]))
-                * smoothc(12.0, 3.0, f[k]))
+    // (the debug tests as five bits: one byte a cell, not five counters)
+    let per: Vec<((f64, f64), f64, bool, bool, u8)> = super::detail::par_cells(nx, ny, |i, j| {
+        let k = j * nx + i;
+        let c = &cells[k];
+        let (x, y) = pos(k);
+        let p = at(&g.p, x, y);
+        let t = at(&g.t, x, y) - 6.5 * (f64::from(c.e) - at(&g.t_at, x, y)).max(0.0);
+        if c.water == SEA
+            || c.kdry
+            || c.ice != 0
+            || c.pan
+            || c.beach
+            || c.coast != 0
+            || c.bad != 0
+            || c.dune > 2.0
+            || c.swamp
+            || c.lahar
+            || i == 0
+            || j == 0
+            || i == nx - 1
+            || j == ny - 1
+        {
+            return ((p, t), 0.0, false, false, 0u8);
+        }
+        let sl =
+            ((bf[k + 1] - bf[k - 1]).hypot(bf[k + nx] - bf[k - nx])) / (2.0 * CELL_KM * 1000.0);
+        let flat = smoothc(0.035, 0.01, sl);
+        let hol = smoothc(-1.0, 3.0, bf[k] - f[k]);
+        // distances in Atlas pixels (4 a cell), widths in pixels (5 m)
+        let (dp10, wp10) = (f64::from(d10[k]) * 4.0, f64::from(w10[k]) / 5.0);
+        let (dp3, wp3) = (f64::from(d3[k]) * 4.0, f64::from(w3[k]) / 5.0);
+        let by_sea = if soft[k] { 1.0 } else { 0.0 };
+        let near_w = (by_sea * smoothc(60.0, 10.0, f64::from(ds[k])) * smoothc(12.0, 3.0, f[k]))
             .max(smoothc(wp10 + 70.0, wp10 + 10.0, dp10) * if wp10 > 3.0 { 1.0 } else { 0.4 })
             .max(0.4 * smoothc(wp3 + 70.0, wp3 + 10.0, dp3))
             .max(if dl[k] <= 2.0 { 1.0 } else { 0.0 });
-            let clim = if t < 4.0 {
-                smoothc(300.0, 550.0, p)
-            } else {
-                smoothc(400.0, 800.0, p)
-            };
-            // backswamps (C6 review, user 12 Dec): a big river's floodplain is wetted by its floods,
-            // not by the rain, so on its alluvium within about 500 m of a river of 10 m or more the
-            // marsh holds down to drier country (250 to 450 mm)
-            let clim = if p > 250.0 && dp10 < wp10 + 100.0 {
-                let alv = smoothc(0.4, 0.8, g.geo.at(x, y).alluvium);
-                clim.max(alv * smoothc(250.0, 450.0, p) * smoothc(wp10 + 100.0, wp10 + 20.0, dp10))
-            } else {
-                clim
-            };
-            let (q50, q08, _, _) = quant.at(x, y);
-            // (its edge wavers by about 1.5 m, so on near-flat ground it wanders in patches)
-            let low_r = smoothc(
-                q50,
-                q08,
-                f[k] + 3.0 * (fbm(x / 0.5, y / 0.5, sd + 2131.0, 3) - 0.5),
-            );
-            // (the 100 m relief is measured over square windows, so where the marsh's relief limit
-            // decided, the marsh ended in ruler-straight lines: read at a warped place, about 400 m
-            // off and more, with its limit wavering; Q1 review, 13 Dec. Q7 review: over 10 km the
-            // windows' fronts still ran in long straight steps, so a wider warp is added, about
-            // 2 km at 5 km, Proposed)
-            let relief = 1000.0
-                * at(
-                    &g.relief,
-                    x + 1.4 * (fbm(x / 1.2, y / 1.2, sd + 2132.0, 3) - 0.5)
-                        + 4.0 * (fbm(x / 5.0, y / 5.0, sd + 2135.0, 2) - 0.5),
-                    y + 1.4 * (fbm(x / 1.2 + 7.0, y / 1.2, sd + 2133.0, 3) - 0.5)
-                        + 4.0 * (fbm(x / 5.0, y / 5.0, sd + 2136.0, 2) - 0.5),
-                )
-                + 45.0 * (fbm(x / 0.4, y / 0.4, sd + 2134.0, 3) - 0.5);
-            let st = if dbg {
-                [
-                    1,
-                    usize::from(flat > 0.5),
-                    usize::from(near_w > 0.5),
-                    usize::from(clim > 0.5),
-                    usize::from(low_r > 0.5),
-                ]
-            } else {
-                [0usize; 5]
-            };
-            let wgk = flat
-                * clim
-                * (0.3 + (0.28 + 0.2 * smoothc(600.0, 1200.0, p)) * smoothc(70.0, 25.0, relief))
-                    .max(near_w)
-                    .max(hol)
-                    .max(0.85 * low_r)
-                * smoothc(-6.0, -2.0, t);
-            // multi-convex rainforest country has its swampy creek floors instead (Atlas: no
-            // wetland block where the jungle swamps are)
-            let jungle = super::tropical::k(g, x, y) > super::tropical::K_MIN;
-            ((p, t), wgk, true, jungle, st)
-        });
+        let clim = if t < 4.0 {
+            smoothc(300.0, 550.0, p)
+        } else {
+            smoothc(400.0, 800.0, p)
+        };
+        // backswamps (C6 review, user 12 Dec): a big river's floodplain is wetted by its floods,
+        // not by the rain, so on its alluvium within about 500 m of a river of 10 m or more the
+        // marsh holds down to drier country (250 to 450 mm)
+        let clim = if p > 250.0 && dp10 < wp10 + 100.0 {
+            let alv = smoothc(0.4, 0.8, g.geo.at(x, y).alluvium);
+            clim.max(alv * smoothc(250.0, 450.0, p) * smoothc(wp10 + 100.0, wp10 + 20.0, dp10))
+        } else {
+            clim
+        };
+        let (q50, q08, _, _) = quant.at(x, y);
+        // (its edge wavers by about 1.5 m, so on near-flat ground it wanders in patches)
+        let low_r = smoothc(
+            q50,
+            q08,
+            f[k] + 3.0 * (fbm(x / 0.5, y / 0.5, sd + 2131.0, 3) - 0.5),
+        );
+        // (the 100 m relief is measured over square windows, so where the marsh's relief limit
+        // decided, the marsh ended in ruler-straight lines: read at a warped place, about 400 m
+        // off and more, with its limit wavering; Q1 review, 13 Dec. Q7 review: over 10 km the
+        // windows' fronts still ran in long straight steps, so a wider warp is added, about
+        // 2 km at 5 km, Proposed)
+        let relief = 1000.0
+            * at(
+                &g.relief,
+                x + 1.4 * (fbm(x / 1.2, y / 1.2, sd + 2132.0, 3) - 0.5)
+                    + 4.0 * (fbm(x / 5.0, y / 5.0, sd + 2135.0, 2) - 0.5),
+                y + 1.4 * (fbm(x / 1.2 + 7.0, y / 1.2, sd + 2133.0, 3) - 0.5)
+                    + 4.0 * (fbm(x / 5.0, y / 5.0, sd + 2136.0, 2) - 0.5),
+            )
+            + 45.0 * (fbm(x / 0.4, y / 0.4, sd + 2134.0, 3) - 0.5);
+        let st = if dbg {
+            1 | u8::from(flat > 0.5) << 1
+                | u8::from(near_w > 0.5) << 2
+                | u8::from(clim > 0.5) << 3
+                | u8::from(low_r > 0.5) << 4
+        } else {
+            0u8
+        };
+        let wgk = flat
+            * clim
+            * (0.3 + (0.28 + 0.2 * smoothc(600.0, 1200.0, p)) * smoothc(70.0, 25.0, relief))
+                .max(near_w)
+                .max(hol)
+                .max(0.85 * low_r)
+            * smoothc(-6.0, -2.0, t);
+        // multi-convex rainforest country has its swampy creek floors instead (Atlas: no
+        // wetland block where the jungle swamps are)
+        let jungle = super::tropical::k(g, x, y) > super::tropical::K_MIN;
+        ((p, t), wgk, true, jungle, st)
+    });
     let mut st = [0usize; 5];
     let mut clim_t = Vec::with_capacity(n);
     let mut wg = Vec::with_capacity(n);
@@ -480,10 +475,12 @@ pub fn build(
         wg.push(w);
         ok.push(o);
         jungle.push(ju);
-        for (a, b) in st.iter_mut().zip(s5) {
-            *a += b;
+        for (i, a) in st.iter_mut().enumerate() {
+            *a += usize::from(s5 >> i & 1);
         }
     }
+    // (no longer needed: freed before the next steps)
+    drop((dl, d3, w3));
     if dbg {
         eprintln!(
             "wetlands: land {} flat {} near water {} wet climate {} low {}",
@@ -559,7 +556,7 @@ pub fn build(
             wg[k] = 0.0;
         }
     }
-    drop(jungle);
+    drop((jungle, n_low));
     if dbg {
         eprintln!("wetlands: coastal swamp tests (hot, wet, low relief, low coast, soft) {pc:?}");
         let c = |v: &[bool]| v.iter().filter(|&&b| b).count();
@@ -577,6 +574,7 @@ pub fn build(
         );
     }
     let wg = blur5(&wg, nx, ny, 4);
+    drop(bf);
     tm.tick("swamp, mangrove, blur");
     // the regional fall of the ground, for the pattern's direction
     let down = |x: f64, y: f64| {
@@ -713,6 +711,7 @@ pub fn build(
             matches!(kind, COAST | PRIPRI),
         )
     });
+    drop((clim_t, n_wet, n_sea, d30, pri, soft, f));
     tm.tick("kinds per cell");
     let creeks = tidal_creeks(cells, &parts, &wg, &ds, &d10, &w10, blk, sd, wt);
     tm.tick("tidal creeks");

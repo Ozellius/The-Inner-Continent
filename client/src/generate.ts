@@ -609,7 +609,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     const C = V / 2;
     const Q = 110; // half the square
     const RW = 166; // the wind ring
-    const s = svg("svg", { viewBox: `0 0 ${V} ${V}`, width: 330, height: 330, "aria-label": "Sea sides and winds" });
+    const s = svg("svg", { viewBox: `0 0 ${V} ${V}`, width: 430, height: 430, "aria-label": "Sea sides and winds" });
     s.append(svg("circle", { cx: C, cy: C, r: RW, fill: "none", stroke: "#b8ad8c", "stroke-dasharray": "3 4" }));
     s.append(svg("rect", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, fill: "#e6dfca", stroke: "#8a8578" }));
     widgetImg = svg("image", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, preserveAspectRatio: "none", style: "image-rendering: pixelated" });
