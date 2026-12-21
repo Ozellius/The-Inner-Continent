@@ -118,6 +118,9 @@ pub struct Opts {
     /// the JavaScript's ways, for the parity check: edge noises anchored to the square's corner
     /// (so squares drawn apart do not join) and its order-dependent season cache
     pub js: bool,
+    /// the big paper map's simplified symbols (1:100,000 hiking map): contours every 50 m,
+    /// no single trees or ground symbols, light cliffs, sparse marsh marks, small fall marks
+    pub paper: bool,
 }
 
 /// The picture being drawn.
@@ -1522,7 +1525,7 @@ impl D<'_> {
         }
         // seasonal lakes and flats
         if cv.wet.is_some() && self.wet_part(k) == 2 && self.wet_kind(k) == 7 {
-            let per = 5.0 * self.sc;
+            let per = 5.0 * self.sc * if self.opts.paper { 2.0 } else { 1.0 };
             let fr = ((wy / km_px) % per + per) % per;
             if fr < 0.6 * per {
                 col = c::WATER;
@@ -1539,8 +1542,10 @@ impl D<'_> {
                     col = [143.0, 178.0, 204.0];
                 }
             } else {
-                let fr = ((wy / 0.016) % 1.0 + 1.0) % 1.0;
-                if fr.min(1.0 - fr) * 0.016 < 0.4 * km_px {
+                // (paper: one line every 80 m, not 16 m, else a solid blue at 20 m a pixel)
+                let per = if self.opts.paper { 0.08 } else { 0.016 };
+                let fr = ((wy / per) % 1.0 + 1.0) % 1.0;
+                if fr.min(1.0 - fr) * per < 0.4 * km_px {
                     col = mix(col, [169.0, 196.0, 216.0], 0.9);
                 }
             }
@@ -1563,7 +1568,12 @@ impl D<'_> {
         let rk = gk == G_ROCK;
         let wall_v = js::hypot(gx, gy) > CLIFF_V;
         let fine = cv.fine.as_ref().is_some_and(|f| f[k] == 1);
-        let (ci2, ii2) = if fine { (0.005, 0.02) } else { (0.02, 0.1) };
+        let (ci2, ii2) = match (fine, self.opts.paper) {
+            (true, false) => (0.005, 0.02),
+            (false, false) => (0.02, 0.1),
+            (true, true) => (0.01, 0.05),
+            (false, true) => (0.05, 0.25),
+        };
         if wall_v && !ice {
             // no contour
         } else if band(h, ii2) != band(r, ii2) || band(h, ii2) != band(b, ii2) {
