@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld("game", {
     ipcRenderer.invoke("sandbox:detail", code, x0, y0, km),
   /** What the 20 m map holds at a point (debug text). */
   probe: (code: string, x: number, y: number): Promise<unknown> => ipcRenderer.invoke("sandbox:probe", code, x, y),
+  /** The big paper map: whether it is drawn, and the map itself (drawn the first time). */
+  paperState: (code: string): Promise<unknown> => ipcRenderer.invoke("sandbox:paperState", code),
+  paper: (code: string): Promise<unknown> => ipcRenderer.invoke("sandbox:paper", code),
   /** Map generation: the generator version, a code checked, a live preview of a code. */
   genVersion: (): Promise<unknown> => ipcRenderer.invoke("gen:version"),
   genCheck: (code: string): Promise<unknown> => ipcRenderer.invoke("gen:check", code),

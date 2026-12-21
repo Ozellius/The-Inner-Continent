@@ -1152,3 +1152,94 @@ button {
 .pv-img[hidden] {
   display: none;
 }
+/* the big paper map viewer (sandbox library, P) */
+.paper-btn {
+  position: absolute;
+  right: 0.8rem;
+  top: 3.2rem;
+}
+.paper {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: #e8e3d4;
+}
+.paper-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.paper-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.paper-port {
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.paper-port:active {
+  cursor: grabbing;
+}
+.paper-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.paper-layer img {
+  position: absolute;
+  user-select: none;
+}
+.paper-layer.sharp img {
+  image-rendering: pixelated;
+}
+.paper-scale {
+  position: absolute;
+  left: 0.8rem;
+  bottom: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.5rem;
+  background: rgba(255, 253, 246, 0.9);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.paper-bar {
+  height: 5px;
+  background: #222;
+}
+.paper-where {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 0.8rem;
+  padding: 0.25rem 0.5rem;
+  background: rgba(255, 253, 246, 0.9);
+  font-size: 12px;
+}
+.paper-where:empty {
+  display: none;
+}
+.paper-wait {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  width: min(28rem, 80%);
+  padding: 1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.paper-wait[hidden] {
+  display: none;
+}

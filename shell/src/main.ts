@@ -84,6 +84,42 @@ const num = (v: unknown, lo: number, hi: number) => {
 
 let detailRuns = 0;
 
+type PaperMeta = { stamp: string; px: number; sheets: { file: string; x: number; y: number }[] };
+const paperRuns = new Map<string, Promise<void>>();
+const bakeStamp = (bake: string): string => String((JSON.parse(fs.readFileSync(path.join(bake, "meta.json"), "utf-8")) as { stamp?: unknown }).stamp ?? "");
+
+/** The kept paper map of a world, if it was drawn from this bake. */
+function paperMeta(code: string, bake: string): PaperMeta | undefined {
+  const f = path.join(SANDBOX, code, "paper.json");
+  if (!fs.existsSync(f)) return undefined;
+  try {
+    const m = JSON.parse(fs.readFileSync(f, "utf-8")) as PaperMeta;
+    if (m.stamp !== bakeStamp(bake)) return undefined;
+    return m.sheets.every((s) => fs.existsSync(path.join(SANDBOX, code, s.file))) ? m : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Draws the paper map into the world's folder: one WebP, or sheets past 16383 px (the core
+ * writes `paper_<column>_<row>.webp` then, cnt x cnt sheets of ceil(px / cnt) px). */
+async function drawPaper(code: string, km: number, bake: string): Promise<void> {
+  const dir = path.join(SANDBOX, code);
+  for (const f of fs.readdirSync(dir)) if (/^paper.*\.(webp|json)$/.test(f)) fs.rmSync(path.join(dir, f));
+  await run(worldgenExe(), ["paper", code, path.join(dir, "paper.webp"), `--index=${path.join(dir, "index.json")}`], { BAKE: bake });
+  const px = Math.round((km * 1000) / 20);
+  let sheets: PaperMeta["sheets"];
+  if (fs.existsSync(path.join(dir, "paper.webp"))) sheets = [{ file: "paper.webp", x: 0, y: 0 }];
+  else {
+    const cnt = Math.ceil(px / 16000);
+    const side = Math.ceil(px / cnt);
+    sheets = [];
+    for (let j = 0; j < cnt; j++) for (let i = 0; i < cnt; i++) sheets.push({ file: `paper_${i}_${j}.webp`, x: i * side, y: j * side });
+  }
+  const meta: PaperMeta = { stamp: bakeStamp(bake), px, sheets };
+  fs.writeFileSync(path.join(dir, "paper.json"), JSON.stringify(meta));
+}
+
 function registerSandbox(): void {
   ipcMain.handle("sandbox:worlds", () => sandboxWorlds());
   ipcMain.handle("sandbox:world", (_e, code: unknown) => {
@@ -138,6 +174,37 @@ function registerSandbox(): void {
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
+  });
+  // the big paper map: the whole world at 20 m a pixel with the paper symbols, drawn by
+  // `worldgen paper` the first time it is asked for (about 3 min for 100 km) and kept in the
+  // world's folder with the bake's stamp (a new bake draws it again); one drawing a world at a time
+  ipcMain.handle("sandbox:paperState", (_e, code: unknown) => {
+    const w = knownWorld(code);
+    const bake = bakeDir(w.code);
+    if (!bake) return { ready: false, baked: false, km: w.km };
+    return { ready: paperMeta(w.code, bake) !== undefined, baked: true, km: w.km, drawing: paperRuns.has(w.code) };
+  });
+  ipcMain.handle("sandbox:paper", async (_e, code: unknown) => {
+    const w = knownWorld(code);
+    const bake = bakeDir(w.code);
+    if (!bake) throw new Error("this world has no bake yet");
+    let meta = paperMeta(w.code, bake);
+    if (!meta) {
+      let p = paperRuns.get(w.code);
+      if (!p) {
+        p = drawPaper(w.code, w.km, bake).finally(() => paperRuns.delete(w.code));
+        paperRuns.set(w.code, p);
+      }
+      await p;
+      meta = paperMeta(w.code, bake);
+      if (!meta) throw new Error("the paper map was not written");
+    }
+    const dir = path.join(SANDBOX, w.code);
+    return {
+      km: w.km,
+      px: meta.px,
+      sheets: meta.sheets.map((s) => ({ x: s.x, y: s.y, image: `data:image/webp;base64,${fs.readFileSync(path.join(dir, s.file)).toString("base64")}` })),
+    };
   });
   // what the 20 m map holds at a point (debug): the detail pass's cell and the cover, read
   // from the baked world
@@ -256,6 +323,20 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           if (st === "done" || st === "failed" || st === "cancelled") break;
           await new Promise((r) => setTimeout(r, 250));
         }
+      }
+    }
+    // --shot-paper[=<zoom steps>]: the big paper map (drawn first if needed, up to 10 min),
+    // then that many + presses
+    if (process.argv.some((a) => a.startsWith("--shot-paper"))) {
+      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))");
+      for (let i = 0; i < 2400; i++) {
+        const done: unknown = await js("document.querySelector('.paper-layer img') !== null || /could not|no bake/.test(document.querySelector('.paper-wait')?.textContent ?? '')");
+        if (done === true) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      for (let i = 0; i < Number(argValue("shot-paper") ?? 0); i++) {
+        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))");
+        await new Promise((r) => setTimeout(r, 100));
       }
     }
     // --shot-record=<n> or --shot-record=<name start>, e.g. "longest canyon"

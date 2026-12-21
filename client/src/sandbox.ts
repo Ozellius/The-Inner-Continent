@@ -11,6 +11,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { api, type Place, type World, type WorldInfo } from "./api";
 import { showGenerate } from "./generate";
+import { openPaper, type PaperView } from "./paper";
 
 interface KindStyle {
   kind: string;
@@ -183,10 +184,20 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const whole = el("button", "small whole");
   whole.type = "button";
   whole.append(el("span", "key", "F"), " Whole map");
+  // the big paper map of the whole world (P)
+  const paperBtn = el("button", "small paper-btn");
+  paperBtn.type = "button";
+  paperBtn.append(el("span", "key", "P"), " Paper map");
+  let paperView: PaperView | null = null;
+  const showPaper = () => {
+    if (!world || paperView) return;
+    paperView = openPaper(bodyBox, world.code, world.label, world.km, () => (paperView = null));
+  };
+  paperBtn.addEventListener("click", showPaper);
   const status = el("div", "status");
   const detail = el("div", "detail");
   detail.hidden = true;
-  mapBox.append(scale, where, status, whole, detail);
+  mapBox.append(scale, where, status, whole, paperBtn, detail);
 
   const view = new Container();
   const ground = new Sprite();
@@ -604,6 +615,11 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
 
   const onKey = (ev: KeyboardEvent) => {
     if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    // the paper map, when open, takes the keys first
+    if (paperView) {
+      paperView.onKey(ev);
+      return;
+    }
     if (tab === "gen") {
       const typing = ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement || ev.target instanceof HTMLSelectElement;
       if (!typing && ev.key.toUpperCase() === "L") {
@@ -638,7 +654,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     } else if (ev.key.toUpperCase() === "F") {
       detail.hidden = true;
       fit();
-    }
+    } else if (ev.key.toUpperCase() === "P") showPaper();
   };
   window.addEventListener("keydown", onKey);
   whole.addEventListener("click", () => {
@@ -686,6 +702,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     const copy = el("button", "small", "Copy code");
     copy.type = "button";
     copy.addEventListener("click", () => {
+    paperView?.close();
       void navigator.clipboard.writeText(w.code).then(
         () => (copy.textContent = "Copied"),
         () => (copy.textContent = "Could not copy"),
@@ -773,6 +790,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   busy.addEventListener("click", () => setTab("gen"));
   const setTab = (t: typeof tab) => {
     tab = t;
+    if (t === "gen") paperView?.close();
     libTab.setAttribute("aria-selected", String(t === "lib"));
     genTab.setAttribute("aria-selected", String(t === "gen"));
     page.style.visibility = t === "lib" ? "visible" : "hidden";
@@ -786,6 +804,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
 
   return () => {
     window.removeEventListener("keydown", onKey);
+    paperView?.close();
     window.removeEventListener("resize", onResize);
     canvas.removeEventListener("wheel", onWheel);
     canvas.removeEventListener("pointerdown", onDown);

@@ -1,6 +1,22 @@
 // What the shell offers the page (shell/src/preload.ts). Absent when the page runs outside the
 // shell (vite dev): the sandbox then says so.
 
+/** Whether a world's big paper map is drawn (`sandbox:paperState`). */
+export interface PaperState {
+  ready: boolean;
+  baked: boolean;
+  km: number;
+  drawing?: boolean;
+}
+
+/** The big paper map: the whole world at 20 m a pixel, in one sheet or several side by side
+ * (sheet positions in pixels). */
+export interface Paper {
+  km: number;
+  px: number;
+  sheets: { x: number; y: number; image: string }[];
+}
+
 export interface WorldInfo {
   code: string;
   label: string;
@@ -109,6 +125,8 @@ interface GameApi {
   world(code: string): Promise<World>;
   detail(code: string, x0: number, y0: number, km: number): Promise<Detail>;
   probe(code: string, x: number, y: number): Promise<string>;
+  paperState(code: string): Promise<PaperState>;
+  paper(code: string): Promise<Paper>;
   genVersion(): Promise<number>;
   genCheck(code: string): Promise<Checked>;
   genPreview(code: string): Promise<Preview>;
