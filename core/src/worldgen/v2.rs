@@ -60,14 +60,26 @@ pub fn geology(
     kmpp: f64,
     s: f64,
     sd: f64,
-    setting: Setting,
+    cell_setting: &dyn Fn(usize) -> Setting,
     dv: f64,
     rng: &mut Stream,
+    sw: f64,
 ) -> Vec<u8> {
-    let weights = if setting == Setting::Stable {
-        [0.45, 0.3, 0.25] // an old shield: much granite and gneiss at the surface
-    } else {
-        [0.2, 0.4, 0.4]
+    // the rock a cover province of draw u takes under a setting (G6: the setting of the cell,
+    // so a shield beside a belt shows its own rocks; before G6 one setting for the map)
+    let rock_of = |u: f64, setting: Setting| {
+        let weights = if setting == Setting::Stable {
+            [0.45, 0.3, 0.25] // an old shield: much granite and gneiss at the surface
+        } else {
+            [0.2, 0.4, 0.4]
+        };
+        if u < weights[0] {
+            CRYSTALLINE
+        } else if u < weights[0] + weights[1] {
+            LIMESTONE
+        } else {
+            SOFT
+        }
     };
     let n_p = round((2.0 + 4.0 * dv) * pow(s / 100.0, 0.55)).max(2.0) as usize;
     let mut prov = Vec::with_capacity(n_p);
@@ -75,34 +87,28 @@ pub fn geology(
         let px = rng.next() * s;
         let py = rng.next() * s;
         let u = rng.next();
-        let rock = if u < weights[0] {
-            CRYSTALLINE
-        } else if u < weights[0] + weights[1] {
-            LIMESTONE
-        } else {
-            SOFT
-        };
-        prov.push((px, py, rock));
+        prov.push((px, py, u));
     }
     let mut lith = vec![SOFT; n * n];
     for k in 0..n * n {
         let x = ((k % n) as f64 + 0.5) * kmpp;
         let y = ((k / n) as f64 + 0.5) * kmpp;
-        let (f1, f2) = (0.3 * s, 0.07 * s);
+        let (f1, f2) = (0.3 * sw, 0.07 * sw);
         let wx = x
-            + 0.15 * s * (fbm(x / f1, y / f1, sd + 70.0, 3) - 0.5)
-            + 0.3 * s * (fbm(x / f2, y / f2, sd + 72.0, 3) - 0.5);
+            + 0.15 * sw * (fbm(x / f1, y / f1, sd + 70.0, 3) - 0.5)
+            + 0.3 * sw * (fbm(x / f2, y / f2, sd + 72.0, 3) - 0.5);
         let wy = y
-            + 0.15 * s * (fbm(x / f1 + 5.0, y / f1, sd + 71.0, 3) - 0.5)
-            + 0.3 * s * (fbm(x / f2 + 9.0, y / f2, sd + 73.0, 3) - 0.5);
-        let mut best = (f64::MAX, SOFT);
-        for &(px, py, rock) in &prov {
+            + 0.15 * sw * (fbm(x / f1 + 5.0, y / f1, sd + 71.0, 3) - 0.5)
+            + 0.3 * sw * (fbm(x / f2 + 9.0, y / f2, sd + 73.0, 3) - 0.5);
+        let mut best = (f64::MAX, 0.0);
+        for &(px, py, u) in &prov {
             let d = (wx - px) * (wx - px) + (wy - py) * (wy - py);
             if d < best.0 {
-                best = (d, rock);
+                best = (d, u);
             }
         }
-        let cover = best.1;
+        let setting = cell_setting(k);
+        let cover = rock_of(best.1, setting);
         let core = f64::from(st.core[k]);
         let age = f64::from(st.age[k]);
         let rag = 0.15 * (fbm(x / 6.0, y / 6.0, sd + 74.0, 2) - 0.5);
@@ -770,7 +776,7 @@ pub fn carve_hollows(
     sd: f64,
     rift_lake: &[f32],
     sink: &[f32],
-    setting: Setting,
+    cell_setting: &dyn Fn(usize) -> Setting,
 ) {
     for k in 0..n * n {
         if sea[k] != 0 {
@@ -779,7 +785,7 @@ pub fn carve_hollows(
         let x = ((k % n) as f64 + 0.5) * kmpp;
         let y = ((k / n) as f64 + 0.5) * kmpp;
         let mut dig = 0.12 * smoothc(0.5, 0.8, f64::from(rift_lake[k]));
-        if setting == Setting::Collision {
+        if cell_setting(k) == Setting::Collision {
             let blob = smoothc(0.62, 0.75, fbm(x / 12.0, y / 12.0, sd + 371.0, 2));
             dig += 0.03 * smoothc(0.4, 0.7, f64::from(sink[k])) * blob;
         }

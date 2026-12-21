@@ -658,7 +658,20 @@ fn main() -> ExitCode {
                 let table = biomes::load_default()?;
                 let w = world::generate(&settings, &table);
                 let scale = (300 / w.n).max(1);
-                let (rgb, px) = game_core::make::sheet_picture(&w, &table, scale);
+                let (mut rgb, px) = game_core::make::sheet_picture(&w, &table, scale);
+                // PROVINCES=1: the G6 tectonic provinces' borders in dark red (for review)
+                if std::env::var("PROVINCES").is_ok() && !w.prov.is_empty() {
+                    let cell = |x: usize, y: usize| w.prov[(y / scale) * w.n + x / scale];
+                    for y in 1..px {
+                        for x in 1..px {
+                            let c = cell(x, y);
+                            if c != cell(x - 1, y) || c != cell(x, y - 1) {
+                                rgb[(y * px + x) * 3..(y * px + x) * 3 + 3]
+                                    .copy_from_slice(&[150, 20, 20]);
+                            }
+                        }
+                    }
+                }
                 game_core::mapdraw::write_png(Path::new(out), px, px, &rgb)?;
                 let f = game_core::make::sheet_facts(&w, &table);
                 println!("{}", serde_json::to_string(&f).map_err(|e| e.to_string())?);

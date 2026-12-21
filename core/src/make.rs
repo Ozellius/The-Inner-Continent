@@ -143,7 +143,15 @@ pub fn sheet_facts(w: &world::World, table: &[biomes::Biome]) -> Vec<(String, St
     let sea = w.sea.iter().filter(|&&s| s != 0).count() as f64 / (w.n * w.n) as f64;
     let top = w.e.iter().fold(0f32, |m, &v| m.max(v));
     let mut f = vec![
-        ("Tectonics".into(), w.setting.name().to_string()),
+        // G6: every province, the main one first
+        (
+            "Tectonics".into(),
+            w.provinces
+                .iter()
+                .map(|s| s.name())
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
         (
             "Highest ground".into(),
             format!("about {:.0} m", top * 1000.0),
