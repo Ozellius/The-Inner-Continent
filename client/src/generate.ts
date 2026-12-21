@@ -609,7 +609,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     const C = V / 2;
     const Q = 110; // half the square
     const RW = 166; // the wind ring
-    const s = svg("svg", { viewBox: `0 0 ${V} ${V}`, width: 430, height: 430, "aria-label": "Sea sides and winds" });
+    const s = svg("svg", { viewBox: `0 0 ${V} ${V}`, width: 470, height: 470, "aria-label": "Sea sides and winds" });
     s.append(svg("circle", { cx: C, cy: C, r: RW, fill: "none", stroke: "#b8ad8c", "stroke-dasharray": "3 4" }));
     s.append(svg("rect", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, fill: "#e6dfca", stroke: "#8a8578" }));
     widgetImg = svg("image", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, preserveAspectRatio: "none", style: "image-rendering: pixelated" });
@@ -812,8 +812,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         save();
         render();
       });
-      row.append(sw, el("span", "wind-name", `${k + 1}. from ${DIRS[w.dir]}`), r, v, rm, chips);
-      list.append(row);
+      row.append(sw, el("span", "wind-name", `${k + 1}. from ${DIRS[w.dir]}`), r, v, rm);
+      list.append(row, chips);
     });
     if (form.winds.length > 1) list.append(el("p", "count", "Each added wind is no stronger than the one before, unless its season is narrower (strength × share of the year)."));
     const ctl = el("div", "ctl");
@@ -861,7 +861,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     const i = el("input");
     i.type = "text";
     i.maxLength = 60;
-    i.placeholder = "Name in the library (optional)";
+    i.placeholder = "optional";
     i.value = form.name;
     i.addEventListener("input", () => {
       form.name = i.value;
@@ -918,8 +918,9 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     grid.append(top);
 
     const row1 = el("div", "custom-row");
-    row1.append(
-      worldWidget(),
+    // (temperature and rain in one column, one above the other: user, 21 Dec)
+    const climate = el("div", "custom-col climate");
+    climate.append(
       group(
         "t",
         "Temperature",
@@ -929,7 +930,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
           max: 40,
           value: f.t,
           stepBy: 1,
-          fmt: (v) => `${v} °C · ${tempWord(v).toLowerCase()}`,
+          fmt: (v) => `${v} °C, ${tempWord(v).toLowerCase()}`,
           marks: [
             [-20, "−20 polar"],
             [-5, "−5 tundra"],
@@ -953,7 +954,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
           log: true,
           value: f.p,
           stepBy: 10,
-          fmt: (v) => `${v} mm a year · ${rainWord(v)}`,
+          fmt: (v) => `${v} mm, ${rainWord(v)}`,
           marks: [
             [50, "50 desert"],
             [250, "250 dry"],
@@ -966,10 +967,14 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         }),
         EXAMPLES[3],
       ),
+    );
+    row1.append(
+      worldWidget(),
+      climate,
       (() => {
         const col = el("div", "custom-col");
         col.append(
-          group("h", "Relief", numberInput({ value: f.h, min: 0, max: 5000, stepBy: 100, unit: "m (the preview shows the real highest ground)", label: "Relief, m", disabled: f.rnd.h, onChange: (v) => set(() => (form.h = v)) }), EXAMPLES[4]),
+          group("h", "Relief", numberInput({ value: f.h, min: 0, max: 5000, stepBy: 100, unit: "m", label: "Relief, m (the preview shows the real highest ground)", disabled: f.rnd.h, onChange: (v) => set(() => (form.h = v)) }), EXAMPLES[4]),
           group(
             "a",
             "Tectonics",
@@ -988,8 +993,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
             })(),
           ),
           group("d", "Diversity", slider({ min: 0, max: 1, stepBy: 0.05, value: f.d, left: "uniform", right: "mosaic", disabled: f.rnd.d, onChange: (v) => set(() => (form.d = v)) }), EXAMPLES[0]),
-          group("y", "Age mix", slider({ min: 0, max: 1, stepBy: 0.05, value: f.y, left: "one age", right: "young beside old", disabled: f.rnd.y, onChange: (v) => set(() => (form.y = v)) }), EXAMPLES[1]),
-          group("size", "Size", numberInput({ value: f.size, min: 10, max: MAX_KM, stepBy: 10, unit: "km a side", label: "Size, km", disabled: f.rnd.size, onChange: (v) => set(() => (form.size = v)) })),
+          group("y", "Age mix", slider({ min: 0, max: 1, stepBy: 0.05, value: f.y, left: "one age", right: "mixed ages", disabled: f.rnd.y, onChange: (v) => set(() => (form.y = v)) }), EXAMPLES[1]),
+          group("size", "Size", numberInput({ value: f.size, min: 10, max: MAX_KM, stepBy: 10, unit: "km", label: "Size, km a side", disabled: f.rnd.size, onChange: (v) => set(() => (form.size = v)) })),
           group("seed", "Seed", numberInput({ value: f.seed, min: 1, max: 999999999, stepBy: 1, unit: "", label: "Seed", disabled: f.rnd.seed, onChange: (v) => set(() => (form.seed = v)) })),
         );
         return col;

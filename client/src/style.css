@@ -956,3 +956,142 @@ button {
 .gen-preview {
   font-size: 12px;
 }
+/* (user, 21 Dec: the square and its settings in half the screen; no word out of its box) */
+.gen {
+  grid-template-columns: 660px minmax(0, 1fr) 0;
+}
+.gen.has-jobs {
+  grid-template-columns: 660px minmax(0, 1fr) 300px;
+}
+.custom-row {
+  flex-wrap: nowrap;
+}
+.world-widget {
+  flex: none;
+  width: 312px;
+  max-width: 312px;
+}
+.world-widget .wind-row {
+  flex-wrap: nowrap;
+}
+.world-widget .wind-row input[type="range"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.world-widget .wind-name {
+  min-width: 0;
+  white-space: nowrap;
+}
+.world-widget .chips {
+  padding-left: 0;
+  margin-bottom: 0.35rem;
+}
+.custom-col {
+  min-width: 9.5rem;
+  flex: 1 1 0;
+}
+.custom-col.climate {
+  flex: 0 0 auto;
+}
+.custom .ctl {
+  overflow-wrap: anywhere;
+}
+.custom .ctl select,
+.custom .hs input[type="range"] {
+  width: 100%;
+  max-width: 100%;
+}
+.custom .num input {
+  width: 5.5rem;
+}
+.hs-ends {
+  gap: 0.3rem;
+}
+.vs {
+  width: auto;
+}
+.vs-val {
+  font-size: 11px;
+}
+.vs-tube,
+.vs-marks {
+  height: 150px;
+}
+.vs-marks {
+  min-width: 5.4rem;
+  flex: none;
+}
+.vs-bulb {
+  width: 24px;
+  height: 24px;
+}
+.vs-vial .vs-tube {
+  width: 24px;
+}
+.custom .ctl {
+  overflow-wrap: normal;
+}
+.custom .ctl-title,
+.hs-val,
+.facts th {
+  white-space: nowrap;
+}
+.custom .ctl-head {
+  gap: 0.25rem;
+}
+.custom .dice {
+  font-size: 10px;
+  padding: 0 0.35rem;
+}
+.world-widget .chip {
+  font-size: 10px;
+  padding: 0 0.32rem;
+}
+.world-widget .chips {
+  flex-wrap: nowrap;
+  gap: 0.15rem;
+}
+.vs-marks {
+  min-width: 4.9rem;
+}
+.hs-ends span {
+  font-size: 10.5px;
+}
+/* (user, 21 Dec: the picture bigger; the summary column narrow) */
+.gen {
+  grid-template-columns: minmax(0, 1fr) 290px 0;
+}
+.gen.has-jobs {
+  grid-template-columns: minmax(0, 1fr) 290px 290px;
+}
+.world-widget {
+  width: 482px;
+  max-width: 482px;
+}
+.custom-col {
+  flex: 0 1 11rem;
+}
+/* (user, 21 Dec: the square and its wind ring half the window wide) */
+.world-widget {
+  width: calc(50vw - 1.6rem);
+  max-width: none;
+}
+.world-widget .ww-pic svg {
+  width: 100%;
+  height: auto;
+}
+.gen {
+  grid-template-columns: minmax(0, 1fr) 270px 0;
+}
+.gen.has-jobs {
+  grid-template-columns: minmax(0, 1fr) 270px 270px;
+}
+.custom-col {
+  flex: 1 1 0;
+  min-width: 8.6rem;
+}
+.custom-col.climate {
+  flex: 0 0 auto;
+  min-width: 0;
+}
