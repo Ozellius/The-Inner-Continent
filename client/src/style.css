@@ -1095,3 +1095,60 @@ button {
   flex: 0 0 auto;
   min-width: 0;
 }
+/* (the wind list under the settings, beside the square) */
+.custom-side {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+.custom-cols {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.wind-box .ctl-head {
+  font-weight: 600;
+}
+.wind-box .wind-row {
+  flex-wrap: nowrap;
+}
+.wind-box .wind-row input[type="range"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.wind-box .wind-name {
+  min-width: 0;
+  white-space: nowrap;
+}
+.wind-box .chips {
+  padding-left: 0;
+  margin-bottom: 0.35rem;
+}
+.wind-box .chip {
+  font-size: 10.5px;
+  padding: 0 0.4rem;
+}
+.wind-box {
+  display: block;
+}
+.wind-box .ctl-head {
+  margin-bottom: 0.3rem;
+}
+.world-widget > .ctl > p.count {
+  margin: 0;
+  font-size: 11px;
+}
+.world-widget .ww-pic svg {
+  max-height: calc(100vh - 225px);
+}
+.gen input.name,
+.gen label.name input,
+.gen-form input[type="text"] {
+  max-width: 20rem;
+}
+.pv-img[hidden] {
+  display: none;
+}

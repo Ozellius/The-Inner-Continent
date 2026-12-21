@@ -395,21 +395,24 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       pvImg.src = p.image;
       pvImg.hidden = false;
       widgetImg?.setAttribute("href", p.image);
-      pvNote.textContent = `${p.km} km across. The generation adds the 100 m terrain, the 20 m detail and the places.`;
+      pvNote.textContent = `${p.km} × ${p.km} km`;
       pvFacts.replaceChildren(
         ...(p.facts ?? []).map(([a, b]) => {
           const tr = el("tr");
-          tr.append(el("th", undefined, a), el("td", undefined, b));
+          // (the four main biomes only: short)
+          const v = a === "Biomes" ? b.split(", ").slice(0, 4).join(", ") : b;
+          tr.append(el("th", undefined, a), el("td", undefined, v));
           return tr;
         }),
       );
       const fn = formNow();
-      pvSummary.textContent = fn ? summary(fn) : "";
+      // (in Custom the settings are on screen: no summary)
+      pvSummary.textContent = fn && mode !== "custom" ? summary(fn) : "";
       pvCode.replaceChildren(el("code", undefined, p.code ?? code), copyBtn(p.code ?? code));
       const km = p.km ?? 100;
-      est.textContent = `Takes about ${minutes(20 + 0.06 * km * km)} (it runs in the background: you can keep using the library). Uses about ${Math.round(0.065 * km * km)} MB.`;
+      est.textContent = `About ${minutes(20 + 0.06 * km * km)}, ${Math.round(0.065 * km * km)} MB. Runs in the background.`;
       genBtn.disabled = km > MAX_KM;
-      if (km > MAX_KM) genMsg.textContent = `Worlds over ${MAX_KM} km wait for the bake to work region by region.`;
+      if (km > MAX_KM) genMsg.textContent = `Over ${MAX_KM} km: not possible yet.`;
     }, delay);
   };
 
@@ -746,10 +749,10 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       el(
         "p",
         "count",
-        `${n() ? `Sea: ${(["N", "E", "S", "W"] as const).filter((k) => form.sea[k]).map((k) => SIDE_NAMES[k]).join(", ")}.` : "No sea: a landlocked world."} Click a side of the map for sea or land; a point of the ring to add a wind blowing from there (up to four), again to remove it.`,
+        `${n() ? "" : "No sea. "}Click a side: sea or land. Click a ring point: add or remove a wind (up to 4).`,
       ),
     );
-    if (!form.winds.length) list.append(el("p", "count", "No wind set: the rain comes with a west wind."));
+    if (!form.winds.length) list.append(el("p", "count", "No wind: rain comes from the west."));
     form.winds.forEach((w, k) => {
       const row = el("div", "wind-row");
       const sw = el("span", "swatch");
@@ -815,7 +818,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       row.append(sw, el("span", "wind-name", `${k + 1}. from ${DIRS[w.dir]}`), r, v, rm);
       list.append(row, chips);
     });
-    if (form.winds.length > 1) list.append(el("p", "count", "Each added wind is no stronger than the one before, unless its season is narrower (strength × share of the year)."));
+    if (form.winds.length > 1) list.append(el("p", "count", "A later wind can't be stronger, unless it blows in fewer seasons."));
     const ctl = el("div", "ctl");
     const pic = el("div", "ww-pic");
     if (form.rnd.sea) pic.classList.add("sea-random");
@@ -874,7 +877,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
   const renderRandom = () => {
     const p = el("div", "random");
     p.append(
-      el("p", undefined, "Every setting is left to chance: size, sea sides, winds, temperature, rain, relief, tectonics, diversity, age mix and seed. The preview shows the roll that Generate makes."),
+      el("p", undefined, "Every setting is random. The preview shows this roll."),
       nameField(),
     );
     const go = button("big", "Generate a random world", "Enter");
@@ -968,8 +971,22 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         EXAMPLES[3],
       ),
     );
-    row1.append(
-      worldWidget(),
+    // (the wind list beside the square, under the settings: user, 21 Dec)
+    const widget = worldWidget();
+    const winds = el("div", "ctl wind-box");
+    winds.append(el("div", "ctl-head", "Winds"));
+    const wl = widget.querySelector(".wind-list");
+    if (wl) {
+      // (the how-to sentence stays under the square, the list goes beside it)
+      const help = wl.querySelector("p.count");
+      if (help) widget.querySelector(".ctl")?.append(help);
+      winds.append(wl);
+    }
+    const side = el("div", "custom-side");
+    const cols = el("div", "custom-cols");
+    side.append(cols, winds);
+    row1.append(widget, side);
+    cols.append(
       climate,
       (() => {
         const col = el("div", "custom-col");
@@ -1016,7 +1033,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       refreshPreview(300);
     });
     p.append(
-      el("p", undefined, "Paste a world code: the same code always makes the same world. Codes from older generator versions are made as those versions made them."),
+      el("p", undefined, "Paste a world code. The same code always makes the same world."),
       ta,
       nameField(),
     );
@@ -1032,7 +1049,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     if (mode === "random" && !rolled) reroll();
     genBtn.hidden = mode === "random";
     pvImg.classList.toggle("in-widget", mode === "custom");
-    pvTitle.textContent = mode === "custom" ? "The world sheet is shown in the square on the left" : "Preview: the world sheet, 1 km per pixel";
+    pvTitle.textContent = mode === "custom" ? "World sheet" : "Preview, 1 km per pixel";
     refreshPreview();
   };
   const setMode = (m: typeof mode) => {
