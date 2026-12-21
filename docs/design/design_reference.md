@@ -3565,6 +3565,8 @@ Storytelling is a core pillar: the systems produce events, the journal records t
 
 ## Visual style and interface
 
+- **UI redesign pending (user, 21 Dec).** The user is working on a new design and theme for the interface (panels, menus, frame, colours): the interface look below and in "Game UI" is no longer the base for new UI work, and a separate section will hold the new one when it comes. The fonts stay the same. Maps, close-ups and the other map-like views keep the look already decided (this section's map grammar, colours and cartographic conventions). In-game images (photos, encyclopedia plates, animals, flora and the like) keep the engine and content already described but get a slightly different rendering style the user is developing.
+
 Topographic map grammar plus an instrument look, in a retro-futurist frame: graphite panels, cream white, cadmium orange and electric blue accents. Mockups live on the Map Style Mockups canvas (archived Claude artifact).
 
 | Role | Color |
