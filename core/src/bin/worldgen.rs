@@ -751,8 +751,13 @@ fn main() -> ExitCode {
                 let outp = Path::new(out);
                 if outp.extension().is_some_and(|e| e == "png") {
                     mapdraw::write_png(outp, px, px, &rgb)?;
-                } else {
+                } else if px <= mapdraw::WEBP_MAX {
                     mapdraw::write_webp(outp, px, px, &rgb)?;
+                } else {
+                    // over 16383 px (a world over 327 km at 20 m): sheets side by side
+                    let (cnt, side) =
+                        mapdraw::write_webp_sheets(&outp.with_extension(""), px, &rgb, 16000)?;
+                    eprintln!("written in {cnt} x {cnt} sheets of {side} px");
                 }
                 eprintln!("in all {:.1} s", t0.elapsed().as_secs_f64());
                 Ok(())

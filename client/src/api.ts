@@ -119,6 +119,7 @@ interface GameApi {
   genSize(code: string): Promise<number>;
   genDelete(code: string): Promise<number>;
   genDisk(): Promise<number>;
+  genMemory(): Promise<number>;
   onJobs(f: (jobs: Job[]) => void): () => void;
 }
 

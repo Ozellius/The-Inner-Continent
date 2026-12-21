@@ -45,7 +45,11 @@ const SETTINGS: [string, string][] = [
   ["rift", "Rift"],
 ];
 /** The largest world the sandbox makes until the bake works region by region: a 100 km bake peaks at 7.3 GB of memory, growing with the area (16 GB on this PC). */
-const MAX_KM = 130;
+/** The largest world this computer can make: the bake needs about 0.65 MB a km² (6.1 GB at
+ * 100 km), kept within 80% of the memory; 130 km until the memory is known. The engine has
+ * no other size limit up to the game's 1,000 km (user, 21 Dec: only memory may limit). */
+let MAX_KM = 130;
+const maxKmFor = (bytes: number) => Math.min(1000, Math.max(10, Math.floor(Math.sqrt((0.8 * bytes) / 0.65e6) / 10) * 10));
 const WIND_COLOURS = ["#2b6cb0", "#c8642a", "#2f855a", "#805ad5"];
 
 interface Wind {
@@ -281,6 +285,13 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
   const g = api();
   let version = 5;
   void g?.genVersion().then((v) => (version = v)).catch(() => undefined);
+  void g
+    ?.genMemory()
+    .then((b) => {
+      MAX_KM = maxKmFor(b);
+      render();
+    })
+    .catch(() => undefined);
   let form = loadForm();
   let mode: "random" | "custom" | "code" = "custom";
   try {
@@ -412,7 +423,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       const km = p.km ?? 100;
       est.textContent = `About ${minutes(20 + 0.06 * km * km)}, ${Math.round(0.065 * km * km)} MB. Runs in the background.`;
       genBtn.disabled = km > MAX_KM;
-      if (km > MAX_KM) genMsg.textContent = `Over ${MAX_KM} km: not possible yet.`;
+      if (km > MAX_KM) genMsg.textContent = `Over ${MAX_KM} km: needs more memory than this computer has.`;
     }, delay);
   };
 

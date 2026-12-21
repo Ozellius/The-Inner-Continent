@@ -72,8 +72,16 @@ pub fn write_webp(path: &std::path::Path, w: usize, h: usize, rgb: &[u8]) -> Res
 
 /// Lossless WebP through libwebp at its default effort (method 4): about a
 /// third smaller than the pure-Rust encoder on map tiles.
+/// The largest side WebP holds, in pixels.
+pub const WEBP_MAX: usize = 16383;
+
 pub fn encode_webp(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
     assert_eq!(rgb.len(), w * h * 3);
+    if w > WEBP_MAX || h > WEBP_MAX {
+        return Err(format!(
+            "a WebP picture is at most {WEBP_MAX} px a side ({w} x {h} asked): write it in sheets or as PNG"
+        ));
+    }
     let mut out: *mut u8 = std::ptr::null_mut();
     // SAFETY: `rgb` holds w*h*3 bytes with stride w*3; libwebp allocates
     // `out`, which is copied then freed with WebPFree.
@@ -92,6 +100,31 @@ pub fn encode_webp(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
         libwebp_sys::WebPFree(out.cast());
         Ok(v)
     }
+}
+
+/// Writes a square px × px picture as cnt × cnt WebP sheets of at most `most` px a side,
+/// `<stem>_<column>_<row>.webp` (the paper map of a world over 327 km); returns (cnt, side).
+pub fn write_webp_sheets(
+    stem: &std::path::Path,
+    px: usize,
+    rgb: &[u8],
+    most: usize,
+) -> Result<(usize, usize), String> {
+    let cnt = px.div_ceil(most);
+    let side = px.div_ceil(cnt);
+    for sj in 0..cnt {
+        for si in 0..cnt {
+            let (x0, y0) = (si * side, sj * side);
+            let (w, h) = (side.min(px - x0), side.min(px - y0));
+            let mut buf = Vec::with_capacity(w * h * 3);
+            for y in y0..y0 + h {
+                buf.extend_from_slice(&rgb[(y * px + x0) * 3..(y * px + x0 + w) * 3]);
+            }
+            let f = format!("{}_{si}_{sj}.webp", stem.display());
+            write_webp(std::path::Path::new(&f), w, h, &buf)?;
+        }
+    }
+    Ok((cnt, side))
 }
 
 /// Decodes a WebP file back to RGB (tests and tile reading).
@@ -120,5 +153,32 @@ mod webp_tests {
         let rgb: Vec<u8> = (0..w * h * 3).map(|i| (i * 7 % 251) as u8).collect();
         let b = super::encode_webp(w, h, &rgb).unwrap();
         assert_eq!(super::read_webp(&b).unwrap(), (w, h, rgb));
+    }
+
+    /// The sheets put back side by side give the picture again, and a picture over the WebP
+    /// limit is refused with a clear message.
+    #[test]
+    fn sheets_rebuild_the_picture() {
+        let px = 50;
+        let rgb: Vec<u8> = (0..px * px * 3).map(|i| (i * 13 % 251) as u8).collect();
+        let dir = std::env::temp_dir().join(format!("webp_sheets_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (cnt, side) = super::write_webp_sheets(&dir.join("m"), px, &rgb, 20).unwrap();
+        assert_eq!((cnt, side), (3, 17));
+        let mut back = vec![0u8; px * px * 3];
+        for sj in 0..cnt {
+            for si in 0..cnt {
+                let b = std::fs::read(dir.join(format!("m_{si}_{sj}.webp"))).unwrap();
+                let (w, h, v) = super::read_webp(&b).unwrap();
+                for y in 0..h {
+                    let q = ((sj * side + y) * px + si * side) * 3;
+                    back[q..q + w * 3].copy_from_slice(&v[y * w * 3..(y + 1) * w * 3]);
+                }
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(back, rgb);
+        let big = super::WEBP_MAX + 1;
+        assert!(super::encode_webp(big, 1, &vec![0u8; big * 3]).is_err());
     }
 }

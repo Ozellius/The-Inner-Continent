@@ -4,6 +4,7 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as os from "node:os";
 import { type BrowserWindow, ipcMain } from "electron";
 
 export interface GenDeps {
@@ -296,6 +297,8 @@ export function registerGenerate(d: GenDeps): void {
     removeWorld(d, c);
     return freed;
   });
+  // the computer's memory, bytes: the largest world it can make (a 100 km bake needs 6.1 GB)
+  ipcMain.handle("gen:memory", () => os.totalmem());
   ipcMain.handle("gen:disk", async () => {
     const st = await fs.promises.statfs(d.root);
     return st.bavail * st.bsize;

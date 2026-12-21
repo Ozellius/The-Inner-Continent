@@ -218,9 +218,11 @@ pub(super) struct D<'a> {
     pub ssn: Option<&'a Season>,
     pub opts: Opts,
     pub gm: Option<Vec<u8>>,
-    pub k: Vec<i32>,
+    /// (cell numbers as u32: up to 4.29 billion cells, a 1,310 km world; i32 overflowed
+    /// past 925 km)
+    pub k: Vec<u32>,
     pub h: Vec<f32>,
-    pub land_of: Vec<i32>,
+    pub land_of: Vec<u32>,
     pub medial: Vec<u8>,
     pub is: Option<Vec<f32>>,
     pub slb: Option<Vec<f32>>,
@@ -900,9 +902,9 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         }
     }
     // stream and seasonal bed cells take the cover of the dry land beside them
-    let mut land_of = vec![0i32; n * n];
+    let mut land_of = vec![0u32; n * n];
     for k in 0..n * n {
-        land_of[k] = k as i32;
+        land_of[k] = k as u32;
         let w = cv.w[k];
         if w != 1 && w != 2 && w != 5 && w != 6 {
             continue;
@@ -923,7 +925,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                     {
                         continue;
                     }
-                    land_of[k] = (b as usize * n + a as usize) as i32;
+                    land_of[k] = (b as usize * n + a as usize) as u32;
                     break 'search;
                 }
             }
@@ -1039,7 +1041,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         let d0 = &d;
         let both = super::rows(px, par, |py| {
             let d = d0;
-            let (mut ks, mut kw, mut kc, mut kb) = ([0i32; 16], [0f64; 16], [0i32; 16], [0f64; 16]);
+            let (mut ks, mut kw, mut kc, mut kb) = ([0i32; 16], [0f64; 16], [0u32; 16], [0f64; 16]);
             let mut row = Vec::with_capacity(px);
             for pxx in 0..px {
                 let (fpx, fpy) = (pxx as f64, py as f64);
@@ -1048,7 +1050,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                 let (i, j) = (fx.floor(), fy.floor());
                 let (wx4, wy4) = (cr_w(fx - i), cr_w(fy - j));
                 let (i, j) = (i as i64, j as i64);
-                let (mut nk, mut wat, mut bw, mut bk) = (0usize, 0.0, -1e9, -1i32);
+                let (mut nk, mut wat, mut bw, mut bk) = (0usize, 0.0, -1e9, -1i64);
                 for b in 0..4 {
                     for a in 0..4 {
                         let c0r = (j - 1 + b as i64).clamp(0, n1) as usize * n
@@ -1064,7 +1066,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                             wat += w;
                             if w > bw {
                                 bw = w;
-                                bk = c0 as i32;
+                                bk = c0 as i64;
                             }
                         }
                         let mut t = 0;
@@ -1080,12 +1082,12 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                         kw[t] += w;
                         if w > kb[t] {
                             kb[t] = w;
-                            kc[t] = c0 as i32;
+                            kc[t] = c0 as u32;
                         }
                     }
                 }
                 if wat >= 0.5 && bk >= 0 {
-                    row.push((bk, wat as f32));
+                    row.push((bk as u32, wat as f32));
                     continue;
                 }
                 let mut isv = if let Some(is) = &d.is {
@@ -1113,7 +1115,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                     if best >= 0 {
                         kc[best as usize]
                     } else {
-                        d.cell0(fpx, fpy) as i32
+                        d.cell0(fpx, fpy) as u32
                     },
                     wat as f32,
                 ));

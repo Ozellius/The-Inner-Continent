@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("game", {
   genSize: (code: string): Promise<unknown> => ipcRenderer.invoke("gen:size", code),
   genDelete: (code: string): Promise<unknown> => ipcRenderer.invoke("gen:delete", code),
   genDisk: (): Promise<unknown> => ipcRenderer.invoke("gen:disk"),
+  genMemory: (): Promise<unknown> => ipcRenderer.invoke("gen:memory"),
   /** Calls `f` with the whole queue each time it changes; returns the unsubscribe. */
   onJobs: (f: (jobs: unknown) => void): (() => void) => {
     const h = (_e: unknown, jobs: unknown) => f(jobs);
