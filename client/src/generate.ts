@@ -421,7 +421,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       pvSummary.textContent = fn && mode !== "custom" ? summary(fn) : "";
       pvCode.replaceChildren(el("code", undefined, p.code ?? code), copyBtn(p.code ?? code));
       const km = p.km ?? 100;
-      est.textContent = `About ${minutes(20 + 0.06 * km * km)}, ${Math.round(0.065 * km * km)} MB. Runs in the background.`;
+      est.textContent = `About ${minutes(20 + 0.06 * km * km)}, ${Math.round(0.09 * km * km)} MB. Runs in the background.`;
       genBtn.disabled = km > MAX_KM;
       if (km > MAX_KM) genMsg.textContent = `Over ${MAX_KM} km: needs more memory than this computer has.`;
     }, delay);
