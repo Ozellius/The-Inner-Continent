@@ -14,6 +14,7 @@
     clippy::needless_range_loop
 )]
 
+pub mod cells;
 mod draw;
 pub mod input;
 pub mod js;

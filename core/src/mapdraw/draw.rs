@@ -1125,7 +1125,87 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
     if let Some(_bad) = &cv.bad {
         let r = 4i64;
         let is_b = |d: &D, k: usize| !d.is_water(k) && !d.is_ice(k) && cv.g[d.lo(k)] == G_BAD;
-        if (0..n * n).any(|k| is_b(&d, k)) {
+        if (0..n * n).any(|k| is_b(&d, k)) && !opts.js {
+            // the same sums, on all cores, only where clay is near (a cell more than r + 2 cells
+            // from any clay keeps zeros: it has no clay share and its neighbours none either, so
+            // nothing reads it), with each cell's own base colour worked out once
+            let bmask: Vec<bool> = (0..n * n).map(|k| is_b(&d, k)).collect();
+            let near = dilate(&bmask, n, 2 * r as usize + 2);
+            let cell = dilate(&bmask, n, r as usize + 2);
+            let base: Vec<Rgb> = super::rows(n, d.par, |b| {
+                (0..n)
+                    .map(|a| {
+                        let k = b * n + a;
+                        if near[k] && !bmask[k] && !d.is_water(k) && !d.is_ice(k) {
+                            d.base(
+                                k,
+                                d.wxp((a as f64 + 0.5) * scale),
+                                d.wyp((b as f64 + 0.5) * scale),
+                            )
+                        } else {
+                            [0.0; 3]
+                        }
+                    })
+                    .collect()
+            });
+            let rowsv: Vec<(f32, [f32; 3], [f32; 3])> = super::rows(n, d.par, |j| {
+                let j = j as i64;
+                (0..n as i64)
+                    .map(|i| {
+                        if !cell[j as usize * n + i as usize] {
+                            return (0.0, [0.0; 3], [0.0; 3]);
+                        }
+                        let (mut nb, mut nt, mut no) = (0.0, 0.0, 0.0);
+                        let (mut cs, mut os) = ([0.0; 3], [0.0; 3]);
+                        for dj in -r..=r {
+                            for di in -r..=r {
+                                let (a, b) = (i + di, j + dj);
+                                if a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
+                                    continue;
+                                }
+                                let w = 1.0 - js::hypot(di as f64, dj as f64) / (r as f64 + 1.0);
+                                if w <= 0.0 {
+                                    continue;
+                                }
+                                let k = b as usize * n + a as usize;
+                                if d.is_water(k) || d.is_ice(k) {
+                                    continue;
+                                }
+                                nt += w;
+                                if bmask[k] {
+                                    nb += w;
+                                    let p = d.bad_pal(d.lo(k))[0];
+                                    for c in 0..3 {
+                                        cs[c] += w * p[c];
+                                    }
+                                } else {
+                                    no += w;
+                                    let p = base[k];
+                                    for c in 0..3 {
+                                        os[c] += w * p[c];
+                                    }
+                                }
+                            }
+                        }
+                        let f = if nt > 0.0 { (nb / nt) as f32 } else { 0.0 };
+                        let c = [0, 1, 2].map(|c| if nb > 0.0 { (cs[c] / nb) as f32 } else { 0.0 });
+                        let o = [0, 1, 2].map(|c| if no > 0.0 { (os[c] / no) as f32 } else { 0.0 });
+                        (f, c, o)
+                    })
+                    .collect()
+            });
+            let mut bf = vec![0f32; n * n];
+            let mut bc = vec![0f32; n * n * 3];
+            let mut bo = vec![0f32; n * n * 3];
+            for (k, (f, c, o)) in rowsv.into_iter().enumerate() {
+                bf[k] = f;
+                bc[k * 3..k * 3 + 3].copy_from_slice(&c);
+                bo[k * 3..k * 3 + 3].copy_from_slice(&o);
+            }
+            d.bf = Some(bf);
+            d.bc = bc;
+            d.bo = bo;
+        } else if (0..n * n).any(|k| is_b(&d, k)) {
             let mut bf = vec![0f32; n * n];
             let mut bc = vec![0f32; n * n * 3];
             let mut bo = vec![0f32; n * n * 3];
@@ -1529,4 +1609,53 @@ impl D<'_> {
         }
         col
     }
+}
+
+/// Cells within `r` cells (a square) of a marked cell.
+fn dilate(m: &[bool], n: usize, r: usize) -> Vec<bool> {
+    let mut h = vec![false; n * n];
+    for j in 0..n {
+        let mut last: Option<usize> = None;
+        let row = &m[j * n..j * n + n];
+        // nearest mark to the left, then to the right
+        let mut left = vec![usize::MAX; n];
+        for i in 0..n {
+            if row[i] {
+                last = Some(i);
+            }
+            if let Some(l) = last {
+                left[i] = i - l;
+            }
+        }
+        last = None;
+        for i in (0..n).rev() {
+            if row[i] {
+                last = Some(i);
+            }
+            let dr = last.map_or(usize::MAX, |l| l - i);
+            h[j * n + i] = left[i].min(dr) <= r;
+        }
+    }
+    let mut v = vec![false; n * n];
+    for i in 0..n {
+        let mut last: Option<usize> = None;
+        let mut up = vec![usize::MAX; n];
+        for j in 0..n {
+            if h[j * n + i] {
+                last = Some(j);
+            }
+            if let Some(l) = last {
+                up[j] = j - l;
+            }
+        }
+        last = None;
+        for j in (0..n).rev() {
+            if h[j * n + i] {
+                last = Some(j);
+            }
+            let dd = last.map_or(usize::MAX, |l| l - j);
+            v[j * n + i] = up[j].min(dd) <= r;
+        }
+    }
+    v
 }

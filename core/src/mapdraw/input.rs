@@ -185,11 +185,28 @@ impl Cover {
     /// Reads a square written by `worldgen tiles-batch` and the land index of its world
     /// (`index`: the index JSON, or none).
     pub fn read(dir: &Path, index: Option<&Path>) -> Result<Cover, String> {
-        let rd = |f: &str| {
-            std::fs::read(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()))
+        let get = |f: &str| std::fs::read(dir.join(f)).ok();
+        Self::read_with(&get, &dir.display().to_string(), index)
+    }
+
+    /// The cells made in memory (`cells::cells`), as [`Cover::read`] reads them from a folder.
+    pub fn from_files(f: &super::cells::Files, index: Option<&Path>) -> Result<Cover, String> {
+        let get = |k: &str| f.get(k).map(<[u8]>::to_vec);
+        Self::read_with(&get, "cells", index)
+    }
+
+    fn read_with(
+        get: &dyn Fn(&str) -> Option<Vec<u8>>,
+        src: &str,
+        index: Option<&Path>,
+    ) -> Result<Cover, String> {
+        let rd = |f: &str| get(f).ok_or(format!("{src}/{f}: missing"));
+        let opt = |f: &str| get(f);
+        let jf = |f: &str| -> Result<Value, String> {
+            let b = rd(f)?;
+            serde_json::from_slice(&b).map_err(|e| format!("{src}/{f}: {e}"))
         };
-        let opt = |f: &str| std::fs::read(dir.join(f)).ok();
-        let meta = json(&dir.join("meta.json"))?;
+        let meta = jf("meta.json")?;
         let n = meta["n"].as_u64().ok_or("meta.json: n")? as usize;
         let cell = meta["cell"].as_f64().unwrap_or(20.0);
         let (x0, y0) = (
@@ -236,7 +253,7 @@ impl Cover {
             rivers: Vec::new(),
             sh: (0, 0),
         };
-        if let Ok(l) = json(&dir.join("landforms.json")) {
+        if let Ok(l) = jf("landforms.json") {
             let mut lf = Landforms::default();
             for cr in l["crests"].as_array().into_iter().flatten() {
                 lf.crests.push((
@@ -249,23 +266,21 @@ impl Cover {
             lf.boulders = arr::<3>(&l["boulders"]);
             c.lf = Some(lf);
         }
-        if let Ok(r) = json(&dir.join("rivers.json")) {
+        if let Ok(r) = jf("rivers.json") {
             c.rivers = r
                 .as_array()
                 .map(|a| a.iter().map(arr::<4>).collect())
                 .unwrap_or_default();
         }
-        if let Ok(r) = json(&dir.join("rills.json")) {
+        if let Ok(r) = jf("rills.json") {
             c.rills = Some(
                 r.as_array()
                     .map(|a| a.iter().map(pts2).collect())
                     .unwrap_or_default(),
             );
         }
-        let mut falls: Vec<[f64; 9]> = json(&dir.join("falls.json"))
-            .map(|v| arr::<9>(&v))
-            .unwrap_or_default();
-        if let Ok(s) = json(&dir.join("springs.json")) {
+        let mut falls: Vec<[f64; 9]> = jf("falls.json").map(|v| arr::<9>(&v)).unwrap_or_default();
+        if let Ok(s) = jf("springs.json") {
             c.springs = Some(arr::<5>(&s));
         }
         // the places of the index
@@ -511,7 +526,7 @@ impl Cover {
                 }
             }
         }
-        if let Ok(d) = json(&dir.join("dolines.json")) {
+        if let Ok(d) = jf("dolines.json") {
             // no doline sign under a swallow hole's mark
             let holes: Vec<(f64, f64)> = spl
                 .marks

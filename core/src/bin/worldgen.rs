@@ -584,18 +584,100 @@ fn main() -> ExitCode {
                 if std::env::var("NO_COLD").is_ok_and(|v| v == "1") {
                     lf.cold = game_core::worldgen::cold::Cold::none(net.nt);
                 }
-                dump::write_tiles(
-                    &g,
-                    &net,
-                    &lf,
-                    num(x0)?,
-                    num(y0)?,
-                    num(count)?,
-                    sd,
-                    Path::new(dir),
-                    code,
-                )
-                .map_err(|e| e.to_string())
+                // CELLS_OLD=1: through the generator's own writer (one thread), to check the
+                // parallel copy in core/src/mapdraw/cells.rs gives the same files
+                let t = std::time::Instant::now();
+                let r = if std::env::var("CELLS_OLD").is_ok_and(|v| v == "1") {
+                    dump::write_tiles(
+                        &g,
+                        &net,
+                        &lf,
+                        num(x0)?,
+                        num(y0)?,
+                        num(count)?,
+                        sd,
+                        Path::new(dir),
+                        code,
+                    )
+                } else {
+                    game_core::mapdraw::cells::write_tiles(
+                        &g,
+                        &net,
+                        &lf,
+                        num(x0)?,
+                        num(y0)?,
+                        num(count)?,
+                        sd,
+                        Path::new(dir),
+                        code,
+                    )
+                };
+                eprintln!("cells written in {:.1} s", t.elapsed().as_secs_f64());
+                r.map_err(|e| e.to_string())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, out, rest @ ..] if cmd == "paper" => {
+            // the big paper map: the whole world drawn at --mpp=<m per px> (20) in one picture
+            // (.webp lossless or .png), from the cells made in memory. BAKE=<bake folder>;
+            // --index=<land index> (target/index), --day=<day, 196, or none>
+            let run = || -> Result<(), String> {
+                use game_core::mapdraw;
+                let opt = |k: &str| {
+                    rest.iter()
+                        .find_map(|a| a.strip_prefix(&format!("--{k}=")).map(str::to_string))
+                };
+                let t0 = std::time::Instant::now();
+                let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
+                    game_core::worldgen::cache::terrain(code)?;
+                let km = net.nt;
+                let mpp: f64 =
+                    opt("mpp").map_or(Ok(20.0), |v| v.parse().map_err(|_| format!("--mpp={v}")))?;
+                let index = opt("index").map_or_else(
+                    || Path::new("target/index").join(format!("{code}.json")),
+                    Into::into,
+                );
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+                let day = opt("day").unwrap_or_else(|| "196".into());
+                let ssn = if day == "none" {
+                    None
+                } else {
+                    Some(mapdraw::Season::load(
+                        &root,
+                        day.parse().map_err(|_| format!("--day={day}"))?,
+                    )?)
+                };
+                eprintln!("world loaded: {:.1} s", t0.elapsed().as_secs_f64());
+                let t = std::time::Instant::now();
+                let files = mapdraw::cells::cells(&g, &net, &lf, 0, 0, km, sd, code)
+                    .map_err(|e| e.to_string())?;
+                let mut cv = mapdraw::Cover::from_files(&files, Some(&index))?;
+                drop(files);
+                eprintln!("cells: {:.1} s", t.elapsed().as_secs_f64());
+                let t = std::time::Instant::now();
+                let o = mapdraw::Opts {
+                    mpp,
+                    ground_symbols: false,
+                    labels: false,
+                    serial: false,
+                    js: false,
+                };
+                let (rgb, px) = mapdraw::draw(&mut cv, km as f64, &o, ssn.as_ref());
+                eprintln!("drawn {px} x {px} px: {:.1} s", t.elapsed().as_secs_f64());
+                let outp = Path::new(out);
+                if outp.extension().is_some_and(|e| e == "png") {
+                    mapdraw::write_png(outp, px, px, &rgb)?;
+                } else {
+                    mapdraw::write_webp(outp, px, px, &rgb)?;
+                }
+                eprintln!("in all {:.1} s", t0.elapsed().as_secs_f64());
+                Ok(())
             };
             match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -690,12 +772,10 @@ fn main() -> ExitCode {
                         std::sync::mpsc::sync_channel::<Result<mapdraw::Cover, String>>(1);
                     let (g, net, lf, index, blocks2) = (&g, &net, &lf, &index, &blocks);
                     sc.spawn(move || {
-                        for (i, &(_, _, _, _, wx, wy, cnt)) in blocks2.iter().enumerate() {
-                            let dir = out.join(format!("_cells{}", i % 2));
-                            let r = dump::write_tiles(g, net, lf, wx, wy, cnt, sd, &dir, code)
+                        for &(_, _, _, _, wx, wy, cnt) in blocks2 {
+                            let r = mapdraw::cells::cells(g, net, lf, wx, wy, cnt, sd, code)
                                 .map_err(|e| e.to_string())
-                                .and_then(|()| mapdraw::Cover::read(&dir, Some(index)));
-                            let _ = std::fs::remove_dir_all(&dir);
+                                .and_then(|f| mapdraw::Cover::from_files(&f, Some(index)));
                             if tx.send(r).is_err() {
                                 return;
                             }
