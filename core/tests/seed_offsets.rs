@@ -13,6 +13,89 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ("71", &["v2.rs", "world.rs"], "frozen world sheet"),
     ("72", &["v2.rs", "world.rs"], "frozen world sheet"),
     ("73", &["v2.rs", "world.rs"], "frozen world sheet"),
+    // G6 tectonic provinces (TRANSMISSION 469): a province builds the one-setting structures of
+    // G2 to G5 with their own seeds (the main province on the world's `sd`, the others shifted by
+    // 1000 each); in G6 world.rs no longer draws those structures, so no world reads both
+    (
+        "30",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "40",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "210",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "211",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "212",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "300",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "320",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "321",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "322",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "323",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "324",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "325",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "330",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "340",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "350",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
+    (
+        "351",
+        &["provinces.rs", "world.rs"],
+        "G6 provinces replace the one-setting structures",
+    ),
     // small offsets on a local `sd` that is already shifted (dry.rs: 1410 and up; wetlands.rs:
     // 1700), so they do not meet the world sheet's own small offsets
     ("1", &["dry.rs", "wetlands.rs", "world.rs"], "local seeds"),
