@@ -3,10 +3,11 @@
 // With --smoke-test it waits until the client reports "ready", then quits with
 // exit code 0, or 1 on an error or after 30 s. CI uses it to check that the
 // window really opens on Windows and Linux.
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { generating, registerGenerate, stopAll } from "./generate";
 
 const SMOKE_TEST = process.argv.includes("--smoke-test");
 const SMOKE_TIMEOUT_MS = 30_000;
@@ -23,19 +24,24 @@ interface WorldInfo {
   code: string;
   label: string;
   km: number;
+  /** Made in the sandbox's Map generation tab (can be deleted there). */
+  made?: boolean;
 }
 
 function sandboxWorlds(): WorldInfo[] {
+  // (the folders starting with _ are the sandbox's own: previews, the 20 m maps drawn)
   if (!fs.existsSync(SANDBOX)) return [];
   const out: WorldInfo[] = [];
   for (const d of fs.readdirSync(SANDBOX)) {
+    if (d.startsWith("_")) continue;
     const f = path.join(SANDBOX, d, "world.json");
     if (fs.existsSync(f)) out.push(JSON.parse(fs.readFileSync(f, "utf-8")) as WorldInfo);
   }
   // in the order of the test world list
   const list = path.join(ROOT, "tools", "sandbox", "worlds.txt");
   const order = fs.existsSync(list) ? fs.readFileSync(list, "utf-8").split(/\r?\n/).map((l) => l.split("|")[0]) : [];
-  const rank = (w: WorldInfo) => (order.includes(w.code) ? order.indexOf(w.code) : order.length);
+  // the test worlds first, in the list's order, then the worlds made here
+  const rank = (w: WorldInfo) => (order.includes(w.code) ? order.indexOf(w.code) : order.length + (w.made ? 1 : 0));
   return out.sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
 }
 
@@ -84,14 +90,20 @@ function registerSandbox(): void {
     const w = knownWorld(code);
     const dir = path.join(SANDBOX, w.code);
     const index: unknown = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf-8"));
-    const overview = `data:image/jpeg;base64,${fs.readFileSync(path.join(dir, "overview.jpg")).toString("base64")}`;
+    // overview.jpg from tools/sandbox/build.py, overview.png from the Map generation tab
+    const jpg = path.join(dir, "overview.jpg");
+    const overview = fs.existsSync(jpg)
+      ? `data:image/jpeg;base64,${fs.readFileSync(jpg).toString("base64")}`
+      : `data:image/png;base64,${fs.readFileSync(path.join(dir, "overview.png")).toString("base64")}`;
+    const mk = path.join(dir, "make.json");
+    const made: unknown = fs.existsSync(mk) ? JSON.parse(fs.readFileSync(mk, "utf-8")) : undefined;
     // the rules that chose the places (data/game/sites), shown on each place's card
     const rules: Record<string, unknown> = {};
     for (const f of ["land_index", "traces", "trails", "beavers", "finds", "specials"]) {
       const p = path.join(ROOT, "data", "game", "sites", `${f}.json`);
       if (fs.existsSync(p)) rules[f] = JSON.parse(fs.readFileSync(p, "utf-8"));
     }
-    return { ...w, index, overview, rules };
+    return { ...w, index, overview, rules, make: made };
   });
   // the 20 m map of a square, drawn as the review sheets draw it (the detail pass, then the
   // map drawing of the core); a few seconds
@@ -219,6 +231,33 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           if (b.checked !== on) b.click();
         }); })()`);
     }
+    // --shot-gen[=random|custom|code]: the Map generation tab, after its preview is drawn
+    if (process.argv.some((a) => a.startsWith("--shot-gen"))) {
+      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g' }))");
+      const m = argValue("shot-gen");
+      if (m) await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${{ random: "1", custom: "2", code: "3" }[m] ?? "2"}' }))`);
+      await wait("document.querySelector('.pv-img')?.getAttribute('src')?.startsWith('data:') === true");
+      // --shot-click=<selector>[,<selector>...]: clicks these first (e.g. wind points), in order
+      const clicks = argValue("shot-click");
+      if (clicks) {
+        for (const sel of clicks.split(",")) {
+          await js(`document.querySelectorAll(${JSON.stringify(sel.split("#")[0])})[${Number(sel.split("#")[1] ?? 0)}]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      // --shot-gen-start=<code>: makes that world through the queue and waits for it (up to
+      // 20 min; an end-to-end check of the tab)
+      const startCode = argValue("shot-gen-start");
+      if (startCode) {
+        await js(`window.game.genStart(${JSON.stringify(startCode)}, "Shot test")`);
+        for (let i = 0; i < 4800; i++) {
+          const st: unknown = await js(`window.game.genJobs().then((j) => j.at(-1)?.state)`);
+          if (st === "done" || st === "failed" || st === "cancelled") break;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+    }
     // --shot-record=<n> or --shot-record=<name start>, e.g. "longest canyon"
     const recArg = argValue("shot-record");
     const rec = Number(recArg);
@@ -243,6 +282,22 @@ app.whenReady().then(() => {
   ipcMain.handle("app:quit", () => app.quit());
   registerSandbox();
   const win = createWindow();
+  const deps = { root: ROOT, sandbox: SANDBOX, exe: worldgenExe, win: () => (win.isDestroyed() ? undefined : win) };
+  registerGenerate(deps);
+  // closing while a world is being made asks first; the world is then cancelled
+  win.on("close", (ev) => {
+    if (!generating() || SHOT || SMOKE_TEST) return;
+    const r = dialog.showMessageBoxSync(win, {
+      type: "question",
+      buttons: ["Keep the game open", "Quit and cancel it"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "A world is being generated.",
+      detail: "Quitting cancels it and removes what it has made so far.",
+    });
+    if (r === 0) ev.preventDefault();
+    else stopAll(deps);
+  });
   if (SHOT) {
     win.webContents.once("did-finish-load", () =>
       takeShot(win, path.resolve(SHOT)).catch((e: unknown) => {

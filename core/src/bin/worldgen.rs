@@ -623,6 +623,81 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, rest @ ..] if cmd == "make" => {
+            // a world for the sandbox (Map generation tab): preview, terrain, bake, land index,
+            // overview, reported step by step as JSON lines on stdout (core/src/make.rs);
+            // --label=<name>
+            let run = || -> Result<(), String> {
+                let label = rest
+                    .iter()
+                    .find_map(|a| a.strip_prefix("--label="))
+                    .unwrap_or(code);
+                game_core::make::make(
+                    code,
+                    label,
+                    &game_core::make::Dirs {
+                        sandbox: "target/sandbox".into(),
+                        bakes: "target/bakes".into(),
+                        index: "target/index".into(),
+                    },
+                )
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, out] if cmd == "preview" => {
+            // the world sheet as a small picture (biomes blended, sea, lakes, rivers), well
+            // under a second: the Custom tab's live preview; its facts as JSON on stdout
+            let run = || -> Result<(), String> {
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let scale = (300 / w.n).max(1);
+                let (rgb, px) = game_core::make::sheet_picture(&w, &table, scale);
+                game_core::mapdraw::write_png(Path::new(out), px, px, &rgb)?;
+                let f = game_core::make::sheet_facts(&w, &table);
+                println!("{}", serde_json::to_string(&f).map_err(|e| e.to_string())?);
+                Ok(())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd] if cmd == "version" => {
+            println!("{}", game_core::worldgen::GENERATOR_VERSION);
+            ExitCode::SUCCESS
+        }
+        [cmd, code] if cmd == "check" => {
+            // whether a world code is valid: "ok <size km> <the code in its usual order>" (the
+            // order of its parts does not change the world, but names its folders), or why not
+            match world::WorldSettings::parse(code) {
+                Ok(s) => {
+                    const ORDER: [char; 11] =
+                        ['G', 'S', 'R', 'T', 'P', 'C', 'W', 'A', 'D', 'Y', 'F'];
+                    let mut parts: Vec<&str> =
+                        code.trim().split('_').filter(|p| !p.is_empty()).collect();
+                    parts.sort_by_key(|p| {
+                        let c = p.chars().next().unwrap_or(' ');
+                        ORDER.iter().position(|&o| o == c).unwrap_or(ORDER.len())
+                    });
+                    println!("ok {} {}", s.size_km, parts.join("_"));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    println!("{e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code, out, rest @ ..] if cmd == "paper" => {
             // the big paper map: the whole world drawn at --mpp=<m per px> (20) in one picture
             // (.webp lossless or .png), from the cells made in memory. BAKE=<bake folder>;

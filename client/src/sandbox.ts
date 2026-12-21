@@ -4,10 +4,13 @@
 // near it, the world's records, the whole map back at one key (F), and the 20 m map of the 4 km
 // square around a place or point, drawn on request by the review tools; a click on that map
 // probes the 20 m cell there (debug).
+// Two tabs (user, 21 Dec): Map library (the above, plus copy code, delete a made world, disk
+// space, how a made world was made) and Map generation (generate.ts).
 // Still to come in M2: the fixed sandbox world and its hash, the live panel, the debug layer
 // and the scenarios.
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
-import { api, type Place, type World } from "./api";
+import { api, type Place, type World, type WorldInfo } from "./api";
+import { showGenerate } from "./generate";
 
 interface KindStyle {
   kind: string;
@@ -132,27 +135,46 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 const fmt = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : String(Math.round(v * 100) / 100));
 
 export async function showSandbox(root: HTMLElement, app: Application, back: () => void): Promise<() => void> {
+  const shell = el("div", "sb-shell");
+  const bar = el("nav", "sb-tabs");
+  const libTab = el("button", "tab");
+  libTab.type = "button";
+  libTab.append(el("span", "key", "L"), " Map library");
+  const genTab = el("button", "tab");
+  genTab.type = "button";
+  genTab.append(el("span", "key", "G"), " Map generation");
+  const busy = el("button", "busy");
+  busy.type = "button";
+  busy.hidden = true;
+  const menuBtn = el("button", "small");
+  menuBtn.type = "button";
+  menuBtn.append(el("span", "key", "Esc"), " Menu");
+  menuBtn.addEventListener("click", back);
+  bar.append(libTab, genTab, busy, el("span", "sb-gap"), menuBtn);
+  const bodyBox = el("div", "sb-body");
   const page = el("div", "sandbox");
   const side = el("aside", "side");
   const mapBox = el("div", "map");
   page.append(side, mapBox);
-  root.append(page);
+  const genBox = el("div", "gen-box");
+  genBox.hidden = true;
+  bodyBox.append(page, genBox);
+  shell.append(bar, bodyBox);
+  root.append(shell);
 
   const head = el("div", "side-head");
   const title = el("h2", undefined, "Sandbox");
-  const backBtn = el("button", "small");
-  backBtn.type = "button";
-  backBtn.append(el("span", "key", "Esc"), " Menu");
-  backBtn.addEventListener("click", back);
-  head.append(title, backBtn);
+  head.append(title);
   const pick = el("select", "pick");
   pick.id = "sandbox-world";
   pick.setAttribute("aria-label", "World");
+  // the world's code, how it was made, deleting a made world, the disk space left
+  const about = el("div", "about");
   const layers = el("div", "layers");
   const records = el("div", "records");
   const card = el("div", "card");
   card.hidden = true;
-  side.append(head, pick, layers, records, card);
+  side.append(head, pick, about, layers, records, card);
 
   mapBox.append(app.canvas);
   app.resizeTo = mapBox;
@@ -487,6 +509,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       .fill({ color: 0x8a8578, alpha: 0.45 });
     point = null;
     show(null);
+    void fillAbout();
     // layers with their counts
     layers.replaceChildren(el("h4", undefined, "Layers"));
     for (const k of KINDS) {
@@ -580,7 +603,29 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   canvas.addEventListener("dblclick", onDouble);
 
   const onKey = (ev: KeyboardEvent) => {
-    if (ev.target instanceof HTMLSelectElement) return;
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (tab === "gen") {
+      const typing = ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement || ev.target instanceof HTMLSelectElement;
+      if (!typing && ev.key.toUpperCase() === "L") {
+        setTab("lib");
+        return;
+      }
+      if (gen.onKey(ev)) return;
+      // Escape with nothing open in the tab: back to the library
+      if (ev.key === "Escape") setTab("lib");
+      return;
+    }
+    if (ev.target instanceof HTMLSelectElement || ev.target instanceof HTMLInputElement) return;
+    if (ev.key.toUpperCase() === "G") {
+      setTab("gen");
+      return;
+    }
+    if (ev.key.toUpperCase() === "L") return;
+    if (ev.key === "Escape" && confirmDelete.on) {
+      confirmDelete.on = false;
+      void fillAbout();
+      return;
+    }
     if (ev.key === "Escape") {
       if (!detail.hidden) detail.hidden = true;
       else if (chosen || point) {
@@ -603,18 +648,141 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const onResize = () => apply();
   window.addEventListener("resize", onResize);
 
-  // the worlds
+  // the worlds: the test worlds, then those made here
   const g = api();
-  const list = g ? await g.worlds() : [];
+  let list: WorldInfo[] = [];
+  const fillList = async (select?: string) => {
+    list = g ? await g.worlds() : [];
+    pick.replaceChildren();
+    const groups = [
+      ["Test worlds", list.filter((w) => !w.made)],
+      ["Made here", list.filter((w) => w.made)],
+    ] as const;
+    for (const [name, ws] of groups) {
+      if (!ws.length) continue;
+      const og = el("optgroup");
+      og.label = name;
+      for (const w of ws) {
+        const o = el("option", undefined, `${w.label} (${w.km} km)`);
+        o.value = w.code;
+        og.append(o);
+      }
+      pick.append(og);
+    }
+    if (select && list.some((w) => w.code === select)) pick.value = select;
+  };
+  await fillList();
   if (!g) status.textContent = "The sandbox needs the game window (npm start).";
-  else if (!list.length) status.textContent = "No test world prepared yet: run py tools/sandbox/build.py (DEV_GUIDE).";
-  for (const w of list) {
-    const o = el("option", undefined, `${w.label} (${w.km} km)`);
-    o.value = w.code;
-    pick.append(o);
-  }
+  else if (!list.length) status.textContent = "No world yet: make one in Map generation (G), or run py tools/sandbox/build.py for the test worlds.";
   pick.addEventListener("change", () => void loadWorld(pick.value));
-  if (list.length) await loadWorld(list[0].code);
+  if (list.length) await loadWorld(pick.value || list[0].code);
+
+  // copy the code, how a made world was made, delete it, the disk space left
+  const confirmDelete = { on: false };
+  async function fillAbout(): Promise<void> {
+    if (!world) return;
+    const w = world;
+    const codeEl = el("code", "code-small", w.code);
+    const copy = el("button", "small", "Copy code");
+    copy.type = "button";
+    copy.addEventListener("click", () => {
+      void navigator.clipboard.writeText(w.code).then(
+        () => (copy.textContent = "Copied"),
+        () => (copy.textContent = "Could not copy"),
+      );
+      setTimeout(() => (copy.textContent = "Copy code"), 1500);
+    });
+    const row = el("div", "about-row");
+    row.append(codeEl, copy);
+    about.replaceChildren(row);
+    if (w.make) {
+      const d = el("details", "made");
+      d.append(el("summary", undefined, `Made here in ${Math.round(w.make.seconds / 60)} min: what each step made`));
+      for (const st of w.make.steps) {
+        const t = el("table", "facts");
+        t.append(el("caption", undefined, st.step));
+        for (const [a, b] of st.facts) {
+          const tr = el("tr");
+          tr.append(el("th", undefined, a), el("td", undefined, b));
+          t.append(tr);
+        }
+        d.append(t);
+      }
+      about.append(d);
+    }
+    const info = list.find((x) => x.code === w.code);
+    if (info?.made && g) {
+      const size = await g.genSize(w.code).catch(() => 0);
+      const del = el("button", "small", `Delete this world (${(size / 1e6).toFixed(0)} MB)`);
+      del.type = "button";
+      const box = el("div", "about-row");
+      const ask = () => {
+        box.replaceChildren(el("span", "confirm", `Delete “${w.label}”, its bake and its index? `));
+        const yes = el("button", "small", "Yes, delete it");
+        yes.type = "button";
+        const no = el("button", "small", "No");
+        no.type = "button";
+        confirmDelete.on = true;
+        no.addEventListener("click", () => {
+          confirmDelete.on = false;
+          box.replaceChildren(del);
+        });
+        yes.addEventListener("click", async () => {
+          confirmDelete.on = false;
+          try {
+            const freed = await g.genDelete(w.code);
+            status.textContent = `Deleted: ${(freed / 1e6).toFixed(0)} MB freed.`;
+            await fillList();
+            world = null;
+            if (list.length) await loadWorld(pick.value || list[0].code);
+          } catch (e) {
+            status.textContent = `Could not delete it: ${String(e)}`;
+          }
+        });
+        box.append(yes, " ", no);
+      };
+      del.addEventListener("click", ask);
+      box.append(del);
+      about.append(box);
+    }
+    if (g) {
+      const free = await g.genDisk().catch(() => 0);
+      about.append(el("p", "count", `Disk space left: ${(free / 1e9).toFixed(1)} GB`));
+    }
+  }
+
+  // the tabs
+  let tab: "lib" | "gen" = "lib";
+  const gen = showGenerate(
+    genBox,
+    {
+      openWorld: (code) => {
+        void (async () => {
+          await fillList(code);
+          setTab("lib");
+          await loadWorld(code);
+        })();
+      },
+      refresh: () => void fillList(world?.code),
+    },
+    (text) => {
+      busy.hidden = !text;
+      busy.textContent = text;
+    },
+  );
+  busy.addEventListener("click", () => setTab("gen"));
+  const setTab = (t: typeof tab) => {
+    tab = t;
+    libTab.setAttribute("aria-selected", String(t === "lib"));
+    genTab.setAttribute("aria-selected", String(t === "gen"));
+    page.style.visibility = t === "lib" ? "visible" : "hidden";
+    genBox.hidden = t !== "gen";
+    if (t === "gen") gen.shown();
+    else apply();
+  };
+  libTab.addEventListener("click", () => setTab("lib"));
+  genTab.addEventListener("click", () => setTab("gen"));
+  setTab(list.length ? "lib" : "gen");
 
   return () => {
     window.removeEventListener("keydown", onKey);
@@ -626,6 +794,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     canvas.removeEventListener("dblclick", onDouble);
     app.stage.removeChild(view);
     view.destroy({ children: true });
-    page.remove();
+    gen.dispose();
+    shell.remove();
   };
 }

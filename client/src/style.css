@@ -386,3 +386,494 @@ button {
   letter-spacing: 0.08em;
   pointer-events: none;
 }
+
+/* the sandbox's two tabs (Map library, Map generation) */
+.sb-shell {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.sb-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-dark);
+  font-size: 13px;
+}
+.sb-gap {
+  flex: 1;
+}
+.tab {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 4px 4px 0 0;
+  background: none;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] {
+  border-color: var(--line);
+  background: var(--paper);
+  font-weight: 600;
+}
+.busy {
+  margin-left: 0.6rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+}
+.sb-body {
+  position: relative;
+  min-height: 0;
+}
+.gen-box {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.about {
+  margin-top: 0.5rem;
+}
+.about-row {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+.code-small {
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+}
+.made summary {
+  cursor: pointer;
+  margin-top: 0.4rem;
+}
+.facts {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.3rem 0;
+  font-size: 12px;
+}
+.facts caption {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.facts th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink-soft);
+  padding-right: 0.6rem;
+  vertical-align: top;
+}
+.facts td {
+  text-align: right;
+}
+.confirm {
+  color: #9b2c2c;
+}
+
+/* Map generation */
+.gen {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px 340px;
+  min-height: 100%;
+  font-size: 13px;
+}
+.gen > section {
+  padding: 0.8rem;
+  min-width: 0;
+}
+.gen-preview,
+.gen-queue {
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+}
+.gen h4 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.gen-tabs {
+  display: flex;
+  gap: 0.3rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.8rem;
+}
+.big {
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.big .key {
+  color: #fff;
+  border-color: #fff;
+}
+.big:disabled,
+.small:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pv-img {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+  background: var(--paper-dark);
+}
+.summary {
+  font-family: var(--names);
+  font-size: 15px;
+}
+.code-line {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0.4rem 0;
+}
+.code-line code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.gen-msg {
+  min-height: 1.2em;
+}
+.name-field {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.name-field input,
+.from-code textarea {
+  flex: 1;
+  font: inherit;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  background: #fffdf6;
+}
+.from-code textarea {
+  width: 100%;
+  font-size: 12px;
+}
+.custom-top {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+.custom-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-bottom: 0.8rem;
+}
+.custom-col {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 15rem;
+  flex: 1;
+}
+.ctl {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fbf8ee;
+}
+.ctl.is-random > :not(.ctl-head) {
+  opacity: 0.5;
+}
+.ctl-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+.ctl-title {
+  font-weight: 600;
+  flex: 1;
+}
+.dice {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  cursor: pointer;
+  font-size: 11px;
+}
+.dice[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ex-q {
+  display: inline-grid;
+  place-items: center;
+  width: 1.3em;
+  height: 1.3em;
+  border: 1px solid var(--ink-soft);
+  border-radius: 50%;
+  font-size: 11px;
+  cursor: help;
+}
+.example-pop {
+  position: absolute;
+  z-index: 5;
+  width: 430px;
+  padding: 0.7rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+.example-pop p {
+  margin: 0.2rem 0 0.5rem;
+}
+.ex-row {
+  display: flex;
+  gap: 0.4rem;
+}
+.ex-row figure {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+}
+.ex-row img {
+  width: 100%;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+  background: var(--paper-dark);
+}
+.sea-edge {
+  cursor: pointer;
+}
+.sea-edge.blocked {
+  cursor: not-allowed;
+}
+.sea-lab,
+.wind-lab {
+  font: 10px var(--ui);
+  fill: var(--ink-soft);
+  pointer-events: none;
+}
+.wind-dot {
+  cursor: pointer;
+}
+.wind-box {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.wind-list {
+  min-width: 15rem;
+  flex: 1;
+}
+.wind-row {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin-bottom: 0.3rem;
+}
+.wind-row input[type="range"] {
+  width: 6rem;
+}
+.wind-name {
+  min-width: 6.5rem;
+}
+.hs input {
+  width: 100%;
+}
+.hs-ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+.hs-val {
+  color: var(--ink);
+  font-weight: 600;
+}
+.num input {
+  width: 6.5rem;
+  font: inherit;
+  padding: 0.2rem;
+}
+/* the thermometer and the vial */
+.vs {
+  width: 12.5rem;
+}
+.vs-val {
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+}
+.vs-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.vs-col {
+  display: grid;
+  justify-items: center;
+}
+.vs-tube {
+  position: relative;
+  width: 18px;
+  height: 170px;
+  border: 2px solid #8a8578;
+  border-radius: 9px 9px 0 0;
+  background: #fffdf6;
+  overflow: hidden;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.vs-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+.vs-thermo .vs-fill,
+.vs-thermo .vs-bulb {
+  background: linear-gradient(#d0412e, #e07a3a);
+}
+.vs-vial .vs-tube {
+  width: 30px;
+  border-radius: 3px 3px 10px 10px;
+}
+.vs-vial .vs-fill {
+  background: linear-gradient(#6fa8dc, #2f6fb0);
+}
+.vs-bulb {
+  width: 30px;
+  height: 30px;
+  margin-top: -6px;
+  border: 2px solid #8a8578;
+  border-radius: 50%;
+}
+.vs-vial .vs-bulb {
+  display: none;
+}
+.vs-marks {
+  position: relative;
+  height: 170px;
+  flex: 1;
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+.vs-marks span {
+  position: absolute;
+  left: 0;
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+/* the queue */
+.job {
+  margin-bottom: 0.7rem;
+  padding: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fbf8ee;
+}
+.job-failed {
+  border-color: #c53030;
+}
+.job-done {
+  border-color: #2f855a;
+}
+.job-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.job-code {
+  display: block;
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+  margin: 0.2rem 0;
+}
+.bar-out {
+  height: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.bar-in {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.6s;
+}
+.job-step {
+  margin: 0.2rem 0;
+  font-weight: 600;
+}
+.job-err {
+  white-space: pre-wrap;
+  font-size: 11px;
+  color: #9b2c2c;
+}
+.job-steps summary {
+  cursor: pointer;
+  margin-top: 0.3rem;
+}
+.job-img {
+  width: 100%;
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+}
+@media (max-width: 1100px) {
+  .gen {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .gen-queue {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar-in {
+    transition: none;
+  }
+}
+/* the world widget: preview in the sea square, wind ring around it */
+.world-widget {
+  max-width: 400px;
+}
+.world-widget .wind-list {
+  min-width: 0;
+}
+.wind-row {
+  flex-wrap: wrap;
+}
+.gen-form {
+  overflow-x: hidden;
+}
+.ww-pic svg {
+  display: block;
+}
+.ww-pic.sea-random .sea-edge,
+.ww-pic.winds-random .wind-dot {
+  opacity: 0.5;
+}
+.pv-img.in-widget {
+  display: none;
+}
