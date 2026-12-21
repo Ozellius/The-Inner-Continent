@@ -64,14 +64,15 @@ pub enum Season {
 }
 
 /// A rain front (code field F, Proposed 11 Dec): where it comes from, its share of the year's
-/// rain, and the season it comes most in (none: all year).
-#[derive(Clone, Copy, Debug)]
+/// rain, and the seasons it comes most in (none: all year). Several seasons from 21 Dec (user:
+/// winter and spring, for example); the generator does not read the seasons yet (live weather).
+#[derive(Clone, Debug)]
 pub struct Front {
     /// The direction it comes from, degrees clockwise from north (270 = from the west).
     pub from_deg: f64,
     /// Its share of the rain, the shares adding up to 1.
     pub share: f64,
-    pub season: Option<Season>,
+    pub seasons: Vec<Season>,
 }
 
 /// The 16 compass points, as the code writes them, and their bearings.
@@ -94,8 +95,9 @@ const COMPASS: [(&str, f64); 16] = [
     ("NNW", 337.5),
 ];
 
-/// Reads the rain fronts of field F, e.g. `W70+S30w`: compass point, share, and an optional
-/// season letter (w winter, p spring, s summer, a autumn).
+/// Reads the rain fronts of field F, e.g. `W70+S30w` or `W70+S30wp`: compass point, share, and
+/// optional season letters (w winter, p spring, s summer, a autumn), each once, not all four
+/// (that is all year: no letter).
 fn parse_fronts(code: &str, v: &str) -> Result<Vec<Front>, String> {
     let mut out = Vec::new();
     for tok in v.split('+') {
@@ -118,18 +120,29 @@ fn parse_fronts(code: &str, v: &str) -> Result<Vec<Front>, String> {
             .ok_or(format!(
                 "{code}: F: {tok} needs a share (over 0, up to 100)"
             ))?;
-        let season = match tail {
-            "" => None,
-            "w" => Some(Season::Winter),
-            "p" => Some(Season::Spring),
-            "s" => Some(Season::Summer),
-            "a" => Some(Season::Autumn),
-            _ => return Err(format!("{code}: F: unknown season {tail:?}")),
-        };
+        let mut seasons = Vec::new();
+        for c in tail.chars() {
+            let s = match c {
+                'w' => Season::Winter,
+                'p' => Season::Spring,
+                's' => Season::Summer,
+                'a' => Season::Autumn,
+                _ => return Err(format!("{code}: F: unknown season {tail:?}")),
+            };
+            if seasons.contains(&s) {
+                return Err(format!("{code}: F: a season twice in {tok}"));
+            }
+            seasons.push(s);
+        }
+        if seasons.len() == 4 {
+            return Err(format!(
+                "{code}: F: all four seasons in {tok}: write none (all year)"
+            ));
+        }
         out.push(Front {
             from_deg,
             share,
-            season,
+            seasons,
         });
     }
     let total: f64 = out.iter().map(|f| f.share).sum();
@@ -2966,11 +2979,14 @@ mod fronts_tests {
         assert_eq!(ws.fronts[0].from_deg, 270.0);
         assert!((ws.fronts[0].share - 0.7).abs() < 1e-9);
         assert_eq!(ws.fronts[1].from_deg, 180.0);
-        assert_eq!(ws.fronts[1].season, Some(Season::Winter));
+        assert_eq!(ws.fronts[1].seasons, vec![Season::Winter]);
+        assert!(ws.fronts[0].seasons.is_empty());
+        let ws = WorldSettings::parse(&format!("{BASE}_FW70+S30wp")).unwrap();
+        assert_eq!(ws.fronts[1].seasons, vec![Season::Winter, Season::Spring]);
         let ws = WorldSettings::parse(&format!("{BASE}_FWSW1+NNE1")).unwrap();
         assert_eq!(ws.fronts[0].from_deg, 247.5);
         assert!((ws.fronts[1].share - 0.5).abs() < 1e-9);
-        for bad in ["FX50", "FW", "FW50q", "FW0"] {
+        for bad in ["FX50", "FW", "FW50q", "FW0", "FW50ww", "FW50wpsa"] {
             assert!(
                 WorldSettings::parse(&format!("{BASE}_{bad}")).is_err(),
                 "{BASE}_{bad} should be refused"

@@ -27,13 +27,16 @@ const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 
 /** The 16 wind directions of the world code (core/src/worldgen/world.rs, COMPASS). */
 const DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+/** The seasons of a wind, by their letter in the code; several may be chosen (user, 21 Dec),
+ * none is all year. */
 const SEASONS: [string, string][] = [
-  ["", "All year"],
   ["w", "Winter"],
   ["p", "Spring"],
   ["s", "Summer"],
   ["a", "Autumn"],
 ];
+const seasonWords = (c: string) =>
+  c ? SEASONS.filter(([l]) => c.includes(l)).map(([, n]) => n.toLowerCase()).join(" and ") : "all year";
 const SETTINGS: [string, string][] = [
   ["auto", "Left to the seed"],
   ["stable", "Stable shield"],
@@ -41,8 +44,8 @@ const SETTINGS: [string, string][] = [
   ["subduction", "Subduction coast"],
   ["rift", "Rift"],
 ];
-/** The largest world the sandbox makes until the bake works region by region (user, 21 Dec). */
-const MAX_KM = 150;
+/** The largest world the sandbox makes until the bake works region by region: a 100 km bake peaks at 7.3 GB of memory, growing with the area (16 GB on this PC). */
+const MAX_KM = 130;
 const WIND_COLOURS = ["#2b6cb0", "#c8642a", "#2f855a", "#805ad5"];
 
 interface Wind {
@@ -86,7 +89,12 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const loadForm = (): Form => {
   try {
     const s = localStorage.getItem(STORE);
-    if (s) return { ...clone(DEFAULT), ...(JSON.parse(s) as Partial<Form>) };
+    if (s) {
+      // the settings left to chance are drawn again at each visit
+      const f = { ...clone(DEFAULT), ...(JSON.parse(s) as Partial<Form>) };
+      rollDice(f);
+      return f;
+    }
   } catch {
     // no storage
   }
@@ -100,7 +108,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T>(v: T[]) => v[Math.floor(Math.random() * v.length)];
 const step = (v: number, s: number) => Math.round(v / s) * s;
 /** The share of the year a wind blows (the several-winds rule, user 20 Dec). */
-const yearShare = (w: Wind) => (w.season ? 0.25 : 1);
+const yearShare = (w: Wind) => (w.season ? w.season.length / 4 : 1);
 /** The strongest a wind may be after the ones before it: each added wind is no stronger than the
  * one before, compared by strength × share of the year (design, Several winds). */
 const maxShare = (winds: Wind[], i: number) =>
@@ -124,7 +132,8 @@ function roll(f: Form, k: Key): void {
       const n = pick([0, 0, 1, 1, 1, 2, 2, 3]);
       f.winds = [];
       for (let i = 0; i < n; i++) {
-        f.winds.push({ dir: Math.floor(Math.random() * 16), share: step(rand(30, 100), 5), season: i && Math.random() < 0.5 ? pick(["w", "p", "s", "a"]) : "" });
+        const season = i && Math.random() < 0.5 ? ["w", "p", "s", "a"].filter(() => Math.random() < 0.4).join("") : "";
+        f.winds.push({ dir: Math.floor(Math.random() * 16), share: step(rand(30, 100), 5), season: season.length === 4 ? "" : season });
       }
       clampWinds(f.winds);
       break;
@@ -172,7 +181,7 @@ function summary(f: Form): string {
   const sides = (["N", "E", "S", "W"] as const).filter((s) => f.sea[s]).map((s) => SIDE_NAMES[s]);
   const sea = sides.length ? `sea to the ${sides.join(" and ")}` : "no sea";
   const winds = f.winds.length
-    ? f.winds.map((w) => `${SEASONS.find((s) => s[0] === w.season)?.[1].toLowerCase()} wind from ${DIRS[w.dir]}`).join(", ")
+    ? f.winds.map((w) => `wind from ${DIRS[w.dir]} (${seasonWords(w.season)})`).join(", ")
     : "west wind";
   const set = SETTINGS.find((s) => s[0] === f.a)?.[1].toLowerCase() ?? f.a;
   const div = f.d < 0.33 ? "uniform" : f.d < 0.66 ? "a few landscapes" : "a mosaic";
@@ -600,7 +609,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     const C = V / 2;
     const Q = 110; // half the square
     const RW = 166; // the wind ring
-    const s = svg("svg", { viewBox: `0 0 ${V} ${V}`, width: V, height: V, "aria-label": "Sea sides and winds" });
+    const s = svg("svg", { viewBox: `0 0 ${V} ${V}`, width: 330, height: 330, "aria-label": "Sea sides and winds" });
     s.append(svg("circle", { cx: C, cy: C, r: RW, fill: "none", stroke: "#b8ad8c", "stroke-dasharray": "3 4" }));
     s.append(svg("rect", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, fill: "#e6dfca", stroke: "#8a8578" }));
     widgetImg = svg("image", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, preserveAspectRatio: "none", style: "image-rendering: pixelated" });
@@ -762,21 +771,38 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         save();
         render();
       });
-      const sel = el("select");
-      sel.disabled = locked;
-      sel.setAttribute("aria-label", `Season of wind ${k + 1}`);
-      for (const [c, name] of SEASONS) {
-        const o = el("option", undefined, name);
-        o.value = c;
-        o.selected = c === w.season;
-        sel.append(o);
-      }
-      sel.addEventListener("change", () => {
-        w.season = sel.value;
+      // the seasons: labels switched on and off; none is all year
+      const chips = el("span", "chips");
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", `Seasons of wind ${k + 1}`);
+      const all = el("button", "chip", "All year");
+      all.type = "button";
+      all.disabled = locked;
+      all.setAttribute("aria-pressed", String(!w.season));
+      all.addEventListener("click", () => {
+        w.season = "";
         clampWinds(form.winds);
         save();
         render();
       });
+      chips.append(all);
+      for (const [c, name] of SEASONS) {
+        const b = el("button", "chip", name);
+        b.type = "button";
+        b.disabled = locked;
+        b.setAttribute("aria-pressed", String(w.season.includes(c)));
+        b.addEventListener("click", () => {
+          const on = new Set(w.season.split("").filter(Boolean));
+          if (on.has(c)) on.delete(c);
+          else on.add(c);
+          // all four seasons is all year
+          w.season = on.size === 4 ? "" : SEASONS.map(([l]) => l).filter((l) => on.has(l)).join("");
+          clampWinds(form.winds);
+          save();
+          render();
+        });
+        chips.append(b);
+      }
       const rm = button("small", "×");
       rm.title = "Remove this wind";
       rm.disabled = locked;
@@ -786,7 +812,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         save();
         render();
       });
-      row.append(sw, el("span", "wind-name", `${k + 1}. from ${DIRS[w.dir]}`), r, v, sel, rm);
+      row.append(sw, el("span", "wind-name", `${k + 1}. from ${DIRS[w.dir]}`), r, v, rm, chips);
       list.append(row);
     });
     if (form.winds.length > 1) list.append(el("p", "count", "Each added wind is no stronger than the one before, unless its season is narrower (strength × share of the year)."));
@@ -892,9 +918,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     grid.append(top);
 
     const row1 = el("div", "custom-row");
-    row1.append(worldWidget());
-    const row2 = el("div", "custom-row");
-    row2.append(
+    row1.append(
+      worldWidget(),
       group(
         "t",
         "Temperature",
@@ -932,7 +957,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
           marks: [
             [50, "50 desert"],
             [250, "250 dry"],
-            [600, "600 steppe, forest"],
+            [600, "600 steppe"],
             [1500, "1500 wet"],
             [3500, "3500 rainforest"],
           ],
@@ -970,7 +995,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         return col;
       })(),
     );
-    grid.append(row1, row2);
+    grid.append(row1);
     body.replaceChildren(grid);
   };
 
@@ -1016,6 +1041,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
   let jobs: Job[] = [];
   const confirming = new Set<number>();
   const renderJobs = () => {
+    root.classList.toggle("has-jobs", jobs.length > 0);
     right.replaceChildren(el("h4", undefined, "Worlds being made"));
     if (!jobs.length) right.append(el("p", "count", "None. Worlds you generate appear here with each step as it is made; you can keep using the library meanwhile."));
     for (const j of [...jobs].reverse()) {
