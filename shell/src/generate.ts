@@ -263,6 +263,16 @@ export function registerGenerate(d: GenDeps): void {
     const name = String(label ?? "").trim().slice(0, 60) || c.code;
     if (fs.existsSync(path.join(d.sandbox, c.code, "world.json"))) return { exists: c.code };
     if (jobs.some((j) => j.code === c.code && (j.state === "waiting" || j.state === "running"))) return { queued: c.code };
+    // enough disk for this world and the ones queued before it (about 0.09 MB a km², with
+    // half again for the bake's working files)
+    const need = (km: number) => 1.5 * 0.09e6 * km * km;
+    let pending = need(c.km ?? 100);
+    for (const j of jobs) if (j.state === "waiting" || j.state === "running") pending += need(Number(/_S([\d.]+)/.exec(j.code)?.[1] ?? 100));
+    const free = await fs.promises
+      .statfs(d.root)
+      .then((st) => st.bavail * st.bsize)
+      .catch(() => Infinity);
+    if (free < pending) return { error: `Not enough disk space: about ${(pending / 1e9).toFixed(1)} GB needed, ${(free / 1e9).toFixed(1)} GB free.` };
     jobs.push({ id: nextId++, code: c.code, label: name, state: "waiting", progress: 0, expected: expectedSeconds(d, c.km ?? 100), steps: [] });
     send(d);
     pump(d);
