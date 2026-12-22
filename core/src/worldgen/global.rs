@@ -292,6 +292,59 @@ fn linear(g: &[f64], n: usize, fx: f64, fy: f64) -> f64 {
     a * (1.0 - ty) + b * ty
 }
 
+/// Dry basin floors slope gently to their outlet (user, 22 Dec: parallel straight washes). The
+/// erosion leaves a filled hollow dead level, so its washes ran side by side or at exact 45°.
+/// The sediment is laid again from the outlet up: every level cell stands a little above the
+/// one it drains to, by a slope that varies by place, so the washes wander, join and part
+/// around low swells as on a real alluvial floor. Dry country only (full under 250 mm, none
+/// from 600); only raised, so no hollow is made. Lakes keep their level.
+fn basin_floors(e: &mut [f32], sea: &[u8], lake: &[u8], p: &[f32], n: usize, gk: f64, sd: f64) {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let nn = n * n;
+    if !(0..nn).any(|k| sea[k] == 0 && p[k] < 600.0) {
+        return;
+    }
+    // heights are positive on land, so their bits sort as they do
+    let key = |v: f32| v.max(0.0).to_bits();
+    let mut done = vec![false; nn];
+    let mut heap = BinaryHeap::new();
+    for k in 0..nn {
+        let (i, j) = (k % n, k / n);
+        if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
+            done[k] = true;
+            heap.push(Reverse((key(e[k]), k)));
+        }
+    }
+    while let Some(Reverse((_, k))) = heap.pop() {
+        let (i, j) = ((k % n) as i64, (k / n) as i64);
+        for (di, dj) in v2::NEIGH {
+            let (a, b) = (i + di, j + dj);
+            if a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
+                continue;
+            }
+            let q = b as usize * n + a as usize;
+            if done[q] {
+                continue;
+            }
+            done[q] = true;
+            let dry = smoothc(600.0, 250.0, f64::from(p[q]));
+            if dry > 0.0 && lake[q] == 0 {
+                let step = if di != 0 && dj != 0 { 1.414 * gk } else { gk };
+                let (x, y) = ((a as f64 + 0.5) * gk, (b as f64 + 0.5) * gk);
+                // by place, at 2.5 km and 400 m
+                let v = 0.6 * fbm(x / 2.5, y / 2.5, sd + 3600.0, 3)
+                    + 0.4 * fbm(x / 0.4, y / 0.4, sd + 3601.0, 2);
+                let v = smoothc(0.35, 0.65, v);
+                // 0.3 to 4 m per km
+                let up = f64::from(e[k].max(0.0)) + dry * (0.0003 + 0.0037 * v) * step;
+                e[q] = e[q].max(up as f32);
+            }
+            heap.push(Reverse((key(e[q]), q)));
+        }
+    }
+}
+
 /// Builds the global pass from a world sheet. `seed` is the world seed's stream base (the
 /// sheet's `sd`), so the pass is a pure function of the world code.
 pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
@@ -918,6 +971,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = fz[k];
         }
     }
+    basin_floors(&mut e, &sea, &lake, &p, n, gk, sd);
 
     tm.tick("lakes");
     // drainage: receivers on the filled surface, area and discharge summed downhill

@@ -329,6 +329,11 @@ pub fn mesa(d: &Dry, g: &Global, x: f64, y: f64, e: f64, slope: f64) -> Mesa {
     let steps = cubic(&d.steps, g.n, x / gk - 0.5, y / gk - 0.5).clamp(0.0, 1.0)
         * g.units.share(super::units::BADLAND, x, y);
     let high = smoothc(0.0, 0.015, at(x, y) - ring).max(steps);
+    // sand buries the beds on gentle ground (user, 22 Dec: straight lines carved in the sand):
+    // their hidden steps there shed the dunes, and each left a bare groove along the contours
+    let (dk, sand) = d.fields(g, x, y);
+    let buried = smoothc(0.12, 0.2, dk) * smoothc(0.05, 0.2, sand) * smoothc(0.16, 0.1, slope);
+    let high = high * (1.0 - buried);
     // bed levels wobble by up to about a tenth of the spacing (Atlas: 2.5 w at 350 m)
     let off = 0.1 * spc * 2.0 * (fbm(x / 0.35, y / 0.35, d.sd + 1480.0, 2) - 0.5);
     let t = (e + off) / spc;

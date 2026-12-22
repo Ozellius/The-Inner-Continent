@@ -714,7 +714,8 @@ fn main() -> ExitCode {
         [cmd, code, out, rest @ ..] if cmd == "paper" => {
             // the big paper map: the whole world drawn at --mpp=<m per px> (20) in one picture
             // (.webp lossless or .png), from the cells made in memory. BAKE=<bake folder>;
-            // --index=<land index> (target/index), --day=<day, 196, or none>
+            // --index=<land index> (target/index), --day=<day, 196, or none>,
+            // --region=<x,y,km> for a part (DETAIL=1 without a bake)
             let run = || -> Result<(), String> {
                 use game_core::mapdraw;
                 let opt = |k: &str| {
@@ -743,9 +744,21 @@ fn main() -> ExitCode {
                 };
                 eprintln!("world loaded: {:.1} s", t0.elapsed().as_secs_f64());
                 let t = std::time::Instant::now();
-                let files = mapdraw::cells::cells(&g, &net, &lf, 0, 0, km, sd, code)
+                // --region=x,y,km: only that square (review pictures)
+                let (rx, ry, km) = match opt("region") {
+                    Some(r) => {
+                        let v: Vec<usize> = r.split(',').filter_map(|x| x.parse().ok()).collect();
+                        match v[..] {
+                            [x, y, k] if k > 0 && x + k <= km && y + k <= km => (x, y, k),
+                            _ => return Err(format!("--region={r}")),
+                        }
+                    }
+                    None => (0, 0, km),
+                };
+                let files = mapdraw::cells::cells(&g, &net, &lf, rx, ry, km, sd, code)
                     .map_err(|e| e.to_string())?;
-                let mut cv = mapdraw::Cover::from_files(&files, Some(&index))?;
+                let index = index.exists().then_some(index);
+                let mut cv = mapdraw::Cover::from_files(&files, index.as_deref())?;
                 drop(files);
                 eprintln!("cells: {:.1} s", t.elapsed().as_secs_f64());
                 let t = std::time::Instant::now();

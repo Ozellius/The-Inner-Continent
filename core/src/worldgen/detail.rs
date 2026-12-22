@@ -955,8 +955,14 @@ pub fn build_from(
     // other water (lakes, trunks, ponds), which the flow crosses without a line
     // nor on land pushed up by a glacier: the water the ice holds behind it seeps through the
     // rubble and comes out at its foot
+    // nor on a salt pan: a flood spreads over the level floor and dries there (user, 22 Dec:
+    // the washes crossed it in straight parallel lines)
     let no_ch = |k: usize| {
-        cells[k].ice > 0 || cells[k].dune >= 2.0 || cells[k].water != DRY || cells[k].push > 0.0015
+        cells[k].ice > 0
+            || cells[k].dune >= 2.0
+            || cells[k].water != DRY
+            || cells[k].push > 0.0015
+            || cells[k].pan
     };
     let mut inn: Vec<bool> = (0..n)
         .map(|k| out[k] == 0 && f64::from(hq[k]) >= HEAD && !no_ch(k))

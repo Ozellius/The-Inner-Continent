@@ -944,13 +944,14 @@ pub fn cell_stage(
                         // a little under the old level (user, 14 Dec: no open lakes at 200 mm;
                         // seasonal lakes are for later)
                         if g.lake_dry[own_k] != 0 {
-                            // a stream that ran through the lake still crosses the pan
+                            // a river that runs all year still crosses the pan; the washes end at
+                            // its edge, their floods spread out and dry (user, 22 Dec)
                             let (ti, tj) = (cx / CELLS, cy / CELLS);
                             if let Some((d, _, w, f, _)) = nearest_channel(net, ti, tj, x, y, false)
+                                && f >= 1.0
                                 && d <= (w / 2000.0).max(0.0145)
                             {
-                                let wt = if f < 1.0 { SEASONAL } else { STREAM };
-                                return plain(f64::from(own) - 0.0008, wt, rock);
+                                return plain(f64::from(own) - 0.0008, STREAM, rock);
                             }
                             let mut c = plain(f64::from(own) - 0.0005, DRY, rock);
                             c.pan = true;

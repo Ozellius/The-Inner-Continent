@@ -95,7 +95,14 @@ pub fn carve(
             x + 0.8 * (fbm(x / 1.5, y / 1.5, s + 23.0, 2) - 0.5),
             y + 0.8 * (fbm(x / 1.5, y / 1.5, s + 24.0, 2) - 0.5),
         );
-        let up = 0.2 * rel * part * smoothc(0.35, 0.7, hr) * smoothc(0.3, 0.8, crys[k]);
+        // (eased in from 400 m of relief: cut off there, it left right-angled steps up to 80 m
+        // high along the box the relief is read in; user, 22 Dec)
+        let up = 0.2
+            * rel
+            * smoothc(0.4, 0.65, rel)
+            * part
+            * smoothc(0.35, 0.7, hr)
+            * smoothc(0.3, 0.8, crys[k]);
         e[k] += (up * rid(wx / 2.2, wy / 2.2, s + 25.0, 3) * (1.0 - f64::from(keep[k]).min(1.0)))
             as f32;
     }
