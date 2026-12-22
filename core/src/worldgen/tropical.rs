@@ -3,7 +3,7 @@
 //! oranges") packed side by side; creeks breach every hollow between them and their floors
 //! spread flat and swampy under the trees.
 
-use super::detail::{area, box_blur, route};
+use super::detail::{area, box_blur, par_each, par_fill, route};
 use super::geology::{Feature, allow};
 use super::global::{Global, cubic};
 use super::js::smoothc;
@@ -98,22 +98,20 @@ pub fn hills(
     };
     // the strength on a coarse grid of 5 cells (100 m), read bilinearly
     let (gx, gy) = (nx / 5 + 2, ny / 5 + 2);
-    let kg: Vec<(f64, f64)> = (0..gx * gy)
-        .map(|q| {
-            let (x, y) = (
-                (cx0 + (q % gx) * 5) as f64 * CELL_KM,
-                (cy0 + (q / gx) * 5) as f64 * CELL_KM,
+    let kg: Vec<(f64, f64)> = par_fill(gx * gy, |q| {
+        let (x, y) = (
+            (cx0 + (q % gx) * 5) as f64 * CELL_KM,
+            (cy0 + (q / gx) * 5) as f64 * CELL_KM,
+        );
+        let rel = 1000.0
+            * cubic(
+                &g.relief,
+                g.n,
+                x / (g.m / 1000.0) - 0.5,
+                y / (g.m / 1000.0) - 0.5,
             );
-            let rel = 1000.0
-                * cubic(
-                    &g.relief,
-                    g.n,
-                    x / (g.m / 1000.0) - 0.5,
-                    y / (g.m / 1000.0) - 0.5,
-                );
-            (k_rag(g, x, y, sd).max(0.0), rel)
-        })
-        .collect();
+        (k_rag(g, x, y, sd).max(0.0), rel)
+    });
     if std::env::var("TROP_DBG").is_ok() {
         let mx = kg.iter().map(|v| v.0).fold(0.0, f64::max);
         let (x, y) = (
@@ -176,15 +174,13 @@ pub fn hills(
             }
         }
     }
-    let wgt: Vec<f64> = (0..n)
-        .map(|kk| {
-            if cells[kk].water != DRY || cells[kk].ice != 0 {
-                return 0.0;
-            }
-            let kv = at(kk).0;
-            kv * smoothc(K_MIN * 0.5, K_MIN, kv) * smoothc(1.0, 8.0, f64::from(dw[kk]))
-        })
-        .collect();
+    let wgt: Vec<f64> = par_fill(n, |kk| {
+        if cells[kk].water != DRY || cells[kk].ice != 0 {
+            return 0.0;
+        }
+        let kv = at(kk).0;
+        kv * smoothc(K_MIN * 0.5, K_MIN, kv) * smoothc(1.0, 8.0, f64::from(dw[kk]))
+    });
     if wgt.iter().all(|&w| w <= 0.0) {
         return swamp;
     }
@@ -231,13 +227,13 @@ pub fn hills(
     let mut f: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
     let bl = box_blur(&box_blur(&box_blur(&f, nx, ny, 4), nx, ny, 4), nx, ny, 4);
     let hd = |kk: usize| (0.22 * at(kk).1).clamp(14.0, 70.0) * at(kk).0.min(1.0) / 1000.0;
-    for kk in 0..n {
+    par_each(&mut f, |kk, fk| {
         if wgt[kk] <= 0.0 {
-            continue;
+            return;
         }
         let (x, y) = pos(kk);
-        f[kk] += (bl[kk] + hd(kk) * dome(x, y) - f[kk]) * wgt[kk];
-    }
+        *fk += (bl[kk] + hd(kk) * dome(x, y) - *fk) * wgt[kk];
+    });
     // the creeks breach every hollow between the domes (each cell, from the top down, lowers
     // its receiver below itself)
     let out: Vec<u8> = (0..n)

@@ -5,7 +5,7 @@
 //! 348) nor on limestone, whose water sinks. Every floor falls to the water or the plain below,
 //! so no ravine holds a lake.
 
-use super::detail::{Area, area, box_blur, chamfer, route};
+use super::detail::{Area, area, box_blur, chamfer, par_fill, route};
 use super::geology::{Feature, allow};
 use super::global::{Global, cubic};
 use super::js::smoothc;
@@ -60,15 +60,13 @@ pub fn build(
     };
     // the strength on a coarse grid of 5 cells (100 m), read bilinearly
     let (gx, gy) = (nx / 5 + 2, ny / 5 + 2);
-    let kg: Vec<f64> = (0..gx * gy)
-        .map(|q| {
-            let x = (cx0 + (q % gx) * 5) as f64 * CELL_KM;
-            let y = (cy0 + (q / gx) * 5) as f64 * CELL_KM;
-            // (a ragged border)
-            (k(g, x, y).max(apron(g, x, y)) * (0.6 + 0.8 * fbm(x / 1.2, y / 1.2, sd + SEED, 3)))
-                .min(1.0)
-        })
-        .collect();
+    let kg: Vec<f64> = par_fill(gx * gy, |q| {
+        let x = (cx0 + (q % gx) * 5) as f64 * CELL_KM;
+        let y = (cy0 + (q / gx) * 5) as f64 * CELL_KM;
+        // (a ragged border)
+        (k(g, x, y).max(apron(g, x, y)) * (0.6 + 0.8 * fbm(x / 1.2, y / 1.2, sd + SEED, 3)))
+            .min(1.0)
+    });
     if kg.iter().all(|&v| v < 0.1) {
         return;
     }
@@ -77,33 +75,31 @@ pub fn build(
     // country, shallow in the cold
     let gk = g.m / 1000.0;
     let read = |v: &[f32], x: f64, y: f64| cubic(v, g.n, x / gk - 0.5, y / gk - 0.5);
-    let pg: Vec<[f64; 4]> = (0..gx * gy)
-        .map(|q| {
-            let x = (cx0 + (q % gx) * 5) as f64 * CELL_KM;
-            let y = (cy0 + (q / gx) * 5) as f64 * CELL_KM;
-            let a = apron(g, x, y);
-            if a <= 0.0 {
-                return [0.0; 4];
-            }
-            let here = read(&g.e, x, y);
-            let mut lo = here;
-            for dj in -4..=4 {
-                for di in -4..=4 {
-                    let (u, v) = (f64::from(di) * 0.22, f64::from(dj) * 0.22);
-                    if u * u + v * v < 0.85 {
-                        lo = lo.min(read(&g.e, x + u, y + v));
-                    }
+    let pg: Vec<[f64; 4]> = par_fill(gx * gy, |q| {
+        let x = (cx0 + (q % gx) * 5) as f64 * CELL_KM;
+        let y = (cy0 + (q / gx) * 5) as f64 * CELL_KM;
+        let a = apron(g, x, y);
+        if a <= 0.0 {
+            return [0.0; 4];
+        }
+        let here = read(&g.e, x, y);
+        let mut lo = here;
+        for dj in -4..=4 {
+            for di in -4..=4 {
+                let (u, v) = (f64::from(di) * 0.22, f64::from(dj) * 0.22);
+                if u * u + v * v < 0.85 {
+                    lo = lo.min(read(&g.e, x + u, y + v));
                 }
             }
-            let (t, p) = (read(&g.t, x, y), read(&g.p, x, y));
-            [
-                a,
-                (here - lo).max(0.0),
-                smoothc(18.0, 22.0, t) * smoothc(1300.0, 1800.0, p),
-                smoothc(5.0, 1.0, t),
-            ]
-        })
-        .collect();
+        }
+        let (t, p) = (read(&g.t, x, y), read(&g.p, x, y));
+        [
+            a,
+            (here - lo).max(0.0),
+            smoothc(18.0, 22.0, t) * smoothc(1300.0, 1800.0, p),
+            smoothc(5.0, 1.0, t),
+        ]
+    });
     let plat = |k: usize| {
         let (i, j) = (((k % nx) + 2) / 5, ((k / nx) + 2) / 5);
         pg[j.min(gy - 1) * gx + i.min(gx - 1)]
@@ -120,16 +116,14 @@ pub fn build(
     // the plateau's edge: where the ground, read over about 300 m, falls away; the ravines reach
     // some 300 m back from it into the flat top
     let sm = box_blur(&box_blur(&f, nx, ny, 6), nx, ny, 6);
-    let edge: Vec<f64> = (0..n)
-        .map(|k| {
-            let (i, j) = (k % nx, k / nx);
-            let (a, b) = (i.saturating_sub(2), (i + 2).min(nx - 1));
-            let (c, d) = (j.saturating_sub(2), (j + 2).min(ny - 1));
-            let sx = (sm[j * nx + b] - sm[j * nx + a]) / ((b - a) as f64 * CELL_KM);
-            let sy = (sm[d * nx + i] - sm[c * nx + i]) / ((d - c) as f64 * CELL_KM);
-            smoothc(0.06, 0.13, sx.hypot(sy))
-        })
-        .collect();
+    let edge: Vec<f64> = par_fill(n, |k| {
+        let (i, j) = (k % nx, k / nx);
+        let (a, b) = (i.saturating_sub(2), (i + 2).min(nx - 1));
+        let (c, d) = (j.saturating_sub(2), (j + 2).min(ny - 1));
+        let sx = (sm[j * nx + b] - sm[j * nx + a]) / ((b - a) as f64 * CELL_KM);
+        let sy = (sm[d * nx + i] - sm[c * nx + i]) / ((d - c) as f64 * CELL_KM);
+        smoothc(0.06, 0.13, sx.hypot(sy))
+    });
     let edge = box_blur(&box_blur(&edge, nx, ny, 7), nx, ny, 7);
     // (the ravines of a mountain's plateau reach a kilometre back into it)
     let deep = if pg.iter().any(|v| v[0] > 0.0) {
@@ -144,19 +138,17 @@ pub fn build(
         })
         .collect();
     // the water led over ground bent by broad noise, so the ravines wind and branch
-    let fr: Vec<f64> = (0..n)
-        .map(|k| {
-            let (x, y) = pos(k);
-            // (a plateau's even sides shed their water in sheets: finer folds gather it)
-            let pa = plat(k)[0];
-            let fine = if pa > 0.0 {
-                0.06 * pa * (fbm(x / 0.3, y / 0.3, sd + SEED + 5.0, 2) - 0.5)
-            } else {
-                0.0
-            };
-            f[k] + 0.05 * (fbm(x / 0.6, y / 0.6, sd + SEED + 1.0, 3) - 0.5) + fine
-        })
-        .collect();
+    let fr: Vec<f64> = par_fill(n, |k| {
+        let (x, y) = pos(k);
+        // (a plateau's even sides shed their water in sheets: finer folds gather it)
+        let pa = plat(k)[0];
+        let fine = if pa > 0.0 {
+            0.06 * pa * (fbm(x / 0.3, y / 0.3, sd + SEED + 5.0, 2) - 0.5)
+        } else {
+            0.0
+        };
+        f[k] + 0.05 * (fbm(x / 0.6, y / 0.6, sd + SEED + 1.0, 3) - 0.5) + fine
+    });
     let rt = route(&fr, &out, nx, ny, wt);
     let ar = area(&rt);
     // the floors, from the water up: each a little above the one it runs to
@@ -216,36 +208,34 @@ pub fn build(
     chamfer(&mut dc, &mut lv, nx, ny);
     // how deep each cell is cut, km: a rounded floor, sides of about 20 degrees, and a shoulder
     // that bends over into the plateau with no sharp rim (user, 15 Dec: smoother)
-    let cut: Vec<f64> = (0..n)
-        .map(|k| {
-            if dc[k] > 0.6 {
-                return 0.0;
-            }
-            let (x, y) = pos(k);
-            let half = 0.01 + 0.05 * fbm(x / 0.3, y / 0.3, sd + SEED + 3.0, 2);
-            let side = 0.28 + 0.2 * fbm(x / 0.25, y / 0.25, sd + SEED + 4.0, 2);
-            let [pa, _, jungle, cold] = plat(k);
-            let (half, side) = if pa > 0.0 {
-                (
-                    half * (1.6 - 1.3 * jungle + 0.8 * cold),
-                    side * (1.2 + 0.6 * jungle - 0.5 * cold),
-                )
-            } else {
-                (half, side)
-            };
-            let d = dc[k];
-            let up = side * d * d / (d + half);
-            const SHOULDER: f64 = 0.008;
-            let c = f[k] - lv[k] - up;
-            if c <= -SHOULDER {
-                0.0
-            } else if c < SHOULDER {
-                (c + SHOULDER) * (c + SHOULDER) / (4.0 * SHOULDER)
-            } else {
-                c
-            }
-        })
-        .collect();
+    let cut: Vec<f64> = par_fill(n, |k| {
+        if dc[k] > 0.6 {
+            return 0.0;
+        }
+        let (x, y) = pos(k);
+        let half = 0.01 + 0.05 * fbm(x / 0.3, y / 0.3, sd + SEED + 3.0, 2);
+        let side = 0.28 + 0.2 * fbm(x / 0.25, y / 0.25, sd + SEED + 4.0, 2);
+        let [pa, _, jungle, cold] = plat(k);
+        let (half, side) = if pa > 0.0 {
+            (
+                half * (1.6 - 1.3 * jungle + 0.8 * cold),
+                side * (1.2 + 0.6 * jungle - 0.5 * cold),
+            )
+        } else {
+            (half, side)
+        };
+        let d = dc[k];
+        let up = side * d * d / (d + half);
+        const SHOULDER: f64 = 0.008;
+        let c = f[k] - lv[k] - up;
+        if c <= -SHOULDER {
+            0.0
+        } else if c < SHOULDER {
+            (c + SHOULDER) * (c + SHOULDER) / (4.0 * SHOULDER)
+        } else {
+            c
+        }
+    });
     let soft = box_blur(&box_blur(&cut, nx, ny, 1), nx, ny, 1);
     for k in 0..n {
         // (water and ice stay as they are; a cut under half a metre does not show)

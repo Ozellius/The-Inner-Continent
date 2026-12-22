@@ -584,34 +584,18 @@ fn main() -> ExitCode {
                 if std::env::var("NO_COLD").is_ok_and(|v| v == "1") {
                     lf.cold = game_core::worldgen::cold::Cold::none(net.nt);
                 }
-                // CELLS_OLD=1: through the generator's own writer (one thread), to check the
-                // parallel copy in core/src/mapdraw/cells.rs gives the same files
                 let t = std::time::Instant::now();
-                let r = if std::env::var("CELLS_OLD").is_ok_and(|v| v == "1") {
-                    dump::write_tiles(
-                        &g,
-                        &net,
-                        &lf,
-                        num(x0)?,
-                        num(y0)?,
-                        num(count)?,
-                        sd,
-                        Path::new(dir),
-                        code,
-                    )
-                } else {
-                    game_core::mapdraw::cells::write_tiles(
-                        &g,
-                        &net,
-                        &lf,
-                        num(x0)?,
-                        num(y0)?,
-                        num(count)?,
-                        sd,
-                        Path::new(dir),
-                        code,
-                    )
-                };
+                let r = game_core::mapdraw::cells::write_tiles(
+                    &g,
+                    &net,
+                    &lf,
+                    num(x0)?,
+                    num(y0)?,
+                    num(count)?,
+                    sd,
+                    Path::new(dir),
+                    code,
+                );
                 eprintln!("cells written in {:.1} s", t.elapsed().as_secs_f64());
                 r.map_err(|e| e.to_string())
             };
@@ -1080,7 +1064,7 @@ fn main() -> ExitCode {
                     let [dir, x0, y0, count] = p[..] else {
                         return Err(format!("bad line: {line}"));
                     };
-                    dump::write_tiles(
+                    game_core::mapdraw::cells::write_tiles(
                         &g,
                         &net,
                         &lf,

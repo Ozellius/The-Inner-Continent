@@ -835,7 +835,8 @@ pub fn find(inp: &Inputs, r: &Rules) -> Vec<Spec> {
 
     // the oldest trees: a slow survivor near the tree line, and a giant of the deepest forest
     {
-        let surv: Option<(usize, f64)> = samp
+        // (the map's forest is slow to rebuild: from the best spot down, the first one with trees)
+        let mut sc: Vec<(usize, f64)> = samp
             .iter()
             .filter_map(|&k| {
                 let (x, y) = l.pos(k);
@@ -848,12 +849,17 @@ pub fn find(inp: &Inputs, r: &Rules) -> Vec<Spec> {
                 {
                     return None;
                 }
-                ((inp.forest)(x, y, 0.03) > 0.0).then_some((k, -t + s - p / 1000.0))
+                Some((k, -t + s - p / 1000.0))
             })
-            .max_by(|a, b| {
-                a.1.total_cmp(&b.1)
-                    .then(pick(b.0, 120).total_cmp(&pick(a.0, 120)))
-            });
+            .collect();
+        sc.sort_by(|a, b| {
+            b.1.total_cmp(&a.1)
+                .then(pick(a.0, 120).total_cmp(&pick(b.0, 120)))
+        });
+        let surv = sc.into_iter().find(|&(k, _)| {
+            let (x, y) = l.pos(k);
+            (inp.forest)(x, y, 0.03) > 0.0
+        });
         if let Some((k, _)) = surv {
             let (x, y) = l.pos(k);
             out.push(Spec {

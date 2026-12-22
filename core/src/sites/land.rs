@@ -305,7 +305,7 @@ pub struct Probe<'a> {
     t: &'a Terrain,
     bk: Baked,
     wnet: crate::worldgen::rivers::Network,
-    stands: std::cell::RefCell<std::collections::HashMap<usize, Vec<u8>>>,
+    stands: std::cell::RefCell<std::collections::HashMap<usize, std::rc::Rc<[u8]>>>,
 }
 
 impl<'a> Probe<'a> {
@@ -321,9 +321,9 @@ impl<'a> Probe<'a> {
     }
 
     /// The forest stand of each cell of 1 km tile `ti` (0 where no tree grows).
-    fn tile(&self, ti: usize) -> Vec<u8> {
+    fn tile(&self, ti: usize) -> std::rc::Rc<[u8]> {
         if let Some(v) = self.stands.borrow().get(&ti) {
-            return v.clone();
+            return std::rc::Rc::clone(v);
         }
         use crate::worldgen::tile::window_with;
         let (g, net, lf, sd) = (&self.t.g, &self.t.net, &self.t.lf, self.t.sd);
@@ -344,11 +344,20 @@ impl<'a> Probe<'a> {
                 ny: sy1 - sy0,
             },
         );
-        let c = window_with(g, net, &self.wnet, lf, x0, y0, tc, tc, sd, |cx, cy| {
-            sh.at(cx, cy).expect("inside the margin").clone()
+        // strips of rows on all cores: windows agree across their edges, so it is the same tile
+        const ROWS: usize = 5;
+        let wnet = &self.wnet;
+        let strips: Vec<usize> = (0..tc).step_by(ROWS).collect();
+        let parts = super::par::par_map(&strips, |&b| {
+            let rows = ROWS.min(tc - b);
+            window_with(g, net, wnet, lf, x0, y0 + b, tc, rows, sd, |cx, cy| {
+                sh.at(cx, cy).expect("inside the margin").clone()
+            })
+            .stand
         });
-        self.stands.borrow_mut().insert(ti, c.stand.clone());
-        c.stand
+        let st: std::rc::Rc<[u8]> = parts.concat().into();
+        self.stands.borrow_mut().insert(ti, std::rc::Rc::clone(&st));
+        st
     }
 
     /// Share of the cells within `r` km of (x, y) where the map draws a forest.
@@ -359,6 +368,8 @@ impl<'a> Probe<'a> {
         let n = (r / CELL_KM).ceil() as i64;
         let (cx, cy) = ((x / CELL_KM) as i64, (y / CELL_KM) as i64);
         let (mut hit, mut all) = (0usize, 0usize);
+        // (the tile in hand: looked up again only when the next cell is in another)
+        let mut held: Option<(usize, std::rc::Rc<[u8]>)> = None;
         for j in cy - n..=cy + n {
             for i in cx - n..=cx + n {
                 if i < 0 || j < 0 || i >= side as i64 || j >= side as i64 {
@@ -366,7 +377,10 @@ impl<'a> Probe<'a> {
                 }
                 let (i, j) = (i as usize, j as usize);
                 let ti = (j / tc) * nt + i / tc;
-                let st = self.tile(ti);
+                if held.as_ref().is_none_or(|h| h.0 != ti) {
+                    held = Some((ti, self.tile(ti)));
+                }
+                let st = &held.as_ref().expect("just set").1;
                 all += 1;
                 if st[(j % tc) * tc + i % tc] > 0 {
                     hit += 1;
