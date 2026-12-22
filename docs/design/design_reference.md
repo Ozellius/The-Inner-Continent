@@ -1237,6 +1237,13 @@ All event magnitudes are computed from their footprint on the shared M0–M5 sca
 | Windthrow, fallen trees | trunks across paths and streams | trunks stay until cleared (by any player) or carried off by a flood | trunks rotted; the gap is young forest | forest |
 | Rockfall | fresh blocks | blocks become part of the scree | scree | scree |
 
+**Past events placed at world creation (user, 22 Dec, TRANSMISSION 480).** Landslides are active landmarks: they happen during the game, by the rules above. The world may also start with some already in place, and with avalanche tracks. How, Proposed, for generator G8:
+
+- **Past landslides** stand at a later stage of the table above, so the land has a history from the first day: most at "Relief only" (crown scarp, hollow, hummocky lobe), some "Mostly healed" (young wood on the scar), a rare one still bare. A few old lobes hold a lake behind them where the dam was high.
+- **Avalanche tracks** are the permanent corridors without big trees, on the slopes where avalanches recur (open, snow-loaded, 30 to 45°), widening down to an old deposit fan. The snow itself stays an event of winter and spring.
+- **Where:** the same slopes as the live events (soft rock, schist or ash over about 24°, wet or thawing country), so old scars show the player where the ground is still unsafe. Never over a cave or canyon entrance, nor beside a climbing zone, as for live events.
+- **Live events later:** the same rules start new ones during play, and a past slide can move again.
+
 **Map and knowledge.** The map keeps showing what the player last saw. A fresh scar seen once stays fresh on their map until they see it again; the journal dates it.
 
 ## Places fixed at world creation (M1 step 2d, 17 Dec)
