@@ -1335,7 +1335,7 @@ pub fn cell_stage(
         },
         // (a slip face only on bare moving sand: plants round a fixed dune off)
         slip: if water == DRY && !ms.table && da.dune >= 0.5 {
-            u8::from(da.bare && super::dry::slip(&lf.dry, g, net, x, y, rock))
+            u8::from(da.bare && super::dry::slip(&lf.dry, g, net, x, y, rock, &da))
                 + 2 * (da.kind as u8 + 1)
         } else {
             0

@@ -31,6 +31,7 @@ use super::landforms::{GAP_IN, stream_distance, water_near};
 use super::noise::{fbm, h2, rid};
 use super::rivers::Network;
 use super::v2;
+use std::sync::OnceLock;
 
 /// Dune types, in the Atlas's order.
 pub const LINEAR: usize = 0;
@@ -72,6 +73,56 @@ pub struct Dry {
     clim: Vec<f32>,
     #[serde(default)]
     mob: Vec<f32>,
+    /// What was already looked up, kept in memory only.
+    #[serde(skip)]
+    memo: Memo,
+}
+
+/// The lone tables and the barchans standing in each part of the world, worked out the first
+/// time a cell near them asks and kept: every desert cell looks around itself some forty times.
+/// Only read once the ground and the rivers are final (after `landforms::place`).
+#[derive(Default)]
+struct Memo {
+    remnants: OnceLock<Grid<Vec<Remnant>>>,
+    barchans: OnceLock<Grid<Vec<Option<[f64; 3]>>>>,
+}
+
+/// A square grid of values, each worked out on first use.
+struct Grid<T> {
+    n: i64,
+    v: Vec<OnceLock<T>>,
+}
+
+impl<T> Grid<T> {
+    fn new(n: i64) -> Grid<T> {
+        Grid {
+            n,
+            v: (0..n * n).map(|_| OnceLock::new()).collect(),
+        }
+    }
+
+    /// The slot of (i, j), or none outside the grid.
+    fn slot(&self, i: i64, j: i64) -> Option<&OnceLock<T>> {
+        let inside = i >= 0 && j >= 0 && i < self.n && j < self.n;
+        inside.then(|| &self.v[(j * self.n + i) as usize])
+    }
+}
+
+/// Barchan grid cells on each side of one kept block.
+const BARCHAN_BLOCK: i64 = 16;
+
+/// A lone table or butte that stands: its grid cell and number, centre, radius (km), table or
+/// butte, and its top and the ground under its centre (km).
+struct Remnant {
+    i: f64,
+    j: f64,
+    b: f64,
+    cx: f64,
+    cy: f64,
+    r: f64,
+    table: bool,
+    top: f64,
+    mid: f64,
 }
 
 /// What the dry lands give one point.
@@ -105,6 +156,7 @@ impl Dry {
             steps: Vec::new(),
             clim: Vec::new(),
             mob: Vec::new(),
+            memo: Memo::default(),
         }
     }
 
@@ -509,109 +561,146 @@ pub fn remnants(d: &Dry, g: &Global) -> Vec<(f64, f64, f64, bool, f64)> {
     out
 }
 
+/// The lone tables and buttes that stand in the 3 x 3 grid cells around cell (ci, cj).
+fn remnants_near(d: &Dry, g: &Global, ci: f64, cj: f64) -> Vec<Remnant> {
+    let mut out = Vec::new();
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            let (i, j) = (ci + f64::from(di), cj + f64::from(dj));
+            // a table, and up to three buttes standing off it (or alone)
+            for q in 0..4 {
+                let b = q as f64;
+                if let Some((cx, cy, r, table)) = rem_geom(d, i, j, q)
+                    && let Some((top, mid)) = rem_ok(d, g, i, j, b, cx, cy, r)
+                {
+                    out.push(Remnant {
+                        i,
+                        j,
+                        b,
+                        cx,
+                        cy,
+                        r,
+                        table,
+                        top,
+                        mid,
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
 fn remnant(d: &Dry, g: &Global, x: f64, y: f64, mut ms: Mesa) -> Mesa {
     let gk = g.m / 1000.0;
     let at = |u: f64, v: f64| cubic(&g.e, g.n, u / gk - 0.5, v / gk - 0.5);
     let s = d.sd + 2965.0;
     let (ci, cj) = ((x / REM_CELL).floor(), (y / REM_CELL).floor());
-    for dj in -1..=1 {
-        for di in -1..=1 {
-            let (i, j) = (ci + di as f64, cj + dj as f64);
-            // a table, and up to three buttes standing off it (or alone)
-            for b in 0..4 {
-                let bf = b as f64;
-                let Some((cx, cy, r, table)) = rem_geom(d, i, j, b) else {
-                    continue;
-                };
-                if hypot(x - cx, y - cy) > r * 2.2 + 0.45 {
-                    continue;
-                }
-                let Some((top, mid)) = rem_ok(d, g, i, j, bf, cx, cy, r) else {
-                    continue;
-                };
-                // a ragged outline: drawn out along its own axis, with lobes, a rough edge
-                // and, on tables, deep bays cut in from the rim
-                let (dx, dy) = (x - cx, y - cy);
-                let id = i * 7.0 + j + bf * 31.0;
-                let ang = h2(i * 5.0 + bf, j, s + 8.0) * std::f64::consts::PI;
-                let el = 1.0 + 1.2 * h2(i * 5.0 + bf, j, s + 9.0);
-                let (pu, pw) = (
-                    dx * cos(ang) + dy * sin(ang),
-                    -dx * sin(ang) + dy * cos(ang),
-                );
-                let rad = hypot(pu / el.sqrt(), pw * el.sqrt()) / r;
-                let mut rr = rad
-                    + 0.6 * (fbm(x / (r * 0.7), y / (r * 0.7), s + 6.0 + id, 2) - 0.5)
-                    + 0.25 * (fbm(x / (r * 0.25), y / (r * 0.25), s + 10.0 + id, 2) - 0.5)
-                    + 0.12 * (fbm(x / 0.04, y / 0.04, s + 7.0, 2) - 0.5);
-                if table {
-                    // bays: rounded bites (amphitheatres) where a noise of about half the
-                    // radius is high, reaching in to about a third of the radius
-                    let bay = fbm(x / (r * 0.45), y / (r * 0.45), s + 17.0 + id, 3);
-                    rr += 1.4 * smoothc(0.56, 0.7, bay) * smoothc(0.3, 0.75, rad);
-                }
-                let hh = top - mid;
-                // breaches (user, 14 Dec; Proposed): about half the low tables and buttes
-                // (under 100 m) had part of their rim collapse into a rubble ramp from the foot
-                // to the top, so they can be climbed without a cliff
-                let bid = i * 5.0 + bf;
-                let breach = if hh < 0.1 && h2(bid, j, s + 20.0) < 0.5 {
-                    let ba = h2(bid, j, s + 21.0) * std::f64::consts::TAU;
-                    let wb = r * (0.15 + 0.2 * h2(bid, j, s + 22.0)) + 0.03;
-                    let along = dx * cos(ba) + dy * sin(ba);
-                    let perp = (-dx * sin(ba) + dy * cos(ba)).abs()
-                        + 0.5 * wb * (fbm(x / 0.08, y / 0.08, s + 23.0, 2) - 0.5);
-                    (1.0 - smoothc(0.6 * wb, wb, perp)) * smoothc(0.0, 0.4 * r, along)
-                } else {
-                    0.0
-                };
-                // the collapse eats a scallop into the rim
-                rr += 0.3 * breach * smoothc(0.5, 0.9, rad);
-                let u = (rr - 1.0) * r;
-                // the cap is not a floor: a slight tilt and swells of up to about 10 m (user)
-                let cap = top
-                    + 0.03 * (h2(i * 5.0 + bf, j, s + 11.0) - 0.5) * pu / r.max(0.3)
-                    + 0.024 * (fbm(x / 0.35, y / 0.35, s + 12.0, 3) - 0.5)
-                    + 0.012 * (fbm(x / 0.1, y / 0.1, s + 19.0, 2) - 0.5);
-                // the border (user, 14 Dec; Proposed): the talus eases out towards its foot,
-                // and about half the remnants step down: a first cliff, a bench 40 to 120 m
-                // wide, a lower cliff, then the talus
-                // (and steepens again after 250 m, so on a hillside the apron meets the ground soon,
-                // never a wide disk round the remnant)
-                let tal = |v: f64| {
-                    0.65 * v.clamp(0.0, 0.1)
-                        + 0.35 * (v - 0.1).clamp(0.0, 0.15)
-                        + 0.9 * (v - 0.25).max(0.0)
-                };
-                let benched = h2(bid, j, s + 25.0) < 0.5 && hh > 0.04;
-                let bw = 0.04 + 0.08 * h2(bid, j, s + 26.0);
-                let prof = if u <= 0.0 {
-                    cap
-                } else {
-                    let wall = if benched {
-                        cap - 0.4 * hh * (u / 0.012).min(1.0)
-                            - 0.08 * (u - 0.012).clamp(0.0, bw)
-                            - 0.25 * hh * ((u - 0.012 - bw) / 0.012).clamp(0.0, 1.0)
-                            - tal(u - 0.024 - bw)
-                    } else {
-                        cap - 0.6 * hh * (u / 0.012).min(1.0) - tal(u - 0.012)
-                    };
-                    // the ramp: from about 17 up to 45 degrees down to the foot (user, 14 Dec)
-                    let len = hh / (0.3 + 0.7 * h2(bid, j, s + 24.0)) + 0.02;
-                    let ramp = cap - hh * (u / len).min(1.0) - 0.65 * (u - len).max(0.0);
-                    wall + (ramp - wall).max(0.0) * breach
-                };
-                if prof > ms.e + 0.0005 {
-                    ms.e = prof;
-                    ms.k = ms.k.max(if u <= 0.0 { 1.0 } else { 0.5 });
-                    ms.table |= u <= 0.0;
-                    let on_wall =
-                        (u > -0.004 && u < 0.014) || (benched && u > 0.01 + bw && u < 0.026 + bw);
-                    if on_wall && prof - at(x, y) > 0.012 && breach < 0.4 {
-                        ms.cliff = true;
-                        ms.top = top;
-                    }
-                }
+    let grid = d
+        .memo
+        .remnants
+        .get_or_init(|| Grid::new((g.n as f64 * g.m / 1000.0 / REM_CELL).ceil() as i64));
+    let outside;
+    let near = match grid.slot(ci as i64, cj as i64) {
+        Some(s) => s.get_or_init(|| remnants_near(d, g, ci, cj)),
+        None => {
+            outside = remnants_near(d, g, ci, cj);
+            &outside
+        }
+    };
+    for m in near {
+        let &Remnant {
+            i,
+            j,
+            b: bf,
+            cx,
+            cy,
+            r,
+            table,
+            top,
+            mid,
+        } = m;
+        if hypot(x - cx, y - cy) > r * 2.2 + 0.45 {
+            continue;
+        }
+        // a ragged outline: drawn out along its own axis, with lobes, a rough edge
+        // and, on tables, deep bays cut in from the rim
+        let (dx, dy) = (x - cx, y - cy);
+        let id = i * 7.0 + j + bf * 31.0;
+        let ang = h2(i * 5.0 + bf, j, s + 8.0) * std::f64::consts::PI;
+        let el = 1.0 + 1.2 * h2(i * 5.0 + bf, j, s + 9.0);
+        let (pu, pw) = (
+            dx * cos(ang) + dy * sin(ang),
+            -dx * sin(ang) + dy * cos(ang),
+        );
+        let rad = hypot(pu / el.sqrt(), pw * el.sqrt()) / r;
+        let mut rr = rad
+            + 0.6 * (fbm(x / (r * 0.7), y / (r * 0.7), s + 6.0 + id, 2) - 0.5)
+            + 0.25 * (fbm(x / (r * 0.25), y / (r * 0.25), s + 10.0 + id, 2) - 0.5)
+            + 0.12 * (fbm(x / 0.04, y / 0.04, s + 7.0, 2) - 0.5);
+        if table {
+            // bays: rounded bites (amphitheatres) where a noise of about half the
+            // radius is high, reaching in to about a third of the radius
+            let bay = fbm(x / (r * 0.45), y / (r * 0.45), s + 17.0 + id, 3);
+            rr += 1.4 * smoothc(0.56, 0.7, bay) * smoothc(0.3, 0.75, rad);
+        }
+        let hh = top - mid;
+        // breaches (user, 14 Dec; Proposed): about half the low tables and buttes
+        // (under 100 m) had part of their rim collapse into a rubble ramp from the foot
+        // to the top, so they can be climbed without a cliff
+        let bid = i * 5.0 + bf;
+        let breach = if hh < 0.1 && h2(bid, j, s + 20.0) < 0.5 {
+            let ba = h2(bid, j, s + 21.0) * std::f64::consts::TAU;
+            let wb = r * (0.15 + 0.2 * h2(bid, j, s + 22.0)) + 0.03;
+            let along = dx * cos(ba) + dy * sin(ba);
+            let perp = (-dx * sin(ba) + dy * cos(ba)).abs()
+                + 0.5 * wb * (fbm(x / 0.08, y / 0.08, s + 23.0, 2) - 0.5);
+            (1.0 - smoothc(0.6 * wb, wb, perp)) * smoothc(0.0, 0.4 * r, along)
+        } else {
+            0.0
+        };
+        // the collapse eats a scallop into the rim
+        rr += 0.3 * breach * smoothc(0.5, 0.9, rad);
+        let u = (rr - 1.0) * r;
+        // the cap is not a floor: a slight tilt and swells of up to about 10 m (user)
+        let cap = top
+            + 0.03 * (h2(i * 5.0 + bf, j, s + 11.0) - 0.5) * pu / r.max(0.3)
+            + 0.024 * (fbm(x / 0.35, y / 0.35, s + 12.0, 3) - 0.5)
+            + 0.012 * (fbm(x / 0.1, y / 0.1, s + 19.0, 2) - 0.5);
+        // the border (user, 14 Dec; Proposed): the talus eases out towards its foot,
+        // and about half the remnants step down: a first cliff, a bench 40 to 120 m
+        // wide, a lower cliff, then the talus
+        // (and steepens again after 250 m, so on a hillside the apron meets the ground soon,
+        // never a wide disk round the remnant)
+        let tal = |v: f64| {
+            0.65 * v.clamp(0.0, 0.1) + 0.35 * (v - 0.1).clamp(0.0, 0.15) + 0.9 * (v - 0.25).max(0.0)
+        };
+        let benched = h2(bid, j, s + 25.0) < 0.5 && hh > 0.04;
+        let bw = 0.04 + 0.08 * h2(bid, j, s + 26.0);
+        let prof = if u <= 0.0 {
+            cap
+        } else {
+            let wall = if benched {
+                cap - 0.4 * hh * (u / 0.012).min(1.0)
+                    - 0.08 * (u - 0.012).clamp(0.0, bw)
+                    - 0.25 * hh * ((u - 0.012 - bw) / 0.012).clamp(0.0, 1.0)
+                    - tal(u - 0.024 - bw)
+            } else {
+                cap - 0.6 * hh * (u / 0.012).min(1.0) - tal(u - 0.012)
+            };
+            // the ramp: from about 17 up to 45 degrees down to the foot (user, 14 Dec)
+            let len = hh / (0.3 + 0.7 * h2(bid, j, s + 24.0)) + 0.02;
+            let ramp = cap - hh * (u / len).min(1.0) - 0.65 * (u - len).max(0.0);
+            wall + (ramp - wall).max(0.0) * breach
+        };
+        if prof > ms.e + 0.0005 {
+            ms.e = prof;
+            ms.k = ms.k.max(if u <= 0.0 { 1.0 } else { 0.5 });
+            ms.table |= u <= 0.0;
+            let on_wall = (u > -0.004 && u < 0.014) || (benched && u > 0.01 + bw && u < 0.026 + bw);
+            if on_wall && prof - at(x, y) > 0.012 && breach < 0.4 {
+                ms.cliff = true;
+                ms.top = top;
             }
         }
     }
@@ -1087,34 +1176,52 @@ fn barchans(
         }
         Some((bx, by, r, pr))
     };
-    let (ci, cj) = ((x / l).floor(), (y / l).floor());
+    // the crescent standing in cell (i, j), if any: its centre and radius
+    let stands = |i: f64, j: f64| -> Option<[f64; 3]> {
+        let (bx, by, r, pr) = cand(i, j)?;
+        // a stronger neighbour too close takes the place
+        for qj in -2..=2 {
+            for qi in -2..=2 {
+                if (qi, qj) != (0, 0)
+                    && let Some((ox, oy, orr, op)) = cand(i + f64::from(qi), j + f64::from(qj))
+                    && op < pr
+                    && hypot(ox - bx, oy - by) < orr.max(r) * 2.2
+                {
+                    return None;
+                }
+            }
+        }
+        Some([bx, by, r])
+    };
+    let blocks = d.memo.barchans.get_or_init(|| {
+        Grid::new((g.n as f64 * g.m / 1000.0 / l / BARCHAN_BLOCK as f64).ceil() as i64)
+    });
+    let kept = |i: i64, j: i64| -> Option<[f64; 3]> {
+        let (bi, bj) = (i.div_euclid(BARCHAN_BLOCK), j.div_euclid(BARCHAN_BLOCK));
+        let Some(s) = blocks.slot(bi, bj) else {
+            return stands(i as f64, j as f64);
+        };
+        let v = s.get_or_init(|| {
+            (0..BARCHAN_BLOCK * BARCHAN_BLOCK)
+                .map(|k| {
+                    let (a, b) = (k % BARCHAN_BLOCK, k / BARCHAN_BLOCK);
+                    stands(
+                        (bi * BARCHAN_BLOCK + a) as f64,
+                        (bj * BARCHAN_BLOCK + b) as f64,
+                    )
+                })
+                .collect()
+        });
+        v[((j - bj * BARCHAN_BLOCK) * BARCHAN_BLOCK + i - bi * BARCHAN_BLOCK) as usize]
+    };
+    let (ci, cj) = ((x / l).floor() as i64, (y / l).floor() as i64);
     let mut z: f64 = 0.0;
     for dj in -2..=2 {
         for di in -2..=2 {
-            let (i, j) = (ci + f64::from(di), cj + f64::from(dj));
-            let Some((bx, by, r, pr)) = cand(i, j) else {
+            let Some([bx, by, r]) = kept(ci + di, cj + dj) else {
                 continue;
             };
             if (x - bx).abs() > r * 2.0 || (y - by).abs() > r * 2.0 {
-                continue;
-            }
-            // a stronger neighbour too close takes the place
-            let mut beaten = false;
-            'n: for qj in -2..=2 {
-                for qi in -2..=2 {
-                    if (qi, qj) == (0, 0) {
-                        continue;
-                    }
-                    if let Some((ox, oy, orr, op)) = cand(i + f64::from(qi), j + f64::from(qj))
-                        && op < pr
-                        && hypot(ox - bx, oy - by) < orr.max(r) * 2.2
-                    {
-                        beaten = true;
-                        break 'n;
-                    }
-                }
-            }
-            if beaten {
                 continue;
             }
             let wa = d.wind(bx, by);
@@ -1363,9 +1470,8 @@ fn relief_sand(d: &Dry, g: &Global, x: f64, y: f64, wind: f64, sl: f64) -> RelSa
 }
 
 /// A slip face at the point: the steep lee side of a crest (any steep side on linear and star
-/// dunes; none on domes).
-pub fn slip(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> bool {
-    let a = at(d, g, net, x, y, rock);
+/// dunes; none on domes). `a`: the dry lands at the point (`at`).
+pub fn slip(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8, a: &DAt) -> bool {
     if a.dune < 1.5 || a.kind == DOME {
         return false;
     }

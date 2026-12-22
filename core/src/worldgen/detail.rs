@@ -468,18 +468,32 @@ fn evolve(
     }
 }
 
-/// Box blur of radius r (cells), edges clamped.
+/// Box blur of radius r (cells), edges clamped, on all cores.
 pub(super) fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
-    let t = par_fill(v.len(), |k| {
-        let (i, j) = (k % nx, k / nx);
-        let (a, b) = (i.saturating_sub(r), (i + r).min(nx - 1));
-        v[j * nx + a..=j * nx + b].iter().sum::<f64>() / (b - a + 1) as f64
-    });
-    par_fill(v.len(), |k| {
-        let (i, j) = (k % nx, k / nx);
-        let (a, b) = (j.saturating_sub(r), (j + r).min(ny - 1));
-        (a..=b).map(|q| t[q * nx + i]).sum::<f64>() / (b - a + 1) as f64
-    })
+    let t = par_fill(v.len(), |k| row_mean(v, nx, r, k));
+    par_fill(v.len(), |k| column_mean(&t, nx, ny, r, k))
+}
+
+/// `box_blur` on the calling thread, for work that already runs on all cores.
+fn box_blur_here(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
+    let t: Vec<f64> = (0..v.len()).map(|k| row_mean(v, nx, r, k)).collect();
+    (0..v.len())
+        .map(|k| column_mean(&t, nx, ny, r, k))
+        .collect()
+}
+
+/// Mean of the cells within r of cell k along its row.
+fn row_mean(v: &[f64], nx: usize, r: usize, k: usize) -> f64 {
+    let (i, j) = (k % nx, k / nx);
+    let (a, b) = (i.saturating_sub(r), (i + r).min(nx - 1));
+    v[j * nx + a..=j * nx + b].iter().sum::<f64>() / (b - a + 1) as f64
+}
+
+/// Mean of the cells within r of cell k along its column.
+fn column_mean(v: &[f64], nx: usize, ny: usize, r: usize, k: usize) -> f64 {
+    let (i, j) = (k % nx, k / nx);
+    let (a, b) = (j.saturating_sub(r), (j + r).min(ny - 1));
+    (a..=b).map(|q| v[q * nx + i]).sum::<f64>() / (b - a + 1) as f64
 }
 
 /// One erosion block: the eroded heights of world cells [x0, x0 + w) × [y0, y0 + h).
@@ -553,7 +567,7 @@ fn erode_block(
     let d: Vec<f64> = (0..n)
         .map(|k| if out[k] != 0 { 0.0 } else { f[k] - e0[k] })
         .collect();
-    let low = box_blur(&box_blur(&d, w, h, MEAN_R), w, h, MEAN_R);
+    let low = box_blur_here(&box_blur_here(&d, w, h, MEAN_R), w, h, MEAN_R);
     (0..n)
         .map(|k| {
             if out[k] == 0 {
