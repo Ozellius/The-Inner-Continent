@@ -267,6 +267,7 @@ pub fn window_with(
             s.debris = o.debris;
             s.outwash = o.outwash;
             s.dune = f64::from(o.dune);
+            s.dune_bare = o.dune_bare;
             c.dune[k] = o.dune.round().clamp(0.0, 255.0) as u8;
             c.slip[k] = o.slip;
             c.cliff[k] = u8::from(o.cliff);
@@ -275,6 +276,16 @@ pub fn window_with(
             c.cap[k] = o.cap;
             if o.cliff {
                 s.lf_rock = 1.0;
+            }
+            // the wall of a hard-style summit horseshoe is rock (user, 19 Dec): the 100 m
+            // pass softens it below the rock slope
+            if w == DRY && o.ice == 0 && sl20 > 0.3 {
+                let x = (cx0 as f64 + a as f64 + 0.5) * CELL_KM;
+                let y = (cy0 as f64 + b as f64 + 0.5) * CELL_KM;
+                let hw = super::volcano::horse_hard(&g.volc.vents, x, y).0;
+                if hw > 0.0 {
+                    s.lf_rock = s.lf_rock.max(0.6 + 0.4 * hw);
+                }
             }
             // rock from about 56° (a scree fringe just below), only where the wall is steep
             // enough to matter, so gentler ground keeps its cover exactly as before
@@ -401,6 +412,7 @@ pub fn site(
         debris: false,
         outwash: false,
         dune: 0.0,
+        dune_bare: false,
         ice_d: lf.cold.ice_dist(g, x, y),
         above_ice: lf.cold.above_ice(g, x, y, f64::from(e)),
         talus: false,
@@ -763,9 +775,11 @@ pub struct CellOut {
     /// A debris band on the ice; outwash gravel below a snout.
     pub debris: bool,
     pub outwash: bool,
-    /// Dune height, m, and the slip code (see `Cells::slip`).
+    /// Dune height, m, and the slip code (see `Cells::slip`); bare moving sand or a dune held
+    /// by plants.
     pub dune: f32,
     pub slip: u8,
+    pub dune_bare: bool,
     /// On a cap's cliff (mesas), and the height of its top edge, km.
     pub cliff: bool,
     pub cap: f32,
@@ -862,6 +876,7 @@ pub fn cell_stage(
         outwash: false,
         dune: 0.0,
         slip: 0,
+        dune_bare: false,
         cliff: false,
         cap: 0.0,
         mk: 0.0,
@@ -1030,7 +1045,9 @@ pub fn cell_stage(
     // trough it was traced down
     let vfine = |kr: f64| {
         let (a, gd) = super::volcano::fine_all(&g.volc.vents, x, y, sd);
-        a + crat + kr * (cubic(&g.vrav, n, fx, fy) - gd)
+        a + crat
+            + kr * (cubic(&g.vrav, n, fx, fy) - gd)
+            + super::volcano::horse_hard(&g.volc.vents, x, y).1
     };
     let rav_k = |riv: &Option<(f64, f64, f64, f64, u32)>| {
         riv.map_or(1.0, |(d, _, w, _, _)| {
@@ -1315,11 +1332,14 @@ pub fn cell_stage(
         } else {
             0.0
         },
+        // (a slip face only on bare moving sand: plants round a fixed dune off)
         slip: if water == DRY && !ms.table && da.dune >= 0.5 {
-            u8::from(super::dry::slip(&lf.dry, g, net, x, y, rock)) + 2 * (da.kind as u8 + 1)
+            u8::from(da.bare && super::dry::slip(&lf.dry, g, net, x, y, rock))
+                + 2 * (da.kind as u8 + 1)
         } else {
             0
         },
+        dune_bare: da.bare,
         cliff: ms.cliff && water == DRY,
         cap: if ms.cliff && water == DRY {
             ms.top as f32

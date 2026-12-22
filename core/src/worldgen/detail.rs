@@ -172,25 +172,38 @@ fn threads() -> usize {
     std::thread::available_parallelism().map_or(4, |v| v.get())
 }
 
-/// Runs `f(a, b)` on every cell of an nx × ny block, rows shared among the cores.
+/// Runs `f(a, b)` on every cell of an nx × ny block, rows shared among the cores. Each core
+/// takes the next row as it gets free (rows differ a lot in cost: sea or mountains), and the
+/// cells come back in row order, so the result does not depend on the number of cores.
 pub(super) fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(
     nx: usize,
     ny: usize,
     f: F,
 ) -> Vec<T> {
-    let rows_per = ny.div_ceil(threads()).max(1);
-    let f = &f;
-    let mut parts: Vec<Vec<T>> = Vec::new();
+    let rows: Vec<usize> = (0..ny).collect();
+    par_map(&rows, |&b| (0..nx).map(|a| f(a, b)).collect::<Vec<T>>())
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// Runs `f` on every item on all cores and returns the results in the items' order. Each core
+/// takes the next item as it gets free. `f` must not depend on the order the items run in.
+pub(super) fn par_map<I: Sync, T: Send, F: Fn(&I) -> T + Sync>(items: &[I], f: F) -> Vec<T> {
+    let next = AtomicUsize::new(0);
+    let (f, next) = (&f, &next);
+    let mut parts: Vec<(usize, T)> = Vec::with_capacity(items.len());
     std::thread::scope(|s| {
-        let hs: Vec<_> = (0..ny)
-            .step_by(rows_per)
-            .map(|b0| {
+        let hs: Vec<_> = (0..threads().min(items.len()).max(1))
+            .map(|_| {
                 s.spawn(move || {
-                    let mut v = Vec::with_capacity(rows_per * nx);
-                    for b in b0..(b0 + rows_per).min(ny) {
-                        for a in 0..nx {
-                            v.push(f(a, b));
+                    let mut v = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= items.len() {
+                            break;
                         }
+                        v.push((i, f(&items[i])));
                     }
                     v
                 })
@@ -199,12 +212,13 @@ pub(super) fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(
         // a worker that failed passes its own failure on (with its message), for `guarded`
         for h in hs {
             match h.join() {
-                Ok(v) => parts.push(v),
+                Ok(v) => parts.extend(v),
                 Err(payload) => std::panic::resume_unwind(payload),
             }
         }
     });
-    parts.into_iter().flatten().collect()
+    parts.sort_unstable_by_key(|p| p.0);
+    parts.into_iter().map(|p| p.1).collect()
 }
 
 /// Where a sheet sits in the world, for the fixed random weights of the routing.
@@ -287,13 +301,15 @@ pub(super) fn route(
             }
         }
     }
-    let mut r = vec![0u32; n];
-    for k in 0..n {
-        if out[k] != 0 || par[k] == NONE {
-            r[k] = k as u32;
-            continue;
+    // each cell's receiver: the steepest weighted drop (on all cores: a cell reads only the
+    // filled heights)
+    let (h_ref, par_ref) = (&h, &par);
+    let r: Vec<u32> = par_cells(nx, ny, |ki, kj| {
+        let k = kj * nx + ki;
+        if out[k] != 0 || par_ref[k] == NONE {
+            return k as u32;
         }
-        let (ki, kj) = ((k % nx) as i64, (k / nx) as i64);
+        let (ki, kj) = (ki as i64, kj as i64);
         let (mut best, mut bs) = (NONE, 0.0);
         for (q, (di, dj)) in NB.into_iter().enumerate() {
             let (i, j) = (ki + di, kj + dj);
@@ -301,7 +317,7 @@ pub(super) fn route(
                 continue;
             }
             let k2 = j as usize * nx + i as usize;
-            let drop = h[k] - h[k2];
+            let drop = h_ref[k] - h_ref[k2];
             if drop <= 0.0 {
                 continue;
             }
@@ -311,8 +327,8 @@ pub(super) fn route(
                 best = k2 as u32;
             }
         }
-        r[k] = if best != NONE { best } else { par[k] };
-    }
+        if best != NONE { best } else { par_ref[k] }
+    });
     // the order: from the roots up through the donors (every cell after its receiver)
     let mut cnt = vec![0u32; n + 1];
     for k in 0..n {
@@ -577,7 +593,9 @@ pub fn eroded(
     blocks.sort_by(|a, b| near_start(a).total_cmp(&near_start(b)));
     // the blocks within 5 km of the start: when they are done, the start area is ready
     let first = blocks.iter().filter(|b| near_start(b) < 5.0).count();
-    let acc = Mutex::new((vec![0.0f64; nx * ny], vec![0.0f32; nx * ny], 0usize));
+    // each block's result is kept, then the blocks are summed in their fixed order: summing
+    // them as the threads finish gave different last bits from one run to the next (17 Dec)
+    let done: Mutex<(Vec<Option<Vec<f32>>>, usize)> = Mutex::new((vec![None; blocks.len()], 0));
     let next = AtomicUsize::new(0);
     let t0 = std::time::Instant::now();
     std::thread::scope(|s| {
@@ -591,18 +609,10 @@ pub fn eroded(
                     let (bx, by) = blocks[i];
                     let ((x0, x1), (y0, y1)) = (span(bx), span(by));
                     let e = erode_block(g, net, lf, sd, x0, y0, x1 - x0, y1 - y0);
-                    let mut a = acc.lock().expect("erosion blocks");
-                    for y in y0.max(cy0)..y1.min(cy0 + ny) {
-                        let wy = block_w(y, by);
-                        for x in x0.max(cx0)..x1.min(cx0 + nx) {
-                            let wv = block_w(x, bx) * wy;
-                            let k = (y - cy0) * nx + x - cx0;
-                            a.0[k] += wv * f64::from(e[(y - y0) * (x1 - x0) + x - x0]);
-                            a.1[k] += wv as f32;
-                        }
-                    }
-                    a.2 += 1;
-                    if start.is_some() && first > 0 && a.2 == first {
+                    let mut d = done.lock().expect("erosion blocks");
+                    d.0[i] = Some(e);
+                    d.1 += 1;
+                    if start.is_some() && first > 0 && d.1 == first {
                         eprintln!(
                             "  start area ready ({first} blocks within 5 km): {:.1} s",
                             t0.elapsed().as_secs_f64()
@@ -612,8 +622,25 @@ pub fn eroded(
             });
         }
     });
-    let (e, wsum, _) = acc.into_inner().expect("erosion blocks");
-    e.iter()
+    let (done, _) = done.into_inner().expect("erosion blocks");
+    let mut order: Vec<usize> = (0..blocks.len()).collect();
+    order.sort_by_key(|&i| (blocks[i].1, blocks[i].0));
+    let (mut acc, mut wsum) = (vec![0.0f64; nx * ny], vec![0.0f32; nx * ny]);
+    for i in order {
+        let (bx, by) = blocks[i];
+        let ((x0, x1), (y0, y1)) = (span(bx), span(by));
+        let e = done[i].as_ref().expect("every erosion block is done");
+        for y in y0.max(cy0)..y1.min(cy0 + ny) {
+            let wy = block_w(y, by);
+            for x in x0.max(cx0)..x1.min(cx0 + nx) {
+                let wv = block_w(x, bx) * wy;
+                let k = (y - cy0) * nx + x - cx0;
+                acc[k] += wv * f64::from(e[(y - y0) * (x1 - x0) + x - x0]);
+                wsum[k] += wv as f32;
+            }
+        }
+    }
+    acc.iter()
         .zip(&wsum)
         .map(|(&v, &w)| (v / f64::from(w).max(1e-12)) as f32)
         .collect()
@@ -899,6 +926,7 @@ pub fn build_from(
     drop(guide);
     drop(floor);
     let rt = route(&rsurf, &out, nx, ny, &wt);
+    tick("streams: routed");
     drop(rsurf);
     let rr = |k: usize| rt.r[k] as usize;
     let cell_km2 = CELL_KM * CELL_KM;
@@ -983,6 +1011,7 @@ pub fn build_from(
         (stems, sid, up)
     };
     let last_of = |s: &Vec<u32>| *s.last().unwrap() as usize;
+    tick("streams: discharge, heads");
     // pruning: short first-order brooks, and brooks running beside another
     for _ in 0..4 {
         let (stems, sid, _) = stems_of(&inn);
@@ -1040,6 +1069,7 @@ pub fn build_from(
         }
     }
     let (stems, _, up) = stems_of(&inn);
+    tick("streams: pruned");
     // the stream cells, numbered: positions and levels are kept for them only
     let mut idx = vec![NONE; n];
     let mut nodes: Vec<u32> = Vec::new();
@@ -1061,6 +1091,7 @@ pub fn build_from(
             }
         }
     }
+    tick("streams: levels");
     // 5a. knickpoints (waterfalls, user 7 Dec, TRANSMISSION 285): where a stream runs steeply
     // over hard rock, or comes down the wall of a trough of the last cold age (a hanging
     // valley), its drop gathers into one or a few ledges with a gentle bench between them
@@ -1216,6 +1247,7 @@ pub fn build_from(
         }
     }
     let level = |k: usize| if inn[k] { z[ix(k)] } else { fin[k] };
+    tick("streams: falls, all year");
     // geometry: cell centres smoothed together, then held on low ground (Atlas smoothHeld)
     let bil = |x: f64, y: f64| -> f64 {
         let fx = (x / CELL_KM - 0.5 - cx0 as f64).clamp(0.0, nx as f64 - 1.001);
@@ -1265,6 +1297,7 @@ pub fn build_from(
     for _ in 0..40 {
         ps = pass(&ps, true);
     }
+    tick("streams: geometry");
     // the wander (Atlas hydroNet geometry): a bend length drifting along the course, a short
     // second wave and a wobble, larger on flat ground; each bank limits the swing to the room
     // before the ground rises 4 m, a point never moves onto ground 1.5 m above its cell, and a
@@ -1387,6 +1420,7 @@ pub fn build_from(
         }
     }
     let ps = pf;
+    tick("streams: wander");
     // the lines, and their cells cut by the channel's depth
     let mut streams = Vec::new();
     for s in &stems {
@@ -1419,6 +1453,7 @@ pub fn build_from(
             streams.push(pts);
         }
     }
+    tick("streams: lines cut");
     // the falls the knickpoints made: one free fall at the lip, or a tiered fall down the
     // stretch (all on streams running all year)
     let falls: Vec<super::falls::Fall> = knick
@@ -1443,9 +1478,11 @@ pub fn build_from(
         })
         .collect();
     drop(idx);
+    tick("streams: falls placed");
     // resurgences: on limestone a permanent stream can come out at a slope's foot, its course
     // above a dry valley (user, 15 Dec)
     let springs = super::karst::resurgences(g, &cells, blk, &mut streams, &dol, sd);
+    tick("streams: springs");
     let mut routed = vec![false; n];
     for line in &streams {
         for seg in line.windows(2) {
@@ -1487,6 +1524,7 @@ pub fn build_from(
             }
         }
     }
+    tick("streams: beds cut");
     // 5b. the gorge below each ledge: a floor at the new level, about 20 m wide, walls of
     // about 70 degrees up to the old ground (only dry ground is cut)
     for (st, _) in &knick {
@@ -1536,6 +1574,7 @@ pub fn build_from(
             }
         }
     }
+    tick("streams: gorges below falls");
     // 5b'. small valleys of earth pinnacles opening on a river (on the finished ground, so the
     // hollows between the spikes are not filled as ponds; the streams keep their beds)
     {
@@ -1554,10 +1593,13 @@ pub fn build_from(
         }
         super::badlands::pinnacles(g, &mut cells, blk, sd, &keep);
     }
+    tick("streams: pinnacles");
     // 5c. waterholes beside the savanna's sand rivers (2c-4f)
     super::savanna::waterholes(g, &mut cells, blk, &streams, sd);
+    tick("streams: waterholes");
     // 5d. wetlands (2c-4h): drawn on the finished ground, ponds as open water
     let creeks = super::wetlands::build(g, net, &mut cells, blk, sd, &wt);
+    tick("streams: wetlands");
     // an oxbow lake that touches a pond (the hollows' or the wetlands'), or comes within 40 m of it (its drawn crescent is
     // wider than its cells), joins it (B5, Proposed): one water body at the pond's level, with
     // one shore round both
@@ -1605,7 +1647,7 @@ pub fn build_from(
             }
         }
     }
-    tick("streams");
+    tick("streams: oxbows joined");
     // lahar floors below young and dormant volcanoes (2c-4d), along the routed valleys
     super::volcano::lahar(&g.volc, &mut cells, blk, &a);
     // swallow holes: dolines where a routed stream ends
@@ -2391,13 +2433,18 @@ impl Baked {
         std::fs::write(
             dir.join("meta.json"),
             format!(
-                "{{\"code\":\"{code}\",\"cx0\":{},\"cy0\":{},\"nx\":{},\"ny\":{}}}\n",
-                s.cx0, s.cy0, s.nx, s.ny
+                "{{\"code\":\"{code}\",\"stamp\":\"{}\",\"cx0\":{},\"cy0\":{},\"nx\":{},\"ny\":{}}}\n",
+                super::cache::STAMP,
+                s.cx0,
+                s.cy0,
+                s.nx,
+                s.ny
             ),
         )
     }
 
-    /// Reads a baked folder, if it was baked for this world code.
+    /// Reads a baked folder, if it was baked for this world code by this generator code (the
+    /// stamp of `worldgen::cache`: a bake made by other code no longer matches the tiles).
     pub fn read(dir: &std::path::Path, code: &str) -> std::io::Result<Baked> {
         let meta = std::fs::read_to_string(dir.join("meta.json"))?;
         let num = |key: &str| -> std::io::Result<usize> {
@@ -2414,6 +2461,12 @@ impl Baked {
         if !meta.contains(&format!("\"code\":\"{code}\"")) {
             return Err(std::io::Error::other(format!(
                 "{} was baked for another world than {code}",
+                dir.display()
+            )));
+        }
+        if !meta.contains(&format!("\"stamp\":\"{}\"", super::cache::STAMP)) {
+            return Err(std::io::Error::other(format!(
+                "{} was baked by another version of the generator: bake it again",
                 dir.display()
             )));
         }
@@ -2633,6 +2686,36 @@ mod tests {
         "G2_S30_R3_T25_P150_C1_W3_Acollision_D0.6_Y0.5",
         "G2_S30_R3_T6_P1100_C1_W2_Acollision_D0.6_Y0.5",
     ];
+
+    /// The erosion of an area spanning several blocks comes out the same, to the last bit,
+    /// every time (the blocks used to be summed in the order the threads finished).
+    #[test]
+    fn erosion_is_the_same_every_run() {
+        let ws = world::WorldSettings::parse(CODES[1]).unwrap();
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let sd = ws.seed * 101.0;
+        let g = global::build(&w, ws.size_km, sd, Fabric::Strike);
+        let mut net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &mut net, sd);
+        // 3 × 3 blocks, so every cell of the middle block is shared with its neighbours
+        let blk = Area {
+            cx0: BLOCK - OVER,
+            cy0: BLOCK - OVER,
+            nx: BLOCK + 2 * OVER,
+            ny: BLOCK + 2 * OVER,
+        };
+        let first = eroded(&g, &net, &lf, sd, blk, None);
+        for _ in 0..3 {
+            let again = eroded(&g, &net, &lf, sd, blk, None);
+            assert!(
+                first
+                    .iter()
+                    .zip(&again)
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "the erosion changed between two runs"
+            );
+        }
+    }
 
     #[test]
     fn routed_streams_follow_the_ground() {

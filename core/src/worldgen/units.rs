@@ -59,7 +59,7 @@ const LINK_CELLS: u32 = 35;
 /// The regional base level: rivers draining this much, km², or the sea.
 const BASE2_AREA: f32 = 80.0;
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Units {
     n: usize,
     gk: f64,

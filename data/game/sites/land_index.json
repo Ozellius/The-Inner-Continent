@@ -1,0 +1,391 @@
+{
+ "border": {
+  "_about": "The 1 km tiles along every map edge cannot be entered: they are there for coherence and display only (user, 18 Dec). No place is found in them, and none starts, ends or runs in them.",
+  "km": 1.0
+ },
+ "_about": "Rules of the land index (M1 step 2d slice 1, design reference PL1, PL2, PL7, RJ1 to RJ4, KC2, KC10). Rules from the user's review (18 Dec, target: hundreds of each kind on a 100 km world, not thousands); the exact values are Proposed (Claude). Heights and lengths in metres, areas in hectares. Kept outside data/game/world so changing them keeps the saved worlds and bakes.",
+ "summit": {
+  "_about": "Only the tops of sizeable massifs: at least min_prominence above (65 m, user 18 Dec, definitive; was 100) the col that joins them to higher ground. Within cluster m of a higher summit only the higher is kept, unless the ground between them drops valley_drop below the lower. In tower karst (the wide_biomes, or where the generator's tower or cone karst strength reaches wide_karst) and in the low_relief_biomes when the top stands less than low_relief above its col (low desert relief), only the highest within wide_cluster m is kept, with no exception. A top on a dune is a dune crest, not a summit. In the jungle_biomes, towers and cones (karst strength from wide_karst) keep only the highest within jungle_karst_cluster m (user, 18 Dec).",
+  "min_prominence": 65,
+  "notable_prominence": 250,
+  "major_prominence": 500,
+  "max_dune": 1,
+  "cluster": 300,
+  "valley_drop": 200,
+  "wide_cluster": 1000,
+  "wide_biomes": [
+   "karst"
+  ],
+  "wide_karst": 0.3,
+  "jungle_biomes": [
+   "jungle"
+  ],
+  "jungle_karst_cluster": 10000,
+  "low_relief_biomes": [
+   "desert",
+   "highdesert",
+   "barrens"
+  ],
+  "low_relief": 300
+ },
+ "col": {
+  "_about": "A high passage between two higher places that joins two lower places; found on the land itself, not from the summits. The ground rises at least min_rise to the lower of the two high places and falls at least min_drop on both sides. Within cluster m only the lowest col is kept (the way through). In tower karst (as for summits) only the lowest within the summits' wide_cluster is kept.",
+  "min_rise": 50,
+  "min_drop": 100,
+  "cluster": 100
+ },
+ "ridge": {
+  "_about": "RJ1: divides between the catchments of streams draining at least divide_area_km2. A divide cell is a landmark crest where the ground falls at least side_drop within side_dist on both sides, side_drop multiplied by the biome's factor (higher: rarer); a crest carries on along the divide while it keeps grow of that drop. RJ4: end branches rising less than prune_rise above their junction are dropped, and ridges shorter than min_length from end to end along the crest too. A ridge needs one end on walkable ground (dry, no cliff, slope under walk_slope) joined to at least plain_area_km2 of it; a patch of walkable ground ringed by cliffs counts only where a climbing way leads up to it. When only one end can be reached, the ridge needs a summit within near_node of its crest and stops at the highest; a ridge reached from both ends needs none, and its highest point becomes a summit when it has none (user, 18 Dec).",
+  "divide_area_km2": 0.05,
+  "side_dist": 100,
+  "side_drop": 47,
+  "grow": 0.6,
+  "prune_rise": 20,
+  "min_length": 300,
+  "near_node": 60,
+  "notch_drop": 20,
+  "biome_factor": {
+   "alpine": 0.9,
+   "sierra": 0.9,
+   "rocky": 0.9,
+   "fjord": 0.9,
+   "gorges": 1.0,
+   "canyon": 1.0,
+   "volcanic": 1.0,
+   "geothermal": 1.0,
+   "karst": 1.1,
+   "cloud": 1.1,
+   "jungle": 1.1,
+   "temperate": 1.1,
+   "med": 1.1,
+   "heath": 1.2,
+   "taiga": 1.2,
+   "highdesert": 1.2,
+   "desert": 1.3,
+   "barrens": 1.3,
+   "steppe": 1.4,
+   "savanna": 1.4,
+   "tundra": 1.4,
+   "permafrost": 1.4,
+   "river": 1.6,
+   "sandcoast": 1.6,
+   "mangrove": 1.6,
+   "estuary": 1.6
+  },
+  "walk_slope": 0.7,
+  "plain_area_km2": 1.0
+ },
+ "cliff": {
+  "_about": "A cliff cell, for paths and for plants and animals (not a place): bare rock or scree steeper than slope (slope_high in high mountains), or a cap's cliff steeper than cap_slope.",
+  "slope": 1.2,
+  "slope_high": 1.15,
+  "cap_slope": 0.55
+ },
+ "wall": {
+  "_about": "Climbing walls (CW, B6, B9, B10, CL3; user 18 Dec; values Proposed). Wall cells are the cliff cells on bare rock or a cap's cliff, never scree or ice. A way line runs from a walkable cell at a wall's foot straight up the face, across ledges up to join m, to the ground above; it is a way when it is at least min_height high (less is a boulder), dry (no water line within 30 m of its foot or top), on wall cells for most of its length, and ends on walkable ground. Lines whose feet are within 40 m, facing within turn_deg and with heights within height_ratio form one wall segment; a good wall has steep_min of its lines on the wall and a foot gentler than easy_foot_slope on average. The world gets one way per km_per_way of good and lesser wall, at most cap per 100 km of map side plus cap_per_km_height for every 1000 m of the highest ground above the first 1000 m (user: 2000 m on 100 km gives 2000, 4000 m on 50 km gives 3500), spent on the best walls first (score: rock weight by biome x steep share x the square root of the height, so short walls get ways too, B10): mostly lonely ways, and crag sectors of crag_ways ways side by side (B9) on walls of crag_min_lines lines or more, at most crag_share of the places, never in high mountains (user). A way from long_from m is a Long Climb. Every ridge gets a face route: the best way whose top is within face_route_reach m of its crest, outside the budget (Ridge mode). Rock weights: limestone and granite country more, soft sandstone country less (CW). Lesser walls (user, 18 Dec): segments with lesser_steep_min of their lines on the wall and a walkable foot (lesser_foot_slope) come after every good wall, with ways up to lesser_max_height only, so poorer walls give more small Classics; both count toward the budget's wall length, the cap stays a maximum. Heights (user): no way over max_height; ways over each tall height stay within its share of the budget (over 500 m rare, over 1000 m very rare). A crag's ways stand side by side, each foot at most crag_spacing m from another way's foot, and never share a cell or a top on the way up (user, 18 Dec). A way's foot or top must be on ground that can be reached: walkable ground of the ridges' plain_area_km2, or a patch another chosen way leads to (user, 18 Dec: one side is enough). Face routes follow the same rule and prefer ways up to the first tall height.",
+  "join": 40,
+  "min_height": 6,
+  "steep_min": 0.7,
+  "easy_foot_slope": 0.5,
+  "lesser_steep_min": 0.4,
+  "lesser_foot_slope": 0.7,
+  "lesser_max_height": 100,
+  "max_height": 1500,
+  "tall": [
+   [
+    500,
+    0.05
+   ],
+   [
+    1000,
+    0.01
+   ]
+  ],
+  "turn_deg": 60,
+  "height_ratio": 2.0,
+  "km_per_way": 1.5,
+  "cap": 1000,
+  "cap_per_km_height": 1000,
+  "crag_ways": [
+   2,
+   6
+  ],
+  "crag_min_lines": 4,
+  "crag_share": 0.25,
+  "crag_spacing": 40,
+  "long_from": 100,
+  "face_route_reach": 60,
+  "rock_weight": {
+   "karst": 2.0,
+   "alpine": 2.0,
+   "sierra": 2.0,
+   "rocky": 2.0,
+   "fjord": 2.0,
+   "desert": 0.5,
+   "highdesert": 0.5,
+   "canyon": 0.5,
+   "barrens": 0.5
+  }
+ },
+ "rapid": {
+  "_about": "KC2: a water grade from the slope of the water over window and the width (stream power index: slope times the square root of width over 10 m). Boats need min_width and flowing water all year, at least min_flow of the year-round flow index (1 = never dry; the 20 m streams carry 1 or 0.5, seasonal). Grades I, II, III and IV+ (portage) from the four thresholds. Water steeper than torrent_slope is a torrent of cascades (drawn, not a place; falls.rs). KC10: grades II and III are rapids, places of the collection; runs closer than join are one rapid, kept from min_length. KC2: a stretch of IV+ is a portage, one place for the whole stretch, joined the same way, of any length (it cannot be run, KC6).",
+  "min_width": 4,
+  "min_flow": 1.0,
+  "window": 100,
+  "grades": [
+   0.004,
+   0.01,
+   0.025,
+   0.05
+  ],
+  "min_length": 300,
+  "torrent_slope": 0.15,
+  "join": 150
+ },
+ "fall": {
+  "_about": "Falls of the 20 m pass at least min_height high, on water that flows all year: at least min_flow of the year-round flow index at the lip (1 = never dry; the 20 m streams carry 1 or 0.5, seasonal), as for rapids (user, 18 Dec). Dry falls are not places.",
+  "min_height": 20,
+  "min_flow": 1.0
+ },
+ "lake": {
+  "_about": "Still water: lakes, tarns, oxbows. Smaller than min_area is a pond, described in Look but not a place. An island is land wholly ringed by one lake, at least island_min_area and island_min_width across (a block of that side fits in it).",
+  "min_area": 1,
+  "island_min_area": 0.16,
+  "island_min_width": 40
+ },
+ "records": {
+  "_about": "The lowest point is looked for at least sea_gap km from the sea and from the map edge, so it is a basin, not a beach or a river leaving the map.",
+  "sea_gap": 1.0
+ },
+ "cave": {
+  "_about": "Length is a real-world size index (user, 18 Dec), turned into a playable passage length by a curve when cave interiors are designed. Caves, karst springs, lava tubes and rock shelters (slice 2; PL3, PL4a, WS2; values Proposed unless marked user). Every swallow hole of the bake drains through its limestone body to a spring at least sink_min_drop m lower: a resurgence on the map, or where the body meets a river (draining river_area_km2 or more, all year), a lake or the sea, within reach_km; the spring chosen by drop over (distance + reach_ease_km), so the highest ground drains to the lowest springs (Scialet 46: Gervanne dye traces, sinks 3 to 14 km and 360 to 700 m above their springs); failing that, the lowest outlet of the body. Dry entrances on limestone are picked to per_km2 per km² of limestone standing min_hand m or more above its base level (user: hundreds on a limestone-rich 100 km world), none closer than min_gap m to another: shafts (dry dolines at least shaft_min_drop above their spring), windows at the foot of bare limestone cliffs, and holes and cracks in the rocky limestone ground (bare rock first, then scree, then ground under soil or wood) (user, 18 Dec). The mix is coherent and a bit random, not balanced (user): each kind starts at a third, grows with how rich the world is in its ground against a usual world (mix_ref: candidate weight per km² of limestone for shafts, windows, holes; to the power mix_power), and leans by a random factor per world (lognormal, mix_spread); what shafts and windows cannot hold goes to holes. A dry entrance at least join_drop m above a spring joins that spring's system with the share join_share; dry entrances within blind_km on the same limestone join each other with the share blind_share. A spring can be entered with the share spring_enter: a network holding one and a top or side entrance is a through network, the others are blind (user). Every cave has a spread on the map (its longest straight span: lognormal around extent_m, spread extent_spread, plus a part extent_depth of its depth; twice for swallow holes, three times for spring caves, rare_extent for caves in other rock), floors (1 plus more with the fall of its water, one per floor_drop m, and its spread, at most max_floors), ways or branches (more per way_span m of spread, at most max_ways) and a survey length: depth + spread × winding (tortuosity) × (1 + floor_gain per extra floor) × (1 + way_gain per extra way); a share maze_share of caves are mazes, their length times a lognormal around maze_factor (spread maze_spread), at most maze_max times their spread counted up to maze_spread_m (a maze is compact; user: 1 km on the map, 150 km surveyed). Calibrated on the Scialet 46 topos (Jeunesse d'Automne about 200 m across for 1,374 m surveyed and 499 m deep; the Pullis about 550 m for 2,394 m and 682 m; the Cholet spring about 950 m for 4,331 m). Shafts, windows and holes share one law of depth and size (user, 18 Dec). A network: its caves, plus link_share of the tree of ways joining its entrances to its springs, winding and on every floor; its floors are the most of its caves' plus one per three dry entrances; its spread the longest span between its entrances and springs; twice maze_share of networks are mazes. A cave goes down a part of the way to its spring, eased by depth_scale so that depths over about 1000 m stay rare; a network also keeps the whole fall of its water (drop). Rare caves in other rock (user: sandstone rare, schist rarer, granite rarest): rare_rock times the limestone density, over that rock's raised ground. Sandstone shelters in the shelter_biomes as dense as limestone caves (user). Lava tubes on volcanic ground of slope tube_slope, as dense in entrances as limestone caves (user): lognormal length around tube_km, a skylight every skylight_m. No glacier caves (user).",
+  "per_km2": 0.12,
+  "min_hand": 30,
+  "min_gap": 150,
+  "river_area_km2": 2.0,
+  "sink_min_drop": 20,
+  "reach_km": 15,
+  "reach_ease_km": 2.0,
+  "shaft_min_drop": 60,
+  "join_drop": 100,
+  "join_share": 0.3,
+  "blind_km": 0.8,
+  "blind_share": 0.35,
+  "spring_enter": 0.35,
+  "extent_m": 40,
+  "extent_spread": 0.9,
+  "extent_depth": [
+   0.3,
+   1.2
+  ],
+  "rare_extent": 0.4,
+  "floor_drop": 300,
+  "max_floors": 6,
+  "floor_gain": 0.7,
+  "way_span": 300,
+  "max_ways": 40,
+  "way_gain": 0.35,
+  "maze_share": 0.01,
+  "maze_factor": 20,
+  "maze_spread": 0.8,
+  "maze_max": 150,
+  "maze_spread_m": 1000,
+  "tortuosity": [
+   1.6,
+   3.0
+  ],
+  "link_share": 0.25,
+  "mix_ref": [
+   0.6,
+   5.0,
+   18.0
+  ],
+  "mix_power": 0.7,
+  "mix_spread": 0.35,
+  "depth_scale": 1200,
+  "rare_rock": [
+   0.1,
+   0.03,
+   0.01
+  ],
+  "shelter_biomes": [
+   "desert",
+   "highdesert",
+   "canyon",
+   "barrens"
+  ],
+  "tube_slope": [
+   0.02,
+   0.15
+  ],
+  "tube_km": 1.5,
+  "tube_spread": 0.8,
+  "skylight_m": [
+   150,
+   700
+  ]
+ },
+ "canyon": {
+  "_about": "Canyons and gorges (slice 2; PL5, CN2, CN9; values Proposed). A canyon is a stretch of river or stream with cliffs for banks on both sides (user, PL5): a cliff starts within bank_m of the channel's edge on each side and the lower wall rises at least min_wall above the water (measured up the face, at most top_m out); the canyon runs on while one wall stands (a break in the other wall is an exit) and ends where both walls stop for more than join or one stops for more than open_max; canyons whose foot is within merge_gap of another's head down the water are one canyon (user: close ones merge), the open ground between them an exit; kept from min_length. A bed steeper than max_bed_slope over 100 m is a face, not a canyon, unless it is one of the bake's falls. Drops: the bake's falls on it and steps of the bed steeper than step_slope dropping step_min or more, a long step split into pitches of at most step_max. Water: wet when it flows all year, dry when it is a wash (wash_width or wider) or in dry_biomes, else seasonal (pools and potholes). Grade CN9: the highest of the drop grade (drop_grades) and the water grade (swims 1, potholes 3 in limestone or crystalline beds with two drops or more, potholes with strong flow 5 from strong_width), +1 when more than commit_km remains after the first drop over downclimb_m, capped at 6. Exits: breaks in a wall. A gorge is the larger structure, a landmark for the land, its climate, plants and animals; only canyons are played (user): walls of gorge_wall or more on both sides within gorge_reach_m (talus and a floor allowed), from gorge_min_length; it may hold canyons, and a canyon with walls of gorge_wall or more is in a gorge too, counted as both (user). No cave opens in a canyon's floor or walls (PL5).",
+  "bank_m": 30,
+  "top_m": 400,
+  "min_wall": 8,
+  "min_length": 150,
+  "join": 100,
+  "open_max": 250,
+  "merge_gap": 300,
+  "step_slope": 0.4,
+  "step_min": 2,
+  "step_max": 40,
+  "max_bed_slope": 0.7,
+  "drop_grades": [
+   10,
+   20,
+   35,
+   50,
+   70
+  ],
+  "strong_width": 8,
+  "downclimb_m": 4,
+  "commit_km": 2.0,
+  "wash_width": 6,
+  "dry_biomes": [
+   "desert",
+   "highdesert",
+   "canyon",
+   "barrens"
+  ],
+  "gorge_reach_m": 300,
+  "gorge_top_m": 800,
+  "gorge_wall": 150,
+  "gorge_min_length": 500
+ },
+ "glacier": {
+  "_about": "Glaciers (slice 2; user, 19 Dec: glaciers are played, so they are places; method and values Proposed). An ice cap drains through many glaciers, so the ice (ice ground) is split by where it flows: each ice cell follows the steepest way down over the ice to the last ice before open ground, its snout; ice reaching snouts within snout_join_m of each other is one glacier; a sliver under merge_below_ha joins the glacier it shares the longest edge with, and a small glacier standing alone stays, kept from min_area_ha. Each is placed at its snout (its lowest ice), with its area, its highest point and its length from the snout to the farthest ice.",
+  "min_area_ha": 2.0,
+  "snout_join_m": 200,
+  "merge_below_ha": 30
+ },
+ "geothermal": {
+  "_about": "Geothermal spots (slice 3; GT1, GT2, PL6, PL13; method and values Proposed, sizes from the user, 19 Dec). Around each active vent active_spots and each dormant vent dormant_spots, times the square root of its radius over ref_radius_km (0.5 to 2), at up to reach_r radii from it; the class follows the distance in radii (class_dist: under the first a fuming field, an acid field acid_share of the time; then boiling field, hot springs, warm springs beyond), a dormant vent's classes lowered by dormant_shift and kept at dormant_max_class or less. A caldera's floor holds a big basin (boiling field when active, hot springs when dormant) on its lowest dry floor within basin_search_r of its radius. An extinct vent keeps warm springs extinct_share of the time. Away from volcanoes, deep faults (PL6): where a stream at least fault_min_width wide enters the front of a crystalline massif (within fault_front_km), fault_share of the time (rift worlds rift_factor times more), times a world factor drawn once per world: none at all fault_world_none of the time (never on rift worlds), else from fault_world_factor (user: some springs or none, never forced); hot springs fault_hot_share of the time, else warm springs. Sizes (user, 19 Dec), as the field's width size_m: small, regular, big, extra big. A spot is small small_share of the time by class, else regular; a vent's spot is big big_share of the time; a volcanic world has one extra big field huge_world_share of the time (never systematic), sought around its volcano (within its spots' reach plus huge_search_m) where its disc holds the most flat ground near its level, ringed by relief (Yellowstone-like basins, user 19 Dec: ground rising huge_ring_rise_m within huge_ring_m on most sides); with less than huge_min_flat of its disc flat it stays a big field (extra big fields belong on valley floors and flats). Small and regular spots take the lowest allowed cell within floor_search_m (the nearest for fuming and acid fields) and spread as one compact patch at their own level, level ground first, never more than floor_rise_m above or below it nor further than compact times the radius of a disc of their area. Big and extra big fields are scattered patches (patch_m wide) over fill of their disc, on ground gentler than patch_slope within wide_rise_m of their centre; flat ground is ground gentler than flat_slope. Never on a cliff, ice, a lake or the sea, in a canyon only on its bed, not within 40 m of a cave entrance or a fall; spot centres at least min_gap_m apart beyond a field's radius. Temperatures by class (temp, °C). Elements (GT2): pools pools_per_ha (none in a fuming field), geysers up to geysers_max in boiling fields on volcanic rock (more in bigger fields), mud pots mud_per_ha in classes 3 to 5 off limestone, fumaroles fumaroles_per_ha from class 3, gas in the hollows of fuming and acid fields, travertine terraces for warm and hot springs on limestone, sinter crust on volcanic boiling, fuming and acid fields. A stream at least warm_min_width wide through a spot runs warm downstream, cooling by cool_per_km °C a km (slower on bigger streams) to warm_until.",
+  "active_spots": [
+   2,
+   6
+  ],
+  "dormant_spots": [
+   1,
+   3
+  ],
+  "ref_radius_km": 1.5,
+  "extinct_share": 0.15,
+  "reach_r": 2.5,
+  "class_dist": [
+   0.5,
+   1.1,
+   1.8
+  ],
+  "acid_share": 0.3,
+  "dormant_shift": 1,
+  "dormant_max_class": 4,
+  "basin_search_r": 0.7,
+  "fault_front_km": 0.3,
+  "fault_min_width": 3,
+  "fault_share": 0.25,
+  "fault_hot_share": 0.35,
+  "rift_factor": 3,
+  "fault_world_none": 0.35,
+  "fault_world_factor": [
+   0.15,
+   1.0
+  ],
+  "big_share": 0.06,
+  "huge_world_share": 0.3,
+  "huge_search_m": 2500,
+  "huge_ring_m": 1500,
+  "huge_ring_rise_m": 40,
+  "huge_min_flat": 0.25,
+  "floor_search_m": 200,
+  "min_gap_m": 400,
+  "size_m": [
+   [
+    30,
+    80
+   ],
+   [
+    150,
+    300
+   ],
+   [
+    600,
+    1000
+   ],
+   [
+    1600,
+    2400
+   ]
+  ],
+  "small_share": [
+   0.75,
+   0.55,
+   0.2,
+   0.3,
+   0.4
+  ],
+  "fill": [
+   1,
+   1,
+   0.45,
+   0.3
+  ],
+  "patch_m": [
+   40,
+   160
+  ],
+  "wide_rise_m": [
+   40,
+   80
+  ],
+  "flat_slope": 0.15,
+  "patch_slope": [
+   0.6,
+   0.3
+  ],
+  "floor_rise_m": [
+   3,
+   6,
+   12,
+   40,
+   40
+  ],
+  "compact": 1.8,
+  "temp": [
+   [
+    30,
+    40
+   ],
+   [
+    40,
+    60
+   ],
+   [
+    60,
+    100
+   ],
+   [
+    80,
+    120
+   ],
+   [
+    70,
+    110
+   ]
+  ],
+  "pools_per_ha": 3,
+  "mud_per_ha": 1.5,
+  "fumaroles_per_ha": 2,
+  "geysers_max": 4,
+  "warm_min_width": 1,
+  "warm_until": 25,
+  "cool_per_km": 12
+ }
+}

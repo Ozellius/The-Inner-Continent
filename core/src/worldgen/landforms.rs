@@ -60,7 +60,7 @@ pub const GAP_AREA: f64 = 0.3;
 pub const GAP_IN: f64 = 0.015;
 pub const GAP_OUT: f64 = 0.045;
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Landform {
     pub kind: u8,
     /// Centre, km.
@@ -92,6 +92,7 @@ pub struct Landform {
 }
 
 /// Every landform of a world, with an index by 1 km tile.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Landforms {
     pub items: Vec<Landform>,
     /// Lone boulders: erratics, and the blocks around tors and inselbergs: (x, y, size m).
@@ -286,6 +287,7 @@ pub fn gap_dug(g: &Global, net: &Network, x: f64, y: f64, h: f64) -> f64 {
 
 /// Places the landforms of a world (`sd`: the world's stream base, as for the global pass).
 pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
+    let mut tm = super::timing::Steps::new("landforms");
     let size = g.n as f64 * g.m / 1000.0;
     let nt = size.ceil() as usize;
     let mut items: Vec<Landform> = Vec::new();
@@ -586,7 +588,9 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
     }
 
     // the dry lands' fields (dunes, mesas), also used below for canyons and gorges
+    tm.tick("tors to walls");
     let dry = super::dry::build(g, sd);
+    tm.tick("dry fields");
     // rocky desert (Atlas ~3487): the Atlas fires on 45% of sheets under about 250 mm, less on
     // soft rock, and draws 2 to 5 ridges along the grain (each 2 to 5 km long, 20 to 65 m
     // high, 30 to 70 m wide, gently bent, in segments); here per region of 5 km, as a sheet.
@@ -764,22 +768,30 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
 
     // the index by tile; the cold features first: the valley styles keep gorges and
     // floodplains out from under the glaciers
+    tm.tick("rocky desert, ice-shaped ground");
     let cold = super::cold::build(g, net, sd);
+    tm.tick("cold features");
     // the rivers sink into canyon country and into their gorges (TRANSMISSION 264, 265), then
     // the valley styles are read again on the lowered rivers
     let v0 = super::valleys::build(g, net, &cold, sd);
+    tm.tick("valley styles, first");
     net.incise(g, &|ri, i, q| {
         (
             super::dry::canyon_depth(&dry, g, q.x, q.y),
             super::valleys::gorge_depth(&v0, g, ri, i, q),
         )
     });
+    tm.tick("rivers sunk");
+    let valleys = super::valleys::build(g, net, &cold, sd);
+    tm.tick("valley styles, again");
+    let rugged = super::rugged::build(g, sd);
+    tm.tick("high mountains");
     let mut lfs = Landforms {
         items,
         boulders,
-        valleys: super::valleys::build(g, net, &cold, sd),
+        valleys,
         cold,
-        rugged: super::rugged::build(g, sd),
+        rugged,
         dry,
         nt,
         index: vec![Vec::new(); nt * nt],
@@ -814,6 +826,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         let t = lfs.tile_of(b[0], b[1]);
         lfs.bindex[t].push(q as u32);
     }
+    tm.tick("index, boulders");
     lfs
 }
 

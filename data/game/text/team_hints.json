@@ -5,7 +5,8 @@
   "hint": "Ridge above the clearing. Cairn on top. {TIME} {DIR}, past {F1}.",
   "fallback_hint": "Up the ridge from the clearing. Follow the crest till the cairn.",
   "teams_own_name": "\"the Spine\" (the ridge)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Ridge above the clearing. Cairn on top. {WAY}.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-01-2",
@@ -13,7 +14,8 @@
   "hint": "If Mara comes looking: I went down to the water. {F1}, {TIME} {DIR} of the cairn, where it runs past {F2}. I'll make camp there and wait.",
   "fallback_hint": "I went down the steep side to the first river and followed it {DIR}. I'll be on the bank.",
   "teams_own_name": "\"Grieve's water\" (the river)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "If Mara comes looking: {WAY}. I'll make camp on the bank and wait.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-01-3",
@@ -21,7 +23,8 @@
   "hint": "His bootprints go up from the river. Cave above {F1}, {TIME} {DIR}. Going after him.",
   "fallback_hint": "Up the slope from the river camp, toward the rock, half a day.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "His bootprints go up from the river. {WAY}. Going after him.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-02-1",
@@ -29,7 +32,8 @@
   "hint": "Next transect: the meadow beyond {F1}, {TIME} {DIR}. We will call it Station Two until it earns a name.",
   "fallback_hint": "Up the valley floor, past the second stream, to the first open meadow.",
   "teams_own_name": "\"Station Two\" (the meadow)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Next transect: {WAY}. We will call it Station Two until it earns a name.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-02-2",
@@ -37,7 +41,8 @@
   "hint": "Dear Nkem, tomorrow we climb to where the doctor's husband wants his picture: the high place over {F1}, {TIME} {DIR}. He calls it the Balcony.",
   "fallback_hint": "Climb from the meadow to the nearest viewpoint above the valley.",
   "teams_own_name": "\"the Balcony\" (the viewpoint)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Dear Nkem, tomorrow we climb to where the doctor's husband wants his picture: {WAY}. He calls it the Balcony.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-02-3",
@@ -45,7 +50,8 @@
   "hint": "213b. {F1}, from the Balcony, {DIR}. Last frames before the lake.",
   "fallback_hint": "From the Balcony go down to the nearest lake.",
   "teams_own_name": "\"the Mirror\" (the lake)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "213b. From the Balcony, {WAY}. Last frames before the lake.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-03-1",
@@ -53,7 +59,8 @@
   "hint": "We go inland by the pass between {F1} and {F2}, {TIME} {DIR}. Ruth has named it the Gate, and so it is.",
   "fallback_hint": "Inland from the shore, by the lowest gap in the hills.",
   "teams_own_name": "\"the Gate\" (the pass)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "We go inland by the lowest gap in the hills: {WAY}. Ruth has named it the Gate, and so it is.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-03-2",
@@ -61,7 +68,8 @@
   "hint": "Shelter below the top. {F1}, {TIME} {DIR} of the Gate. Kit says the summit looks like a bell. It does not.",
   "fallback_hint": "From the pass, toward the highest point in sight, to the last flat ground below it.",
   "teams_own_name": "\"the Bell\" (the summit)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Shelter below the top. From the Gate, {WAY}. Kit says the summit looks like a bell. It does not.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-03-3",
@@ -69,7 +77,8 @@
   "hint": "Tomorrow the top. Brother Anselm says it is {TIME} {DIR}, above {F1}. I believe him about the distance.",
   "fallback_hint": "Straight up from the shelter.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Tomorrow the top. Brother Anselm's way: {WAY}. I believe him about the distance.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-04-1",
@@ -77,7 +86,8 @@
   "hint": "Advanced camp: {F1}, {TIME} {DIR}. Name for the sponsor deck: \"Kessler's Step\".",
   "fallback_hint": "Up the moraine to the first steep ice, set the anchor there.",
   "teams_own_name": "\"Kessler's Step\" (the ice step)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Advanced camp: {WAY}. Name for the sponsor deck: \"Kessler's Step\".",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-04-2",
@@ -85,7 +95,8 @@
   "hint": "Shot log 17 planned: the col above {F1}, {TIME} {DIR}. Dane calls it \"the Launch Pad\". I call it the col.",
   "fallback_hint": "From the anchor, up to the high col.",
   "teams_own_name": "\"the Launch Pad\" (the col)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Shot log 17 planned: {WAY}. Dane calls it \"the Launch Pad\". I call it the col.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-04-3",
@@ -93,7 +104,8 @@
   "hint": "He took the ridge {DIR} from the col, toward {F1}. {TIME} if the wind lets him.",
   "fallback_hint": "Up the ridge from the col.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "He took the ridge from the col: {WAY}, if the wind lets him.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-05-1",
@@ -101,7 +113,8 @@
   "hint": "Next locality: the face above {F1}, {TIME} {DIR}. Painted number 7.",
   "fallback_hint": "Upstream to the first cliff on the valley side.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Next locality: {WAY}. Painted number 7.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-05-2",
@@ -109,7 +122,8 @@
   "hint": "Dear Mum, we are moving camp {TIME} {DIR}, to a big boulder near {F1}. The professor calls it \"a glacial erratic\". I call it the Big Rock.",
   "fallback_hint": "Down the valley to the biggest boulder on the floor.",
   "teams_own_name": "\"the Big Rock\" (the boulder)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Dear Mum, we are moving camp to a big boulder: {WAY}. The professor calls it \"a glacial erratic\". I call it the Big Rock.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-05-3",
@@ -117,7 +131,8 @@
   "hint": "Pass: {F1}, {TIME} {DIR} of the boulder. Locality 41.",
   "fallback_hint": "Up from the boulder to the pass at the head of the valley.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Pass: {WAY}. Locality 41.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-06-1",
@@ -125,7 +140,8 @@
   "hint": "Day 2. Cove, {TIME} {DIR} along the shore, past {F1}. Good shelter from the SW.",
   "fallback_hint": "Along the shore to the first sheltered cove.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Day 2. Cove: {WAY}. Good shelter from the SW.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-06-2",
@@ -133,7 +149,8 @@
   "hint": "Headland camp beyond {F1}, {TIME} {DIR}. Halvard calls the headland \"the Nose\". It deserves worse.",
   "fallback_hint": "Along the shore from the cove to the next headland.",
   "teams_own_name": "\"the Nose\" (the headland)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Headland camp: {WAY}. Halvard calls the headland \"the Nose\". It deserves worse.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-06-3",
@@ -141,7 +158,8 @@
   "hint": "Sea stack {DIR} of the Nose, {F1} in line behind it. Tin to go in the crack. {TIME}.",
   "fallback_hint": "Along the shore from the headland to the stack standing off the coast.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Sea stack beyond the Nose: {WAY}. Tin to go in the crack.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-07-1",
@@ -149,7 +167,8 @@
   "hint": "Crater that way!! {DIR}, {TIME}, through the gully by {F1}. We're calling it the Gully of Doom because Jory hates it.",
   "fallback_hint": "Toward the crater, up the steepest gully on the way.",
   "teams_own_name": "\"the Gully of Doom\" (the gully)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Crater that way!! {WAY}. We're calling the gully on the way the Gully of Doom because Jory hates it.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-07-2",
@@ -157,7 +176,8 @@
   "hint": "Jory went down. {DIR}. Toward {F1}.",
   "fallback_hint": "Down from the gully to the first big rock.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Jory went down. {WAY}.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-07-3",
@@ -165,7 +185,8 @@
   "hint": "The crater lake: {F1}, {TIME} {DIR}. If you are going there, Lise, so am I.",
   "fallback_hint": "Up to the crater.",
   "teams_own_name": "\"Lise's Lake\" (the crater lake)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "The crater lake: {WAY}. If you are going there, Lise, so am I.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-08-1",
@@ -173,7 +194,8 @@
   "hint": "Her postcard says the meadow by {F1}, then the crater. {TIME} {DIR}.",
   "fallback_hint": "The nearest meadow on the way to the crater.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Her postcard says the meadow, and after it the crater. {WAY}.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-08-2",
@@ -181,7 +203,8 @@
   "hint": "The crater is {TIME} {DIR} from her camp, past {F1}. She drew it with a smile in it.",
   "fallback_hint": "Up from the meadow to the crater.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "The crater from her camp: {WAY}. She drew it with a smile in it.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-08-3",
@@ -197,7 +220,8 @@
   "hint": "Next shoot location: the col between {F1} and {F2}, {TIME} {DIR}!! #epic",
   "fallback_hint": "To the nearest col above the landing.",
   "teams_own_name": "\"Drone Pass\" (the col)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Next shoot location: {WAY}!! #epic",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-09-2",
@@ -205,7 +229,8 @@
   "hint": "Summit {DIR} of the col, above {F1}, {TIME}. Saffi wants it as peak number six.",
   "fallback_hint": "From the col up to the nearest summit.",
   "teams_own_name": "\"Peak Six\" (the summit)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Summit next. {WAY}. Saffi wants it as peak number six.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-09-3",
@@ -213,7 +238,8 @@
   "hint": "Going down to the river past {F1}, {TIME} {DIR}. No reason. Just want to.",
   "fallback_hint": "Down from the summit to the river.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Going down to the river: {WAY}. No reason. Just want to.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-10-1",
@@ -221,7 +247,8 @@
   "hint": "Route to the coast: down past {F1}, {TIME} {DIR}. Stream crossing T.H. remembers as \"the old ford\".",
   "fallback_hint": "Down the valley to the first stream crossing.",
   "teams_own_name": "\"the old ford\" (the crossing)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Route to the coast: {WAY}. Stream crossing T.H. remembers as \"the old ford\".",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-10-2",
@@ -229,7 +256,8 @@
   "hint": "The nurse wants to camp by {F1}, {TIME} {DIR}. I told her a fox lives there. She does not believe in foxes.",
   "fallback_hint": "From the ford, along the stream, to the first good camp.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "The nurse wants to camp: {WAY}. I told her a fox lives there. She does not believe in foxes.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-10-3",
@@ -237,7 +265,8 @@
   "hint": "The hut is on the coast {DIR}, beyond {F1}. {TIME} at his pace.",
   "fallback_hint": "Down to the coast, to the hut.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "The hut is on the coast: {WAY}, at his pace.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-11-1",
@@ -269,7 +298,8 @@
   "hint": "(Drawing: a valley, an arrow, {F1}.) My way: {DIR}, {TIME}. His way: the ridge, because he's stupid.",
   "fallback_hint": "Up the valley from the landing.",
   "teams_own_name": "\"Nils' Valley\"",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "(Drawing: a valley, an arrow.) My way: {WAY}. His way: the ridge, because he's stupid.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-12-2",
@@ -277,7 +307,8 @@
   "hint": "Ridge bivouac: {F1}, {TIME} {DIR}. 3 days total, if no gaps.",
   "fallback_hint": "Up the ridge from the landing.",
   "teams_own_name": "\"Erik's Ridge\"",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Ridge bivouac: {WAY}. 3 days total, if no gaps.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-12-3",
@@ -285,7 +316,8 @@
   "hint": "(Drawing: the crater rim, {F1} below it.) {TIME} {DIR}. Last one there carries.",
   "fallback_hint": "Up to the crater rim.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "(Drawing: the crater rim.) {WAY}. Last one there carries.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-13-1",
@@ -317,7 +349,8 @@
   "hint": "The high meadow over {F1} looks well worth a sit-down, {TIME} {DIR}. I shall take my stool.",
   "fallback_hint": "Up from the landing to the first high meadow.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "The high meadow looks well worth a sit-down: {WAY}. I shall take my stool.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-14-2",
@@ -325,7 +358,8 @@
   "hint": "Off down into the forest by {F1}, {TIME} {DIR}, slowly. I have named the forest \"Mrs. Patterson\", after a neighbour who was also very dark and full of whispering.",
   "fallback_hint": "Down from the meadow into the nearest forest.",
   "teams_own_name": "\"Mrs. Patterson\" (the forest)",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "Off down into the forest, slowly: {WAY}. I have named the forest \"Mrs. Patterson\", after a neighbour who was also very dark and full of whispering.",
+  "status": "draft, hints 2"
  },
  {
   "page_id": "LT-14-3",
@@ -333,6 +367,7 @@
   "hint": "The sea is {TIME} {DIR} through Mrs. Patterson and past {F1}. I can smell it already. I am sure of it.",
   "fallback_hint": "Down through the forest to the sea.",
   "teams_own_name": "—",
-  "status": "draft, hints 1"
+  "fallback_with_the_way": "The sea, through Mrs. Patterson: {WAY}. I can smell it already. I am sure of it.",
+  "status": "draft, hints 2"
  }
 ]

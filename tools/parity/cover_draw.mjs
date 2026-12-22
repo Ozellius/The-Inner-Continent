@@ -53,6 +53,33 @@ export function drawCover(cv, rivers, count, opts = {}) {
   // symbol size factor (Atlas pixels to picture pixels) and symbol spacing factor (Atlas metres to metres)
   const sc = symbols === "ground" ? 5 / mPx : 1, stepK = symbols === "ground" ? 1 : mPx / 5;
   const scale = PX / N, kmPx = count / PX;
+  // geothermal fields (slice 3): the field's cells are patchy, so they are blurred into one
+  // ground (as the approved mock-up, 19 Dec) and cut with a noise for a ragged edge; GM holds
+  // each pixel's field ground (1 wet ground with mats, 2 travertine, 3 sinter crust, 4 sulphur,
+  // 5 acid); no trees or shrubs on it
+  let GM = null;
+  if (cv.GEO && cv.GEO.some((t) => t)) {
+    const R = 2, F = new Float32Array(N * N), TT = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      let s2 = 0, n2 = 0, t = 0;
+      for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) {
+        const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue;
+        const w = 1 - Math.hypot(a, b) / (R + 1); if (w <= 0) continue;
+        const g = cv.GEO[jj * N + ii]; s2 += w * (g ? 1 : 0); n2 += w; if (g) t = Math.max(t, g);
+      }
+      F[j * N + i] = s2 / n2; TT[j * N + i] = t;
+    }
+    GM = new Uint8Array(PX * PX);
+    for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+      const fx = px / scale - 0.5, fy = py / scale - 0.5, i = Math.max(0, Math.min(N - 2, Math.floor(fx))), j = Math.max(0, Math.min(N - 2, Math.floor(fy)));
+      const tx = Math.max(0, Math.min(1, fx - i)), ty = Math.max(0, Math.min(1, fy - j));
+      const f = (F[j * N + i] * (1 - tx) + F[j * N + i + 1] * tx) * (1 - ty) + (F[(j + 1) * N + i] * (1 - tx) + F[(j + 1) * N + i + 1] * tx) * ty;
+      if (f < 0.12) continue;
+      const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx;
+      if (f > 0.32 + 0.3 * (fbm(wx / 0.06, wy / 0.06, 3550, 3) - 0.5)) GM[py * PX + px] = TT[Math.round(fy) * N + Math.round(fx)] || TT[j * N + i] || 1;
+    }
+    for (let k = 0; k < N * N; k++) if (F[k] > 0.3) { T[k] = 0; V[k] = 0; VD[k] = 0; if (cv.SHRUB) cv.SHRUB[k] = 0; }
+  }
   const rgb = new Uint8Array(PX * PX * 3);
   // nothing is drawn from a cell's square (user, 6 Dec, TRANSMISSION 262): each pixel's cell is
   // chosen once on a smooth interpolation of the cells around it (K, below); cell0 is the raw
@@ -141,7 +168,17 @@ export function drawCover(cv, rivers, count, opts = {}) {
     if (a < -1e5 || b < -1e5 || c2 < -1e5 || d < -1e5 || Math.abs(a - d) > 3 || Math.abs(b - c2) > 3) return null;
     return (a * (1 - tx) + b * tx) * (1 - ty) + (c2 * (1 - tx) + d * tx) * ty;
   };
+  // geothermal ground (mock-up approved 19 Dec): wet ground with orange mats, travertine, sinter
+  // crust, sulphur-stained or rust (acid) bare ground; contour lines show through it
+  const GEOC = [null, [222, 205, 160], [238, 226, 200], [240, 236, 224], [226, 214, 140], [205, 150, 95]];
+  const geoAt = (wx, wy) => {
+    if (!GM) return 0;
+    const px = Math.round((wx - cv.x0) / kmPx), py = Math.round((wy - cv.y0) / kmPx);
+    return px >= 0 && py >= 0 && px < PX && py < PX ? GM[py * PX + px] : 0;
+  };
   function base(k0, wx, wy) {
+    const gt = geoAt(wx, wy);
+    if (gt) return GEOC[gt];
     const k = landOf[k0], g = G[k], v = V[k], d = VD[k] / 255;
     // wetlands (Atlas fills): tree islands #BCD3A2 (bog #C9D7B0), seasonal flats #EDF0EA, marsh
     // #D6E5CC (bog #E6E4CC, by the sea #DCE6D2)
@@ -1068,6 +1105,109 @@ export function drawCover(cv, rivers, count, opts = {}) {
         line(cx - rr, cy - rr, cx, cy + rr * 0.6, SWC, 1); line(cx, cy + rr * 0.6, cx + rr, cy - rr, SWC, 1);
         disc(cx, cy + 1.6 * sc, 1.1 * sc, SWD);
       }
+    }
+  }
+  // beaver dams (slice 5, GC7): a short dark brown bar across the stream, at the pond's foot
+  for (const seg of cv.DAML || []) {
+    const w = Math.max(1.2, 4 / mPx); // a dam about 4 m thick
+    for (let i = 0; i + 1 < seg.length; i++) for (let o = -w / 2; o <= w / 2; o += 0.5) {
+      const [ax, ay] = seg[i], [bx, by] = seg[i + 1], d = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / d * o * kmPx, ny = (bx - ax) / d * o * kmPx;
+      line((ax + nx) / kmPx, (ay + ny) / kmPx, (bx + nx) / kmPx, (by + ny) / kmPx, [112, 78, 48], 0.95);
+    }
+  }
+  // special places (slice 5): a rock span over the stream, a second outlet stream, a crack, a
+  // fall into a hole, an arch, the oldest trees
+  if (cv.SPL) {
+    const P = ([x, y]) => [x / kmPx, y / kmPx];
+    for (const [kind, seg] of cv.SPL.lines) {
+      for (let i = 0; i + 1 < seg.length; i++) {
+        const [ax, ay] = P(seg[i]), [bx, by] = P(seg[i + 1]);
+        if (kind === "lake with two outlets") { const w = Math.max(1, 1.2 * sc); for (let o = -w / 2; o <= w / 2; o += 0.5) line(ax + o, ay, bx + o, by, [94, 147, 196], 0.95); }
+        // an open fissure, in the map's rock convention: two thin brown edges with short ticks
+        // pointing into the crack (the cleft sign)
+        else if (kind === "open fissure") {
+          const d = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / d, uy = (by - ay) / d, nx = -uy, ny = ux, hw = Math.max(1.2, 1.4 * sc), RB = [120, 80, 45];
+          for (const sgn of [-1, 1]) line(ax + nx * hw * sgn, ay + ny * hw * sgn, bx + nx * hw * sgn, by + ny * hw * sgn, RB, 0.85);
+          const step = Math.max(2.5, 3 * sc);
+          for (let t = (i % 2) * step / 2; t < d; t += step) for (const sgn of [-1, 1]) { const cx = ax + ux * t, cy = ay + uy * t; line(cx + nx * (hw + 1.6 * sc) * sgn, cy + ny * (hw + 1.6 * sc) * sgn, cx + nx * hw * sgn, cy + ny * hw * sgn, RB, 0.7); }
+        }
+        else if (kind === "natural bridge") { const d = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / d, ny = (bx - ax) / d, w = Math.max(1.5, 4 / mPx); for (const s2 of [-1, 1]) line(ax + nx * w * s2, ay + ny * w * s2, bx + nx * w * s2, by + ny * w * s2, [60, 50, 45], 1); for (let o = -w + 0.5; o < w; o += 0.5) line(ax + nx * o, ay + ny * o, bx + nx * o, by + ny * o, [175, 165, 150], 0.9); }
+      }
+    }
+    for (const [kind, x, y] of cv.SPL.marks) {
+      const px = x / kmPx, py = y / kmPx, R = Math.max(4, 6 * sc);
+      if (px < -20 || py < -20 || px > PX + 20 || py > PX + 20) continue;
+      if (kind === "arch") { for (let a = 0; a < 16; a++) { const t0 = Math.PI + a / 16 * Math.PI, t1 = Math.PI + (a + 1) / 16 * Math.PI; for (const w of [0, 1]) line(px + (R - w) * Math.cos(t0), py + (R - w) * Math.sin(t0), px + (R - w) * Math.cos(t1), py + (R - w) * Math.sin(t1), [50, 40, 35], 1); } line(px - R - 1, py, px - R + 2, py, [50, 40, 35]); line(px + R - 2, py, px + R + 1, py, [50, 40, 35]); }
+      // a swallow hole: a soft grey-brown opening, with the map's sink sign (the blue funnel of
+      // the dolines where a stream sinks) just over it, pointing down into it
+      else if (kind === "hole") {
+        const r0 = Math.max(2, 2.4 * sc);
+        for (let dy = -r0 - 1; dy <= r0 + 1; dy++) for (let dx = -r0 - 1; dx <= r0 + 1; dx++) { const d = Math.hypot(dx, dy * 1.3); if (d <= r0) put(px + dx, py + dy, d > r0 - 1 ? [110, 96, 80] : [128, 116, 102], 0.8); }
+        const rr = 2.6 * sc, fy = py - r0 - 1.0 * sc - rr * 0.6; // over the hole, pointing down into it
+        line(px - rr, fy - rr * 0.8, px, fy + rr * 0.6, [63, 134, 194], 1); line(px, fy + rr * 0.6, px + rr, fy - rr * 0.8, [63, 134, 194], 1);
+      }
+      // a sinkhole: a brown ring with ticks pointing in (the depression sign)
+      else if (kind === "doline") { const r0 = Math.max(4, 5 * sc); for (let a = 0; a < 40; a++) { const t = a / 40 * 2 * Math.PI; put(px + r0 * Math.cos(t), py + r0 * Math.sin(t), [120, 80, 45]); } for (let a = 0; a < 8; a++) { const t = a / 8 * 2 * Math.PI; line(px + r0 * Math.cos(t), py + r0 * Math.sin(t), px + (r0 - 2.5) * Math.cos(t), py + (r0 - 2.5) * Math.sin(t), [120, 80, 45]); } }
+      // a pillar or stack: a dark rock dot lit from the north-west, its shadow to the south-east
+      else if (kind === "pillar") { const r0 = Math.max(2.5, 3 * sc); for (let dy = -r0 - 3; dy <= r0 + 3; dy++) for (let dx = -r0 - 3; dx <= r0 + 3; dx++) { const d = Math.hypot(dx - 2, dy - 2); if (d <= r0) put(px + dx, py + dy, [40, 40, 40], 0.35); } for (let dy = -r0; dy <= r0; dy++) for (let dx = -r0; dx <= r0; dx++) { const d = Math.hypot(dx, dy); if (d <= r0) put(px + dx, py + dy, d < r0 * 0.5 && dx + dy < 0 ? [150, 140, 130] : [70, 62, 55], 1); } }
+      // the oldest trees: a crown at its size (the giant 50 m across, the survivor about 25 m
+      // and twisted), lobed, lit from the north-west, its shadow to the south-east
+      else if (kind === "tree giant" || kind === "tree survivor") {
+        const giant = kind === "tree giant", Rm = giant ? 25 : 15, R0 = Math.max(3, Rm / mPx), lobes = giant ? 7 : 3;
+        const ph = (x * 997 + y * 131) % 6.283, rad = (t) => R0 * (giant ? 0.86 + 0.1 * Math.sin(lobes * t + ph) + 0.05 * Math.sin(13 * t + 2 * ph) : 0.85 + 0.15 * Math.sin(lobes * t + ph) + 0.08 * Math.sin(7 * t + ph));
+        const base = giant ? [58, 108, 50] : [92, 104, 62], dark = giant ? [26, 56, 26] : [48, 56, 32], lite = giant ? [120, 170, 90] : [150, 155, 100];
+        const ext = Math.ceil(R0 * 1.5);
+        for (let dy = -ext; dy <= ext; dy++) for (let dx = -ext; dx <= ext; dx++) {
+          const sx = dx - R0 * 0.3, sy = dy - R0 * 0.3, ts = Math.atan2(sy, sx);
+          if (Math.hypot(sx, sy) <= rad(ts)) put(px + dx, py + dy, [30, 40, 30], 0.3);
+        }
+        // a pale halo, so the crown reads on rock hatching and dense symbols
+        for (let dy = -ext; dy <= ext; dy++) for (let dx = -ext; dx <= ext; dx++) {
+          const t = Math.atan2(dy, dx), d = Math.hypot(dx, dy), rr = rad(t);
+          if (d > rr && d <= rr + 1.8) put(px + dx, py + dy, [248, 246, 236], 0.9);
+        }
+        for (let dy = -ext; dy <= ext; dy++) for (let dx = -ext; dx <= ext; dx++) {
+          const t = Math.atan2(dy, dx), d = Math.hypot(dx, dy), rr = rad(t);
+          if (d > rr) continue;
+          const l = Math.max(0, Math.min(1, 0.5 - (dx + dy) / (2.8 * R0) + 0.15 * Math.sin(lobes * t + ph) * (d / rr)));
+          const col = d > rr - 1.2 ? dark : l > 0.5 ? mix(base, lite, (l - 0.5) * 1.6) : mix(dark, base, l * 2);
+          put(px + dx, py + dy, col, 1);
+        }
+      }
+    }
+  }
+  // geothermal fields: stipple on crust and sulphur, orange mats round hot water, travertine
+  // rims, then the warm stream (orange cooling to blue) and the elements
+  if (GM) {
+    const at = (px, py) => { const X = Math.round(px), Y = Math.round(py); return X >= 0 && Y >= 0 && X < PX && Y < PX ? GM[Y * PX + X] : 0; };
+    const fine = Math.max(1, Math.round(2 / mPx));
+    for (let py = 0; py < PX; py += fine) for (let px = 0; px < PX; px += fine) {
+      const t = at(px, py); if (!t) continue;
+      const wx = cv.x0 + px * kmPx, wy = cv.y0 + py * kmPx, hh = hash(Math.floor(wx * 500), Math.floor(wy * 500), 3551);
+      if ((t === 3 && hh < 0.025) || (t >= 4 && hh < 0.07)) put(px, py, t >= 4 ? [200, 170, 30] : [150, 140, 120]);
+      // the field's rim: orange mats round warm and hot water (not on crust or acid ground)
+      if ((t === 1 || t === 2) && hh < 0.6) { const r = Math.max(1, 3 / mPx); if (!at(px + r, py) || !at(px - r, py) || !at(px, py + r) || !at(px, py - r)) put(px, py, [214, 140, 60], 0.9); }
+      // travertine: small rimstone arcs
+      if (t === 2 && hh > 0.9985) { const R = 6 * sc; for (let a = 0; a < 8; a++) { const t0 = 0.35 + a / 8 * 2.4, t1 = 0.35 + (a + 1) / 8 * 2.4; line(px + R * Math.cos(t0), py + R * 0.66 * Math.sin(t0), px + R * Math.cos(t1), py + R * 0.66 * Math.sin(t1), [185, 140, 90], 0.9); } }
+    }
+    for (const seg of cv.GEOL || []) {
+      for (let i = 0; i + 1 < seg.length; i++) {
+        // (orange to amber, then fading out over the river's blue: a straight blend would pass
+        // through purple)
+        const t = i / Math.max(1, seg.length - 2), col = mix([222, 96, 40], [236, 160, 60], Math.min(1, t * 1.5)), al = Math.min(1, 2.5 * (1 - t));
+        const w = Math.max(1, 1.6 * sc);
+        for (let o = -w / 2; o <= w / 2; o += 0.5) line(seg[i][0] / kmPx + o, seg[i][1] / kmPx, seg[i + 1][0] / kmPx + o, seg[i + 1][1] / kmPx, col, al);
+      }
+    }
+    for (const [kind, x, y, cls] of cv.GEOM || []) {
+      const px = x / kmPx, py = y / kmPx;
+      if (px < -20 || py < -20 || px > PX + 20 || py > PX + 20) continue;
+      const u = sc;
+      if (kind === "pool") { const r = 3.4 * u; for (let dy = -r; dy <= r; dy += 0.5) for (let dx = -r; dx <= r; dx += 0.5) { const q = (dx / r) ** 2 + (dy / (0.8 * r)) ** 2; if (q <= 1) put(px + dx, py + dy, q > 0.7 ? [20, 80, 130] : cls >= 2 ? [64, 190, 205] : [110, 170, 215]); } }
+      else if (kind === "geyser") { disc(px, py, 2.2 * u, [40, 120, 200]); for (let a = 0; a < 8; a++) { const an = a * Math.PI / 4; line(px + 3.2 * u * Math.cos(an), py + 3.2 * u * Math.sin(an), px + 5.2 * u * Math.cos(an), py + 5.2 * u * Math.sin(an), [10, 40, 90], 1); } }
+      else if (kind === "mud pot") { disc(px, py, 1.6 * u, [60, 45, 35]); disc(px, py, 1.1 * u, [120, 100, 85]); }
+      else if (kind === "fumarole") { const S = [70, 70, 70]; disc(px, py, 1.6 * u, S); for (const o of [-0.4, 0, 0.4]) { line(px + o, py - 1.6 * u, px + 1.5 * u + o, py - 3.6 * u, S); line(px + 1.5 * u + o, py - 3.6 * u, px - 0.6 * u + o, py - 5.6 * u, S); line(px - 0.6 * u + o, py - 5.6 * u, px + 1.4 * u + o, py - 7.6 * u, S); } }
+      else if (kind === "gas hollow") { const R = 4.5 * u; for (let a = 0; a < 12; a++) { const t0 = a * Math.PI / 6; line(px + R * Math.cos(t0), py + R * Math.sin(t0), px + R * Math.cos(t0 + 0.26), py + R * Math.sin(t0 + 0.26), [140, 40, 150], 1); } }
     }
   }
   // resurgences (user, 15 Dec): where a stream comes out of the hill, a blue ring at the slope's

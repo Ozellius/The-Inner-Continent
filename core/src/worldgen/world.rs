@@ -139,6 +139,12 @@ fn parse_fronts(code: &str, v: &str) -> Result<Vec<Front>, String> {
     Ok(out)
 }
 
+/// Sea side bits of [`WorldSettings::sea_sides`].
+pub const SEA_N: u8 = 1;
+pub const SEA_E: u8 = 2;
+pub const SEA_S: u8 = 4;
+pub const SEA_W: u8 = 8;
+
 /// What a world is built from: the Atlas world settings (its sheet code without the tile part).
 #[derive(Clone, Debug)]
 pub struct WorldSettings {
@@ -150,8 +156,12 @@ pub struct WorldSettings {
     pub t0: f64,
     /// Base yearly rain, mm (P).
     pub p0: f64,
-    /// A sea on the west side (C).
+    /// A sea on at least one side (C).
     pub coast: bool,
+    /// The sides the sea lies on (C): bits [`SEA_N`], [`SEA_E`], [`SEA_S`], [`SEA_W`]. Up to
+    /// version 3, C1 is a sea on the west; from version 4 (user, 18 Dec) C lists 0 to 3 sides by
+    /// letter (`C0`, `CW`, `CNE`, `CNWS`): never four, a world is not an island.
+    pub sea_sides: u8,
     /// World seed (W).
     pub seed: f64,
     /// Plate setting (A), or None for "auto": drawn from the seed.
@@ -226,10 +236,34 @@ impl WorldSettings {
         } else {
             age_diversity
         };
-        let coast = ranged("C", 0.0, 1.0)?;
-        if coast != 0.0 && coast != 1.0 {
-            return Err(format!("{code}: C must be 0 or 1"));
-        }
+        let sea_sides = match parts.get("C").map(String::as_str) {
+            None => return Err(format!("{code}: C is missing")),
+            Some("0") => 0,
+            Some("1") => SEA_W,
+            Some(v) if version >= 4 => {
+                let mut b = 0u8;
+                for c in v.chars() {
+                    let bit = match c {
+                        'N' => SEA_N,
+                        'E' => SEA_E,
+                        'S' => SEA_S,
+                        'W' => SEA_W,
+                        _ => return Err(format!("{code}: C takes 0 or the sea sides N, E, S, W")),
+                    };
+                    if b & bit != 0 {
+                        return Err(format!("{code}: C names a side twice"));
+                    }
+                    b |= bit;
+                }
+                if b.count_ones() > 3 {
+                    return Err(format!(
+                        "{code}: at most three sea sides (a world is not an island)"
+                    ));
+                }
+                b
+            }
+            Some(_) => return Err(format!("{code}: C must be 0 or 1")),
+        };
         Ok(WorldSettings {
             version,
             age_diversity,
@@ -238,7 +272,8 @@ impl WorldSettings {
             relief: ranged("R", 0.0, 5.0)?,
             t0: ranged("T", -30.0, 40.0)?,
             p0: ranged("P", 10.0, 6000.0)?,
-            coast: coast != 0.0,
+            coast: sea_sides != 0,
+            sea_sides,
             seed: ranged("W", -1e9, 1e9)?,
             setting,
             diversity: ranged("D", 0.0, 1.0)?,
@@ -436,6 +471,7 @@ fn fronts_rain(
     n: usize,
     kmpp: f64,
     inland_k: f64,
+    r5: Option<&v2::Rain5>,
 ) -> (Vec<f64>, Vec<f64>) {
     let (mut m, mut mi) = (vec![0.0f64; n * n], vec![0.0f64; n * n]);
     for f in fronts {
@@ -443,7 +479,7 @@ fn fronts_rain(
             let b = (f.from_deg + turn).to_radians();
             // it blows away from where it comes from (x east, y south)
             let (ax, ay) = (-b.sin(), b.cos());
-            let (mf, u) = super::v2::moisture_dir(e, sea, n, kmpp, ax, ay, 0.85);
+            let (mf, u) = super::v2::moisture_dirv(e, sea, n, kmpp, ax, ay, 0.85, r5);
             for k in 0..n * n {
                 m[k] += f.share * w * mf[k];
                 mi[k] += f.share * w * mf[k] * (1.0 - inland_k * u[k]);
@@ -461,6 +497,76 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     let sd = ws.seed * 101.0;
     let r = ws.relief;
     let coast = ws.coast;
+    // ---- generator v4 (user, 18 Dec): the sea on 0 to 3 sides, reaching at most a quarter of
+    // the side inland. The sheet's structures are drawn in a frame turned so that the main sea
+    // side lies west, where the coast-following structures were made (a subduction range along
+    // the coast, a rift's gulf); each cell reads that frame (`to_frame`), and what carries a
+    // direction or a position (strike, volcanoes, trend) is turned back at the end. The wind
+    // and the rain are worked on the map itself, so they keep their own directions.
+    let v4 = ws.version >= 4;
+    // generator v5 (user, 20 Dec): two layers of air, held water capped by height, the
+    // wettest band part way up the slopes, air slipping round peaks and through gaps
+    // (`v2::Rain5`); the rain no longer grows with height by itself
+    let r5 = (ws.version >= 5).then(|| v2::Rain5::new(ws.t0, sd));
+    let alt = |e2: f64| if r5.is_some() { 1.0 } else { 1.0 + 0.5 * e2 };
+    let mut rnd5 = Stream::new(sd + 3454.0);
+    let real_sides: Vec<u8> = [SEA_W, SEA_N, SEA_E, SEA_S]
+        .into_iter()
+        .filter(|b| ws.sea_sides & b != 0)
+        .collect();
+    // quarter turns: 0 main sea west, 1 north, 2 east, 3 south
+    let rot: u8 = if v4 && !real_sides.is_empty() {
+        let main = real_sides
+            [((rnd5.next() * real_sides.len() as f64) as usize).min(real_sides.len() - 1)];
+        match main {
+            SEA_W => 0,
+            SEA_N => 1,
+            SEA_E => 2,
+            _ => 3,
+        }
+    } else {
+        0
+    };
+    let to_frame = move |x: f64, y: f64| -> (f64, f64) {
+        match rot {
+            1 => (y, s - x),
+            2 => (s - x, s - y),
+            3 => (s - y, x),
+            _ => (x, y),
+        }
+    };
+    let from_frame = move |x: f64, y: f64| -> (f64, f64) {
+        match rot {
+            1 => (s - y, x),
+            2 => (s - x, s - y),
+            3 => (y, s - x),
+            _ => (x, y),
+        }
+    };
+    // each sea side in the frame (0 west, 1 north, 2 east, 3 south), with how far its shore
+    // stands from the edge before its bays (6 to 18% of the side)
+    let frame_seas: Vec<(u8, f64)> = real_sides
+        .iter()
+        .map(|&b| {
+            let (mx, my) = match b {
+                SEA_W => (0.0, 0.5 * s),
+                SEA_N => (0.5 * s, 0.0),
+                SEA_E => (s, 0.5 * s),
+                _ => (0.5 * s, s),
+            };
+            let (fx, fy) = to_frame(mx, my);
+            let side = if fx < 0.25 * s {
+                0
+            } else if fy < 0.25 * s {
+                1
+            } else if fx > 0.75 * s {
+                2
+            } else {
+                3
+            };
+            (side, (0.06 + 0.12 * rnd5.next()) * s)
+        })
+        .collect();
     let k_scale = 1.0; // the Atlas's K: a game km is a real km
     let lat = s * k_scale * 0.0075;
     let inland_k = if coast {
@@ -534,6 +640,22 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         (0.4 + 0.3 * rnd.next()) * s
     };
     let ax_y = (0.3 + 0.4 * rnd.next()) * s;
+    // v4 (user, 18 Dec): the tectonic axis is not held to the middle of the map. A coastal
+    // range stands 15 to 45% of the side from the coast; any other axis runs anywhere across
+    // the map, even just past an edge, so the main range can follow a border, be cut by it, or
+    // show only its foothills. Drawn after the older draws, so G2 and G3 keep theirs.
+    let (ax_x, ax_y) = if !v4 {
+        (ax_x, ax_y)
+    } else if setting == Setting::Subduction {
+        (
+            (0.15 + 0.3 * rnd5.next()) * s,
+            (0.3 + 0.4 * rnd5.next()) * s,
+        )
+    } else {
+        let d = (rnd5.next() - 0.5) * 1.1 * s; // across the axis
+        let u = (rnd5.next() - 0.5) * 0.3 * s; // along it
+        (0.5 * s + u * tc - d * ts, 0.5 * s + u * ts + d * tc)
+    };
     let basin_side = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
     let arc_off = 0.13 * s;
     let along_ax = |x: f64, y: f64| (x - ax_x) * tc + (y - ax_y) * ts;
@@ -741,6 +863,15 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         } else {
             ax_y
         };
+        // v4: a side belt can lie anywhere, partly past the map's edges
+        let (x, y) = if v4 && bq > 0 {
+            (
+                (-0.1 + 1.2 * rnd5.next()) * s,
+                (-0.1 + 1.2 * rnd5.next()) * s,
+            )
+        } else {
+            (x, y)
+        };
         let a = if bq > 0 { ba } else { trend1 };
         let w = (0.06 + 0.05 * rnd.next()) * s;
         let l = (0.7 + 0.6 * rnd.next()) * s;
@@ -814,6 +945,35 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         } else {
             px0 = (0.18 + 0.8 * rnd.next()) * s;
             py0 = rnd.next() * s;
+            if v4 {
+                // v4: a lone massif can stand anywhere, cut by the map's edge too
+                px0 = (-0.1 + 1.2 * rnd5.next()) * s;
+                py0 = (-0.1 + 1.2 * rnd5.next()) * s;
+            }
+        }
+        // v4: the biggest massif stays on the map, so the world reaches its height (R) even when
+        // its range runs along or past an edge: another place along its belt, else pulled in
+        if v4 && q == 0 && setting != Setting::Rift {
+            let on_map = |x: f64, y: f64| x.min(y) >= 0.12 * s && x.max(y) <= 0.88 * s;
+            if !on_map(px0, py0) {
+                let bt = belts.first();
+                for _ in 0..40 {
+                    let Some(bt) = bt else { break };
+                    let u0 = (rnd5.next() - 0.5) * bt.l;
+                    let v0 = (rnd5.next() - 0.5) * bt.w + bt.bend.at(u0);
+                    let (x, y) = (
+                        bt.x + u0 * cos(bt.a) - v0 * sin(bt.a),
+                        bt.y + u0 * sin(bt.a) + v0 * cos(bt.a),
+                    );
+                    if on_map(x, y) {
+                        (px0, py0) = (x, y);
+                        follow = Some((bt.bend, u0));
+                        break;
+                    }
+                }
+                px0 = px0.clamp(0.12 * s, 0.88 * s);
+                py0 = py0.clamp(0.12 * s, 0.88 * s);
+            }
         }
         if setting == Setting::Rift {
             let sd2 = if rnd.next() < 0.5 { 1.0 } else { -1.0 };
@@ -882,6 +1042,73 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             bend,
             age,
         });
+    }
+    // v4 (user, 18 Dec): now and then, more than one highest top. A cordillera strings several
+    // massifs of full height along the main belt; twin highs set a second massif of full
+    // height far from the first. Neither on every world (own stream).
+    let mut rnd6 = Stream::new(sd + 3456.0);
+    if v4 && !belts.is_empty() && setting != Setting::Stable {
+        let pick = rnd6.next();
+        let bt = &belts[0];
+        let len0 = massifs.first().map_or(0.3 * s, |m| m.a);
+        if pick < 0.14 {
+            // the first massif no longer stands above the string of high massifs
+            if let Some(m0) = massifs.first_mut() {
+                m0.h = 0.8;
+            }
+            // cordillera: 3 to 5 high massifs along the main belt
+            let k = 3 + (rnd6.next() * 3.0).floor() as usize;
+            for i in 0..k {
+                let u0 = ((i as f64 + 0.5) / k as f64 - 0.5 + (rnd6.next() - 0.5) * 0.12) * bt.l;
+                let off = bt.bend.at(u0);
+                let v0 = (rnd6.next() - 0.5) * 0.6 * bt.w + off;
+                let a = (0.35 + 0.2 * rnd6.next()) * bt.l / k as f64;
+                massifs.push(Massif {
+                    x: bt.x + u0 * cos(bt.a) - v0 * sin(bt.a),
+                    y: bt.y + u0 * sin(bt.a) + v0 * cos(bt.a),
+                    ang: bt.a + bt.bend.turn(u0) + (rnd6.next() - 0.5) * 0.3,
+                    a,
+                    b: a * (0.25 + 0.15 * rnd6.next()),
+                    h: 0.9 + 0.1 * rnd6.next(),
+                    ov: false,
+                    bend: Bend::default(),
+                    age: bt.age,
+                });
+            }
+        } else if pick < 0.36 {
+            // twin highs: a second high massif at least 0.45 of the side from the first
+            let (fx, fy) = massifs.first().map_or((0.5 * s, 0.5 * s), |m| (m.x, m.y));
+            // on a belt if one passes far enough away, else anywhere on the map
+            for t in 0..60 {
+                let b2 = &belts[(rnd6.next() * belts.len() as f64).floor() as usize];
+                let u0 = (rnd6.next() - 0.5) * b2.l;
+                let off = b2.bend.at(u0);
+                let (x, y) = if t < 30 {
+                    (
+                        b2.x + u0 * cos(b2.a) - off * sin(b2.a),
+                        b2.y + u0 * sin(b2.a) + off * cos(b2.a),
+                    )
+                } else {
+                    ((0.1 + 0.8 * rnd6.next()) * s, (0.1 + 0.8 * rnd6.next()) * s)
+                };
+                let inside = (0.1 * s..0.9 * s).contains(&x) && (0.1 * s..0.9 * s).contains(&y);
+                if inside && hypot(x - fx, y - fy) >= 0.4 * s {
+                    massifs.push(Massif {
+                        x,
+                        y,
+                        ang: b2.a + b2.bend.turn(u0) + (rnd6.next() - 0.5) * 0.3,
+                        a: len0 * (0.8 + 0.3 * rnd6.next()),
+                        b: len0 * (0.2 + 0.1 * rnd6.next()),
+                        // off the belts it lacks their uplift: it stands higher on its own
+                        h: (0.95 + 0.05 * rnd6.next()) * if t < 30 { 1.0 } else { 1.3 },
+                        ov: false,
+                        bend: Bend::default(),
+                        age: b2.age,
+                    });
+                    break;
+                }
+            }
+        }
     }
     let mut sing = Vec::new();
     if rnd.next() < 0.7 {
@@ -1047,8 +1274,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     // ---- the ground, cell by cell ----
     for j in 0..n {
         for i in 0..n {
-            let x = (i as f64 + 0.5) * kmpp;
-            let y = (j as f64 + 0.5) * kmpp;
+            let (x, y) = to_frame((i as f64 + 0.5) * kmpp, (j as f64 + 0.5) * kmpp);
             let k = j * n + i;
             let (wx, wy) = warp(x, y);
             // v2: a direction in the warped frame, turned back to the map (inverse of the warp's
@@ -1225,7 +1451,13 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             } else {
                 0.0
             };
-            let rift_sea = gulf_open && rift_flood > 0.5;
+            // v4: a rift's gulf reaches at most a quarter of the side inland
+            let rift_sea = gulf_open
+                && if v4 {
+                    rift_flood * smoothc(0.25 * s, 0.2 * s, x) > 0.5
+                } else {
+                    rift_flood > 0.5
+                };
             if v2 {
                 let w_up = 0.28 * up;
                 core_g[k] = (m + w_up).min(1.15) as f32;
@@ -1333,8 +1565,61 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             vc_grid[k] = vc as f32;
             vh_grid[k] = vhh as f32;
             // the shore: a warped land field, fractal, so it makes peninsulas, bays, capes and islands
-            let mut lc = 1e9;
-            if coast {
+            let mut lc: f64 = 1e9;
+            if coast && v4 {
+                // v4: one shore per sea side, the nearest wins. Where each shore stands from its
+                // edge: its depth, its large bays and capes, and the warps, eased so it never
+                // passes 22% of the side, then the smaller bays (up to 3% more): never past a
+                // quarter of the side (user)
+                let (bx, by) = big_warp(x, y);
+                let (xw, yw) = (x + bx, y + by);
+                for &(side, base) in &frame_seas {
+                    let along = |px: f64, py: f64| match side {
+                        0 => (px, py),
+                        1 => (py, px),
+                        2 => (s - px, py),
+                        _ => (s - py, px),
+                    };
+                    let (u, _) = along(x, y);
+                    let (uw, vw) = along(xw, yw);
+                    let f = f64::from(side);
+                    let (s1, s2, s3) = if side == 0 {
+                        (sd + 90.0, sd + 92.0, sd + 100.0)
+                    } else {
+                        (
+                            sd + 3460.0 + 10.0 * f,
+                            sd + 3462.0 + 10.0 * f,
+                            sd + 3464.0 + 10.0 * f,
+                        )
+                    };
+                    let q = 0.25 * s;
+                    let cu = uw + 0.1 * s * (fbm(uw / q, vw / q, s1, 3) - 0.5) * 4.0;
+                    let cv = vw + 0.1 * s * (fbm(uw / q + 3.0, vw / q, s2, 3) - 0.5) * 4.0;
+                    let (mut big, mut fine) = (0.0, 0.0);
+                    let octaves = [(0.4 * s, 0.16 * s), (60.0, 16.0), (18.0, 6.0), (6.0, 2.2)];
+                    for (oi, (wl, amp)) in octaves.iter().enumerate() {
+                        let v = amp
+                            * (wl / (0.4 * s) * 3.0).min(1.0)
+                            * (fbm(cu / wl, cv / wl, s3 + oi as f64, 2) - 0.5)
+                            * 4.0;
+                        if oi < 2 {
+                            big += v;
+                        } else {
+                            fine += v;
+                        }
+                    }
+                    let reach = base + big + (u - cu) - 8.0 * (e - 0.3).max(0.0);
+                    let reach = if reach > 0.15 * s {
+                        0.15 * s + 0.07 * s * libm::tanh((reach - 0.15 * s) / (0.07 * s))
+                    } else if reach < 0.08 * s {
+                        0.06 * s + 0.02 * s * libm::tanh((reach - 0.08 * s) / (0.02 * s))
+                    } else {
+                        reach
+                    };
+                    let reach = reach + 0.03 * s * libm::tanh(fine / (0.03 * s));
+                    lc = lc.min(u - reach);
+                }
+            } else if coast {
                 let (x, y) = if v2 {
                     let (dx, dy) = big_warp(x, y);
                     (x + dx, y + dy)
@@ -1413,12 +1698,19 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         // the climate at the edge, estimated as the rain and temperature below will be
         // (on the ground before erosion): streams come in only where the land beyond is wet
         let wind0 = if v2 {
-            v2::moisture(&e_grid, &sea, n, kmpp)
+            v2::moisture_qv(
+                &e_grid,
+                &sea,
+                n,
+                kmpp,
+                if v4 { 0.85 } else { 1.0 },
+                r5.as_ref(),
+            )
         } else {
             vec![1.0; nn]
         };
         let fr0 = (!ws.fronts.is_empty())
-            .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).1);
+            .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k, r5.as_ref()).1);
         let runoff = |k: usize| {
             let (x2, y2) = (((k % n) as f64 + 0.5) * kmpp, ((k / n) as f64 + 0.5) * kmpp);
             let e2 = f64::from(e_grid[k]).max(0.0);
@@ -1431,8 +1723,8 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * 2.0,
             );
             let p = match &fr0 {
-                Some(fr) => ws.p0 * reg * (1.0 + 0.5 * e2) * fr[k],
-                None => ws.p0 * reg * (1.0 + 0.5 * e2) * wind0[k] * (1.0 - inland_k * x2 / s),
+                Some(fr) => ws.p0 * reg * alt(e2) * fr[k],
+                None => ws.p0 * reg * alt(e2) * wind0[k] * (1.0 - inland_k * x2 / s),
             };
             let t = ws.t0 + lat * (y2 / s - 0.5) - 6.5 * e2;
             super::global::runoff_m(p, t)
@@ -1477,12 +1769,19 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     };
     if v2 {
         let wind = if ws.fronts.is_empty() {
-            v2::moisture(&e_grid, &sea, n, kmpp)
+            v2::moisture_qv(
+                &e_grid,
+                &sea,
+                n,
+                kmpp,
+                if v4 { 0.85 } else { 1.0 },
+                r5.as_ref(),
+            )
         } else {
-            fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).0
+            fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k, r5.as_ref()).0
         };
         let rain: Vec<f64> = (0..nn)
-            .map(|k| wind[k] * (1.0 + 0.5 * f64::from(e_grid[k]).max(0.0)))
+            .map(|k| wind[k] * alt(f64::from(e_grid[k]).max(0.0)))
             .collect();
         let soft: Vec<f64> = geo_lith.iter().map(|&l| v2::erodibility(l)).collect();
         // their water in the erosion's units (km² × the land's mean rain index)
@@ -1540,13 +1839,20 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     // behind a crest is dry; the air takes moisture back slowly over land, fast over sea.
     // The shadow's length therefore grows with the height of the range. Smoothed across rows.
     let rain_v2 = if v2 {
-        v2::moisture(&e_grid, &sea, n, kmpp)
+        v2::moisture_qv(
+            &e_grid,
+            &sea,
+            n,
+            kmpp,
+            if v4 { 0.85 } else { 1.0 },
+            r5.as_ref(),
+        )
     } else {
         Vec::new()
     };
     // with rain fronts (F): their rain, the drying inland already in
     let rain_f = (v2 && !ws.fronts.is_empty())
-        .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k).1);
+        .then(|| fronts_rain(&ws.fronts, &e_grid, &sea, n, kmpp, inland_k, r5.as_ref()).1);
     for j in 0..n {
         let mut trail: std::collections::VecDeque<f64> = std::collections::VecDeque::new();
         for i in 0..n {
@@ -1569,9 +1875,9 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * 2.0,
             );
             p_grid[k] = if let Some(rf) = &rain_f {
-                (ws.p0 * reg * (1.0 + 0.5 * e2) * rf[k]) as f32
+                (ws.p0 * reg * alt(e2) * rf[k]) as f32
             } else if v2 {
-                (ws.p0 * reg * (1.0 + 0.5 * e2) * rain_v2[k] * (1.0 - inland_k * x2 / s)) as f32
+                (ws.p0 * reg * alt(e2) * rain_v2[k] * (1.0 - inland_k * x2 / s)) as f32
             } else {
                 (ws.p0 * reg * (1.0 + 0.5 * e2) / (1.0 + 0.9 * shadow) * (1.0 - inland_k * x2 / s))
                     as f32
@@ -1669,6 +1975,20 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 est.push((k, radius));
             }
         }
+        // v4: no sea, not even an estuary, past a quarter of the side from a sea side (user)
+        let beyond_quarter = |k: usize| {
+            let (x, y) = (((k % n) as f64 + 0.5) * kmpp, ((k / n) as f64 + 0.5) * kmpp);
+            let d = real_sides
+                .iter()
+                .map(|&b| match b {
+                    SEA_W => x,
+                    SEA_N => y,
+                    SEA_E => s - x,
+                    _ => s - y,
+                })
+                .fold(f64::INFINITY, f64::min);
+            d > 0.25 * s
+        };
         for (k, radius) in est {
             let i9 = (k % n) as i64;
             let j9 = (k / n) as i64;
@@ -1684,7 +2004,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                         continue;
                     }
                     let ka = (ja * n as i64 + ia) as usize;
-                    if f64::from(e_grid[ka]) < 0.15 {
+                    if f64::from(e_grid[ka]) < 0.15 && !(v4 && beyond_quarter(ka)) {
                         sea[ka] = 1;
                         e_grid[ka] = -0.02;
                     }
@@ -1789,6 +2109,12 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     } else {
         (vec![0f32; nn], vec![0f32; nn])
     };
+    // v4: the strike was summed in the turned frame (doubled angles: a quarter turn flips them)
+    if rot % 2 == 1 {
+        for v in strike_c.iter_mut().chain(strike_s.iter_mut()) {
+            *v = -*v;
+        }
+    }
     let (strike, strike_k) = if v2 {
         v2::strike(
             &strike_c, &strike_s, &strike_w, &grain, &grain_k, n, kmpp, sd,
@@ -1972,8 +2298,16 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         acc_t,
         setting,
         volc: vpn,
-        edifices: eds,
-        trend: trend1,
+        // v4: positions and directions back from the turned frame to the map
+        edifices: eds
+            .into_iter()
+            .map(|mut e| {
+                (e.x, e.y) = from_frame(e.x, e.y);
+                e.angle += f64::from(rot) * PI / 2.0;
+                e
+            })
+            .collect(),
+        trend: trend1 + f64::from(rot) * PI / 2.0,
         version: ws.version,
         inflow,
     }
@@ -2689,5 +3023,72 @@ mod fronts_tests {
             );
         }
         assert!(u[0] < 0.02 && u[n - 1] > 0.98);
+    }
+}
+
+#[cfg(test)]
+mod sea_side_tests {
+    use super::*;
+
+    #[test]
+    fn sea_sides_read_from_the_code() {
+        let p = |c: &str| {
+            WorldSettings::parse(&format!("G4_S30_R3_T10_P900_{c}_W1_Acollision_D0.6_Y0.5"))
+        };
+        assert_eq!(p("C0").unwrap().sea_sides, 0);
+        assert_eq!(p("C1").unwrap().sea_sides, SEA_W);
+        assert_eq!(p("CW").unwrap().sea_sides, SEA_W);
+        assert_eq!(p("CNE").unwrap().sea_sides, SEA_N | SEA_E);
+        assert!(p("CNES").unwrap().coast);
+        // never four sides (a world is not an island), no side twice, no other letter
+        for bad in ["CNESW", "CNN", "CX", "C2"] {
+            assert!(p(bad).is_err(), "{bad} should be refused");
+        }
+        // letters need version 4
+        assert!(WorldSettings::parse("G3_S30_R3_T10_P900_CN_W1_Acollision_D0.6_Y0.5").is_err());
+    }
+
+    /// The sea lies only on its sides and reaches at most a quarter of the side inland (user,
+    /// 18 Dec); a land side has no sea along it.
+    #[test]
+    fn sea_stays_within_a_quarter_of_its_sides() {
+        let table = crate::worldgen::biomes::load_default().unwrap();
+        for (c, set) in [("CN", "collision"), ("CES", "subduction"), ("CNWS", "rift")] {
+            let code = format!("G4_S60_R3_T10_P900_{c}_W3_A{set}_D0.6_Y0.5");
+            let ws = WorldSettings::parse(&code).unwrap();
+            let w = generate(&ws, &table);
+            let (n, s) = (w.n, ws.size_km);
+            let mut along = [0usize; 4]; // sea cells on the outer ring of each side: N E S W
+            for k in 0..n * n {
+                if w.sea[k] == 0 {
+                    continue;
+                }
+                let (x, y) = (
+                    ((k % n) as f64 + 0.5) * w.kmpp,
+                    ((k / n) as f64 + 0.5) * w.kmpp,
+                );
+                let d = [(SEA_N, y), (SEA_E, s - x), (SEA_S, s - y), (SEA_W, x)]
+                    .iter()
+                    .filter(|(b, _)| ws.sea_sides & b != 0)
+                    .map(|&(_, d)| d)
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    d <= 0.25 * s + w.kmpp,
+                    "{code}: sea {d:.1} km from its sides"
+                );
+                let (i, j) = (k % n, k / n);
+                for (side, on) in [j == 0, i == n - 1, j == n - 1, i == 0]
+                    .into_iter()
+                    .enumerate()
+                {
+                    along[side] += usize::from(on);
+                }
+            }
+            for (side, b) in [SEA_N, SEA_E, SEA_S, SEA_W].into_iter().enumerate() {
+                if ws.sea_sides & b != 0 {
+                    assert!(along[side] * 2 > n, "{code}: side {side} is mostly land");
+                }
+            }
+        }
     }
 }

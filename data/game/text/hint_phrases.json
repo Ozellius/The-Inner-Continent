@@ -238,7 +238,15 @@
   "phrasing_1": "north",
   "phrasing_2": "south",
   "phrasing_3": "east",
-  "more": "west; up the valley; down the valley; toward the sea; toward the sunset; uphill; across the river",
+  "more": "west; up the valley; down the valley; toward the sea; toward the sunset; uphill; across the river; north-east; north-west; south-east; south-west",
   "status": "draft, hints 1"
+ },
+ {
+  "id": "HP-31",
+  "feature_type": "Cliff (any rock; the map shows no rock colour)",
+  "phrasing_1": "the cliffs",
+  "phrasing_2": "the rock wall",
+  "phrasing_3": "the steep face",
+  "status": "draft, hints 2"
  }
 ]

@@ -40,6 +40,7 @@
 
 pub mod badlands;
 pub mod biomes;
+pub mod cache;
 pub mod climate;
 pub mod coast;
 pub mod cold;
@@ -66,6 +67,7 @@ pub mod savanna;
 pub mod scree;
 pub mod stands;
 pub mod tile;
+pub mod timing;
 pub mod tropical;
 pub mod units;
 pub mod v2;
@@ -77,7 +79,7 @@ pub mod world;
 /// Version of the world generator. Part of every world code (GM3): any change to what the
 /// generator makes raises it, and old versions stay available so old codes rebuild old worlds.
 /// Version 1 is the Atlas v71 port.
-pub const GENERATOR_VERSION: u32 = 3;
+pub const GENERATOR_VERSION: u32 = 5;
 
 /// Runs a piece of world generation so that a failure inside it, in any of its worker threads,
 /// comes back as an error message instead of ending the program (code review, 15 Dec). The

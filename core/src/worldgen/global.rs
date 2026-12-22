@@ -35,6 +35,7 @@ pub enum Fabric {
 }
 
 /// The world at about 100 m.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Global {
     /// The geology model: rock shares, deposits, base level, landform rules (`geology`).
     pub geo: super::geology::Geology,
@@ -294,6 +295,7 @@ fn linear(g: &[f64], n: usize, fx: f64, fy: f64) -> f64 {
 /// Builds the global pass from a world sheet. `seed` is the world seed's stream base (the
 /// sheet's `sd`), so the pass is a pure function of the world code.
 pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
+    let mut tm = super::timing::Steps::new("global");
     let n = ((size_km * 10.0).round() as usize).clamp(10, 2000);
     let gk = size_km / n as f64; // km per global cell
     let nw = w.n;
@@ -395,12 +397,65 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let mut vrav = vec![0f32; nn];
     let mut vrav_post = vec![0f32; nn];
     let mut kf = vec![1f64; nn]; // erodibility factor of the inner ground
+    // how much of the slope relaxing a cell takes: a stratovolcano's or shield's cone holds
+    // its shape (user, 19 Dec: tops that look like volcanoes), less as it ages; its own wear is
+    // its ravines
+    let mut hold = vec![1f64; nn];
     let mut fab_c = vec![0f32; nn];
     let mut fab_s = vec![0f32; nn];
     // volcanoes at their real size (2c-4d, Atlas `EB = E - VH`): the sheet's 1 km shape is
     // taken off and each vent's own body stamped, before the erosion
     let vents = super::volcano::vents(w, sd);
     let reach: Vec<f64> = vents.iter().map(super::volcano::reach).collect();
+    // the ground under each large edifice (user, 19 Dec: tops that look like volcanoes): the
+    // sheet's own erosion has often worn its 1 km volcano down, so the sheet less that volcano
+    // is a pit up to a kilometre deep, and the real body stamped into it stands no higher than
+    // the land around. Under a large edifice the ground is at least a plane fitted to the
+    // sheet's ground around its foot (a, slope in x, slope in y; km)
+    let sheet_ground = |x: f64, y: f64| {
+        let (fx, fy) = (x / w.kmpp - 0.5, y / w.kmpp - 0.5);
+        cubic(&w.e, nw, fx, fy) - cubic(&w.vh, nw, fx, fy)
+    };
+    let planes: Vec<Option<[f64; 3]>> = vents
+        .iter()
+        .map(|v| {
+            if !super::volcano::is_large(v) {
+                return None;
+            }
+            let side = nw as f64 * w.kmpp;
+            let pts: Vec<(f64, f64, f64)> = (0..24)
+                .map(|t| f64::from(t) * std::f64::consts::TAU / 24.0)
+                .map(|t| (v.x + 1.15 * v.r * cos(t), v.y + 1.15 * v.r * sin(t)))
+                .filter(|&(x, y)| x > 0.0 && y > 0.0 && x < side && y < side)
+                .map(|(x, y)| (x - v.x, y - v.y, sheet_ground(x, y).max(0.0)))
+                .collect();
+            if pts.len() < 8 {
+                return None;
+            }
+            // least squares z = a + b dx + c dy
+            let m = pts.len() as f64;
+            let (sx, sy, sz) = pts
+                .iter()
+                .fold((0.0, 0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1, a.2 + p.2));
+            let (mx, my, mz) = (sx / m, sy / m, sz / m);
+            let (mut sxx, mut syy, mut sxy, mut sxz, mut syz) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            for p in &pts {
+                let (dx, dy, dz) = (p.0 - mx, p.1 - my, p.2 - mz);
+                sxx += dx * dx;
+                syy += dy * dy;
+                sxy += dx * dy;
+                sxz += dx * dz;
+                syz += dy * dz;
+            }
+            let det = sxx * syy - sxy * sxy;
+            let (b, c) = if det.abs() > 1e-9 {
+                ((sxz * syy - syz * sxy) / det, (syz * sxx - sxz * sxy) / det)
+            } else {
+                (0.0, 0.0)
+            };
+            Some([mz - b * mx - c * my, b, c])
+        })
+        .collect();
     for j in 0..n {
         for i in 0..n {
             let k = j * n + i;
@@ -420,7 +475,21 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                 let ground = |ax: f64, ay: f64| cubic(&w.e, nw, ax, ay) - cubic(&w.vh, nw, ax, ay);
                 let b = ground(fx + wx * ws, fy + wy * ws);
                 // the coast stays where the sheet put it
-                if b > 0.0 { b } else { ground(fx, fy) }
+                let mut b = if b > 0.0 { b } else { ground(fx, fy) };
+                // no pit under a large edifice: at least its foot's plane, fading out at its
+                // foot
+                for (v, pl) in vents.iter().zip(&planes) {
+                    if let Some([a, bx, by]) = *pl {
+                        let u = ((x - v.x).hypot(y - v.y)) / v.r;
+                        if u < 1.15 {
+                            let floor = a + bx * (x - v.x) + by * (y - v.y);
+                            if b < floor {
+                                b += (floor - b) * smoothc(1.15, 0.85, u);
+                            }
+                        }
+                    }
+                }
+                b
             };
             // (large edifices before the erosion, small vents and calderas after it)
             let (mut vbody, mut vbody_pre, mut rav_pre) = (0.0, 0.0, 0.0);
@@ -431,6 +500,11 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                     vbody += hh;
                     if super::volcano::is_large(v) {
                         vbody_pre += hh;
+                        let keep = [0.1, 0.2, 0.45][v.age.min(2)];
+                        // (the upper cone only: lower down, the ground beneath shows through
+                        // and must keep weathering, or it stands up in cliffs)
+                        let up = smoothc(0.3, 0.6, hh / v.h.max(1e-6));
+                        hold[k] = hold[k].min(1.0 - (1.0 - keep) * up);
                     }
                     near = true;
                 }
@@ -557,6 +631,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
 
+    tm.tick("sheet read and relief");
     // rock contacts follow the ground (geology model, user 6 Dec): where soft basin beds meet a
     // harder rock within about 800 m, the harder rock holds the high ground and the soft beds
     // fill the low ground, so the contact runs along the foot of the high ground instead of
@@ -671,6 +746,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let folds = super::midmtn::build(
         &mut e, &sea, &mut lith, &lake_hint, &p, &t, &t_at, n, gk, sd,
     );
+    tm.tick("rock contacts, entries, folds");
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
@@ -683,6 +759,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         iters: Some(12),
         min_area: 0.3,
         diffuse_steps: 4,
+        hold: Some(&hold),
     };
     v2::erode(
         &mut e,
@@ -741,6 +818,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = (ek + wgt * (ek.min(ext) - ek)).max(0.002) as f32;
         }
     }
+    tm.tick("erosion");
     // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
     let mut glac = vec![0f32; nn];
     let ice_lakes = super::glacial::carve(
@@ -757,6 +835,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     }
     super::midmtn::drain(&folds, &mut e, &sea, n, gk, sd);
 
+    tm.tick("old ice, vents");
     // lakes
     let fz = priority_flood(&e, &sea, n);
     let flooded: Vec<bool> = (0..nn).map(|k| sea[k] == 0 && fz[k] > e[k]).collect();
@@ -840,6 +919,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
 
+    tm.tick("lakes");
     // drainage: receivers on the filled surface, area and discharge summed downhill
     let fz = priority_flood(&e, &sea, n);
     let mut order: Vec<usize> = (0..nn).collect();
@@ -1041,6 +1121,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             })
             .collect()
     };
+    tm.tick("drainage and flow");
     // lava flows of the young vents, traced on the final surface
     let flows = super::volcano::flows(
         &vents,
@@ -1056,6 +1137,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let geo = super::geology::Geology::build(
         n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &q, &vents,
     );
+    tm.tick("lava, geology");
     let mut g = Global {
         geo,
         units: super::units::Units::default(),

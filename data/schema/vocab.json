@@ -41,7 +41,7 @@
     ]
   },
   "placeholders": {
-    "source": ".claude/rules/writing.md; {day} is a journal generator slot in the design (JG)",
+    "source": ".claude/rules/writing.md; {day} is a journal generator slot in the design (JG); {WAY} and the route parts {S1} {S2} {S3} {END} are the walk read from a team's route (LP7e, PL10a)",
     "values": [
       "place",
       "species",
@@ -52,7 +52,12 @@
       "F2",
       "TIME",
       "DIR",
-      "SENDER"
+      "SENDER",
+      "WAY",
+      "S1",
+      "S2",
+      "S3",
+      "END"
     ]
   },
   "registers": {

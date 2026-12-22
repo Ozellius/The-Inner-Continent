@@ -49,6 +49,7 @@ const BOX: usize = 15;
 /// star dunes near its ceiling (0.28).
 pub const SLIP: [f64; 6] = [0.1, 0.11, 0.18, 0.24, 1.0, 0.16];
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Dry {
     /// 100 m fields: duneK and sand supply, 0 to 1.
     dk: Vec<f32>,
@@ -64,6 +65,13 @@ pub struct Dry {
     cdep: Vec<f32>,
     /// How far a 100 m cell lies inside wide country of soft beds alone, 0 to 1.
     steps: Vec<f32>,
+    /// Dune climate and ground (user, 20 Dec; values Proposed): `clim` 0 to 1, warmth × broad
+    /// low ground, scales the sand fields and the dune heights; `mob` 0 to 1, how mobile the
+    /// sand is (wind strength × dryness): active bare dunes high, fixed grassy dunes low.
+    #[serde(default)]
+    clim: Vec<f32>,
+    #[serde(default)]
+    mob: Vec<f32>,
 }
 
 /// What the dry lands give one point.
@@ -78,6 +86,9 @@ pub struct DAt {
     /// The dune type that weighs most here, and the wind direction (rad, the way it blows).
     pub kind: usize,
     pub wind: f64,
+    /// Bare moving sand here (true) or a dune held by plants (false): active dunes are bare
+    /// all over, half-active ones on their crests only, fixed ones nowhere.
+    pub bare: bool,
 }
 
 impl Dry {
@@ -92,7 +103,22 @@ impl Dry {
             sd: 0.0,
             cdep: Vec::new(),
             steps: Vec::new(),
+            clim: Vec::new(),
+            mob: Vec::new(),
         }
+    }
+
+    /// Dune climate (`clim`) and sand mobility (`mob`) at a point, 0 to 1 each.
+    pub fn climate(&self, g: &Global, x: f64, y: f64) -> (f64, f64) {
+        if self.clim.is_empty() {
+            return (1.0, 1.0);
+        }
+        let gk = g.m / 1000.0;
+        let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+        (
+            cubic(&self.clim, g.n, fx, fy).clamp(0.0, 1.0),
+            cubic(&self.mob, g.n, fx, fy).clamp(0.0, 1.0),
+        )
     }
 
     /// duneK and sand supply at a point.
@@ -626,6 +652,21 @@ pub fn build(g: &Global, sd: f64) -> Dry {
         .map(|k| if g.sea[k] == 0 { g.p[k] } else { 0.0 })
         .collect();
     let (land, rain) = (blur(&landf), blur(&rain));
+    // the ground's mean temperature (the sheet's, 6.5 °C per km above its ground)
+    let temp: Vec<f32> = (0..nn)
+        .map(|k| {
+            if g.sea[k] == 0 {
+                g.t[k] - 6.5 * (g.e[k].max(0.0) - g.t_at[k])
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    let temp = blur(&temp);
+    // the height range within about 3 km, and the ground's height against its surroundings
+    // within about 5 km (a sheltered basin lies below them)
+    let rel3 = blur(&range_box(&g.e, n, 15));
+    let mean5 = box_mean(&g.e, n, 50);
     let (cr, li, so) = (
         blur(&ind(v2::CRYSTALLINE)),
         blur(&ind(v2::LIMESTONE)),
@@ -637,6 +678,8 @@ pub fn build(g: &Global, sd: f64) -> Dry {
     d.sand = vec![0f32; nn];
     d.mesa = vec![0f32; nn];
     d.spc = vec![0.05f32; nn];
+    d.clim = vec![0f32; nn];
+    d.mob = vec![0f32; nn];
     d.steps = {
         let share: Vec<f32> = (0..nn).map(|k| so[k] / land[k].max(0.01)).collect();
         blur(&share)
@@ -672,9 +715,35 @@ pub fn build(g: &Global, sd: f64) -> Dry {
         }
         let p = f64::from(rain[k]) / l;
         let sh = (f64::from(so[k]) + 0.4 * f64::from(li[k]) + 0.2 * f64::from(cr[k])) / l;
-        let dk = smoothc(260.0, 110.0, p) * sh;
+        // dune climate (user, 20 Dec; values Proposed): sand seas want warm, broad low ground.
+        // Warmth: full from about 15 °C, half at 8 °C, none at 0 °C, but for a rare cold field
+        // (an oddity: a slow noise picks about one place in twenty-five); broad ground: full
+        // under 150 m of height range within 3 km, none over 450 m. Within today's dry belt.
+        let (cx, cy) = (
+            ((k % n) as f64 + 0.5) * g.m / 1000.0,
+            ((k / n) as f64 + 0.5) * g.m / 1000.0,
+        );
+        let tc = f64::from(temp[k]) / l;
+        let odd = smoothc(0.7, 0.78, fbm(cx / 30.0, cy / 30.0, sd + 3570.0, 3));
+        let warm = smoothc(0.0, 15.0, tc).max(0.5 * odd);
+        let rel_m = f64::from(rel3[k]) * 1000.0;
+        let clim = warm * smoothc(450.0, 150.0, rel_m);
+        let dk = smoothc(260.0, 110.0, p) * sh * clim;
         d.dk[k] = dk as f32;
         d.sand[k] = (dk * (0.6 + 0.8 * smoothc(200.0, 60.0, p))).clamp(0.0, 1.0) as f32;
+        d.clim[k] = clim as f32;
+        // sand mobility = wind × dryness (Proposed). The wind: a slow regional strength,
+        // stronger over open flat ground, weaker in a basin sheltered below its surroundings.
+        // Dryness against the warmth (a desert limit of about 10 mm per °C + 70 mm): plants
+        // hold the sand where the year is wet for its warmth; frost holds it too.
+        let base = 0.25 + 0.9 * fbm(cx / 25.0, cy / 25.0, sd + 3571.0, 3);
+        let open = smoothc(300.0, 60.0, rel_m);
+        let below = f64::from(mean5[k]) - f64::from(g.e[k]).max(0.0);
+        let shelter = smoothc(0.03, 0.25, below);
+        let wind = (base + 0.2 * open - 0.35 * shelter - 0.1).clamp(0.0, 1.0);
+        let desert_p = (10.0 * tc + 70.0).max(50.0);
+        let dry = smoothc(1.4, 0.5, p / desert_p);
+        d.mob[k] = (wind * dry * (0.5 + 0.5 * warm)).clamp(0.0, 1.0) as f32;
         // mesas (Atlas ~3195): mesaK = (soft + limestone) × smooth(600, 300, rain) ×
         // smooth(80, 250, relief m), on above 0.08; beds every relief / 4, 25 to 90 m
         let rel = f64::from(g.relief[k]) * 1000.0;
@@ -705,6 +774,42 @@ pub fn build(g: &Global, sd: f64) -> Dry {
     d.hgt = [45.0, 14.0, 90.0, 110.0, 12.0, 24.0];
     d.cdep = canyon_cut(&d, g);
     d
+}
+
+/// The height range (max − min) within `r` cells on each side, per cell (separable).
+fn range_box(e: &[f32], n: usize, r: usize) -> Vec<f32> {
+    let pass = |v: &[f32], rows: bool, f: fn(f32, f32) -> f32| -> Vec<f32> {
+        let mut out = vec![0f32; n * n];
+        for a in 0..n {
+            for b in 0..n {
+                let (lo, hi) = (b.saturating_sub(r), (b + r).min(n - 1));
+                let mut m = if rows { v[a * n + lo] } else { v[lo * n + a] };
+                for t in lo..=hi {
+                    m = f(m, if rows { v[a * n + t] } else { v[t * n + a] });
+                }
+                if rows {
+                    out[a * n + b] = m;
+                } else {
+                    out[b * n + a] = m;
+                }
+            }
+        }
+        out
+    };
+    let e0: Vec<f32> = e.iter().map(|v| v.max(0.0)).collect();
+    let hi = pass(&pass(&e0, true, f32::max), false, f32::max);
+    let lo = pass(&pass(&e0, true, f32::min), false, f32::min);
+    hi.iter().zip(&lo).map(|(a, b)| a - b).collect()
+}
+
+/// The mean height within `r` cells on each side (separable running sums).
+fn box_mean(e: &[f32], n: usize, r: usize) -> Vec<f32> {
+    let e0: Vec<f64> = e.iter().map(|v| f64::from(v.max(0.0))).collect();
+    let a = v2::blur_axis(&e0, n, r, true);
+    v2::blur_axis(&a, n, r, false)
+        .iter()
+        .map(|&v| v as f32)
+        .collect()
 }
 
 /// How deep canyons have cut at each 100 m cell, km (canyon rework, user 6 Dec: canyons too
@@ -963,8 +1068,10 @@ fn barchans(
         }
         // and on sand or at its edge, never alone in grass or scrub (user, 17 Dec)
         let gk = g.m / 1000.0;
-        let rain = super::cover::lin(&g.p, g.n, bx / gk - 0.5, by / gk - 0.5);
-        if rain > super::cover::sand_rain(bx, by, d.sd) {
+        let li = |v: &[f32]| super::cover::lin(v, g.n, bx / gk - 0.5, by / gk - 0.5);
+        let rain = li(&g.p);
+        let tb = li(&g.t) - 6.5 * (li(&g.e).max(0.0) - li(&g.t_at));
+        if rain > super::cover::sand_rain_t(bx, by, d.sd, tb) {
             return None;
         }
         // none in a stream's way: the crescent stays clear of the stream line
@@ -1044,7 +1151,15 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
     };
     let sl = slope(x, y);
     let wn = d.winds(x, y);
-    let w = weights(sand, wn);
+    let mut w = weights(sand, wn);
+    // dune climate and mobility (user, 20 Dec): lone barchans walk only where the sand moves
+    // freely; fixed dunes stand lower, worn round under their plants
+    let (clim, mob) = d.climate(g, x, y);
+    // (and in warm country: a cool desert's thin sand lies as sheets and streaks, not as
+    // crescents walking a plain)
+    w[BARCHAN] *= smoothc(0.35, 0.55, mob) * smoothc(0.5, 0.85, clim);
+    let fixed = smoothc(0.45, 0.2, mob);
+    let hk = (0.3 + 0.7 * clim) * (1.0 - 0.35 * fixed);
     let wind = d.wind(x, y);
     // sand supply (Atlas `supply`): patchy at 1.2 to 1.5 km
     let pat = 1.5 * fbm(x / 1.5, y / 1.2, d.sd + 1404.0, 3) - 0.2;
@@ -1100,7 +1215,8 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
         if w[t] < 0.02 {
             continue;
         }
-        let amp = d.hgt[t] * (0.7 + 0.6 * fbm(x / 18.0, y / 18.0, d.sd + 1405.0 + t as f64, 2));
+        let amp =
+            hk * d.hgt[t] * (0.7 + 0.6 * fbm(x / 18.0, y / 18.0, d.sd + 1405.0 + t as f64, 2));
         if t == BARCHAN {
             let z = w[t] * amp * barchans(d, g, net, x, y, &slope);
             h += z;
@@ -1135,12 +1251,19 @@ pub fn at(d: &Dry, g: &Global, net: &Network, x: f64, y: f64, rock: u8) -> DAt {
     // already ended; drainage lines with no stream are left, dunes dam them (that is how pans
     // form between dunes)
     let keep = smoothc(0.0, 0.5, corridor);
+    // bare sand or plants (Proposed): active dunes (mobility over about 0.55) are bare all
+    // over; half-active ones bare on their upper parts, plants in the hollows between; fixed
+    // ones (under about 0.25) held by plants all over. The line wavers at about 250 m.
+    let crest = (shape / (0.8 * hmax * hk).max(1.0)).clamp(0.0, 1.0);
+    let wav = 0.1 * (fbm(x / 0.25, y / 0.25, d.sd + 3572.0, 3) - 0.5);
+    let bare = mob + 0.35 * (crest - 0.5) + wav > 0.4;
     DAt {
         add: h / 1000.0 * keep,
         dune: h * keep,
         raw: shape,
         kind,
         wind,
+        bare,
     }
 }
 

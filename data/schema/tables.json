@@ -102,15 +102,21 @@
     "team_hints": {
       "source": "data/source/text/team_hints.csv", "out": "text/team_hints.json",
       "id": "Page ID", "id_pattern": "^LT-\\d{2}-\\d$",
-      "columns": ["Page ID", "Page by", "Hint (slots: {F1} {F2} rarest features in the member's wording, {TIME} walking time, {DIR} direction)", "Fallback hint (LP7e, follows the way)", "Team's own name (LP7c, PN6)", "Status"],
+      "columns": ["Page ID", "Page by", "Hint (slots: {F1} {F2} rarest features in the member's wording, {TIME} walking time, {DIR} direction)", "Fallback hint (LP7e, follows the way)", "Team's own name (LP7c, PN6)", "Fallback with the way (LP7e, {WAY} the walk read from the route)", "Status"],
       "refs": [{"column": "Page ID", "to": ["teams"]}],
-      "text": ["Hint (slots: {F1} {F2} rarest features in the member's wording, {TIME} walking time, {DIR} direction)", "Fallback hint (LP7e, follows the way)"]
+      "text": ["Hint (slots: {F1} {F2} rarest features in the member's wording, {TIME} walking time, {DIR} direction)", "Fallback hint (LP7e, follows the way)", "Fallback with the way (LP7e, {WAY} the walk read from the route)"]
     },
     "hint_phrases": {
       "source": "data/source/text/hint_phrases.csv", "out": "text/hint_phrases.json",
       "id": "ID", "id_pattern": "^HP-\\d{2}$",
       "columns": ["ID", "Feature type (LP7a)", "Phrasing 1", "Phrasing 2", "Phrasing 3", "More (TIME, DIR only)", "Status"],
       "text": ["Phrasing 1", "Phrasing 2", "Phrasing 3", "More (TIME, DIR only)"]
+    },
+    "route_phrases": {
+      "source": "data/source/text/route_phrases.csv", "out": "text/route_phrases.json",
+      "id": "ID", "id_pattern": "^R[PEW]-\\d{2}$",
+      "columns": ["ID", "Kind", "Read from the route", "Phrasing 1", "Phrasing 2", "Phrasing 3", "Status"],
+      "text": ["Phrasing 1", "Phrasing 2", "Phrasing 3"]
     },
     "remains": {
       "source": "data/source/text/remains.csv", "out": "text/remains.json",

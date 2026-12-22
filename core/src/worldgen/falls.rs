@@ -17,7 +17,7 @@ pub const FALL_MIN: f64 = 12.0;
 /// Two falls closer than this (km, lip to lip) keep only the taller.
 pub const FALL_GAP: f64 = 0.15;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Plunge,
     Tiered,
