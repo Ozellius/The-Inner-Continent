@@ -944,13 +944,14 @@ pub fn cell_stage(
                         // a little under the old level (user, 14 Dec: no open lakes at 200 mm;
                         // seasonal lakes are for later)
                         if g.lake_dry[own_k] != 0 {
-                            // a stream that ran through the lake still crosses the pan
+                            // a river that runs all year still crosses the pan; the washes end at
+                            // its edge, their floods spread out and dry (user, 22 Dec)
                             let (ti, tj) = (cx / CELLS, cy / CELLS);
                             if let Some((d, _, w, f, _)) = nearest_channel(net, ti, tj, x, y, false)
+                                && f >= 1.0
                                 && d <= (w / 2000.0).max(0.0145)
                             {
-                                let wt = if f < 1.0 { SEASONAL } else { STREAM };
-                                return plain(f64::from(own) - 0.0008, wt, rock);
+                                return plain(f64::from(own) - 0.0008, STREAM, rock);
                             }
                             let mut c = plain(f64::from(own) - 0.0005, DRY, rock);
                             c.pan = true;
@@ -1334,7 +1335,7 @@ pub fn cell_stage(
         },
         // (a slip face only on bare moving sand: plants round a fixed dune off)
         slip: if water == DRY && !ms.table && da.dune >= 0.5 {
-            u8::from(da.bare && super::dry::slip(&lf.dry, g, net, x, y, rock))
+            u8::from(da.bare && super::dry::slip(&lf.dry, g, net, x, y, rock, &da))
                 + 2 * (da.kind as u8 + 1)
         } else {
             0
@@ -1877,8 +1878,9 @@ mod tests {
                     continue;
                 }
                 let o = at(p.x, p.y);
+                // (a seasonal wash ends at a salt pan's edge, on purpose: user, 22 Dec)
                 assert!(
-                    o.water != DRY,
+                    o.water != DRY || (o.pan && p.f < 1.0),
                     "{DRY_CODE}: stream dry at ({:.3}, {:.3}) among dunes",
                     p.x,
                     p.y

@@ -1,7 +1,7 @@
 //! The 20 m cells of a square of tiles, as the map drawing reads them (the files `worldgen
-//! tiles` writes), made in memory on all cores. A copy of `worldgen::dump::write_tiles` kept
+//! tiles` writes), made in memory on all cores. Kept
 //! outside the generator's folder, so work on it does not change the terrain stamp (the bakes
-//! stay valid); the same bytes, file for file.
+//! stay valid).
 
 use std::collections::BTreeMap;
 use std::path::Path;

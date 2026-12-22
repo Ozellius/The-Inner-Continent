@@ -99,6 +99,11 @@ pub struct Global {
     pub fold_t: Vec<f32>,
     /// How far the folded bed's rim is a cliff (1) rather than a collapsed slope (0).
     pub fold_c: Vec<f32>,
+    /// How much the ground is a raised soft plateau at a mountain's foot, 0 to 1 (G7; empty
+    /// before): cut by ravines at 20 m.
+    pub apron: Vec<f32>,
+    /// The crests of the big hogbacks (G7), world km.
+    pub crests: Vec<Vec<[f64; 2]>>,
     /// How far the rock beds lie flat, in mesas rather than tilted or folded (0 to 1).
     pub flat: Vec<f32>,
     /// Distance (km) to the nearest real crystalline massif's front (midmtn `Folds::front`).
@@ -290,6 +295,59 @@ fn linear(g: &[f64], n: usize, fx: f64, fy: f64) -> f64 {
     let a = g[y0 * n + x0] * (1.0 - tx) + g[y0 * n + x1] * tx;
     let b = g[y1 * n + x0] * (1.0 - tx) + g[y1 * n + x1] * tx;
     a * (1.0 - ty) + b * ty
+}
+
+/// Dry basin floors slope gently to their outlet (user, 22 Dec: parallel straight washes). The
+/// erosion leaves a filled hollow dead level, so its washes ran side by side or at exact 45°.
+/// The sediment is laid again from the outlet up: every level cell stands a little above the
+/// one it drains to, by a slope that varies by place, so the washes wander, join and part
+/// around low swells as on a real alluvial floor. Dry country only (full under 250 mm, none
+/// from 600); only raised, so no hollow is made. Lakes keep their level.
+fn basin_floors(e: &mut [f32], sea: &[u8], lake: &[u8], p: &[f32], n: usize, gk: f64, sd: f64) {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let nn = n * n;
+    if !(0..nn).any(|k| sea[k] == 0 && p[k] < 600.0) {
+        return;
+    }
+    // heights are positive on land, so their bits sort as they do
+    let key = |v: f32| v.max(0.0).to_bits();
+    let mut done = vec![false; nn];
+    let mut heap = BinaryHeap::new();
+    for k in 0..nn {
+        let (i, j) = (k % n, k / n);
+        if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
+            done[k] = true;
+            heap.push(Reverse((key(e[k]), k)));
+        }
+    }
+    while let Some(Reverse((_, k))) = heap.pop() {
+        let (i, j) = ((k % n) as i64, (k / n) as i64);
+        for (di, dj) in v2::NEIGH {
+            let (a, b) = (i + di, j + dj);
+            if a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
+                continue;
+            }
+            let q = b as usize * n + a as usize;
+            if done[q] {
+                continue;
+            }
+            done[q] = true;
+            let dry = smoothc(600.0, 250.0, f64::from(p[q]));
+            if dry > 0.0 && lake[q] == 0 {
+                let step = if di != 0 && dj != 0 { 1.414 * gk } else { gk };
+                let (x, y) = ((a as f64 + 0.5) * gk, (b as f64 + 0.5) * gk);
+                // by place, at 2.5 km and 400 m
+                let v = 0.6 * fbm(x / 2.5, y / 2.5, sd + 3600.0, 3)
+                    + 0.4 * fbm(x / 0.4, y / 0.4, sd + 3601.0, 2);
+                let v = smoothc(0.35, 0.65, v);
+                // 0.3 to 4 m per km
+                let up = f64::from(e[k].max(0.0)) + dry * (0.0003 + 0.0037 * v) * step;
+                e[q] = e[q].max(up as f32);
+            }
+            heap.push(Reverse((key(e[q]), q)));
+        }
+    }
 }
 
 /// Builds the global pass from a world sheet. `seed` is the world seed's stream base (the
@@ -746,13 +804,34 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let folds = super::midmtn::build(
         &mut e, &sea, &mut lith, &lake_hint, &p, &t, &t_at, n, gk, sd,
     );
+    // mountain edges (G7, user 22 Dec): what a range leaves around it
+    let foot = (w.version >= 7).then(|| {
+        super::foothills::build(
+            &mut e,
+            &mut lith,
+            &super::foothills::Land {
+                sea: &sea,
+                lake_hint: &lake_hint,
+                fold_k: &folds.k,
+                inflow: &inflow.iter().map(|&(k, a, _)| (k, a)).collect::<Vec<_>>(),
+                n,
+                gk,
+                sd,
+            },
+        )
+    });
     tm.tick("rock contacts, entries, folds");
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
         .collect();
     let soft: Vec<f64> = (0..nn)
-        .map(|k| v2::erodibility(lith[k]) * kf[k] * folds.hard[k])
+        .map(|k| {
+            v2::erodibility(lith[k])
+                * kf[k]
+                * folds.hard[k]
+                * foot.as_ref().map_or(1.0, |f| f.hard[k])
+        })
         .collect();
     // channels start once about 0.3 km² drains in; between them, slopes smooth out
     let opts = v2::ErodeOpts {
@@ -918,6 +997,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = fz[k];
         }
     }
+    basin_floors(&mut e, &sea, &lake, &p, n, gk, sd);
 
     tm.tick("lakes");
     // drainage: receivers on the filled surface, area and discharge summed downhill
@@ -1138,6 +1218,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &q, &vents,
     );
     tm.tick("lava, geology");
+    let (apron, crests) = foot.map_or_else(Default::default, |f| (f.apron, f.crests));
     let mut g = Global {
         geo,
         units: super::units::Units::default(),
@@ -1173,6 +1254,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         fold_hb: folds.hb,
         fold_t: folds.t,
         fold_c: folds.c,
+        apron,
+        crests,
         flat: folds.flat,
         front: folds.front,
         glac,

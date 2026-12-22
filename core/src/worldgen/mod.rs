@@ -50,6 +50,7 @@ pub mod dissect;
 pub mod dry;
 pub mod dump;
 pub mod falls;
+pub mod foothills;
 pub mod fronts;
 pub mod geology;
 pub mod glacial;
@@ -79,7 +80,7 @@ pub mod world;
 /// Version of the world generator. Part of every world code (GM3): any change to what the
 /// generator makes raises it, and old versions stay available so old codes rebuild old worlds.
 /// Version 1 is the Atlas v71 port.
-pub const GENERATOR_VERSION: u32 = 6;
+pub const GENERATOR_VERSION: u32 = 7;
 
 /// Runs a piece of world generation so that a failure inside it, in any of its worker threads,
 /// comes back as an error message instead of ending the program (code review, 15 Dec). The

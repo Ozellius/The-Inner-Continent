@@ -13,6 +13,7 @@
 //! tiles join without seams.
 
 use super::cover::lin;
+use super::detail::par_fill;
 use super::global::{Global, cubic};
 use super::js::smoothc;
 use super::noise::fbm;
@@ -49,14 +50,13 @@ const WIN: usize = 60;
 fn blur5(v: &[f64], nx: usize, ny: usize, passes: usize) -> Vec<f64> {
     let mut a = v.to_vec();
     for _ in 0..passes {
-        let mut b = a.clone();
-        for j in 1..ny - 1 {
-            for i in 1..nx - 1 {
-                let k = j * nx + i;
-                b[k] = (4.0 * a[k] + a[k - 1] + a[k + 1] + a[k - nx] + a[k + nx]) / 8.0;
+        a = par_fill(a.len(), |k| {
+            let (i, j) = (k % nx, k / nx);
+            if i == 0 || j == 0 || i == nx - 1 || j == ny - 1 {
+                return a[k];
             }
-        }
-        a = b;
+            (4.0 * a[k] + a[k - 1] + a[k + 1] + a[k - nx] + a[k + nx]) / 8.0
+        });
     }
     a
 }
@@ -360,15 +360,13 @@ pub fn build(
     // low, soft coasts (the coast step's beach and lagoon styles): lagoon marsh and the coastal
     // swamp only there, never by sea cliffs (user, 7 Dec), and only on low ground
     let styles = super::coast::styles(g, sd0);
-    let soft: Vec<bool> = (0..n)
-        .map(|k| {
-            let (x, y) = pos(k);
-            matches!(
-                styles.at(g, x, y).0,
-                super::coast::BEACH | super::coast::LAGOON
-            )
-        })
-        .collect();
+    let soft: Vec<bool> = par_fill(n, |k| {
+        let (x, y) = pos(k);
+        matches!(
+            styles.at(g, x, y).0,
+            super::coast::BEACH | super::coast::LAGOON
+        )
+    });
     tm.tick("coast styles");
     // the wet ground (Atlas Wg)
     let dbg = std::env::var("WET_DBG").is_ok();
@@ -424,6 +422,15 @@ pub fn build(
         } else {
             clim
         };
+        // multi-convex rainforest country has its swampy creek floors instead (Atlas: no
+        // wetland block where the jungle swamps are)
+        let jungle = super::tropical::k(g, x, y) > super::tropical::K_MIN;
+        // too steep, too dry or frozen: never wet, whatever the noises below say
+        let base = flat * clim;
+        let thaw = smoothc(-6.0, -2.0, t);
+        if !dbg && (base <= 0.0 || thaw <= 0.0) {
+            return ((p, t), 0.0, true, jungle, 0u8);
+        }
         let (q50, q08, _, _) = quant.at(x, y);
         // (its edge wavers by about 1.5 m, so on near-flat ground it wanders in patches)
         let low_r = smoothc(
@@ -453,16 +460,12 @@ pub fn build(
         } else {
             0u8
         };
-        let wgk = flat
-            * clim
+        let wgk = base
             * (0.3 + (0.28 + 0.2 * smoothc(600.0, 1200.0, p)) * smoothc(70.0, 25.0, relief))
                 .max(near_w)
                 .max(hol)
                 .max(0.85 * low_r)
-            * smoothc(-6.0, -2.0, t);
-        // multi-convex rainforest country has its swampy creek floors instead (Atlas: no
-        // wetland block where the jungle swamps are)
-        let jungle = super::tropical::k(g, x, y) > super::tropical::K_MIN;
+            * thaw;
         ((p, t), wgk, true, jungle, st)
     });
     let mut st = [0usize; 5];
@@ -767,13 +770,10 @@ fn tidal_creeks(
             (cy0 + k / nx) as f64 * CELL_KM + CELL_KM / 2.0,
         )
     };
-    let fz: Vec<f64> = (0..n)
-        .map(|k| {
-            let (x, y) = pos(k);
-            f64::from(cells[k].e)
-                + 0.0025 * (fbm(x * PX / 22.0, y * PX / 22.0, sd + 166.0, 3) - 0.5)
-        })
-        .collect();
+    let fz: Vec<f64> = par_fill(n, |k| {
+        let (x, y) = pos(k);
+        f64::from(cells[k].e) + 0.0025 * (fbm(x * PX / 22.0, y * PX / 22.0, sd + 166.0, 3) - 0.5)
+    });
     let out: Vec<u8> = (0..n)
         .map(|k| {
             let (i, j) = (k % nx, k / nx);

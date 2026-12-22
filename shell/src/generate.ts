@@ -223,6 +223,13 @@ function check(d: GenDeps, code: string): Promise<{ ok: boolean; code?: string; 
   });
 }
 
+/** A world code from the page, safe to use as a folder name (never a path out of the folder). */
+function safeCode(code: unknown): string {
+  const c = String(code);
+  if (!/^[\w.+-]{1,400}$/.test(c) || c.includes("..")) throw new Error("bad world code");
+  return c;
+}
+
 let previewN = 0;
 
 export function registerGenerate(d: GenDeps): void {
@@ -295,10 +302,10 @@ export function registerGenerate(d: GenDeps): void {
     if (i >= 0) jobs.splice(i, 1);
     send(d);
   });
-  ipcMain.handle("gen:size", (_e, code: unknown) => worldBytes(d, String(code)));
+  ipcMain.handle("gen:size", (_e, code: unknown) => worldBytes(d, safeCode(code)));
   // a world made in the sandbox, gone with its bake and index (test worlds are kept)
   ipcMain.handle("gen:delete", (_e, code: unknown) => {
-    const c = String(code);
+    const c = safeCode(code);
     const f = path.join(d.sandbox, c, "world.json");
     if (!fs.existsSync(f)) throw new Error("unknown world");
     const w = JSON.parse(fs.readFileSync(f, "utf-8")) as { made?: boolean };

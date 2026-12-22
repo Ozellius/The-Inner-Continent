@@ -11,7 +11,7 @@
 //!
 //! Every choice reads the ground as it was before any cone, at world cells, so sheets agree.
 
-use super::detail::par_cells;
+use super::detail::{par_cells, par_map};
 use super::global::{Global, cubic};
 use super::js::{atan2, cos, hypot, sin, smoothc};
 use super::noise::{fbm, h2};
@@ -195,10 +195,12 @@ pub fn build(g: &Global, cells: &mut [CellOut], blk: super::detail::Area, sd: f6
         )
     });
     // laid on the ground as it was: the highest cone, the deepest groove
-    let mut up = e0.clone();
-    let mut cut = vec![0f64; e0.len()];
-    for tries in found.into_iter().flatten() {
-        for c in tries {
+    // (which of a spot's cones fits, and the ground it covers: on all cores, each spot reads
+    // only the ground as it was)
+    let found: Vec<Vec<Cone>> = found.into_iter().flatten().collect();
+    #[allow(clippy::type_complexity)]
+    let fits: Vec<Option<(usize, Vec<(usize, f64, bool)>)>> = par_map(&found, |tries| {
+        for (which, c) in tries.iter().enumerate() {
             let (ci, cj) = (
                 (c.x / CELL_KM) as i64 - cx0 as i64,
                 (c.y / CELL_KM) as i64 - cy0 as i64,
@@ -277,6 +279,15 @@ pub fn build(g: &Global, cells: &mut [CellOut], blk: super::detail::Area, sd: f6
             if stands < 12 || !over_ok || most > 0.08 {
                 continue;
             }
+            return Some((which, laid));
+        }
+        None
+    });
+    let mut up = e0.clone();
+    let mut cut = vec![0f64; e0.len()];
+    for (tries, fit) in found.iter().zip(fits) {
+        if let Some((which, laid)) = fit {
+            let c = &tries[which];
             for (k, raised, stones) in laid {
                 up[k] = up[k].max(raised);
                 cells[k].scree |= stones;
@@ -305,7 +316,6 @@ pub fn build(g: &Global, cells: &mut [CellOut], blk: super::detail::Area, sd: f6
                     }
                 }
             }
-            break;
         }
     }
     // no cone stands over the ground beside it by more than a 30° bank, wherever its edge

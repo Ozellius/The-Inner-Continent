@@ -5,7 +5,7 @@
  },
  "_about": "Rules of the land index (M1 step 2d slice 1, design reference PL1, PL2, PL7, RJ1 to RJ4, KC2, KC10). Rules from the user's review (18 Dec, target: hundreds of each kind on a 100 km world, not thousands); the exact values are Proposed (Claude). Heights and lengths in metres, areas in hectares. Kept outside data/game/world so changing them keeps the saved worlds and bakes.",
  "summit": {
-  "_about": "Only the tops of sizeable massifs: at least min_prominence above (65 m, user 18 Dec, definitive; was 100) the col that joins them to higher ground. Within cluster m of a higher summit only the higher is kept, unless the ground between them drops valley_drop below the lower. In tower karst (the wide_biomes, or where the generator's tower or cone karst strength reaches wide_karst) and in the low_relief_biomes when the top stands less than low_relief above its col (low desert relief), only the highest within wide_cluster m is kept, with no exception. A top on a dune is a dune crest, not a summit. In the jungle_biomes, towers and cones (karst strength from wide_karst) keep only the highest within jungle_karst_cluster m (user, 18 Dec).",
+  "_about": "Only the tops of sizeable massifs: at least min_prominence above (65 m, user 18 Dec, definitive; was 100) the col that joins them to higher ground. Within cluster m of a higher summit only the higher is kept, unless the ground between them drops valley_drop below the lower. In tower karst (the wide_biomes, or where the generator's tower or cone karst strength reaches wide_karst) and in the low_relief_biomes when the top stands less than low_relief above its col (low desert relief), only the highest within wide_cluster m is kept, with no exception. A top on a dune is a dune crest, not a summit. In the jungle_biomes, towers and cones (karst strength from wide_karst) keep only the highest within jungle_karst_cluster m (user, 18 Dec); the hot wet country beside the jungle (mangrove, cloud forest, rivers, coasts) and its karst country count with it, since towers and cones only grow in jungle climates (22 Dec). A top of notable_prominence or more is a mountain, not a tower: it keeps the usual spacing.",
   "min_prominence": 65,
   "notable_prominence": 250,
   "major_prominence": 500,
@@ -17,9 +17,7 @@
    "karst"
   ],
   "wide_karst": 0.3,
-  "jungle_biomes": [
-   "jungle"
-  ],
+  "jungle_biomes": ["jungle", "karst", "mangrove", "cloud", "river", "estuary", "sandcoast", "sea"],
   "jungle_karst_cluster": 10000,
   "low_relief_biomes": [
    "desert",

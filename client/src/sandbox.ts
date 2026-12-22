@@ -12,6 +12,7 @@ import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { api, type Place, type World, type WorldInfo } from "./api";
 import { showGenerate } from "./generate";
 import { openPaper, type PaperView } from "./paper";
+import { ridgeHover } from "./ridges";
 
 interface KindStyle {
   kind: string;
@@ -27,7 +28,7 @@ interface KindStyle {
 const KINDS: KindStyle[] = [
   { kind: "summit", name: "Summits", colour: 0x5a3416, shape: "triangle", on: true },
   { kind: "col", name: "Cols", colour: 0xc8642a, shape: "diamond", on: false },
-  { kind: "ridge", name: "Ridges", colour: 0x7b3fa6, shape: "line", on: true },
+  { kind: "ridge", name: "Ridges", colour: 0x4a3f36, shape: "line", on: true },
   { kind: "crag", name: "Crags", colour: 0xc0182a, shape: "square", on: true },
   { kind: "way", name: "Climbing ways", colour: 0xe0506a, shape: "dot", on: false },
   { kind: "fall", name: "Falls", colour: 0x1f5fbf, shape: "dot", on: true },
@@ -191,7 +192,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   let paperView: PaperView | null = null;
   const showPaper = () => {
     if (!world || paperView) return;
-    paperView = openPaper(bodyBox, world.code, world.label, world.km, () => (paperView = null));
+    paperView = openPaper(bodyBox, world.code, world.label, world.km, world.index.places, () => (paperView = null));
   };
   paperBtn.addEventListener("click", showPaper);
   const status = el("div", "status");
@@ -255,7 +256,14 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
             g.moveTo(seg[0][0], seg[0][1]);
             for (const q of seg.slice(1)) g.lineTo(q[0], q[1]);
           }
-          g.stroke({ width: (k.kind === "ridge" ? 3 : k.kind === "canyon" || k.kind === "gorge" ? 4 : k.kind === "animal trail" ? 1.2 : 2.5) / zoom, color: k.colour });
+          g.stroke({ width: (k.kind === "ridge" ? 1.8 : k.kind === "canyon" || k.kind === "gorge" ? 4 : k.kind === "animal trail" ? 1.2 : 2.5) / zoom, color: k.colour });
+          // a ridge's two ends, A and B (R9)
+          if (k.kind === "ridge" && p.m) {
+            for (const e of ["a", "b"]) {
+              const [ex, ey] = [p.m[`${e}_x`], p.m[`${e}_y`]];
+              if (ex !== undefined && ey !== undefined) g.circle(ex, ey, 3.2 / zoom).fill(0xffffff).stroke({ width: 1.2 / zoom, color: k.colour });
+            }
+          }
           continue;
         }
         if (k.track && p.line) {
@@ -468,7 +476,14 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       sc.append(bar, el("span", undefined, step < 1 ? `${step * 1000} m` : `${step} km`));
       const pic = el("div", "detail-pic");
       // the grid square of the point in the corner, as on the game map (PN0, user 20 Dec)
-      pic.append(img, pin, probePin, sc, el("div", "grid-ref", gridRef(px, py, world.km)));
+      // a ridge's path, only while the pointer is on it
+      const ridge = ridgeHover(world.index.places, d.x0, d.y0, d.km);
+      img.addEventListener("pointermove", (ev) => {
+        const r = img.getBoundingClientRect();
+        ridge.move(d.x0 + ((ev.clientX - r.left) / r.width) * d.km, d.y0 + ((ev.clientY - r.top) / r.height) * d.km, d.km / r.width);
+      });
+      img.addEventListener("pointerleave", ridge.clear);
+      pic.append(img, ridge.layer, pin, probePin, sc, el("div", "grid-ref", gridRef(px, py, world.km)));
       const probe = el("div", "probe");
       probe.append(el("p", "count", "Click the map: what the 20 m map holds there, and the places near it."));
       img.addEventListener("click", async (ev) => {

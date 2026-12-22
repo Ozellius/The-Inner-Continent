@@ -75,11 +75,12 @@ pub fn terrain(code: &str) -> Result<Terrain, String> {
     }
     let t = build(code)?;
     if let Ok(bytes) = postcard::to_stdvec(&(&t.g, &t.net, &t.lf)) {
-        // older stamps of the same code are of no further use
+        // what another version of the engine kept is of no further use, whatever its code (it is
+        // never read again: 9 GB of it had gathered by 22 Dec)
         if let Ok(rd) = std::fs::read_dir(&dir) {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().into_owned();
-                if n.starts_with(&format!("{code}.")) && n.ends_with(".bin") {
+                if n.ends_with(".bin") && !n.ends_with(&format!(".{STAMP}.bin")) {
                     let _ = std::fs::remove_file(e.path());
                 }
             }

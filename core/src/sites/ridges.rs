@@ -323,6 +323,89 @@ fn nbrs(mask: &[bool], n: usize, k: usize) -> Vec<usize> {
         .collect()
 }
 
+/// A branch leaves the main line only when it goes this far from it, km.
+const BRANCH: f64 = 0.15;
+
+/// The crest as clean lines: the way from A to B along the crest cells, then the side branches
+/// that go at least `BRANCH` from what is drawn already and rise over their junction (`rises`).
+/// (The thinned crest is a net two or three cells wide, not a line.)
+fn tree(
+    cells: &[usize],
+    n: usize,
+    (a, b): (usize, usize),
+    rises: &dyn Fn(usize, &[usize]) -> bool,
+) -> Vec<Stretch> {
+    // the shortest ways over the crest cells from a set of them: distance and the cell before
+    let set: std::collections::HashSet<usize> = cells.iter().copied().collect();
+    let ways = |from: &[usize]| {
+        let mut d: std::collections::HashMap<usize, (f64, usize)> = Default::default();
+        let mut hp = BinaryHeap::new();
+        for &k in from {
+            d.insert(k, (0.0, k));
+            hp.push(Reverse((0u64, k)));
+        }
+        while let Some(Reverse((db, u))) = hp.pop() {
+            let du = f64::from_bits(db);
+            if du > d[&u].0 {
+                continue;
+            }
+            for &(dx, dy) in &D8 {
+                let (x, y) = ((u % n) as i64 + dx, (u / n) as i64 + dy);
+                if x < 0 || y < 0 || x >= n as i64 || y >= n as i64 {
+                    continue;
+                }
+                let v = y as usize * n + x as usize;
+                if !set.contains(&v) {
+                    continue;
+                }
+                let nd = du + step_len(u, v, n);
+                if d.get(&v).is_none_or(|o| nd < o.0) {
+                    d.insert(v, (nd, u));
+                    hp.push(Reverse((nd.to_bits(), v)));
+                }
+            }
+        }
+        d
+    };
+    let back = |d: &std::collections::HashMap<usize, (f64, usize)>, to: usize| {
+        let mut path = vec![to];
+        while let Some(&(_, q)) = d.get(path.last().unwrap()) {
+            if q == *path.last().unwrap() {
+                break;
+            }
+            path.push(q);
+        }
+        path.reverse();
+        path
+    };
+    let main = back(&ways(&[a]), b);
+    let mut drawn = main.clone();
+    let mut out = vec![Stretch { a, b, cells: main }];
+    let mut passed: std::collections::HashSet<usize> = Default::default();
+    loop {
+        let d = ways(&drawn);
+        let Some((&tip, _)) = d
+            .iter()
+            .filter(|(k, v)| v.0 >= BRANCH && !passed.contains(k))
+            .max_by(|p, q| p.1.0.total_cmp(&q.1.0).then(q.0.cmp(p.0)))
+        else {
+            break;
+        };
+        let path = back(&d, tip);
+        if rises(path[0], &path) {
+            drawn.extend_from_slice(&path[1..]);
+            out.push(Stretch {
+                a: path[0],
+                b: tip,
+                cells: path,
+            });
+        } else {
+            passed.extend(path);
+        }
+    }
+    out
+}
+
 /// The landmark ridges of the world.
 pub fn find(l: &Land, f: &Flow, r: &super::rules::Ridge) -> Vec<Ridge> {
     let n = l.side;
@@ -498,14 +581,19 @@ pub fn find(l: &Land, f: &Flow, r: &super::rules::Ridge) -> Vec<Ridge> {
         if length_km * 1000.0 < r.min_length {
             continue;
         }
-        let mut nodes: Vec<(usize, &'static str)> = adj
-            .iter()
-            .filter_map(|(&k, v)| match v.len() {
-                1 => Some((k, "end")),
-                2 => None,
-                _ => Some((k, "junction")),
-            })
-            .collect();
+        let all: Vec<usize> = ss.iter().flat_map(|s| s.cells.iter().copied()).collect();
+        let ss = tree(&all, n, (a, b), &|j, path| {
+            path.iter().map(|&k| h(k)).fold(f64::MIN, f64::max) - h(j) >= r.prune_rise
+        });
+        let length_km = len(&ss[0]);
+        if length_km * 1000.0 < r.min_length {
+            continue;
+        }
+        let mut nodes: Vec<(usize, &'static str)> = vec![(a, "end"), (b, "end")];
+        for s in &ss[1..] {
+            nodes.push((s.a, "junction"));
+            nodes.push((s.b, "end"));
+        }
         // notches: lows along a stretch with a rise of notch_drop on both sides within it
         for s in &ss {
             let hs: Vec<f64> = s.cells.iter().map(|&k| h(k)).collect();
@@ -562,6 +650,18 @@ mod tests {
         assert!(
             rs[0].length_km > 2.0,
             "most of the crest: {}",
+            rs[0].length_km
+        );
+        // drawn as one line, not as a net of short pieces
+        let drawn: f64 = rs[0]
+            .stretches
+            .iter()
+            .flat_map(|s| s.cells.windows(2))
+            .map(|w| step_len(w[0], w[1], 200))
+            .sum();
+        assert!(
+            drawn < 1.6 * rs[0].length_km,
+            "{drawn} km drawn for {} km",
             rs[0].length_km
         );
         // on a gentle swell no ridge

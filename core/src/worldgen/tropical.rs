@@ -3,7 +3,7 @@
 //! oranges") packed side by side; creeks breach every hollow between them and their floors
 //! spread flat and swampy under the trees.
 
-use super::detail::{area, box_blur, route};
+use super::detail::{area, box_blur, par_each, par_fill, route};
 use super::geology::{Feature, allow};
 use super::global::{Global, cubic};
 use super::js::smoothc;
@@ -43,7 +43,33 @@ pub fn fine_contours(g: &Global, x: f64, y: f64, sd: f64) -> bool {
             y / (g.m / 1000.0) - 0.5,
         );
     let lim = 160.0 * (0.7 + 0.6 * fbm(x / 1.2, y / 1.2, sd + 1678.0, 3));
-    rel < lim && k_rag(g, x, y, sd) > K_MIN
+    if rel >= lim || k_rag(g, x, y, sd) <= K_MIN {
+        return false;
+    }
+    // (nor on a hill the sheet's relief does not know, a hogback or an outlier of the mountains'
+    // edge: the ground itself, 800 m around, under 90 m of relief)
+    let gk = g.m / 1000.0;
+    let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+    for (dx, dy) in [
+        (0.0, 0.0),
+        (0.4, 0.0),
+        (-0.4, 0.0),
+        (0.0, 0.4),
+        (0.0, -0.4),
+        (0.8, 0.0),
+        (-0.8, 0.0),
+        (0.0, 0.8),
+        (0.0, -0.8),
+        (0.56, 0.56),
+        (-0.56, 0.56),
+        (0.56, -0.56),
+        (-0.56, -0.56),
+    ] {
+        let z = cubic(&g.e, g.n, (x + dx) / gk - 0.5, (y + dy) / gk - 0.5);
+        lo = lo.min(z);
+        hi = hi.max(z);
+    }
+    hi - lo.max(0.0) < 0.09
 }
 
 /// The Atlas threshold of the block (`jgK > 0.3`).
@@ -72,22 +98,20 @@ pub fn hills(
     };
     // the strength on a coarse grid of 5 cells (100 m), read bilinearly
     let (gx, gy) = (nx / 5 + 2, ny / 5 + 2);
-    let kg: Vec<(f64, f64)> = (0..gx * gy)
-        .map(|q| {
-            let (x, y) = (
-                (cx0 + (q % gx) * 5) as f64 * CELL_KM,
-                (cy0 + (q / gx) * 5) as f64 * CELL_KM,
+    let kg: Vec<(f64, f64)> = par_fill(gx * gy, |q| {
+        let (x, y) = (
+            (cx0 + (q % gx) * 5) as f64 * CELL_KM,
+            (cy0 + (q / gx) * 5) as f64 * CELL_KM,
+        );
+        let rel = 1000.0
+            * cubic(
+                &g.relief,
+                g.n,
+                x / (g.m / 1000.0) - 0.5,
+                y / (g.m / 1000.0) - 0.5,
             );
-            let rel = 1000.0
-                * cubic(
-                    &g.relief,
-                    g.n,
-                    x / (g.m / 1000.0) - 0.5,
-                    y / (g.m / 1000.0) - 0.5,
-                );
-            (k_rag(g, x, y, sd).max(0.0), rel)
-        })
-        .collect();
+        (k_rag(g, x, y, sd).max(0.0), rel)
+    });
     if std::env::var("TROP_DBG").is_ok() {
         let mx = kg.iter().map(|v| v.0).fold(0.0, f64::max);
         let (x, y) = (
@@ -150,15 +174,13 @@ pub fn hills(
             }
         }
     }
-    let wgt: Vec<f64> = (0..n)
-        .map(|kk| {
-            if cells[kk].water != DRY || cells[kk].ice != 0 {
-                return 0.0;
-            }
-            let kv = at(kk).0;
-            kv * smoothc(K_MIN * 0.5, K_MIN, kv) * smoothc(1.0, 8.0, f64::from(dw[kk]))
-        })
-        .collect();
+    let wgt: Vec<f64> = par_fill(n, |kk| {
+        if cells[kk].water != DRY || cells[kk].ice != 0 {
+            return 0.0;
+        }
+        let kv = at(kk).0;
+        kv * smoothc(K_MIN * 0.5, K_MIN, kv) * smoothc(1.0, 8.0, f64::from(dw[kk]))
+    });
     if wgt.iter().all(|&w| w <= 0.0) {
         return swamp;
     }
@@ -205,13 +227,13 @@ pub fn hills(
     let mut f: Vec<f64> = cells.iter().map(|c| f64::from(c.e)).collect();
     let bl = box_blur(&box_blur(&box_blur(&f, nx, ny, 4), nx, ny, 4), nx, ny, 4);
     let hd = |kk: usize| (0.22 * at(kk).1).clamp(14.0, 70.0) * at(kk).0.min(1.0) / 1000.0;
-    for kk in 0..n {
+    par_each(&mut f, |kk, fk| {
         if wgt[kk] <= 0.0 {
-            continue;
+            return;
         }
         let (x, y) = pos(kk);
-        f[kk] += (bl[kk] + hd(kk) * dome(x, y) - f[kk]) * wgt[kk];
-    }
+        *fk += (bl[kk] + hd(kk) * dome(x, y) - *fk) * wgt[kk];
+    });
     // the creeks breach every hollow between the domes (each cell, from the top down, lowers
     // its receiver below itself)
     let out: Vec<u8> = (0..n)

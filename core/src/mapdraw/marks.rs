@@ -672,10 +672,16 @@ impl D<'_> {
             }
         }
         tk.at("polygons");
-        // landforms: crests with teeth, tor stacks, boulders
+        // landforms: rocky crests, tor stacks, boulders
         if let Some(lf) = &cv.lf {
             let lc: Rgb = [106.0, 98.0, 90.0];
             let to_px = |p: [f64; 2]| (self.ptx(p[0]), self.pty(p[1]));
+            // the rock strokes keep to the width of the crest: on a small-scale map they shrink
+            // to a few broken touches
+            let sr = sc.min(0.012 / km_px).max(0.3 * sc);
+            // (and stand further apart and paler there, so they never close up into a dark line)
+            let small = 1.0 - sr / sc;
+            let (gap, ink) = (sc * (1.0 + 0.5 * small), 1.0 - 0.4 * small);
             for (kind, side, pts) in &lf.crests {
                 let kind = *kind;
                 let mut acc = 0.0;
@@ -694,34 +700,64 @@ impl D<'_> {
                         acc = 0.0;
                         continue;
                     }
-                    pic.line(ax, ay, bx, by, lc, 0.85);
-                    acc += js::hypot(bx - ax, by - ay);
-                    if i < 2
-                        || i as i64 > pts.len() as i64 - 3
-                        || acc < (5.0 + 3.0 * hash(i as f64, kind as f64, 572.0)) * sc
-                    {
+                    // a natural broken crest (user, 22 Dec: no line running along a ridge):
+                    // short bent strokes of rock down both faces, uneven and set off the crest,
+                    // longer and closer on the steep side, with now and then a short piece of
+                    // the edge itself; gathered in outcrops, thick, thin or missing
+                    let l = js::hypot(bx - ax, by - ay).max(1e-6);
+                    acc += l;
+                    let h = |q: f64| hash(i as f64 + 0.37 * kind as f64, pts.len() as f64, q);
+                    let mass = hash((i / 6) as f64, pts.len() as f64, 574.0);
+                    if acc < (0.9 + 1.4 * h(572.0) + 1.2 * (1.0 - mass)) * gap {
                         continue;
                     }
                     acc = 0.0;
-                    let (px, py) = to_px(pts[i - 2]);
-                    let (qx, qy) = to_px(pts[i + 2]);
-                    let l0 = js::hypot(qx - px, qy - py);
-                    let l = if l0 != 0.0 { l0 } else { 1.0 };
-                    let (nx, ny) = (-(qy - py) / l, (qx - px) / l);
-                    let tl = (1.8 + 1.2 * hash(i as f64, kind as f64, 571.0)) * sc;
-                    let sides: Vec<f64> = if kind == 1 {
-                        vec![-side]
-                    } else {
-                        vec![1.0, -1.0]
+                    if mass < 0.18 {
+                        continue;
+                    }
+                    let (tx, ty) = ((bx - ax) / l, (by - ay) / l);
+                    let steep = if kind == 1 { -side } else { *side };
+                    let (nx, ny) = (-ty * steep, tx * steep);
+                    let mut stroke = |face: f64, down: f64, len: f64, q: f64| {
+                        let off = down + (h(q) - 0.3) * 2.2 * sr;
+                        let lean = (h(q + 1.0) - 0.5) * 1.7;
+                        let (x0, y0) = (bx + nx * face * off, by + ny * face * off);
+                        let (mx, my) = (
+                            x0 + (nx * face + tx * lean) * 0.5 * len,
+                            y0 + (ny * face + ty * lean) * 0.5 * len,
+                        );
+                        let bend = (h(q + 2.0) - 0.5) * 2.2;
+                        let (x1, y1) = (
+                            mx + (nx * face + tx * bend) * 0.5 * len,
+                            my + (ny * face + ty * bend) * 0.5 * len,
+                        );
+                        pic.line(x0, y0, mx, my, lc, 0.85 * ink);
+                        pic.line(mx, my, x1, y1, lc, 0.65 * ink);
                     };
-                    for sg in sides {
+                    let big = (0.5 + 1.1 * mass) * sr;
+                    stroke(1.0, 0.0, (1.4 + 4.2 * h(571.0) * h(575.0)) * big, 573.0);
+                    if h(576.0) < 0.4 + 0.4 * mass {
+                        stroke(-1.0, 0.0, (1.0 + 2.4 * h(577.0)) * big, 578.0);
+                    }
+                    // a second row lower on the steep face of the thick outcrops
+                    if mass > 0.55 && h(584.0) < 0.75 {
+                        stroke(
+                            1.0,
+                            (2.5 + 2.5 * h(585.0)) * sr,
+                            (1.2 + 2.2 * h(586.0)) * sr,
+                            587.0,
+                        );
+                    }
+                    if h(581.0) < 0.35 * mass {
+                        let (o, e) = ((h(582.0) - 0.5) * 1.6 * sr, (1.2 + 1.6 * h(583.0)) * sr);
+                        let (cx, cy) = (bx + nx * o, by + ny * o);
                         pic.line(
-                            bx + nx * sg * 0.6 * sc,
-                            by + ny * sg * 0.6 * sc,
-                            bx + nx * sg * (0.6 * sc + tl),
-                            by + ny * sg * (0.6 * sc + tl),
+                            cx - tx * e,
+                            cy - ty * e,
+                            cx + (tx + 0.3 * nx) * e,
+                            cy + (ty + 0.3 * ny) * e,
                             lc,
-                            0.85,
+                            0.9 * ink,
                         );
                     }
                 }

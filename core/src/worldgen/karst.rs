@@ -554,7 +554,18 @@ pub fn blind_valleys(
             run += step(c, d);
             c = d;
         }
-        if ok {
+        // (on gentle ground only: its near-level floor, dug into a steep hillside, was a trench
+        // 100 m deep, 22 Dec: the course rises 45 m at most over the 600 m above the hole)
+        let (mut c, mut run) = (sink, 0.0);
+        while ok && run < BLIND_HOLD {
+            let u = up[c];
+            if u == u32::MAX {
+                break;
+            }
+            run += step(c, u as usize);
+            c = u as usize;
+        }
+        if ok && cells[c].e - cells[sink].e < 0.045 {
             cand.push((k, sink));
         }
     }

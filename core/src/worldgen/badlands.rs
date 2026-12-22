@@ -21,7 +21,7 @@
 //! 5. Bare clay where the cut slopes are steep (`CellOut::bad`, the colour set), and rills: the
 //!    small gullies as lines, only where the ground is hollowed.
 
-use super::detail::{area, chamfer, route};
+use super::detail::{area, chamfer, par_each, par_fill, route};
 use super::global::{Global, cubic};
 use super::js::smoothc;
 use super::landforms::Landforms;
@@ -56,14 +56,13 @@ pub struct Out {
 fn blur5(v: &[f64], nx: usize, ny: usize, passes: usize) -> Vec<f64> {
     let mut a = v.to_vec();
     for _ in 0..passes {
-        let mut b = a.clone();
-        for j in 1..ny - 1 {
-            for i in 1..nx - 1 {
-                let k = j * nx + i;
-                b[k] = (a[k] * 4.0 + a[k - 1] + a[k + 1] + a[k - nx] + a[k + nx]) / 8.0;
+        a = par_fill(a.len(), |k| {
+            let (i, j) = (k % nx, k / nx);
+            if i == 0 || j == 0 || i == nx - 1 || j == ny - 1 {
+                return a[k];
             }
-        }
-        a = b;
+            (a[k] * 4.0 + a[k - 1] + a[k + 1] + a[k - nx] + a[k + nx]) / 8.0
+        });
     }
     a
 }
@@ -283,29 +282,27 @@ pub fn build(
     };
     // the strength on a coarse grid of 5 cells (100 m), read bilinearly
     let (gx, gy) = (nx / 5 + 2, ny / 5 + 2);
-    let bk: Vec<f64> = (0..gx * gy)
-        .map(|q| {
-            let (i, j) = (q % gx, q / gx);
-            let x = (cx0 + i * 5) as f64 * CELL_KM;
-            let y = (cy0 + j * 5) as f64 * CELL_KM;
-            let k = super::dry::badland_k(&lf.dry, g, x, y);
-            if k <= BAD_MIN * 0.5 {
-                return k;
-            }
-            // most badlands are pockets of a few hundred metres to 1.5 km in plain steppe
-            // ground, some one broad area (user, 15 Dec: the example maps show far shorter ones)
-            // (the lookup is warped, so no edge follows the noise's own squares)
-            let x1 = x + 1.0 * (fbm(x / 0.7, y / 0.7, sd + 3364.0, 3) - 0.5);
-            let y1 = y + 1.0 * (fbm(x / 0.7, y / 0.7, sd + 3365.0, 3) - 0.5);
-            let (u, v) = (0.8 * x1 + 0.6 * y1, 0.8 * y1 - 0.6 * x1);
-            let nz = fbm(u, v, sd + 3361.0, 4);
-            let m: f64 = regions(g, x, y, sd)
-                .iter()
-                .map(|(rg, w)| w * smoothc(rg.patch - 0.05, rg.patch + 0.05, nz))
-                .sum();
-            k * m
-        })
-        .collect();
+    let bk: Vec<f64> = par_fill(gx * gy, |q| {
+        let (i, j) = (q % gx, q / gx);
+        let x = (cx0 + i * 5) as f64 * CELL_KM;
+        let y = (cy0 + j * 5) as f64 * CELL_KM;
+        let k = super::dry::badland_k(&lf.dry, g, x, y);
+        if k <= BAD_MIN * 0.5 {
+            return k;
+        }
+        // most badlands are pockets of a few hundred metres to 1.5 km in plain steppe
+        // ground, some one broad area (user, 15 Dec: the example maps show far shorter ones)
+        // (the lookup is warped, so no edge follows the noise's own squares)
+        let x1 = x + 1.0 * (fbm(x / 0.7, y / 0.7, sd + 3364.0, 3) - 0.5);
+        let y1 = y + 1.0 * (fbm(x / 0.7, y / 0.7, sd + 3365.0, 3) - 0.5);
+        let (u, v) = (0.8 * x1 + 0.6 * y1, 0.8 * y1 - 0.6 * x1);
+        let nz = fbm(u, v, sd + 3361.0, 4);
+        let m: f64 = regions(g, x, y, sd)
+            .iter()
+            .map(|(rg, w)| w * smoothc(rg.patch - 0.05, rg.patch + 0.05, nz))
+            .sum();
+        k * m
+    });
     if bk.iter().all(|&v| v <= BAD_MIN) {
         return res;
     }
@@ -337,11 +334,11 @@ pub fn build(
     let bl = box_mean(&f, nx, ny, 50);
     // the zone: the Atlas soft-rock mask, here the strength over its threshold with a frayed
     // edge (design: progressive interfaces, never a straight line)
-    let mut at: Vec<Option<At>> = (0..n).map(|_| None).collect();
-    for k in 0..n {
+    // (boxed: most cells have none, and a world has 25 million of them)
+    let at: Vec<Option<Box<At>>> = par_fill(n, |k| {
         let kb = bk_at(k);
         if kb < BAD_MIN * 0.6 || cells[k].water != DRY || cells[k].ice != 0 || cany[k] {
-            continue;
+            return None;
         }
         let (x, y) = pos(k);
         // a wide transition (geology model, user 6 Dec): the gullies, the cap and the bare
@@ -350,7 +347,7 @@ pub fn build(
         let fr = 0.07 * (fbm(x / 0.5, y / 0.5, sd + 1150.0, 2) - 0.5) * 2.0;
         let bz = smoothc(BAD_MIN * 0.85, BAD_MIN * 3.0, kb + fr);
         if bz <= 0.0 {
-            continue;
+            return None;
         }
         let rel = 1000.0
             * cubic(
@@ -370,7 +367,7 @@ pub fn build(
         let lamp = (0.08 + 0.14 * w[1]) * rel / 1000.0;
         let lc = bl[k] + (quant - 0.5) * rel / 1000.0;
         let lcq = lc + lamp * (fbm(x / 0.85, y / 0.85, sd + 1143.0, 3) - 0.5) * 2.0;
-        at[k] = Some(At {
+        Some(Box::new(At {
             bz,
             deep: bz * smoothc(0.4, 0.95, inner_at(k) + 1.4 * fr),
             kb: kb.max(BAD_MIN),
@@ -378,8 +375,10 @@ pub fn build(
             sparse,
             lcq,
             rel,
-        });
-        res.zone[k] = true;
+        }))
+    });
+    for (z, a) in res.zone.iter_mut().zip(&at) {
+        *z = a.is_some();
     }
     // the water near: no cut goes below the nearest water's level (the gullies must drain to
     // it, and the hollows step would fill them as ponds); the beds open around it
@@ -393,33 +392,33 @@ pub fn build(
     }
     chamfer(&mut dw, &mut wl, nx, ny);
     // 1. the cap: the upland above the rim flattened
-    for k in 0..n {
-        let Some(a) = &at[k] else { continue };
-        if a.deep > 0.0 && f[k] > a.lcq {
+    par_each(&mut f, |k, fk| {
+        let Some(a) = &at[k] else { return };
+        if a.deep > 0.0 && *fk > a.lcq {
             let (x, y) = pos(k);
-            f[k] = a.lcq
-                + (f[k] - a.lcq) * (1.0 - 0.75 * a.deep)
+            *fk = a.lcq
+                + (*fk - a.lcq) * (1.0 - 0.75 * a.deep)
                 + 0.0015 * a.deep * (fbm(x / 0.2, y / 0.2, sd + 1141.0, 2) - 0.5);
         }
-    }
+    });
     // dense and open ground is broken into short spurs and knolls of 100 to 400 m, so no gully
     // runs straight down a long slope beside its neighbours (user, 15 Dec)
-    for k in 0..n {
-        let Some(a) = &at[k] else { continue };
+    par_each(&mut f, |k, fk| {
+        let Some(a) = &at[k] else { return };
         let wd = a.w[0] + 0.7 * a.w[1];
         if wd > 0.0 {
             let (x, y) = pos(k);
             let bump = 0.065 * (fbm(x / 0.36, y / 0.36, sd + 3363.0, 3) - 0.5);
-            f[k] += a.deep * wd * bump * smoothc(0.06, 0.25, dw[k]);
+            *fk += a.deep * wd * bump * smoothc(0.06, 0.25, dw[k]);
         }
-    }
+    });
     // the coulees' upland is nearly flat between its valleys
-    for k in 0..n {
-        let Some(a) = &at[k] else { continue };
+    par_each(&mut f, |k, fk| {
+        let Some(a) = &at[k] else { return };
         if a.w[4] > 0.0 {
-            f[k] += 0.75 * a.deep * a.w[4] * (bl[k] - f[k]);
+            *fk += 0.75 * a.deep * a.w[4] * (bl[k] - *fk);
         }
-    }
+    });
     // 2. knobs and the scarp wall
     // the scarp's plateau edge: the rim level read on smoothed ground, so it is one long line
     // and not a scatter of islands; the distance out from it makes the wall
@@ -427,18 +426,18 @@ pub fn build(
     if at.iter().flatten().any(|a| a.w[3] > 0.0) {
         let sm = box_mean(&box_mean(&e_in, nx, ny, 8), nx, ny, 8);
         let mut lv = vec![0.0f64; n];
-        for k in 0..n {
+        par_each(&mut de, |k, d| {
             let (x, y) = pos(k);
             let wob = 0.1 * (fbm(x / 1.2, y / 1.2, sd + 3343.0, 2) - 0.5);
             let rel = at[k].as_ref().map_or(0.1, |a| a.rel / 1000.0);
             if sm[k] > bl[k] + wob * rel {
-                de[k] = 0.0;
+                *d = 0.0;
             }
-        }
+        });
         chamfer(&mut de, &mut lv, nx, ny);
     }
-    for k in 0..n {
-        let Some(a) = &at[k] else { continue };
+    par_each(&mut f, |k, fk| {
+        let Some(a) = &at[k] else { return };
         let (x, y) = pos(k);
         if a.w[2] > 0.0 {
             let hh = (0.17 * a.rel).clamp(20.0, 42.0) / 1000.0;
@@ -447,7 +446,7 @@ pub fn build(
                 .filter(|(rg, wr)| rg.kind == 2 && *wr > 0.0)
                 .map(|(rg, wr)| wr * (knobs(bed_angle(g, rg), x, y, sd) - 0.45))
                 .sum();
-            f[k] += a.deep * hh * lift * smoothc(0.06, 0.25, dw[k]);
+            *fk += a.deep * hh * lift * smoothc(0.06, 0.25, dw[k]);
         }
         if a.w[3] > 0.0 && a.deep > 0.0 && de[k] > 0.0 {
             // spurs and bays along the edge, the wall about 120 m wide, then a short apron; the
@@ -456,12 +455,12 @@ pub fn build(
             let bay = (2.0 * fbm(x / 0.4, y / 0.4, sd + 1146.0, 3) - 1.0).abs();
             let d = de[k] - 0.2 * (1.0 - (3.0 * bay).min(1.0));
             let out = smoothc(0.05, 0.5, d);
-            let flat = 0.7 * out * (bl[k] - f[k]);
+            let flat = 0.7 * out * (bl[k] - *fk);
             let drop = hs * (0.8 * smoothc(0.0, 0.12, d) + 0.2 * smoothc(0.1, 0.5, d));
             let cone = hs * smoothc(0.2, 0.4, d) * cone(x, y, sd);
-            f[k] += a.w[3] * a.deep * (flat - drop + cone);
+            *fk += a.w[3] * a.deep * (flat - drop + cone);
         }
-    }
+    });
     // (the nearest water can be far off and high above, where this ground does not drain: it no
     // longer holds the ground up there, or the cuts stop dead along a straight line)
     let floor = |k: usize| {
@@ -479,7 +478,7 @@ pub fn build(
     // is led by the relief, not cut through it): within about 250 m of the water the ground is
     // held under a floor 30 m each side of the channel and walls of about 1 in 3, so the river
     // seems to have found its way along the low ground
-    for k in 0..n {
+    par_each(&mut f, |k, fk| {
         if at[k].is_some() && dw[k] < 0.6 {
             let (x, y) = pos(k);
             let spur = fbm(x / 0.4, y / 0.4, sd + 1154.0, 3);
@@ -488,13 +487,13 @@ pub fn build(
             let wall = wl[k]
                 + 0.001
                 + (0.2 + 0.35 * spur) * (dw[k].min(side[k]) - 0.03).max(0.0)
-                + (1.0 - open) * (f[k] - wl[k]).max(0.0);
-            if f[k] > wall {
+                + (1.0 - open) * (*fk - wl[k]).max(0.0);
+            if *fk > wall {
                 let w = wall + 0.002 * (fbm(x / 0.12, y / 0.12, sd + 1152.0, 2) - 0.5);
-                f[k] = w.max(floor(k)).min(f[k]);
+                *fk = w.max(floor(k)).min(*fk);
             }
         }
-    }
+    });
     for k in 0..n {
         if at[k].is_some() {
             f[k] = f[k].max(floor(k));
@@ -509,12 +508,10 @@ pub fn build(
     // 2b. coulees: wide valleys with flat floors and steep sides reach into the flat upland and
     // end in blunt heads (user's map of prairie badlands, 12 Dec)
     if at.iter().flatten().any(|a| a.w[4] > 0.0) {
-        let fr: Vec<f64> = (0..n)
-            .map(|k| {
-                let (x, y) = pos(k);
-                f[k] + 0.11 * (fbm(x / 0.7, y / 0.7, sd + 3341.0, 3) - 0.5)
-            })
-            .collect();
+        let fr: Vec<f64> = par_fill(n, |k| {
+            let (x, y) = pos(k);
+            f[k] + 0.11 * (fbm(x / 0.7, y / 0.7, sd + 3341.0, 3) - 0.5)
+        });
         let rt = route(&fr, &out, nx, ny, wt);
         let ar = area(&rt);
         let (mut dc, mut lv) = (vec![1e9f64; n], vec![0.0f64; n]);
@@ -553,19 +550,17 @@ pub fn build(
     // 3. gullies
     let f0 = f.clone();
     let bl0 = blur5(&f0, nx, ny, 6);
-    let nz: Vec<f64> = (0..n)
-        .map(|k| {
-            let Some(a) = &at[k] else { return 0.0 };
-            let (x, y) = pos(k);
-            // the fine scale goes from 80 m (dense) to 200 m (open): two fixed scales blended
-            let fine = (1.0 - a.sparse) * fbm(x / 0.08, y / 0.08, sd + 1142.0, 3)
-                + a.sparse * fbm(x / 0.2, y / 0.2, sd + 1149.0, 3);
-            (10.0 * a.kb * (fine - 0.5)
-                + 30.0 * a.kb * (fbm(x / 0.35, y / 0.35, sd + 1147.0, 2) - 0.5)
-                + 26.0 * a.kb * (fbm(x / 0.8, y / 0.8, sd + 1148.0, 2) - 0.5))
-                / 1000.0
-        })
-        .collect();
+    let nz: Vec<f64> = par_fill(n, |k| {
+        let Some(a) = &at[k] else { return 0.0 };
+        let (x, y) = pos(k);
+        // the fine scale goes from 80 m (dense) to 200 m (open): two fixed scales blended
+        let fine = (1.0 - a.sparse) * fbm(x / 0.08, y / 0.08, sd + 1142.0, 3)
+            + a.sparse * fbm(x / 0.2, y / 0.2, sd + 1149.0, 3);
+        (10.0 * a.kb * (fine - 0.5)
+            + 30.0 * a.kb * (fbm(x / 0.35, y / 0.35, sd + 1147.0, 2) - 0.5)
+            + 26.0 * a.kb * (fbm(x / 0.8, y / 0.8, sd + 1148.0, 2) - 0.5))
+            / 1000.0
+    });
     let amin = |a: &At| 3.0 + 16.0 * a.sparse.powf(1.5);
     let mut low = vec![0.0f64; n];
     for it in 0..3 {
@@ -660,17 +655,17 @@ pub fn build(
         }
     }
     // 4. the wash floors keep a little roughness, so the water winds across them
-    for k in 0..n {
-        let Some(a) = &at[k] else { continue };
-        let cut = (f0[k] - f[k]) * 1000.0;
+    par_each(&mut f, |k, fk| {
+        let Some(a) = &at[k] else { return };
+        let cut = (f0[k] - *fk) * 1000.0;
         if a.bz > 0.3 && cut > 1.0 {
-            f[k] = (f[k] + 0.22 * nz[k] * smoothc(1.0, 6.0, cut)).max(floor(k));
+            *fk = (*fk + 0.22 * nz[k] * smoothc(1.0, 6.0, cut)).max(floor(k));
         }
-    }
+    });
     // 5. bare clay, its colours, the beds
     let mut bare = vec![0.0f64; n];
-    for k in 0..n {
-        let Some(a) = &at[k] else { continue };
+    par_each(&mut bare, |k, bk| {
+        let Some(a) = &at[k] else { return };
         let sl = slope(&f, k, nx, ny);
         let b0 = a.bz
             * smoothc(a.lcq + 0.005, a.lcq - 0.001, f0[k])
@@ -679,14 +674,14 @@ pub fn build(
         let mut b = b0 * (1.0 - 0.5 * a.w[3] - 0.5 * a.w[4]);
         b = b.max(a.w[3] * a.bz * smoothc(0.22, 0.42, sl));
         b = b.max(a.w[4] * a.bz * smoothc(0.3, 0.5, sl));
-        bare[k] = b;
-    }
+        *bk = b;
+    });
     let bare = blur5(&bare, nx, ny, 1);
     // the mean height around each cell over 2 cells, to find the gully bottoms
     let hol = box_mean(&f, nx, ny, 2);
-    for k in 0..n {
-        let Some(a) = &at[k] else { continue };
-        cells[k].e = f[k] as f32;
+    par_each(cells, |k, c| {
+        let Some(a) = &at[k] else { return };
+        c.e = f[k] as f32;
         let (x, y) = pos(k);
         // pines and shrubs in the gully bottoms (user, 12 Dec: like Bryce Canyon): where rain
         // allows, in patches (more in wetter country), cells cut more than 4 m that lie below
@@ -704,13 +699,13 @@ pub fn build(
             && (slope(&f, k, nx, ny) < 0.3 || (hol[k] - f[k]) * 1000.0 > 1.0)
             && fbm(x / 0.25, y / 0.25, sd + 2011.0, 3) + 0.2 * smoothc(250.0, 700.0, p0) > 0.63
         {
-            cells[k].bad = FLOOR;
-            continue;
+            c.bad = FLOOR;
+            return;
         }
         // the clay breaks into patches at its edge (geology model: a progressive transition)
         let patch = 0.45 + 0.3 * (fbm(x / 0.15, y / 0.15, sd + 1151.0, 2) - 0.5) * 2.0;
         if bare[k] <= patch * (1.0 + 0.6 * (1.0 - a.bz)) {
-            continue;
+            return;
         }
         let (p, t) = {
             let gk = g.m / 1000.0;
@@ -739,7 +734,7 @@ pub fn build(
             .map(|a| (a, kb[a] / ks + 0.7 * shake(10.0 + a as f64)))
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map_or(0, |v| v.0);
-        cells[k].bad = match kind {
+        c.bad = match kind {
             2 => {
                 if rg.r13 < 0.6 {
                     RED
@@ -762,7 +757,7 @@ pub fn build(
                 }
             }
         };
-    }
+    });
     // rills: the small gullies as fine lines, only where the ground is hollowed
     let fr: Vec<f64> = (0..n).map(|k| f[k] + 0.6 * nz[k]).collect();
     let rt = route(&fr, &out, nx, ny, wt);

@@ -22,13 +22,17 @@ The repository is the only source of truth (TRANSMISSION 228). The claude.ai Doc
 ## Session start (token-cheap)
 
 1. Read this file (automatic).
-2. `docs/TRANSMISSION.md` is ~280 KB. Never read it whole. Read the last ~40 lines, then `grep` it for the codes of the topic at hand (e.g. `GM6`, `TS6a`, `HK3`, `NA11`).
-3. Same for the design reference (~630 KB): `grep` for the code, then read only that section.
+2. `docs/TRANSMISSION.md` is ~450 KB. Never read it whole. Read the last ~40 lines, then `grep` it for the codes of the topic at hand (e.g. `GM6`, `TS6a`, `HK3`, `NA11`).
+3. Same for the design reference (~810 KB): `grep` for the code, then read only that section.
 4. Check `git status` and the current milestone below.
 
 ## Current state
 
-- Phase: **M0 done** (TRANSMISSION 227): core, client, shell, CI (Windows, Linux, data), data export and checks, DEV_GUIDE. `main` is protected: changes go through a pull request with the three CI checks green. M1 step 1 done (TRANSMISSION 229): the world sheet is ported to Rust and matches the Atlas on 20 gate worlds (CI checks it). Generator v2 (tailored relief, geology, rain, erosion, lakes, glaciers) frozen and merged (TRANSMISSION 233). Generator G3 (user, 7 Dec, TRANSMISSION 295): rivers leave the map at land edges and some worlds get through rivers from beyond; G2 codes rebuild unchanged. M1 step 2a (100 m global pass, structured ground, tectonic strike) and 2b (20 m tiles, rivers as lines, seam and river tests) built (TRANSMISSION 235 to 237). M1 step 2c (landforms and vegetation) built, reviewed and checked on the 17 test worlds, merged (TRANSMISSION 408 to 411). Now: M1 step 2d, the places fixed at world creation, in six slices (roadmap, M1 step 2; rules PL1 to PL13 in the design reference). Slice 0 (speed) done (TRANSMISSION 412); slice 1 (land index) done (TRANSMISSION 413). Early part of M2 built (TRANSMISSION 414): the game menu and a sandbox showing the test worlds, their index layers and 20 m maps on demand. Slices 2 to 5 done (TRANSMISSION 458), so step 2d is complete (PR 32, branch `m2d-sites`). Then on branch `m2-menu-sandbox` (TRANSMISSION 462 to 466): tile storage (on demand, lossless WebP via libwebp), the 20 m cells made in memory, the big paper map with simplified symbols, the sandbox's two tabs (Map library; Map generation: Random, Custom, From code), winds in several seasons (G5 field F), and any world size up to 1,000 km limited only by memory and disk. Then the paper map viewer (TRANSMISSION 467) and, on branch `g6-provinces`, generator G6: one to six tectonic provinces per world with real-size structures, listed in the Custom tab (TRANSMISSION 468, 469). Next: the user picks between the M1 gate (smooth panning of a whole baked world, review of sample worlds) and the rest of M2.
+- **Done:** M0 (TRANSMISSION 227); M1 steps 1 (world sheet), 2a to 2c (100 m pass, 20 m tiles, landforms, cover; 408 to 411) and 2d (every place fixed at world creation, the land index; 412 to 458). An early part of M2: the menu and the sandbox (414), tile storage, the paper map and its viewer, the Map library and Map generation tabs, worlds up to 1,000 km (462 to 467).
+- **Generator versions:** G2 (v2), G3 (through rivers), G4, G5 (seasonal winds), G6 (tectonic provinces, 468, 469), **G7** (foothill belt, soft plateaus and wet ravines, big hogbacks, grouped dikes; 472, 473) is the current one. Older codes rebuild unchanged.
+- **Pull requests:** 32 (`m1-2d-sites`) then 33 (`g6-provinces`) wait for the user's merge; `g7-terrain` comes after them.
+- **Now:** G7 is approved (479); the test worlds are remade once with it. **Next (user, 479):** the climate fix as generator G8 (one effective rain, rain seasons, missing landforms; plan and questions first), then the M1 gate (smooth panning of a whole baked world, review of sample worlds), then the rest of M2.
+- **For later (user):** a new interface theme by the user (470), in-game images from the chosen base style (471). Maps keep their look.
 - Decided (TRANSMISSION 221 to 228): title The Inner Continent; licence MIT; public repository `Ozellius/The-Inner-Continent`; CI on GitHub Actions; the repository is the single source of truth.
 - Division of work (user, 3 Dec): the user directs the game and its writing; Claude runs the technical side on its own initiative (installs, CI, GitHub, data and docs upkeep) and brings design and creative choices to the user.
 - Update this section at the end of every milestone.
@@ -95,4 +99,4 @@ Full list in `docs/DEV_GUIDE.md`. On Windows call Python as `py` (Inkscape's `py
 - Core: `cargo test`, `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`
 - Client and shell: `npm run typecheck`, `npm run build`, `npm start` (window), `npm run smoke` (window smoke test)
 - Data: `py tools/data/export.py` (check the sources and write `data/game/`), `--check` (check only), `py -m unittest discover -s tools/data`
-- Sandbox: from M2.
+- Worlds: `worldgen bake`, `index`, `paper` (after `cargo build --release`); sandbox data: `py tools/sandbox/build.py`

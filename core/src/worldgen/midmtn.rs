@@ -92,7 +92,7 @@ pub(super) fn sweep(v: &[f32], n: usize, r: usize, f: fn(f32, f32) -> f32) -> Ve
 }
 
 /// Mean over a square of `r` cells each side (summed-area table).
-fn box_mean(v: &[f64], n: usize, r: usize) -> Vec<f64> {
+pub(super) fn box_mean(v: &[f64], n: usize, r: usize) -> Vec<f64> {
     let m = n + 1;
     let mut s = vec![0f64; m * m];
     for j in 0..n {
@@ -721,7 +721,7 @@ fn breach(e: &mut [f32], sea: &[u8], on: &[bool], n: usize, gk: f64, sd: f64) {
 }
 
 /// Distance (km) to the cells at 0, in place (two-pass chamfer).
-fn chamfer(d: &mut [f64], n: usize, gk: f64) {
+pub(super) fn chamfer(d: &mut [f64], n: usize, gk: f64) {
     let (a, b) = (gk, gk * std::f64::consts::SQRT_2);
     let mut pass = |k: usize, i: usize, j: usize, dj: i64| {
         let mut m = d[k];

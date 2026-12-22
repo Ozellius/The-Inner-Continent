@@ -280,7 +280,11 @@ pub fn index(
         let wide = r.summit.wide_biomes.contains(&biome)
             || karst >= r.summit.wide_karst
             || (r.summit.low_relief_biomes.contains(&biome) && prom < r.summit.low_relief);
-        let rad = if karst >= r.summit.wide_karst && r.summit.jungle_biomes.contains(&biome) {
+        // a tower or a cone of jungle karst, never a real mountain that stands in it
+        let tower = karst >= r.summit.wide_karst
+            && prom < r.summit.notable_prominence
+            && r.summit.jungle_biomes.contains(&biome);
+        let rad = if tower {
             r.summit.jungle_karst_cluster
         } else if wide {
             r.summit.wide_cluster
@@ -648,6 +652,17 @@ pub fn index(
             .iter()
             .max_by(|&&p, &&c| l.e[p].total_cmp(&l.e[c]).then(c.cmp(&p)))
             .unwrap();
+        // a tower's own crest is not a ridge: in tower and cone karst only one that carries a
+        // summit of the index is kept, else every tower made a ridge and a summit of its own
+        // past the summits' spacing (22 Dec: 661 of them on one world)
+        let (tx, ty) = l.pos(top);
+        if top_summit.is_none()
+            && crate::worldgen::karst::tower_k(&t.g, tx, ty)
+                .max(crate::worldgen::karst::cone_k(&t.g, tx, ty))
+                >= r.summit.wide_karst
+        {
+            continue;
+        }
         let id = b.add(
             "ridge",
             l.pos(top),
@@ -1365,10 +1380,13 @@ pub fn index(
         }
     }
 
+    // the map's own forest, asked by the traces, the beavers and the special places: one reader
+    // for the three, so a tile is rebuilt once
+    let probe: std::cell::OnceCell<Option<land::Probe>> = std::cell::OnceCell::new();
+
     // traces (slice 4): the lost teams, single remains, empty regions and the landing spot
     {
         let tr = traces::load()?;
-        let probe: std::cell::OnceCell<Option<land::Probe>> = std::cell::OnceCell::new();
         let forest = |x: f64, y: f64| {
             probe
                 .get_or_init(|| land::Probe::new(t, code, bake).ok())
@@ -1441,7 +1459,6 @@ pub fn index(
     // beaver dams and ponds (slice 5, GC7, PL13): on small streams of the forest country
     {
         let br = beavers::load()?;
-        let probe: std::cell::OnceCell<Option<land::Probe>> = std::cell::OnceCell::new();
         let forest = |x: f64, y: f64, rad: f64| {
             probe
                 .get_or_init(|| land::Probe::new(t, code, bake).ok())
@@ -1584,7 +1601,6 @@ pub fn index(
         let sd = t.sd;
         let g = &t.g;
         let rock_at = |x: f64, y: f64| crate::worldgen::geology::rock_at(g, x, y, sd);
-        let probe: std::cell::OnceCell<Option<land::Probe>> = std::cell::OnceCell::new();
         let forest = |x: f64, y: f64, rad: f64| {
             probe
                 .get_or_init(|| land::Probe::new(t, code, bake).ok())

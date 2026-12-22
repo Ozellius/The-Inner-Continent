@@ -462,17 +462,208 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         push(&mut items, lf);
     }
 
-    // walls: dikes anywhere along the strike; hogbacks only in the belt a rising crystalline
+    // dikes and limestone bars (user, 22 Dec, TRANSMISSION 472; values Proposed): a narrow bump
+    // with a broken rock line on its crest, in groups. Swarms of near-parallel dikes round
+    // volcanoes and on old crystalline rock; one to three bars, each a bent arc, on limestone
+    // near mountains.
+    let mut walls: Vec<[f64; 6]> = Vec::new(); // x, y, direction, length, bend, 1 for a bar
+    let sw = sd + 3700.0;
+    for (i, j, x, y) in grid(15.0, sw) {
+        let r = |q: f64| h2(i, j, sw + q);
+        if !land(x, y) || lith(x, y) != 0 && lith(x, y) != 3 {
+            continue;
+        }
+        let near = g
+            .volc
+            .vents
+            .iter()
+            .any(|v| hypot(v.x - x, v.y - y) < v.r + 9.0);
+        let old = smoothc(0.35, 0.7, field(g, &g.age, x, y));
+        if r(2.0) > if near { 0.85 } else { 0.12 + 0.45 * old } {
+            continue;
+        }
+        let ang = strike(x, y) + (r(3.0) - 0.5) * 0.8;
+        let cnt = 3 + (r(4.0) * 4.0) as usize;
+        let (c, sn) = (cos(ang), sin(ang));
+        for q in 0..cnt {
+            let rq = |v: f64| h2(i * 31.0 + q as f64, j, sw + 10.0 + v);
+            let off = (q as f64 - (cnt as f64 - 1.0) / 2.0) * (0.8 + 0.9 * rq(0.0));
+            let along = (rq(1.0) - 0.5) * 5.0;
+            walls.push([
+                x + along * c - off * sn,
+                y + along * sn + off * c,
+                ang + (rq(2.0) - 0.5) * 0.25,
+                1.8 + 4.0 * rq(3.0) * rq(4.0) + rq(5.0),
+                (rq(6.0) - 0.5) * 0.03,
+                0.0,
+            ]);
+        }
+    }
+    let sb = sd + 3730.0;
+    for (i, j, x, y) in grid(8.0, sb) {
+        let r = |q: f64| h2(i, j, sb + q);
+        if !land(x, y) || lith(x, y) != 1 {
+            continue;
+        }
+        // (near relief: the more there is around, the likelier)
+        let near = [(0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)]
+            .iter()
+            .map(|&(a, b)| field(g, &g.relief, x + a, y + b))
+            .fold(0.0, f64::max);
+        if r(2.0) > 0.7 * smoothc(0.1, 0.35, near) {
+            continue;
+        }
+        let ang = strike(x, y) + (r(3.0) - 0.5) * 0.4;
+        let cnt = 1 + (r(4.0) * 2.6) as usize;
+        let gapb = 0.9 + 0.9 * r(5.0);
+        let bend = (r(6.0) - 0.5) * 0.14;
+        let (c, sn) = (cos(ang), sin(ang));
+        for q in 0..cnt {
+            let rq = |v: f64| h2(i * 31.0 + q as f64, j, sb + 10.0 + v);
+            let (off, along) = (q as f64 * gapb, (rq(1.0) - 0.5) * 2.5);
+            walls.push([
+                x + along * c - off * sn,
+                y + along * sn + off * c,
+                ang,
+                2.2 + 3.6 * rq(3.0),
+                bend,
+                1.0,
+            ]);
+        }
+    }
+    for (q, &[x, y, ang, len, bend, bar]) in walls.iter().enumerate() {
+        let r = |v: f64| h2(q as f64, 5.0, sd + 3760.0 + v);
+        if !land(x, y) || slope(x, y) > 0.3 {
+            continue;
+        }
+        let mut lf = blank(DIKE, x, y);
+        lf.ang = ang;
+        // 150 to 400 m across at the foot, 30 to 100 m high, no side steeper than about 35°
+        lf.w = 0.065 + 0.075 * r(0.0);
+        lf.h = (lf.w * (0.42 + 0.33 * r(1.0))).clamp(0.030, 0.100);
+        lf.seg = 0.8;
+        lf.side = if r(2.0) < 0.5 { 1.0 } else { -1.0 };
+        let (c, sn) = (cos(ang), sin(ang));
+        let id = items.len() as f64;
+        let wob = 0.05 + 0.09 * bar;
+        let steps = (len / 0.01).round() as usize;
+        let mut line: Vec<[f64; 3]> = Vec::with_capacity(steps + 1);
+        for k in 0..=steps {
+            let along = k as f64 * 0.01;
+            let u = along - len / 2.0;
+            let o = bend * u * u
+                + 2.0 * wob * (2.0 * fbm(along / 1.1, id, sd + 805.0, 2) - 1.0)
+                + 0.25 * wob * (2.0 * fbm(along / 0.18, id + 0.5, sd + 806.0, 2) - 1.0);
+            line.push([x + u * c - o * sn, y + u * sn + o * c, along]);
+        }
+        // (a wall on open ground: none running over the tables, gullies and towers of canyon,
+        // badland, tower karst and dome country, where it overlapped the relief: E11 review,
+        // user)
+        if line.iter().step_by(20).any(|p| {
+            matches!(
+                g.units.kind_at(p[0], p[1]),
+                super::units::CANYON
+                    | super::units::BADLAND
+                    | super::units::TOWER
+                    | super::units::DOMES
+            )
+        }) {
+            continue;
+        }
+        let reach = lf.w * 3.2;
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for p in &line {
+            x0 = x0.min(p[0]);
+            y0 = y0.min(p[1]);
+            x1 = x1.max(p[0]);
+            y1 = y1.max(p[1]);
+        }
+        lf.bbox = [x0 - reach, y0 - reach, x1 + reach, y1 + reach];
+        lf.line = line;
+        push(&mut items, lf);
+    }
+
+    // the big hogbacks of the 100 m pass (G7): the hard bed shows on their crests as a low
+    // broken bar of rock
+    for (q, crest) in g.crests.iter().enumerate() {
+        let r = |v: f64| h2(q as f64, 7.0, sd + 3760.0 + v);
+        // a point every 10 m
+        let mut line: Vec<[f64; 3]> = Vec::new();
+        let (mut along, mut left) = (0.0, 0.0);
+        for w in crest.windows(2) {
+            let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+            let l = hypot(dx, dy);
+            while left < l {
+                let f = left / l;
+                line.push([w[0][0] + dx * f, w[0][1] + dy * f, along]);
+                along += 0.01;
+                left += 0.01;
+            }
+            left -= l;
+        }
+        if line.len() < 60 {
+            continue;
+        }
+        // onto the crest the erosion left, up to 200 m aside, the shift read over 400 m
+        let m = line.len();
+        let dir = |k: usize| {
+            let (a, b) = (line[k.saturating_sub(15)], line[(k + 15).min(m - 1)]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let l = hypot(dx, dy).max(1e-9);
+            (-dy / l, dx / l)
+        };
+        let off: Vec<f64> = (0..m)
+            .map(|k| {
+                let (nx, ny) = dir(k);
+                let mut best = (f64::MIN, 0.0);
+                for o in -10..=10 {
+                    let o = f64::from(o) * 0.02;
+                    let z = field(g, &g.e, line[k][0] + nx * o, line[k][1] + ny * o);
+                    if z > best.0 {
+                        best = (z, o);
+                    }
+                }
+                best.1
+            })
+            .collect();
+        let moved: Vec<[f64; 3]> = (0..m)
+            .map(|k| {
+                let (a, b) = (k.saturating_sub(20), (k + 21).min(m));
+                let o = off[a..b].iter().sum::<f64>() / (b - a) as f64;
+                let (nx, ny) = dir(k);
+                [line[k][0] + nx * o, line[k][1] + ny * o, line[k][2]]
+            })
+            .collect();
+        let mid = moved[m / 2];
+        let mut lf = blank(DIKE, mid[0], mid[1]);
+        lf.w = 0.05 + 0.03 * r(0.0);
+        lf.h = 0.022 + 0.022 * r(1.0);
+        lf.seg = 1.1;
+        lf.side = 1.0;
+        let reach = lf.w * 3.2;
+        let edge = |f: fn(f64, f64) -> f64, a: usize, s: f64| moved.iter().map(|p| p[a]).fold(s, f);
+        lf.bbox = [
+            edge(f64::min, 0, f64::MAX) - reach,
+            edge(f64::min, 1, f64::MAX) - reach,
+            edge(f64::max, 0, f64::MIN) + reach,
+            edge(f64::max, 1, f64::MIN) + reach,
+        ];
+        lf.line = moved;
+        push(&mut items, lf);
+    }
+
+    // small hogbacks only in the belt a rising crystalline
     // massif tilted and folded, on soft rock and limestone whose beds are not flat, along its
     // front (user, 14 Dec: they were in too many biomes; Proposed values)
-    for (kind, s, p_keep) in [(DIKE, sd + 840.0, 0.3), (HOGBACK, sd + 860.0, 0.8)] {
+    {
+        let (kind, s, p_keep) = (HOGBACK, sd + 860.0, 0.8);
         for (i, j, x, y) in grid(5.0, s) {
             if h2(i, j, s + 2.0) > p_keep || !land(x, y) {
                 continue;
             }
             let rel = field(g, &g.relief, x, y);
             let fr = field(g, &g.front, x, y);
-            if kind == HOGBACK {
+            {
                 // the belt from about 2 to 20 km off the massif's front, thinning out
                 let belt = smoothc(1.0, 3.0, fr) * smoothc(22.0, 10.0, fr);
                 if !matches!(lith(x, y), 1 | 2)
@@ -484,31 +675,19 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
                 }
             }
             let mut lf = blank(kind, x, y);
-            lf.ang = if kind == HOGBACK {
+            lf.ang = {
                 // along the front: across the way its distance grows
                 let gx = field(g, &g.front, x + 0.5, y) - field(g, &g.front, x - 0.5, y);
                 let gy = field(g, &g.front, x, y + 0.5) - field(g, &g.front, x, y - 0.5);
                 atan2(gy, gx) + std::f64::consts::FRAC_PI_2
-            } else {
-                strike(x, y)
             } + (h2(i, j, s + 3.0) - 0.5) * 0.3;
-            let len = if kind == HOGBACK {
-                2.5 + 2.5 * h2(i, j, s + 4.0)
-            } else {
-                1.9 + 1.5 * h2(i, j, s + 4.0)
-            };
-            if kind == DIKE {
-                lf.w = 0.020 + 0.010 * h2(i, j, s + 5.0);
-                lf.h = 0.010 + 0.010 * h2(i, j, s + 6.0);
-                lf.seg = 0.225;
-            } else {
-                // (wider and higher than the Atlas's, so they read at the map's scale: E12)
-                lf.w = 0.060 + 0.050 * h2(i, j, s + 5.0);
-                lf.h = 0.040 + 0.050 * h2(i, j, s + 6.0);
-                lf.seg = 0.45;
-                lf.side = if h2(i, j, s + 7.0) < 0.5 { 1.0 } else { -1.0 };
-            }
-            let wob = if kind == DIKE { 0.07 } else { 0.09 };
+            let len = 2.5 + 2.5 * h2(i, j, s + 4.0);
+            // (wider and higher than the Atlas's, so they read at the map's scale: E12)
+            lf.w = 0.060 + 0.050 * h2(i, j, s + 5.0);
+            lf.h = 0.040 + 0.050 * h2(i, j, s + 6.0);
+            lf.seg = 0.45;
+            lf.side = if h2(i, j, s + 7.0) < 0.5 { 1.0 } else { -1.0 };
+            let wob = 0.09;
             let (c, sn) = (cos(lf.ang), sin(lf.ang));
             let id = items.len() as f64;
             let steps = (len / 0.01).round() as usize;
@@ -520,22 +699,6 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
                 let o = wob * (2.0 * fbm(along / 0.35, id, sd + 805.0, 2) - 1.0)
                     + 0.35 * wob * (2.0 * fbm(along / 0.11, id + 0.5, sd + 806.0, 2) - 1.0);
                 line.push([x + u * c - o * sn, y + u * sn + o * c, along]);
-            }
-            // (a dike is a wall on open ground: none running over the tables, gullies and
-            // towers of canyon, badland, tower karst and dome country, where it overlapped the
-            // relief: E11 review, user)
-            if kind == DIKE
-                && line.iter().step_by(20).any(|p| {
-                    matches!(
-                        g.units.kind_at(p[0], p[1]),
-                        super::units::CANYON
-                            | super::units::BADLAND
-                            | super::units::TOWER
-                            | super::units::DOMES
-                    )
-                })
-            {
-                continue;
             }
             let reach = lf.w * 14.0 + 0.02;
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
@@ -549,11 +712,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             lf.line = line;
             // a hogback comes in a series: the same hard bed (or the next) again, one or two
             // ridges set back down the dip, 450 to 750 m apart (E12, Proposed)
-            let rows = if kind == HOGBACK {
-                1 + (2.0 * h2(i, j, s + 9.0)) as usize
-            } else {
-                1
-            };
+            let rows = 1 + (2.0 * h2(i, j, s + 9.0)) as usize;
             let gap = 0.45 + 0.3 * h2(i, j, s + 10.0);
             for r in 0..rows {
                 let mut it = lf.clone();
@@ -596,6 +755,51 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
     // high, 30 to 70 m wide, gently bent, in segments); here per region of 5 km, as a sheet.
     // A ring structure on a tenth of these regions (Proposed: the Atlas's half of its sheets
     // would put dozens on a world, the design calls it rare)
+    // sandy mountains (user, 22 Dec, TRANSMISSION 472; values Proposed): the ridges below need
+    // gentle ground, so mountains under sand had no rock. Knobs and short ribs stand out of the
+    // sand on slopes, in groups
+    let sm = sd + 3790.0;
+    for (i, j, x, y) in grid(1.1, sm) {
+        let r = |q: f64| h2(i, j, sm + q);
+        let crowd = smoothc(0.42, 0.6, fbm(x / 3.5, y / 3.5, sm + 9.0, 2));
+        if r(2.0) > 0.12 + 0.7 * crowd || !land(x, y) || lith(x, y) == 3 {
+            continue;
+        }
+        let (sl, rel) = (slope(x, y), field(g, &g.relief, x, y));
+        let sand = super::dry::Dry::fields(&dry, g, x, y).1;
+        let k = smoothc(320.0, 220.0, field(g, &g.p, x, y))
+            * smoothc(0.05, 0.1, sl)
+            * smoothc(0.6, 0.45, sl)
+            * smoothc(0.1, 0.25, rel)
+            * smoothc(0.05, 0.15, sand);
+        if r(3.0) > k || super::dry::canyon_k(&dry, g, x, y) > 0.15 || water_near(g, x, y, 0.25) {
+            continue;
+        }
+        let mut lf = blank(TOR, x, y);
+        let ang = strike(x, y) + 0.6 * (r(4.0) - 0.5);
+        // a rib is a row of knobs along the strike; a knob group is a loose heap
+        let rib = r(5.0) < 0.5;
+        let cnt = 3 + (r(6.0) * 5.0) as usize;
+        for b in 0..cnt {
+            let rb = |q: f64| h2(i * 23.0 + b as f64, j, sm + 20.0 + q);
+            let (u, v) = if rib {
+                (
+                    (b as f64 - cnt as f64 / 2.0) * (0.09 + 0.05 * rb(0.0)),
+                    0.05 * (rb(1.0) - 0.5),
+                )
+            } else {
+                (0.5 * (rb(0.0) - 0.5), 0.5 * (rb(1.0) - 0.5))
+            };
+            lf.knobs.push([
+                x + u * cos(ang) - v * sin(ang),
+                y + u * sin(ang) + v * cos(ang),
+                0.035 + 0.075 * rb(2.0) * rb(3.0) + 0.02 * rb(4.0),
+                0.012 + 0.05 * rb(5.0) * rb(2.0) + 0.01 * rb(6.0),
+            ]);
+        }
+        lf.bbox = [x - 0.75, y - 0.75, x + 0.75, y + 0.75];
+        push(&mut items, lf);
+    }
     let s = sd + 1180.0;
     for (i, j, cx, cy) in grid(5.0, s) {
         if h2(i, j, s + 2.0) >= 0.45 || !land(cx, cy) {
@@ -909,15 +1113,31 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
             let wv = lf.w * (0.6 + 0.8 * fbm(along / 0.25, si, sd + 807.0, 2));
             let hh = lf.h * strength * (0.85 + 0.3 * fbm(x / 0.05, y / 0.05, sd + 809.0, 2));
             let ad = sdist.abs();
+            if lf.kind == DIKE {
+                // the bump: fades in over its ends, sags and breaks in a few places, sides
+                // uneven; the rock on its crest is a thin line, broken more often than the bump
+                let ends = smoothc(0.0, 0.5, along) * smoothc(0.0, 0.5, total - along);
+                let sag = 0.45 + 0.85 * fbm(along / 0.6, si, sd + 3780.0, 2);
+                let cut = smoothc(0.27, 0.4, fbm(along / lf.seg, si * 3.1, sd + 3781.0, 2));
+                let hb = lf.h * ends * sag.min(1.1) * cut;
+                let half = lf.w
+                    * (0.75 + 0.5 * fbm(along / 0.4, si + 7.0, sd + 3782.0, 2))
+                    * if sdist * lf.side > 0.0 { 1.2 } else { 0.85 };
+                let rough = 0.85 + 0.3 * fbm(x / 0.07, y / 0.07, sd + 3783.0, 2);
+                let bump = hb * exp(-pow(ad / half, 1.7)) * rough;
+                let teeth = smoothc(0.4, 0.5, fbm(along / 0.13, si, sd + 3784.0, 2))
+                    * smoothc(0.35, 0.6, hb / lf.h);
+                let core = 0.014 + 0.012 * fbm(along / 0.1, si, sd + 3785.0, 2);
+                let on = 1.0 - smoothc(core * 0.8, core * 1.4, ad);
+                return (bump + (0.006 + 0.1 * hb) * teeth * on, teeth * on);
+            }
             // a narrow crest on a broad swell, so the ridge rises out of the slope
-            let v = if lf.kind == DIKE {
-                hh * (0.62 * exp(-pow(ad / wv, 2.0)) + 0.38 * exp(-pow(ad / (wv * 3.5), 2.0)))
-            } else if sdist * lf.side >= 0.0 {
+            let v = if sdist * lf.side >= 0.0 {
                 hh * exp(-pow(ad / (wv * 3.2), 1.6))
             } else {
                 hh * (0.7 * exp(-pow(ad / (wv * 0.6), 2.5)) + 0.3 * exp(-pow(ad / (wv * 2.2), 2.0)))
             };
-            let core = if lf.kind == DIKE { 0.8 } else { 0.5 } * wv;
+            let core = 0.5 * wv;
             let rock = smoothc(0.4, 0.6, hh / lf.h)
                 * (1.0 - smoothc(core * 0.8, core * 1.1, ad))
                 * smoothc(0.33, 0.43, fbm(x / 0.06, y / 0.06, sd + 811.0, 2));
@@ -1148,11 +1368,16 @@ pub fn crests(
         }
         let mut run: Vec<[f64; 2]> = Vec::new();
         for p in &lf.line {
-            let (v, _) = shape(lf, p[0], p[1], sd);
+            let (v, rk) = shape(lf, p[0], p[1], sd);
             let open = gap(g, net, p[0], p[1], v);
             // a ring's outer crest stands lower (Atlas: the dome's cosine fades outward)
             let keep = if lf.kind == RING { 0.2 } else { 0.5 };
-            if v * (1.0 - open) > lf.h * keep {
+            let on = if lf.kind == DIKE {
+                rk * (1.0 - open) > 0.5
+            } else {
+                v * (1.0 - open) > lf.h * keep
+            };
+            if on {
                 run.push([p[0], p[1]]);
             } else {
                 if run.len() > 4 {

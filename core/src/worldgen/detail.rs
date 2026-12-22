@@ -23,7 +23,7 @@ use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::global::{Global, channel_width, dry_k};
+use super::global::{Global, channel_width, dry_k, runoff_m};
 use super::js::{hypot, smoothc};
 use super::landforms::Landforms;
 use super::noise::{fbm, h2, vn};
@@ -187,6 +187,45 @@ pub(super) fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(
         out.extend(r);
     }
     out
+}
+
+/// Cells a core takes at a time in `par_fill` and `par_each`.
+const CHUNK: usize = 1 << 14;
+
+/// `f(k)` for every k below n, on all cores, written straight into one list. `f` must depend on
+/// nothing but k, so the result is the one a single core would give.
+pub(super) fn par_fill<T: Send + Default, F: Fn(usize) -> T + Sync>(n: usize, f: F) -> Vec<T> {
+    let mut v: Vec<T> = Vec::new();
+    v.resize_with(n, T::default);
+    par_each(&mut v, |k, o| *o = f(k));
+    v
+}
+
+/// `f(k, &mut v[k])` for every cell of `v`, on all cores: each cell changed on its own.
+pub(super) fn par_each<T: Send, F: Fn(usize, &mut T) + Sync>(v: &mut [T], f: F) {
+    let f = &f;
+    let work = Mutex::new(v.chunks_mut(CHUNK).enumerate());
+    let work = &work;
+    std::thread::scope(|s| {
+        let hs: Vec<_> = (0..threads())
+            .map(|_| {
+                s.spawn(move || {
+                    loop {
+                        let next = work.lock().expect("the list of chunks").next();
+                        let Some((c, part)) = next else { break };
+                        for (i, o) in part.iter_mut().enumerate() {
+                            f(c * CHUNK + i, o);
+                        }
+                    }
+                })
+            })
+            .collect();
+        for h in hs {
+            if let Err(payload) = h.join() {
+                std::panic::resume_unwind(payload);
+            }
+        }
+    });
 }
 
 /// Runs `f` on every item on all cores and returns the results in the items' order. Each core
@@ -429,23 +468,32 @@ fn evolve(
     }
 }
 
-/// Box blur of radius r (cells), edges clamped.
+/// Box blur of radius r (cells), edges clamped, on all cores.
 pub(super) fn box_blur(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
-    let mut t = vec![0.0; v.len()];
-    for j in 0..ny {
-        for i in 0..nx {
-            let (a, b) = (i.saturating_sub(r), (i + r).min(nx - 1));
-            t[j * nx + i] = (a..=b).map(|q| v[j * nx + q]).sum::<f64>() / (b - a + 1) as f64;
-        }
-    }
-    let mut o = vec![0.0; v.len()];
-    for j in 0..ny {
-        let (a, b) = (j.saturating_sub(r), (j + r).min(ny - 1));
-        for i in 0..nx {
-            o[j * nx + i] = (a..=b).map(|q| t[q * nx + i]).sum::<f64>() / (b - a + 1) as f64;
-        }
-    }
-    o
+    let t = par_fill(v.len(), |k| row_mean(v, nx, r, k));
+    par_fill(v.len(), |k| column_mean(&t, nx, ny, r, k))
+}
+
+/// `box_blur` on the calling thread, for work that already runs on all cores.
+fn box_blur_here(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
+    let t: Vec<f64> = (0..v.len()).map(|k| row_mean(v, nx, r, k)).collect();
+    (0..v.len())
+        .map(|k| column_mean(&t, nx, ny, r, k))
+        .collect()
+}
+
+/// Mean of the cells within r of cell k along its row.
+fn row_mean(v: &[f64], nx: usize, r: usize, k: usize) -> f64 {
+    let (i, j) = (k % nx, k / nx);
+    let (a, b) = (i.saturating_sub(r), (i + r).min(nx - 1));
+    v[j * nx + a..=j * nx + b].iter().sum::<f64>() / (b - a + 1) as f64
+}
+
+/// Mean of the cells within r of cell k along its column.
+fn column_mean(v: &[f64], nx: usize, ny: usize, r: usize, k: usize) -> f64 {
+    let (i, j) = (k % nx, k / nx);
+    let (a, b) = (j.saturating_sub(r), (j + r).min(ny - 1));
+    (a..=b).map(|q| v[q * nx + i]).sum::<f64>() / (b - a + 1) as f64
 }
 
 /// One erosion block: the eroded heights of world cells [x0, x0 + w) × [y0, y0 + h).
@@ -519,7 +567,7 @@ fn erode_block(
     let d: Vec<f64> = (0..n)
         .map(|k| if out[k] != 0 { 0.0 } else { f[k] - e0[k] })
         .collect();
-    let low = box_blur(&box_blur(&d, w, h, MEAN_R), w, h, MEAN_R);
+    let low = box_blur_here(&box_blur_here(&d, w, h, MEAN_R), w, h, MEAN_R);
     (0..n)
         .map(|k| {
             if out[k] == 0 {
@@ -654,12 +702,6 @@ fn climate(g: &Global, x: f64, y: f64) -> (f64, f64) {
     let i = ((x / gk) as usize).min(g.n - 1);
     let j = ((y / gk) as usize).min(g.n - 1);
     (f64::from(g.p[j * g.n + i]), f64::from(g.t[j * g.n + i]))
-}
-
-/// Yearly runoff, metres (as the global pass).
-fn runoff_m(p: f64, t: f64) -> f64 {
-    let pet = (300.0 + 35.0 * t).max(300.0);
-    (p - 0.7 * pet).max(0.05 * p) / 1000.0
 }
 
 /// Builds the sheet of the block's nx × ny cells from world cell (cx0, cy0).
@@ -955,8 +997,14 @@ pub fn build_from(
     // other water (lakes, trunks, ponds), which the flow crosses without a line
     // nor on land pushed up by a glacier: the water the ice holds behind it seeps through the
     // rubble and comes out at its foot
+    // nor on a salt pan: a flood spreads over the level floor and dries there (user, 22 Dec:
+    // the washes crossed it in straight parallel lines)
     let no_ch = |k: usize| {
-        cells[k].ice > 0 || cells[k].dune >= 2.0 || cells[k].water != DRY || cells[k].push > 0.0015
+        cells[k].ice > 0
+            || cells[k].dune >= 2.0
+            || cells[k].water != DRY
+            || cells[k].push > 0.0015
+            || cells[k].pan
     };
     let mut inn: Vec<bool> = (0..n)
         .map(|k| out[k] == 0 && f64::from(hq[k]) >= HEAD && !no_ch(k))
@@ -1458,7 +1506,7 @@ pub fn build_from(
     tick("streams: lines cut");
     // the falls the knickpoints made: one free fall at the lip, or a tiered fall down the
     // stretch (all on streams running all year)
-    let falls: Vec<super::falls::Fall> = knick
+    let mut falls: Vec<super::falls::Fall> = knick
         .iter()
         .map(|(st, tiers)| {
             use super::falls::{Fall, Kind};
@@ -1528,11 +1576,32 @@ pub fn build_from(
     }
     tick("streams: beds cut");
     // 5b. the gorge below each ledge: a floor at the new level, about 20 m wide, walls of
-    // about 70 degrees up to the old ground (only dry ground is cut)
+    // about 70 degrees up to the old ground (only dry ground is cut). Where a resurgence took the
+    // stream, its dry course above keeps neither fall nor gorge (22 Dec: stubby dry trenches)
+    let wet = |x: f64, y: f64| {
+        let (ci, cj) = (
+            (x / CELL_KM) as i64 - cx0 as i64,
+            (y / CELL_KM) as i64 - cy0 as i64,
+        );
+        (-2..=2).any(|dj| {
+            (-2..=2).any(|di| {
+                let (i, j) = (ci + di, cj + dj);
+                i >= 0
+                    && j >= 0
+                    && i < nx as i64
+                    && j < ny as i64
+                    && routed[j as usize * nx + i as usize]
+            })
+        })
+    };
+    falls.retain(|f| wet(f.lip.0, f.lip.1));
     for (st, _) in &knick {
         for w2 in st.windows(2) {
             let ((ka, oa, na), (kb, ob, nb)) = (w2[0], w2[1]);
             let (pa, pb) = (pos(ka), pos(kb));
+            if !wet(pa.0, pa.1) && !wet(pb.0, pb.1) {
+                continue;
+            }
             for sub in 0..=4 {
                 let t = f64::from(sub) / 4.0;
                 let (x, y) = (pa.0 + (pb.0 - pa.0) * t, pa.1 + (pb.1 - pa.1) * t);
@@ -1830,14 +1899,12 @@ fn canyons(
     };
     // the strength on a coarse grid of 5 cells (100 m), read bilinearly
     let (gx, gy) = (nx / 5 + 2, ny / 5 + 2);
-    let ck: Vec<f64> = (0..gx * gy)
-        .map(|q| {
-            let (i, j) = (q % gx, q / gx);
-            let x = (cx0 + i * 5) as f64 * CELL_KM;
-            let y = (cy0 + j * 5) as f64 * CELL_KM;
-            super::dry::canyon_k(&lf.dry, g, x, y)
-        })
-        .collect();
+    let ck: Vec<f64> = par_fill(gx * gy, |q| {
+        let (i, j) = (q % gx, q / gx);
+        let x = (cx0 + i * 5) as f64 * CELL_KM;
+        let y = (cy0 + j * 5) as f64 * CELL_KM;
+        super::dry::canyon_k(&lf.dry, g, x, y)
+    });
     if ck.iter().all(|&v| v <= 0.15) {
         return cut;
     }
@@ -1867,14 +1934,14 @@ fn canyons(
     // how densely the plateau is cut, by region (canyon rework, user 13 Dec, Proposed): from a
     // web of canyons (from about 0.35 km², short side canyons from 0.03 km² into the walls) to
     // a few lone canyons (from about 1.9 km², side canyons from 0.9 km²), in patches of 4 km
-    let dens = |k: usize| {
+    let dens = par_fill(n, |k| {
         let (x, y) = pos(k);
         0.35 + 1.55 * smoothc(0.3, 0.7, fbm(x / 4.0, y / 4.0, sd + 2125.0, 2))
-    };
+    });
     let mut to_main = vec![f64::MAX; n];
     for &k in &rt.ord {
         let k = k as usize;
-        if f64::from(a[k]) * cell_km2 > CANYON_AREA * dens(k) {
+        if f64::from(a[k]) * cell_km2 > CANYON_AREA * dens[k] {
             to_main[k] = 0.0;
         } else {
             let d = rt.r[k] as usize;
@@ -1899,7 +1966,7 @@ fn canyons(
     let mut river = vec![false; n];
     for k in 0..n {
         let ak = f64::from(a[k]) * cell_km2;
-        let dk = dens(k);
+        let dk = dens[k];
         if out[k] == 0
             && (ak > CANYON_AREA * dk
                 || (ak > BRANCH_AREA * dk * dk && to_main[k] < BRANCH_LEN / dk.sqrt()))
@@ -1948,7 +2015,7 @@ fn canyons(
         let (i, j) = (k % nx, k / nx);
         let (wi, wj) = ((cx0 + i) as f64, (cy0 + j) as f64);
         let (x, y) = pos(k);
-        let dk = dens(k);
+        let dk = dens[k];
         let spacing = 0.25 + 0.45 * smoothc(0.35, 1.9, dk);
         if h2(wi, wj, sd + 2127.0) > 2.0 * CELL_KM / spacing {
             continue;
@@ -2035,25 +2102,23 @@ fn canyons(
         (v[k] * (1.0 - u) + v[k + 1] * u) * (1.0 - w)
             + (v[k + nx] * (1.0 - u) + v[k + nx + 1] * u) * w
     };
-    let warped: Vec<(f64, i64)> = (0..n)
-        .map(|k| {
-            let (x, y) = pos(k);
-            let wx = x
-                + amp * 2.0 * (fbm(x / 0.6, y / 0.6, sd + 1125.0, 3) - 0.5)
-                + 0.15 * amp * 2.0 * (fbm(x / 0.15, y / 0.15, sd + 1127.0, 2) - 0.5);
-            let wy = y
-                + amp * 2.0 * (fbm(x / 0.6 + 9.0, y / 0.6, sd + 1126.0, 3) - 0.5)
-                + 0.15 * amp * 2.0 * (fbm(x / 0.15 + 9.0, y / 0.15, sd + 1128.0, 2) - 0.5);
-            let (fx, fy) = (
-                (wx - cx0 as f64 * CELL_KM) / CELL_KM - 0.5,
-                (wy - cy0 as f64 * CELL_KM) / CELL_KM - 0.5,
-            );
-            let d = read(&dc, fx, fy);
-            let q = (fy.round().clamp(0.0, ny as f64 - 1.0) as usize) * nx
-                + fx.round().clamp(0.0, nx as f64 - 1.0) as usize;
-            (d, src[q] as i64)
-        })
-        .collect();
+    let warped: Vec<(f64, i64)> = par_fill(n, |k| {
+        let (x, y) = pos(k);
+        let wx = x
+            + amp * 2.0 * (fbm(x / 0.6, y / 0.6, sd + 1125.0, 3) - 0.5)
+            + 0.15 * amp * 2.0 * (fbm(x / 0.15, y / 0.15, sd + 1127.0, 2) - 0.5);
+        let wy = y
+            + amp * 2.0 * (fbm(x / 0.6 + 9.0, y / 0.6, sd + 1126.0, 3) - 0.5)
+            + 0.15 * amp * 2.0 * (fbm(x / 0.15 + 9.0, y / 0.15, sd + 1128.0, 2) - 0.5);
+        let (fx, fy) = (
+            (wx - cx0 as f64 * CELL_KM) / CELL_KM - 0.5,
+            (wy - cy0 as f64 * CELL_KM) / CELL_KM - 0.5,
+        );
+        let d = read(&dc, fx, fy);
+        let q = (fy.round().clamp(0.0, ny as f64 - 1.0) as usize) * nx
+            + fx.round().clamp(0.0, nx as f64 - 1.0) as usize;
+        (d, src[q] as i64)
+    });
     // the walls from the beds (canyon rework): beds of 15 to 40 m, the same at a given height
     // across the whole sheet, each hard (a cliff, about 80°) or soft (a slope of about 33°,
     // weathered back); the harder the rock the more hard beds (limestone, basalt and granite
@@ -2067,52 +2132,49 @@ fn canyons(
     // the floor under each cell: its canyon stream's ground less the depth, smoothed over about
     // 80 m (taken from the nearest stream cell alone, a wide floor along a sloping stream broke
     // into flat strips with straight edges, 13 Dec)
-    let raw: Vec<f64> = (0..n)
-        .map(|k| {
-            let (d, sk) = warped[k];
-            if d > 0.6 || sk < 0 {
-                return f64::NAN;
-            }
-            let sk = sk as usize;
-            let dp = if river[sk] { 0.0 } else { dep[sk] };
-            e0[sk] - dp
-        })
-        .collect();
+    let raw: Vec<f64> = par_fill(n, |k| {
+        let (d, sk) = warped[k];
+        if d > 0.6 || sk < 0 {
+            return f64::NAN;
+        }
+        let sk = sk as usize;
+        let dp = if river[sk] { 0.0 } else { dep[sk] };
+        e0[sk] - dp
+    });
     let smooth_floor = {
         let r = 4i64;
         let blur = |v: &[f64], dx: i64, dy: i64| -> Vec<f64> {
-            (0..n)
-                .map(|k| {
-                    if v[k].is_nan() {
-                        return f64::NAN;
+            par_fill(n, |k| {
+                if v[k].is_nan() {
+                    return f64::NAN;
+                }
+                let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+                let (mut s, mut c) = (0.0, 0.0);
+                for t in -r..=r {
+                    let (a, b) = (i + t * dx, j + t * dy);
+                    if a < 0 || b < 0 || a >= nx as i64 || b >= ny as i64 {
+                        continue;
                     }
-                    let (i, j) = ((k % nx) as i64, (k / nx) as i64);
-                    let (mut s, mut c) = (0.0, 0.0);
-                    for t in -r..=r {
-                        let (a, b) = (i + t * dx, j + t * dy);
-                        if a < 0 || b < 0 || a >= nx as i64 || b >= ny as i64 {
-                            continue;
-                        }
-                        let q = v[(b as usize) * nx + a as usize];
-                        if !q.is_nan() {
-                            s += q;
-                            c += 1.0;
-                        }
+                    let q = v[(b as usize) * nx + a as usize];
+                    if !q.is_nan() {
+                        s += q;
+                        c += 1.0;
                     }
-                    s / c
-                })
-                .collect()
+                }
+                s / c
+            })
         };
         blur(&blur(&raw, 1, 0), 0, 1)
     };
-    for k in 0..n {
+    // (each cell on its own: its new height, and whether it is the rim rock's cliff)
+    let dug: Vec<Option<(f32, bool)>> = par_fill(n, |k| {
         let (d, sk) = warped[k];
         if d > 0.6 || sk < 0 || cells[k].water != DRY || cells[k].ice != 0 {
-            continue;
+            return None;
         }
         let sk = sk as usize;
         if dep[sk] <= 0.0 {
-            continue;
+            return None;
         }
         // (a river already runs at the bottom of its canyon: digging it again left a wide flat
         // floor at the water's level, stepped across the river: user, 11 Dec)
@@ -2151,7 +2213,7 @@ fn canyons(
             smooth_floor[k].min(e0[sk] - dp + 0.004)
         };
         if fl >= rim {
-            continue;
+            return None;
         }
         let mut z = fl;
         let mut r = fw;
@@ -2185,16 +2247,29 @@ fn canyons(
             }
         }
         if h >= rim - 0.0005 {
-            continue;
+            return None;
         }
-        let floor = wl[k] - smoothc(0.3, 0.6, dw[k]);
-        cells[k].e = h.max(floor).min(e0[k]) as f32;
-        cut[k] = true;
+        // (none beyond 600 m: 1 km under the nearest water however far, a lake high in the
+        // mountains kept every canyon of the lowland shut on a whole sheet, 22 Dec)
+        let floor = if dw[k] < 0.6 {
+            wl[k] - smoothc(0.3, 0.6, dw[k])
+        } else {
+            f64::MIN
+        };
         // the rim rock is drawn as a cliff (Atlas: cliff hachures on both rims): a cliff under
         // a 20 m cell stays below the slope threshold, so the cell is marked as a cap's cliff
-        if on_cliff && h > floor + 0.002 {
+        Some((
+            h.max(floor).min(e0[k]) as f32,
+            on_cliff && h > floor + 0.002,
+        ))
+    });
+    for (k, d) in dug.into_iter().enumerate() {
+        let Some((e, cliff)) = d else { continue };
+        cells[k].e = e;
+        cut[k] = true;
+        if cliff {
             cells[k].cliff = true;
-            cells[k].cap = cells[k].e;
+            cells[k].cap = e;
         }
     }
     cut
