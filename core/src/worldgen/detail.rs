@@ -1155,7 +1155,14 @@ pub fn build_from(
     let flow_need = |k: usize| {
         let (x, y) = pos(k);
         let (p, t) = climate(g, x, y);
-        super::global::perm_need(cells[k].rock, p, t)
+        let gk = g.m / 1000.0;
+        let gc = ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
+        super::global::perm_need(
+            cells[k].rock,
+            p,
+            t,
+            super::global::dry_year(g.version, g.warm[gc]),
+        )
     };
     // running all year: enough water, and (user, 7 Dec: water to find and to cross) a
     // catchment of at least `PERM_AREA`, so short headwater branches are seasonal even in

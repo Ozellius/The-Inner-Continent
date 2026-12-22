@@ -377,7 +377,13 @@ pub fn build(
         let k = j * nx + i;
         let c = &cells[k];
         let (x, y) = pos(k);
-        let p = at(&g.p_eff, x, y);
+        // (a dry summer dries the damp ground out: v8, Proposed)
+        let p = at(&g.p_eff, x, y)
+            * if g.version >= 8 {
+                1.0 - 0.3 * super::seasons::dry_summer(at(&g.warm, x, y), at(&g.t, x, y))
+            } else {
+                1.0
+            };
         let t = at(&g.t, x, y) - 6.5 * (f64::from(c.e) - at(&g.t_at, x, y)).max(0.0);
         if c.water == SEA
             || c.kdry

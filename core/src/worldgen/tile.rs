@@ -1470,7 +1470,7 @@ mod tests {
                 let t = f64::from(g.t[k]) - 6.5 * f64::from(g.e[k] - g.t_at[k]);
                 let iced = super::super::climate::old_ice(
                     t - super::super::climate::COLD_AGE,
-                    f64::from(g.p[k]),
+                    f64::from(g.p_snow[k]),
                 ) > 0.9;
                 if g.sea[k] != 0
                     || !iced

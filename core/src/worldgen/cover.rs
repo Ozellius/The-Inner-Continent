@@ -432,6 +432,14 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         350.0 + 28.0 * t_flat.max(0.0)
     };
+    // dry summers (v8): the forest needs a little more rain, stands more open, and the dry ground
+    // beyond it is scrub and open woodland rather than bare steppe (user, 22 Dec)
+    let dry_sum = if g.version >= 8 {
+        super::seasons::dry_summer(at(&g.warm), t_flat)
+    } else {
+        0.0
+    };
+    let need = need + 50.0 * dry_sum;
     let zonal = (need - p) / 120.0 + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5);
     let local = -1.6 * north + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
     let dry0 = zonal + local * (1.0 - 0.6 * smoothc(0.6, 2.0, zonal.abs()));
@@ -448,7 +456,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // (2c-4f, Proposed: only in the wetter savanna, from about 900 mm, where such wet hollows
     // (dambos) belong; in drier savanna the drainage lines are dry sand most of the year)
     let near_w = near_w || (hot > 0.5 && s.any_d < 0.06 && p > 900.0);
-    let p_need = 550.0 + 300.0 * hot * smoothc(1600.0, 1100.0, p);
+    let p_need = 550.0 + 300.0 * hot * smoothc(1600.0, 1100.0, p) + 200.0 * dry_sum;
     let marsh_m = ((0.05 - s.slope) / 0.012)
         .min(
             ((pe - p_need + 250.0 * f64::from(u8::from(near_w))) / 100.0).max(if t < 3.0 {
@@ -534,7 +542,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // fields drew straight lines, TRANSMISSION 345)
     let sav_edge = 0.35 * (fbm(x / 1.2, y / 1.2, sd + 2114.0, 3) - 0.5)
         + 0.15 * (fbm(x / 0.3, y / 0.3, sd + 2115.0, 2) - 0.5);
-    let sav = super::savanna::mask(t0, p) + sav_edge;
+    let sav_season = super::savanna::season(g, at(&g.warm));
+    let sav = super::savanna::mask(t0, p) * sav_season + sav_edge;
     // dry or wet savanna (user, 15 Dec), the limit wandering in patches as the savanna's own
     let dry_sav = super::savanna::dry_kind(p)
         + 0.5 * (fbm(x / 1.4, y / 1.4, sd + 3424.0, 3) - 0.5)
@@ -904,7 +913,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         + 0.6 * (fbm(x / 0.25, y / 0.25, sd + 2112.0, 2) - 0.5);
     // wet savanna: glades of tall grass open the woods on gentle ground away from the streams,
     // their edges thinning out by degrees; what stays between them are groves
-    let glade_land = super::savanna::glade_land(t0, t0 + 6.5 * at(&g.t_at), p) + sav_edge;
+    let glade_land =
+        super::savanna::glade_land(t0, t0 + 6.5 * at(&g.t_at), p) * sav_season + sav_edge;
     let glade_m = if glade_land > 0.5 && !dry_sav && ground == G_SOIL && s.ravine == 0 {
         fbm(x / 0.8, y / 0.8, sd + 3426.0, 3) - 0.5
             + 0.45 * (fbm(x / 0.16, y / 0.16, sd + 3427.0, 4) - 0.5)
@@ -917,7 +927,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if for_m > 0.0 || (marsh_m > 0.0 && for_m > -0.5 && t > 16.0 && p > 1400.0) {
         // density falls towards the edge: the outer belt is open woodland
         let d0 = ((pe - 250.0) / 750.0).clamp(0.3, 1.0)
-            * (0.75 + 0.5 * fbm(x / 0.3, y / 0.3, sd + 712.0, 3));
+            * (0.75 + 0.5 * fbm(x / 0.3, y / 0.3, sd + 712.0, 3))
+            * (1.0 - 0.3 * dry_sum);
         let d = (d0 * (0.45 + 0.55 * smoothc(0.0, 2.5, for_m))).clamp(0.0, 1.0);
         // an alluvial fan's gravel holds open woodland (C5 review, 12 Dec: fans did not show
         // under forest)
@@ -982,6 +993,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         // scrub on the steeper dry slopes, in patches
         let scrub_m =
             ((s.slope - 0.07) / 0.03).min((fbm(x / 0.15, y / 0.15, sd + 736.0, 3) - 0.5) / 0.05);
+        // under dry summers, thickets over the open ground too, most near the forest's limit
+        let maquis = dry_sum * smoothc(3.5, 0.5, dry0);
+        let scrub_m = if maquis > 0.0 {
+            let f = 0.6 * fbm(x / 0.45, y / 0.45, sd + 3802.0, 3)
+                + 0.4 * fbm(x / 0.11, y / 0.11, sd + 3803.0, 2);
+            scrub_m.max((f - (0.75 - 0.3 * maquis)) / 0.05)
+        } else {
+            scrub_m
+        };
         if scrub_m > 0.0 { V_SCRUB } else { V_STEPPE }
     } else {
         V_GRASS
@@ -1000,6 +1020,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if matches!(v, V_STEPPE | V_GRASS | V_SCRUB) && hot > 0.0 {
         let wooded = smoothc(0.45, 0.7, fbm(x / 0.6, y / 0.6, sd + 717.0, 3));
         trees = trees.max(hot * (0.04 + 0.3 * wooded));
+    }
+    // open woodland of the dry summers: evergreen oaks and pines apart from each other
+    if dry_sum > 0.0 && matches!(v, V_STEPPE | V_SCRUB) {
+        let wooded = smoothc(0.42, 0.65, fbm(x / 0.7, y / 0.7, sd + 3804.0, 3));
+        trees = trees.max(dry_sum * smoothc(3.5, 0.5, dry0) * (0.05 + 0.32 * wooded));
     }
     if oasis {
         // (thick by the water, thinning out to a few trees at its edge)

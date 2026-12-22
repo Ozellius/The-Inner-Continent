@@ -58,10 +58,26 @@ export interface Index {
   places: Place[];
 }
 
+/** The rain seasons of a world (from G8), one value a cell of its sheet, by rows; -1 the sea. */
+export interface Seasons {
+  /** Cells a side. */
+  n: number;
+  cell_km: number;
+  /** The kinds: even, dry summer, dry winter, snowy winter. */
+  names: string[];
+  /** Why a place has its season, in words. */
+  reasons: string[];
+  /** Index into `names`. */
+  kind: number[];
+  /** Index into `reasons`. */
+  why: number[];
+}
+
 export interface World extends WorldInfo {
   index: Index;
   /** The 100 m overview picture, a data URL. */
   overview: string;
+  seasons?: Seasons;
   /** The rules that chose the places, by file (data/game/sites: land_index, traces, trails). */
   rules?: Record<string, Record<string, unknown>>;
   /** How a world made in the Map generation tab was made: its steps and what they made. */

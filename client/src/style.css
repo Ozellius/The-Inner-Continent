@@ -263,6 +263,15 @@ button {
 .where {
   right: 0.8rem;
   bottom: 0.8rem;
+  text-align: right;
+}
+.season-row {
+  display: flex;
+  align-items: center;
+  padding: 0.05rem 0 0.05rem 1.4rem;
+}
+.season-key[hidden] {
+  display: none;
 }
 .status:empty {
   display: none;

@@ -450,7 +450,7 @@ impl Cold {
         if self.hol.is_empty() {
             return -99.0;
         }
-        let p = field(g, &g.p, x, y);
+        let p = field(g, &g.p_snow, x, y);
         // prototype eLxy: far colder on cold lowlands (no glaciers on continental plains),
         // warmer on shaded slopes, a broad regional swing; by the yearly rain and snow (user,
         // 11 Dec, after real glaciers): mild under heavy snow, very cold in dry lands

@@ -56,6 +56,12 @@ pub struct Global {
     /// The rain as the ground feels it, mm (`climate::effective_rain`, generator v8): what
     /// every rule that asks how dry or wet a place is reads. Before v8, the rain itself.
     pub p_eff: Vec<f32>,
+    /// The rain as it counts for snow, mm: more with snowy winters, less with dry ones
+    /// (`seasons`, v8). Before v8, the rain itself.
+    pub p_snow: Vec<f32>,
+    /// Share of the year's rain in the warm half of the year (`seasons`, v8); before v8, 0.5
+    /// everywhere, and no rule asks.
+    pub warm: Vec<f32>,
     /// The generator version of the world.
     pub version: u32,
     /// Mean temperature, °C, at the height `t_at` (the world sheet's ground there).
@@ -245,13 +251,27 @@ pub fn carried(f: f32, q: f32, p: f32, gk: f64) -> f32 {
 /// The discharge (km² × m of runoff) a stream needs to run all year at a place: little on
 /// tight rock, more where the rock soaks water up (limestone; scoria, ash and jointed lava:
 /// user, 6 Dec), in dry country, through a savanna's long dry season, most in a desert.
-pub fn perm_need(lith: u8, p: f64, t: f64) -> f64 {
+/// From v8 `warm` is the share of the rain in the warm half-year (`dry_year`).
+pub fn perm_need(lith: u8, p: f64, t: f64, warm: Option<f64>) -> f64 {
     let porous = matches!(lith, v2::LIMESTONE | v2::VOLCANIC);
     (if porous { 1.0 } else { 0.15 })
         + 1.6 * dry_k(p)
         // the savanna's smaller rivers are sand rivers (2c-4f)
-        + super::savanna::dry_season_need(t, p)
+        + super::savanna::dry_season_need(t, p) * warm.map_or(1.0, super::seasons::has_dry_season)
+        // small streams of a land with dry summers stop in summer (v8, Proposed: up to about
+        // 1 m wide)
+        + warm.map_or(0.0, |w| {
+            DRY_SUMMER_NEED * super::seasons::dry_summer(w, t) * smoothc(1200.0, 700.0, p)
+        })
         + DESERT_NEED * smoothc(300.0, 160.0, p)
+}
+
+/// The flow a stream needs on top to run through a dry summer, at its driest (v8, Proposed).
+const DRY_SUMMER_NEED: f64 = 0.2;
+
+/// The season share `perm_need` reads: none before v8.
+pub(super) fn dry_year(version: u32, warm: f32) -> Option<f64> {
+    (version >= 8).then_some(f64::from(warm))
 }
 
 /// Yearly runoff, metres: the rain that does not evaporate.
@@ -696,12 +716,40 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
 
     let p_eff: Vec<f32> = if w.version >= 8 {
         let eff = super::climate::effective_rain;
-        p.iter()
-            .zip(&t)
-            .map(|(&p, &t)| eff(f64::from(p), f64::from(t)) as f32)
+        (0..nn)
+            .map(|k| {
+                let (pk, tk) = (f64::from(p[k]), f64::from(t[k]));
+                let v = eff(pk, tk);
+                if v <= pk || pk > 600.0 {
+                    return v as f32;
+                }
+                // rare dry pockets in cold, fairly dry land, where the rain runs off or drains
+                // away: they keep badlands and salt pans (user, 22 Dec: as oddities; how many
+                // is Proposed)
+                let (x, y) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
+                let odd = smoothc(0.6, 0.66, fbm(x / 14.0, y / 14.0, sd + 3801.0, 3));
+                (v + (pk - v) * odd) as f32
+            })
             .collect()
     } else {
         p.clone()
+    };
+    // the seasons of the rain (v8), read from the sheet
+    let (warm, p_snow): (Vec<f32>, Vec<f32>) = match &w.seasons {
+        Some(s) => {
+            let (wa, sn) = (to_f64(&s.warm), to_f64(&s.snow));
+            (0..nn)
+                .map(|k| {
+                    let at = |i: usize| (i as f64 + 0.5) * gk / w.kmpp - 0.5;
+                    let (fx, fy) = (at(k % n), at(k / n));
+                    (
+                        linear(&wa, nw, fx, fy) as f32,
+                        (f64::from(p[k]) * linear(&sn, nw, fx, fy)) as f32,
+                    )
+                })
+                .unzip()
+        }
+        None => (vec![0.5; nn], p.clone()),
     };
     tm.tick("sheet read and relief");
     // rock contacts follow the ground (geology model, user 6 Dec): where soft basin beds meet a
@@ -915,7 +963,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
     let mut glac = vec![0f32; nn];
     let ice_lakes = super::glacial::carve(
-        &mut e, &mut ice, &mut glac, &sea, &lith, &folds.k, &p, &t, &t_at, n, gk, sd,
+        &mut e, &mut ice, &mut glac, &sea, &lith, &folds.k, &p_snow, &t, &t_at, n, gk, sd,
     );
     // small vents and calderas stand on the eroded ground (Proposed): the 100 m erosion runs on
     // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
@@ -1146,7 +1194,13 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // and a stream that runs all year never turns intermittent further down.
     let mut flow: Vec<f32> = (0..nn)
         .map(|k| {
-            (f64::from(q[k]) / perm_need(lith[k], f64::from(p_eff[k]), f64::from(t[k]))) as f32
+            (f64::from(q[k])
+                / perm_need(
+                    lith[k],
+                    f64::from(p_eff[k]),
+                    f64::from(t[k]),
+                    dry_year(w.version, warm[k]),
+                )) as f32
         })
         .collect();
     for &k in &order {
@@ -1248,6 +1302,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         lake,
         p,
         p_eff,
+        p_snow,
+        warm,
         version: w.version,
         t,
         t_at,

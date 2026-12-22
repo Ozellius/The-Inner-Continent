@@ -69,6 +69,9 @@ const KINDS: KindStyle[] = [
   { kind: "oldest tree", name: "Oldest trees (special)", colour: 0x1f6b1f, shape: "dot", on: false },
 ];
 
+/** Tints of the rain season layer, in the order of `Seasons.names`. */
+const SEASON_COLOURS = [0x86b36b, 0xe3a72f, 0xb5563c, 0x5b9bd5];
+
 const MARK = 5; // marker radius, screen pixels
 /** Side of the 20 m map drawn around a place or point, km (user, 20 Dec). */
 const DETAIL_KM = 4;
@@ -203,6 +206,11 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const view = new Container();
   const ground = new Sprite();
   view.addChild(ground);
+  // the rain seasons, tinted over the map (off at first)
+  const seasons = new Sprite();
+  seasons.alpha = 0.5;
+  seasons.visible = false;
+  view.addChild(seasons);
   // the map-edge tiles, 1 km wide, cannot be entered: veiled
   const edge = new Graphics();
   view.addChild(edge);
@@ -513,6 +521,38 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     }
   };
 
+  // the season layer: one tinted pixel a cell of the sheet
+  const drawSeasons = (w: World) => {
+    const s = w.seasons;
+    seasons.texture = Texture.EMPTY;
+    if (!s) return;
+    const c = el("canvas");
+    c.width = c.height = s.n;
+    const g = c.getContext("2d");
+    if (!g) return;
+    const im = g.createImageData(s.n, s.n);
+    s.kind.forEach((v, k) => {
+      if (v >= 0) {
+        const col = SEASON_COLOURS[v] ?? 0;
+        im.data.set([col >> 16, (col >> 8) & 255, col & 255, 255], k * 4);
+      }
+    });
+    g.putImageData(im, 0, 0);
+    seasons.texture = Texture.from(c);
+    seasons.texture.source.scaleMode = "nearest";
+    seasons.width = w.km;
+    seasons.height = w.km;
+  };
+
+  // the rain season of a point and why it has it ("" on the sea and before G8)
+  const seasonAt = (x: number, y: number) => {
+    const s = world?.seasons;
+    if (!s) return "";
+    const [i, j] = [Math.floor(x / s.cell_km), Math.floor(y / s.cell_km)];
+    if (i < 0 || j < 0 || i >= s.n || j >= s.n) return "";
+    return s.reasons[s.why[j * s.n + i]] ?? "";
+  };
+
   const loadWorld = async (code: string) => {
     const g = api();
     if (!g) return;
@@ -526,6 +566,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     ground.width = world.km;
     ground.height = world.km;
     const km = world.km;
+    drawSeasons(world);
     edge
       .clear()
       .rect(0, 0, km, 1)
@@ -552,6 +593,30 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       sw.style.background = `#${k.colour.toString(16).padStart(6, "0")}`;
       lab.append(box, sw, el("span", "layer-name", k.name), el("span", "count", String(n)));
       layers.append(lab);
+    }
+    const sn = world.seasons;
+    if (sn) {
+      const lab = el("label", "layer");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = seasons.visible;
+      const key = el("div", "season-key");
+      key.hidden = !seasons.visible;
+      const land = sn.kind.filter((v) => v >= 0).length || 1;
+      sn.names.forEach((name, i) => {
+        const share = Math.round((100 * sn.kind.filter((v) => v === i).length) / land);
+        const row = el("div", "season-row");
+        const sw = el("span", "swatch");
+        sw.style.background = `#${(SEASON_COLOURS[i] ?? 0).toString(16).padStart(6, "0")}`;
+        row.append(sw, el("span", undefined, name), el("span", "count", `${share} %`));
+        key.append(row);
+      });
+      box.addEventListener("change", () => {
+        seasons.visible = box.checked;
+        key.hidden = !box.checked;
+      });
+      lab.append(box, el("span", "layer-name", "Rain seasons"));
+      layers.append(lab, key);
     }
     // the world's records
     records.replaceChildren(el("h4", undefined, "Records"));
@@ -584,7 +649,9 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   };
   const onMove = (ev: PointerEvent) => {
     const [x, y] = km(ev);
-    where.textContent = world ? `${x.toFixed(2)}, ${y.toFixed(2)} km` : "";
+    where.replaceChildren(world ? `${x.toFixed(2)}, ${y.toFixed(2)} km` : "");
+    const why = seasonAt(x, y);
+    if (why) where.append(el("div", "season-why", why));
     if (!drag) return;
     const dx = ev.clientX - drag.x;
     const dy = ev.clientY - drag.y;
