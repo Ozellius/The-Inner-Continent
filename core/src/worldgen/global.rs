@@ -21,7 +21,7 @@
 
 use super::ground;
 use super::js::{cos, exp, sin, smoothc};
-use super::noise::{fbm, rid, steer};
+use super::noise::{fbm, fbm_free, rid, rid_free, steer};
 use super::v2;
 use super::world::{World, priority_flood};
 
@@ -628,7 +628,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             let aniso = steer(a, 0.55, |c, s| {
                 rid((x * c + y * s) / 3.5, (-x * s + y * c) / 1.2, sd + 410.0, 3)
             });
-            let iso = rid(x / 1.8, y / 1.8, sd + 411.0, 3);
+            // (v8: free of the noise's square grid, no more straight steps on flat ground)
+            let free = w.version >= 8;
+            let iso = if free { rid_free } else { rid }(x / 1.8, y / 1.8, sd + 411.0, 3);
             let tex = clear * aniso + (1.0 - clear) * iso;
             let rock_k = match rock {
                 v2::CRYSTALLINE => 1.0,
@@ -638,7 +640,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             };
             let youth = 0.45 + 0.55 * (1.0 - ag);
             let amp = (0.3 * rel * youth * rock_k + 0.012) * (1.0 - lk);
-            let hills = 0.02 * (fbm(x / 0.5, y / 0.5, sd + 412.0, 3) - 0.5) * (1.0 - lk);
+            let hill = if free { fbm_free } else { fbm }(x / 0.5, y / 0.5, sd + 412.0, 3);
+            let hills = 0.02 * (hill - 0.5) * (1.0 - lk);
             // the inner ground (user, 4 Dec: structured ground kept): hard ground stands up a
             // little and wears less. Only where there is relief: on plains, bumps and soft
             // patches would only make closed basins (salt pans in dry lands).

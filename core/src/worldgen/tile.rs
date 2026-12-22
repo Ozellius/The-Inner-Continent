@@ -17,7 +17,7 @@ use super::cover;
 use super::global::{Global, cubic};
 use super::js::{hypot, smoothc};
 use super::landforms::{self, Landforms};
-use super::noise::{fbm, rid};
+use super::noise::{fbm, rid, rid_free};
 use super::rivers::{Network, bank};
 use super::v2;
 use super::valleys;
@@ -1010,7 +1010,9 @@ pub fn cell_stage(
         _ => 0.0,
     };
     let t = (0.5 + 2.5 * (fbm(x / 3.0, y / 3.0, sd + 517.0, 2) - 0.5) + grain_k).clamp(0.0, 1.0);
-    let noise = |l: f64, so: f64| rid(x / l, y / l, sd + so, 3) - 0.55;
+    // (v8: free of the noise's square grid)
+    let rough = if g.version >= 8 { rid_free } else { rid };
+    let noise = |l: f64, so: f64| rough(x / l, y / l, sd + so, 3) - 0.55;
     let large = (1.0 - t) * noise(0.25, 513.0) + t * noise(0.5, 524.0);
     let small = (1.0 - t) * noise(0.08, 522.0) + t * noise(0.15, 525.0);
     // the behaviour patches

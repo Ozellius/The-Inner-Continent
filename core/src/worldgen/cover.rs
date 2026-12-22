@@ -20,7 +20,7 @@ use serde::Deserialize;
 
 use super::global::Global;
 use super::js::smoothc;
-use super::noise::fbm;
+use super::noise::{fbm, fbm_free};
 
 /// Ground codes (rows of ground_types.csv).
 pub const G_SOIL: u8 = 0;
@@ -766,25 +766,34 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         s.ice_d
     };
-    let for_m = ((t - tl + 0.35 * (fbm(x / 0.3, y / 0.3, sd + 731.0, 2) - 0.5))
-        / (0.6 - 0.4 * smoothc(0.0, 3.0, t_sea)))
-    .min(-bare - 0.2)
-    .min(-dry)
-    .min((fbm(x / 0.55, y / 0.55, sd + 710.0, 3) - 0.16) / 0.05)
-    // (an island in a big river sits on the river's centre line, away from its arms)
-    .min(if s.stream_d < 0.0125 && !s.isle {
-        -1.0
+    // (v8: the tree line climbs and drops by some 80 m from place to place, ragged at two
+    // scales; almost even before, it cut long smooth edges and lens-shaped clearings on
+    // north slopes)
+    let clearing = if g.version >= 8 { fbm_free } else { fbm }(x / 0.55, y / 0.55, sd + 710.0, 3);
+    let fray = if g.version >= 8 {
+        2.0 * (fbm(x / 0.45, y / 0.45, sd + 3805.0, 4) - 0.5)
+            + 1.1 * (fbm(x / 0.08, y / 0.08, sd + 3806.0, 3) - 0.5)
     } else {
-        1.0
-    })
-    // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
-    // from about 250 m off the ice, thin at first
-    .min((fore - 0.2) / 0.3)
-    .min(if wet_part == super::wetlands::MARSH {
-        -1.0
-    } else {
-        1.0
-    });
+        0.35 * (fbm(x / 0.3, y / 0.3, sd + 731.0, 2) - 0.5)
+    };
+    let for_m = ((t - tl + fray) / (0.6 - 0.4 * smoothc(0.0, 3.0, t_sea)))
+        .min(-bare - 0.2)
+        .min(-dry)
+        .min((clearing - 0.16) / 0.05)
+        // (an island in a big river sits on the river's centre line, away from its arms)
+        .min(if s.stream_d < 0.0125 && !s.isle {
+            -1.0
+        } else {
+            1.0
+        })
+        // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
+        // from about 250 m off the ice, thin at first
+        .min((fore - 0.2) / 0.3)
+        .min(if wet_part == super::wetlands::MARSH {
+            -1.0
+        } else {
+            1.0
+        });
     // (in the mountains the tundra starts no lower than the alpine pasture's upper edge)
     let tundra_top = 0.5 - 4.0 * smoothc(0.0, 3.0, t_sea);
     let tundra_top = if alpine {

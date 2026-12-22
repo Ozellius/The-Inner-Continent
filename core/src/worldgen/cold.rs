@@ -72,6 +72,8 @@ pub struct IPoint {
     pub ow: f64,
     /// The ice breaks into seracs here.
     pub serac: bool,
+    /// The same, softened along the line over some 200 m, 0 to 1 (read from v8).
+    pub serac_k: f32,
     /// Today's ice surface on the line, km (eased to the trunk's at a junction, never rising
     /// downstream), and the distance down the tongue to its snout, km.
     pub s: f64,
@@ -917,6 +919,11 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             .collect();
         for (p, s) in pts.iter_mut().zip(ser) {
             p.serac = s;
+        }
+        for i in 0..m {
+            let (a, b) = (i.saturating_sub(5), (i + 5).min(m - 1));
+            let on = pts[a..=b].iter().filter(|p| p.serac).count();
+            pts[i].serac_k = on as f32 / (b - a + 1) as f32;
         }
         c.lines.push(ILine { pts });
     }
@@ -2094,7 +2101,18 @@ pub fn at(
                 if u < un {
                     un = u;
                     rn = rr;
-                    serac = (a.serac || b.serac) && u < 0.6;
+                    serac = if g.version >= 8 {
+                        // (an icefall begins, ends and thins to its sides raggedly, never on a
+                        // straight cut across the ice)
+                        let k = lerp(f64::from(a.serac_k), f64::from(b.serac_k));
+                        k > 0.0
+                            && k - 1.4 * (u - 0.35).max(0.0)
+                                + 1.1 * (fbm(x / 0.14, y / 0.14, c.sd + 3807.0, 3) - 0.5)
+                                + 0.7 * (fbm(x / 0.04, y / 0.04, c.sd + 3808.0, 2) - 0.5)
+                                > 0.5
+                    } else {
+                        (a.serac || b.serac) && u < 0.6
+                    };
                 }
             }
             if d < rr + NEAR_ICE && near.is_none_or(|n| d < n.1) {
@@ -2123,6 +2141,25 @@ pub fn at(
         // (the shore by look: scalloped lobes, a ragged scoured edge, or a smooth oval)
         let sh = h2(b.x * 97.0, b.y * 97.0, c.sd + 873.0);
         let wob = match b.look {
+            LOBED if g.version >= 8 => {
+                // (thaw lakes grow round and run into each other: the shore is that of two to
+                // four round basins grown together, uneven; the regular wave before drew stars)
+                let r0 = hypot(u, v);
+                let mut near = r0 / 0.78;
+                let lobes = 2 + (3.0 * sh) as usize;
+                for k in 0..lobes {
+                    let h = |q: f64| h2(b.x * 97.0 + q, b.y * 97.0 + k as f64, c.sd + 3809.0);
+                    let (th, off) = (std::f64::consts::TAU * h(1.0), 0.45 + 0.4 * h(2.0));
+                    let rl = 0.35 + 0.35 * h(3.0);
+                    let dl = hypot(u - off * cos(th), v - off * sin(th)) / rl;
+                    // (joined smoothly: no sharp notch between two basins)
+                    let w = (0.5 + 0.5 * (near - dl) / 0.25).clamp(0.0, 1.0);
+                    near = near + (dl - near) * w - 0.25 * w * (1.0 - w);
+                }
+                let k = near / r0.max(1e-6) - 1.0;
+                k + 0.45 * (fbm(x / (0.9 * b.a), y / (0.9 * b.a), c.sd + 3810.0, 3) - 0.5)
+                    + 0.15 * (fbm(x / 0.05, y / 0.05, c.sd + 874.0, 2) - 0.5)
+            }
             LOBED => {
                 let th = atan2(v, u);
                 0.16 * cos((3.0 + (4.0 * sh).floor()) * th + 6.3 * sh)
