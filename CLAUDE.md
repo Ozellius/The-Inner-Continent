@@ -30,8 +30,8 @@ The repository is the only source of truth (TRANSMISSION 228). The claude.ai Doc
 
 - **Done:** M0 (TRANSMISSION 227); M1 steps 1 (world sheet), 2a to 2c (100 m pass, 20 m tiles, landforms, cover; 408 to 411) and 2d (every place fixed at world creation, the land index; 412 to 458). An early part of M2: the menu and the sandbox (414), tile storage, the paper map and its viewer, the Map library and Map generation tabs, worlds up to 1,000 km (462 to 467).
 - **Generator versions:** G2 (v2), G3 (through rivers), G4, G5 (seasonal winds), G6 (tectonic provinces, 468, 469), G7 (foothill belt, soft plateaus and wet ravines, big hogbacks, grouped dikes; 472, 473), **G8** (evaporation in every dry or wet rule, rain seasons, ice-age, river and landslide landforms; 481 to 489) is the current one. Older codes rebuild unchanged.
-- **Pull requests:** 32 (`m1-2d-sites`), 33 (`g6-provinces`), 34 (`g7-terrain`), then `g8-climate` wait for the user's merge, in that order.
-- **Now:** G8 is approved (488); the test worlds are remade once with it. **Next (user, 479, 488):** the M1 gate (smooth panning of a whole baked world, review of sample worlds), then the rest of M2.
+- **Pull requests:** 32 to 35 (M1 2d, G6, G7, G8) are merged (490). Work on the M1 gate is on `m1-gate`.
+- **Now:** G8 is approved (488); the test worlds are remade once with it. **M1 gate:** the 20 seeds match (229) and a 100 km world pans smoothly (490); the user's review of the 18 sample worlds remains. Then the rest of M2.
 - **For later (user):** a new interface theme by the user (470), in-game images from the chosen base style (471). Maps keep their look.
 - Decided (TRANSMISSION 221 to 228): title The Inner Continent; licence MIT; public repository `Ozellius/The-Inner-Continent`; CI on GitHub Actions; the repository is the single source of truth.
 - Division of work (user, 3 Dec): the user directs the game and its writing; Claude runs the technical side on its own initiative (installs, CI, GitHub, data and docs upkeep) and brings design and creative choices to the user.

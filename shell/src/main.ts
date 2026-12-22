@@ -13,6 +13,8 @@ const SMOKE_TEST = process.argv.includes("--smoke-test");
 const SMOKE_TIMEOUT_MS = 30_000;
 // --shot=<file.png>: see takeShot.
 const SHOT = process.argv.find((a) => a.startsWith("--shot="))?.slice(7);
+// the panning test needs a real window, drawn by the graphics card as the player sees it
+const HIDDEN = SHOT !== undefined && !process.argv.includes("--shot-pan");
 const ROOT = path.join(__dirname, "..", "..");
 const CLIENT_PAGE = path.join(ROOT, "client", "dist", "index.html");
 
@@ -232,9 +234,9 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       preload: path.join(__dirname, "preload.js"),
       // a picture for a review is drawn off-screen (Windows may refuse to capture the window)
-      offscreen: SHOT !== undefined,
+      offscreen: HIDDEN,
     },
-    show: SHOT === undefined,
+    show: !HIDDEN,
   });
   win.removeMenu();
   // The window only ever shows the game's own page: no navigation away from it and no new
@@ -349,6 +351,41 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))");
         await new Promise((r) => setTimeout(r, 100));
       }
+    }
+    // --shot-pan (with --shot-paper): drags the paper map for 3 s at four zooms and prints the
+    // time between frames (the M1 gate: a 100 km world pans smoothly)
+    if (process.argv.includes("--shot-pan")) {
+      const res: unknown = await js(`(async () => {
+        const port = document.querySelector('.paper-port'), out = [];
+        const key = (k) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        const r = port.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const send = (type, x, y) => port.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true }));
+        port.setPointerCapture = () => {};
+        for (const steps of [0, 4, 4, 5]) {
+          for (let i = 0; i < steps; i++) key('+');
+          for (let i = 0; i < 30; i++) await frame();
+          send('pointerdown', cx, cy);
+          const gaps = [];
+          let last = await frame();
+          const t0 = last;
+          while (last - t0 < 3000) {
+            const a = (last - t0) / 3000 * 4 * Math.PI;
+            send('pointermove', cx + 0.4 * r.width * Math.sin(a), cy + 0.4 * r.height * Math.sin(1.5 * a));
+            const t = await frame();
+            gaps.push(t - last);
+            last = t;
+          }
+          send('pointerup', cx, cy);
+          gaps.sort((p, q) => p - q);
+          const at = (f) => gaps[Math.min(gaps.length - 1, Math.floor(f * gaps.length))].toFixed(1);
+          out.push(document.querySelector('.paper-scale span').textContent + ' bar: ' + gaps.length + ' frames, median ' + at(0.5) + ' ms, 95 % ' + at(0.95) + ' ms, 99 % ' + at(0.99) + ' ms, longest ' + at(1) + ' ms');
+        }
+        return out.join('\\n');
+      })()`);
+      console.log(`pan test\n${String(res)}`);
+      app.exit(0);
+      return;
     }
     // --shot-record=<n> or --shot-record=<name start>, e.g. "longest canyon"
     const recArg = argValue("shot-record");
