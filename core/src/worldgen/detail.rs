@@ -181,10 +181,12 @@ pub(super) fn par_cells<T: Send, F: Fn(usize, usize) -> T + Sync>(
     f: F,
 ) -> Vec<T> {
     let rows: Vec<usize> = (0..ny).collect();
-    par_map(&rows, |&b| (0..nx).map(|a| f(a, b)).collect::<Vec<T>>())
-        .into_iter()
-        .flatten()
-        .collect()
+    // (row by row into one list, each row freed once copied: never two whole copies at once)
+    let mut out = Vec::with_capacity(nx * ny);
+    for r in par_map(&rows, |&b| (0..nx).map(|a| f(a, b)).collect::<Vec<T>>()) {
+        out.extend(r);
+    }
+    out
 }
 
 /// Runs `f` on every item on all cores and returns the results in the items' order. Each core

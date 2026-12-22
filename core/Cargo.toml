@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 image-webp = "0.2"
 libm = "0.2.16"
+libwebp-sys = "0.14"
 png = "0.17"
 postcard = { version = "1", features = ["use-std"] }
 serde = { version = "1.0.229", features = ["derive"] }

@@ -1,11 +1,29 @@
 // What the shell offers the page (shell/src/preload.ts). Absent when the page runs outside the
 // shell (vite dev): the sandbox then says so.
 
+/** Whether a world's big paper map is drawn (`sandbox:paperState`). */
+export interface PaperState {
+  ready: boolean;
+  baked: boolean;
+  km: number;
+  drawing?: boolean;
+}
+
+/** The big paper map: the whole world at 20 m a pixel, in one sheet or several side by side
+ * (sheet positions in pixels). */
+export interface Paper {
+  km: number;
+  px: number;
+  sheets: { x: number; y: number; image: string }[];
+}
+
 export interface WorldInfo {
   code: string;
   label: string;
   /** Map side, km. */
   km: number;
+  /** Made in the Map generation tab (can be deleted there). */
+  made?: boolean;
 }
 
 /** One place of the land index (core/src/sites, Place). */
@@ -46,6 +64,52 @@ export interface World extends WorldInfo {
   overview: string;
   /** The rules that chose the places, by file (data/game/sites: land_index, traces, trails). */
   rules?: Record<string, Record<string, unknown>>;
+  /** How a world made in the Map generation tab was made: its steps and what they made. */
+  make?: { seconds: number; steps: { step: string; facts: [string, string][] }[] };
+}
+
+/** A code checked by the core: its usual spelling and size, or why it is refused. */
+export interface Checked {
+  ok: boolean;
+  code?: string;
+  km?: number;
+  error?: string;
+}
+
+/** The world sheet of a code as a small picture, and what it holds. */
+export interface Preview {
+  code?: string;
+  km?: number;
+  image?: string;
+  facts?: [string, string][];
+  error?: string;
+}
+
+/** One world in the generation queue (shell/src/generate.ts). */
+export interface Job {
+  id: number;
+  code: string;
+  label: string;
+  state: "waiting" | "running" | "done" | "failed" | "cancelled";
+  progress: number;
+  started?: number;
+  expected: number;
+  step?: string;
+  stepLabel?: string;
+  sub?: string;
+  steps: { step: string; label: string; facts?: [string, string][]; image?: string }[];
+  error?: string;
+  seconds?: number;
+}
+
+export interface Started {
+  ok?: boolean;
+  code?: string;
+  error?: string;
+  /** Already in the library. */
+  exists?: string;
+  /** Already waiting or being made. */
+  queued?: string;
 }
 
 export interface Detail {
@@ -61,6 +125,20 @@ interface GameApi {
   world(code: string): Promise<World>;
   detail(code: string, x0: number, y0: number, km: number): Promise<Detail>;
   probe(code: string, x: number, y: number): Promise<string>;
+  paperState(code: string): Promise<PaperState>;
+  paper(code: string): Promise<Paper>;
+  genVersion(): Promise<number>;
+  genCheck(code: string): Promise<Checked>;
+  genPreview(code: string): Promise<Preview>;
+  genStart(code: string, label: string): Promise<Started>;
+  genJobs(): Promise<Job[]>;
+  genCancel(id: number): Promise<void>;
+  genDismiss(id: number): Promise<void>;
+  genSize(code: string): Promise<number>;
+  genDelete(code: string): Promise<number>;
+  genDisk(): Promise<number>;
+  genMemory(): Promise<number>;
+  onJobs(f: (jobs: Job[]) => void): () => void;
 }
 
 declare global {

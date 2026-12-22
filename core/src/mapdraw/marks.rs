@@ -76,11 +76,35 @@ fn box2(src: &[f32], px: usize, r: i64, mean: bool, par: bool) -> Vec<f32> {
     o
 }
 
+/// The share of a symbol pass kept on the paper map (by the pass's seed): no single trees,
+/// shrubs, tussocks, termite mounds or stones; sparse marsh, scree, gravel and moraine marks
+/// (simplified like a 1:100,000 hiking map, user 21 Dec).
+fn paper_keep(seed: f64) -> f64 {
+    match seed as i64 {
+        21 | 31 | 41 | 51 | 708 | 117 => 0.0,
+        85 => 0.3,
+        61 | 71 | 72 => 0.35,
+        167 | 81 | 83 | 97 | 103 => 0.4,
+        795 | 796 | 87 => 0.5,
+        91 | 93 | 95 => 0.55,
+        89 => 0.7,
+        _ => 1.0,
+    }
+}
+
 impl D<'_> {
     /// Symbols on a grid fixed to the world: step in m, seed; `f(k, r, px, py, wx, wy)`.
     fn grid(&self, step_m: f64, seed: f64, mut f: impl FnMut(usize, f64, f64, f64, f64, f64)) {
         let cv = self.cv;
         let st = step_m * self.step_k / 1000.0;
+        let keep = if self.opts.paper {
+            paper_keep(seed)
+        } else {
+            1.0
+        };
+        if keep <= 0.0 {
+            return;
+        }
         let i0 = (cv.x0 / st).floor() - 1.0;
         let j0 = (cv.y0 / st).floor() - 1.0;
         let i1 = ((cv.x0 + self.count) / st).ceil() + 1.0;
@@ -94,7 +118,9 @@ impl D<'_> {
                 let wy = (j + 0.5 + (hash(i, j, seed + 1.0) - 0.5) * 0.9) * st;
                 let px = self.pxw(wx);
                 let py = self.pyw(wy);
-                if !(px < 0.0 || py < 0.0 || px >= p || py >= p) {
+                if !(px < 0.0 || py < 0.0 || px >= p || py >= p)
+                    && (keep >= 1.0 || hash(i, j, seed + 3.5) < keep)
+                {
                     let k = self.cell_at(px, py);
                     if !(self.is_water(k) || cv.w[k] == 1) {
                         f(k, hash(i, j, seed + 2.0), px, py, wx, wy);
@@ -319,7 +345,9 @@ impl D<'_> {
         });
         // tropical swamp forest: short blue dashes in aligned rows
         {
-            let (ys, xs) = (0.018, 0.03);
+            // (paper: rows four times apart, dashes 3 px at least)
+            let pk = if self.opts.paper { 4.0 } else { 1.0 };
+            let (ys, xs) = (0.018 * pk, 0.03 * pk);
             let (rj0, rj1) = (
                 (cv.y0 / ys).floor() - 1.0,
                 ((cv.y0 + self.count) / ys).ceil() + 1.0,
@@ -344,14 +372,8 @@ impl D<'_> {
                     if self.is_water(k) || !self.swamp_t(k) {
                         continue;
                     }
-                    pic.line(
-                        px - 0.01 / km_px,
-                        py,
-                        px + 0.01 / km_px,
-                        py,
-                        [79.0, 134.0, 192.0],
-                        0.6,
-                    );
+                    let hl = (0.01 / km_px).max(if pk > 1.0 { 1.5 } else { 0.0 });
+                    pic.line(px - hl, py, px + hl, py, [79.0, 134.0, 192.0], 0.6);
                 }
             }
         }
@@ -364,7 +386,8 @@ impl D<'_> {
                 }
                 pic.disc(px, py, 1.2 * sc, [79.0, 122.0, 64.0], 0.9);
             });
-            let (ys, xs) = (0.022, 0.035);
+            let pk = if self.opts.paper { 4.0 } else { 1.0 };
+            let (ys, xs) = (0.022 * pk, 0.035 * pk);
             let (rj0, rj1) = (
                 (cv.y0 / ys).floor() - 1.0,
                 ((cv.y0 + self.count) / ys).ceil() + 1.0,
@@ -389,14 +412,8 @@ impl D<'_> {
                     if self.is_water(k) || self.wet_part(k) != 1 {
                         continue;
                     }
-                    pic.line(
-                        px - 0.008 / km_px,
-                        py,
-                        px + 0.008 / km_px,
-                        py,
-                        [94.0, 147.0, 196.0],
-                        1.0,
-                    );
+                    let hl = (0.008 / km_px).max(if pk > 1.0 { 1.5 } else { 0.0 });
+                    pic.line(px - hl, py, px + hl, py, [94.0, 147.0, 196.0], 1.0);
                 }
             }
         }
@@ -1215,6 +1232,9 @@ impl D<'_> {
             let nlv: Vec<f32> = nzl.iter().map(|t| t.1).collect();
             drop(nzl);
             tk.at("  rock noise");
+            // (paper: a light tint over the face and a third of the edges, lighter: the faces
+            // read as rock without dark blobs at 20 m a pixel)
+            let paper = self.opts.paper;
             for py in 1..pn.saturating_sub(1) {
                 for px in 1..pn - 1 {
                     let q = py * pn + px;
@@ -1222,14 +1242,18 @@ impl D<'_> {
                     if v < 0.0 {
                         continue;
                     }
-                    let nl = f64::from(nlv[q]);
+                    if paper {
+                        pic.put(px as f64, py as f64, [150.0, 140.0, 130.0], 0.22);
+                    }
+                    let nl = f64::from(nlv[q]) / if paper { 3.0 } else { 1.0 };
                     let lev = |x: f64| (x * nl).floor();
                     let (r1, d1) = (f64::from(nz[q + 1]), f64::from(nz[q + pn]));
                     if (r1 >= 0.0 && lev(r1) != lev(v)) || (d1 >= 0.0 && lev(d1) != lev(v)) {
                         let k = self.cell_at(px as f64, py as f64);
                         let gxn = (if r1 >= 0.0 { r1 } else { v }) - v;
                         let gyn = (if d1 >= 0.0 { d1 } else { v }) - v;
-                        let shade = if gxn + gyn > 0.0 { 0.9 } else { 0.55 };
+                        let shade = if gxn + gyn > 0.0 { 0.9 } else { 0.55 }
+                            * if paper { 0.5 } else { 1.0 };
                         pic.put(px as f64, py as f64, ink_of(k), shade);
                     }
                 }
@@ -2111,7 +2135,11 @@ impl D<'_> {
                 let dl = if dl0 != 0.0 { dl0 } else { 1.0 };
                 let (ux, uy) = (dx / dl, dy / dl);
                 let (nx, ny) = (-uy, ux);
-                let hl = (3.2 * sc).max(w / 1000.0 / km_px / 2.0 + 2.4 * sc);
+                let hl = if self.opts.paper {
+                    (1.6 * sc).max(w / 1000.0 / km_px / 2.0 + 1.0)
+                } else {
+                    (3.2 * sc).max(w / 1000.0 / km_px / 2.0 + 2.4 * sc)
+                };
                 let dry = kind == 3.0;
                 let offs: Vec<f64> = if kind == 0.0 {
                     vec![0.0, 1.8 * sc]
@@ -2128,7 +2156,11 @@ impl D<'_> {
                 for o in offs {
                     let (cx, cy) = (px + ux * o, py + uy * o);
                     let hh = if kind == 2.0 { hl * 0.75 } else { hl };
-                    let ts: &[f64] = if kind == 2.0 { &[0.0] } else { &[-0.5, 0.5] };
+                    let ts: &[f64] = if kind == 2.0 || self.opts.paper {
+                        &[0.0]
+                    } else {
+                        &[-0.5, 0.5]
+                    };
                     for &t in ts {
                         pic.line(
                             cx - nx * hh + ux * t,

@@ -584,18 +584,196 @@ fn main() -> ExitCode {
                 if std::env::var("NO_COLD").is_ok_and(|v| v == "1") {
                     lf.cold = game_core::worldgen::cold::Cold::none(net.nt);
                 }
-                dump::write_tiles(
-                    &g,
-                    &net,
-                    &lf,
-                    num(x0)?,
-                    num(y0)?,
-                    num(count)?,
-                    sd,
-                    Path::new(dir),
+                // CELLS_OLD=1: through the generator's own writer (one thread), to check the
+                // parallel copy in core/src/mapdraw/cells.rs gives the same files
+                let t = std::time::Instant::now();
+                let r = if std::env::var("CELLS_OLD").is_ok_and(|v| v == "1") {
+                    dump::write_tiles(
+                        &g,
+                        &net,
+                        &lf,
+                        num(x0)?,
+                        num(y0)?,
+                        num(count)?,
+                        sd,
+                        Path::new(dir),
+                        code,
+                    )
+                } else {
+                    game_core::mapdraw::cells::write_tiles(
+                        &g,
+                        &net,
+                        &lf,
+                        num(x0)?,
+                        num(y0)?,
+                        num(count)?,
+                        sd,
+                        Path::new(dir),
+                        code,
+                    )
+                };
+                eprintln!("cells written in {:.1} s", t.elapsed().as_secs_f64());
+                r.map_err(|e| e.to_string())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, rest @ ..] if cmd == "make" => {
+            // a world for the sandbox (Map generation tab): preview, terrain, bake, land index,
+            // overview, reported step by step as JSON lines on stdout (core/src/make.rs);
+            // --label=<name>
+            let run = || -> Result<(), String> {
+                let label = rest
+                    .iter()
+                    .find_map(|a| a.strip_prefix("--label="))
+                    .unwrap_or(code);
+                game_core::make::make(
                     code,
+                    label,
+                    &game_core::make::Dirs {
+                        sandbox: "target/sandbox".into(),
+                        bakes: "target/bakes".into(),
+                        index: "target/index".into(),
+                    },
                 )
-                .map_err(|e| e.to_string())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, out] if cmd == "preview" => {
+            // the world sheet as a small picture (biomes blended, sea, lakes, rivers), well
+            // under a second: the Custom tab's live preview; its facts as JSON on stdout
+            let run = || -> Result<(), String> {
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                let scale = (300 / w.n).max(1);
+                let (mut rgb, px) = game_core::make::sheet_picture(&w, &table, scale);
+                // PROVINCES=1: the G6 tectonic provinces' borders in dark red (for review)
+                if std::env::var("PROVINCES").is_ok() && !w.prov.is_empty() {
+                    let cell = |x: usize, y: usize| w.prov[(y / scale) * w.n + x / scale];
+                    for y in 1..px {
+                        for x in 1..px {
+                            let c = cell(x, y);
+                            if c != cell(x - 1, y) || c != cell(x, y - 1) {
+                                rgb[(y * px + x) * 3..(y * px + x) * 3 + 3]
+                                    .copy_from_slice(&[150, 20, 20]);
+                            }
+                        }
+                    }
+                }
+                game_core::mapdraw::write_png(Path::new(out), px, px, &rgb)?;
+                let f = game_core::make::sheet_facts(&w, &table);
+                println!("{}", serde_json::to_string(&f).map_err(|e| e.to_string())?);
+                Ok(())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd] if cmd == "version" => {
+            println!("{}", game_core::worldgen::GENERATOR_VERSION);
+            ExitCode::SUCCESS
+        }
+        [cmd, code] if cmd == "check" => {
+            // whether a world code is valid: "ok <size km> <the code in its usual order>" (the
+            // order of its parts does not change the world, but names its folders), or why not
+            match world::WorldSettings::parse(code) {
+                Ok(s) => {
+                    const ORDER: [char; 11] =
+                        ['G', 'S', 'R', 'T', 'P', 'C', 'W', 'A', 'D', 'Y', 'F'];
+                    let mut parts: Vec<&str> =
+                        code.trim().split('_').filter(|p| !p.is_empty()).collect();
+                    parts.sort_by_key(|p| {
+                        let c = p.chars().next().unwrap_or(' ');
+                        ORDER.iter().position(|&o| o == c).unwrap_or(ORDER.len())
+                    });
+                    println!("ok {} {}", s.size_km, parts.join("_"));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    println!("{e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        [cmd, code, out, rest @ ..] if cmd == "paper" => {
+            // the big paper map: the whole world drawn at --mpp=<m per px> (20) in one picture
+            // (.webp lossless or .png), from the cells made in memory. BAKE=<bake folder>;
+            // --index=<land index> (target/index), --day=<day, 196, or none>
+            let run = || -> Result<(), String> {
+                use game_core::mapdraw;
+                let opt = |k: &str| {
+                    rest.iter()
+                        .find_map(|a| a.strip_prefix(&format!("--{k}=")).map(str::to_string))
+                };
+                let t0 = std::time::Instant::now();
+                let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
+                    game_core::worldgen::cache::terrain(code)?;
+                let km = net.nt;
+                let mpp: f64 =
+                    opt("mpp").map_or(Ok(20.0), |v| v.parse().map_err(|_| format!("--mpp={v}")))?;
+                let index = opt("index").map_or_else(
+                    || Path::new("target/index").join(format!("{code}.json")),
+                    Into::into,
+                );
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+                let day = opt("day").unwrap_or_else(|| "196".into());
+                let ssn = if day == "none" {
+                    None
+                } else {
+                    Some(mapdraw::Season::load(
+                        &root,
+                        day.parse().map_err(|_| format!("--day={day}"))?,
+                    )?)
+                };
+                eprintln!("world loaded: {:.1} s", t0.elapsed().as_secs_f64());
+                let t = std::time::Instant::now();
+                let files = mapdraw::cells::cells(&g, &net, &lf, 0, 0, km, sd, code)
+                    .map_err(|e| e.to_string())?;
+                let mut cv = mapdraw::Cover::from_files(&files, Some(&index))?;
+                drop(files);
+                eprintln!("cells: {:.1} s", t.elapsed().as_secs_f64());
+                let t = std::time::Instant::now();
+                let o = mapdraw::Opts {
+                    mpp,
+                    ground_symbols: false,
+                    labels: false,
+                    serial: false,
+                    js: false,
+                    // simplified symbols, as on a 1:100,000 hiking map (--style=screen: the
+                    // screen map's symbols)
+                    paper: opt("style").as_deref() != Some("screen"),
+                };
+                let (rgb, px) = mapdraw::draw(&mut cv, km as f64, &o, ssn.as_ref());
+                eprintln!("drawn {px} x {px} px: {:.1} s", t.elapsed().as_secs_f64());
+                let outp = Path::new(out);
+                if outp.extension().is_some_and(|e| e == "png") {
+                    mapdraw::write_png(outp, px, px, &rgb)?;
+                } else if px <= mapdraw::WEBP_MAX {
+                    mapdraw::write_webp(outp, px, px, &rgb)?;
+                } else {
+                    // over 16383 px (a world over 327 km at 20 m): sheets side by side
+                    let (cnt, side) =
+                        mapdraw::write_webp_sheets(&outp.with_extension(""), px, &rgb, 16000)?;
+                    eprintln!("written in {cnt} x {cnt} sheets of {side} px");
+                }
+                eprintln!("in all {:.1} s", t0.elapsed().as_secs_f64());
+                Ok(())
             };
             match game_core::worldgen::guarded(run) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -677,6 +855,7 @@ fn main() -> ExitCode {
                     labels: false,
                     serial: false,
                     js: false,
+                    paper: false,
                 };
                 let (mut t_wait, mut t_draw, mut t_write, mut n_tiles, mut bytes) =
                     (0.0, 0.0, 0.0, 0usize, 0u64);
@@ -690,12 +869,10 @@ fn main() -> ExitCode {
                         std::sync::mpsc::sync_channel::<Result<mapdraw::Cover, String>>(1);
                     let (g, net, lf, index, blocks2) = (&g, &net, &lf, &index, &blocks);
                     sc.spawn(move || {
-                        for (i, &(_, _, _, _, wx, wy, cnt)) in blocks2.iter().enumerate() {
-                            let dir = out.join(format!("_cells{}", i % 2));
-                            let r = dump::write_tiles(g, net, lf, wx, wy, cnt, sd, &dir, code)
+                        for &(_, _, _, _, wx, wy, cnt) in blocks2 {
+                            let r = mapdraw::cells::cells(g, net, lf, wx, wy, cnt, sd, code)
                                 .map_err(|e| e.to_string())
-                                .and_then(|()| mapdraw::Cover::read(&dir, Some(index)));
-                            let _ = std::fs::remove_dir_all(&dir);
+                                .and_then(|f| mapdraw::Cover::from_files(&f, Some(index)));
                             if tx.send(r).is_err() {
                                 return;
                             }
@@ -810,6 +987,7 @@ fn main() -> ExitCode {
                     labels: flag("labels"),
                     serial: flag("serial"),
                     js: flag("exact"),
+                    paper: flag("paper"),
                 };
                 let (rgb, px) = match opt("tile") {
                     // tiles of `--tile` km, each drawn alone from its cells and `--margin` more

@@ -1,0 +1,194 @@
+// The big paper map viewer (sandbox library, P): the whole world at 20 m a pixel with the
+// paper symbols, drawn by the core the first time and kept with the world. Drag to pan, the
+// wheel or + and - to zoom, F to fit the whole map, Escape to close.
+import { api, type Paper } from "./api";
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+/** Metres a pixel of the paper map. */
+const MPP = 20;
+
+export interface PaperView {
+  /** true when the key was used */
+  onKey(ev: KeyboardEvent): boolean;
+  close(): void;
+}
+
+/** Opens the paper map of `code` over `host`; `onClose` runs when it closes. */
+export function openPaper(host: HTMLElement, code: string, label: string, km: number, onClose: () => void): PaperView {
+  const box = el("div", "paper");
+  const top = el("div", "paper-top");
+  const title = el("span", "paper-title", `Paper map: ${label}`);
+  const fitBtn = el("button", "small");
+  fitBtn.type = "button";
+  fitBtn.append(el("span", "key", "F"), " Whole map");
+  const closeBtn = el("button", "small");
+  closeBtn.type = "button";
+  closeBtn.append(el("span", "key", "Esc"), " Close");
+  top.append(title, el("span", "sb-gap"), fitBtn, closeBtn);
+  const port = el("div", "paper-port");
+  const layer = el("div", "paper-layer");
+  port.append(layer);
+  const scale = el("div", "paper-scale");
+  const bar = el("div", "paper-bar");
+  const barText = el("span");
+  scale.append(bar, barText);
+  const where = el("div", "paper-where");
+  const wait = el("div", "paper-wait");
+  box.append(top, port, scale, where, wait);
+  host.append(box);
+
+  let paper: Paper | null = null;
+  // view: screen = (map px - origin) * zoom
+  let zoom = 1;
+  let ox = 0;
+  let oy = 0;
+  let closed = false;
+  const apply = () => {
+    layer.style.transform = `scale(${zoom}) translate(${-ox}px, ${-oy}px)`;
+    layer.classList.toggle("sharp", zoom >= 1.5);
+    // a round length near 120 px on screen
+    const kmPx = MPP / 1000 / zoom;
+    let L = 0.1;
+    for (const c of [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]) if (c / kmPx <= 160) L = c;
+    bar.style.width = `${L / kmPx}px`;
+    barText.textContent = L >= 1 ? `${L} km` : `${L * 1000} m`;
+  };
+  const fit = () => {
+    if (!paper) return;
+    const r = port.getBoundingClientRect();
+    zoom = (0.95 * Math.min(r.width, r.height)) / paper.px;
+    ox = -(r.width / zoom - paper.px) / 2;
+    oy = -(r.height / zoom - paper.px) / 2;
+    apply();
+  };
+  const zoomAt = (f: number, sx: number, sy: number) => {
+    if (!paper) return;
+    const r = port.getBoundingClientRect();
+    const min = (0.5 * Math.min(r.width, r.height)) / paper.px;
+    const nz = Math.min(8, Math.max(min, zoom * f));
+    const [mx, my] = [sx / zoom + ox, sy / zoom + oy];
+    zoom = nz;
+    ox = mx - sx / zoom;
+    oy = my - sy / zoom;
+    apply();
+  };
+
+  port.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    zoomAt(ev.deltaY < 0 ? 1.25 : 0.8, ev.offsetX, ev.offsetY);
+  });
+  let drag: { x: number; y: number } | null = null;
+  port.addEventListener("pointerdown", (ev) => {
+    port.setPointerCapture(ev.pointerId);
+    drag = { x: ev.clientX, y: ev.clientY };
+  });
+  port.addEventListener("pointermove", (ev) => {
+    const r = port.getBoundingClientRect();
+    const [mx, my] = [(ev.clientX - r.left) / zoom + ox, (ev.clientY - r.top) / zoom + oy];
+    if (paper && mx >= 0 && my >= 0 && mx < paper.px && my < paper.px) where.textContent = `${((mx * MPP) / 1000).toFixed(2)} km east, ${((my * MPP) / 1000).toFixed(2)} km south`;
+    else where.textContent = "";
+    if (!drag) return;
+    ox -= (ev.clientX - drag.x) / zoom;
+    oy -= (ev.clientY - drag.y) / zoom;
+    drag = { x: ev.clientX, y: ev.clientY };
+    apply();
+  });
+  const endDrag = () => (drag = null);
+  port.addEventListener("pointerup", endDrag);
+  port.addEventListener("pointercancel", endDrag);
+
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    window.removeEventListener("resize", onResize);
+    box.remove();
+    onClose();
+  };
+  const onResize = () => apply();
+  window.addEventListener("resize", onResize);
+  fitBtn.addEventListener("click", fit);
+  closeBtn.addEventListener("click", close);
+
+  // the map: kept, or drawn now (the core's time, about 0.016 s a km²)
+  const g = api();
+  const load = async () => {
+    if (!g) {
+      wait.textContent = "The paper map needs the game window (npm start).";
+      return;
+    }
+    const st = await g.paperState(code);
+    if (!st.baked) {
+      wait.textContent = "This world has no bake yet: the paper map is drawn from it.";
+      return;
+    }
+    let timer = 0;
+    if (!st.ready) {
+      const expected = 10 + 0.016 * km * km;
+      const t0 = Date.now();
+      const prog = el("div", "bar");
+      const fill = el("div", "bar-in");
+      prog.append(fill);
+      const text = el("p");
+      wait.replaceChildren(text, prog, el("p", "count", "It is drawn once and kept with the world. Escape closes this; the drawing goes on."));
+      const tick = () => {
+        const s = (Date.now() - t0) / 1000;
+        text.textContent = `Drawing the paper map: ${Math.round(s)} s of about ${Math.round(expected)} s`;
+        fill.style.width = `${Math.min(97, (100 * s) / expected)}%`;
+      };
+      tick();
+      timer = window.setInterval(tick, 500);
+    } else wait.textContent = "Opening the paper map…";
+    try {
+      const p = await g.paper(code);
+      if (closed) return;
+      paper = p;
+      layer.style.width = layer.style.height = `${p.px}px`;
+      for (const s of p.sheets) {
+        const img = el("img");
+        img.src = s.image;
+        img.alt = "";
+        img.draggable = false;
+        img.style.left = `${s.x}px`;
+        img.style.top = `${s.y}px`;
+        layer.append(img);
+      }
+      wait.hidden = true;
+      fit();
+    } catch (e) {
+      wait.textContent = `The paper map could not be drawn: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      window.clearInterval(timer);
+    }
+  };
+  void load();
+
+  return {
+    onKey(ev) {
+      if (ev.key === "Escape") close();
+      else if (ev.key.toUpperCase() === "F") fit();
+      else if (ev.key === "+" || ev.key === "=") {
+        const r = port.getBoundingClientRect();
+        zoomAt(1.25, r.width / 2, r.height / 2);
+      } else if (ev.key === "-") {
+        const r = port.getBoundingClientRect();
+        zoomAt(0.8, r.width / 2, r.height / 2);
+      } else if (ev.key.startsWith("Arrow")) {
+        const d = 120 / zoom;
+        if (ev.key === "ArrowLeft") ox -= d;
+        if (ev.key === "ArrowRight") ox += d;
+        if (ev.key === "ArrowUp") oy -= d;
+        if (ev.key === "ArrowDown") oy += d;
+        apply();
+      } else return false;
+      ev.preventDefault();
+      return true;
+    },
+    close,
+  };
+}

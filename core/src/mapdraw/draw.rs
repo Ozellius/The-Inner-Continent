@@ -118,6 +118,9 @@ pub struct Opts {
     /// the JavaScript's ways, for the parity check: edge noises anchored to the square's corner
     /// (so squares drawn apart do not join) and its order-dependent season cache
     pub js: bool,
+    /// the big paper map's simplified symbols (1:100,000 hiking map): contours every 50 m,
+    /// no single trees or ground symbols, light cliffs, sparse marsh marks, small fall marks
+    pub paper: bool,
 }
 
 /// The picture being drawn.
@@ -215,9 +218,11 @@ pub(super) struct D<'a> {
     pub ssn: Option<&'a Season>,
     pub opts: Opts,
     pub gm: Option<Vec<u8>>,
-    pub k: Vec<i32>,
+    /// (cell numbers as u32: up to 4.29 billion cells, a 1,310 km world; i32 overflowed
+    /// past 925 km)
+    pub k: Vec<u32>,
     pub h: Vec<f32>,
-    pub land_of: Vec<i32>,
+    pub land_of: Vec<u32>,
     pub medial: Vec<u8>,
     pub is: Option<Vec<f32>>,
     pub slb: Option<Vec<f32>>,
@@ -897,9 +902,9 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         }
     }
     // stream and seasonal bed cells take the cover of the dry land beside them
-    let mut land_of = vec![0i32; n * n];
+    let mut land_of = vec![0u32; n * n];
     for k in 0..n * n {
-        land_of[k] = k as i32;
+        land_of[k] = k as u32;
         let w = cv.w[k];
         if w != 1 && w != 2 && w != 5 && w != 6 {
             continue;
@@ -920,7 +925,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                     {
                         continue;
                     }
-                    land_of[k] = (b as usize * n + a as usize) as i32;
+                    land_of[k] = (b as usize * n + a as usize) as u32;
                     break 'search;
                 }
             }
@@ -1036,7 +1041,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         let d0 = &d;
         let both = super::rows(px, par, |py| {
             let d = d0;
-            let (mut ks, mut kw, mut kc, mut kb) = ([0i32; 16], [0f64; 16], [0i32; 16], [0f64; 16]);
+            let (mut ks, mut kw, mut kc, mut kb) = ([0i32; 16], [0f64; 16], [0u32; 16], [0f64; 16]);
             let mut row = Vec::with_capacity(px);
             for pxx in 0..px {
                 let (fpx, fpy) = (pxx as f64, py as f64);
@@ -1045,7 +1050,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                 let (i, j) = (fx.floor(), fy.floor());
                 let (wx4, wy4) = (cr_w(fx - i), cr_w(fy - j));
                 let (i, j) = (i as i64, j as i64);
-                let (mut nk, mut wat, mut bw, mut bk) = (0usize, 0.0, -1e9, -1i32);
+                let (mut nk, mut wat, mut bw, mut bk) = (0usize, 0.0, -1e9, -1i64);
                 for b in 0..4 {
                     for a in 0..4 {
                         let c0r = (j - 1 + b as i64).clamp(0, n1) as usize * n
@@ -1061,7 +1066,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                             wat += w;
                             if w > bw {
                                 bw = w;
-                                bk = c0 as i32;
+                                bk = c0 as i64;
                             }
                         }
                         let mut t = 0;
@@ -1077,12 +1082,12 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                         kw[t] += w;
                         if w > kb[t] {
                             kb[t] = w;
-                            kc[t] = c0 as i32;
+                            kc[t] = c0 as u32;
                         }
                     }
                 }
                 if wat >= 0.5 && bk >= 0 {
-                    row.push((bk, wat as f32));
+                    row.push((bk as u32, wat as f32));
                     continue;
                 }
                 let mut isv = if let Some(is) = &d.is {
@@ -1110,7 +1115,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                     if best >= 0 {
                         kc[best as usize]
                     } else {
-                        d.cell0(fpx, fpy) as i32
+                        d.cell0(fpx, fpy) as u32
                     },
                     wat as f32,
                 ));
@@ -1125,7 +1130,87 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
     if let Some(_bad) = &cv.bad {
         let r = 4i64;
         let is_b = |d: &D, k: usize| !d.is_water(k) && !d.is_ice(k) && cv.g[d.lo(k)] == G_BAD;
-        if (0..n * n).any(|k| is_b(&d, k)) {
+        if (0..n * n).any(|k| is_b(&d, k)) && !opts.js {
+            // the same sums, on all cores, only where clay is near (a cell more than r + 2 cells
+            // from any clay keeps zeros: it has no clay share and its neighbours none either, so
+            // nothing reads it), with each cell's own base colour worked out once
+            let bmask: Vec<bool> = (0..n * n).map(|k| is_b(&d, k)).collect();
+            let near = dilate(&bmask, n, 2 * r as usize + 2);
+            let cell = dilate(&bmask, n, r as usize + 2);
+            let base: Vec<Rgb> = super::rows(n, d.par, |b| {
+                (0..n)
+                    .map(|a| {
+                        let k = b * n + a;
+                        if near[k] && !bmask[k] && !d.is_water(k) && !d.is_ice(k) {
+                            d.base(
+                                k,
+                                d.wxp((a as f64 + 0.5) * scale),
+                                d.wyp((b as f64 + 0.5) * scale),
+                            )
+                        } else {
+                            [0.0; 3]
+                        }
+                    })
+                    .collect()
+            });
+            let rowsv: Vec<(f32, [f32; 3], [f32; 3])> = super::rows(n, d.par, |j| {
+                let j = j as i64;
+                (0..n as i64)
+                    .map(|i| {
+                        if !cell[j as usize * n + i as usize] {
+                            return (0.0, [0.0; 3], [0.0; 3]);
+                        }
+                        let (mut nb, mut nt, mut no) = (0.0, 0.0, 0.0);
+                        let (mut cs, mut os) = ([0.0; 3], [0.0; 3]);
+                        for dj in -r..=r {
+                            for di in -r..=r {
+                                let (a, b) = (i + di, j + dj);
+                                if a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
+                                    continue;
+                                }
+                                let w = 1.0 - js::hypot(di as f64, dj as f64) / (r as f64 + 1.0);
+                                if w <= 0.0 {
+                                    continue;
+                                }
+                                let k = b as usize * n + a as usize;
+                                if d.is_water(k) || d.is_ice(k) {
+                                    continue;
+                                }
+                                nt += w;
+                                if bmask[k] {
+                                    nb += w;
+                                    let p = d.bad_pal(d.lo(k))[0];
+                                    for c in 0..3 {
+                                        cs[c] += w * p[c];
+                                    }
+                                } else {
+                                    no += w;
+                                    let p = base[k];
+                                    for c in 0..3 {
+                                        os[c] += w * p[c];
+                                    }
+                                }
+                            }
+                        }
+                        let f = if nt > 0.0 { (nb / nt) as f32 } else { 0.0 };
+                        let c = [0, 1, 2].map(|c| if nb > 0.0 { (cs[c] / nb) as f32 } else { 0.0 });
+                        let o = [0, 1, 2].map(|c| if no > 0.0 { (os[c] / no) as f32 } else { 0.0 });
+                        (f, c, o)
+                    })
+                    .collect()
+            });
+            let mut bf = vec![0f32; n * n];
+            let mut bc = vec![0f32; n * n * 3];
+            let mut bo = vec![0f32; n * n * 3];
+            for (k, (f, c, o)) in rowsv.into_iter().enumerate() {
+                bf[k] = f;
+                bc[k * 3..k * 3 + 3].copy_from_slice(&c);
+                bo[k * 3..k * 3 + 3].copy_from_slice(&o);
+            }
+            d.bf = Some(bf);
+            d.bc = bc;
+            d.bo = bo;
+        } else if (0..n * n).any(|k| is_b(&d, k)) {
             let mut bf = vec![0f32; n * n];
             let mut bc = vec![0f32; n * n * 3];
             let mut bo = vec![0f32; n * n * 3];
@@ -1442,7 +1527,7 @@ impl D<'_> {
         }
         // seasonal lakes and flats
         if cv.wet.is_some() && self.wet_part(k) == 2 && self.wet_kind(k) == 7 {
-            let per = 5.0 * self.sc;
+            let per = 5.0 * self.sc * if self.opts.paper { 2.0 } else { 1.0 };
             let fr = ((wy / km_px) % per + per) % per;
             if fr < 0.6 * per {
                 col = c::WATER;
@@ -1459,8 +1544,10 @@ impl D<'_> {
                     col = [143.0, 178.0, 204.0];
                 }
             } else {
-                let fr = ((wy / 0.016) % 1.0 + 1.0) % 1.0;
-                if fr.min(1.0 - fr) * 0.016 < 0.4 * km_px {
+                // (paper: one line every 80 m, not 16 m, else a solid blue at 20 m a pixel)
+                let per = if self.opts.paper { 0.08 } else { 0.016 };
+                let fr = ((wy / per) % 1.0 + 1.0) % 1.0;
+                if fr.min(1.0 - fr) * per < 0.4 * km_px {
                     col = mix(col, [169.0, 196.0, 216.0], 0.9);
                 }
             }
@@ -1483,7 +1570,12 @@ impl D<'_> {
         let rk = gk == G_ROCK;
         let wall_v = js::hypot(gx, gy) > CLIFF_V;
         let fine = cv.fine.as_ref().is_some_and(|f| f[k] == 1);
-        let (ci2, ii2) = if fine { (0.005, 0.02) } else { (0.02, 0.1) };
+        let (ci2, ii2) = match (fine, self.opts.paper) {
+            (true, false) => (0.005, 0.02),
+            (false, false) => (0.02, 0.1),
+            (true, true) => (0.01, 0.05),
+            (false, true) => (0.05, 0.25),
+        };
         if wall_v && !ice {
             // no contour
         } else if band(h, ii2) != band(r, ii2) || band(h, ii2) != band(b, ii2) {
@@ -1529,4 +1621,53 @@ impl D<'_> {
         }
         col
     }
+}
+
+/// Cells within `r` cells (a square) of a marked cell.
+fn dilate(m: &[bool], n: usize, r: usize) -> Vec<bool> {
+    let mut h = vec![false; n * n];
+    for j in 0..n {
+        let mut last: Option<usize> = None;
+        let row = &m[j * n..j * n + n];
+        // nearest mark to the left, then to the right
+        let mut left = vec![usize::MAX; n];
+        for i in 0..n {
+            if row[i] {
+                last = Some(i);
+            }
+            if let Some(l) = last {
+                left[i] = i - l;
+            }
+        }
+        last = None;
+        for i in (0..n).rev() {
+            if row[i] {
+                last = Some(i);
+            }
+            let dr = last.map_or(usize::MAX, |l| l - i);
+            h[j * n + i] = left[i].min(dr) <= r;
+        }
+    }
+    let mut v = vec![false; n * n];
+    for i in 0..n {
+        let mut last: Option<usize> = None;
+        let mut up = vec![usize::MAX; n];
+        for j in 0..n {
+            if h[j * n + i] {
+                last = Some(j);
+            }
+            if let Some(l) = last {
+                up[j] = j - l;
+            }
+        }
+        last = None;
+        for j in (0..n).rev() {
+            if h[j * n + i] {
+                last = Some(j);
+            }
+            let dd = last.map_or(usize::MAX, |l| l - j);
+            v[j * n + i] = up[j].min(dd) <= r;
+        }
+    }
+    v
 }

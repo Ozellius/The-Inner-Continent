@@ -20,6 +20,9 @@ use super::js::{AtlasHeap, Stream, atan2, cos, exp, hypot, log10, pow, round, si
 use super::noise::{fbm, h2, rid};
 use super::v2::{self, smooth};
 
+#[path = "provinces.rs"]
+mod provinces;
+
 /// The plate setting that shapes a world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
@@ -64,14 +67,15 @@ pub enum Season {
 }
 
 /// A rain front (code field F, Proposed 11 Dec): where it comes from, its share of the year's
-/// rain, and the season it comes most in (none: all year).
-#[derive(Clone, Copy, Debug)]
+/// rain, and the seasons it comes most in (none: all year). Several seasons from 21 Dec (user:
+/// winter and spring, for example); the generator does not read the seasons yet (live weather).
+#[derive(Clone, Debug)]
 pub struct Front {
     /// The direction it comes from, degrees clockwise from north (270 = from the west).
     pub from_deg: f64,
     /// Its share of the rain, the shares adding up to 1.
     pub share: f64,
-    pub season: Option<Season>,
+    pub seasons: Vec<Season>,
 }
 
 /// The 16 compass points, as the code writes them, and their bearings.
@@ -94,8 +98,9 @@ const COMPASS: [(&str, f64); 16] = [
     ("NNW", 337.5),
 ];
 
-/// Reads the rain fronts of field F, e.g. `W70+S30w`: compass point, share, and an optional
-/// season letter (w winter, p spring, s summer, a autumn).
+/// Reads the rain fronts of field F, e.g. `W70+S30w` or `W70+S30wp`: compass point, share, and
+/// optional season letters (w winter, p spring, s summer, a autumn), each once, not all four
+/// (that is all year: no letter).
 fn parse_fronts(code: &str, v: &str) -> Result<Vec<Front>, String> {
     let mut out = Vec::new();
     for tok in v.split('+') {
@@ -118,18 +123,29 @@ fn parse_fronts(code: &str, v: &str) -> Result<Vec<Front>, String> {
             .ok_or(format!(
                 "{code}: F: {tok} needs a share (over 0, up to 100)"
             ))?;
-        let season = match tail {
-            "" => None,
-            "w" => Some(Season::Winter),
-            "p" => Some(Season::Spring),
-            "s" => Some(Season::Summer),
-            "a" => Some(Season::Autumn),
-            _ => return Err(format!("{code}: F: unknown season {tail:?}")),
-        };
+        let mut seasons = Vec::new();
+        for c in tail.chars() {
+            let s = match c {
+                'w' => Season::Winter,
+                'p' => Season::Spring,
+                's' => Season::Summer,
+                'a' => Season::Autumn,
+                _ => return Err(format!("{code}: F: unknown season {tail:?}")),
+            };
+            if seasons.contains(&s) {
+                return Err(format!("{code}: F: a season twice in {tok}"));
+            }
+            seasons.push(s);
+        }
+        if seasons.len() == 4 {
+            return Err(format!(
+                "{code}: F: all four seasons in {tok}: write none (all year)"
+            ));
+        }
         out.push(Front {
             from_deg,
             share,
-            season,
+            seasons,
         });
     }
     let total: f64 = out.iter().map(|f| f.share).sum();
@@ -164,8 +180,12 @@ pub struct WorldSettings {
     pub sea_sides: u8,
     /// World seed (W).
     pub seed: f64,
-    /// Plate setting (A), or None for "auto": drawn from the seed.
+    /// Plate setting (A), or None for "auto": drawn from the seed. From G6, the first
+    /// province's.
     pub setting: Option<Setting>,
+    /// G6 tectonic provinces (A, `+` between them, each a setting or `random`): empty for
+    /// `Aauto`, where the seed draws how many (from the size) and which.
+    pub provinces: Vec<Option<Setting>>,
     /// Diversity (D), 0..1: from a uniform world to a mosaic.
     pub diversity: f64,
     /// Generator version (G). Absent in the Atlas notation, which means 1 (the Atlas port).
@@ -201,11 +221,6 @@ impl WorldSettings {
                 .map_err(|_| format!("{code}: {k} is not a number"))
         };
         let set = parts.get("A").ok_or(format!("{code}: A is missing"))?;
-        let setting = if set == "auto" {
-            None
-        } else {
-            Some(Setting::from_name(set).ok_or(format!("{code}: unknown setting {set}"))?)
-        };
         let version = match parts.get("G") {
             None => 1,
             Some(v) => v
@@ -213,6 +228,34 @@ impl WorldSettings {
                 .ok()
                 .filter(|v| (1..=super::GENERATOR_VERSION).contains(v))
                 .ok_or(format!("{code}: unknown generator version G{v}"))?,
+        };
+        let one = |v: &str| -> Result<Option<Setting>, String> {
+            if v == "auto" {
+                Ok(None)
+            } else {
+                Ok(Some(
+                    Setting::from_name(v).ok_or(format!("{code}: unknown setting {v}"))?,
+                ))
+            }
+        };
+        // G6: one to six provinces, `+` between them, `random` (or `auto` in a list) for a
+        // province whose setting the seed picks
+        let provinces = if version >= 6 && set != "auto" {
+            let list = set
+                .split('+')
+                .map(|v| one(if v == "random" { "auto" } else { v }))
+                .collect::<Result<Vec<_>, _>>()?;
+            if list.len() > 6 {
+                return Err(format!("{code}: at most six tectonic provinces"));
+            }
+            list
+        } else {
+            Vec::new()
+        };
+        let setting = if version >= 6 {
+            provinces.first().copied().flatten()
+        } else {
+            one(set)?
         };
         let age_diversity = if version >= 2 { num("Y")? } else { 0.0 };
         let fronts = match parts.get("F") {
@@ -276,6 +319,7 @@ impl WorldSettings {
             sea_sides,
             seed: ranged("W", -1e9, 1e9)?,
             setting,
+            provinces,
             diversity: ranged("D", 0.0, 1.0)?,
         })
     }
@@ -357,7 +401,13 @@ pub struct World {
     pub area: Vec<f64>,
     /// River threshold: cells with more water than this are rivers.
     pub acc_t: f64,
+    /// The main setting (from G6, the first province's).
     pub setting: Setting,
+    /// G6: every tectonic province's setting, the main one first (before G6, the setting
+    /// alone).
+    pub provinces: Vec<Setting>,
+    /// G6: the province each cell lies in (index into `provinces`); empty before G6.
+    pub prov: Vec<u8>,
     /// Names of the volcanic provinces.
     pub volc: Vec<&'static str>,
     pub edifices: Vec<Edifice>,
@@ -497,6 +547,15 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     let sd = ws.seed * 101.0;
     let r = ws.relief;
     let coast = ws.coast;
+    // G6 (user, 21 Dec): tectonic provinces with structures of real size; the frame's warps
+    // and broad swells follow a scale near 100 km that grows slowly with the world (before G6,
+    // the side)
+    let g6 = ws.version >= 6;
+    let sw = if g6 {
+        100.0 * pow(s.max(100.0) / 100.0, 0.35)
+    } else {
+        s
+    };
     // ---- generator v4 (user, 18 Dec): the sea on 0 to 3 sides, reaching at most a quarter of
     // the side inland. The sheet's structures are drawn in a frame turned so that the main sea
     // side lies west, where the coast-following structures were made (a subduction range along
@@ -665,10 +724,10 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         if !v2 {
             return (0.0, 0.0);
         }
-        let f = 0.9 * s;
+        let f = 0.9 * sw;
         (
-            0.4 * s * (fbm(x / f, y / f, sd + 305.0, 2) - 0.5),
-            0.4 * s * (fbm(x / f + 13.0, y / f, sd + 306.0, 2) - 0.5),
+            0.4 * sw * (fbm(x / f, y / f, sd + 305.0, 2) - 0.5),
+            0.4 * sw * (fbm(x / f + 13.0, y / f, sd + 306.0, 2) - 0.5),
         )
     };
     // v2: sideways offset of the axis at u: the wander, plus for a rift a staircase of
@@ -804,6 +863,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         arc_off,
         trend1,
         on_ax: &on_ax,
+        origin: (0.0, 0.0),
     };
     for _ in 0..n_vp {
         add_province(&ctx, &sty, &mut rnd, &mut eds, &mut vpn);
@@ -1250,21 +1310,54 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     // where a point of the map reads the tectonic frame: structures are drawn in this warped
     // frame, so they wander and bend
     let warp = |x: f64, y: f64| -> (f64, f64) {
-        let sc = (s / 3.0).max(40.0);
-        let wx = x + 0.06 * s * (fbm(x / sc, y / sc, sd + 1.0, 3) - 0.5);
-        let wy = y + 0.06 * s * (fbm(x / sc + 7.0, y / sc, sd + 2.0, 3) - 0.5);
+        let sc = (sw / 3.0).max(40.0);
+        let wx = x + 0.06 * sw * (fbm(x / sc, y / sc, sd + 1.0, 3) - 0.5);
+        let wy = y + 0.06 * sw * (fbm(x / sc + 7.0, y / sc, sd + 2.0, 3) - 0.5);
         // v2: a second, finer warp breaks straight edges
         if v2 {
             let sc2 = 0.35 * sc;
             (
-                wx + 0.05 * s * (fbm(x / sc2, y / sc2, sd + 303.0, 3) - 0.5) + big_warp(x, y).0,
-                wy + 0.05 * s * (fbm(x / sc2 + 11.0, y / sc2, sd + 304.0, 3) - 0.5)
+                wx + 0.05 * sw * (fbm(x / sc2, y / sc2, sd + 303.0, 3) - 0.5) + big_warp(x, y).0,
+                wy + 0.05 * sw * (fbm(x / sc2 + 11.0, y / sc2, sd + 304.0, 3) - 0.5)
                     + big_warp(x, y).1,
             )
         } else {
             (wx, wy)
         }
     };
+    // G6: the provinces, each with its own structures and volcanoes, in place of the one
+    // setting's (whose draws above still happen, so the older streams keep their order)
+    let provs = g6.then(|| {
+        let mut pe = Vec::new();
+        let mut pn = Vec::new();
+        let ctx = provinces::Ctx {
+            s,
+            sd,
+            coast,
+            shore: frame_seas.iter().find(|f| f.0 == 0).map_or(0.0, |f| f.1),
+            asked: &ws.provinces,
+            dv,
+            yd: ws.age_diversity,
+            r,
+            warp: &warp,
+        };
+        let p = provinces::Provinces::build(&ctx, &mut pe, &mut pn);
+        for g in pe.iter_mut() {
+            let (dx, dy) = big_warp(g.x, g.y);
+            g.x -= dx;
+            g.y -= dy;
+        }
+        eds = pe;
+        vpn = pn;
+        p
+    });
+    let belts_l: &[Belt] = if g6 { &[] } else { &belts };
+    let massifs_l: &[Massif] = if g6 { &[] } else { &massifs };
+    let fold_l = if g6 { None } else { fold.as_ref() };
+    // G6: the setting of the province each cell lies in (`provinces::code`)
+    let mut cset = vec![0u8; if g6 { nn } else { 0 }];
+    let mut prov_g = vec![0u8; if g6 { nn } else { 0 }];
+
     // v2 strike: the direction structures run, summed as doubled-angle vectors (so 0 and π
     // agree) with a weight per structure
     let mut strike_c = vec![0f64; v2n];
@@ -1309,7 +1402,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             };
             let (mut hi, mut lo2, mut up) = (0.0f64, 0.0f64, 0.0f64);
             let (mut hi_age, mut up_age) = (base_age, base_age);
-            for bt in &belts {
+            for bt in belts_l {
                 let dx0 = wx - bt.x;
                 let dy0 = wy - bt.y;
                 let al0 = dx0 * cos(bt.a) + dy0 * sin(bt.a);
@@ -1341,7 +1434,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     add_strike(bt.a + bt.bend.turn(al0), reach);
                 }
             }
-            for (q2, g) in massifs.iter().enumerate() {
+            for (q2, g) in massifs_l.iter().enumerate() {
                 let q2 = q2 as f64;
                 let ca = cos(g.ang);
                 let sa = sin(g.ang);
@@ -1398,20 +1491,63 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     lo2 = v;
                 }
             }
+            // G6: the provinces' terms, blended by their weights at this point
+            let mut g6t = provinces::Terms::default();
+            let (mut flood_sea, mut flood_lake, mut b_age) = (0.0, 0.0, base_age);
+            if let Some(pv) = &provs {
+                let ws_ = pv.weights(x, y);
+                let (mut hw, mut uw) = (0.0, 0.0);
+                b_age = 0.0;
+                let mut best = (0usize, -1.0);
+                for &(pi, w) in &ws_ {
+                    let p = &pv.list[pi];
+                    let t = p.terms(wx, wy, x, y, r, s, &mut |a, wg| add_strike(a, wg * w));
+                    g6t.hi += w * t.hi;
+                    g6t.lo2 += w * t.lo2;
+                    g6t.up += w * t.up;
+                    hw += w * t.hi * t.hi_age;
+                    uw += w * t.up * t.up_age;
+                    g6t.shoulder += w * t.shoulder;
+                    g6t.plat_h += w * t.plat_h * t.plat_k;
+                    g6t.plat_k += w * t.plat_k;
+                    g6t.sink += w * t.sink;
+                    g6t.fold_band += w * t.fold_band;
+                    g6t.fold_e += w * t.fold_e;
+                    if p.gulf_open {
+                        flood_sea += w * t.rift_flood;
+                    } else {
+                        flood_lake += w * t.rift_flood;
+                    }
+                    b_age += w * p.base_age;
+                    if w > best.1 {
+                        best = (pi, w);
+                    }
+                }
+                cset[k] = provinces::code(pv.list[best.0].setting);
+                prov_g[k] = best.0 as u8;
+                hi = g6t.hi;
+                lo2 = g6t.lo2;
+                up = g6t.up;
+                hi_age = if hi > 1e-9 { hw / hi } else { b_age };
+                up_age = if up > 1e-9 { uw / up } else { b_age };
+            }
             let m = hi + 0.45 * lo2 * (lo2 / hi.max(1e-6) * 1.5).min(1.0);
             if v2 {
                 // the regional frame: the main axis and its segments, fading over half the map
                 let u = along_ax(wx, wy);
                 let ax_dir = trend1 + libm::atan((ax_off(u + 1.0) - ax_off(u - 1.0)) / 2.0);
-                if setting != Setting::Stable {
+                if !g6 && setting != Setting::Stable {
                     add_strike(ax_dir, 0.35 * exp(-across_ax(wx, wy).abs() / (0.5 * s)));
                 }
-                // an old basement fabric, weak, turning slowly across the map
-                let f = 0.5 * s;
-                let ba = 6.2832 * fbm(x / f, y / f, sd + 340.0, 2);
-                add_strike(ba, 0.12);
+                // an old basement fabric, weak, turning slowly across the map (G6: each
+                // province its own)
+                if !g6 {
+                    let f = 0.5 * s;
+                    let ba = 6.2832 * fbm(x / f, y / f, sd + 340.0, 2);
+                    add_strike(ba, 0.12);
+                }
                 // the fold belt runs along the axis
-                if let Some(f) = &fold {
+                if let Some(f) = fold_l {
                     let fa = across_ax(wx, wy) * basin_side / s;
                     let band =
                         exp(-pow((fa - f.c) / f.w, 2.0)) * smoothc(0.42 * s, 0.25 * s, u.abs());
@@ -1424,7 +1560,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             let plain_k = smoothc(
                 0.5,
                 0.66,
-                fbm(x / (0.35 * s), y / (0.35 * s), sd + 200.0, 2),
+                fbm(x / (0.35 * sw), y / (0.35 * sw), sd + 200.0, 2),
             ) * smoothc(0.3, 0.05, m + 0.5 * up);
             let mut e = r
                 * (m + 0.28
@@ -1437,22 +1573,34 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                     * (0.14 * fbm(x / 12.0, y / 12.0, sd + 4.0, 4)
                         + 0.12 * fbm(x / 45.0, y / 45.0, sd + 5.0, 3))
                 + 0.04
-                + r * 0.45 * shoulder(wx, wy);
+                + r * 0.45 * if g6 { g6t.shoulder } else { shoulder(wx, wy) };
+            let (plat_kv, sink_v) = if g6 {
+                (g6t.plat_k, g6t.sink)
+            } else {
+                (plateau_k(wx, wy), sink(wx, wy))
+            };
             if v2 {
-                let f = 0.5 * s;
-                e += plateau.as_ref().map_or(0.0, |pl| pl.h * plateau_k(wx, wy))
+                let f = 0.5 * sw;
+                let plat_e = if g6 {
+                    g6t.plat_h
+                } else {
+                    plateau.as_ref().map_or(0.0, |pl| pl.h * plat_kv)
+                };
+                e += plat_e
                     + r.min(1.0) * 0.3 * smoothc(0.35, 0.65, fbm(x / f, y / f, sd + 360.0, 2));
             }
-            e = e * (1.0 - 0.85 * sink(wx, wy)) + 0.02 * sink(wx, wy);
+            e = e * (1.0 - 0.85 * sink_v) + 0.02 * sink_v;
             // v2: the sea fills part of a rift that opens to the coast; other rifts keep the
             // flooded stretch for lakes, dug after erosion
-            let rift_flood = if v2 && setting == Setting::Rift {
-                sink(wx, wy) * flood(wx, wy)
+            let rift_flood = if g6 {
+                flood_sea
+            } else if v2 && setting == Setting::Rift {
+                sink_v * flood(wx, wy)
             } else {
                 0.0
             };
             // v4: a rift's gulf reaches at most a quarter of the side inland
-            let rift_sea = gulf_open
+            let rift_sea = (gulf_open || g6)
                 && if v4 {
                     rift_flood * smoothc(0.25 * s, 0.2 * s, x) > 0.5
                 } else {
@@ -1464,13 +1612,23 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 age_g[k] = if m + w_up > 0.05 {
                     ((hi * hi_age + w_up * up_age) / (hi + w_up).max(1e-9)) as f32
                 } else {
-                    base_age as f32
+                    b_age as f32
                 };
-                sink_g[k] = sink(wx, wy) as f32;
-                plat_g[k] = plateau_k(wx, wy) as f32;
-                rift_lake_g[k] = if gulf_open { 0.0 } else { rift_flood as f32 };
+                sink_g[k] = sink_v as f32;
+                plat_g[k] = plat_kv as f32;
+                rift_lake_g[k] = if g6 {
+                    flood_lake as f32
+                } else if gulf_open {
+                    0.0
+                } else {
+                    rift_flood as f32
+                };
             }
-            if let Some(f) = &fold {
+            if g6 && g6t.fold_band > 0.02 {
+                e += g6t.fold_e;
+                fold_grid[k] = g6t.fold_band as f32;
+            }
+            if let Some(f) = fold_l {
                 let fa = across_ax(wx, wy) * basin_side / s;
                 let fl = along_ax(wx, wy).abs();
                 let band = exp(-pow((fa - f.c) / f.w, 2.0))
@@ -1529,8 +1687,8 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                             * h
                             * 0.6
                             * smoothc(-1.5, 1.5, d2)
-                            * smoothc(0.12 * s, 0.3 * s, d2.abs())
-                            * smoothc(0.3 * s, 0.15 * s, along2.abs());
+                            * smoothc(0.12 * sw, 0.3 * sw, d2.abs())
+                            * smoothc(0.3 * sw, 0.15 * sw, along2.abs());
                     }
                     Singular::Inselberg {
                         x: sx,
@@ -1677,6 +1835,14 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             }
         }
     }
+    // the setting a cell lies in: G6 its province's, before G6 the world's
+    let cell_setting = |k: usize| -> Setting {
+        if g6 {
+            provinces::from_code(cset[k])
+        } else {
+            setting
+        }
+    };
     // v2: rock before erosion, erosion by rain and rock, then the hollows erosion cannot make
     let geo_lith = if v2 {
         let st = v2::Structures {
@@ -1687,7 +1853,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             fold: &fold_grid,
             volcano: &vc_grid,
         };
-        v2::geology(&st, n, kmpp, s, sd, setting, dv, &mut rnd4)
+        v2::geology(&st, n, kmpp, s, sd, &cell_setting, dv, &mut rnd4, sw)
     } else {
         Vec::new()
     };
@@ -1815,7 +1981,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             sd,
             &rift_lake_g,
             &sink_g,
-            setting,
+            &cell_setting,
         );
     } else {
         erode(&mut e_grid, &sea, n, kmpp, r);
@@ -2171,6 +2337,9 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         let e_rel = if v2 { e5 + 0.6 * tpi[k] } else { e5 };
         let ds = f64::from(dsea[k]);
         let mut tot = 0.0;
+        // G6: the 64-bit weights, so a cell whose weights are all too small for 32 bits (the
+        // coldest summits) still gets its nearest biomes instead of none
+        let mut w64 = [0f64; 64];
         for (c, b) in cand.iter().enumerate() {
             let (t_lo, t_hi) = (b.t_min, b.t_max);
             let (lp_lo, lp_hi) = b.lp();
@@ -2252,11 +2421,18 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             w = pow(w, sharp) * if Some(c) == base_b { base_bonus } else { 1.0 };
             // the Atlas adds up the 64-bit weight, not the stored 32-bit one
             w_grid[k * nc + c] = w as f32;
+            if g6 && c < w64.len() {
+                w64[c] = w;
+            }
             tot += w;
         }
         if tot > 0.0 {
             for c in 0..nc {
-                let v = f64::from(w_grid[k * nc + c]) / tot;
+                let v = if g6 && c < w64.len() {
+                    w64[c] / tot
+                } else {
+                    f64::from(w_grid[k * nc + c]) / tot
+                };
                 w_grid[k * nc + c] = v as f32;
                 area[c] += v;
             }
@@ -2296,7 +2472,12 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
             .collect(),
         area,
         acc_t,
-        setting,
+        setting: provs.as_ref().map_or(setting, |p| p.list[0].setting),
+        provinces: provs.as_ref().map_or_else(
+            || vec![setting],
+            |p| p.list.iter().map(|q| q.setting).collect(),
+        ),
+        prov: prov_g,
         volc: vpn,
         // v4: positions and directions back from the turned frame to the map
         edifices: eds
@@ -2307,7 +2488,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
                 e
             })
             .collect(),
-        trend: trend1 + f64::from(rot) * PI / 2.0,
+        trend: provs.as_ref().map_or(trend1, |p| p.list[0].trend1) + f64::from(rot) * PI / 2.0,
         version: ws.version,
         inflow,
     }
@@ -2642,6 +2823,8 @@ struct VolcCtx<'a> {
     arc_off: f64,
     trend1: f64,
     on_ax: &'a dyn Fn(f64, f64) -> (f64, f64),
+    /// Where the box of side `s` starts (G6 provinces; zero for the whole map).
+    origin: (f64, f64),
 }
 
 /// 0 active, 1 dormant, 2 extinct.
@@ -2705,7 +2888,7 @@ fn add_province(
         _ => {
             let x = (0.25 + 0.65 * rng.next()) * s;
             let y = (0.15 + 0.7 * rng.next()) * s;
-            (x, y)
+            (ctx.origin.0 + x, ctx.origin.1 + y)
         }
     };
     let fs = sqrt(s / 150.0).min(1.0);
@@ -2966,11 +3149,14 @@ mod fronts_tests {
         assert_eq!(ws.fronts[0].from_deg, 270.0);
         assert!((ws.fronts[0].share - 0.7).abs() < 1e-9);
         assert_eq!(ws.fronts[1].from_deg, 180.0);
-        assert_eq!(ws.fronts[1].season, Some(Season::Winter));
+        assert_eq!(ws.fronts[1].seasons, vec![Season::Winter]);
+        assert!(ws.fronts[0].seasons.is_empty());
+        let ws = WorldSettings::parse(&format!("{BASE}_FW70+S30wp")).unwrap();
+        assert_eq!(ws.fronts[1].seasons, vec![Season::Winter, Season::Spring]);
         let ws = WorldSettings::parse(&format!("{BASE}_FWSW1+NNE1")).unwrap();
         assert_eq!(ws.fronts[0].from_deg, 247.5);
         assert!((ws.fronts[1].share - 0.5).abs() < 1e-9);
-        for bad in ["FX50", "FW", "FW50q", "FW0"] {
+        for bad in ["FX50", "FW", "FW50q", "FW0", "FW50ww", "FW50wpsa"] {
             assert!(
                 WorldSettings::parse(&format!("{BASE}_{bad}")).is_err(),
                 "{BASE}_{bad} should be refused"
