@@ -1464,7 +1464,7 @@ pub fn build_from(
     tick("streams: lines cut");
     // the falls the knickpoints made: one free fall at the lip, or a tiered fall down the
     // stretch (all on streams running all year)
-    let falls: Vec<super::falls::Fall> = knick
+    let mut falls: Vec<super::falls::Fall> = knick
         .iter()
         .map(|(st, tiers)| {
             use super::falls::{Fall, Kind};
@@ -1534,11 +1534,32 @@ pub fn build_from(
     }
     tick("streams: beds cut");
     // 5b. the gorge below each ledge: a floor at the new level, about 20 m wide, walls of
-    // about 70 degrees up to the old ground (only dry ground is cut)
+    // about 70 degrees up to the old ground (only dry ground is cut). Where a resurgence took the
+    // stream, its dry course above keeps neither fall nor gorge (22 Dec: stubby dry trenches)
+    let wet = |x: f64, y: f64| {
+        let (ci, cj) = (
+            (x / CELL_KM) as i64 - cx0 as i64,
+            (y / CELL_KM) as i64 - cy0 as i64,
+        );
+        (-2..=2).any(|dj| {
+            (-2..=2).any(|di| {
+                let (i, j) = (ci + di, cj + dj);
+                i >= 0
+                    && j >= 0
+                    && i < nx as i64
+                    && j < ny as i64
+                    && routed[j as usize * nx + i as usize]
+            })
+        })
+    };
+    falls.retain(|f| wet(f.lip.0, f.lip.1));
     for (st, _) in &knick {
         for w2 in st.windows(2) {
             let ((ka, oa, na), (kb, ob, nb)) = (w2[0], w2[1]);
             let (pa, pb) = (pos(ka), pos(kb));
+            if !wet(pa.0, pa.1) && !wet(pb.0, pb.1) {
+                continue;
+            }
             for sub in 0..=4 {
                 let t = f64::from(sub) / 4.0;
                 let (x, y) = (pa.0 + (pb.0 - pa.0) * t, pa.1 + (pb.1 - pa.1) * t);
@@ -2193,7 +2214,13 @@ fn canyons(
         if h >= rim - 0.0005 {
             continue;
         }
-        let floor = wl[k] - smoothc(0.3, 0.6, dw[k]);
+        // (none beyond 600 m: 1 km under the nearest water however far, a lake high in the
+        // mountains kept every canyon of the lowland shut on a whole sheet, 22 Dec)
+        let floor = if dw[k] < 0.6 {
+            wl[k] - smoothc(0.3, 0.6, dw[k])
+        } else {
+            f64::MIN
+        };
         cells[k].e = h.max(floor).min(e0[k]) as f32;
         cut[k] = true;
         // the rim rock is drawn as a cliff (Atlas: cliff hachures on both rims): a cliff under

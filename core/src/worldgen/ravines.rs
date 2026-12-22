@@ -14,6 +14,20 @@ use super::tile::{CELL_KM, CellOut, DRY};
 
 const SEED: f64 = 3400.0;
 
+/// How much a place is a mountain's raised soft plateau (G7) in country wet enough for streams
+/// to cut it (the dry ones are badlands), 0 to 1.
+fn apron(g: &Global, x: f64, y: f64) -> f64 {
+    if g.apron.is_empty() {
+        return 0.0;
+    }
+    let at = |v: &[f32]| cubic(v, g.n, x / (g.m / 1000.0) - 0.5, y / (g.m / 1000.0) - 0.5);
+    let a = at(&g.apron).clamp(0.0, 1.0);
+    if a <= 0.0 {
+        return 0.0;
+    }
+    a * smoothc(420.0, 600.0, at(&g.p))
+}
+
 /// How much a place is wet, soft, raised ground outside the mountains, 0 to 1.
 pub fn k(g: &Global, x: f64, y: f64) -> f64 {
     let at = |v: &[f32]| cubic(v, g.n, x / (g.m / 1000.0) - 0.5, y / (g.m / 1000.0) - 0.5);
@@ -51,12 +65,49 @@ pub fn build(
             let x = (cx0 + (q % gx) * 5) as f64 * CELL_KM;
             let y = (cy0 + (q / gx) * 5) as f64 * CELL_KM;
             // (a ragged border)
-            (k(g, x, y) * (0.6 + 0.8 * fbm(x / 1.2, y / 1.2, sd + SEED, 3))).min(1.0)
+            (k(g, x, y).max(apron(g, x, y)) * (0.6 + 0.8 * fbm(x / 1.2, y / 1.2, sd + SEED, 3)))
+                .min(1.0)
         })
         .collect();
     if kg.iter().all(|&v| v < 0.1) {
         return;
     }
+    // on a mountain's soft plateau (user, 22 Dec): how far the ground stands over the lowest
+    // within 900 m, and the climate's hand: narrow and sharp in jungle, rounded in temperate
+    // country, shallow in the cold
+    let gk = g.m / 1000.0;
+    let read = |v: &[f32], x: f64, y: f64| cubic(v, g.n, x / gk - 0.5, y / gk - 0.5);
+    let pg: Vec<[f64; 4]> = (0..gx * gy)
+        .map(|q| {
+            let x = (cx0 + (q % gx) * 5) as f64 * CELL_KM;
+            let y = (cy0 + (q / gx) * 5) as f64 * CELL_KM;
+            let a = apron(g, x, y);
+            if a <= 0.0 {
+                return [0.0; 4];
+            }
+            let here = read(&g.e, x, y);
+            let mut lo = here;
+            for dj in -4..=4 {
+                for di in -4..=4 {
+                    let (u, v) = (f64::from(di) * 0.22, f64::from(dj) * 0.22);
+                    if u * u + v * v < 0.85 {
+                        lo = lo.min(read(&g.e, x + u, y + v));
+                    }
+                }
+            }
+            let (t, p) = (read(&g.t, x, y), read(&g.p, x, y));
+            [
+                a,
+                (here - lo).max(0.0),
+                smoothc(18.0, 22.0, t) * smoothc(1300.0, 1800.0, p),
+                smoothc(5.0, 1.0, t),
+            ]
+        })
+        .collect();
+    let plat = |k: usize| {
+        let (i, j) = (((k % nx) + 2) / 5, ((k / nx) + 2) / 5);
+        pg[j.min(gy - 1) * gx + i.min(gx - 1)]
+    };
     let kz = |k: usize| {
         let (fi, fj) = ((k % nx) as f64 / 5.0, (k / nx) as f64 / 5.0);
         let (i, j) = ((fi as usize).min(gx - 2), (fj as usize).min(gy - 2));
@@ -80,6 +131,12 @@ pub fn build(
         })
         .collect();
     let edge = box_blur(&box_blur(&edge, nx, ny, 7), nx, ny, 7);
+    // (the ravines of a mountain's plateau reach a kilometre back into it)
+    let deep = if pg.iter().any(|v| v[0] > 0.0) {
+        box_blur(&box_blur(&edge, nx, ny, 22), nx, ny, 22)
+    } else {
+        Vec::new()
+    };
     let out: Vec<u8> = (0..n)
         .map(|k| {
             let (i, j) = (k % nx, k / nx);
@@ -90,7 +147,14 @@ pub fn build(
     let fr: Vec<f64> = (0..n)
         .map(|k| {
             let (x, y) = pos(k);
-            f[k] + 0.05 * (fbm(x / 0.6, y / 0.6, sd + SEED + 1.0, 3) - 0.5)
+            // (a plateau's even sides shed their water in sheets: finer folds gather it)
+            let pa = plat(k)[0];
+            let fine = if pa > 0.0 {
+                0.06 * pa * (fbm(x / 0.3, y / 0.3, sd + SEED + 5.0, 2) - 0.5)
+            } else {
+                0.0
+            };
+            f[k] + 0.05 * (fbm(x / 0.6, y / 0.6, sd + SEED + 1.0, 3) - 0.5) + fine
         })
         .collect();
     let rt = route(&fr, &out, nx, ny, wt);
@@ -104,7 +168,15 @@ pub fn build(
         if out[k] != 0 || r == k {
             continue;
         }
-        let s = kz(k) * smoothc(0.15, 0.6, edge[k]);
+        let [pa, stand, jungle, cold] = plat(k);
+        let near = smoothc(0.15, 0.6, edge[k]);
+        let s = kz(k)
+            * if pa > 0.0 {
+                near.max(smoothc(0.03, 0.25, deep[k]))
+                    .max(smoothc(0.025, 0.06, stand))
+            } else {
+                near
+            };
         if s <= 0.05 {
             continue;
         }
@@ -112,6 +184,13 @@ pub fn build(
         // the catchment a head needs (cells): small in places, where ravines crowd, large in
         // others, where the edge stays whole
         let head = 45.0 + 330.0 * smoothc(0.4, 0.6, fbm(x / 1.4, y / 1.4, sd + SEED + 2.0, 2));
+        // (on a mountain's plateau 1.5 to 7 hectares: short side ravines 200 to 500 m
+        // apart that branch, closer in jungle)
+        let head = if pa > 0.0 {
+            (40.0 + 0.4 * (head - 45.0)) * (1.0 - 0.55 * jungle + 0.8 * cold)
+        } else {
+            head
+        };
         let a = f64::from(ar[k]);
         if a < 0.4 * head {
             continue;
@@ -123,7 +202,11 @@ pub fn build(
                 x / (g.m / 1000.0) - 0.5,
                 y / (g.m / 1000.0) - 0.5,
             );
-        let depth = (0.2 * rel).clamp(28.0, 60.0) / 1000.0 * smoothc(0.3, 3.0, a / head);
+        let depth = if pa > 0.0 {
+            (0.75 * stand).clamp(0.015, 0.16) * (1.0 - 0.6 * cold) * smoothc(0.3, 4.0, a / head)
+        } else {
+            (0.2 * rel).clamp(28.0, 60.0) / 1000.0 * smoothc(0.3, 3.0, a / head)
+        };
         let z = (f[k] - s * depth).max(lv[r].min(f[r]) + 0.0002);
         if z < f[k] - 0.002 {
             lv[k] = z;
@@ -135,12 +218,21 @@ pub fn build(
     // that bends over into the plateau with no sharp rim (user, 15 Dec: smoother)
     let cut: Vec<f64> = (0..n)
         .map(|k| {
-            if dc[k] > 0.35 {
+            if dc[k] > 0.6 {
                 return 0.0;
             }
             let (x, y) = pos(k);
             let half = 0.01 + 0.05 * fbm(x / 0.3, y / 0.3, sd + SEED + 3.0, 2);
             let side = 0.28 + 0.2 * fbm(x / 0.25, y / 0.25, sd + SEED + 4.0, 2);
+            let [pa, _, jungle, cold] = plat(k);
+            let (half, side) = if pa > 0.0 {
+                (
+                    half * (1.6 - 1.3 * jungle + 0.8 * cold),
+                    side * (1.2 + 0.6 * jungle - 0.5 * cold),
+                )
+            } else {
+                (half, side)
+            };
             let d = dc[k];
             let up = side * d * d / (d + half);
             const SHOULDER: f64 = 0.008;

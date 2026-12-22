@@ -694,36 +694,26 @@ impl D<'_> {
                         acc = 0.0;
                         continue;
                     }
-                    pic.line(ax, ay, bx, by, lc, 0.85);
-                    acc += js::hypot(bx - ax, by - ay);
-                    if i < 2
-                        || i as i64 > pts.len() as i64 - 3
-                        || acc < (5.0 + 3.0 * hash(i as f64, kind as f64, 572.0)) * sc
-                    {
+                    // a broken rock band, as on a survey map (user, 22 Dec: not a flat line):
+                    // an uneven line, doubled where the band is thick, with short strokes
+                    // down the steep side, close together
+                    let j1 = (hash(i as f64, kind as f64, 573.0) - 0.5) * 0.9 * sc;
+                    pic.line(ax + j1, ay - j1, bx, by, lc, 0.9);
+                    let thick = hash((i / 7) as f64, pts.len() as f64, 574.0);
+                    let l = js::hypot(bx - ax, by - ay).max(1e-6);
+                    let (nx, ny) = (-(by - ay) / l, (bx - ax) / l);
+                    let sg = if kind == 1 { -side } else { *side };
+                    if thick > 0.45 {
+                        let w = 0.8 * sc * sg;
+                        pic.line(ax + nx * w, ay + ny * w, bx + nx * w, by + ny * w, lc, 0.7);
+                    }
+                    acc += l;
+                    if acc < (1.5 + 1.8 * hash(i as f64, kind as f64, 572.0)) * sc {
                         continue;
                     }
                     acc = 0.0;
-                    let (px, py) = to_px(pts[i - 2]);
-                    let (qx, qy) = to_px(pts[i + 2]);
-                    let l0 = js::hypot(qx - px, qy - py);
-                    let l = if l0 != 0.0 { l0 } else { 1.0 };
-                    let (nx, ny) = (-(qy - py) / l, (qx - px) / l);
-                    let tl = (1.8 + 1.2 * hash(i as f64, kind as f64, 571.0)) * sc;
-                    let sides: Vec<f64> = if kind == 1 {
-                        vec![-side]
-                    } else {
-                        vec![1.0, -1.0]
-                    };
-                    for sg in sides {
-                        pic.line(
-                            bx + nx * sg * 0.6 * sc,
-                            by + ny * sg * 0.6 * sc,
-                            bx + nx * sg * (0.6 * sc + tl),
-                            by + ny * sg * (0.6 * sc + tl),
-                            lc,
-                            0.85,
-                        );
-                    }
+                    let tl = (0.8 + 2.2 * hash(i as f64, kind as f64, 571.0)) * sc * (0.6 + thick);
+                    pic.line(bx, by, bx + nx * sg * tl, by + ny * sg * tl, lc, 0.75);
                 }
             }
             for &[x, y, r] in &lf.stacks {

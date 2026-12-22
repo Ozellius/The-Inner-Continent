@@ -43,7 +43,33 @@ pub fn fine_contours(g: &Global, x: f64, y: f64, sd: f64) -> bool {
             y / (g.m / 1000.0) - 0.5,
         );
     let lim = 160.0 * (0.7 + 0.6 * fbm(x / 1.2, y / 1.2, sd + 1678.0, 3));
-    rel < lim && k_rag(g, x, y, sd) > K_MIN
+    if rel >= lim || k_rag(g, x, y, sd) <= K_MIN {
+        return false;
+    }
+    // (nor on a hill the sheet's relief does not know, a hogback or an outlier of the mountains'
+    // edge: the ground itself, 800 m around, under 90 m of relief)
+    let gk = g.m / 1000.0;
+    let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+    for (dx, dy) in [
+        (0.0, 0.0),
+        (0.4, 0.0),
+        (-0.4, 0.0),
+        (0.0, 0.4),
+        (0.0, -0.4),
+        (0.8, 0.0),
+        (-0.8, 0.0),
+        (0.0, 0.8),
+        (0.0, -0.8),
+        (0.56, 0.56),
+        (-0.56, 0.56),
+        (0.56, -0.56),
+        (-0.56, -0.56),
+    ] {
+        let z = cubic(&g.e, g.n, (x + dx) / gk - 0.5, (y + dy) / gk - 0.5);
+        lo = lo.min(z);
+        hi = hi.max(z);
+    }
+    hi - lo.max(0.0) < 0.09
 }
 
 /// The Atlas threshold of the block (`jgK > 0.3`).

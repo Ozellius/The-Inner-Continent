@@ -99,6 +99,11 @@ pub struct Global {
     pub fold_t: Vec<f32>,
     /// How far the folded bed's rim is a cliff (1) rather than a collapsed slope (0).
     pub fold_c: Vec<f32>,
+    /// How much the ground is a raised soft plateau at a mountain's foot, 0 to 1 (G7; empty
+    /// before): cut by ravines at 20 m.
+    pub apron: Vec<f32>,
+    /// The crests of the big hogbacks (G7), world km.
+    pub crests: Vec<Vec<[f64; 2]>>,
     /// How far the rock beds lie flat, in mesas rather than tilted or folded (0 to 1).
     pub flat: Vec<f32>,
     /// Distance (km) to the nearest real crystalline massif's front (midmtn `Folds::front`).
@@ -799,13 +804,34 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let folds = super::midmtn::build(
         &mut e, &sea, &mut lith, &lake_hint, &p, &t, &t_at, n, gk, sd,
     );
+    // mountain edges (G7, user 22 Dec): what a range leaves around it
+    let foot = (w.version >= 7).then(|| {
+        super::foothills::build(
+            &mut e,
+            &mut lith,
+            &super::foothills::Land {
+                sea: &sea,
+                lake_hint: &lake_hint,
+                fold_k: &folds.k,
+                inflow: &inflow.iter().map(|&(k, a, _)| (k, a)).collect::<Vec<_>>(),
+                n,
+                gk,
+                sd,
+            },
+        )
+    });
     tm.tick("rock contacts, entries, folds");
     // erosion once, with rain and rock, at 100 m
     let runoff: Vec<f64> = (0..nn)
         .map(|k| runoff_m(f64::from(p[k]), f64::from(t[k])) / 0.45)
         .collect();
     let soft: Vec<f64> = (0..nn)
-        .map(|k| v2::erodibility(lith[k]) * kf[k] * folds.hard[k])
+        .map(|k| {
+            v2::erodibility(lith[k])
+                * kf[k]
+                * folds.hard[k]
+                * foot.as_ref().map_or(1.0, |f| f.hard[k])
+        })
         .collect();
     // channels start once about 0.3 km² drains in; between them, slopes smooth out
     let opts = v2::ErodeOpts {
@@ -1192,6 +1218,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         n, gk, &e, &sea, &lith, &lake, &relief3, &ice, &down, &area, &q, &vents,
     );
     tm.tick("lava, geology");
+    let (apron, crests) = foot.map_or_else(Default::default, |f| (f.apron, f.crests));
     let mut g = Global {
         geo,
         units: super::units::Units::default(),
@@ -1227,6 +1254,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         fold_hb: folds.hb,
         fold_t: folds.t,
         fold_c: folds.c,
+        apron,
+        crests,
         flat: folds.flat,
         front: folds.front,
         glac,

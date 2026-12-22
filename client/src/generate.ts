@@ -1087,7 +1087,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     const p = el("div", "from-code");
     const ta = el("textarea");
     ta.rows = 3;
-    ta.placeholder = "G6_S400_R3_T10_P900_CW_W1_Acollision+auto_D0.6_Y0.5";
+    ta.placeholder = "G7_S400_R3_T10_P900_CW_W1_Acollision+auto_D0.6_Y0.5";
     ta.value = pasted;
     ta.setAttribute("aria-label", "World code");
     ta.addEventListener("input", () => {
