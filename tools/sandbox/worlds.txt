@@ -16,7 +16,7 @@ G3_S100_R1_T12_P700_C1_W6_Astable_D0.6_Y0.5|Flat temperate 2
 G3_S100_R1_T25_P2400_C1_W6_Astable_D0.6_Y0.5|Flat tropical
 G3_S100_R1_T7_P900_C1_W1_Astable_D0.6_Y0.5|Cool flat
 G3_S108_R1_T27_P2400_C1_W3_Astable_D0.6_Y0.5|Hot wet
-G5_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5|Temperate 0 G5
-G5_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5|Desert G5
-G5_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5|Cold G5
-G5_S100_R5_T12_P1100_C1_W1_Acollision_D0.6_Y0.5|High relief G5
+G7_S100_R3_T10_P900_C1_W1_Acollision_D0.6_Y0.5|Temperate 0 G7
+G7_S100_R3_T25_P200_C1_W3_Acollision_D0.6_Y0.5|Desert G7
+G7_S100_R3_T-2_P600_C1_W1_Acollision_D0.6_Y0.5|Cold G7
+G7_S100_R5_T12_P1100_C1_W1_Acollision_D0.6_Y0.5|High relief G7
