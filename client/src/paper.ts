@@ -1,7 +1,8 @@
 // The big paper map viewer (sandbox library, P): the whole world at 20 m a pixel with the
 // paper symbols, drawn by the core the first time and kept with the world. Drag to pan, the
 // wheel or + and - to zoom, F to fit the whole map, Escape to close.
-import { api, type Paper } from "./api";
+import { api, type Paper, type Place } from "./api";
+import { ridgeHover } from "./ridges";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -20,7 +21,7 @@ export interface PaperView {
 }
 
 /** Opens the paper map of `code` over `host`; `onClose` runs when it closes. */
-export function openPaper(host: HTMLElement, code: string, label: string, km: number, onClose: () => void): PaperView {
+export function openPaper(host: HTMLElement, code: string, label: string, km: number, places: Place[], onClose: () => void): PaperView {
   const box = el("div", "paper");
   const top = el("div", "paper-top");
   const title = el("span", "paper-title", `Paper map: ${label}`);
@@ -43,6 +44,8 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   box.append(top, port, scale, where, wait);
   host.append(box);
 
+  // a ridge's path, only while the pointer is on it
+  const ridge = ridgeHover(places, 0, 0, km);
   let paper: Paper | null = null;
   // view: screen = (map px - origin) * zoom
   let zoom = 1;
@@ -74,6 +77,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
     const nz = Math.min(8, Math.max(min, zoom * f));
     const [mx, my] = [sx / zoom + ox, sy / zoom + oy];
     zoom = nz;
+    ridge.clear();
     ox = mx - sx / zoom;
     oy = my - sy / zoom;
     apply();
@@ -93,12 +97,16 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
     const [mx, my] = [(ev.clientX - r.left) / zoom + ox, (ev.clientY - r.top) / zoom + oy];
     if (paper && mx >= 0 && my >= 0 && mx < paper.px && my < paper.px) where.textContent = `${((mx * MPP) / 1000).toFixed(2)} km east, ${((my * MPP) / 1000).toFixed(2)} km south`;
     else where.textContent = "";
-    if (!drag) return;
+    if (!drag) {
+      if (paper) ridge.move((mx * MPP) / 1000, (my * MPP) / 1000, MPP / 1000 / zoom);
+      return;
+    }
     ox -= (ev.clientX - drag.x) / zoom;
     oy -= (ev.clientY - drag.y) / zoom;
     drag = { x: ev.clientX, y: ev.clientY };
     apply();
   });
+  port.addEventListener("pointerleave", ridge.clear);
   const endDrag = () => (drag = null);
   port.addEventListener("pointerup", endDrag);
   port.addEventListener("pointercancel", endDrag);
@@ -158,6 +166,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
         img.style.top = `${s.y}px`;
         layer.append(img);
       }
+      layer.append(ridge.layer);
       wait.hidden = true;
       fit();
     } catch (e) {

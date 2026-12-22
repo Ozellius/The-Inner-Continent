@@ -12,6 +12,7 @@ import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { api, type Place, type World, type WorldInfo } from "./api";
 import { showGenerate } from "./generate";
 import { openPaper, type PaperView } from "./paper";
+import { ridgeHover } from "./ridges";
 
 interface KindStyle {
   kind: string;
@@ -191,7 +192,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   let paperView: PaperView | null = null;
   const showPaper = () => {
     if (!world || paperView) return;
-    paperView = openPaper(bodyBox, world.code, world.label, world.km, () => (paperView = null));
+    paperView = openPaper(bodyBox, world.code, world.label, world.km, world.index.places, () => (paperView = null));
   };
   paperBtn.addEventListener("click", showPaper);
   const status = el("div", "status");
@@ -475,7 +476,14 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       sc.append(bar, el("span", undefined, step < 1 ? `${step * 1000} m` : `${step} km`));
       const pic = el("div", "detail-pic");
       // the grid square of the point in the corner, as on the game map (PN0, user 20 Dec)
-      pic.append(img, pin, probePin, sc, el("div", "grid-ref", gridRef(px, py, world.km)));
+      // a ridge's path, only while the pointer is on it
+      const ridge = ridgeHover(world.index.places, d.x0, d.y0, d.km);
+      img.addEventListener("pointermove", (ev) => {
+        const r = img.getBoundingClientRect();
+        ridge.move(d.x0 + ((ev.clientX - r.left) / r.width) * d.km, d.y0 + ((ev.clientY - r.top) / r.height) * d.km, d.km / r.width);
+      });
+      img.addEventListener("pointerleave", ridge.clear);
+      pic.append(img, ridge.layer, pin, probePin, sc, el("div", "grid-ref", gridRef(px, py, world.km)));
       const probe = el("div", "probe");
       probe.append(el("p", "count", "Click the map: what the 20 m map holds there, and the places near it."));
       img.addEventListener("click", async (ev) => {

@@ -267,7 +267,7 @@ async function runSmokeTest(win: BrowserWindow): Promise<void> {
 // --shot=<file.png> saves a picture of the window once the client is ready, then quits (for
 // reviews); with --shot-sandbox it first opens the sandbox and waits for its world, with
 // --shot-layers=<kinds> it shows only those layers, with --shot-world=<label> it opens that world, with --shot-record=<n> it opens the card of the world's n-th record, and with --shot-detail it
-// draws that place's 20 m map.
+// draws that place's 20 m map; --shot-hover-ridge then shows a ridge's path.
 const argValue = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 
 async function takeShot(win: BrowserWindow, file: string): Promise<void> {
@@ -354,6 +354,18 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
     }
   }
   await new Promise((r) => setTimeout(r, 1500));
+  // --shot-hover-ridge: the pointer put on the first ridge found on the 20 m map or the paper
+  // map, to show its path
+  if (process.argv.includes("--shot-hover-ridge")) {
+    await js(`(() => { const t = document.querySelector('.detail-pic img') ?? document.querySelector('.paper-layer')?.parentElement;
+      if (!t) return;
+      const r = t.getBoundingClientRect();
+      for (let y = r.top + 4; y < r.bottom; y += 8) for (let x = r.left + 4; x < r.right; x += 8) {
+        t.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
+        if (document.querySelector('.ridge-hover polyline')) return;
+      } })()`);
+    await new Promise((r) => setTimeout(r, 300));
+  }
   fs.writeFileSync(file, (await win.webContents.capturePage()).toPNG());
   console.log("shot: saved", file);
   app.exit(0);

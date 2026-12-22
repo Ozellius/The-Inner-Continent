@@ -374,6 +374,40 @@ button {
 .pin {
   pointer-events: none;
 }
+/* a ridge's path over a map, on hover (ridges.ts) */
+.ridge-hover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ridge-hover polyline {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.ridge-edge {
+  stroke: #f7f4ec;
+  stroke-width: 6px;
+}
+.ridge-path {
+  stroke: #4a3f36;
+  stroke-width: 2.5px;
+}
+.ridge-hover circle {
+  fill: #fff;
+  stroke: #4a3f36;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.ridge-hover text {
+  fill: #4a3f36;
+  font-weight: 600;
+  text-anchor: middle;
+}
 .grid-ref {
   position: absolute;
   left: 0.5rem;

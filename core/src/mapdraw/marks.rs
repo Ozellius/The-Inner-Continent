@@ -672,10 +672,16 @@ impl D<'_> {
             }
         }
         tk.at("polygons");
-        // landforms: crests with teeth, tor stacks, boulders
+        // landforms: rocky crests, tor stacks, boulders
         if let Some(lf) = &cv.lf {
             let lc: Rgb = [106.0, 98.0, 90.0];
             let to_px = |p: [f64; 2]| (self.ptx(p[0]), self.pty(p[1]));
+            // the rock strokes keep to the width of the crest: on a small-scale map they shrink
+            // to a few broken touches
+            let sr = sc.min(0.012 / km_px).max(0.3 * sc);
+            // (and stand further apart and paler there, so they never close up into a dark line)
+            let small = 1.0 - sr / sc;
+            let (gap, ink) = (sc * (1.0 + 0.5 * small), 1.0 - 0.4 * small);
             for (kind, side, pts) in &lf.crests {
                 let kind = *kind;
                 let mut acc = 0.0;
@@ -694,26 +700,66 @@ impl D<'_> {
                         acc = 0.0;
                         continue;
                     }
-                    // a broken rock band, as on a survey map (user, 22 Dec: not a flat line):
-                    // an uneven line, doubled where the band is thick, with short strokes
-                    // down the steep side, close together
-                    let j1 = (hash(i as f64, kind as f64, 573.0) - 0.5) * 0.9 * sc;
-                    pic.line(ax + j1, ay - j1, bx, by, lc, 0.9);
-                    let thick = hash((i / 7) as f64, pts.len() as f64, 574.0);
+                    // a natural broken crest (user, 22 Dec: no line running along a ridge):
+                    // short bent strokes of rock down both faces, uneven and set off the crest,
+                    // longer and closer on the steep side, with now and then a short piece of
+                    // the edge itself; gathered in outcrops, thick, thin or missing
                     let l = js::hypot(bx - ax, by - ay).max(1e-6);
-                    let (nx, ny) = (-(by - ay) / l, (bx - ax) / l);
-                    let sg = if kind == 1 { -side } else { *side };
-                    if thick > 0.45 {
-                        let w = 0.8 * sc * sg;
-                        pic.line(ax + nx * w, ay + ny * w, bx + nx * w, by + ny * w, lc, 0.7);
-                    }
                     acc += l;
-                    if acc < (1.5 + 1.8 * hash(i as f64, kind as f64, 572.0)) * sc {
+                    let h = |q: f64| hash(i as f64 + 0.37 * kind as f64, pts.len() as f64, q);
+                    let mass = hash((i / 6) as f64, pts.len() as f64, 574.0);
+                    if acc < (0.9 + 1.4 * h(572.0) + 1.2 * (1.0 - mass)) * gap {
                         continue;
                     }
                     acc = 0.0;
-                    let tl = (0.8 + 2.2 * hash(i as f64, kind as f64, 571.0)) * sc * (0.6 + thick);
-                    pic.line(bx, by, bx + nx * sg * tl, by + ny * sg * tl, lc, 0.75);
+                    if mass < 0.18 {
+                        continue;
+                    }
+                    let (tx, ty) = ((bx - ax) / l, (by - ay) / l);
+                    let steep = if kind == 1 { -side } else { *side };
+                    let (nx, ny) = (-ty * steep, tx * steep);
+                    let mut stroke = |face: f64, down: f64, len: f64, q: f64| {
+                        let off = down + (h(q) - 0.3) * 2.2 * sr;
+                        let lean = (h(q + 1.0) - 0.5) * 1.7;
+                        let (x0, y0) = (bx + nx * face * off, by + ny * face * off);
+                        let (mx, my) = (
+                            x0 + (nx * face + tx * lean) * 0.5 * len,
+                            y0 + (ny * face + ty * lean) * 0.5 * len,
+                        );
+                        let bend = (h(q + 2.0) - 0.5) * 2.2;
+                        let (x1, y1) = (
+                            mx + (nx * face + tx * bend) * 0.5 * len,
+                            my + (ny * face + ty * bend) * 0.5 * len,
+                        );
+                        pic.line(x0, y0, mx, my, lc, 0.85 * ink);
+                        pic.line(mx, my, x1, y1, lc, 0.65 * ink);
+                    };
+                    let big = (0.5 + 1.1 * mass) * sr;
+                    stroke(1.0, 0.0, (1.4 + 4.2 * h(571.0) * h(575.0)) * big, 573.0);
+                    if h(576.0) < 0.4 + 0.4 * mass {
+                        stroke(-1.0, 0.0, (1.0 + 2.4 * h(577.0)) * big, 578.0);
+                    }
+                    // a second row lower on the steep face of the thick outcrops
+                    if mass > 0.55 && h(584.0) < 0.75 {
+                        stroke(
+                            1.0,
+                            (2.5 + 2.5 * h(585.0)) * sr,
+                            (1.2 + 2.2 * h(586.0)) * sr,
+                            587.0,
+                        );
+                    }
+                    if h(581.0) < 0.35 * mass {
+                        let (o, e) = ((h(582.0) - 0.5) * 1.6 * sr, (1.2 + 1.6 * h(583.0)) * sr);
+                        let (cx, cy) = (bx + nx * o, by + ny * o);
+                        pic.line(
+                            cx - tx * e,
+                            cy - ty * e,
+                            cx + (tx + 0.3 * nx) * e,
+                            cy + (ty + 0.3 * ny) * e,
+                            lc,
+                            0.9 * ink,
+                        );
+                    }
                 }
             }
             for &[x, y, r] in &lf.stacks {
@@ -760,96 +806,9 @@ impl D<'_> {
         tk.at("landforms, pinnacles");
         self.rock(pic);
         tk.at("rock and cliffs");
-        self.ridges(pic);
         self.waters(pic);
         tk.at("water, places");
         let _ = (mpx, n);
-    }
-
-    /// The landmark ridges (design R9): the crest as a dark line on a thin pale edge, with
-    /// hachures down both faces, longer on the higher face, heavier on the shaded side.
-    fn ridges(&self, pic: &mut Pic) {
-        let (sc, km_px, pf) = (self.sc, self.km_px, self.px as f64);
-        let crest: Rgb = [74.0, 63.0, 54.0];
-        let paper: Rgb = [247.0, 244.0, 236.0];
-        for l in &self.cv.ridges {
-            let mut q: Vec<[f64; 2]> = l.iter().map(|p| [self.ptx(p[0]), self.pty(p[1])]).collect();
-            if q.len() < 2
-                || q.iter()
-                    .all(|p| p[0] < -20.0 || p[1] < -20.0 || p[0] > pf + 20.0 || p[1] > pf + 20.0)
-            {
-                continue;
-            }
-            // the cells' steps evened out (the ends stay), then rounded off
-            for _ in 0..4 {
-                let p = q.clone();
-                for i in 1..q.len() - 1 {
-                    for c in 0..2 {
-                        q[i][c] = 0.25 * p[i - 1][c] + 0.5 * p[i][c] + 0.25 * p[i + 1][c];
-                    }
-                }
-            }
-            for _ in 0..3 {
-                let mut o = vec![q[0]];
-                for w in q.windows(2) {
-                    for t in [0.25, 0.75] {
-                        o.push([
-                            w[0][0] + (w[1][0] - w[0][0]) * t,
-                            w[0][1] + (w[1][1] - w[0][1]) * t,
-                        ]);
-                    }
-                }
-                o.push(q[q.len() - 1]);
-                q = o;
-            }
-            // the hachures first, the line over them
-            let (mut acc, step) = (0.0, 3.0 * sc);
-            for (i, w) in q.windows(2).enumerate() {
-                let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
-                let d = js::hypot(dx, dy);
-                acc += d;
-                if d < 1e-6 || acc < step {
-                    continue;
-                }
-                acc = 0.0;
-                let [x, y] = w[1];
-                let h = self.hp(x, y);
-                // the crest's direction read over a few steps, so the strokes stay parallel
-                let (a, b) = (q[i.saturating_sub(6)], q[(i + 7).min(q.len() - 1)]);
-                let (ux, uy) = (b[0] - a[0], b[1] - a[1]);
-                let u = js::hypot(ux, uy).max(1e-6);
-                for side in [1.0, -1.0] {
-                    let (nx, ny) = (-uy / u * side, ux / u * side);
-                    // the face: how far the ground falls over 80 m
-                    let r = 0.08 / km_px;
-                    let fall = (h - self.hp(x + nx * r, y + ny * r)) * 1000.0;
-                    if fall < 12.0 {
-                        continue;
-                    }
-                    let k = hash(i as f64, side, 577.0);
-                    let len = (1.6 + 3.2 * (fall / 80.0).min(1.0) + 1.2 * k) * sc;
-                    // light from the north-west: the face turned away from it is heavier
-                    let shade = if nx + ny > 0.0 { 0.85 } else { 0.55 };
-                    pic.line(x, y, x + nx * len, y + ny * len, crest, shade);
-                }
-            }
-            for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-                for w in q.windows(2) {
-                    let (ox, oy) = (dx * sc, dy * sc);
-                    pic.line(
-                        w[0][0] + ox,
-                        w[0][1] + oy,
-                        w[1][0] + ox,
-                        w[1][1] + oy,
-                        paper,
-                        0.28,
-                    );
-                }
-            }
-            for w in q.windows(2) {
-                pic.line(w[0][0], w[0][1], w[1][0], w[1][1], crest, 0.9);
-            }
-        }
     }
 
     /// Rock hatching, stones, cliffs and talus (the survey way and the IGN way).
