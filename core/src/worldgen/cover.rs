@@ -249,6 +249,8 @@ pub struct Site {
     pub polygons: bool,
     /// A tundra mark (`cold::BLOWOUT`, `cold::SNOWBED` or 0, review D7).
     pub tmark: u8,
+    /// A mark of the past (`relics`, v8).
+    pub relic: u8,
     /// On the top of a lone table or butte (review E3, user: rocky, not sand).
     pub table: bool,
     /// In a cirque (its walls are never limestone pavement).
@@ -289,6 +291,8 @@ pub fn convex(conv: f64) -> f64 {
 }
 
 pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
+    // (v8: patches free of the noise's square grid: no more boxy woods and pastures)
+    let fbm: fn(f64, f64, f64, u32) -> f64 = if g.version >= 8 { fbm_free } else { fbm };
     if s.water {
         return Cover::bare(G_WATER);
     }
@@ -580,7 +584,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else if s.moraine {
         // (rubble lies over the rock: no cliff is drawn on a moraine, user, 11 Dec)
         G_MORAINE
-    } else if s.scree && !s.wet_cell {
+    } else if (s.scree
+        || s.relic == super::relics::SCAR
+        || (s.relic == super::relics::DEPOSIT && fbm(x / 0.05, y / 0.05, sd + 3877.0, 2) > 0.5))
+        && !s.wet_cell
+    {
         G_SCREE
     } else if rock_m > 0.0 {
         G_ROCK
@@ -769,7 +777,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // (v8: the tree line climbs and drops by some 80 m from place to place, ragged at two
     // scales; almost even before, it cut long smooth edges and lens-shaped clearings on
     // north slopes)
-    let clearing = if g.version >= 8 { fbm_free } else { fbm }(x / 0.55, y / 0.55, sd + 710.0, 3);
+    let clearing = fbm(x / 0.55, y / 0.55, sd + 710.0, 3);
     let fray = if g.version >= 8 {
         2.0 * (fbm(x / 0.45, y / 0.45, sd + 3805.0, 4) - 0.5)
             + 1.1 * (fbm(x / 0.08, y / 0.08, sd + 3806.0, 3) - 0.5)
@@ -933,6 +941,9 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         -1.0
     };
     let for_m = if glade_m > 0.0 { -0.3 } else { for_m };
+    // avalanches keep their tracks free of big trees; a young landslide's trees are still bushes
+    let swept = for_m > 0.0 && matches!(s.relic, super::relics::YOUNG..=super::relics::DEPOSIT);
+    let for_m = if swept { -0.2 } else { for_m };
     if for_m > 0.0 || (marsh_m > 0.0 && for_m > -0.5 && t > 16.0 && p > 1400.0) {
         // density falls towards the edge: the outer belt is open woodland
         let d0 = ((pe - 250.0) / 750.0).clamp(0.3, 1.0)
@@ -986,7 +997,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
                 && s.slope < 0.07
                 && dry0 > -0.8
                 && s.perm_w >= 3.0 * harsh));
-    let mut v = if ground == G_BOG {
+    let mut v = if swept && ground == G_SOIL {
+        // (bushes that bend under the snow, and tall grass between them)
+        let f = fbm(x / 0.06, y / 0.06, sd + 3878.0, 2);
+        if f > 0.45 { V_SCRUB } else { V_GRASS }
+    } else if ground == G_BOG {
         V_HEATH
     } else if ground == G_MARSH {
         V_REEDS

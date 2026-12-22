@@ -2388,6 +2388,7 @@ pub(super) fn clear_flags(c: &mut CellOut) {
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
     c.tmark = 0;
+    c.relic = 0;
     c.debris = false;
     c.outwash = false;
 }

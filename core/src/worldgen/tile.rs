@@ -242,6 +242,7 @@ pub fn window_with(
             s.bad_floor = o.bad == super::badlands::FLOOR;
             s.polygons = o.polygons;
             s.tmark = o.tmark;
+            s.relic = o.relic;
             s.table = o.table;
             s.cirque = o.cirque;
             // convexity of the 20 m ground: the cell against the ring about 60 m around
@@ -407,6 +408,7 @@ pub fn site(
         bad_floor: false,
         polygons: false,
         tmark: 0,
+        relic: 0,
         table: false,
         cirque: false,
         debris: false,
@@ -768,6 +770,8 @@ pub struct CellOut {
     pub polygons: bool,
     /// A tundra mark (`cold::BLOWOUT`, `cold::SNOWBED` or 0, review D7).
     pub tmark: u8,
+    /// A mark of the past (`relics::SCAR` and after, or 0; v8).
+    pub relic: u8,
     /// On the top of a lone table or butte (review E3).
     pub table: bool,
     /// In a cirque.
@@ -870,6 +874,7 @@ pub fn cell_stage(
         badu: super::badlands::NO_BED,
         polygons: false,
         tmark: 0,
+        relic: 0,
         table: false,
         cirque: false,
         debris: false,
@@ -1060,6 +1065,7 @@ pub fn cell_stage(
     };
     let lava_th = || super::volcano::lava(&g.volc, x, y, sd).0 - crat;
     let mut marl = false;
+    let mut relic = 0;
     let (mut e, ms, va, riv) = match st {
         Stage::Legacy => {
             let tex = tex * (1.0 - smoothc(1.0, 5.0, da.dune));
@@ -1121,6 +1127,15 @@ pub fn cell_stage(
                     }
                     // no dunes on a table top (review E3)
                     let e = fo.e + if ms.table { 0.0 } else { da.add };
+                    // old river floors and raised beaches, then past landslides on top (v8)
+                    let (e, tread) = lf.relics.steps(g, x, y, e, slope);
+                    let (slid, dam, look) = lf.relics.slide(x, y);
+                    let e = (e + slid).max(dam);
+                    relic = if look == 0 && tread {
+                        super::relics::TREAD
+                    } else {
+                        look
+                    };
                     let va = valleys::at(&lf.valleys, g, net, x, y, e);
                     (e.max(va.lo).min(va.hi), ms, va, riv)
                 }
@@ -1280,13 +1295,16 @@ pub fn cell_stage(
             water = if dry { SEASONAL } else { STREAM };
         }
     }
-    // tarns and thaw lakes
-    if let (DRY, 0, Some(level)) = (water, ca.ice, ca.pond) {
+    // tarns, thaw lakes and the lakes behind old landslides
+    let pond = ca
+        .pond
+        .or_else(|| lf.relics.lake(g, x, y).filter(|&level| e < level));
+    if let (DRY, 0, Some(level)) = (water, ca.ice, pond) {
         e = level;
         water = POND;
     }
     // (a meltwater lake takes its stream in: no channel is drawn across it)
-    if let (STREAM | SEASONAL | RIVER, 0, Some(level)) = (water, ca.ice, ca.pond) {
+    if let (STREAM | SEASONAL | RIVER, 0, Some(level)) = (water, ca.ice, pond) {
         e = level;
         water = POND;
     }
@@ -1321,6 +1339,13 @@ pub fn cell_stage(
         bad: 0,
         badu: super::badlands::NO_BED,
         polygons: ca.polygons && water == DRY,
+        relic: if water != DRY || ca.ice != 0 || ms.cliff {
+            0
+        } else if relic != 0 {
+            relic
+        } else {
+            lf.relics.track(x, y)
+        },
         tmark: if water == DRY && ca.ice == 0 {
             super::cold::tundra(&lf.cold, g, x, y).2
         } else {

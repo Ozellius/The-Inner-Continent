@@ -39,7 +39,7 @@ pub const RING: u8 = 6;
 pub const TEPUI: u8 = 7;
 
 /// Kind names, for the drawings and the logs.
-pub const NAMES: [&str; 8] = [
+pub const NAMES: [&str; 10] = [
     "dike",
     "hogback",
     "tor",
@@ -48,6 +48,8 @@ pub const NAMES: [&str; 8] = [
     "rock ridge",
     "ring structure",
     "tepui",
+    "drumlin",
+    "esker",
 ];
 
 /// How far downwind sand gathers behind a rock ridge, km (Atlas: 260 px).
@@ -91,6 +93,28 @@ pub struct Landform {
     pub id: f64,
 }
 
+impl Landform {
+    /// A landform with its place only.
+    pub(super) fn new(kind: u8, x: f64, y: f64) -> Landform {
+        Landform {
+            kind,
+            x,
+            y,
+            h: 0.0,
+            r: 0.0,
+            w: 0.0,
+            ang: 0.0,
+            side: 1.0,
+            seg: 0.0,
+            line: Vec::new(),
+            knobs: Vec::new(),
+            par: [0.0; 4],
+            bbox: [0.0; 4],
+            id: 0.0,
+        }
+    }
+}
+
 /// Every landform of a world, with an index by 1 km tile.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Landforms {
@@ -105,6 +129,8 @@ pub struct Landforms {
     pub rugged: super::rugged::Rugged,
     /// Dry lands: dunes (2c-4b).
     pub dry: super::dry::Dry,
+    /// Terraces, past landslides, avalanche tracks (v8).
+    pub relics: super::relics::Relics,
     nt: usize,
     index: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
@@ -135,6 +161,7 @@ impl Landforms {
             cold: super::cold::Cold::none(nt),
             rugged: super::rugged::Rugged::none(nt),
             dry: super::dry::Dry::none(),
+            relics: super::relics::Relics::default(),
             nt,
             index: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
@@ -320,22 +347,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         lf.id = items.len() as f64;
         items.push(lf);
     }
-    let blank = |kind: u8, x: f64, y: f64| Landform {
-        kind,
-        x,
-        y,
-        h: 0.0,
-        r: 0.0,
-        w: 0.0,
-        ang: 0.0,
-        side: 1.0,
-        seg: 0.0,
-        line: Vec::new(),
-        knobs: Vec::new(),
-        par: [0.0; 4],
-        bbox: [0.0; 4],
-        id: 0.0,
-    };
+    let blank = Landform::new;
 
     // tors: crystalline uplands of modest relief, away from the valleys
     let s = sd + 800.0;
@@ -970,22 +982,46 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         boulders.push([x, y, 2.0 + 4.0 * h2(i, j, s + 3.0)]);
     }
 
+    // drumlins and eskers of the last cold age (v8)
+    for lf in super::relics::glacial(g, net, sd) {
+        push(&mut items, lf);
+    }
+
     // the index by tile; the cold features first: the valley styles keep gorges and
     // floodplains out from under the glaciers
     tm.tick("rocky desert, ice-shaped ground");
     let cold = super::cold::build(g, net, sd);
+    // (a lake lies between the drumlins, never on top of one)
+    items.retain(|lf| {
+        lf.kind != super::relics::DRUMLIN
+            || !cold
+                .basins
+                .iter()
+                .any(|b| hypot(b.x - lf.x, b.y - lf.y) < 0.6 * lf.r + b.a)
+    });
     tm.tick("cold features");
     // the rivers sink into canyon country and into their gorges (TRANSMISSION 264, 265), then
     // the valley styles are read again on the lowered rivers
     let v0 = super::valleys::build(g, net, &cold, sd);
     tm.tick("valley styles, first");
+    // (and, from v8, some larger ones into their own plains, leaving terraces)
+    let before: Vec<Vec<f64>> = if g.version >= super::relics::FROM {
+        let z = |r: &super::rivers::Reach| r.pts.iter().map(|p| p.z).collect();
+        net.reaches.iter().map(z).collect()
+    } else {
+        Vec::new()
+    };
     net.incise(g, &|ri, i, q| {
         (
-            super::dry::canyon_depth(&dry, g, q.x, q.y),
+            super::dry::canyon_depth(&dry, g, q.x, q.y).max(super::relics::sunk(g, q, sd)),
             super::valleys::gorge_depth(&v0, g, ri, i, q),
         )
     });
+    super::relics::join_sides(g, net, &before, sd);
     tm.tick("rivers sunk");
+    // past landslides (a few hold back a river), avalanche tracks, terraces (v8)
+    let relics = super::relics::build(g, net, &cold, &before, sd);
+    tm.tick("marks of the past");
     let valleys = super::valleys::build(g, net, &cold, sd);
     tm.tick("valley styles, again");
     let rugged = super::rugged::build(g, sd);
@@ -997,6 +1033,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         cold,
         rugged,
         dry,
+        relics,
         nt,
         index: vec![Vec::new(); nt * nt],
         bindex: vec![Vec::new(); nt * nt],
@@ -1086,6 +1123,7 @@ fn shape(lf: &Landform, x: f64, y: f64, sd: f64) -> (f64, f64) {
     }
     let si = lf.id;
     match lf.kind {
+        super::relics::DRUMLIN | super::relics::ESKER => (super::relics::shape(lf, x, y, sd), 0.0),
         DIKE | HOGBACK => {
             // nearest point of the line, and the signed distance across it
             let (mut bi, mut bd) = (0, f64::MAX);

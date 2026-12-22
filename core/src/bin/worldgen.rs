@@ -148,6 +148,30 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("boulders {}", lf.boulders.len());
+                for s in &lf.relics.slides {
+                    println!(
+                        "slide {:.2} {:.2} len {:.2} age {} lake {}",
+                        s.x,
+                        s.y,
+                        s.len,
+                        s.age,
+                        s.dam.is_some()
+                    );
+                }
+                for t in &lf.relics.tracks {
+                    println!(
+                        "track {:.2} {:.2} points {}",
+                        t.pts[0][0],
+                        t.pts[0][1],
+                        t.pts.len()
+                    );
+                }
+                for (x, y, z, w) in lf.relics.terraced() {
+                    println!("terrace {x:.2} {y:.2} z {z:.3} w {w:.0}");
+                }
+                for b in lf.cold.basins.iter().filter(|b| b.look != 0) {
+                    println!("basin{} {:.2} {:.2} r {:.2}", b.kind, b.x, b.y, b.a);
+                }
                 // lone tables and buttes: centre, radius (km), height over the foot (m)
                 for (x, y, r, table, h) in game_core::worldgen::dry::remnants(&lf.dry, &g) {
                     println!(

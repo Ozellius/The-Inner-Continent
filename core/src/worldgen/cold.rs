@@ -584,7 +584,12 @@ pub fn tundra(c: &Cold, g: &Global, x: f64, y: f64) -> (f64, bool, u8) {
     let wx = x + 0.12 * (fbm(x / 0.5, y / 0.5, sd + 2926.0, 2) - 0.5);
     let wy = y + 0.12 * (fbm(x / 0.5, y / 0.5, sd + 2927.0, 2) - 0.5);
     let line = |q: f64, s: f64, w: f64| {
-        let r = 1.0 - (2.0 * super::noise::vn(wx / q, wy / q, sd + s) - 1.0).abs();
+        let r = if g.version >= 8 {
+            // (winding, never along the noise's square grid)
+            super::noise::rid_free(wx / q, wy / q, sd + s, 1)
+        } else {
+            1.0 - (2.0 * super::noise::vn(wx / q, wy / q, sd + s) - 1.0).abs()
+        };
         smoothc(1.0 - w, 1.0, r)
     };
     let (g1, g2, g3) = (
@@ -1541,8 +1546,10 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     // (a second, finer pass in lake country: many small lakes crowd the lowland between the
     // others, review D7 with the user's maps of 13 Dec, Proposed; its cells hash apart from
     // the first pass's)
-    for pass in 0..2 {
-        let l = if pass == 0 { 0.45 } else { 0.2 };
+    // (third pass, v8: kettle lakes, where blocks of the old ice lay buried in its gravel and
+    // melted; user, 22 Dec, Proposed)
+    for pass in 0..if g.version >= 8 { 3 } else { 2 } {
+        let l = [0.45, 0.2, 0.3][pass];
         let m = (size / l).ceil() as i64;
         for q in 0..m * m {
             let (i0, j0) = ((q % m) as f64, (q / m) as f64);
@@ -1555,7 +1562,17 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             let pf = smoothc(-1.5, -5.0, temp(g, x, y, height(g, x, y)))
                 * smoothc(0.6, 0.25, field(g, &g.relief, x, y));
             let (ex, ey) = grad(g, x, y, 0.1);
-            let keep = if pass == 0 {
+            let kettle = pass == 2;
+            let pf = if kettle {
+                // (in fields of about 3 km on the marked glacier plains, never on frozen ground,
+                // which has its own thaw lakes)
+                smoothc(0.2, 0.0, pf) * super::relics::ice_plain(g, x, y, sd)
+            } else {
+                pf
+            };
+            let keep = if kettle {
+                0.75 * pf * smoothc(0.47, 0.62, fbm(x / 3.0, y / 3.0, sd + 3880.0, 2))
+            } else if pass == 0 {
                 0.6 * pf
             } else {
                 // (in clumps and gaps of about 1.5 km, not evenly spread)
@@ -1583,7 +1600,9 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     g.lith[cj * g.n + ci] == super::v2::CRYSTALLINE
                 })
                 .count();
-            let look = if crys >= 5 {
+            let look = if kettle {
+                LOBED
+            } else if crys >= 5 {
                 RAGGED
             } else if fbm(x / 8.0, y / 8.0, sd + 870.0, 2) > 0.56 {
                 ORIENTED
@@ -1617,7 +1636,11 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     )
                 }
             };
-            let (a, b) = if pass == 0 {
+            let (a, b) = if kettle {
+                // (from a pond to a rare lake of 1 km)
+                let f = 0.55 + 1.5 * h2(i, j, sd + 3881.0).powi(8);
+                (f * a, f * b)
+            } else if pass == 0 {
                 (a, b)
             } else {
                 {
@@ -1639,7 +1662,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             if iced
                 || stream_distance(net, x, y, 1.0) < 0.04 + 1.0 * a
                 || water_near(g, x, y, a + 0.12)
-                || (pass == 1
+                || (pass >= 1
                     && [(-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)]
                         .iter()
                         .any(|&(u, v)| {
@@ -1680,7 +1703,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 .collect();
             let drained = match mates.first() {
                 Some(&k) => c.basins[k].kind == DRAINED,
-                None => h2(i, j, sd + 827.0) < 0.35,
+                None => !kettle && h2(i, j, sd + 827.0) < 0.35,
             };
             for &k in &mates {
                 rim = rim.min(c.basins[k].level + 0.0008);
