@@ -166,7 +166,7 @@ pub fn stand(g: &Global, s: &Site, cv: &Cover, sd: f64) -> u8 {
         + if s.stream_d < 0.04 { 150.0 } else { 0.0 };
     // the foot of a brook is wet ground in a forest: alders line it
     let bank = s.perm_d < 0.018 && s.slope < 0.15;
-    let sav = super::savanna::mask(t0, at(&g.p)) > 0.5;
+    let sav = super::savanna::mask(t0, at(&g.p)) * super::savanna::season(g, at(&g.warm)) > 0.5;
     let want = match cv.veg {
         cover::V_KRUMMHOLZ => Ground::Krummholz,
         cover::V_MANGROVE => Ground::Mangrove,

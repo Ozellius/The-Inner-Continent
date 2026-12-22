@@ -101,7 +101,7 @@ pub fn build(g: &Global, sd: f64) -> Fronts {
         let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
         d[k] = 0.0;
         // dry, not frozen, no glacier's work, the hard rock clearly above the soft
-        let ks = smoothc(650.0, 450.0, f64::from(g.p[k]))
+        let ks = smoothc(650.0, 450.0, f64::from(g.p_eff[k]))
             * smoothc(-3.0, 1.0, f64::from(g.t[k]))
             * (1.0 - f64::from(g.glac[k]).clamp(0.0, 1.0))
             * smoothc(0.05, 0.14, zh[k] - zs[k])

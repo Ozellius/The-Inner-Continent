@@ -111,7 +111,7 @@ pub fn build(g: &Global, cells: &mut [CellOut], blk: super::detail::Area, sd: f6
         };
         // (rare under rainforest: the stones are soon grown over, Proposed 13 Dec)
         let jungle = smoothc(18.0, 22.0, cubic(&g.t, g.n, fx, fy))
-            * smoothc(1300.0, 1800.0, cubic(&g.p, g.n, fx, fy));
+            * smoothc(1300.0, 1800.0, cubic(&g.p_eff, g.n, fx, fy));
         if luck(2.0) > (rock + 0.25 * frost) * (1.0 - 0.85 * jungle) {
             return None;
         }

@@ -25,14 +25,14 @@ fn apron(g: &Global, x: f64, y: f64) -> f64 {
     if a <= 0.0 {
         return 0.0;
     }
-    a * smoothc(420.0, 600.0, at(&g.p))
+    a * smoothc(420.0, 600.0, at(&g.p_eff))
 }
 
 /// How much a place is wet, soft, raised ground outside the mountains, 0 to 1.
 pub fn k(g: &Global, x: f64, y: f64) -> f64 {
     let at = |v: &[f32]| cubic(v, g.n, x / (g.m / 1000.0) - 0.5, y / (g.m / 1000.0) - 0.5);
     // only by the jungle's margin: the drier open savanna keeps its plain slopes (user, 15 Dec)
-    let wet = smoothc(1220.0, 1330.0, at(&g.p)) * smoothc(13.0, 16.0, at(&g.t));
+    let wet = smoothc(1220.0, 1330.0, at(&g.p_eff)) * smoothc(13.0, 16.0, at(&g.t));
     if wet <= 0.0 {
         return 0.0;
     }
@@ -92,7 +92,7 @@ pub fn build(
                 }
             }
         }
-        let (t, p) = (read(&g.t, x, y), read(&g.p, x, y));
+        let (t, p) = (read(&g.t, x, y), read(&g.p_eff, x, y));
         [
             a,
             (here - lo).max(0.0),

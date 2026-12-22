@@ -4,7 +4,8 @@
 
 For each `code|label` line whose land index exists (`worldgen index`, see the DEV_GUIDE), writes
 target/sandbox/<code>/: world.json (code, label, size), overview.jpg (the 100 m pass as a
-shaded topo, one pixel per 100 m cell) and index.json (a copy of the land index). The shell
+shaded topo, one pixel per 100 m cell), index.json (a copy of the land index) and, from G8,
+seasons.json (the rain seasons and their reasons). The shell
 reads that folder; nothing here is part of the game. Needs the release worldgen (WORLDGEN_EXE),
 numpy and Pillow.
 """
@@ -64,6 +65,7 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
         im.save(d / "overview.jpg", quality=88)
         shutil.copyfile(ix, d / "index.json")
+        subprocess.run([EXE, "seasons", code, str(d / "seasons.json")], check=True, cwd=ROOT, stderr=subprocess.DEVNULL)
         (d / "world.json").write_text(json.dumps({"code": code, "label": label, "km": km}), encoding="utf-8")
         print(f"{label}: {km:g} km")
 

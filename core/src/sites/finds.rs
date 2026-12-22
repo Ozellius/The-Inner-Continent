@@ -193,7 +193,7 @@ pub fn find(
             let rock = rock_at(x, y);
             let c = gi(x, y);
             let unit = g.units.kind_at(x, y);
-            let p = f64::from(g.p[c]);
+            let p = f64::from(g.p_eff[c]);
             let clar = f64::from(g.fab_c[c]).hypot(f64::from(g.fab_s[c]));
             let folded = clar > r.fold_clarity && unit == units::MOUNTAIN;
             let young = live

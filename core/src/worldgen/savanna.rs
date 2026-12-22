@@ -17,6 +17,16 @@ pub fn mask(t0: f64, p: f64) -> f64 {
     smoothc(18.0, 22.0, t0) * smoothc(450.0, 650.0, p) * smoothc(1600.0, 1200.0, p)
 }
 
+/// How far the place has the dry season a savanna needs, 0 to 1 (v8; before, taken for granted).
+/// `warm`: the share of its rain in the warm half-year.
+pub fn season(g: &Global, warm: f64) -> f64 {
+    if g.version >= 8 {
+        super::seasons::has_dry_season(warm)
+    } else {
+        1.0
+    }
+}
+
 /// How far a savanna is of the dry kind, 0 to 1 (user, 15 Dec; limits Proposed): up to 850 mm
 /// of rain the dry African one, with sand rivers, waterholes, thorn trees and termite mounds;
 /// from 1150 mm the wet one at the jungle's foot, tall grass with round-crowned trees and groves,
@@ -68,7 +78,8 @@ pub fn waterholes(
         let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
         (
             super::cover::lin(&g.t, g.n, fx, fy),
-            super::cover::lin(&g.p, g.n, fx, fy),
+            super::cover::lin(&g.p_eff, g.n, fx, fy),
+            season(g, super::cover::lin(&g.warm, g.n, fx, fy)),
         )
     };
     // candidates by lattice square: (distance to its point, x, y, direction x, y)
@@ -80,8 +91,8 @@ pub fn waterholes(
             if !p.intermittent() || p.w < SAND_RIVER_W {
                 continue;
             }
-            let (t, pr) = clim(p.x, p.y);
-            if mask(t, pr) < 0.5 || dry_kind(pr) < 0.5 {
+            let (t, pr, dry) = clim(p.x, p.y);
+            if mask(t, pr) * dry < 0.5 || dry_kind(pr) < 0.5 {
                 continue;
             }
             let (a, b) = (l[i - 1], l[i + 1]);

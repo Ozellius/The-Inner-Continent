@@ -50,6 +50,48 @@ pub fn rid(x: f64, y: f64, s: f64, o: u32) -> f64 {
     t / n
 }
 
+/// The point read by the grid-free noises: bent by up to a quarter of a cell. Value noise draws
+/// straight ridges and lens shapes along its square grid (its corners joined two by two), which
+/// showed on flat ground as east-west and north-south steps, contours and clearings (v8).
+fn bent(x: f64, y: f64, s: f64) -> (f64, f64) {
+    (
+        x + 0.5 * (vn(x / 0.9, y / 0.9, s + 0.37) - 0.5),
+        y + 0.5 * (vn(x / 0.9 + 9.0, y / 0.9, s + 0.61) - 0.5),
+    )
+}
+
+/// The direction (cosine, sine) of each layer's grid in the grid-free noises: no two line up.
+const TURNS: [(f64, f64); 4] = [
+    (0.866_025_4, 0.5),
+    (0.267_498_8, 0.963_558_2),
+    (0.955_336_5, -0.295_520_2),
+    (0.698_4, 0.715_706_6),
+];
+
+/// `fbm` without its grid's directions: same range and grain (v8).
+pub fn fbm_free(x: f64, y: f64, s: f64, o: u32) -> f64 {
+    layers(x, y, s, o, 17.0, |v| v)
+}
+
+/// `rid` without its grid's directions: same range and grain, winding crests (v8).
+pub fn rid_free(x: f64, y: f64, s: f64, o: u32) -> f64 {
+    layers(x, y, s, o, 31.0, |v| 1.0 - (2.0 * v - 1.0).abs())
+}
+
+fn layers(x: f64, y: f64, s: f64, o: u32, ds: f64, g: impl Fn(f64) -> f64) -> f64 {
+    let (x, y) = bent(x, y, s);
+    let (mut t, mut a, mut f, mut n) = (0.0, 0.5, 1.0, 0.0);
+    for k in 0..o {
+        let (c, d) = TURNS[k as usize % 4];
+        let (u, v) = ((x * c - y * d) * f, (x * d + y * c) * f);
+        t += a * g(vn(u, v, s + f64::from(k) * ds));
+        n += a;
+        a *= 0.5;
+        f *= 2.0;
+    }
+    t / n
+}
+
 /// An oriented texture that turns smoothly with its direction. Writing the texture as
 /// `f(x cos a + y sin a, ...)` with a direction `a` that varies over the map makes far points
 /// jump through the noise (at 50 km from the origin, 1° moves the point by 870 m), so it turns

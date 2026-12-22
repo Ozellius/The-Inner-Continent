@@ -17,7 +17,7 @@ pub fn k(g: &Global, x: f64, y: f64) -> f64 {
     let at = |v: &[f32]| cubic(v, g.n, x / (g.m / 1000.0) - 0.5, y / (g.m / 1000.0) - 0.5);
     let rel = 1000.0 * at(&g.relief);
     smoothc(19.0, 23.0, at(&g.t))
-        * smoothc(1400.0, 2000.0, at(&g.p))
+        * smoothc(1400.0, 2000.0, at(&g.p_eff))
         * smoothc(700.0, 300.0, rel)
         * allow(Feature::MultiConvex, &g.geo.at(x, y))
         // only in dome country (landscape units, TRANSMISSION 345)
@@ -122,7 +122,7 @@ pub fn hills(
         eprintln!(
             "trop: kmax {mx:.2} centre t {:.1} p {:.0} rel {:.0} lime {:.2}",
             at(&g.t),
-            at(&g.p),
+            at(&g.p_eff),
             1000.0 * at(&g.relief),
             g.geo.at(x, y).limestone
         );

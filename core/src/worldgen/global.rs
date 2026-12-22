@@ -21,7 +21,7 @@
 
 use super::ground;
 use super::js::{cos, exp, sin, smoothc};
-use super::noise::{fbm, rid, steer};
+use super::noise::{fbm, fbm_free, rid, rid_free, steer};
 use super::v2;
 use super::world::{World, priority_flood};
 
@@ -53,6 +53,17 @@ pub struct Global {
     pub lake: Vec<u8>,
     /// Yearly rain, mm.
     pub p: Vec<f32>,
+    /// The rain as the ground feels it, mm (`climate::effective_rain`, generator v8): what
+    /// every rule that asks how dry or wet a place is reads. Before v8, the rain itself.
+    pub p_eff: Vec<f32>,
+    /// The rain as it counts for snow, mm: more with snowy winters, less with dry ones
+    /// (`seasons`, v8). Before v8, the rain itself.
+    pub p_snow: Vec<f32>,
+    /// Share of the year's rain in the warm half of the year (`seasons`, v8); before v8, 0.5
+    /// everywhere, and no rule asks.
+    pub warm: Vec<f32>,
+    /// The generator version of the world.
+    pub version: u32,
     /// Mean temperature, °C, at the height `t_at` (the world sheet's ground there).
     pub t: Vec<f32>,
     /// The height the temperature `t` holds at, km: the sheet's ground, smooth between its
@@ -240,18 +251,32 @@ pub fn carried(f: f32, q: f32, p: f32, gk: f64) -> f32 {
 /// The discharge (km² × m of runoff) a stream needs to run all year at a place: little on
 /// tight rock, more where the rock soaks water up (limestone; scoria, ash and jointed lava:
 /// user, 6 Dec), in dry country, through a savanna's long dry season, most in a desert.
-pub fn perm_need(lith: u8, p: f64, t: f64) -> f64 {
+/// From v8 `warm` is the share of the rain in the warm half-year (`dry_year`).
+pub fn perm_need(lith: u8, p: f64, t: f64, warm: Option<f64>) -> f64 {
     let porous = matches!(lith, v2::LIMESTONE | v2::VOLCANIC);
     (if porous { 1.0 } else { 0.15 })
         + 1.6 * dry_k(p)
         // the savanna's smaller rivers are sand rivers (2c-4f)
-        + super::savanna::dry_season_need(t, p)
+        + super::savanna::dry_season_need(t, p) * warm.map_or(1.0, super::seasons::has_dry_season)
+        // small streams of a land with dry summers stop in summer (v8, Proposed: up to about
+        // 1 m wide)
+        + warm.map_or(0.0, |w| {
+            DRY_SUMMER_NEED * super::seasons::dry_summer(w, t) * smoothc(1200.0, 700.0, p)
+        })
         + DESERT_NEED * smoothc(300.0, 160.0, p)
+}
+
+/// The flow a stream needs on top to run through a dry summer, at its driest (v8, Proposed).
+const DRY_SUMMER_NEED: f64 = 0.2;
+
+/// The season share `perm_need` reads: none before v8.
+pub(super) fn dry_year(version: u32, warm: f32) -> Option<f64> {
+    (version >= 8).then_some(f64::from(warm))
 }
 
 /// Yearly runoff, metres: the rain that does not evaporate.
 pub(super) fn runoff_m(p_mm: f64, t: f64) -> f64 {
-    let pet = (300.0 + 35.0 * t).max(300.0);
+    let pet = super::climate::evaporation(t);
     (p_mm - 0.7 * pet).max(0.05 * p_mm) / 1000.0
 }
 
@@ -603,7 +628,9 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             let aniso = steer(a, 0.55, |c, s| {
                 rid((x * c + y * s) / 3.5, (-x * s + y * c) / 1.2, sd + 410.0, 3)
             });
-            let iso = rid(x / 1.8, y / 1.8, sd + 411.0, 3);
+            // (v8: free of the noise's square grid, no more straight steps on flat ground)
+            let free = w.version >= 8;
+            let iso = if free { rid_free } else { rid }(x / 1.8, y / 1.8, sd + 411.0, 3);
             let tex = clear * aniso + (1.0 - clear) * iso;
             let rock_k = match rock {
                 v2::CRYSTALLINE => 1.0,
@@ -613,7 +640,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             };
             let youth = 0.45 + 0.55 * (1.0 - ag);
             let amp = (0.3 * rel * youth * rock_k + 0.012) * (1.0 - lk);
-            let hills = 0.02 * (fbm(x / 0.5, y / 0.5, sd + 412.0, 3) - 0.5) * (1.0 - lk);
+            let hill = if free { fbm_free } else { fbm }(x / 0.5, y / 0.5, sd + 412.0, 3);
+            let hills = 0.02 * (hill - 0.5) * (1.0 - lk);
             // the inner ground (user, 4 Dec: structured ground kept): hard ground stands up a
             // little and wears less. Only where there is relief: on plains, bumps and soft
             // patches would only make closed basins (salt pans in dry lands).
@@ -689,6 +717,43 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
 
+    let p_eff: Vec<f32> = if w.version >= 8 {
+        let eff = super::climate::effective_rain;
+        (0..nn)
+            .map(|k| {
+                let (pk, tk) = (f64::from(p[k]), f64::from(t[k]));
+                let v = eff(pk, tk);
+                if v <= pk || pk > 600.0 {
+                    return v as f32;
+                }
+                // rare dry pockets in cold, fairly dry land, where the rain runs off or drains
+                // away: they keep badlands and salt pans (user, 22 Dec: as oddities; how many
+                // is Proposed)
+                let (x, y) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
+                let odd = smoothc(0.6, 0.66, fbm(x / 14.0, y / 14.0, sd + 3801.0, 3));
+                (v + (pk - v) * odd) as f32
+            })
+            .collect()
+    } else {
+        p.clone()
+    };
+    // the seasons of the rain (v8), read from the sheet
+    let (warm, p_snow): (Vec<f32>, Vec<f32>) = match &w.seasons {
+        Some(s) => {
+            let (wa, sn) = (to_f64(&s.warm), to_f64(&s.snow));
+            (0..nn)
+                .map(|k| {
+                    let at = |i: usize| (i as f64 + 0.5) * gk / w.kmpp - 0.5;
+                    let (fx, fy) = (at(k % n), at(k / n));
+                    (
+                        linear(&wa, nw, fx, fy) as f32,
+                        (f64::from(p[k]) * linear(&sn, nw, fx, fy)) as f32,
+                    )
+                })
+                .unzip()
+        }
+        None => (vec![0.5; nn], p.clone()),
+    };
     tm.tick("sheet read and relief");
     // rock contacts follow the ground (geology model, user 6 Dec): where soft basin beds meet a
     // harder rock within about 800 m, the harder rock holds the high ground and the soft beds
@@ -802,7 +867,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // folded limestone (2c-4i, user 10 Dec: the folding came before the rivers): the folds
     // raise the ground and the bed caps it before the erosion; the bed resists, the marl wears
     let folds = super::midmtn::build(
-        &mut e, &sea, &mut lith, &lake_hint, &p, &t, &t_at, n, gk, sd,
+        &mut e, &sea, &mut lith, &lake_hint, &p_eff, &t, &t_at, n, gk, sd,
     );
     // mountain edges (G7, user 22 Dec): what a range leaves around it
     let foot = (w.version >= 7).then(|| {
@@ -901,7 +966,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // the old glaciers dig the high valleys into deep U's (user's maps, 10 Dec)
     let mut glac = vec![0f32; nn];
     let ice_lakes = super::glacial::carve(
-        &mut e, &mut ice, &mut glac, &sea, &lith, &folds.k, &p, &t, &t_at, n, gk, sd,
+        &mut e, &mut ice, &mut glac, &sea, &lith, &folds.k, &p_snow, &t, &t_at, n, gk, sd,
     );
     // small vents and calderas stand on the eroded ground (Proposed): the 100 m erosion runs on
     // the sheet's 1 km valleys and would cut young cones and maars away; their own wear is the
@@ -918,7 +983,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // lakes
     let fz = priority_flood(&e, &sea, n);
     let flooded: Vec<bool> = (0..nn).map(|k| sea[k] == 0 && fz[k] > e[k]).collect();
-    let mut lake = v2::find_lakes(&mut e, &fz, &sea, &p, n);
+    let mut lake = v2::find_lakes(&mut e, &fz, &sea, &p_eff, n);
     // a lake also covers its shallow edges and shoals (flooded cells under 4 m) joined to it
     let mut stack: Vec<usize> = (0..nn).filter(|&k| lake[k] != 0).collect();
     while let Some(k) = stack.pop() {
@@ -983,7 +1048,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                     cells.iter().map(|&k| f64::from(v[k])).sum::<f64>() / cells.len() as f64
                 };
                 let dried =
-                    mean(&p) < super::detail::PAN_RAIN && mean(&t) >= super::detail::PAN_WARM;
+                    mean(&p_eff) < super::detail::PAN_RAIN && mean(&t) >= super::detail::PAN_WARM;
                 for k in cells {
                     lake_level[k] = level;
                     lake_dry[k] = u8::from(dried);
@@ -997,7 +1062,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = fz[k];
         }
     }
-    basin_floors(&mut e, &sea, &lake, &p, n, gk, sd);
+    basin_floors(&mut e, &sea, &lake, &p_eff, n, gk, sd);
 
     tm.tick("lakes");
     // drainage: receivers on the filled surface, area and discharge summed downhill
@@ -1131,13 +1196,21 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // on limestone, + 1.6 × dryness; `perm_need`). Flow only grows downstream (user, 4 Dec): no bed losses,
     // and a stream that runs all year never turns intermittent further down.
     let mut flow: Vec<f32> = (0..nn)
-        .map(|k| (f64::from(q[k]) / perm_need(lith[k], f64::from(p[k]), f64::from(t[k]))) as f32)
+        .map(|k| {
+            (f64::from(q[k])
+                / perm_need(
+                    lith[k],
+                    f64::from(p_eff[k]),
+                    f64::from(t[k]),
+                    dry_year(w.version, warm[k]),
+                )) as f32
+        })
         .collect();
     for &k in &order {
         let d = down[k];
         if sea[k] == 0 && d >= 0 {
             let d = d as usize;
-            flow[d] = flow[d].max(carried(flow[k], q[d], p[d], gk));
+            flow[d] = flow[d].max(carried(flow[k], q[d], p_eff[d], gk));
         }
     }
     let lake_soft: Vec<f32> = {
@@ -1231,6 +1304,10 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         lith,
         lake,
         p,
+        p_eff,
+        p_snow,
+        warm,
+        version: w.version,
         t,
         t_at,
         relief: relief3,

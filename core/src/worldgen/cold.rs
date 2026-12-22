@@ -72,6 +72,8 @@ pub struct IPoint {
     pub ow: f64,
     /// The ice breaks into seracs here.
     pub serac: bool,
+    /// The same, softened along the line over some 200 m, 0 to 1 (read from v8).
+    pub serac_k: f32,
     /// Today's ice surface on the line, km (eased to the trunk's at a junction, never rising
     /// downstream), and the distance down the tongue to its snout, km.
     pub s: f64,
@@ -450,7 +452,7 @@ impl Cold {
         if self.hol.is_empty() {
             return -99.0;
         }
-        let p = field(g, &g.p, x, y);
+        let p = field(g, &g.p_snow, x, y);
         // prototype eLxy: far colder on cold lowlands (no glaciers on continental plains),
         // warmer on shaded slopes, a broad regional swing; by the yearly rain and snow (user,
         // 11 Dec, after real glaciers): mild under heavy snow, very cold in dry lands
@@ -582,7 +584,12 @@ pub fn tundra(c: &Cold, g: &Global, x: f64, y: f64) -> (f64, bool, u8) {
     let wx = x + 0.12 * (fbm(x / 0.5, y / 0.5, sd + 2926.0, 2) - 0.5);
     let wy = y + 0.12 * (fbm(x / 0.5, y / 0.5, sd + 2927.0, 2) - 0.5);
     let line = |q: f64, s: f64, w: f64| {
-        let r = 1.0 - (2.0 * super::noise::vn(wx / q, wy / q, sd + s) - 1.0).abs();
+        let r = if g.version >= 8 {
+            // (winding, never along the noise's square grid)
+            super::noise::rid_free(wx / q, wy / q, sd + s, 1)
+        } else {
+            1.0 - (2.0 * super::noise::vn(wx / q, wy / q, sd + s) - 1.0).abs()
+        };
         smoothc(1.0 - w, 1.0, r)
     };
     let (g1, g2, g3) = (
@@ -917,6 +924,11 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             .collect();
         for (p, s) in pts.iter_mut().zip(ser) {
             p.serac = s;
+        }
+        for i in 0..m {
+            let (a, b) = (i.saturating_sub(5), (i + 5).min(m - 1));
+            let on = pts[a..=b].iter().filter(|p| p.serac).count();
+            pts[i].serac_k = on as f32 / (b - a + 1) as f32;
         }
         c.lines.push(ILine { pts });
     }
@@ -1534,8 +1546,10 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
     // (a second, finer pass in lake country: many small lakes crowd the lowland between the
     // others, review D7 with the user's maps of 13 Dec, Proposed; its cells hash apart from
     // the first pass's)
-    for pass in 0..2 {
-        let l = if pass == 0 { 0.45 } else { 0.2 };
+    // (third pass, v8: kettle lakes, where blocks of the old ice lay buried in its gravel and
+    // melted; user, 22 Dec, Proposed)
+    for pass in 0..if g.version >= 8 { 3 } else { 2 } {
+        let l = [0.45, 0.2, 0.3][pass];
         let m = (size / l).ceil() as i64;
         for q in 0..m * m {
             let (i0, j0) = ((q % m) as f64, (q / m) as f64);
@@ -1548,7 +1562,17 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             let pf = smoothc(-1.5, -5.0, temp(g, x, y, height(g, x, y)))
                 * smoothc(0.6, 0.25, field(g, &g.relief, x, y));
             let (ex, ey) = grad(g, x, y, 0.1);
-            let keep = if pass == 0 {
+            let kettle = pass == 2;
+            let pf = if kettle {
+                // (in fields of about 3 km on the marked glacier plains, never on frozen ground,
+                // which has its own thaw lakes)
+                smoothc(0.2, 0.0, pf) * super::relics::ice_plain(g, x, y, sd)
+            } else {
+                pf
+            };
+            let keep = if kettle {
+                0.75 * pf * smoothc(0.47, 0.62, fbm(x / 3.0, y / 3.0, sd + 3880.0, 2))
+            } else if pass == 0 {
                 0.6 * pf
             } else {
                 // (in clumps and gaps of about 1.5 km, not evenly spread)
@@ -1576,7 +1600,9 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     g.lith[cj * g.n + ci] == super::v2::CRYSTALLINE
                 })
                 .count();
-            let look = if crys >= 5 {
+            let look = if kettle {
+                LOBED
+            } else if crys >= 5 {
                 RAGGED
             } else if fbm(x / 8.0, y / 8.0, sd + 870.0, 2) > 0.56 {
                 ORIENTED
@@ -1610,7 +1636,11 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     )
                 }
             };
-            let (a, b) = if pass == 0 {
+            let (a, b) = if kettle {
+                // (from a pond to a rare lake of 1 km)
+                let f = 0.55 + 1.5 * h2(i, j, sd + 3881.0).powi(8);
+                (f * a, f * b)
+            } else if pass == 0 {
                 (a, b)
             } else {
                 {
@@ -1632,7 +1662,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             if iced
                 || stream_distance(net, x, y, 1.0) < 0.04 + 1.0 * a
                 || water_near(g, x, y, a + 0.12)
-                || (pass == 1
+                || (pass >= 1
                     && [(-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)]
                         .iter()
                         .any(|&(u, v)| {
@@ -1673,7 +1703,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                 .collect();
             let drained = match mates.first() {
                 Some(&k) => c.basins[k].kind == DRAINED,
-                None => h2(i, j, sd + 827.0) < 0.35,
+                None => !kettle && h2(i, j, sd + 827.0) < 0.35,
             };
             for &k in &mates {
                 rim = rim.min(c.basins[k].level + 0.0008);
@@ -2094,7 +2124,18 @@ pub fn at(
                 if u < un {
                     un = u;
                     rn = rr;
-                    serac = (a.serac || b.serac) && u < 0.6;
+                    serac = if g.version >= 8 {
+                        // (an icefall begins, ends and thins to its sides raggedly, never on a
+                        // straight cut across the ice)
+                        let k = lerp(f64::from(a.serac_k), f64::from(b.serac_k));
+                        k > 0.0
+                            && k - 1.4 * (u - 0.35).max(0.0)
+                                + 1.1 * (fbm(x / 0.14, y / 0.14, c.sd + 3807.0, 3) - 0.5)
+                                + 0.7 * (fbm(x / 0.04, y / 0.04, c.sd + 3808.0, 2) - 0.5)
+                                > 0.5
+                    } else {
+                        (a.serac || b.serac) && u < 0.6
+                    };
                 }
             }
             if d < rr + NEAR_ICE && near.is_none_or(|n| d < n.1) {
@@ -2123,6 +2164,25 @@ pub fn at(
         // (the shore by look: scalloped lobes, a ragged scoured edge, or a smooth oval)
         let sh = h2(b.x * 97.0, b.y * 97.0, c.sd + 873.0);
         let wob = match b.look {
+            LOBED if g.version >= 8 => {
+                // (thaw lakes grow round and run into each other: the shore is that of two to
+                // four round basins grown together, uneven; the regular wave before drew stars)
+                let r0 = hypot(u, v);
+                let mut near = r0 / 0.78;
+                let lobes = 2 + (3.0 * sh) as usize;
+                for k in 0..lobes {
+                    let h = |q: f64| h2(b.x * 97.0 + q, b.y * 97.0 + k as f64, c.sd + 3809.0);
+                    let (th, off) = (std::f64::consts::TAU * h(1.0), 0.45 + 0.4 * h(2.0));
+                    let rl = 0.35 + 0.35 * h(3.0);
+                    let dl = hypot(u - off * cos(th), v - off * sin(th)) / rl;
+                    // (joined smoothly: no sharp notch between two basins)
+                    let w = (0.5 + 0.5 * (near - dl) / 0.25).clamp(0.0, 1.0);
+                    near = near + (dl - near) * w - 0.25 * w * (1.0 - w);
+                }
+                let k = near / r0.max(1e-6) - 1.0;
+                k + 0.45 * (fbm(x / (0.9 * b.a), y / (0.9 * b.a), c.sd + 3810.0, 3) - 0.5)
+                    + 0.15 * (fbm(x / 0.05, y / 0.05, c.sd + 874.0, 2) - 0.5)
+            }
             LOBED => {
                 let th = atan2(v, u);
                 0.16 * cos((3.0 + (4.0 * sh).floor()) * th + 6.3 * sh)

@@ -320,6 +320,12 @@ pub fn make(code: &str, label: &str, d: &Dirs) -> Result<(), String> {
     let km = g.n as f64 * g.m / 1000.0;
     std::fs::rename(&ov, out.join("overview.png")).map_err(|e| e.to_string())?;
     std::fs::write(out.join("index.json"), &ixj).map_err(|e| e.to_string())?;
+    // the rain seasons and their reasons (from G8)
+    if let Some(text) =
+        crate::worldgen::seasons::layer(&world::generate(&settings, &table), &settings.fronts)
+    {
+        std::fs::write(out.join("seasons.json"), text).map_err(|e| e.to_string())?;
+    }
     let sheet = out.join("sheet.png");
     let _ = std::fs::rename(work.join("sheet.png"), &sheet);
     let secs = t0.elapsed().as_secs_f64();

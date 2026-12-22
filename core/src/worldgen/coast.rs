@@ -853,7 +853,7 @@ fn hot_coasts(
         let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
         (
             super::cover::lin(&g.t, g.n, fx, fy),
-            super::cover::lin(&g.p, g.n, fx, fy),
+            super::cover::lin(&g.p_eff, g.n, fx, fy),
         )
     };
     let mk: Vec<f64> = (0..n)

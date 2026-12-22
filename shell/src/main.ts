@@ -139,7 +139,10 @@ function registerSandbox(): void {
       const p = path.join(ROOT, "data", "game", "sites", `${f}.json`);
       if (fs.existsSync(p)) rules[f] = JSON.parse(fs.readFileSync(p, "utf-8"));
     }
-    return { ...w, index, overview, rules, make: made };
+    // the rain seasons and their reasons (worlds from G8)
+    const sf = path.join(dir, "seasons.json");
+    const seasons: unknown = fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, "utf-8")) : undefined;
+    return { ...w, index, overview, rules, make: made, seasons };
   });
   // the 20 m map of a square, drawn as the review sheets draw it (the detail pass, then the
   // map drawing of the core); a few seconds
@@ -297,6 +300,14 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           const b = l.querySelector('input');
           if (b.checked !== on) b.click();
         }); })()`);
+    }
+    // --shot-hover=0.5,0.4: the pointer over that point of the map (shares of its picture)
+    const hover = argValue("shot-hover")?.split(",").map(Number);
+    if (hover) {
+      await js(`(() => { const c = document.querySelector('.map canvas'); const r = c.getBoundingClientRect();
+        c.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width * ${hover[0]}, clientY: r.top + r.height * ${hover[1]} }));
+        const k = document.querySelector('.season-key'); if (k) k.scrollIntoView({ block: 'center' }); })()`);
+      await new Promise((done) => setTimeout(done, 300));
     }
     // --shot-gen[=random|custom|code]: the Map generation tab, after its preview is drawn
     if (process.argv.some((a) => a.startsWith("--shot-gen"))) {

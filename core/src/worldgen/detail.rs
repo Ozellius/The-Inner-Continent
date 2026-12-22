@@ -112,6 +112,11 @@ const GUIDE_OUT: f64 = 0.045;
 /// course the lowest, always descending, before tracing), unless the ground rises more than
 /// this over the course's level, km: such a ridge is not cut.
 const GUIDE_HOLD: f64 = 0.010;
+/// From v8 the course lets go where the ground 40 to 80 m to its side lies lower than it by more
+/// than this, km: on a rib or an open slope the water finds its own way down.
+const GUIDE_SIDE: f64 = 0.005;
+/// How much lower the ground 40 to 100 m to both sides makes a rib, km.
+const RIB_SIDE: f64 = 0.003;
 
 const NB: [(i64, i64); 8] = [
     (-1, -1),
@@ -696,12 +701,13 @@ pub fn eroded(
         .collect()
 }
 
-/// Rain (mm) and temperature at a world point, from the 100 m grids (nearest cell).
+/// Effective rain (mm: how wet the ground is, `Global::p_eff`) and temperature at a world point,
+/// from the 100 m grids (nearest cell).
 fn climate(g: &Global, x: f64, y: f64) -> (f64, f64) {
     let gk = g.m / 1000.0;
     let i = ((x / gk) as usize).min(g.n - 1);
     let j = ((y / gk) as usize).min(g.n - 1);
-    (f64::from(g.p[j * g.n + i]), f64::from(g.t[j * g.n + i]))
+    (f64::from(g.p_eff[j * g.n + i]), f64::from(g.t[j * g.n + i]))
 }
 
 /// Builds the sheet of the block's nx × ny cells from world cell (cx0, cy0).
@@ -978,7 +984,10 @@ pub fn build_from(
     let (mut q, mut hq) = (vec![0.0f32; n], vec![0.0f32; n]);
     for k in 0..n {
         let (x, y) = pos(k);
-        let (p, t) = climate(g, x, y);
+        // (the rain itself: `runoff_m` takes the evaporation off)
+        let gk = g.m / 1000.0;
+        let gc = ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
+        let (p, t) = (f64::from(g.p[gc]), f64::from(g.t[gc]));
         q[k] = (cell_km2 * runoff_m(p, t)) as f32;
         // flow over number (user, 7 Dec, Proposed): past about 800 mm more rain no longer
         // starts more streams (forest and deep soil take it in); the streams carry it
@@ -1062,6 +1071,68 @@ pub fn build_from(
     };
     let last_of = |s: &Vec<u32>| *s.last().unwrap() as usize;
     tick("streams: discharge, heads");
+    // a headwater begins in a hollow, never on a rib: from v8 its head moves down past the
+    // last place, in its first 60 %, where the ground falls away on both its sides
+    if g.version >= 8 {
+        let rib = |s: &[u32], i: usize| {
+            let at = |q: usize| ((s[q] as usize % nx) as f64, (s[q] as usize / nx) as f64);
+            let (x, y) = at(i);
+            let ((ax, ay), (bx, by)) = (at(i.saturating_sub(2)), at((i + 2).min(s.len() - 1)));
+            let l = hypot(bx - ax, by - ay).max(1e-9);
+            let (ux, uy) = ((ay - by) / l, (bx - ax) / l);
+            [1.0, -1.0].iter().all(|side| {
+                (2..=5).any(|r| {
+                    let (i2, j2) = (
+                        (x + side * f64::from(r) * ux).round(),
+                        (y + side * f64::from(r) * uy).round(),
+                    );
+                    i2 >= 0.0
+                        && j2 >= 0.0
+                        && i2 < nx as f64
+                        && j2 < ny as f64
+                        && fin[j2 as usize * nx + i2 as usize] < fin[s[i] as usize] - RIB_SIDE
+                })
+            })
+        };
+        let (stems, sid, _) = stems_of(&inn);
+        // where the first side stream joins each stem: above it only its own water runs
+        let mut first = vec![usize::MAX; stems.len()];
+        let mut place = vec![0u32; n];
+        for s in &stems {
+            for (i, &k) in s.iter().enumerate() {
+                place[k as usize] = i as u32;
+            }
+        }
+        for (q, s) in stems.iter().enumerate() {
+            let d = rr(last_of(s));
+            if inn[d] && sid[d] as usize != q {
+                let o = sid[d] as usize;
+                first[o] = first[o].min(place[d] as usize);
+            }
+        }
+        for (q, s) in stems.iter().enumerate() {
+            let end = (s.len() * 3 / 5).min(first[q]);
+            // (only headwaters too small to run all year, and none a lake or a glacier feeds)
+            let (hi, hj) = ((s[0] as usize % nx) as i64, (s[0] as usize / nx) as i64);
+            let fed = NB.iter().any(|&(di, dj)| {
+                let (i, j) = (hi + di, hj + dj);
+                i >= 0 && j >= 0 && i < nx as i64 && j < ny as i64 && {
+                    let c = &cells[j as usize * nx + i as usize];
+                    c.water != DRY || c.ice > 0
+                }
+            });
+            let small = f64::from(a[s[end.min(s.len() - 1)] as usize]) * cell_km2 < PERM_AREA;
+            if fed || !small {
+                continue;
+            }
+            if let Some(i) = (0..end).rev().find(|&i| rib(s, i)) {
+                for &k in &s[..=i] {
+                    inn[k as usize] = false;
+                }
+            }
+        }
+        tick("streams: heads off ribs");
+    }
     // pruning: short first-order brooks, and brooks running beside another
     for _ in 0..4 {
         let (stems, sid, _) = stems_of(&inn);
@@ -1151,7 +1222,14 @@ pub fn build_from(
     let flow_need = |k: usize| {
         let (x, y) = pos(k);
         let (p, t) = climate(g, x, y);
-        super::global::perm_need(cells[k].rock, p, t)
+        let gk = g.m / 1000.0;
+        let gc = ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
+        super::global::perm_need(
+            cells[k].rock,
+            p,
+            t,
+            super::global::dry_year(g.version, g.warm[gc]),
+        )
     };
     // running all year: enough water, and (user, 7 Dec: water to find and to cross) a
     // catchment of at least `PERM_AREA`, so short headwater branches are seasonal even in
@@ -1823,6 +1901,22 @@ fn course_guide(
                             }
                         }
                     }
+                    if g.version >= 8 {
+                        let (ux, uy) = ((p.y - q.y) / l.max(1e-9), (q.x - p.x) / l.max(1e-9));
+                        let low = [-4.0, -3.0, -2.0, 2.0, 3.0, 4.0].iter().any(|s: &f64| {
+                            let (i, j) =
+                                (ci + (s * ux).round() as i64, cj + (s * uy).round() as i64);
+                            i >= 0
+                                && j >= 0
+                                && i < nx as i64
+                                && j < ny as i64
+                                && fin[j as usize * nx + i as usize] < fin[k] - GUIDE_SIDE
+                        });
+                        if low {
+                            lev = f64::INFINITY;
+                            continue;
+                        }
+                    }
                     // the course's level: the lowest ground met so far around the course (so the
                     // course lies below the ground beside it and the water cannot leave it),
                     // unless the ground stands more than GUIDE_HOLD above it (then the course
@@ -2377,6 +2471,7 @@ pub(super) fn clear_flags(c: &mut CellOut) {
     c.badu = super::badlands::NO_BED;
     c.polygons = false;
     c.tmark = 0;
+    c.relic = 0;
     c.debris = false;
     c.outwash = false;
 }

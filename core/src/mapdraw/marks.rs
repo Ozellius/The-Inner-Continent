@@ -76,6 +76,9 @@ fn box2(src: &[f32], px: usize, r: i64, mean: bool, par: bool) -> Vec<f32> {
     o
 }
 
+/// The narrowest seasonal bed the paper map shows, m (Proposed).
+const PAPER_SEASONAL_W: f64 = 0.45;
+
 /// The share of a symbol pass kept on the paper map (by the pass's seed): no single trees,
 /// shrubs, tussocks, termite mounds or stones; sparse marsh, scree, gravel and moraine marks
 /// (simplified like a 1:100,000 hiking map, user 21 Dec).
@@ -1519,17 +1522,25 @@ impl D<'_> {
                     continue;
                 }
                 let wash = aw >= 6.0;
-                let on = (if wash { 6.0 } else { 3.0 }) * sc;
-                let off = (if wash { 3.0 } else { 2.0 }) * sc;
+                // (the paper map: the hiking maps' dashed blue line, of a size that reads, and
+                // only for beds of some size, else every dry gully shows)
+                let paper = self.opts.paper;
+                if paper && aw < PAPER_SEASONAL_W {
+                    run += seg;
+                    continue;
+                }
+                let least = |v: f64, m: f64| if paper { v.max(m) } else { v };
+                let on = least((if wash { 6.0 } else { 3.0 }) * sc, 5.0);
+                let off = least((if wash { 3.0 } else { 2.0 }) * sc, 3.0);
                 let per = on + off;
-                let r = if wash { 1.0 * sc } else { 0.6 * sc };
+                let r = least(if wash { 1.0 * sc } else { 0.6 * sc }, 0.75);
                 let mut t = 0.0;
                 while t < seg {
                     let ph = (run + t) % per;
                     if ph < on {
                         let e = seg.min(t + (on - ph));
                         let (u0, u1) = (t / seg, e / seg);
-                        if e - t > 0.3 {
+                        if e - t > 0.3 || paper {
                             capsule(
                                 &mut cov_s,
                                 x1 + (x2 - x1) * u0,

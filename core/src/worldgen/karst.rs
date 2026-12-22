@@ -48,7 +48,7 @@ pub fn tower_k(g: &Global, x: f64, y: f64) -> f64 {
     let gk = g.m / 1000.0;
     let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
     let t = cubic(&g.t, g.n, fx, fy);
-    let p = cubic(&g.p, g.n, fx, fy);
+    let p = cubic(&g.p_eff, g.n, fx, fy);
     let k = smoothc(16.0, 21.0, t) * smoothc(1100.0, 1700.0, p);
     if k <= 0.0 {
         return 0.0;
@@ -66,7 +66,7 @@ pub fn cone_k(g: &Global, x: f64, y: f64) -> f64 {
     let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
     let t =
         cubic(&g.t, g.n, fx, fy) - 6.5 * (cubic(&g.e, g.n, fx, fy) - cubic(&g.t_at, g.n, fx, fy));
-    let p = cubic(&g.p, g.n, fx, fy);
+    let p = cubic(&g.p_eff, g.n, fx, fy);
     let k = smoothc(17.0, 21.0, t) * smoothc(1300.0, 1900.0, p);
     if k <= 0.0 {
         return 0.0;
@@ -208,7 +208,10 @@ pub fn doline_at(g: &Global, i: f64, j: f64, sd: f64) -> Option<(f64, f64, f64)>
         ((x / gk) as usize).min(g.n - 1),
         ((y / gk) as usize).min(g.n - 1),
     );
-    let (p, t) = (f64::from(g.p[cj * g.n + ci]), f64::from(g.t[cj * g.n + ci]));
+    let (p, t) = (
+        f64::from(g.p_eff[cj * g.n + ci]),
+        f64::from(g.t[cj * g.n + ci]),
+    );
     let ss = |a: f64, b: f64, v: f64| {
         let u = ((v - a) / (b - a)).clamp(0.0, 1.0);
         u * u * (3.0 - 2.0 * u)
@@ -827,7 +830,7 @@ pub fn resurgences(
                     why[6] += 1;
                     continue;
                 }
-                let rain = at(&g.p, q.x, q.y);
+                let rain = at(&g.p_eff, q.x, q.y);
                 let t_sea = at(&g.t, q.x, q.y) + 6.5 * at(&g.t_at, q.x, q.y);
                 if rain < 600.0 || t_sea < 2.0 {
                     why[4] += 1;

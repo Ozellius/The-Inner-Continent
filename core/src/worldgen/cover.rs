@@ -20,7 +20,7 @@ use serde::Deserialize;
 
 use super::global::Global;
 use super::js::smoothc;
-use super::noise::fbm;
+use super::noise::{fbm, fbm_free};
 
 /// Ground codes (rows of ground_types.csv).
 pub const G_SOIL: u8 = 0;
@@ -249,6 +249,8 @@ pub struct Site {
     pub polygons: bool,
     /// A tundra mark (`cold::BLOWOUT`, `cold::SNOWBED` or 0, review D7).
     pub tmark: u8,
+    /// A mark of the past (`relics`, v8).
+    pub relic: u8,
     /// On the top of a lone table or butte (review E3, user: rocky, not sand).
     pub table: bool,
     /// In a cirque (its walls are never limestone pavement).
@@ -289,6 +291,8 @@ pub fn convex(conv: f64) -> f64 {
 }
 
 pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
+    // (v8: patches free of the noise's square grid: no more boxy woods and pastures)
+    let fbm: fn(f64, f64, f64, u32) -> f64 = if g.version >= 8 { fbm_free } else { fbm };
     if s.water {
         return Cover::bare(G_WATER);
     }
@@ -337,6 +341,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         + 0.12 * (fbm(x / 0.1, y / 0.1, sd + 3453.0, 3) - 0.5);
     let t = t + (t.min(-13.0) - t) * smoothc(-0.35, 0.02, over);
     let p = at(&g.p);
+    // the rain as the ground feels it (v8: more in the cold, where little evaporates)
+    let pe = at(&g.p_eff);
     // facing north (the ground rises to the south): shaded, so moister (design: north faces
     // keep trees)
     let north = (s.ey * 2.0).clamp(-0.6, 0.6);
@@ -425,8 +431,20 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // apart from their context). Wide lobes (about 1.6 km) move the limit itself, so the two
     // covers interfinger along it.
     let t_flat = t0 - 6.5 * (s.e - at(&g.t_at));
-    let zonal = (350.0 + 28.0 * t_flat.max(0.0) - p) / 120.0
-        + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5);
+    let need = if g.version >= 8 {
+        super::climate::forest_rain(t_flat)
+    } else {
+        350.0 + 28.0 * t_flat.max(0.0)
+    };
+    // dry summers (v8): the forest needs a little more rain, stands more open, and the dry ground
+    // beyond it is scrub and open woodland rather than bare steppe (user, 22 Dec)
+    let dry_sum = if g.version >= 8 {
+        super::seasons::dry_summer(at(&g.warm), t_flat)
+    } else {
+        0.0
+    };
+    let need = need + 50.0 * dry_sum;
+    let zonal = (need - p) / 120.0 + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5);
     let local = -1.6 * north + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
     let dry0 = zonal + local * (1.0 - 0.6 * smoothc(0.6, 2.0, zonal.abs()));
     // in dry or cold country only streams of some size keep green banks (user, 7 Dec: the
@@ -442,10 +460,10 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // (2c-4f, Proposed: only in the wetter savanna, from about 900 mm, where such wet hollows
     // (dambos) belong; in drier savanna the drainage lines are dry sand most of the year)
     let near_w = near_w || (hot > 0.5 && s.any_d < 0.06 && p > 900.0);
-    let p_need = 550.0 + 300.0 * hot * smoothc(1600.0, 1100.0, p);
+    let p_need = 550.0 + 300.0 * hot * smoothc(1600.0, 1100.0, p) + 200.0 * dry_sum;
     let marsh_m = ((0.05 - s.slope) / 0.012)
         .min(
-            ((p - p_need + 250.0 * f64::from(u8::from(near_w))) / 100.0).max(if t < 3.0 {
+            ((pe - p_need + 250.0 * f64::from(u8::from(near_w))) / 100.0).max(if t < 3.0 {
                 (p - 300.0) / 100.0
             } else {
                 -1.0
@@ -528,7 +546,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // fields drew straight lines, TRANSMISSION 345)
     let sav_edge = 0.35 * (fbm(x / 1.2, y / 1.2, sd + 2114.0, 3) - 0.5)
         + 0.15 * (fbm(x / 0.3, y / 0.3, sd + 2115.0, 2) - 0.5);
-    let sav = super::savanna::mask(t0, p) + sav_edge;
+    let sav_season = super::savanna::season(g, at(&g.warm));
+    let sav = super::savanna::mask(t0, p) * sav_season + sav_edge;
     // dry or wet savanna (user, 15 Dec), the limit wandering in patches as the savanna's own
     let dry_sav = super::savanna::dry_kind(p)
         + 0.5 * (fbm(x / 1.4, y / 1.4, sd + 3424.0, 3) - 0.5)
@@ -565,7 +584,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else if s.moraine {
         // (rubble lies over the rock: no cliff is drawn on a moraine, user, 11 Dec)
         G_MORAINE
-    } else if s.scree && !s.wet_cell {
+    } else if (s.scree
+        || s.relic == super::relics::SCAR
+        || (s.relic == super::relics::DEPOSIT && fbm(x / 0.05, y / 0.05, sd + 3877.0, 2) > 0.5))
+        && !s.wet_cell
+    {
         G_SCREE
     } else if rock_m > 0.0 {
         G_ROCK
@@ -597,13 +620,13 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         if t0 < 4.0 { G_BOG } else { G_MARSH }
     } else if beach_m > 0.0 {
         G_BEACH
-    } else if s.table && (desert_m > 0.0 || p < 750.0) {
+    } else if s.table && (desert_m > 0.0 || pe < 750.0) {
         // a dry table top is bare rock with stony patches; its hollows hold the country's own
         // ground (user, 17 Dec): blown sand only where the country around is sand, else soil
         // patches that carry its plants, more of them with more rain (user, 14 Dec)
         // (user, 17 Dec: the wetter the climate, the less bare rock)
         let w = desert_m.min(1.0);
-        let soil = 0.38 + 0.34 * smoothc(120.0, 520.0, p);
+        let soil = 0.38 + 0.34 * smoothc(120.0, 520.0, pe);
         let f = fbm(x / 0.18, y / 0.18, sd + 2972.0, 3);
         if desert_m > 0.0 && f < 0.3 + 0.14 * w {
             G_SAND
@@ -630,7 +653,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_SOIL
     };
     // a dry table top is bare: the wind strips it (review E3, user: rocky)
-    if s.table && matches!(ground, G_ROCK | G_BOULDERS | G_SAND) && p < 350.0 {
+    if s.table && matches!(ground, G_ROCK | G_BOULDERS | G_SAND) && pe < 350.0 {
         return Cover::bare(ground);
     }
     // a scree cone is bare stones, but for patches where it has come to rest
@@ -751,25 +774,34 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     } else {
         s.ice_d
     };
-    let for_m = ((t - tl + 0.35 * (fbm(x / 0.3, y / 0.3, sd + 731.0, 2) - 0.5))
-        / (0.6 - 0.4 * smoothc(0.0, 3.0, t_sea)))
-    .min(-bare - 0.2)
-    .min(-dry)
-    .min((fbm(x / 0.55, y / 0.55, sd + 710.0, 3) - 0.16) / 0.05)
-    // (an island in a big river sits on the river's centre line, away from its arms)
-    .min(if s.stream_d < 0.0125 && !s.isle {
-        -1.0
+    // (v8: the tree line climbs and drops by some 80 m from place to place, ragged at two
+    // scales; almost even before, it cut long smooth edges and lens-shaped clearings on
+    // north slopes)
+    let clearing = fbm(x / 0.55, y / 0.55, sd + 710.0, 3);
+    let fray = if g.version >= 8 {
+        2.0 * (fbm(x / 0.45, y / 0.45, sd + 3805.0, 4) - 0.5)
+            + 1.1 * (fbm(x / 0.08, y / 0.08, sd + 3806.0, 3) - 0.5)
     } else {
-        1.0
-    })
-    // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
-    // from about 250 m off the ice, thin at first
-    .min((fore - 0.2) / 0.3)
-    .min(if wet_part == super::wetlands::MARSH {
-        -1.0
-    } else {
-        1.0
-    });
+        0.35 * (fbm(x / 0.3, y / 0.3, sd + 731.0, 2) - 0.5)
+    };
+    let for_m = ((t - tl + fray) / (0.6 - 0.4 * smoothc(0.0, 3.0, t_sea)))
+        .min(-bare - 0.2)
+        .min(-dry)
+        .min((clearing - 0.16) / 0.05)
+        // (an island in a big river sits on the river's centre line, away from its arms)
+        .min(if s.stream_d < 0.0125 && !s.isle {
+            -1.0
+        } else {
+            1.0
+        })
+        // no forest at a glacier's edge: its foreland is fresh rubble and cold air, trees only
+        // from about 250 m off the ice, thin at first
+        .min((fore - 0.2) / 0.3)
+        .min(if wet_part == super::wetlands::MARSH {
+            -1.0
+        } else {
+            1.0
+        });
     // (in the mountains the tundra starts no lower than the alpine pasture's upper edge)
     let tundra_top = 0.5 - 4.0 * smoothc(0.0, 3.0, t_sea);
     let tundra_top = if alpine {
@@ -861,7 +893,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         let z = fbm(x / 0.1, y / 0.1, sd + 2012.0, 2);
         if kf > 0.6 && z > 0.45 {
             let ty = &veg_types()[V_FOREST as usize];
-            let d = 0.2 + 0.4 * smoothc(0.6, 1.0, kf) * smoothc(250.0, 800.0, p);
+            let d = 0.2 + 0.4 * smoothc(0.6, 1.0, kf) * smoothc(250.0, 800.0, pe);
             return Cover {
                 ground: G_SOIL,
                 veg: V_FOREST,
@@ -898,7 +930,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         + 0.6 * (fbm(x / 0.25, y / 0.25, sd + 2112.0, 2) - 0.5);
     // wet savanna: glades of tall grass open the woods on gentle ground away from the streams,
     // their edges thinning out by degrees; what stays between them are groves
-    let glade_land = super::savanna::glade_land(t0, t0 + 6.5 * at(&g.t_at), p) + sav_edge;
+    let glade_land =
+        super::savanna::glade_land(t0, t0 + 6.5 * at(&g.t_at), p) * sav_season + sav_edge;
     let glade_m = if glade_land > 0.5 && !dry_sav && ground == G_SOIL && s.ravine == 0 {
         fbm(x / 0.8, y / 0.8, sd + 3426.0, 3) - 0.5
             + 0.45 * (fbm(x / 0.16, y / 0.16, sd + 3427.0, 4) - 0.5)
@@ -908,10 +941,14 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         -1.0
     };
     let for_m = if glade_m > 0.0 { -0.3 } else { for_m };
+    // avalanches keep their tracks free of big trees; a young landslide's trees are still bushes
+    let swept = for_m > 0.0 && matches!(s.relic, super::relics::YOUNG..=super::relics::DEPOSIT);
+    let for_m = if swept { -0.2 } else { for_m };
     if for_m > 0.0 || (marsh_m > 0.0 && for_m > -0.5 && t > 16.0 && p > 1400.0) {
         // density falls towards the edge: the outer belt is open woodland
-        let d0 = ((p - 250.0) / 750.0).clamp(0.3, 1.0)
-            * (0.75 + 0.5 * fbm(x / 0.3, y / 0.3, sd + 712.0, 3));
+        let d0 = ((pe - 250.0) / 750.0).clamp(0.3, 1.0)
+            * (0.75 + 0.5 * fbm(x / 0.3, y / 0.3, sd + 712.0, 3))
+            * (1.0 - 0.3 * dry_sum);
         let d = (d0 * (0.45 + 0.55 * smoothc(0.0, 2.5, for_m))).clamp(0.0, 1.0);
         // an alluvial fan's gravel holds open woodland (C5 review, 12 Dec: fans did not show
         // under forest)
@@ -960,7 +997,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
                 && s.slope < 0.07
                 && dry0 > -0.8
                 && s.perm_w >= 3.0 * harsh));
-    let mut v = if ground == G_BOG {
+    let mut v = if swept && ground == G_SOIL {
+        // (bushes that bend under the snow, and tall grass between them)
+        let f = fbm(x / 0.06, y / 0.06, sd + 3878.0, 2);
+        if f > 0.45 { V_SCRUB } else { V_GRASS }
+    } else if ground == G_BOG {
         V_HEATH
     } else if ground == G_MARSH {
         V_REEDS
@@ -976,6 +1017,15 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         // scrub on the steeper dry slopes, in patches
         let scrub_m =
             ((s.slope - 0.07) / 0.03).min((fbm(x / 0.15, y / 0.15, sd + 736.0, 3) - 0.5) / 0.05);
+        // under dry summers, thickets over the open ground too, most near the forest's limit
+        let maquis = dry_sum * smoothc(3.5, 0.5, dry0);
+        let scrub_m = if maquis > 0.0 {
+            let f = 0.6 * fbm(x / 0.45, y / 0.45, sd + 3802.0, 3)
+                + 0.4 * fbm(x / 0.11, y / 0.11, sd + 3803.0, 2);
+            scrub_m.max((f - (0.75 - 0.3 * maquis)) / 0.05)
+        } else {
+            scrub_m
+        };
         if scrub_m > 0.0 { V_SCRUB } else { V_STEPPE }
     } else {
         V_GRASS
@@ -994,6 +1044,11 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     if matches!(v, V_STEPPE | V_GRASS | V_SCRUB) && hot > 0.0 {
         let wooded = smoothc(0.45, 0.7, fbm(x / 0.6, y / 0.6, sd + 717.0, 3));
         trees = trees.max(hot * (0.04 + 0.3 * wooded));
+    }
+    // open woodland of the dry summers: evergreen oaks and pines apart from each other
+    if dry_sum > 0.0 && matches!(v, V_STEPPE | V_SCRUB) {
+        let wooded = smoothc(0.42, 0.65, fbm(x / 0.7, y / 0.7, sd + 3804.0, 3));
+        trees = trees.max(dry_sum * smoothc(3.5, 0.5, dry0) * (0.05 + 0.32 * wooded));
     }
     if oasis {
         // (thick by the water, thinning out to a few trees at its edge)

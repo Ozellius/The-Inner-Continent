@@ -286,7 +286,7 @@ pub fn build(
     // a quick exit: no wet climate anywhere near (samples every 200 m)
     let wet_climate = (0..n).step_by(10).any(|k| {
         let (x, y) = pos(k);
-        let (p, t) = (at(&g.p, x, y), at(&g.t, x, y));
+        let (p, t) = (at(&g.p_eff, x, y), at(&g.t, x, y));
         t > -6.0
             && (p > if t < 4.0 { 300.0 } else { 400.0 }
                 || (p > 250.0 && g.geo.at(x, y).alluvium > 0.5))
@@ -377,7 +377,13 @@ pub fn build(
         let k = j * nx + i;
         let c = &cells[k];
         let (x, y) = pos(k);
-        let p = at(&g.p, x, y);
+        // (a dry summer dries the damp ground out: v8, Proposed)
+        let p = at(&g.p_eff, x, y)
+            * if g.version >= 8 {
+                1.0 - 0.3 * super::seasons::dry_summer(at(&g.warm, x, y), at(&g.t, x, y))
+            } else {
+                1.0
+            };
         let t = at(&g.t, x, y) - 6.5 * (f64::from(c.e) - at(&g.t_at, x, y)).max(0.0);
         if c.water == SEA
             || c.kdry
@@ -426,7 +432,13 @@ pub fn build(
         // wetland block where the jungle swamps are)
         let jungle = super::tropical::k(g, x, y) > super::tropical::K_MIN;
         // too steep, too dry or frozen: never wet, whatever the noises below say
-        let base = flat * clim;
+        let base = flat
+            * clim
+            * if c.relic == super::relics::TREAD {
+                0.3
+            } else {
+                1.0
+            };
         let thaw = smoothc(-6.0, -2.0, t);
         if !dbg && (base <= 0.0 || thaw <= 0.0) {
             return ((p, t), 0.0, true, jungle, 0u8);
@@ -733,6 +745,10 @@ pub fn build(
             n_part += 1;
         }
     }
+    if g.version >= 8 {
+        peat(g, cells, nx, ny, &pos, sd);
+        tm.tick("raised bogs");
+    }
     if std::env::var("WET_DBG").is_ok() {
         eprintln!(
             "wetlands: {n_part} wet cells, {n_pond} pond cells, {} tidal creeks",
@@ -740,6 +756,52 @@ pub fn build(
         );
     }
     creeks
+}
+
+/// Raised bogs and palsas (v8, Proposed). In cool, wet land the peat of a bog grows above the
+/// ground water: a low dome, 3 to 6 m high in its middle, falling to its wet edge and to the
+/// streams through it. In frozen land the peat freezes from below instead: palsas, mounds of 1
+/// to 6 m with bushes on them, stand among the wet hollows.
+fn peat(
+    g: &Global,
+    cells: &mut [CellOut],
+    nx: usize,
+    ny: usize,
+    pos: &(dyn Fn(usize) -> (f64, f64) + Sync),
+    sd: f64,
+) {
+    let bog = |c: &CellOut| {
+        kind(c.wet) == BOG && matches!(c.water, DRY | POND) && c.ice == 0 && c.wet != 0
+    };
+    if !cells.iter().any(bog) {
+        return;
+    }
+    let src: Vec<Option<f32>> = cells.iter().map(|c| (!bog(c)).then_some(0.0)).collect();
+    let edge = chamfer(&src, nx, ny).0;
+    let rise: Vec<f32> = par_fill(nx * ny, |k| {
+        if !bog(&cells[k]) {
+            return 0.0;
+        }
+        let (x, y) = pos(k);
+        let gk = g.m / 1000.0;
+        let at = |v: &[f32], x: f64, y: f64| lin(v, g.n, x / gk - 0.5, y / gk - 0.5);
+        let t = at(&g.t, x, y) - 6.5 * (f64::from(cells[k].e) - at(&g.t_at, x, y)).max(0.0);
+        let d = (f64::from(edge[k]) * CELL_KM).min(0.4);
+        let tn = t + 1.2 * (fbm(x / 0.8, y / 0.8, sd + 3882.0, 2) - 0.5);
+        let dome = smoothc(-1.5, 0.0, tn)
+            * smoothc(500.0, 800.0, at(&g.p_eff, x, y))
+            * (0.003 + 0.004 * fbm(x / 3.0, y / 3.0, sd + 3883.0, 2))
+            * (1.0 - (-(d / 0.13).powf(1.4)).exp());
+        let palsa = smoothc(-0.5, -2.0, tn)
+            * smoothc(0.02, 0.07, d)
+            * 0.007
+            * smoothc(0.56, 0.74, fbm(x / 0.09, y / 0.09, sd + 3884.0, 2))
+            * f64::from(u8::from(cells[k].water == DRY));
+        (dome + palsa) as f32
+    });
+    for (c, r) in cells.iter_mut().zip(&rise) {
+        c.e += r;
+    }
 }
 
 /// Tidal creeks (Atlas ~3841): on lagoon marsh and the coastal swamp, from the sea into the
@@ -894,7 +956,7 @@ fn laguna_at(g: &Global, i: f64, j: f64, s: f64) -> Option<(f64, f64, f64)> {
         return None;
     }
     let gc = ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
-    let (p, relief) = (f64::from(g.p[gc]), f64::from(g.relief[gc]));
+    let (p, relief) = (f64::from(g.p_eff[gc]), f64::from(g.relief[gc]));
     // dry plains: 130 to 700 mm, low relief; more in some regions of about 8 km than in others
     let dry = smoothc(130.0, 260.0, p) * smoothc(700.0, 420.0, p) * smoothc(0.5, 0.2, relief);
     let region = 0.3 + 1.4 * smoothc(0.3, 0.7, fbm(x / 8.0, y / 8.0, s + 7.0, 2));

@@ -136,7 +136,7 @@ pub fn find(inp: &Inputs, r: &Rules) -> Vec<Spec> {
         let c = gi(x, y);
         f64::from(g.t[c]) - 6.5 * (e_km - f64::from(g.t_at[c]))
     };
-    let rain = |x: f64, y: f64| f64::from(g.p[gi(x, y)]);
+    let rain = |x: f64, y: f64| f64::from(g.p_eff[gi(x, y)]);
     // how many of a kind this world gets (scaled to its size), drawn in the kind's range
     let count = |kind: &str, ti: usize| -> usize {
         let [lo, hi] = r.counts.get(kind).copied().unwrap_or([0, 0]);

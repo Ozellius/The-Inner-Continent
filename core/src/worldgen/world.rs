@@ -418,6 +418,8 @@ pub struct World {
     /// Rivers from beyond the map (v3, user 7 Dec): entry cell (one in from the edge),
     /// catchment beyond the map (km²) and discharge index (km² × m of runoff a year).
     pub inflow: Vec<(usize, f64, f64)>,
+    /// The seasons of the rain (v8); none before.
+    pub seasons: Option<super::seasons::Seasons>,
 }
 
 struct Belt {
@@ -2066,6 +2068,32 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
         }
     }
 
+    // v8: the seasons of the rain, on the finished climate
+    let seasons = (ws.version >= 8).then(|| {
+        let lift: Vec<f64> = rain_f.clone().unwrap_or_else(|| rain_v2.clone());
+        super::seasons::build(
+            &super::seasons::Sheet {
+                n,
+                kmpp,
+                e: &e_grid,
+                sea: &sea,
+                t: &t_grid,
+                p: &p_grid,
+                dsea: &dsea,
+                lift: &lift,
+                sd,
+            },
+            &ws.fronts,
+            |f| {
+                let one = [Front {
+                    share: 1.0,
+                    ..f.clone()
+                }];
+                fronts_rain(&one, &e_grid, &sea, n, kmpp, inland_k, r5.as_ref()).1
+            },
+        )
+    });
+
     // ---- rivers: fill the hollows, then let water run downhill ----
     let fz = priority_flood(&e_grid, &sea, n);
     let mut lake = if v2 {
@@ -2440,6 +2468,7 @@ pub fn generate(ws: &WorldSettings, biomes: &[Biome]) -> World {
     }
 
     World {
+        seasons,
         n,
         kmpp,
         e: e_grid,

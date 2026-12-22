@@ -148,6 +148,30 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("boulders {}", lf.boulders.len());
+                for s in &lf.relics.slides {
+                    println!(
+                        "slide {:.2} {:.2} len {:.2} age {} lake {}",
+                        s.x,
+                        s.y,
+                        s.len,
+                        s.age,
+                        s.dam.is_some()
+                    );
+                }
+                for t in &lf.relics.tracks {
+                    println!(
+                        "track {:.2} {:.2} points {}",
+                        t.pts[0][0],
+                        t.pts[0][1],
+                        t.pts.len()
+                    );
+                }
+                for (x, y, z, w) in lf.relics.terraced() {
+                    println!("terrace {x:.2} {y:.2} z {z:.3} w {w:.0}");
+                }
+                for b in lf.cold.basins.iter().filter(|b| b.look != 0) {
+                    println!("basin{} {:.2} {:.2} r {:.2}", b.kind, b.x, b.y, b.a);
+                }
                 // lone tables and buttes: centre, radius (km), height over the foot (m)
                 for (x, y, r, table, h) in game_core::worldgen::dry::remnants(&lf.dry, &g) {
                     println!(
@@ -1136,6 +1160,29 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, out] if cmd == "seasons" => {
+            // the rain seasons of a world and their reasons, for the sandbox's layer (from G8;
+            // older worlds have none, and no file is written)
+            let run = || -> Result<(), String> {
+                let settings = world::WorldSettings::parse(code)?;
+                let table = biomes::load_default()?;
+                let w = world::generate(&settings, &table);
+                match game_core::worldgen::seasons::layer(&w, &settings.fronts) {
+                    Some(text) => std::fs::write(out, text).map_err(|e| e.to_string()),
+                    None => {
+                        eprintln!("no rain seasons before G8");
+                        Ok(())
+                    }
+                }
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code, bake, x, y] if cmd == "probe" => {
             // what the 20 m map holds at a point (sandbox debug, user 20 Dec): the cell of the
             // detail pass, read from the world baked in `bake`, and the cover drawn there
@@ -1274,6 +1321,7 @@ fn main() -> ExitCode {
        worldgen tiles <world settings> <folder> <x0 km> <y0 km> <count>
        worldgen bake <world settings> <folder> [start x km] [start y km]
        worldgen index <world settings> <bake folder> <out.json>
+       worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );
             ExitCode::FAILURE
