@@ -1878,8 +1878,9 @@ mod tests {
                     continue;
                 }
                 let o = at(p.x, p.y);
+                // (a seasonal wash ends at a salt pan's edge, on purpose: user, 22 Dec)
                 assert!(
-                    o.water != DRY,
+                    o.water != DRY || (o.pan && p.f < 1.0),
                     "{DRY_CODE}: stream dry at ({:.3}, {:.3}) among dunes",
                     p.x,
                     p.y
