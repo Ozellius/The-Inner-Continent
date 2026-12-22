@@ -385,7 +385,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         if h2(i, j, s + 2.0) > 0.5 || !land(x, y) || lith(x, y) != 0 {
             continue;
         }
-        if field(g, &g.relief, x, y) > 0.25 || field(g, &g.p, x, y) > 1000.0 {
+        if field(g, &g.relief, x, y) > 0.25 || field(g, &g.p_eff, x, y) > 1000.0 {
             continue;
         }
         if stream_distance(net, x, y, 0.4) < 0.4 {
@@ -417,7 +417,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             continue;
         }
         let rel = field(g, &g.relief, x, y);
-        if field(g, &g.t, x, y) < 20.0 || field(g, &g.p, x, y) < 1500.0 || rel < 0.06 {
+        if field(g, &g.t, x, y) < 20.0 || field(g, &g.p_eff, x, y) < 1500.0 || rel < 0.06 {
             continue;
         }
         let el = 1.0 + 1.2 * h2(i, j, s + 4.0);
@@ -767,7 +767,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         }
         let (sl, rel) = (slope(x, y), field(g, &g.relief, x, y));
         let sand = super::dry::Dry::fields(&dry, g, x, y).1;
-        let k = smoothc(320.0, 220.0, field(g, &g.p, x, y))
+        let k = smoothc(320.0, 220.0, field(g, &g.p_eff, x, y))
             * smoothc(0.05, 0.1, sl)
             * smoothc(0.6, 0.45, sl)
             * smoothc(0.1, 0.25, rel)
@@ -806,7 +806,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             continue;
         }
         let soft = if lith(cx, cy) == 2 { 1.0 } else { 0.0 };
-        let rk = smoothc(250.0, 120.0, field(g, &g.p, cx, cy)) * (1.0 - 0.6 * soft);
+        let rk = smoothc(250.0, 120.0, field(g, &g.p_eff, cx, cy)) * (1.0 - 0.6 * soft);
         if rk <= 0.3 {
             continue;
         }

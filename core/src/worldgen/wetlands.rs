@@ -286,7 +286,7 @@ pub fn build(
     // a quick exit: no wet climate anywhere near (samples every 200 m)
     let wet_climate = (0..n).step_by(10).any(|k| {
         let (x, y) = pos(k);
-        let (p, t) = (at(&g.p, x, y), at(&g.t, x, y));
+        let (p, t) = (at(&g.p_eff, x, y), at(&g.t, x, y));
         t > -6.0
             && (p > if t < 4.0 { 300.0 } else { 400.0 }
                 || (p > 250.0 && g.geo.at(x, y).alluvium > 0.5))
@@ -377,7 +377,7 @@ pub fn build(
         let k = j * nx + i;
         let c = &cells[k];
         let (x, y) = pos(k);
-        let p = at(&g.p, x, y);
+        let p = at(&g.p_eff, x, y);
         let t = at(&g.t, x, y) - 6.5 * (f64::from(c.e) - at(&g.t_at, x, y)).max(0.0);
         if c.water == SEA
             || c.kdry
@@ -894,7 +894,7 @@ fn laguna_at(g: &Global, i: f64, j: f64, s: f64) -> Option<(f64, f64, f64)> {
         return None;
     }
     let gc = ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
-    let (p, relief) = (f64::from(g.p[gc]), f64::from(g.relief[gc]));
+    let (p, relief) = (f64::from(g.p_eff[gc]), f64::from(g.relief[gc]));
     // dry plains: 130 to 700 mm, low relief; more in some regions of about 8 km than in others
     let dry = smoothc(130.0, 260.0, p) * smoothc(700.0, 420.0, p) * smoothc(0.5, 0.2, relief);
     let region = 0.3 + 1.4 * smoothc(0.3, 0.7, fbm(x / 8.0, y / 8.0, s + 7.0, 2));

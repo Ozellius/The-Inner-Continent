@@ -696,12 +696,13 @@ pub fn eroded(
         .collect()
 }
 
-/// Rain (mm) and temperature at a world point, from the 100 m grids (nearest cell).
+/// Effective rain (mm: how wet the ground is, `Global::p_eff`) and temperature at a world point,
+/// from the 100 m grids (nearest cell).
 fn climate(g: &Global, x: f64, y: f64) -> (f64, f64) {
     let gk = g.m / 1000.0;
     let i = ((x / gk) as usize).min(g.n - 1);
     let j = ((y / gk) as usize).min(g.n - 1);
-    (f64::from(g.p[j * g.n + i]), f64::from(g.t[j * g.n + i]))
+    (f64::from(g.p_eff[j * g.n + i]), f64::from(g.t[j * g.n + i]))
 }
 
 /// Builds the sheet of the block's nx × ny cells from world cell (cx0, cy0).
@@ -978,7 +979,10 @@ pub fn build_from(
     let (mut q, mut hq) = (vec![0.0f32; n], vec![0.0f32; n]);
     for k in 0..n {
         let (x, y) = pos(k);
-        let (p, t) = climate(g, x, y);
+        // (the rain itself: `runoff_m` takes the evaporation off)
+        let gk = g.m / 1000.0;
+        let gc = ((y / gk) as usize).min(g.n - 1) * g.n + ((x / gk) as usize).min(g.n - 1);
+        let (p, t) = (f64::from(g.p[gc]), f64::from(g.t[gc]));
         q[k] = (cell_km2 * runoff_m(p, t)) as f32;
         // flow over number (user, 7 Dec, Proposed): past about 800 mm more rain no longer
         // starts more streams (forest and deep soil take it in); the streams carry it

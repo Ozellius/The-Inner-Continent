@@ -195,7 +195,7 @@ fn offer(g: &Global, k: usize, above_base: f64) -> Offer {
     let e = f64::from(g.e[k]);
     // the warmth at the cell's own height (g.t is at the world sheet's coarse ground)
     let t = f64::from(g.t[k]) - 6.5 * (e - f64::from(g.t_at[k]));
-    let p = f64::from(g.p[k]);
+    let p = f64::from(g.p_eff[k]);
     let rel = f64::from(g.relief[k]);
     let no_ash = 1.0 - smoothc(0.2, 0.6, geo.ash);
     let no_till = 1.0 - smoothc(0.3, 0.7, geo.till);

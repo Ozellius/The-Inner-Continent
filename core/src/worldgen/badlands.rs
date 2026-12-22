@@ -134,7 +134,7 @@ fn region(g: &Global, i: i64, j: i64, sd: f64) -> Region {
         let at = |v: f64| ((v / (g.m / 1000.0)).max(0.0) as usize).min(g.n - 1);
         at(y) * g.n + at(x)
     };
-    let (rel, rain) = (1000.0 * f64::from(g.relief[q]), f64::from(g.p[q]));
+    let (rel, rain) = (1000.0 * f64::from(g.relief[q]), f64::from(g.p_eff[q]));
     let share = [
         1.0,
         0.9,
@@ -690,7 +690,7 @@ pub fn build(
             let gk = g.m / 1000.0;
             let i = ((x / gk) as usize).min(g.n - 1);
             let j = ((y / gk) as usize).min(g.n - 1);
-            (f64::from(g.p[j * g.n + i]), f64::from(g.t[j * g.n + i]))
+            (f64::from(g.p_eff[j * g.n + i]), f64::from(g.t[j * g.n + i]))
         };
         if p0 > 250.0
             && t0 > -2.0
@@ -711,7 +711,7 @@ pub fn build(
             let gk = g.m / 1000.0;
             let i = ((x / gk) as usize).min(g.n - 1);
             let j = ((y / gk) as usize).min(g.n - 1);
-            (f64::from(g.p[j * g.n + i]), f64::from(g.t[j * g.n + i]))
+            (f64::from(g.p_eff[j * g.n + i]), f64::from(g.t[j * g.n + i]))
         };
         // the colour set of the strongest region (Atlas ~3331), the weights shaken by a
         // two-scale noise so neighbouring sets interfinger over a band, never meet on a line

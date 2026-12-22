@@ -334,7 +334,7 @@ fn normal(p: &[super::rivers::RPoint], i: usize) -> (f64, f64) {
 pub fn braid_score(g: &Global, x: f64, y: f64, w: f64, grad: f64) -> f64 {
     let feed = smoothc(5.0, 1.0, field(g, &g.t, x, y))
         .max(smoothc(0.1, 0.3, field(g, &g.ice, x, y)))
-        .max(smoothc(500.0, 300.0, field(g, &g.p, x, y)));
+        .max(smoothc(500.0, 300.0, field(g, &g.p_eff, x, y)));
     smoothc(6.0, 15.0, w)
         * smoothc(0.0015, 0.004, grad)
         * smoothc(0.03, 0.012, grad)

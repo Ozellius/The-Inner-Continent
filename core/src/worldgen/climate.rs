@@ -23,6 +23,26 @@ pub fn warm_land(t_sea: f64) -> f64 {
     smoothc(0.0, 4.4, t_sea)
 }
 
+/// Yearly evaporation the warmth allows, mm (the runoff's own measure).
+pub fn evaporation(t: f64) -> f64 {
+    (300.0 + 35.0 * t).max(300.0)
+}
+
+/// The rain as the ground feels it, mm (generator v8; user, 22 Dec: dry or wet was judged from
+/// the rain alone, so cold lands, where little evaporates, counted as dry). From 10 °C up it is
+/// the rain itself, the measure every rule was tuned with; at 0 °C and colder the same rain
+/// counts for a little over twice as much. A cold desert (under about 150 mm) stays one.
+pub fn effective_rain(p: f64, t: f64) -> f64 {
+    p * (evaporation(10.0) / evaporation(t)).max(1.0)
+}
+
+/// The rain a closed forest needs, mm, at the mean temperature `t`: 630 at 10 °C and 28 more for
+/// each degree above; under it, the same effective rain (v8: about 290 at 0 °C, as the taiga).
+pub fn forest_rain(t: f64) -> f64 {
+    let need = 350.0 + 28.0 * t.max(10.0);
+    need * (evaporation(t) / evaporation(10.0)).min(1.0)
+}
+
 /// The tree line: +1.3 °C on the mountains of temperate and warm lands, -4.5 °C in cold lands,
 /// whose short summers are warm (taiga).
 pub fn tree_line(t_sea: f64) -> f64 {
@@ -99,6 +119,31 @@ mod tests {
             let t = (snow_line(p) + most).min(0.0);
             assert!(old_ice(t - COLD_AGE, p) > 0.9, "{p} mm, {t} °C");
         }
+    }
+
+    /// Effective rain: the rain itself from 10 °C up, more in the cold, never a jump.
+    #[test]
+    fn effective_rain_only_helps_the_cold() {
+        for p in [100.0, 400.0, 900.0, 2400.0] {
+            for t in [10.0, 12.0, 20.0, 28.0] {
+                assert!((effective_rain(p, t) - p).abs() < 1e-9, "{p} mm, {t} °C");
+            }
+            let mut last = effective_rain(p, 12.0);
+            for k in 0..200 {
+                let v = effective_rain(p, 12.0 - 0.1 * k as f64);
+                // (steepest just above 0 °C: 650 × 35 / 300² = 0.25 a degree)
+                assert!(v >= last - 1e-9 && v - last < 0.026 * p, "{p} mm: a jump");
+                last = v;
+            }
+        }
+        assert!(
+            effective_rain(700.0, 0.0) > 1400.0,
+            "700 mm at 0 °C is a wet land"
+        );
+        assert!(
+            effective_rain(130.0, 0.0) < 300.0,
+            "a cold desert stays dry"
+        );
     }
 
     #[test]

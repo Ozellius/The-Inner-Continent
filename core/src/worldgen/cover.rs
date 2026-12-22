@@ -337,6 +337,8 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         + 0.12 * (fbm(x / 0.1, y / 0.1, sd + 3453.0, 3) - 0.5);
     let t = t + (t.min(-13.0) - t) * smoothc(-0.35, 0.02, over);
     let p = at(&g.p);
+    // the rain as the ground feels it (v8: more in the cold, where little evaporates)
+    let pe = at(&g.p_eff);
     // facing north (the ground rises to the south): shaded, so moister (design: north faces
     // keep trees)
     let north = (s.ey * 2.0).clamp(-0.6, 0.6);
@@ -425,8 +427,12 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     // apart from their context). Wide lobes (about 1.6 km) move the limit itself, so the two
     // covers interfinger along it.
     let t_flat = t0 - 6.5 * (s.e - at(&g.t_at));
-    let zonal = (350.0 + 28.0 * t_flat.max(0.0) - p) / 120.0
-        + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5);
+    let need = if g.version >= 8 {
+        super::climate::forest_rain(t_flat)
+    } else {
+        350.0 + 28.0 * t_flat.max(0.0)
+    };
+    let zonal = (need - p) / 120.0 + 1.2 * (fbm(x / 1.6, y / 1.6, sd + 771.0, 3) - 0.5);
     let local = -1.6 * north + 1.4 * (fbm(x / 0.35, y / 0.35, sd + 714.0, 4) - 0.5);
     let dry0 = zonal + local * (1.0 - 0.6 * smoothc(0.6, 2.0, zonal.abs()));
     // in dry or cold country only streams of some size keep green banks (user, 7 Dec: the
@@ -445,7 +451,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let p_need = 550.0 + 300.0 * hot * smoothc(1600.0, 1100.0, p);
     let marsh_m = ((0.05 - s.slope) / 0.012)
         .min(
-            ((p - p_need + 250.0 * f64::from(u8::from(near_w))) / 100.0).max(if t < 3.0 {
+            ((pe - p_need + 250.0 * f64::from(u8::from(near_w))) / 100.0).max(if t < 3.0 {
                 (p - 300.0) / 100.0
             } else {
                 -1.0
@@ -597,13 +603,13 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         if t0 < 4.0 { G_BOG } else { G_MARSH }
     } else if beach_m > 0.0 {
         G_BEACH
-    } else if s.table && (desert_m > 0.0 || p < 750.0) {
+    } else if s.table && (desert_m > 0.0 || pe < 750.0) {
         // a dry table top is bare rock with stony patches; its hollows hold the country's own
         // ground (user, 17 Dec): blown sand only where the country around is sand, else soil
         // patches that carry its plants, more of them with more rain (user, 14 Dec)
         // (user, 17 Dec: the wetter the climate, the less bare rock)
         let w = desert_m.min(1.0);
-        let soil = 0.38 + 0.34 * smoothc(120.0, 520.0, p);
+        let soil = 0.38 + 0.34 * smoothc(120.0, 520.0, pe);
         let f = fbm(x / 0.18, y / 0.18, sd + 2972.0, 3);
         if desert_m > 0.0 && f < 0.3 + 0.14 * w {
             G_SAND
@@ -630,7 +636,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         G_SOIL
     };
     // a dry table top is bare: the wind strips it (review E3, user: rocky)
-    if s.table && matches!(ground, G_ROCK | G_BOULDERS | G_SAND) && p < 350.0 {
+    if s.table && matches!(ground, G_ROCK | G_BOULDERS | G_SAND) && pe < 350.0 {
         return Cover::bare(ground);
     }
     // a scree cone is bare stones, but for patches where it has come to rest
@@ -861,7 +867,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         let z = fbm(x / 0.1, y / 0.1, sd + 2012.0, 2);
         if kf > 0.6 && z > 0.45 {
             let ty = &veg_types()[V_FOREST as usize];
-            let d = 0.2 + 0.4 * smoothc(0.6, 1.0, kf) * smoothc(250.0, 800.0, p);
+            let d = 0.2 + 0.4 * smoothc(0.6, 1.0, kf) * smoothc(250.0, 800.0, pe);
             return Cover {
                 ground: G_SOIL,
                 veg: V_FOREST,
@@ -910,7 +916,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
     let for_m = if glade_m > 0.0 { -0.3 } else { for_m };
     if for_m > 0.0 || (marsh_m > 0.0 && for_m > -0.5 && t > 16.0 && p > 1400.0) {
         // density falls towards the edge: the outer belt is open woodland
-        let d0 = ((p - 250.0) / 750.0).clamp(0.3, 1.0)
+        let d0 = ((pe - 250.0) / 750.0).clamp(0.3, 1.0)
             * (0.75 + 0.5 * fbm(x / 0.3, y / 0.3, sd + 712.0, 3));
         let d = (d0 * (0.45 + 0.55 * smoothc(0.0, 2.5, for_m))).clamp(0.0, 1.0);
         // an alluvial fan's gravel holds open woodland (C5 review, 12 Dec: fans did not show

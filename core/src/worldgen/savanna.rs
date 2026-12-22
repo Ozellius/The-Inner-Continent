@@ -68,7 +68,7 @@ pub fn waterholes(
         let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
         (
             super::cover::lin(&g.t, g.n, fx, fy),
-            super::cover::lin(&g.p, g.n, fx, fy),
+            super::cover::lin(&g.p_eff, g.n, fx, fy),
         )
     };
     // candidates by lattice square: (distance to its point, x, y, direction x, y)

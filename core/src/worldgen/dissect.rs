@@ -57,7 +57,7 @@ pub fn at(lf: &Landforms, g: &Global, x: f64, y: f64, rock: u8, sd: f64) -> f64 
     let a = atan2(ey, ex);
     let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
     let jungle = smoothc(18.0, 22.0, cubic(&g.t, n, fx, fy))
-        * smoothc(1300.0, 1800.0, cubic(&g.p, n, fx, fy));
+        * smoothc(1300.0, 1800.0, cubic(&g.p_eff, n, fx, fy));
     let (wx, wy) = (
         x + 0.06 * (fbm(x / 0.5, y / 0.5, sd + SEED + 1.0, 2) - 0.5),
         y + 0.06 * (fbm(x / 0.5, y / 0.5, sd + SEED + 4.0, 2) - 0.5),

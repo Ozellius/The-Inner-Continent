@@ -53,6 +53,11 @@ pub struct Global {
     pub lake: Vec<u8>,
     /// Yearly rain, mm.
     pub p: Vec<f32>,
+    /// The rain as the ground feels it, mm (`climate::effective_rain`, generator v8): what
+    /// every rule that asks how dry or wet a place is reads. Before v8, the rain itself.
+    pub p_eff: Vec<f32>,
+    /// The generator version of the world.
+    pub version: u32,
     /// Mean temperature, °C, at the height `t_at` (the world sheet's ground there).
     pub t: Vec<f32>,
     /// The height the temperature `t` holds at, km: the sheet's ground, smooth between its
@@ -251,7 +256,7 @@ pub fn perm_need(lith: u8, p: f64, t: f64) -> f64 {
 
 /// Yearly runoff, metres: the rain that does not evaporate.
 pub(super) fn runoff_m(p_mm: f64, t: f64) -> f64 {
-    let pet = (300.0 + 35.0 * t).max(300.0);
+    let pet = super::climate::evaporation(t);
     (p_mm - 0.7 * pet).max(0.05 * p_mm) / 1000.0
 }
 
@@ -689,6 +694,15 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
 
+    let p_eff: Vec<f32> = if w.version >= 8 {
+        let eff = super::climate::effective_rain;
+        p.iter()
+            .zip(&t)
+            .map(|(&p, &t)| eff(f64::from(p), f64::from(t)) as f32)
+            .collect()
+    } else {
+        p.clone()
+    };
     tm.tick("sheet read and relief");
     // rock contacts follow the ground (geology model, user 6 Dec): where soft basin beds meet a
     // harder rock within about 800 m, the harder rock holds the high ground and the soft beds
@@ -802,7 +816,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // folded limestone (2c-4i, user 10 Dec: the folding came before the rivers): the folds
     // raise the ground and the bed caps it before the erosion; the bed resists, the marl wears
     let folds = super::midmtn::build(
-        &mut e, &sea, &mut lith, &lake_hint, &p, &t, &t_at, n, gk, sd,
+        &mut e, &sea, &mut lith, &lake_hint, &p_eff, &t, &t_at, n, gk, sd,
     );
     // mountain edges (G7, user 22 Dec): what a range leaves around it
     let foot = (w.version >= 7).then(|| {
@@ -918,7 +932,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // lakes
     let fz = priority_flood(&e, &sea, n);
     let flooded: Vec<bool> = (0..nn).map(|k| sea[k] == 0 && fz[k] > e[k]).collect();
-    let mut lake = v2::find_lakes(&mut e, &fz, &sea, &p, n);
+    let mut lake = v2::find_lakes(&mut e, &fz, &sea, &p_eff, n);
     // a lake also covers its shallow edges and shoals (flooded cells under 4 m) joined to it
     let mut stack: Vec<usize> = (0..nn).filter(|&k| lake[k] != 0).collect();
     while let Some(k) = stack.pop() {
@@ -983,7 +997,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
                     cells.iter().map(|&k| f64::from(v[k])).sum::<f64>() / cells.len() as f64
                 };
                 let dried =
-                    mean(&p) < super::detail::PAN_RAIN && mean(&t) >= super::detail::PAN_WARM;
+                    mean(&p_eff) < super::detail::PAN_RAIN && mean(&t) >= super::detail::PAN_WARM;
                 for k in cells {
                     lake_level[k] = level;
                     lake_dry[k] = u8::from(dried);
@@ -997,7 +1011,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             e[k] = fz[k];
         }
     }
-    basin_floors(&mut e, &sea, &lake, &p, n, gk, sd);
+    basin_floors(&mut e, &sea, &lake, &p_eff, n, gk, sd);
 
     tm.tick("lakes");
     // drainage: receivers on the filled surface, area and discharge summed downhill
@@ -1131,13 +1145,15 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     // on limestone, + 1.6 × dryness; `perm_need`). Flow only grows downstream (user, 4 Dec): no bed losses,
     // and a stream that runs all year never turns intermittent further down.
     let mut flow: Vec<f32> = (0..nn)
-        .map(|k| (f64::from(q[k]) / perm_need(lith[k], f64::from(p[k]), f64::from(t[k]))) as f32)
+        .map(|k| {
+            (f64::from(q[k]) / perm_need(lith[k], f64::from(p_eff[k]), f64::from(t[k]))) as f32
+        })
         .collect();
     for &k in &order {
         let d = down[k];
         if sea[k] == 0 && d >= 0 {
             let d = d as usize;
-            flow[d] = flow[d].max(carried(flow[k], q[d], p[d], gk));
+            flow[d] = flow[d].max(carried(flow[k], q[d], p_eff[d], gk));
         }
     }
     let lake_soft: Vec<f32> = {
@@ -1231,6 +1247,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         lith,
         lake,
         p,
+        p_eff,
+        version: w.version,
         t,
         t_at,
         relief: relief3,

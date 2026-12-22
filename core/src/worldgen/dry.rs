@@ -230,7 +230,11 @@ impl Dry {
 /// wet one: a deep V, forested slopes, few cliff bands), from the rain, mm.
 pub fn canyon_wet(g: &Global, x: f64, y: f64) -> f64 {
     let gk = g.m / 1000.0;
-    smoothc(450.0, 750.0, cubic(&g.p, g.n, x / gk - 0.5, y / gk - 0.5))
+    smoothc(
+        450.0,
+        750.0,
+        cubic(&g.p_eff, g.n, x / gk - 0.5, y / gk - 0.5),
+    )
 }
 
 pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
@@ -239,7 +243,7 @@ pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
     // rain read smoothly and the rock from the geology model (shares over about 300 m), so
     // the strength never steps at the 100 m cells
-    let p = cubic(&g.p, n, fx, fy);
+    let p = cubic(&g.p_eff, n, fx, fy);
     let dry = smoothc(520.0, 320.0, p);
     if dry <= 0.0 {
         return 0.0;
@@ -276,7 +280,7 @@ pub fn badland_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     let n = g.n;
     // rain read smoothly; soft beds, and no volcanic apron or till over them, from the geology
     // model (user, 6 Dec: badlands under a volcano were not geologically coherent)
-    let p = cubic(&g.p, n, x / gk - 0.5, y / gk - 0.5);
+    let p = cubic(&g.p_eff, n, x / gk - 0.5, y / gk - 0.5);
     let dry = smoothc(700.0, 350.0, p);
     if dry <= 0.0 {
         return 0.0;
@@ -745,7 +749,12 @@ pub fn build(g: &Global, sd: f64) -> Dry {
     let rain: Vec<f32> = (0..nn)
         .map(|k| if g.sea[k] == 0 { g.p[k] } else { 0.0 })
         .collect();
-    let (land, rain) = (blur(&landf), blur(&rain));
+    // the rain as the ground feels it (`Global::p_eff`) for the dune fields and the mesas; the
+    // sand's own limit already falls with the warmth and reads the rain itself
+    let felt: Vec<f32> = (0..nn)
+        .map(|k| if g.sea[k] == 0 { g.p_eff[k] } else { 0.0 })
+        .collect();
+    let (land, rain, felt) = (blur(&landf), blur(&rain), blur(&felt));
     // the ground's mean temperature (the sheet's, 6.5 °C per km above its ground)
     let temp: Vec<f32> = (0..nn)
         .map(|k| {
@@ -807,7 +816,7 @@ pub fn build(g: &Global, sd: f64) -> Dry {
         if l < 0.05 {
             continue;
         }
-        let p = f64::from(rain[k]) / l;
+        let p = f64::from(felt[k]) / l;
         let sh = (f64::from(so[k]) + 0.4 * f64::from(li[k]) + 0.2 * f64::from(cr[k])) / l;
         // dune climate (user, 20 Dec; values Proposed): sand seas want warm, broad low ground.
         // Warmth: full from about 15 °C, half at 8 °C, none at 0 °C, but for a rare cold field
@@ -836,7 +845,7 @@ pub fn build(g: &Global, sd: f64) -> Dry {
         let shelter = smoothc(0.03, 0.25, below);
         let wind = (base + 0.2 * open - 0.35 * shelter - 0.1).clamp(0.0, 1.0);
         let desert_p = (10.0 * tc + 70.0).max(50.0);
-        let dry = smoothc(1.4, 0.5, p / desert_p);
+        let dry = smoothc(1.4, 0.5, f64::from(rain[k]) / l / desert_p);
         d.mob[k] = (wind * dry * (0.5 + 0.5 * warm)).clamp(0.0, 1.0) as f32;
         // mesas (Atlas ~3195): mesaK = (soft + limestone) × smooth(600, 300, rain) ×
         // smooth(80, 250, relief m), on above 0.08; beds every relief / 4, 25 to 90 m
