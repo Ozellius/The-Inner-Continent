@@ -27,7 +27,7 @@ interface KindStyle {
 const KINDS: KindStyle[] = [
   { kind: "summit", name: "Summits", colour: 0x5a3416, shape: "triangle", on: true },
   { kind: "col", name: "Cols", colour: 0xc8642a, shape: "diamond", on: false },
-  { kind: "ridge", name: "Ridges", colour: 0x7b3fa6, shape: "line", on: true },
+  { kind: "ridge", name: "Ridges", colour: 0x4a3f36, shape: "line", on: true },
   { kind: "crag", name: "Crags", colour: 0xc0182a, shape: "square", on: true },
   { kind: "way", name: "Climbing ways", colour: 0xe0506a, shape: "dot", on: false },
   { kind: "fall", name: "Falls", colour: 0x1f5fbf, shape: "dot", on: true },
@@ -255,7 +255,14 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
             g.moveTo(seg[0][0], seg[0][1]);
             for (const q of seg.slice(1)) g.lineTo(q[0], q[1]);
           }
-          g.stroke({ width: (k.kind === "ridge" ? 3 : k.kind === "canyon" || k.kind === "gorge" ? 4 : k.kind === "animal trail" ? 1.2 : 2.5) / zoom, color: k.colour });
+          g.stroke({ width: (k.kind === "ridge" ? 1.8 : k.kind === "canyon" || k.kind === "gorge" ? 4 : k.kind === "animal trail" ? 1.2 : 2.5) / zoom, color: k.colour });
+          // a ridge's two ends, A and B (R9)
+          if (k.kind === "ridge" && p.m) {
+            for (const e of ["a", "b"]) {
+              const [ex, ey] = [p.m[`${e}_x`], p.m[`${e}_y`]];
+              if (ex !== undefined && ey !== undefined) g.circle(ex, ey, 3.2 / zoom).fill(0xffffff).stroke({ width: 1.2 / zoom, color: k.colour });
+            }
+          }
           continue;
         }
         if (k.track && p.line) {

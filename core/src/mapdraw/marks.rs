@@ -760,9 +760,96 @@ impl D<'_> {
         tk.at("landforms, pinnacles");
         self.rock(pic);
         tk.at("rock and cliffs");
+        self.ridges(pic);
         self.waters(pic);
         tk.at("water, places");
         let _ = (mpx, n);
+    }
+
+    /// The landmark ridges (design R9): the crest as a dark line on a thin pale edge, with
+    /// hachures down both faces, longer on the higher face, heavier on the shaded side.
+    fn ridges(&self, pic: &mut Pic) {
+        let (sc, km_px, pf) = (self.sc, self.km_px, self.px as f64);
+        let crest: Rgb = [74.0, 63.0, 54.0];
+        let paper: Rgb = [247.0, 244.0, 236.0];
+        for l in &self.cv.ridges {
+            let mut q: Vec<[f64; 2]> = l.iter().map(|p| [self.ptx(p[0]), self.pty(p[1])]).collect();
+            if q.len() < 2
+                || q.iter()
+                    .all(|p| p[0] < -20.0 || p[1] < -20.0 || p[0] > pf + 20.0 || p[1] > pf + 20.0)
+            {
+                continue;
+            }
+            // the cells' steps evened out (the ends stay), then rounded off
+            for _ in 0..4 {
+                let p = q.clone();
+                for i in 1..q.len() - 1 {
+                    for c in 0..2 {
+                        q[i][c] = 0.25 * p[i - 1][c] + 0.5 * p[i][c] + 0.25 * p[i + 1][c];
+                    }
+                }
+            }
+            for _ in 0..3 {
+                let mut o = vec![q[0]];
+                for w in q.windows(2) {
+                    for t in [0.25, 0.75] {
+                        o.push([
+                            w[0][0] + (w[1][0] - w[0][0]) * t,
+                            w[0][1] + (w[1][1] - w[0][1]) * t,
+                        ]);
+                    }
+                }
+                o.push(q[q.len() - 1]);
+                q = o;
+            }
+            // the hachures first, the line over them
+            let (mut acc, step) = (0.0, 3.0 * sc);
+            for (i, w) in q.windows(2).enumerate() {
+                let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+                let d = js::hypot(dx, dy);
+                acc += d;
+                if d < 1e-6 || acc < step {
+                    continue;
+                }
+                acc = 0.0;
+                let [x, y] = w[1];
+                let h = self.hp(x, y);
+                // the crest's direction read over a few steps, so the strokes stay parallel
+                let (a, b) = (q[i.saturating_sub(6)], q[(i + 7).min(q.len() - 1)]);
+                let (ux, uy) = (b[0] - a[0], b[1] - a[1]);
+                let u = js::hypot(ux, uy).max(1e-6);
+                for side in [1.0, -1.0] {
+                    let (nx, ny) = (-uy / u * side, ux / u * side);
+                    // the face: how far the ground falls over 80 m
+                    let r = 0.08 / km_px;
+                    let fall = (h - self.hp(x + nx * r, y + ny * r)) * 1000.0;
+                    if fall < 12.0 {
+                        continue;
+                    }
+                    let k = hash(i as f64, side, 577.0);
+                    let len = (1.6 + 3.2 * (fall / 80.0).min(1.0) + 1.2 * k) * sc;
+                    // light from the north-west: the face turned away from it is heavier
+                    let shade = if nx + ny > 0.0 { 0.85 } else { 0.55 };
+                    pic.line(x, y, x + nx * len, y + ny * len, crest, shade);
+                }
+            }
+            for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                for w in q.windows(2) {
+                    let (ox, oy) = (dx * sc, dy * sc);
+                    pic.line(
+                        w[0][0] + ox,
+                        w[0][1] + oy,
+                        w[1][0] + ox,
+                        w[1][1] + oy,
+                        paper,
+                        0.28,
+                    );
+                }
+            }
+            for w in q.windows(2) {
+                pic.line(w[0][0], w[0][1], w[1][0], w[1][1], crest, 0.9);
+            }
+        }
     }
 
     /// Rock hatching, stones, cliffs and talus (the survey way and the IGN way).

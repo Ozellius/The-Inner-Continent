@@ -67,6 +67,8 @@ pub struct Cover {
     pub geom: Vec<(String, f64, f64, f64)>,
     pub geol: Vec<Vec<[f64; 2]>>,
     pub daml: Vec<Vec<[f64; 2]>>,
+    /// The crests of the land index's ridges (R9).
+    pub ridges: Vec<Vec<[f64; 2]>>,
     pub spl: Option<Spl>,
     pub strike: Option<Vec<f32>>,
     pub rivers: Vec<Vec<RPoint>>,
@@ -175,6 +177,7 @@ impl Cover {
             geom: self.geom.clone(),
             geol: self.geol.clone(),
             daml: self.daml.clone(),
+            ridges: self.ridges.clone(),
             spl: self.spl.clone(),
             strike: gf(&self.strike),
             rivers: self.rivers.clone(),
@@ -248,6 +251,7 @@ impl Cover {
             geom: Vec::new(),
             geol: Vec::new(),
             daml: Vec::new(),
+            ridges: Vec::new(),
             spl: None,
             strike: opt("strike.f32").map(|b| f32s(&b)),
             rivers: Vec::new(),
@@ -336,6 +340,12 @@ impl Cover {
                     .unwrap_or_default()
             };
             let m = |p: &Value, k: &str| p["m"].get(k).and_then(Value::as_f64);
+            for p in places.iter().filter(|p| p["kind"] == "ridge") {
+                for seg in lines(p) {
+                    c.ridges
+                        .push(seg.iter().map(|q| [q[0] - x0, q[1] - y0]).collect());
+                }
+            }
             // geothermal fields (slice 3): the field's ground per cell, elements, warm stream
             let mut geo = vec![0u8; n * n];
             for p in places.iter().filter(|p| p["kind"] == "geothermal") {
