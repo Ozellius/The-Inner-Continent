@@ -387,6 +387,37 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       app.exit(0);
       return;
     }
+    // --shot-wheel (with --shot-paper): the wheel zooms about the pointer, so the place under it
+    // stays there (user, 22 Dec: the map jumped away); two points off the middle, in and out
+    if (process.argv.includes("--shot-wheel")) {
+      const size = win.getContentBounds();
+      const under = async (x: number, y: number) => {
+        win.webContents.sendInputEvent({ type: "mouseMove", x: x + 1, y });
+        win.webContents.sendInputEvent({ type: "mouseMove", x, y });
+        await new Promise((r) => setTimeout(r, 150));
+        const s: unknown = await js("document.querySelector('.paper-where').textContent + ' | ' + document.querySelector('.paper-layer').style.transform");
+        return { text: String(s), x: parseFloat(String(s)), y: parseFloat(String(s).split("east, ")[1] ?? "") };
+      };
+      let bad = 0;
+      for (const [fx, fy] of [[0.4, 0.35], [0.62, 0.7]]) {
+        const [x, y] = [Math.round(size.width * fx), Math.round(size.height * fy)];
+        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))");
+        for (const up of [1, 1, 1, 1, -1, -1]) {
+          const a = await under(x, y);
+          win.webContents.sendInputEvent({ type: "mouseWheel", x, y, deltaX: 0, deltaY: 120 * up });
+          await new Promise((r) => setTimeout(r, 150));
+          const b = await under(x, y);
+          const off = Math.hypot(a.x - b.x, a.y - b.y);
+          if (!(off < 0.15) || a.text.split("|")[1] === b.text.split("|")[1]) {
+            bad++;
+            console.log(`wheel: from ${a.text} to ${b.text}`);
+          }
+        }
+      }
+      console.log(bad ? `wheel test: FAILED, ${bad} of 12 steps` : "wheel test: the place under the pointer stays, 12 steps");
+      app.exit(bad ? 1 : 0);
+      return;
+    }
     // --shot-record=<n> or --shot-record=<name start>, e.g. "longest canyon"
     const recArg = argValue("shot-record");
     const rec = Number(recArg);

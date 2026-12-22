@@ -85,7 +85,9 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
 
   port.addEventListener("wheel", (ev) => {
     ev.preventDefault();
-    zoomAt(ev.deltaY < 0 ? 1.25 : 0.8, ev.offsetX, ev.offsetY);
+    // (from the window's corner: offsetX would count from the map picture under the pointer)
+    const r = port.getBoundingClientRect();
+    zoomAt(ev.deltaY < 0 ? 1.25 : 0.8, ev.clientX - r.left, ev.clientY - r.top);
   });
   let drag: { x: number; y: number } | null = null;
   port.addEventListener("pointerdown", (ev) => {
