@@ -1,10 +1,12 @@
 // The bridge between the game page and the shell: the only calls the page can make. The page
 // has no Node access (context isolation, sandbox); each call goes to a handler in main.ts.
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 contextBridge.exposeInMainWorld("game", {
   /** Leaves the game. */
   quit: (): Promise<void> => ipcRenderer.invoke("app:quit"),
+  /** The interface size (Settings): 1 is 100 %. */
+  zoom: (factor: number): void => webFrame.setZoomFactor(Math.min(2, Math.max(0.5, Number(factor) || 1))),
   /** The sandbox's test worlds (target/sandbox, written by tools/sandbox/build.py). */
   worlds: (): Promise<unknown> => ipcRenderer.invoke("sandbox:worlds"),
   /** One world: its land index and its overview picture (a data URL). */

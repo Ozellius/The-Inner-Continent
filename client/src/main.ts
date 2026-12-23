@@ -10,14 +10,21 @@ import "@fontsource/ibm-plex-mono/600.css";
 import "@fontsource/eb-garamond/400.css";
 import "@fontsource/eb-garamond/600.css";
 import "./style.css";
+import "./look.css";
 import "./api";
 import { showMenu } from "./menu";
 import { showSandbox } from "./sandbox";
+import { loadSettings } from "./settings";
 
 async function start(): Promise<void> {
+  loadSettings();
   const app = new Application();
-  // Paper colour of the topo map, as the page background.
   await app.init({ backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: window.devicePixelRatio });
+  // the interface size (Settings) changes how many screen pixels a page pixel has: the map is
+  // drawn again at the new one, so it stays sharp
+  window.addEventListener("resize", () => {
+    if (app.renderer.resolution !== window.devicePixelRatio) app.renderer.resize(app.screen.width, app.screen.height, window.devicePixelRatio);
+  });
   const root = document.getElementById("game") as HTMLElement;
   let leave: () => void = () => {};
   const menu = () => {

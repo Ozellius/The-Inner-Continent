@@ -321,9 +321,9 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
   };
 
   const root = el("div", "gen");
-  const left = el("section", "gen-form");
-  const mid = el("section", "gen-preview");
-  const right = el("section", "gen-queue");
+  const left = el("section", "well gen-form");
+  const mid = el("section", "well gen-preview");
+  const right = el("section", "well gen-queue");
   root.append(left, mid, right);
   box.append(root);
 
@@ -636,8 +636,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     const Q = 110; // half the square
     const RW = 166; // the wind ring
     const s = svg("svg", { viewBox: `0 0 ${V} ${V}`, width: 470, height: 470, "aria-label": "Sea sides and winds" });
-    s.append(svg("circle", { cx: C, cy: C, r: RW, fill: "none", stroke: "#b8ad8c", "stroke-dasharray": "3 4" }));
-    s.append(svg("rect", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, fill: "#e6dfca", stroke: "#8a8578" }));
+    s.append(svg("circle", { cx: C, cy: C, r: RW, fill: "none", stroke: "var(--dim)", "stroke-dasharray": "3 4" }));
+    s.append(svg("rect", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, fill: "var(--raised)", stroke: "var(--dim)" }));
     widgetImg = svg("image", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, preserveAspectRatio: "none", style: "image-rendering: pixelated" });
     if (current?.image) widgetImg.setAttribute("href", current.image);
     s.append(widgetImg);
@@ -658,7 +658,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         y,
         width: w,
         height: h,
-        fill: on ? "#5a8cbe" : blocked ? "#e2dccb" : "#c9bc93",
+        fill: on ? "#5a8cbe" : "#c9bc93",
         class: `sea-edge${blocked ? " blocked" : ""}`,
         tabindex: form.rnd.sea || blocked ? -1 : 0,
         role: "checkbox",
@@ -690,6 +690,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       });
       s.append(r);
       const lab = svg("text", { x: x + w / 2, y: y + h / 2 + 3.5, "text-anchor": "middle", class: "sea-lab" });
+      // along the side it names
+      if (h > w) lab.setAttribute("transform", `rotate(-90 ${x + w / 2} ${y + h / 2})`);
       lab.textContent = on ? "sea" : "land";
       s.append(lab);
     }
@@ -722,8 +724,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         cy: y,
         r: i % 4 === 0 ? 7 : 5.5,
         class: "wind-dot",
-        fill: used >= 0 ? WIND_COLOURS[used] : "#fff",
-        stroke: "#6d6455",
+        fill: used >= 0 ? WIND_COLOURS[used] : "var(--raised)",
+        stroke: "var(--text)",
         tabindex: locked ? -1 : 0,
       });
       const t = svg("title");

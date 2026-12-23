@@ -24,7 +24,7 @@ export interface PaperView {
 export function openPaper(host: HTMLElement, code: string, label: string, km: number, places: Place[], onClose: () => void): PaperView {
   const box = el("div", "paper");
   const top = el("div", "paper-top");
-  const title = el("span", "paper-title", `Paper map: ${label}`);
+  const title = el("span", "key-ink paper-title", `Paper map: ${label}`);
   const fitBtn = el("button", "small");
   fitBtn.type = "button";
   fitBtn.append(el("span", "key", "F"), " Whole map");
@@ -35,12 +35,12 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   const port = el("div", "paper-port");
   const layer = el("div", "paper-layer");
   port.append(layer);
-  const scale = el("div", "paper-scale");
+  const scale = el("div", "well paper-scale");
   const bar = el("div", "paper-bar");
   const barText = el("span");
   scale.append(bar, barText);
-  const where = el("div", "paper-where");
-  const wait = el("div", "paper-wait");
+  const where = el("div", "well paper-where");
+  const wait = el("div", "well paper-wait");
   box.append(top, port, scale, where, wait);
   host.append(box);
 
@@ -62,9 +62,14 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
     bar.style.width = `${L / kmPx}px`;
     barText.textContent = L >= 1 ? `${L} km` : `${L * 1000} m`;
   };
+  /** The map's part of the screen, inside its border. */
+  const area = () => {
+    const r = port.getBoundingClientRect();
+    return { left: r.left + port.clientLeft, top: r.top + port.clientTop, width: port.clientWidth, height: port.clientHeight };
+  };
   const fit = () => {
     if (!paper) return;
-    const r = port.getBoundingClientRect();
+    const r = area();
     zoom = (0.95 * Math.min(r.width, r.height)) / paper.px;
     ox = -(r.width / zoom - paper.px) / 2;
     oy = -(r.height / zoom - paper.px) / 2;
@@ -72,7 +77,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   };
   const zoomAt = (f: number, sx: number, sy: number) => {
     if (!paper) return;
-    const r = port.getBoundingClientRect();
+    const r = area();
     const min = (0.5 * Math.min(r.width, r.height)) / paper.px;
     const nz = Math.min(8, Math.max(min, zoom * f));
     const [mx, my] = [sx / zoom + ox, sy / zoom + oy];
@@ -86,7 +91,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   port.addEventListener("wheel", (ev) => {
     ev.preventDefault();
     // (from the window's corner: offsetX would count from the map picture under the pointer)
-    const r = port.getBoundingClientRect();
+    const r = area();
     zoomAt(ev.deltaY < 0 ? 1.25 : 0.8, ev.clientX - r.left, ev.clientY - r.top);
   });
   let drag: { x: number; y: number } | null = null;
@@ -95,7 +100,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
     drag = { x: ev.clientX, y: ev.clientY };
   });
   port.addEventListener("pointermove", (ev) => {
-    const r = port.getBoundingClientRect();
+    const r = area();
     const [mx, my] = [(ev.clientX - r.left) / zoom + ox, (ev.clientY - r.top) / zoom + oy];
     if (paper && mx >= 0 && my >= 0 && mx < paper.px && my < paper.px) where.textContent = `${((mx * MPP) / 1000).toFixed(2)} km east, ${((my * MPP) / 1000).toFixed(2)} km south`;
     else where.textContent = "";
@@ -184,10 +189,10 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
       if (ev.key === "Escape") close();
       else if (ev.key.toUpperCase() === "F") fit();
       else if (ev.key === "+" || ev.key === "=") {
-        const r = port.getBoundingClientRect();
+        const r = area();
         zoomAt(1.25, r.width / 2, r.height / 2);
       } else if (ev.key === "-") {
-        const r = port.getBoundingClientRect();
+        const r = area();
         zoomAt(0.8, r.width / 2, r.height / 2);
       } else if (ev.key.startsWith("Arrow")) {
         const d = 120 / zoom;

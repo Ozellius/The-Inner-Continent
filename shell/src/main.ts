@@ -226,7 +226,7 @@ function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    backgroundColor: "#f3eedf",
+    backgroundColor: "#1b201c",
     title: "The Inner Continent",
     webPreferences: {
       contextIsolation: true,
@@ -235,6 +235,9 @@ function createWindow(): BrowserWindow {
       preload: path.join(__dirname, "preload.js"),
       // a picture for a review is drawn off-screen (Windows may refuse to capture the window)
       offscreen: HIDDEN,
+      // checks and review pictures start from the default settings and never touch the player's
+      // (a session kept in memory only)
+      ...(HIDDEN ? { partition: "check" } : {}),
     },
     show: !HIDDEN,
   });
@@ -275,12 +278,100 @@ async function runSmokeTest(win: BrowserWindow): Promise<void> {
 // draws that place's 20 m map; --shot-hover-ridge then shows a ridge's path.
 const argValue = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 
+/** Loads the page again and waits for the client (the page itself may not navigate, so its own
+ * location.reload() does nothing). */
+async function reloadPage(win: BrowserWindow): Promise<void> {
+  const loaded = new Promise<void>((r) => win.webContents.once("did-finish-load", () => r()));
+  win.webContents.reload();
+  await loaded;
+  for (let i = 0; i < 100; i++) {
+    if ((await win.webContents.executeJavaScript("window.gameStatus").catch(() => undefined)) === "ready") break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+// --shot-settings-check (with --shot): works the settings window with real key and mouse events
+// and prints what fails: opening, colours, size, keyboard, keeping, defaults, closing.
+async function checkSettings(win: BrowserWindow): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms = 200) => new Promise((r) => setTimeout(r, ms));
+  const key = async (keyCode: string) => {
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+    if (keyCode.length === 1) win.webContents.sendInputEvent({ type: "char", keyCode });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+    await pause();
+  };
+  const click = async (sel: string) => {
+    const at = (await js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2]; })()`)) as [number, number];
+    const f = win.webContents.getZoomFactor();
+    const p = { x: Math.round(at[0] * f), y: Math.round(at[1] * f), button: "left" as const, clickCount: 1 };
+    win.webContents.sendInputEvent({ type: "mouseDown", ...p });
+    win.webContents.sendInputEvent({ type: "mouseUp", ...p });
+    await pause();
+  };
+  const css = (name: string) => js(`document.documentElement.style.getPropertyValue('--${name}')`);
+  const open = () => js("document.querySelector('.settings') !== null");
+  let bad = 0;
+  const check = (what: string, ok: boolean) => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}`);
+  };
+  win.webContents.focus();
+  const [gold, casing] = [await css("text"), await css("box")];
+  await key("s");
+  check("S opens the settings", (await open()) === true);
+  await click("[data-set=text] button:nth-child(5)");
+  check("a text colour applies", (await css("text")) === "#86dfe4" && gold === "#f7cf46");
+  await click("[data-set=border] button:nth-child(4)");
+  check("a border colour redraws the casing", (await css("box")) !== casing);
+  await click("[data-set=tape] button:nth-child(7)");
+  check("a dark label takes light letters", (await css("tape-ink")) === "#f7f4ea");
+  await js("(() => { const i = document.querySelector('[data-set=text] input'); i.value = '#202020'; i.dispatchEvent(new Event('change')); })()");
+  check("a text colour too dark is made lighter", (await css("text")) !== "#202020");
+  await js("document.querySelector('input.size').focus()");
+  for (let i = 0; i < 2; i++) await key("Right");
+  check("the arrow keys change the size by 5 %", Math.abs(win.webContents.getZoomFactor() - 1.1) < 0.001);
+  for (let i = 0; i < 6; i++) await key("Right");
+  check("the size stops at 130 %", Math.abs(win.webContents.getZoomFactor() - 1.3) < 0.001);
+  const inside = await js("(() => { const r = document.querySelector('.settings').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()");
+  check("the window fits at 130 %", inside === true);
+  await key("x");
+  check("the keys of the screen behind are held", (await open()) === true && (await js("document.querySelector('.menu') !== null")) === true);
+  await key("Escape");
+  check("Escape closes them", (await open()) === false && (await js("document.querySelector('.menu') !== null")) === true);
+  await js("window.beforeReload = true");
+  await reloadPage(win);
+  check("the page is loaded again", (await js("window.beforeReload === undefined && window.gameStatus === 'ready'")) === true);
+  check("the choices are kept", (await css("tape-ink")) === "#f7f4ea" && Math.abs(win.webContents.getZoomFactor() - 1.3) < 0.001);
+  await key("s");
+  await click(".set-foot button");
+  check("Default values brings the first look back", (await css("text")) === gold && (await css("box")) === casing && Math.abs(win.webContents.getZoomFactor() - 1) < 0.001);
+  await key("Escape");
+  await js("localStorage.setItem('settings', '{broken')");
+  await reloadPage(win);
+  check("broken settings give the defaults", (await js("window.gameStatus")) === "ready" && (await css("text")) === gold);
+  console.log(bad ? `settings check: FAILED, ${bad}` : "settings check: all passed");
+  return bad ? 1 : 0;
+}
+
 async function takeShot(win: BrowserWindow, file: string): Promise<void> {
   const js = (s: string) => win.webContents.executeJavaScript(s).catch(() => undefined);
   const wait = async (test: string) => {
     for (let i = 0; i < 240 && !(await js(test)); i++) await new Promise((r) => setTimeout(r, 250));
   };
   await wait("window.gameStatus === 'ready'");
+  if (process.argv.includes("--shot-settings-check")) {
+    app.exit(await checkSettings(win));
+    return;
+  }
+  // --shot-look=<name:value,...>: these settings first, e.g. tape:#2f6fae,size:130
+  const lookArg = argValue("shot-look");
+  if (lookArg) {
+    const look = Object.fromEntries(lookArg.split(",").map((p) => p.split(":")).map(([k, v]) => [k, k === "size" ? Number(v) : v]));
+    await js(`localStorage.setItem('settings', ${JSON.stringify(JSON.stringify(look))})`);
+    await reloadPage(win);
+  }
   if (process.argv.includes("--shot-sandbox")) {
     await js("document.querySelector('.menu-sandbox').click()");
     await wait("document.querySelector('.layers .layer') !== null");
@@ -391,6 +482,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
     // stays there (user, 22 Dec: the map jumped away); two points off the middle, in and out
     if (process.argv.includes("--shot-wheel")) {
       const size = win.getContentBounds();
+      console.log(`wheel test at ${Math.round(win.webContents.getZoomFactor() * 100)} %`);
       const under = async (x: number, y: number) => {
         win.webContents.sendInputEvent({ type: "mouseMove", x: x + 1, y });
         win.webContents.sendInputEvent({ type: "mouseMove", x, y });
@@ -432,6 +524,8 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       }
     }
   }
+  // --shot-settings: the settings window over the screen shown
+  if (process.argv.includes("--shot-settings")) await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 's' }))");
   await new Promise((r) => setTimeout(r, 1500));
   // --shot-hover-ridge: the pointer put on the first ridge found on the 20 m map or the paper
   // map, to show its path

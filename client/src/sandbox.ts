@@ -11,8 +11,10 @@
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { api, type Place, type World, type WorldInfo } from "./api";
 import { showGenerate } from "./generate";
+import { tape } from "./look";
 import { openPaper, type PaperView } from "./paper";
 import { ridgeHover } from "./ridges";
+import { openSettings } from "./settings";
 
 interface KindStyle {
   kind: string;
@@ -155,7 +157,11 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   menuBtn.type = "button";
   menuBtn.append(el("span", "key", "Esc"), " Menu");
   menuBtn.addEventListener("click", back);
-  bar.append(libTab, genTab, busy, el("span", "sb-gap"), menuBtn);
+  const setBtn = el("button", "small");
+  setBtn.type = "button";
+  setBtn.append(el("span", "key", "S"), " Settings");
+  setBtn.addEventListener("click", () => openSettings(root));
+  bar.append(libTab, genTab, busy, el("span", "sb-gap"), setBtn, menuBtn);
   const bodyBox = el("div", "sb-body");
   const page = el("div", "sandbox");
   const side = el("aside", "side");
@@ -167,9 +173,6 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   shell.append(bar, bodyBox);
   root.append(shell);
 
-  const head = el("div", "side-head");
-  const title = el("h2", undefined, "Sandbox");
-  head.append(title);
   const pick = el("select", "pick");
   pick.id = "sandbox-world";
   pick.setAttribute("aria-label", "World");
@@ -178,13 +181,25 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const layers = el("div", "layers");
   const records = el("div", "records");
   const card = el("div", "card");
-  card.hidden = true;
-  side.append(head, pick, about, layers, records, card);
+  // each part in its own box: a title on tape, a dark screen
+  const boxed = (title: string, ...parts: HTMLElement[]) => {
+    const b = el("section", "box");
+    const well = el("div", "well");
+    well.append(...parts);
+    b.append(tape(title), well);
+    side.append(b);
+    return b;
+  };
+  boxed("Sandbox", pick, about);
+  const cardBox = boxed("Place", card);
+  cardBox.hidden = true;
+  boxed("Layers", layers);
+  boxed("Records", records);
 
   mapBox.append(app.canvas);
   app.resizeTo = mapBox;
-  const scale = el("div", "scale");
-  const where = el("div", "where");
+  const scale = el("div", "well scale");
+  const where = el("div", "well where");
   const whole = el("button", "small whole");
   whole.type = "button";
   whole.append(el("span", "key", "F"), " Whole map");
@@ -198,7 +213,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     paperView = openPaper(bodyBox, world.code, world.label, world.km, world.index.places, () => (paperView = null));
   };
   paperBtn.addEventListener("click", showPaper);
-  const status = el("div", "status");
+  const status = el("div", "well status");
   const detail = el("div", "detail");
   detail.hidden = true;
   mapBox.append(scale, where, status, whole, paperBtn, detail);
@@ -393,7 +408,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const showPoint = (x: number, y: number) => {
     chosen = null;
     point = { x, y };
-    card.hidden = false;
+    cardBox.hidden = false;
     const t = el("h3", undefined, `Point ${x.toFixed(2)}, ${y.toFixed(2)} km`);
     card.replaceChildren(t, el("h4", undefined, `Places within ${NEAR_KM * 1000} m`), nearList(x, y, NEAR_KM), drawButton(x, y));
     drawMarks();
@@ -405,7 +420,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     // the point clicked on the map (the 20 m map is drawn around it), or none when the card
     // is opened from a list
     point = clicked;
-    card.hidden = !p;
+    cardBox.hidden = !p;
     if (p && world) {
       const style = KINDS.find((k) => k.kind === p.kind);
       const t = el("h3");
@@ -436,6 +451,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       }
       const at = point ?? { x: p.x, y: p.y };
       card.replaceChildren(t, why, rows, rulesBox(p.kind), links, el("h4", undefined, `Places within ${NEAR_KM * 1000} m`), nearList(p.x, p.y, NEAR_KM), drawButton(at.x, at.y));
+      cardBox.scrollIntoView({ block: "nearest" });
       if (centre) centreOn(p);
     }
     drawMarks();
@@ -452,7 +468,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       const img = el("img");
       img.src = d.image;
       img.alt = `20 m map, ${d.km} km across`;
-      const box = el("div", "detail-box");
+      const box = el("div", "box detail-box");
       const cap = el("div", "detail-cap");
       const close = el("button", "small");
       close.type = "button";
@@ -476,7 +492,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       probePin.hidden = true;
       // a scale bar of about a quarter of the picture
       const step = [0.1, 0.2, 0.25, 0.5, 1, 2].reduce((a, b) => (Math.abs(b - d.km / 4) < Math.abs(a - d.km / 4) ? b : a));
-      const sc = el("div", "scale pic-scale");
+      const sc = el("div", "well scale pic-scale");
       const bar = el("span", "bar");
       const size = () => (bar.style.width = `${(img.clientWidth * step) / d.km}px`);
       img.addEventListener("load", size);
@@ -492,7 +508,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       });
       img.addEventListener("pointerleave", ridge.clear);
       pic.append(img, ridge.layer, pin, probePin, sc, el("div", "grid-ref", gridRef(px, py, world.km)));
-      const probe = el("div", "probe");
+      const probe = el("div", "well probe");
       probe.append(el("p", "count", "Click the map: what the 20 m map holds there, and the places near it."));
       img.addEventListener("click", async (ev) => {
         const r = img.getBoundingClientRect();
@@ -578,7 +594,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     show(null);
     void fillAbout();
     // layers with their counts
-    layers.replaceChildren(el("h4", undefined, "Layers"));
+    layers.replaceChildren();
     for (const k of KINDS) {
       const n = world.index.places.filter((p) => p.kind === k.kind).length;
       const lab = el("label", "layer");
@@ -619,7 +635,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       layers.append(lab, key);
     }
     // the world's records
-    records.replaceChildren(el("h4", undefined, "Records"));
+    records.replaceChildren();
     for (const rc of world.index.records) {
       const b = el("button", "record");
       b.type = "button";
@@ -708,6 +724,10 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
         setTab("lib");
         return;
       }
+      if (!typing && ev.key.toUpperCase() === "S") {
+        openSettings(root);
+        return;
+      }
       if (gen.onKey(ev)) return;
       // Escape with nothing open in the tab: back to the library
       if (ev.key === "Escape") setTab("lib");
@@ -719,6 +739,10 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       return;
     }
     if (ev.key.toUpperCase() === "L") return;
+    if (ev.key.toUpperCase() === "S") {
+      openSettings(root);
+      return;
+    }
     if (ev.key === "Escape" && confirmDelete.on) {
       confirmDelete.on = false;
       void fillAbout();

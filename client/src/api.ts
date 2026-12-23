@@ -137,6 +137,8 @@ export interface Detail {
 
 interface GameApi {
   quit(): Promise<void>;
+  /** The interface size: 1 is 100 %. */
+  zoom(factor: number): void;
   worlds(): Promise<WorldInfo[]>;
   world(code: string): Promise<World>;
   detail(code: string, x0: number, y0: number, km: number): Promise<Detail>;

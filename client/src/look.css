@@ -1,0 +1,248 @@
+/* The parts of the interface's look (look.ts draws the textures and sets the colours):
+   .box     a box of moulded plastic with a thin raised border
+   .well    a dark screen sunk into a box
+   .key-btn a key in relief
+   .tape    the title of a box, on label tape */
+:root {
+  color-scheme: dark;
+  --dim: color-mix(in srgb, var(--text) 70%, var(--screen));
+  --faint: color-mix(in srgb, var(--text) 26%, var(--screen));
+  --raised: color-mix(in srgb, var(--text) 7%, var(--screen));
+  --key-ink: #c6cab6;
+  --help: #9ad455;
+  --harm: #ff6a3a;
+}
+#game {
+  background: var(--plastic);
+}
+[hidden] {
+  display: none !important;
+}
+.box {
+  background: var(--plastic);
+  background-origin: border-box;
+  border: solid transparent;
+  border-width: 4px;
+  border-image: var(--box) 10 / 10px repeat;
+  padding: 5px;
+}
+.well {
+  background: var(--screen);
+  color: var(--text);
+  border: 2px solid;
+  border-color: #050605 var(--edge-light) var(--edge-light) #050605;
+  border-radius: 2px;
+}
+.tape {
+  display: block;
+  flex: none;
+  height: 26px;
+  margin: 0;
+  padding: 0 9px 0 12px;
+  font: 600 14.5px/26px var(--ui);
+  letter-spacing: 0.15em;
+  white-space: nowrap;
+  color: var(--tape-ink);
+  -webkit-text-stroke: 0.4px var(--tape-ink);
+  text-shadow: 0 1px 0 var(--tape-shine);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 65%));
+}
+.key-btn,
+.small,
+.tab,
+.big,
+.busy,
+.menu-list button,
+.menu-sandbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--key-ink);
+  background: var(--key-face);
+  background-origin: border-box;
+  border: solid transparent;
+  border-width: 5px;
+  border-image: var(--key-up) 10 / 10px repeat;
+  cursor: pointer;
+}
+.key-btn:hover,
+.small:hover,
+.tab:hover,
+.big:hover,
+.busy:hover {
+  filter: brightness(1.25);
+}
+.key-btn:active,
+.small:active,
+.big:active,
+.tab[aria-selected="true"] {
+  border-image-source: var(--key-down);
+  color: var(--text);
+}
+/* flat little keys, where many stand together */
+.link,
+.chip,
+.dice {
+  color: var(--key-ink);
+  background: var(--edge-dark);
+  border: 1px solid;
+  border-color: var(--edge-light) #050605 #050605 var(--edge-light);
+  cursor: pointer;
+}
+.link:hover,
+.chip:hover,
+.dice:hover {
+  color: var(--text);
+}
+select,
+textarea,
+input[type="text"],
+input[type="number"],
+input:not([type]) {
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid;
+  border-color: #050605 var(--edge-light) var(--edge-light) #050605;
+  border-radius: 2px;
+}
+select option,
+select optgroup {
+  background: var(--screen);
+  color: var(--text);
+}
+input[type="checkbox"] {
+  accent-color: var(--text);
+}
+/* a slider: a ruled scale with a sliding cursor, like the gauges */
+input[type="range"] {
+  appearance: none;
+  height: 18px;
+  margin: 0;
+  background:
+    repeating-linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 10%) 0 100% / 100% 5px no-repeat,
+    linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 50%, var(--dim) 50% calc(50% + 1px), transparent calc(50% + 1px)) 0 100% / 100% 9px no-repeat;
+  border: 0;
+  border-right: 1px solid var(--dim);
+  border-bottom: 1px solid var(--dim);
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 17px;
+  background: var(--text);
+  clip-path: polygon(0 0, 100% 0, 58% 62%, 58% 100%, 42% 100%, 42% 62%);
+}
+input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge-light) var(--screen);
+}
+
+/* the settings window */
+.settings-over {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: rgb(0 0 0 / 35%);
+  font-size: 13px;
+}
+.settings {
+  width: min(41rem, 96%);
+}
+.settings > .tape {
+  margin: -9px 0 3px -4px;
+}
+.settings .well {
+  padding: 0.3rem 0.9rem;
+}
+.set-row {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  gap: 0.8rem;
+  align-items: center;
+  min-height: 3.2rem;
+}
+.set-row + .set-row {
+  border-top: 1px solid var(--faint);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.swatches > button {
+  width: 2.7rem;
+  height: 1.9rem;
+  border: 2px solid;
+  border-color: var(--edge-light) #050605 #050605 var(--edge-light);
+  cursor: pointer;
+}
+.swatches > button[aria-pressed="true"],
+.swatches > label.on {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.swatches > button:focus-visible,
+.swatches > label:focus-within {
+  outline: 2px dashed var(--text);
+  outline-offset: 2px;
+}
+.swatches label {
+  position: relative;
+  height: 1.9rem;
+  padding: 0 0.3rem;
+}
+.swatches label i {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1px solid #000;
+}
+.swatches input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.size-row {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+}
+.size-row input {
+  flex: 1;
+  min-width: 0;
+}
+.size-val {
+  width: 3.5rem;
+  text-align: right;
+}
+.set-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 5px;
+}
+.set-foot .key-btn {
+  justify-content: center;
+  min-height: 2.1rem;
+  position: relative;
+}
+.set-foot .key {
+  position: absolute;
+  right: 0.4rem;
+}
+/* writing directly on the casing */
+.key-ink,
+.detail-cap,
+.sb-tabs {
+  color: var(--key-ink);
+}
