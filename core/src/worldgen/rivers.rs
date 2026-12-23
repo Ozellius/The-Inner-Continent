@@ -700,6 +700,10 @@ fn wandered(
 const INCISE_GRAD: f64 = 0.001;
 /// How far below a gorge its river must be back at its old level, km.
 const GORGE_RUN: f64 = 3.0;
+/// From v8, how fast a gorge deepens down its river, km per km, and how deep it may be for each
+/// metre of the river's width, km (Proposed): 100 m for a stream of 7 m, 300 m for 20 m.
+const GORGE_RAMP: f64 = 0.07;
+pub const GORGE_DEEP: f64 = 0.015;
 
 /// The gradient a river of width `w` m keeps when graded to its base level: about 1% for a
 /// 6 m stream, 0.3% for 20 m, 0.1% for 60 m and more.
@@ -722,7 +726,13 @@ impl Network {
     /// held only by the graded profile) and one bounded (gorges): a gorge sinks only as far as
     /// the river falls within `GORGE_RUN` below it, so the lowered river meets its old level
     /// again within that run instead of cutting a trench far down the valley.
-    pub fn incise(&mut self, g: &Global, depth: &dyn Fn(usize, usize, &RPoint) -> (f64, f64)) {
+    /// `rare`: from v8, where a gorge may be deeper than its river's size gives, 0 to 1.
+    pub fn incise(
+        &mut self,
+        g: &Global,
+        depth: &dyn Fn(usize, usize, &RPoint) -> (f64, f64),
+        rare: &dyn Fn(&RPoint) -> f64,
+    ) {
         let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
         let m = self.reaches.len();
         let mut start = std::collections::HashMap::new();
@@ -805,6 +815,27 @@ impl Network {
                 }
             }
         };
+        // 1b. from v8 a gorge is as deep as its river can cut, and deepens little by little from
+        // its head (user, 23 Dec: a brook ran in a slot 250 m deep, begun at a blunt round end)
+        let mut held: Vec<Vec<f64>> = vec![Vec::new(); m];
+        if g.version >= 8 {
+            for &ri in order.iter().rev() {
+                let p = &self.reaches[ri].pts;
+                let from = |u: &usize| held[*u].last().copied().unwrap_or(0.0);
+                let mut c = ups[ri].iter().map(from).fold(0.0, f64::max);
+                let mut v = vec![0.0; p.len()];
+                for i in 0..p.len() {
+                    let odd = 1.0 + 1.5 * rare(&p[i]);
+                    if i > 0 {
+                        c += GORGE_RAMP * odd * hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+                    }
+                    let most = GORGE_DEEP * odd * p[i].w;
+                    c = c.min(most).min(depth(ri, i, &p[i]).1);
+                    v[i] = c;
+                }
+                held[ri] = v;
+            }
+        }
         // 2. the wanted level: down by the canyon depth, not below the graded profile
         let want: Vec<Vec<f64>> = (0..m)
             .map(|ri| {
@@ -817,6 +848,7 @@ impl Network {
                             return q.z;
                         }
                         let (free, bounded) = depth(ri, i, q);
+                        let bounded = held[ri].get(i).copied().unwrap_or(bounded);
                         let bounded = if bounded > 0.0 {
                             bounded.min(run_fall(ri, i))
                         } else {

@@ -1002,7 +1002,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
     tm.tick("cold features");
     // the rivers sink into canyon country and into their gorges (TRANSMISSION 264, 265), then
     // the valley styles are read again on the lowered rivers
-    let v0 = super::valleys::build(g, net, &cold, sd);
+    let v0 = super::valleys::build(g, net, &cold, sd, None);
     tm.tick("valley styles, first");
     // (and, from v8, some larger ones into their own plains, leaving terraces)
     let before: Vec<Vec<f64>> = if g.version >= super::relics::FROM {
@@ -1011,18 +1011,24 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
     } else {
         Vec::new()
     };
-    net.incise(g, &|ri, i, q| {
-        (
-            super::dry::canyon_depth(&dry, g, q.x, q.y).max(super::relics::sunk(g, q, sd)),
-            super::valleys::gorge_depth(&v0, g, ri, i, q),
-        )
-    });
+    net.incise(
+        g,
+        &|ri, i, q| {
+            (
+                super::dry::canyon_depth(&dry, g, q.x, q.y).max(super::relics::sunk(g, q, sd)),
+                super::valleys::gorge_depth(&v0, g, ri, i, q),
+            )
+        },
+        &|q| super::valleys::gorge_rare(&v0, q.x, q.y),
+    );
     super::relics::join_sides(g, net, &before, sd);
     tm.tick("rivers sunk");
     // past landslides (a few hold back a river), avalanche tracks, terraces (v8)
     let relics = super::relics::build(g, net, &cold, &before, sd);
     tm.tick("marks of the past");
-    let valleys = super::valleys::build(g, net, &cold, sd);
+    // (in canyon country the canyons shape the sides themselves)
+    let open = |x: f64, y: f64| super::dry::canyon_depth(&dry, g, x, y) <= 0.0;
+    let valleys = super::valleys::build(g, net, &cold, sd, Some(&open));
     tm.tick("valley styles, again");
     let rugged = super::rugged::build(g, sd);
     tm.tick("high mountains");

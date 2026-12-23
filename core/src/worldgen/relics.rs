@@ -1190,18 +1190,25 @@ mod tests {
             let lf = landforms::place(&g, &mut net, sd);
             for (r, o) in net.reaches.iter().zip(&old) {
                 for (i, p) in r.pts.iter().enumerate() {
-                    // (streams too small for a gorge or a terrace of their own, off canyon
-                    // country; the last point stands at the level of the river it joins)
+                    // (off canyon country; the last point stands at the level of the river it
+                    // joins)
                     if i + 1 == r.pts.len()
-                        || p.w >= 3.0
                         || super::super::dry::canyon_depth(&lf.dry, &g, p.x, p.y) > 0.0
                     {
                         continue;
                     }
+                    // a stream under 3 m has no gorge of its own; a wider one has a gorge as
+                    // deep as it can cut (user, 23 Dec: a brook ran in a slot 250 m deep)
+                    let own = if p.w < 3.0 {
+                        0.0
+                    } else {
+                        super::super::rivers::GORGE_DEEP * 2.5 * p.w
+                    };
                     let cut = o[i] - p.z;
                     assert!(
-                        cut <= JOIN_MAX + 1e-9,
-                        "{code}: a stream cut {:.0} m deep at {:.1}, {:.1}",
+                        cut <= JOIN_MAX + own + 1e-9,
+                        "{code}: a stream {:.0} m wide cut {:.0} m deep at {:.1}, {:.1}",
+                        p.w,
                         1000.0 * cut,
                         p.x,
                         p.y

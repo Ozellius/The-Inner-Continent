@@ -263,6 +263,12 @@ pub fn gorge_depth(v: &Valleys, g: &Global, ri: usize, i: usize, q: &super::rive
     k * (0.6 + 0.4 * k) * (0.6 * rel).clamp(180.0, 450.0) / 1000.0
 }
 
+/// Where rivers cut deeper gorges than their size gives, 0 to 1: a few places a world (v8,
+/// Proposed; true gorges are to stay as rare sights).
+pub fn gorge_rare(v: &Valleys, x: f64, y: f64) -> f64 {
+    smoothc(0.6, 0.68, fbm(x / 9.0, y / 9.0, v.sd + 3869.0, 2))
+}
+
 /// Bilinear read of a 100 m field at a point in km.
 fn field(g: &Global, v: &[f32], x: f64, y: f64) -> f64 {
     let n = g.n;
@@ -342,8 +348,15 @@ pub fn braid_score(g: &Global, x: f64, y: f64, w: f64, grad: f64) -> f64 {
         * smoothc(0.06, 0.02, slope100(g, x, y))
 }
 
-/// Decides the valleys of a world (`sd`: the world's stream base).
-pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Valleys {
+/// Decides the valleys of a world (`sd`: the world's stream base). `open`: where a river that
+/// lies well below its ground opens a V of its own (v8, on the lowered rivers only).
+pub fn build(
+    g: &Global,
+    net: &Network,
+    cold: &super::cold::Cold,
+    sd: f64,
+    open: Option<&dyn Fn(f64, f64) -> bool>,
+) -> Valleys {
     let nt = net.nt;
     let mut v = Valleys::none(nt);
     v.sd = sd;
@@ -590,6 +603,34 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                     f *= smoothc(0.0, 40.0, (n - 1 - i) as f64);
                 }
                 o.k *= f as f32;
+            }
+        }
+    }
+
+    // from v8, where a river lies well below its ground outside a gorge (above and below one,
+    // mostly), its valley is an open V: with no style there its banks stood as walls around the
+    // gorge's end (user, 23 Dec: blunt round ends)
+    if let Some(open) = open.filter(|_| g.version >= 8) {
+        for (ri, r) in net.reaches.iter().enumerate() {
+            for (i, q) in r.pts.iter().enumerate() {
+                let o = v.style(ri, i);
+                let plain = o.style == PLAIN || o.k <= 0.0;
+                if !(plain || (o.style == GORGE && f64::from(o.k) < OPEN_K))
+                    || height(g, q.x, q.y) - q.z < OPEN_MIN
+                    || cold.ice_at(g, q.x, q.y).0
+                    || water_near(g, q.x, q.y, 0.04)
+                    || !open(q.x, q.y)
+                {
+                    continue;
+                }
+                if v.at[ri].is_empty() {
+                    v.at[ri] = vec![VPoint::default(); r.pts.len()];
+                }
+                v.at[ri][i] = VPoint {
+                    style: GORGE,
+                    k: OPEN_K as f32,
+                    ..VPoint::default()
+                };
             }
         }
     }
@@ -1057,8 +1098,10 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 continue;
             }
             let q = net.reaches[ri].pts[i];
-            let ext =
-                q.w / 2000.0 + f64::from(o.fl.max(o.fr)) + reach_out(o.style) + f64::from(o.wv);
+            let ext = q.w / 2000.0
+                + f64::from(o.fl.max(o.fr))
+                + reach_out(o.style, g.version)
+                + f64::from(o.wv);
             Valleys::mark(
                 &mut v.rindex,
                 nt,
@@ -1152,9 +1195,16 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
     v
 }
 
+/// The strength of a gorge that is only an open V, with no cliff, and the least depth that makes
+/// one, km (v8).
+const OPEN_K: f64 = 0.02;
+const OPEN_MIN: f64 = 0.012;
+
 /// How far beyond its floor a style's walls can reach, km.
-fn reach_out(style: u8) -> f64 {
+fn reach_out(style: u8, version: u32) -> f64 {
     match style {
+        // (from v8 the sides lean back above the cliffs)
+        GORGE if version >= 8 => 0.36,
         GORGE => 0.08,
         TROUGH => 0.55,
         _ => 0.2,
@@ -1338,7 +1388,7 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
             let jag_out = if o.style == GORGE { 1.3 } else { 1.0 };
             let ext = a.w / 2000.0
                 + jag_out * f64::from(o.fl.max(o.fr))
-                + reach_out(o.style)
+                + reach_out(o.style, g.version)
                 + f64::from(o.wv);
             if x < a.x.min(b.x) - ext
                 || x > a.x.max(b.x) + ext
@@ -1400,6 +1450,36 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                         0.0
                     };
                     let cliff = 0.8 + 5.2 * k;
+                    if g.version >= 8 {
+                        // broken cliffs between wooded sides, and sides leaning back above
+                        // them to a rounded brink, instead of two even bands of cliff
+                        let deep = (e - zn).max(0.0);
+                        let nz = |l: f64, o: f64| fbm(x / l, y / l, v.sd + o, 2);
+                        let lean = 0.5 + 0.55 * nz(0.28, 3866.0);
+                        let sheer = smoothc(0.05, 0.5, k) * smoothc(0.44, 0.58, nz(0.3, 3867.0));
+                        let steep = lean + (cliff - lean).max(0.0) * sheer;
+                        let hc = deep * (0.2 + 0.6 * nz(0.45, 3868.0));
+                        let up = (xw - tal).max(0.0);
+                        let wall = 0.7 * xw.min(tal)
+                            + if up * steep < hc {
+                                up * steep
+                            } else {
+                                hc + lean * (up - hc / steep)
+                            };
+                        // (nothing left to cut at the end of the walls' reach)
+                        let far = smoothc(0.6, 1.0, d / ext) * deep;
+                        let prof = zn + 0.001 + wall + soft + far;
+                        let r = (0.4 * deep).min(0.02);
+                        let h = ((r - (e - prof).abs()) / r.max(1e-9)).max(0.0);
+                        hi = hi.min(e.min(prof) - 0.25 * r * h * h);
+                        if d < wg {
+                            out.flat = out.flat.max(k);
+                        }
+                        out.gorge = out
+                            .gorge
+                            .max((0.3 + 0.7 * sheer) * smoothc(0.008, 0.03, deep));
+                        continue;
+                    }
                     let wall = if xw < tal {
                         0.7 * xw
                     } else {
