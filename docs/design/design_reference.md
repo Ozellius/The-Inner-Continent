@@ -959,7 +959,7 @@ Two systems built on what is already decided: the world clock at R = 4 (1 real d
 
 **NL9 · How the map shows it.** Dawn and dusk: a warm tint and long shadows. Night: the map darkens toward the night instrument style already proposed (glowing contours on graphite), while the part inside the sight range and lamp light is drawn normally; remembered ground fades as it already does. The season shows in the map's colours (already decided) and a small sun-and-moon dial gives the hour, the day length left and the moon phase. Decided. The night's contours stay discreet: barely there, the 100 m lines a little stronger; what the character sees fades out over a zone with an uneven edge, at night and in fog (user, 23 Dec, TRANSMISSION 514, 515).
 
-**Map shadow style (user, 4 Dec, for the later dynamic shadow engine).** Shadows are only lightly smoothed (user, 23 Dec: too much smoothing made the relief unreadable), and their darkness never hides features: relief, contours, lines, symbols and texture stay readable inside them. Shadows are flat tones with no gradient (like cel shading) and no border line (user, 23 Dec, TRANSMISSION 514; the edge line of 4 Dec is dropped), a neutral grey on snow (user, 23 Dec, TRANSMISSION 515), to recall the relief shading of paper maps without copying it. The game's map has no relief shading: the sun is its only light, and the relief is told by the contours and the shadows (user, 23 Dec, TRANSMISSION 517). The big paper map keeps its shading, since it has no light source.
+**Map shadow style (user, 4 Dec, for the later dynamic shadow engine).** Shadows are only lightly smoothed (user, 23 Dec: too much smoothing made the relief unreadable), and their darkness never hides features: relief, contours, lines, symbols and texture stay readable inside them. Shadows are flat tones with no gradient (like cel shading) and no border line (user, 23 Dec, TRANSMISSION 514; the edge line of 4 Dec is dropped), a neutral grey on snow (user, 23 Dec, TRANSMISSION 515), to recall the relief shading of paper maps without copying it. The game's map has no relief shading: the sun is its only light, and the relief is told by the contours and the shadows (user, 23 Dec, TRANSMISSION 517). The big paper map keeps its shading, since it has no light source. Flat shadows are the default, and Settings offers cast shadows, drawn as the sun throws them; flat shadows leave out the small ones standing alone, cast by ground steps of a few metres (user, 23 Dec, TRANSMISSION 521).
 
 ## Animals on the map (16 Nov, decided)
 
@@ -4061,7 +4061,7 @@ The review of all terrain generation fixed two artifacts: a straight water-fille
 
 **v63 (13 Nov): fog of war on the map; climbing ways.**
 
-- **Decided: fog of war look.** The fog is 100% opaque, paper cream, textured with a darker dot matrix that blends into it, so it is never mistaken for a pale zone of the map. Isolated pockets of fog of 4 cells or fewer are cleared (for the eye and for play). The fog covers the names of unseen places.
+- **Decided: fog of war look.** The fog is 100% opaque, paper cream, textured with a darker dot matrix that blends into it, so it is never mistaken for a pale zone of the map. Isolated pockets of fog of 4 cells or fewer (50 cells since 23 Dec, TRANSMISSION 522) are cleared (for the eye and for play). The fog covers the names of unseen places.
 - **Decided: climbing ways (CW), base rules.**
   - Any cliff or very steep rock segment can host climbing ways, each stored in one 20 m cell: none, one or several per segment, never more than its cells.
   - A cliff 1 cell wide gives a **Classic** climb (one pitch, from the foot of the cliff to the ground above). A cliff 2 or more cells wide gives a **Long Climb**: one pitch per cell, each rated on its own and summed up, and finishing a pitch counts as a rest before the next.
@@ -4107,7 +4107,7 @@ The review of all terrain generation fixed two artifacts: a straight water-fille
   3. **Out of sight:** live → remembered when it leaves the line of sight (relief, vegetation, beyond the range): the veil comes on, the detail stays.
   4. **Back in sight:** remembered → live; the veil lifts, at the best of the new and the old clarity.
   5. **Light changes** (dusk, night, fog, low sun, snowfall): the live area shrinks and the rest becomes remembered; nothing is lost.
-  6. **Cleared pocket:** a fog pocket of 4 cells or fewer becomes known at far clarity.
+  6. **Cleared pocket:** a fog pocket of 50 cells (2 ha) or fewer becomes known at far clarity (user, 23 Dec, TRANSMISSION 522; 4 cells before). The edge of the known ground is a smooth line. In weather fog, ground already seen stays readable, paler (user, 23 Dec).
   7. **Found by contact:** climbing ways (and later other features) appear in full when walked next to, and stay.
   8. *Not decided:* knowledge from found maps (lower precision), and what a new character inherits after a death.
 

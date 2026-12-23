@@ -210,7 +210,7 @@
     "weather": {
       "source": "data/source/sky/weather.csv", "out": "sky/weather.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
-      "columns": ["ID", "Name", "Light left", "Sun shadows", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Veil beyond it"]
+      "columns": ["ID", "Name", "Light left", "Sun shadows", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Veil beyond it", "Veil over known ground"]
     },
     "ground_calendar": {
       "source": "data/source/world/ground_calendar.csv", "out": "world/ground_calendar.json",

@@ -11,6 +11,7 @@ import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
+import { settings } from "./settings";
 import { Sight } from "./sight";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
 
@@ -33,6 +34,9 @@ export interface TestView {
   onKey(ev: KeyboardEvent): boolean;
   dispose(): void;
 }
+
+/** The look round follows a moving light at most once in so many ms. */
+const LOOK_MS = 140;
 
 export function showTestMap(host: HTMLElement): TestView {
   const side = el("aside", "side");
@@ -99,11 +103,12 @@ export function showTestMap(host: HTMLElement): TestView {
   // the explorer's state as the panel leaves it, and the light of its day
   let now: TestState | null = null;
   let table: TestDay | null = null;
-  let style: ShadowStyle = "flat";
   // what the explorer sees and has seen; where they stood for it; whether the map shows no more
   let sight: Sight | null = null;
   let stood = "";
   let looked = "";
+  let lookedAt = 0;
+  let lookLater = 0;
   let only = false;
   let disposed = false;
   let timer = 0;
@@ -199,11 +204,11 @@ export function showTestMap(host: HTMLElement): TestView {
       for (const p of places) {
         if (p.kind !== k.kind) continue;
         // on the explorer's map a place shows once its ground was read (a summit is a big shape);
-        // under fog, only what is in view
+        // the whole map under fog shows only what is in view
         if (sight && (only || foggy)) {
           const c = sight.of(p.x - x0, p.y - y0);
           const need = k.kind === "summit" ? 0.8 : 1.5;
-          if ((only && c.best < need) || (foggy && c.now < need)) continue;
+          if (only ? c.best < need : c.now < need) continue;
         }
         if (k.shape === "line" && p.line) {
           // a ridge is a natural shape on the map: its path shows only under the pointer
@@ -451,6 +456,9 @@ export function showTestMap(host: HTMLElement): TestView {
     if (!host.hidden) apply();
   };
   window.addEventListener("resize", onResize);
+  // (the shadows are chosen in Settings)
+  const onSettings = () => light();
+  window.addEventListener("settings", onSettings);
 
   const fillLayers = () => {
     layers.replaceChildren();
@@ -477,12 +485,19 @@ export function showTestMap(host: HTMLElement): TestView {
   const light = () => {
     if (!sky || !now || !table || !map) return;
     const r = rowAt(table, now.hour);
+    port.dataset.sun = `${r[0].toFixed(1)},${r[1].toFixed(1)},${table.shadows ? 1 : 0}`;
     // the look round follows the light
     const ranges = `${r[4]} ${r[5]} ${r[6]} ${stood}`;
-    if (sight && ranges !== looked) {
+    const since = performance.now() - lookedAt;
+    if (sight && ranges !== looked && looked && since < LOOK_MS) {
+      // (while the light moves, now and then is enough; the last one always comes)
+      window.clearTimeout(lookLater);
+      lookLater = window.setTimeout(() => !disposed && light(), LOOK_MS - since);
+    } else if (sight && ranges !== looked) {
+      lookedAt = performance.now();
       looked = ranges;
       sight.look(r[4], r[5], r[6]);
-      sky.sight(500, sight.now, sight.best, only);
+      sky.sight(500, sight.now, sight.drawn, sight.cover, only);
       drawMarks();
     }
     marks.classList.toggle("night", r[0] < -4);
@@ -491,9 +506,10 @@ export function showTestMap(host: HTMLElement): TestView {
       bearing: r[1],
       moon: table.moon_lit * Math.max(0, Math.sin((r[2] * Math.PI) / 180)),
       shadows: table.shadows,
-      style,
+      style: settings().shadows,
       through: table.light_left,
       veil: table.veil,
+      veilKnown: table.veil_known,
       riverIce: table.river_ice,
       walkIce: table.ice_walk,
     });
@@ -617,10 +633,6 @@ export function showTestMap(host: HTMLElement): TestView {
         setState({ ...(st ?? m.state) });
         live?.play(false);
       },
-      (st) => {
-        style = st;
-        light();
-      },
       {
         only(on) {
           only = on;
@@ -698,6 +710,7 @@ export function showTestMap(host: HTMLElement): TestView {
       live?.dispose();
       sky?.dispose();
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("settings", onSettings);
     },
   };
 }

@@ -1,6 +1,6 @@
-ID,Name,Light left,Sun shadows,Big shapes (m),Map detail (m),Every symbol (m),Veil beyond it
-clear,Clear,1,TRUE,20000,3200,480,0
-rain,Rain,0.45,FALSE,2500,1500,220,0.35
-fog,Fog,0.5,FALSE,150,150,40,1
-storm,Storm,0.3,FALSE,900,450,70,0.5
-snow,Snowfall,0.5,FALSE,1200,600,90,0.5
+ID,Name,Light left,Sun shadows,Big shapes (m),Map detail (m),Every symbol (m),Veil beyond it,Veil over known ground
+clear,Clear,1,TRUE,20000,3200,480,0,0
+rain,Rain,0.45,FALSE,2500,1500,220,0.35,0.35
+fog,Fog,0.5,FALSE,150,150,40,1,0.72
+storm,Storm,0.3,FALSE,900,450,70,0.5,0.5
+snow,Snowfall,0.5,FALSE,1200,600,90,0.5,0.5

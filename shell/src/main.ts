@@ -328,6 +328,9 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   check("a border colour redraws the casing", (await css("box")) !== casing);
   await click("[data-set=tape] button:nth-child(7)");
   check("a dark label takes light letters", (await css("tape-ink")) === "#f7f4ea");
+  await click("[data-set=shadows] button:nth-child(2)");
+  const cast = async () => (await js("JSON.parse(localStorage.getItem('settings')).shadows")) === "cast";
+  check("the map shadows can be cast", await cast());
   await js("(() => { const i = document.querySelector('[data-set=text] input'); i.value = '#202020'; i.dispatchEvent(new Event('change')); })()");
   check("a text colour too dark is made lighter", (await css("text")) !== "#202020");
   await js("document.querySelector('input.size').focus()");
@@ -344,10 +347,10 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await js("window.beforeReload = true");
   await reloadPage(win);
   check("the page is loaded again", (await js("window.beforeReload === undefined && window.gameStatus === 'ready'")) === true);
-  check("the choices are kept", (await css("tape-ink")) === "#f7f4ea" && Math.abs(win.webContents.getZoomFactor() - 1.3) < 0.001);
+  check("the choices are kept", (await cast()) && (await css("tape-ink")) === "#f7f4ea" && Math.abs(win.webContents.getZoomFactor() - 1.3) < 0.001);
   await key("s");
   await click(".set-foot button");
-  check("Default values brings the first look back", (await css("text")) === gold && (await css("box")) === casing && Math.abs(win.webContents.getZoomFactor() - 1) < 0.001);
+  check("Default values brings the first look back", (await css("text")) === gold && (await css("box")) === casing && !(await cast()) && Math.abs(win.webContents.getZoomFactor() - 1) < 0.001);
   await key("Escape");
   await js("localStorage.setItem('settings', '{broken')");
   await reloadPage(win);
@@ -424,19 +427,29 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       }
       // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
       // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too
+      // an arrow the way the sunlight goes, on these pictures only (user, 23 Dec)
+      const sunOnPicture = () => js(`(() => { const p = document.querySelector('.test-port'); p.querySelector('.shot-sun')?.remove();
+          const [h, b, on] = p.dataset.sun.split(',').map(Number); const c = ['N','NE','E','SE','S','SW','W','NW'][Math.round(b / 45) % 8];
+          const d = document.createElement('div'); d.className = 'shot-sun';
+          d.style.cssText = 'position:absolute;right:12px;bottom:12px;width:150px;background:#0c0d06e6;color:#f7cf46;font:12px "IBM Plex Mono",monospace;padding:6px;text-align:center;z-index:9';
+          const up = h > 0; const l = up && on ? 'sun from ' + c + ' (' + Math.round(b) + '°)<br>' + Math.round(h) + '° above the horizon' : up ? 'sun behind clouds,<br>no shadows' : 'sun down';
+          d.innerHTML = (up && on ? '<svg viewBox="-50 -50 100 100" width="84" height="84"><circle r="44" fill="none" stroke="#f7cf4666"/><text y="-34" text-anchor="middle" fill="#f7cf46" font-size="11">N</text><g transform="rotate(' + b + ')"><circle cy="-38" r="7" fill="#f7cf46"/><path d="M0-28V30M-8 18L0 32L8 18" fill="none" stroke="#ff5a3c" stroke-width="4"/></g></svg><br>' : '') + l;
+          p.append(d); })()`);
       const states = argValue("shot-test-states")?.split(";") ?? [];
       for (const [n, st] of states.entries()) {
-        const [day, hour, weather, shadows] = st.split(",");
+        const [day, hour, weather] = st.split(",");
         await js(`(() => { const [d, h] = document.querySelectorAll('.live input[type=range]');
           for (const [e, v] of [[d, ${Number(day)}], [h, ${Number(hour)}]]) { e.value = v; e.dispatchEvent(new Event('input')); }
           document.querySelector('[data-weather=${JSON.stringify(weather)}]').click();
-          document.querySelector('[data-shadows=${JSON.stringify(shadows ?? "flat")}]').click(); })()`);
+        })()`);
         await new Promise((r) => setTimeout(r, 2000));
         if (process.argv.includes("--shot-test-plants")) {
           await drawn(`=== '${Math.min(364, Math.max(4, Math.round(Number(day) / 4) * 4))}'`);
           await new Promise((r) => setTimeout(r, 1500));
         }
+        await sunOnPicture();
         win.webContents.invalidate();
+        await new Promise((r) => setTimeout(r, 150));
         fs.writeFileSync(file.replace(/\.png$/, `_${n + 1}.png`), (await win.webContents.capturePage()).toPNG());
       }
       // --shot-test-save: moves the date, saves the state, goes back to the start, loads it again

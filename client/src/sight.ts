@@ -10,12 +10,25 @@ const smooth = (a: number, b: number, v: number) => {
 };
 /** Clarity 0 to 3 in a byte. */
 const UNIT = 84;
-/** Unknown pockets of so few cells are noise: they are cleared (prototype, walkFogClean). */
-const POCKET = 4;
+/** Unknown pockets of so few cells (2 ha) are cleared: they are known at the clarity of big
+ * shapes (user, 23 Dec; the prototype cleared 4 cells). */
+const POCKET = 50;
+/** Known ground of so few cells (1 ha) lost in the unknown is not drawn, though it is kept. */
+const SPECK = 25;
+/** The edge of the known ground is smoothed over so many cells each way, twice. */
+const ROUND = 2;
+/** The known ground ends at this cover (skymap.ts draws the line at .42). */
+const EDGE = 107;
 
 export class Sight {
   readonly now: Uint8Array;
   readonly best: Uint8Array;
+  /** To draw: how clear the ground is, a little beyond its edge too; and the known ground with a
+   * smooth edge (0 to 255, the edge at 107). */
+  readonly drawn: Uint8Array;
+  readonly cover: Uint8Array;
+  private at = 0;
+  private stale = true;
   /** The cells in view: their number, how far each seems (m; 0 by one's feet) and the share of
    * a level that the plants in between take away. */
   private cells = new Int32Array(0);
@@ -27,11 +40,16 @@ export class Sight {
   ) {
     this.now = new Uint8Array(n * n);
     this.best = new Uint8Array(n * n);
+    this.drawn = new Uint8Array(n * n);
+    this.cover = new Uint8Array(n * n);
   }
 
   /** The ground in view from a point, km from the square's corner. */
   stand(x: number, y: number, ground: { clear: Uint8Array; stretch: Uint8Array }): void {
     const [x0, y0] = [(x * 1000) / this.cellM - 0.5, (y * 1000) / this.cellM - 0.5];
+    const c = (v: number) => Math.min(this.n - 1, Math.max(0, Math.round(v)));
+    this.at = c(y0) * this.n + c(x0);
+    this.stale = true;
     const cells: number[] = [];
     for (let k = 0; k < ground.clear.length; k++) if (ground.clear[k]) cells.push(k);
     this.cells = Int32Array.from(cells);
@@ -45,11 +63,12 @@ export class Sight {
   }
   forget(): void {
     this.best.fill(0);
+    this.stale = true;
   }
   /** Looks round with these distances (m): big shapes, map detail, every symbol. */
   look(shapes: number, detail: number, symbols: number): void {
     const { now, best, cells, far, less } = this;
-    let more = false;
+    let more = this.stale;
     for (let q = 0; q < cells.length; q++) {
       const m = far[q];
       let c = 3;
@@ -66,7 +85,8 @@ export class Sight {
         more = true;
       }
     }
-    if (more) this.clean();
+    if (more) this.tidy();
+    this.stale = false;
   }
   /** How clearly a point shows now and how clearly it was ever seen, 0 to 3. */
   of(x: number, y: number): { now: number; best: number } {
@@ -74,30 +94,82 @@ export class Sight {
     const k = c(y) * this.n + c(x);
     return { now: this.now[k] / UNIT, best: this.best[k] / UNIT };
   }
-  private clean(): void {
-    const { n, best } = this;
-    const seen = new Uint8Array(n * n);
-    const stack: number[] = [];
+  /** Clears the small pockets of unknown, then draws the known ground with a smooth edge. */
+  private tidy(): void {
+    const { n, best, drawn, cover } = this;
+    for (const k of this.small((q) => best[q] === 0, POCKET)) best[k] = UNIT;
+    // (rounding the edge shrinks some pockets under the limit: those are cleared as well)
+    for (let turn = 0; turn < 3; turn++) {
+      this.round();
+      const left = this.small((q) => cover[q] < EDGE, POCKET);
+      if (!left.length) break;
+      for (const k of left) best[k] = best[k] || UNIT;
+      if (turn === 2) for (const k of left) cover[k] = Math.max(cover[k], EDGE + 10);
+    }
+    drawn.set(best);
+    // the smooth edge runs a little outside the known cells: drawn there as next to them
+    for (let pass = 0; pass <= ROUND; pass++) {
+      const from = drawn.slice();
+      for (let k = 0; k < n * n; k++) {
+        if (from[k] || !cover[k]) continue;
+        const i = k % n;
+        drawn[k] = Math.max(i > 0 ? from[k - 1] : 0, i < n - 1 ? from[k + 1] : 0, k >= n ? from[k - n] : 0, k < n * (n - 1) ? from[k + n] : 0);
+      }
+    }
+  }
+  /** The known ground without its specks, its edge smoothed. */
+  private round(): void {
+    const { n, best, cover } = this;
+    let v: Float32Array = Float32Array.from(best, (b) => (b ? 255 : 0));
+    for (const k of this.small((q) => best[q] > 0, SPECK)) v[k] = 0;
+    let to: Float32Array = new Float32Array(n * n);
+    const wide = 2 * ROUND + 1;
+    for (const step of [1, n, 1, n]) {
+      for (let a = 0; a < n; a++) {
+        const first = step === 1 ? a * n : a;
+        const last = first + step * (n - 1);
+        // a running sum along the row or the column; the border cells count again past the end
+        let t = v[first] * (ROUND + 1);
+        for (let d = 1; d <= ROUND; d++) t += v[first + step * d];
+        for (let b = 0, k = first; b < n; b++, k += step) {
+          to[k] = t / wide;
+          t += (b + ROUND + 1 < n ? v[k + step * (ROUND + 1)] : v[last]) - (b >= ROUND ? v[k - step * ROUND] : v[first]);
+        }
+      }
+      [v, to] = [to, v];
+    }
+    for (let k = 0; k < n * n; k++) cover[k] = v[k];
+  }
+  /** The cells of the patches of at most `most` cells where `is` holds (diagonals touch), but
+   * never the patch the explorer stands on. */
+  private small(is: (k: number) => boolean, most: number): number[] {
+    const { n } = this;
+    // 1 where it holds, 0 elsewhere and once visited
+    const left = new Uint8Array(n * n);
+    for (let k = 0; k < n * n; k++) left[k] = is(k) ? 1 : 0;
+    const queue = new Int32Array(n * n);
+    const out: number[] = [];
     for (let c = 0; c < n * n; c++) {
-      if (best[c] || seen[c]) continue;
-      const pocket: number[] = [];
-      stack.push(c);
-      seen[c] = 1;
-      let size = 0;
-      while (stack.length) {
-        const q = stack.pop() as number;
-        if (++size <= POCKET) pocket.push(q);
-        const [i0, j0] = [q % n, Math.floor(q / n)];
-        for (let j = Math.max(0, j0 - 1); j <= Math.min(n - 1, j0 + 1); j++) {
-          for (let i = Math.max(0, i0 - 1); i <= Math.min(n - 1, i0 + 1); i++) {
-            const k = j * n + i;
-            if (best[k] || seen[k]) continue;
-            seen[k] = 1;
-            stack.push(k);
+      if (!left[c]) continue;
+      let end = 0;
+      let here = false;
+      queue[end++] = c;
+      left[c] = 0;
+      for (let q = 0; q < end; q++) {
+        const k = queue[q];
+        if (k === this.at) here = true;
+        const i = k % n;
+        const [w, e] = [i > 0 ? -1 : 0, i < n - 1 ? 1 : 0];
+        for (let row = k >= n ? k - n : k; row <= k + n && row < n * n; row += n) {
+          for (let m = row + w; m <= row + e; m++) {
+            if (!left[m]) continue;
+            left[m] = 0;
+            queue[end++] = m;
           }
         }
       }
-      if (size <= POCKET) for (const k of pocket) best[k] = UNIT;
+      if (end <= most && !here) for (let q = 0; q < end; q++) out.push(queue[q]);
     }
+    return out;
   }
 }

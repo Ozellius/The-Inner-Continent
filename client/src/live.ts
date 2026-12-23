@@ -2,7 +2,6 @@
 // light where the explorer stands, the sun and moon dial (NL9), and the saved test states.
 import { api, type TestDay, type TestState } from "./api";
 import { el } from "./places";
-import type { ShadowStyle } from "./skymap";
 
 const MONTHS = [["January", 31], ["February", 28], ["March", 31], ["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31], ["September", 30], ["October", 31], ["November", 30], ["December", 31]] as const;
 const MOONS = ["new moon", "waxing crescent", "first quarter", "waxing gibbous", "full moon", "waning gibbous", "last quarter", "waning crescent"];
@@ -58,7 +57,7 @@ export interface Live {
 }
 
 /** `change` is called with the parts of the state the user moved; `load` with a whole one. */
-export function livePanel(weathers: { id: string; name: string }[], change: (part: Partial<TestState>) => void, load: (s: TestState | null, note: string) => void, shadows: (style: ShadowStyle) => void, view: { only(on: boolean): void; forget(): void }): Live {
+export function livePanel(weathers: { id: string; name: string }[], change: (part: Partial<TestState>) => void, load: (s: TestState | null, note: string) => void, view: { only(on: boolean): void; forget(): void }): Live {
   const box = el("div", "live");
   const slider = (label: string, min: number, max: number, step: number, set: (v: number) => void) => {
     const row = el("label", "live-row");
@@ -87,23 +86,6 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
     b.dataset.weather = w.id;
     b.addEventListener("click", () => change({ weather: w.id }));
     sky.append(b);
-    return b;
-  });
-  // two ways to draw the shadows, until one is chosen
-  const styles = el("div", "live-weather");
-  styles.setAttribute("role", "group");
-  styles.setAttribute("aria-label", "Shadows");
-  styles.append(el("span", "live-name", "Shadows"));
-  const sBtns = ([["flat", "A flat"], ["cast", "B cast"]] as const).map(([id, name]) => {
-    const b = el("button", "small", name);
-    b.type = "button";
-    b.dataset.shadows = id;
-    b.setAttribute("aria-pressed", String(id === "flat"));
-    b.addEventListener("click", () => {
-      sBtns.forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
-      shadows(id);
-    });
-    styles.append(b);
     return b;
   });
   // the whole map, or only what the explorer has seen
@@ -149,7 +131,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
   const saved = el("div", "live-saved");
   const note = el("p", "count");
   note.setAttribute("role", "status");
-  box.append(sky, styles, views, mid, acts, el("h4", undefined, "Saved states"), saveRow, saved, note);
+  box.append(sky, views, mid, acts, el("h4", undefined, "Saved states"), saveRow, saved, note);
 
   let state: TestState | null = null;
   let table: TestDay | null = null;

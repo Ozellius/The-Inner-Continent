@@ -4,14 +4,21 @@
 // with the game screen.
 import { api } from "./api";
 import { applyLook, BORDER_COLOURS, borderSwatch, DEFAULT_LOOK, tape, TAPE_COLOURS, TEXT_COLOURS, type Look } from "./look";
+import type { ShadowStyle } from "./skymap";
 
 export interface Settings extends Look {
   /** Interface size, percent. */
   size: number;
+  /** How the sun's shadows are drawn on the map: even tones, or as the sun casts them. */
+  shadows: ShadowStyle;
 }
 
+const SHADOWS: [string, ShadowStyle][] = [
+  ["Flat", "flat"],
+  ["Cast", "cast"],
+];
 const SIZE = { min: 70, max: 130, step: 5 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100 };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat" };
 const STORE = "settings";
 
 /** The settings of a stored text; anything missing or broken takes its default. */
@@ -29,14 +36,19 @@ function read(text: string | null): Settings {
     if (typeof c === "string" && (/^#[0-9a-f]{6}$/i.test(c) || (k === "border" && c === ""))) out[k] = c;
   }
   if (typeof raw.size === "number" && raw.size >= SIZE.min && raw.size <= SIZE.max) out.size = raw.size;
+  if (SHADOWS.some(([, id]) => id === raw.shadows)) out.shadows = raw.shadows as ShadowStyle;
   return out;
 }
 
 let current: Settings = DEFAULTS;
 
+/** The settings in use; "settings" is sent to the window when they change. */
+export const settings = (): Readonly<Settings> => current;
+
 function apply(): void {
   applyLook(current);
   api()?.zoom(current.size / 100);
+  window.dispatchEvent(new Event("settings"));
 }
 
 /** Reads the kept settings and puts them on the page (once, at the start). */
@@ -140,6 +152,17 @@ export function openSettings(root: HTMLElement): void {
   sizeBox.append(size, shownSize);
   if (api()) row("Interface size", sizeBox);
 
+  const styles = el("div", "swatches");
+  styles.dataset.set = "shadows";
+  const sBtns = SHADOWS.map(([name, id]) => {
+    const b = el("button", "key-btn", name);
+    b.type = "button";
+    b.addEventListener("click", () => update({ shadows: id }));
+    styles.append(b);
+    return [b, id] as const;
+  });
+  row("Map shadows", styles);
+
   const foot = el("div", "set-foot");
   const button = (label: string, key: string, run: () => void) => {
     const b = el("button", "key-btn");
@@ -159,6 +182,10 @@ export function openSettings(root: HTMLElement): void {
     if (part) change(part);
     for (const f of refresh) f();
     size.value = String(current.size);
+    for (const [b, id] of sBtns) {
+      b.classList.toggle("on", id === current.shadows);
+      b.setAttribute("aria-pressed", String(id === current.shadows));
+    }
     shownSize.textContent = `${current.size} %`;
   }
   // the keys of the screen behind must not run while this window is open

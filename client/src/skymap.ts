@@ -2,7 +2,7 @@
 // graphics card, so that a change of date or hour shows at once. The map's pictures come from
 // the core; so do the numbers (snow and ice a cell, the sun, the light). The relief is
 // told by the contours and by the sun's shadows alone, no shading of its own (user, 23 Dec).
-// Two ways to draw the shadows, to be chosen: "flat", smoothed, one even tone with a clean edge;
+// Two ways to draw the shadows, chosen in Settings: "flat" (the default), smoothed, one even tone with a clean edge;
 // "cast", as the sun throws them, crisp by the ridge and softer the farther they fall.
 // Neither has a border nor hides what the map shows. Fog is opaque: nothing shows beyond the sight range. Style of the night (NL9): glowing contours on graphite, the ground inside the
 // sight range drawn dimly.
@@ -20,8 +20,9 @@ export interface Light {
   shadows: boolean;
   style: ShadowStyle;
   through: number;
-  /** How much the weather veils what the explorer does not see now. */
+  /** How much the weather veils what the explorer does not see now; and on their own map. */
   veil: number;
+  veilKnown: number;
   /** Ice that freezes a slow river, cm; ice that can be walked on, cm. */
   riverIce: number;
   walkIce: number;
@@ -44,9 +45,9 @@ export interface SkyMap {
    * replaces it. */
   picture(name: string, im: ImageBitmap, x: number, y: number, km: number, day: number): void;
   drop(name: string): void;
-  /** How clearly each cell shows now and was ever seen (sight.ts, 84 a level); with `only`, the
-   * map shows what was seen and no more. */
-  sight(n: number, now: Uint8Array, best: Uint8Array, only: boolean): void;
+  /** How clearly each cell shows now and was ever seen (84 a level), and the known ground with
+   * its smooth edge (sight.ts); with `only`, the map shows what was seen and no more. */
+  sight(n: number, now: Uint8Array, best: Uint8Array, cover: Uint8Array, only: boolean): void;
   light(l: Light): void;
   /** The view: the corner of the screen in km, pixels a km. */
   view(ox: number, oy: number, zoom: number, detail: boolean): void;
@@ -92,11 +93,16 @@ const BLUR_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uStep;
 void main() { float s = 0., w = 0.; for (int i = -2; i <= 2; i++) { float k = exp(-float(i * i) / 1.3); s += k * texture(uSrc, vUv + float(i) * uStep).r; w += k; } o = vec4(s / w, 0., 0., 1.); }`;
 
+/** The share of shaded ground round each point, over about 120 m, to tell the small shadows. */
+const SHARE_FS = `#version 300 es
+precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uStep; uniform float uCut;
+void main() { float s = 0., w = 0.; for (int i = -8; i <= 8; i++) { float k = exp(-float(i * i) / 18.); float v = texture(uSrc, vUv + float(i) * uStep).r; s += k * (uCut > .5 ? step(.5, v) : v); w += k; } o = vec4(s / w, 0., 0., 1.); }`;
+
 const MAP_FS = `#version 300 es
 precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
-uniform float uVeil, uOnly; uniform sampler2D uSight, uMass; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the masses
+uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uShare; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the masses
 uniform vec2 uFreeze; uniform float uPlants, uCast;
 uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
 ${HEIGHT}
@@ -118,14 +124,11 @@ vec4 season() { vec2 c = vKm / uKm * uCells - .5; vec2 b = floor(c), f = c - b;
 void main() {
   vec2 uv = vKm / uKm; vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
   // clarity: 1 big shapes, 2 map detail, 3 every symbol
-  // (the cells of sight are 20 m: their edges are rounded and wander a little; what is drawn up
-  // to the edge is as clear as the clearest cell there)
-  float cell = 1. / float(textureSize(uSight, 0).x); vec2 wuv = uv + cell * 1.1 * (vec2(soft(vKm * 31.), soft(vKm * 31. + 57.)) + .6 * vec2(soft(vKm * 83. + 11.), soft(vKm * 83. + 91.)) - .8);
-  vec2 eye = vec2(0.); float known = 0., edge = 0.;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 t = texture(uSight, wuv + cell * .9 * vec2(i, j)).rg * 255. / 84.; float w = (i == 0 ? .5 : .25) * (j == 0 ? .5 : .25);
-    eye += w * t; edge += w * min(1., t.g); known = max(known, t.g); }
-  if (uOnly < .5) known = 3.;
-  else {
+  vec3 st = texture(uSight, uv).rgb; vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.b;
+  // (what is in view now fades out softly, never along the 20 m cells)
+  vec2 wuv = uv + cell * 1.1 * (vec2(soft(vKm * 31.), soft(vKm * 31. + 57.)) + .6 * vec2(soft(vKm * 83. + 11.), soft(vKm * 83. + 91.)) - .8); float eye = 0.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) eye += (i == 0 ? .5 : .25) * (j == 0 ? .5 : .25) * texture(uSight, wuv + cell * .9 * vec2(i, j)).r * 255. / 84.;
+  if (uOnly > .5) { known = st.g * 255. / 84.;
     vec3 mass = texture(uMass, uv).rgb, dim = textureLod(uMass, uv, max(3.2, log2(uPx / .004) + 1.5)).rgb;
     float two = smoothstep(1.25, 1.85, known), three = smoothstep(2.15, 2.85, known);
     base = mix(mix(mix(dim, vec3(.955, .945, .90), .30), mass, two), base, three); far = mix(dim, far, three); }
@@ -163,11 +166,14 @@ void main() {
     col = mix(col, vec3(.42, .60, .78), max(l20 * .42, l100 * .75) * open_ * snow);
     col = mix(col, mix(vec3(.60, .40, .26), vec3(.42, .60, .78), icy), max(l20 * .34, l100 * .62) * open_ * off * (1. - snow)); }
   // the ground in view now is a little more vivid
-  if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .38 * smoothstep(.2, 1., eye.r)), 0., 1.); }
+  if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .38 * smoothstep(.2, 1., eye)), 0., 1.); }
   // the sun
   float el = uSun.x; float day = clamp((el + 6.) / 7., 0., 1.); vec3 lit = vec3(1.);
   if (uSun.z > .5) {
-    float s = texture(uShade, uv).r - .5; float sw = max(fwidth(s), 1e-4); float sh = uCast > .5 ? smoothstep(-.5, .5, s) : smoothstep(-sw, sw, s);
+    float s = texture(uShade, uv).r - .5;
+    // small shadows lost in the sun are of steps of a few metres: left out (user, 23 Dec)
+    if (uCast < .5) s -= .6 * (1. - smoothstep(.08, .24, texture(uShare, uv).r));
+    float sw = max(fwidth(s), 1e-4); float sh = uCast > .5 ? smoothstep(-.5, .5, s) : smoothstep(-sw, sw, s);
     float low = clamp(1. - (el - 1.) / 11., 0., 1.); // the last hour's warm light, on what the sun still touches
     vec3 sunny = mix(vec3(1.), vec3(1.05, .965, .84), low);
     vec3 shady = mix(vec3(.73, .765, .85), vec3(.66, .685, .80), low) * (uCast > .5 ? .93 : 1.);
@@ -176,7 +182,7 @@ void main() {
     lit = mix(sunny, shady, sh);
   } else { float g = lum(col); col = mix(col, vec3(g), .28); lit = vec3(mix(.80, .97, uSun.w)) * vec3(.98, 1., 1.02); }
   col *= mix(vec3(.60, .60, .74), lit, day);
-  float in_ = smoothstep(.15, 1.7, eye.r); // what the explorer sees now, fading out by itself
+  float in_ = smoothstep(.15, 1.7, eye); // what the explorer sees now, fading out by itself
   // the night: graphite and glowing contours; inside the sight range the ground, dimly
   float night = clamp(-el / 8., 0., 1.);
   if (night > 0.) {
@@ -249,7 +255,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       },
     };
   };
-  const [mapP, shadeP, blurP] = [program(MAP_FS), program(SHADE_FS), program(BLUR_FS)];
+  const [mapP, shadeP, blurP, shareP] = [program(MAP_FS), program(SHADE_FS), program(BLUR_FS), program(SHARE_FS)];
   // (each sampler keeps its own unit: two kinds of texture may not share one)
   mapP.use();
   for (const [name, unit] of [["uTintPic", 6], ["uTintNow", 7], ["uKind", 8]] as const) g.uniform1i(mapP.u(name), unit);
@@ -275,10 +281,11 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
   let planted = false;
   // the shade, at 10 m: traced, then smoothed across and down
   const SHADE_N = 1000;
-  const shade = [0, 1].map(() => {
+  const SHARE_N = 500;
+  const shade = [SHADE_N, SHADE_N, SHARE_N, SHARE_N].map((side) => {
     const t = texture(true);
-    if (fine) g.texImage2D(g.TEXTURE_2D, 0, g.R16F, SHADE_N, SHADE_N, 0, g.RED, g.HALF_FLOAT, null);
-    else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, SHADE_N, SHADE_N, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+    if (fine) g.texImage2D(g.TEXTURE_2D, 0, g.R16F, side, side, 0, g.RED, g.HALF_FLOAT, null);
+    else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, side, side, 0, g.RGBA, g.UNSIGNED_BYTE, null);
     const fb = g.createFramebuffer() as WebGLFramebuffer;
     g.bindFramebuffer(g.FRAMEBUFFER, fb);
     g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0);
@@ -336,6 +343,17 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       g.bindFramebuffer(g.FRAMEBUFFER, null);
       return;
     }
+    shareP.use();
+    whole(shareP);
+    g.viewport(0, 0, SHARE_N, SHARE_N);
+    for (const [from, to, dx, dy] of [[0, 2, 1, 0], [2, 3, 0, 1]] as const) {
+      bind(shareP, "uSrc", 0, shade[from].t);
+      g.uniform2f(shareP.u("uStep"), dx / SHARE_N, dy / SHARE_N);
+      g.uniform1f(shareP.u("uCut"), from === 0 ? 1 : 0);
+      g.bindFramebuffer(g.FRAMEBUFFER, shade[to].fb);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    }
+    g.viewport(0, 0, SHADE_N, SHADE_N);
     blurP.use();
     whole(blurP);
     for (const [from, to, dx, dy] of [[0, 1, 1, 0], [1, 0, 0, 1]] as const) {
@@ -371,8 +389,9 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform1f(mapP.u("uCells"), cells);
     g.uniform1f(mapP.u("uPx"), 1 / (at.zoom * dpr));
     g.uniform4f(mapP.u("uSun"), now.sun, now.moon, now.shadows ? 1 : 0, now.through);
-    g.uniform1f(mapP.u("uVeil"), now.veil);
     const mass = pics.get("masses");
+    g.uniform1f(mapP.u("uVeil"), only && mass ? now.veilKnown : now.veil);
+    bind(mapP, "uShare", 11, shade[3].t);
     g.uniform1f(mapP.u("uOnly"), only && mass ? 1 : 0);
     g.uniform2f(mapP.u("uCanvas"), dpr, 0);
     bind(mapP, "uSight", 9, sightT);
@@ -492,16 +511,17 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       pics.delete(name);
       ask();
     },
-    sight(n, seen, best, just) {
+    sight(n, seen, best, cover, just) {
       only = just;
-      const v = new Uint8Array(2 * n * n);
+      const v = new Uint8Array(4 * n * n);
       for (let k = 0; k < n * n; k++) {
-        v[2 * k] = seen[k];
-        v[2 * k + 1] = best[k];
+        v[4 * k] = seen[k];
+        v[4 * k + 1] = best[k];
+        v[4 * k + 2] = cover[k];
       }
       g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, sightT);
-      g.texImage2D(g.TEXTURE_2D, 0, g.RG8, n, n, 0, g.RG, g.UNSIGNED_BYTE, v);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, n, n, 0, g.RGBA, g.UNSIGNED_BYTE, v);
       ask();
     },
     light(l) {

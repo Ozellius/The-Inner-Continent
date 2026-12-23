@@ -289,6 +289,7 @@ pub fn day(root: &Path, dir: &Path, st: &State, year_dir: &Path) -> Result<Value
         "shadows": w.shadows,
         "light_left": w.light,
         "veil": w.veil,
+        "veil_known": w.veil_known,
         "ice_walk": sky.rule("ice_walk"),
         "river_ice": sky.rule("river_ice"),
         "rows": rows,

@@ -173,6 +173,7 @@ export interface TestDay {
   shadows: boolean;
   light_left: number;
   veil: number;
+  veil_known: number;
   ice_walk: number;
   river_ice: number;
   /** From midnight to midnight in even steps: height and bearing of the sun, height of the

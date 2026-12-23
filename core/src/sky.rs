@@ -28,6 +28,8 @@ pub struct Weather {
     pub shadows: bool,
     pub ranges: Ranges,
     pub veil: f64,
+    /// the same over ground the explorer has already seen, on their own map
+    pub veil_known: f64,
 }
 
 pub struct Sky {
@@ -162,6 +164,7 @@ impl Sky {
                 shadows: v["sun_shadows"].as_bool().unwrap_or(false),
                 ranges: ranges(&v)?,
                 veil: num(&v, "veil_beyond_it")?,
+                veil_known: num(&v, "veil_over_known_ground")?,
             });
         }
         if lats.len() < 2 || sights.is_empty() || weathers.is_empty() {
