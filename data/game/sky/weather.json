@@ -4,7 +4,9 @@
   "name": "Clear",
   "light_left": 1,
   "sun_shadows": true,
-  "farthest_sight": 20000,
+  "big_shapes": 20000,
+  "map_detail": 3200,
+  "every_symbol": 480,
   "veil_beyond_it": 0
  },
  {
@@ -12,7 +14,9 @@
   "name": "Rain",
   "light_left": 0.45,
   "sun_shadows": false,
-  "farthest_sight": 2500,
+  "big_shapes": 2500,
+  "map_detail": 1500,
+  "every_symbol": 220,
   "veil_beyond_it": 0.35
  },
  {
@@ -20,7 +24,9 @@
   "name": "Fog",
   "light_left": 0.5,
   "sun_shadows": false,
-  "farthest_sight": 150,
+  "big_shapes": 150,
+  "map_detail": 150,
+  "every_symbol": 40,
   "veil_beyond_it": 1
  },
  {
@@ -28,7 +34,9 @@
   "name": "Storm",
   "light_left": 0.3,
   "sun_shadows": false,
-  "farthest_sight": 900,
+  "big_shapes": 900,
+  "map_detail": 450,
+  "every_symbol": 70,
   "veil_beyond_it": 0.5
  },
  {
@@ -36,7 +44,9 @@
   "name": "Snowfall",
   "light_left": 0.5,
   "sun_shadows": false,
-  "farthest_sight": 1200,
+  "big_shapes": 1200,
+  "map_detail": 600,
+  "every_symbol": 90,
   "veil_beyond_it": 0.5
  }
 ]

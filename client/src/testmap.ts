@@ -4,13 +4,14 @@
 // year); the graphics card lays snow, ice and light over it (skymap.ts), moved by the live panel
 // (live.ts); the marks, the grid and the explorer's cross are drawn here. Drag to pan, the wheel
 // or + and - to zoom, F for the whole map, C to centre on the explorer, R for the grid, N to
-// play the day.
+// play the day, V for what the explorer has seen.
 import { api, type Place, type TestDay, type TestMap, type TestState } from "./api";
 import { drawGrid, gridRef } from "./grid";
 import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
+import { Sight } from "./sight";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
 
 /** Side of a sheet, km (core/src/testmap.rs). */
@@ -99,6 +100,11 @@ export function showTestMap(host: HTMLElement): TestView {
   let now: TestState | null = null;
   let table: TestDay | null = null;
   let style: ShadowStyle = "flat";
+  // what the explorer sees and has seen; where they stood for it; whether the map shows no more
+  let sight: Sight | null = null;
+  let stood = "";
+  let looked = "";
+  let only = false;
   let disposed = false;
   let timer = 0;
   let later = 0;
@@ -136,7 +142,7 @@ export function showTestMap(host: HTMLElement): TestView {
     }
     for (const k of sheets.keys()) {
       if (sheets.size <= KEEP + 1) break;
-      if (k === name || k === "whole" || !sheets.get(k)) continue;
+      if (k === name || k === "whole" || k === "masses" || !sheets.get(k)) continue;
       sky.drop(k);
       sheets.delete(k);
     }
@@ -144,7 +150,8 @@ export function showTestMap(host: HTMLElement): TestView {
   /** Asks for the sheets in view that are missing or of another day. */
   const showSheets = () => {
     if (!map) return;
-    if (there.has("whole") && sheets.get("whole") !== drawnDay) void bring("whole", 0, 0, map.state.km);
+    // (the masses: what ground seen from afar looks like)
+    for (const name of ["whole", "masses"]) if (there.has(name) && sheets.get(name) !== drawnDay) void bring(name, 0, 0, map.state.km);
     if (zoom < SHEETS_FROM) return;
     const { width, height } = area();
     const last = Math.round(map.state.km / SHEET_KM) - 1;
@@ -185,11 +192,19 @@ export function showTestMap(host: HTMLElement): TestView {
     };
     g.lineJoin = g.lineCap = "round";
     const r = MARK;
+    const foggy = table !== null && table.veil >= 1;
     for (const k of KINDS) {
       if (!on.has(k.kind)) continue;
       const col = css(k.colour);
       for (const p of places) {
         if (p.kind !== k.kind) continue;
+        // on the explorer's map a place shows once its ground was read (a summit is a big shape);
+        // under fog, only what is in view
+        if (sight && (only || foggy)) {
+          const c = sight.of(p.x - x0, p.y - y0);
+          const need = k.kind === "summit" ? 0.8 : 1.5;
+          if ((only && c.best < need) || (foggy && c.now < need)) continue;
+        }
         if (k.shape === "line" && p.line) {
           // a ridge is a natural shape on the map: its path shows only under the pointer
           if (k.kind !== "ridge") trace(p.line, k.kind === "canyon" || k.kind === "gorge" ? 4 : k.kind === "animal trail" ? 1.2 : 2.5, col);
@@ -225,18 +240,6 @@ export function showTestMap(host: HTMLElement): TestView {
           g.fill();
         }
       }
-    }
-    // fog is opaque: the marks fade out with what the explorer sees
-    if (now && table && table.veil >= 1) {
-      const [cx, cy] = at(now.x, now.y);
-      const far = (rowAt(table, now.hour)[4] / 1000) * zoom;
-      const fade = g.createRadialGradient(cx, cy, 0.6 * far, cx, cy, far);
-      fade.addColorStop(0, "#000");
-      fade.addColorStop(1, "transparent");
-      g.globalCompositeOperation = "destination-in";
-      g.fillStyle = fade;
-      g.fillRect(0, 0, w, h);
-      g.globalCompositeOperation = "source-over";
     }
     // the explorer's cross
     const who = now ?? map.state;
@@ -437,6 +440,11 @@ export function showTestMap(host: HTMLElement): TestView {
     }
     show(best, q);
   });
+  // the window test (shell, --shot-test-walk) moves the explorer
+  port.addEventListener("put", (e) => {
+    const [x, y] = (e as CustomEvent<[number, number]>).detail;
+    if (now) setState({ ...now, x, y });
+  });
   port.addEventListener("pointercancel", () => (drag = null));
   port.addEventListener("pointerleave", () => ridge?.clear());
   const onResize = () => {
@@ -469,6 +477,14 @@ export function showTestMap(host: HTMLElement): TestView {
   const light = () => {
     if (!sky || !now || !table || !map) return;
     const r = rowAt(table, now.hour);
+    // the look round follows the light
+    const ranges = `${r[4]} ${r[5]} ${r[6]} ${stood}`;
+    if (sight && ranges !== looked) {
+      looked = ranges;
+      sight.look(r[4], r[5], r[6]);
+      sky.sight(500, sight.now, sight.best, only);
+      drawMarks();
+    }
     marks.classList.toggle("night", r[0] < -4);
     sky.light({
       sun: r[0],
@@ -477,9 +493,6 @@ export function showTestMap(host: HTMLElement): TestView {
       shadows: table.shadows,
       style,
       through: table.light_left,
-      x: now.x - map.state.x0,
-      y: now.y - map.state.y0,
-      sight: r[4] / 1000,
       veil: table.veil,
       riverIce: table.river_ice,
       walkIce: table.ice_walk,
@@ -512,8 +525,14 @@ export function showTestMap(host: HTMLElement): TestView {
       do {
         again = false;
         const s: TestState = { ...now };
-        const [d, snow] = await Promise.all([g.testDay(s), g.testSnow(s.day), tint(s.day)]);
+        const spot = `${s.x} ${s.y}`;
+        const [d, snow, seen] = await Promise.all([g.testDay(s), g.testSnow(s.day), spot === stood ? null : g.testSee(s), tint(s.day)]);
         if (disposed) return;
+        if (seen && map) {
+          sight ??= new Sight(500, (map.state.km * 1000) / 500);
+          sight.stand(s.x - map.state.x0, s.y - map.state.y0, seen);
+          stood = spot;
+        }
         table = d;
         sky.day(snow.n, snow.snow, snow.ice);
         sky.season(s.day);
@@ -602,6 +621,18 @@ export function showTestMap(host: HTMLElement): TestView {
         style = st;
         light();
       },
+      {
+        only(on) {
+          only = on;
+          looked = "";
+          light();
+        },
+        forget() {
+          sight?.forget();
+          looked = "";
+          light();
+        },
+      },
     );
     liveWell.append(live.box);
     void live.refresh();
@@ -647,6 +678,7 @@ export function showTestMap(host: HTMLElement): TestView {
       else if (k === "F") fit();
       else if (k === "C") centre();
       else if (k === "N") live?.play();
+      else if (k === "V") live?.toggleView();
       else if (k === "R") setGrid(grid.hidden !== false);
       else if (k === "+" || k === "=") zoomAt(1.25, width / 2, height / 2);
       else if (k === "-") zoomAt(0.8, width / 2, height / 2);

@@ -780,6 +780,7 @@ fn main() -> ExitCode {
                     // screen map's symbols)
                     paper: opt("style").as_deref() != Some("screen"),
                     unlit: false,
+                    masses: false,
                 };
                 let (rgb, px) = mapdraw::draw(&mut cv, km as f64, &o, ssn.as_ref());
                 eprintln!("drawn {px} x {px} px: {:.1} s", t.elapsed().as_secs_f64());
@@ -879,6 +880,7 @@ fn main() -> ExitCode {
                     js: false,
                     paper: false,
                     unlit: false,
+                    masses: false,
                 };
                 let (mut t_wait, mut t_draw, mut t_write, mut n_tiles, mut bytes) =
                     (0.0, 0.0, 0.0, 0usize, 0u64);
@@ -1012,6 +1014,7 @@ fn main() -> ExitCode {
                     js: flag("exact"),
                     paper: flag("paper"),
                     unlit: false,
+                    masses: false,
                 };
                 let (rgb, px) = match opt("tile") {
                     // tiles of `--tile` km, each drawn alone from its cells and `--margin` more
@@ -1205,6 +1208,10 @@ fn main() -> ExitCode {
                         let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
                         println!("{}", testmap::day(&root, d, &st, Path::new(year))?);
                     }
+                    ("see", [st, out]) => {
+                        let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
+                        testmap::see(&root, d, &st, Path::new(out))?;
+                    }
                     ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
                     ("draw", [out, day]) => {
                         testmap::draw(&root, d, Path::new(out), num(day)?, None)?;
@@ -1213,7 +1220,7 @@ fn main() -> ExitCode {
                         let first = Some((num(x)?, num(y)?));
                         testmap::draw(&root, d, Path::new(out), num(day)?, first)?;
                     }
-                    _ => return Err("testmap hash|cell|draw|year|day: see the usage".into()),
+                    _ => return Err("testmap hash|cell|draw|year|day|see: see the usage".into()),
                 }
                 Ok(())
             };
@@ -1365,7 +1372,8 @@ fn main() -> ExitCode {
        worldgen index <world settings> <bake folder> <out.json>
        worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
        worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> [<x> <y>] |
-                        year <dir> <out dir> | day <dir> <state json> <year dir>   (the sandbox's fixed test map)
+                        year <dir> <out dir> | day <dir> <state json> <year dir> |
+                        see <dir> <state json> <out file>   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );
             ExitCode::FAILURE

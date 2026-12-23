@@ -28,3 +28,5 @@ ice_growth,2.7,"Ice in cm is this times the square root of the degrees below 0, 
 ice_melt,0.6,"Centimetres of ice a day that melt for each degree above 0."
 ice_walk,10,"Ice this thick can be walked on (cm)."
 river_ice,18,"Slow rivers freeze over once lake ice nearby is this thick (cm)."
+eye_height,1.7,"Height of the explorer's eyes, m."
+dim_most,2.3,"Plants hide what lies behind once their dimming adds up to this (a tenth of the light gets through)."

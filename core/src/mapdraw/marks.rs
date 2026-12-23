@@ -105,7 +105,7 @@ impl D<'_> {
         } else {
             1.0
         };
-        if keep <= 0.0 {
+        if keep <= 0.0 || self.opts.masses {
             return;
         }
         let i0 = (cv.x0 / st).floor() - 1.0;

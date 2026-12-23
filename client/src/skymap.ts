@@ -20,11 +20,7 @@ export interface Light {
   shadows: boolean;
   style: ShadowStyle;
   through: number;
-  /** The explorer, km from the square's corner, and how far they see, km. */
-  x: number;
-  y: number;
-  sight: number;
-  /** How much the weather veils the map beyond that. */
+  /** How much the weather veils what the explorer does not see now. */
   veil: number;
   /** Ice that freezes a slow river, cm; ice that can be walked on, cm. */
   riverIce: number;
@@ -48,6 +44,9 @@ export interface SkyMap {
    * replaces it. */
   picture(name: string, im: ImageBitmap, x: number, y: number, km: number, day: number): void;
   drop(name: string): void;
+  /** How clearly each cell shows now and was ever seen (sight.ts, 84 a level); with `only`, the
+   * map shows what was seen and no more. */
+  sight(n: number, now: Uint8Array, best: Uint8Array, only: boolean): void;
   light(l: Light): void;
   /** The view: the corner of the screen in km, pixels a km. */
   view(ox: number, oy: number, zoom: number, detail: boolean): void;
@@ -97,11 +96,12 @@ const MAP_FS = `#version 300 es
 precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
-uniform vec4 uSee; // explorer x, y, sight km, veil
+uniform float uVeil, uOnly; uniform sampler2D uSight, uMass; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the masses
 uniform vec2 uFreeze; uniform float uPlants, uCast;
 uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
 ${HEIGHT}
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
@@ -116,7 +116,19 @@ vec4 change(vec2 c) { // the colour added (rgb) and the share kept (a) at a cell
 vec4 season() { vec2 c = vKm / uKm * uCells - .5; vec2 b = floor(c), f = c - b;
   return mix(mix(change(b), change(b + vec2(1., 0.)), f.x), mix(change(b + vec2(0., 1.)), change(b + 1.), f.x), f.y); }
 void main() {
-  vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb; vec2 uv = vKm / uKm;
+  vec2 uv = vKm / uKm; vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
+  // clarity: 1 big shapes, 2 map detail, 3 every symbol
+  // (the cells of sight are 20 m: their edges are rounded and wander a little; what is drawn up
+  // to the edge is as clear as the clearest cell there)
+  float cell = 1. / float(textureSize(uSight, 0).x); vec2 wuv = uv + cell * 1.1 * (vec2(soft(vKm * 31.), soft(vKm * 31. + 57.)) + .6 * vec2(soft(vKm * 83. + 11.), soft(vKm * 83. + 91.)) - .8);
+  vec2 eye = vec2(0.); float known = 0., edge = 0.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 t = texture(uSight, wuv + cell * .9 * vec2(i, j)).rg * 255. / 84.; float w = (i == 0 ? .5 : .25) * (j == 0 ? .5 : .25);
+    eye += w * t; edge += w * min(1., t.g); known = max(known, t.g); }
+  if (uOnly < .5) known = 3.;
+  else {
+    vec3 mass = texture(uMass, uv).rgb, dim = textureLod(uMass, uv, max(3.2, log2(uPx / .004) + 1.5)).rgb;
+    float two = smoothstep(1.25, 1.85, known), three = smoothstep(2.15, 2.85, known);
+    base = mix(mix(mix(dim, vec3(.955, .945, .90), .30), mass, two), base, three); far = mix(dim, far, three); }
   vec4 mask = texture(uMask, uv); vec3 hg = heightAt(vKm); vec3 col = base;
   // still and running water keep their own colour on the map: read there, near water only
   float wat = (1. - smoothstep(.035, .09, distance(base, vec3(.663, .816, .878)))) * step(.02, mask.g);
@@ -147,9 +159,11 @@ void main() {
   // the ground where the map is seen from too far for its own lines; not on cliffs nor water
   { float gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
     float l20 = line(hg.x, .02, gs, .7) * (1. - smoothstep(.0028, .006, gs)), l100 = line(hg.x, .1, gs, 1.1) * (1. - smoothstep(.02, .04, gs));
-    float icy = smoothstep(.02, .08, base.b - base.r); float off = smoothstep(.0022, .0045, uPx);
+    float icy = smoothstep(.02, .08, base.b - base.r); float off = max(smoothstep(.0022, .0045, uPx), 1. - smoothstep(2.15, 2.85, known)); open_ *= smoothstep(1.25, 1.85, known);
     col = mix(col, vec3(.42, .60, .78), max(l20 * .42, l100 * .75) * open_ * snow);
     col = mix(col, mix(vec3(.60, .40, .26), vec3(.42, .60, .78), icy), max(l20 * .34, l100 * .62) * open_ * off * (1. - snow)); }
+  // the ground in view now is a little more vivid
+  if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .38 * smoothstep(.2, 1., eye.r)), 0., 1.); }
   // the sun
   float el = uSun.x; float day = clamp((el + 6.) / 7., 0., 1.); vec3 lit = vec3(1.);
   if (uSun.z > .5) {
@@ -162,22 +176,24 @@ void main() {
     lit = mix(sunny, shady, sh);
   } else { float g = lum(col); col = mix(col, vec3(g), .28); lit = vec3(mix(.80, .97, uSun.w)) * vec3(.98, 1., 1.02); }
   col *= mix(vec3(.60, .60, .74), lit, day);
-  // what the explorer sees fades out over a zone, along a distance stretched by noise (never a circle)
-  float d = distance(vKm, uSee.xy); vec2 q = vKm / uSee.z; float in_ = 1. - smoothstep(.6, 1.12, d / uSee.z * (1. + .34 * (vn(q * 2.3 + 5.) - .5) + .14 * (vn(q * 7. + 9.) - .5)));
+  float in_ = smoothstep(.15, 1.7, eye.r); // what the explorer sees now, fading out by itself
   // the night: graphite and glowing contours; inside the sight range the ground, dimly
   float night = clamp(-el / 8., 0., 1.);
   if (night > 0.) {
     float gd = length(hg.yz) * uPx; float c20 = line(hg.x, .02, gd, .6) * (1. - smoothstep(.0035, .007, gd)); float c100 = line(hg.x, .1, gd, .9) * (1. - smoothstep(.022, .045, gd));
-    float glow = max(c20 * .09, c100 * .2); vec3 dark = mix(vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
+    float glow = max(c20 * .09, c100 * .2) * smoothstep(1.25, 1.85, known); vec3 dark = mix(vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
     dark = mix(dark, vec3(.118, .204, .306), wat * (1. - .5 * frozen));
     float b = max(.27, .42 * uSun.y * uSun.w + .2); // never black: the ground close by stays readable (NL5)
     vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * vec3(.06, .11, .16);
     col = mix(col, mix(dark, near, in_), night);
   }
-  if (uSee.w > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uSee.w * (1. - in_)); }
-  // the ring of the sight range, when it is on the map
-  float ring = 1. - smoothstep(.6, 1.6, abs(d - uSee.z) / uPx); vec2 a = vKm - uSee.xy; float dash = step(.45, fract(atan(a.y, a.x) * uSee.z / (uPx * 11.)));
-  col = mix(col, mix(vec3(.16, .2, .18), vec3(.6, .8, 1.), night), ring * dash * .6 * step(uSee.z, uKm * 1.5) * (1. - night) * step(uSee.w, .01));
+  if (uVeil > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uVeil * (1. - in_)); }
+  // never seen: blank paper (user, 23 Dec), with a faint grain that moves with the map; the
+  // ground ends on a thin edge
+  if (uOnly > .5) { float w = max(fwidth(edge), 1e-3); vec2 p = vKm / uPx / uCanvas.x;
+    vec3 paper = vec3(.937, .902, .824) * (1. + .030 * (soft(p * .9) - .5) + .022 * (soft(p * .07) - .5));
+    vec3 line_ = vec3(.66, .585, .455); float dusk = mix(1., .20, night); paper *= mix(vec3(1.), vec3(.94, .97, 1.1), night) * dusk; line_ *= dusk * mix(1., 1.5, night);
+    col = mix(paper, col, smoothstep(.42 - w, .42 + w, edge)); col = mix(col, line_, (1. - smoothstep(.4, 1.5, abs(edge - .42) / w)) * .7); }
   o = vec4(col, 1.);
 }`;
 
@@ -251,7 +267,8 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     for (const [k, v] of [[g.TEXTURE_MIN_FILTER, f], [g.TEXTURE_MAG_FILTER, f], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
     return t;
   };
-  const [height, snowT, iceT, maskT, kindT] = [texture(false), texture(true), texture(true), texture(true), texture(false)];
+  const [height, snowT, iceT, maskT, kindT, sightT] = [texture(false), texture(true), texture(true), texture(true), texture(false), texture(true)];
+  let only = false;
   // the plants' colours of the days in use: the one shown and those the pictures were drawn for
   const tints = new Map<number, WebGLTexture>();
   let shown = 0;
@@ -354,12 +371,17 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform1f(mapP.u("uCells"), cells);
     g.uniform1f(mapP.u("uPx"), 1 / (at.zoom * dpr));
     g.uniform4f(mapP.u("uSun"), now.sun, now.moon, now.shadows ? 1 : 0, now.through);
-    g.uniform4f(mapP.u("uSee"), now.x, now.y, now.sight, now.veil);
+    g.uniform1f(mapP.u("uVeil"), now.veil);
+    const mass = pics.get("masses");
+    g.uniform1f(mapP.u("uOnly"), only && mass ? 1 : 0);
+    g.uniform2f(mapP.u("uCanvas"), dpr, 0);
+    bind(mapP, "uSight", 9, sightT);
+    bind(mapP, "uMass", 10, (mass ?? pics.values().next().value)?.t ?? sightT);
     g.uniform1f(mapP.u("uCast"), now.style === "cast" ? 1 : 0);
     g.uniform2f(mapP.u("uFreeze"), now.riverIce, now.walkIce);
     // the whole map under its sheets, whichever came first
     for (const [name, p] of [...pics].sort(([a], [b]) => Number(b === "whole") - Number(a === "whole"))) {
-      if (name !== "whole" && !at.detail) continue;
+      if (name === "masses" || (name !== "whole" && !at.detail)) continue;
       if (p.x > at.ox + w / at.zoom || p.y > at.oy + h / at.zoom || p.x + p.km < at.ox || p.y + p.km < at.oy) continue;
       bind(mapP, "uBase", 0, p.t);
       g.uniform4f(mapP.u("uBox"), p.x, p.y, p.km, p.km);
@@ -468,6 +490,18 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       const p = pics.get(name);
       if (p) g.deleteTexture(p.t);
       pics.delete(name);
+      ask();
+    },
+    sight(n, seen, best, just) {
+      only = just;
+      const v = new Uint8Array(2 * n * n);
+      for (let k = 0; k < n * n; k++) {
+        v[2 * k] = seen[k];
+        v[2 * k + 1] = best[k];
+      }
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, sightT);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RG8, n, n, 0, g.RG, g.UNSIGNED_BYTE, v);
       ask();
     },
     light(l) {

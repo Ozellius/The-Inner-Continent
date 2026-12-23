@@ -416,6 +416,12 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         await js(`(() => { const p = document.querySelector('.test-port'); const r = p.getBoundingClientRect(); p.setPointerCapture = () => {};
           for (const t of ['pointerdown', 'pointerup']) p.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: r.left + r.width * ${at[0]}, clientY: r.top + r.height * ${at[1]} })); })()`);
       }
+      // --shot-test-walk=76.5,82.4;78.0,79.3: puts the explorer there, one after the other
+      for (const at of argValue("shot-test-walk")?.split(";") ?? []) {
+        const [x, y] = at.split(",").map(Number);
+        await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('put', { detail: [${x}, ${y}] }))`);
+        await new Promise((r) => setTimeout(r, 2500));
+      }
       // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
       // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too
       const states = argValue("shot-test-states")?.split(";") ?? [];

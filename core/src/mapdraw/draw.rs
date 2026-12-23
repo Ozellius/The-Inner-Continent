@@ -123,6 +123,8 @@ pub struct Opts {
     pub paper: bool,
     /// no relief shading: the game lights this map with its own sun (user, 23 Dec)
     pub unlit: bool,
+    /// the masses only, for ground seen from afar: no single trees, stones or marks, no contours
+    pub masses: bool,
 }
 
 /// The picture being drawn.
@@ -1569,7 +1571,7 @@ impl D<'_> {
             (true, true) => (0.01, 0.05),
             (false, true) => (0.05, 0.25),
         };
-        if wall_v && !ice {
+        if self.opts.masses || (wall_v && !ice) {
             // no contour
         } else if band(h, ii2) != band(r, ii2) || band(h, ii2) != band(b, ii2) {
             let cc = if ice {

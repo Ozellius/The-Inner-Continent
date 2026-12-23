@@ -3,42 +3,60 @@
   "id": "day",
   "name": "Day",
   "least_light": 0.35,
-  "sight_on_the_big_map": 3200,
+  "typical_light": 0.5,
+  "big_shapes": 20000,
+  "map_detail": 3200,
+  "every_symbol": 480,
   "sight_on_a_detail_map": 40
  },
  {
   "id": "dusk",
   "name": "Dusk",
   "least_light": 0.12,
-  "sight_on_the_big_map": 1800,
+  "typical_light": 0.2,
+  "big_shapes": 10000,
+  "map_detail": 1800,
+  "every_symbol": 270,
   "sight_on_a_detail_map": 24
  },
  {
   "id": "full_moon",
   "name": "Full moon",
   "least_light": 0.085,
-  "sight_on_the_big_map": 1000,
+  "typical_light": 0.1,
+  "big_shapes": 5000,
+  "map_detail": 1000,
+  "every_symbol": 150,
   "sight_on_a_detail_map": 14
  },
  {
   "id": "half_moon",
   "name": "Half moon, or stars on snow",
   "least_light": 0.04,
-  "sight_on_the_big_map": 500,
+  "typical_light": 0.055,
+  "big_shapes": 2000,
+  "map_detail": 500,
+  "every_symbol": 75,
   "sight_on_a_detail_map": 9
  },
  {
   "id": "stars",
   "name": "Starlight",
   "least_light": 0.015,
-  "sight_on_the_big_map": 250,
+  "typical_light": 0.02,
+  "big_shapes": 1000,
+  "map_detail": 250,
+  "every_symbol": 40,
   "sight_on_a_detail_map": 6
  },
  {
   "id": "dark",
   "name": "Dark: no moon, clouds or forest",
   "least_light": 0,
-  "sight_on_the_big_map": 80,
+  "typical_light": 0.006,
+  "big_shapes": 80,
+  "map_detail": 80,
+  "every_symbol": 12,
   "sight_on_a_detail_map": 3
  }
 ]

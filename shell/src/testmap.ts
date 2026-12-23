@@ -117,6 +117,15 @@ export function registerTestMap(d: TestDeps): void {
     return t;
   };
   ipcMain.handle("test:day", async (_e, st: unknown) => JSON.parse(await d.run(d.exe(), ["testmap", "day", dir, stateText(st), await year()], {})) as unknown);
+  // what the explorer sees from where they stand: relief and plants only, cell by cell
+  let looks = 0;
+  ipcMain.handle("test:see", async (_e, st: unknown) => {
+    const f = path.join(await year(), `see${looks++}.bin`);
+    await d.run(d.exe(), ["testmap", "see", dir, stateText(st), f], {});
+    const b = new Uint8Array(fs.readFileSync(f));
+    fs.rmSync(f, { force: true });
+    return { clear: b.slice(0, b.length / 2), stretch: b.slice(b.length / 2) };
+  });
   ipcMain.handle("test:hash", async (_e, st: unknown) => (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim());
 
   // the saved test states: one small file each, named by the user
@@ -184,7 +193,7 @@ export function registerTestMap(d: TestDeps): void {
     return { names, ended: dr.ended };
   });
   ipcMain.handle("test:picture", (_e, v: unknown, name: unknown) => {
-    if (typeof name !== "string" || !/^(whole|\d_\d)$/.test(name)) throw new Error("bad picture name");
+    if (typeof name !== "string" || !/^(whole|masses|\d_\d)$/.test(name)) throw new Error("bad picture name");
     return new Uint8Array(fs.readFileSync(path.join(folder(dayOf(v)), `${name}.webp`)));
   });
   ipcMain.handle("test:cell", async (_e, x: unknown, y: unknown) => {

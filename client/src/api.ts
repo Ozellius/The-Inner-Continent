@@ -176,8 +176,9 @@ export interface TestDay {
   ice_walk: number;
   river_ice: number;
   /** From midnight to midnight in even steps: height and bearing of the sun, height of the
-   * moon, light (0 to 1), sight (m), its name, in the shade or not. */
-  rows: [number, number, number, number, number, string, boolean][];
+   * moon, light (0 to 1), how far one makes out big shapes, map detail and every symbol (m),
+   * the name of the light, in the shade or not. */
+  rows: [number, number, number, number, number, number, number, string, boolean][];
 }
 
 /** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */
@@ -204,6 +205,7 @@ interface GameApi {
   testGround(): Promise<{ n: number; heights: Uint8Array<ArrayBuffer>; veg: Uint8Array; water: Uint8Array }>;
   testSnow(day: number): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
   testDay(state: TestState): Promise<TestDay>;
+  testSee(state: TestState): Promise<{ clear: Uint8Array; stretch: Uint8Array }>;
   testHash(state: TestState): Promise<string>;
   testStates(): Promise<string[]>;
   testSave(name: string, state: TestState): Promise<void>;

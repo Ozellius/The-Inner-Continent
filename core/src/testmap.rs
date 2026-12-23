@@ -34,6 +34,8 @@ const MARGIN: usize = 30;
 const PER_KM: usize = 50;
 /// Metres a pixel of the whole map in one picture.
 const WHOLE_MPP: f64 = 4.0;
+/// Metres of a pixel of the masses, looked at from close too.
+const MASSES_MPP: f64 = 2.5;
 
 const FNV: u64 = 0xcbf2_9ce4_8422_2325;
 
@@ -217,6 +219,19 @@ fn shaded(cv: &Cover, k: usize, sun: Body) -> bool {
     }
 }
 
+/// What the explorer sees from where they stand (`see::from`), cell by cell into the file `out`:
+/// how clearly each shows, then how much farther each seems.
+pub fn see(root: &Path, dir: &Path, st: &State, out: &Path) -> Result<(), String> {
+    let sky = Sky::load(root)?;
+    let cv = Cover::read(dir, None)?;
+    cell_of(&cv, st.x, st.y).ok_or("the explorer is outside the test map")?;
+    let far = sky.sights[0].ranges[0];
+    let (eye, most) = (sky.rule("eye_height"), sky.rule("dim_most"));
+    let s = crate::see::from(root, &cv, st.x - st.x0, st.y - st.y0, far, eye, most)?;
+    std::fs::write(out, [s.clear, s.stretch].concat())
+        .map_err(|e| format!("{}: {e}", out.display()))
+}
+
 /// Steps of the day table: one every 10 minutes, midnight to midnight.
 const STEPS: usize = 144;
 
@@ -247,19 +262,16 @@ pub fn day(root: &Path, dir: &Path, st: &State, year_dir: &Path) -> Result<Value
             let l = sky.light(sun, moon, w, sh, wood, snow);
             // (trees dim the ground, but only a night under them shortens the sight on the map)
             let open = sun.height > -6.0;
-            let s = sky.sight(sky.light(sun, moon, w, sh, wood && !open, snow));
-            // (a clear day sees to the weather's range; dusk and night to the light's)
-            let far = if s.id == sky.sights[0].id {
-                w.sight_m
-            } else {
-                s.big_m.min(w.sight_m)
-            };
+            let ls = sky.light(sun, moon, w, sh, wood && !open, snow);
+            let (s, far) = (sky.sight(ls), sky.ranges(ls, w));
             serde_json::json!([
                 r2(sun.height),
                 r2(sun.bearing),
                 r2(moon.0.height),
                 (l * 1000.0).round() / 1000.0,
-                far,
+                far[0].round(),
+                far[1].round(),
+                far[2].round(),
                 s.name,
                 sh
             ])
@@ -313,6 +325,7 @@ pub fn draw(
         js: false,
         paper: false,
         unlit: true,
+        masses: false,
     };
     let n = cv.n;
     let side = n as f64 / PER_KM as f64;
@@ -320,6 +333,15 @@ pub fn draw(
         let mut c = cv.crop(0, 0, n);
         let (rgb, px) = mapdraw::draw(&mut c, side, &opts(WHOLE_MPP, false, false), Some(&ssn));
         save("whole", px, &rgb)?;
+    }
+    if !out.join("masses.webp").exists() {
+        let mut c = cv.crop(0, 0, n);
+        let o = Opts {
+            masses: true,
+            ..opts(MASSES_MPP, false, false)
+        };
+        let (rgb, px) = mapdraw::draw(&mut c, side, &o, Some(&ssn));
+        save("masses", px, &rgb)?;
     }
     let tc = SHEET_KM * PER_KM;
     let nt = n / tc;
@@ -422,11 +444,11 @@ mod tests {
         let rows = v["rows"].as_array().unwrap();
         let light = |i: usize| rows[i][3].as_f64().unwrap();
         assert!(light(72) > 4.0 * light(0));
-        assert!(rows.iter().any(|r| r[6] == true), "never in the shade");
-        assert_eq!(rows[72][6], false);
+        assert!(rows.iter().any(|r| r[8] == true), "never in the shade");
+        assert_eq!(rows[72][8], false);
         // full day at 08:00 under the trees of the start, and a short sight at midnight
-        assert_eq!(rows[48][5], "Day");
-        assert!(rows[0][4].as_f64().unwrap() < 600.0);
+        assert_eq!(rows[48][7], "Day");
+        assert!(rows[0][5].as_f64().unwrap() < 600.0);
     }
 
     /// A map recoloured by the plants' table has the colours of the map drawn on that day, over
@@ -445,6 +467,7 @@ mod tests {
                 js: false,
                 paper: false,
                 unlit: true,
+                masses: false,
             };
             let ssn = Season::load(&root, day).unwrap();
             mapdraw::draw(&mut cv.crop(0, 0, 100), 2.0, &o, Some(&ssn))
@@ -472,6 +495,43 @@ mod tests {
         let mean = |w: usize| off.iter().map(|o| o[w].abs()).sum::<f64>() / each;
         let (before, after) = (mean(0), mean(1));
         assert!(after < 1.5 && after < 0.5 * before, "{after} of {before}");
+    }
+
+    /// Relief and trees hide the ground: a dense wood closes the view after 50 to 130 m (only
+    /// steep slopes show above the trees), a summit shows far more ground.
+    #[test]
+    fn a_summit_sees_farther_than_a_wood() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let cv = Cover::read(&dir(), None).unwrap();
+        let n = cv.n;
+        // the cells seen, and the share of the ground seen between two distances (m)
+        let sees = |k: usize, near: f64, far: f64| {
+            let at = |c: usize| (c as f64 + 0.5) / PER_KM as f64;
+            let (x, y) = (at(k % n), at(k / n));
+            let s = crate::see::from(&root, &cv, x, y, 20000.0, 1.7, 2.3).unwrap();
+            assert_eq!(s.clear[k], 255);
+            let d = |q: usize| (at(q % n) - x).hypot(at(q / n) - y) * 1000.0;
+            let ring: Vec<usize> = (0..n * n)
+                .filter(|&q| (near..far).contains(&d(q)))
+                .collect();
+            let seen = ring.iter().filter(|&&q| s.clear[q] > 0).count();
+            let all = s.clear.iter().filter(|v| **v > 0).count();
+            (all, seen as f64 / ring.len() as f64)
+        };
+        let top = (0..n * n)
+            .max_by(|&a, &b| cv.e[a].total_cmp(&cv.e[b]))
+            .unwrap();
+        let inner = |c: usize| (50..n - 50).contains(&c);
+        let wood = (0..n * n)
+            .filter(|&k| wooded(cv.v[k]) && inner(k % n) && inner(k / n))
+            .max_by_key(|&k| cv.vd[k])
+            .unwrap();
+        let ((a, open), (b, closed)) = (sees(top, 130.0, 300.0), sees(wood, 130.0, 300.0));
+        assert!(open > 0.8 && closed < 0.2, "{open} {closed}");
+        assert!(
+            a > 3 * b && a < n * n / 2,
+            "from the top {a}, from the wood {b}"
+        );
     }
 
     /// What the user asked the map to hold (TRANSMISSION 509).

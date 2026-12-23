@@ -4087,14 +4087,14 @@ The review of all terrain generation fixed two artifacts: a straight water-fille
 **v65 (14 Nov): the player's map by knowledge; long-climb unlocks; fog colour.**
 
 - **Decided: climbing skill steps.** Steps 40, 50 and 60 unlock **Long Climbs**: up to 3 parts at 40, up to 6 at 50, no limit at 60. Every other step unlocks a grade: 0–10 grade 3, 10–20 grade 4, 20–30 grade 5, 30–40 grade 6, 70–80 grade 7, 80–90 grade 8, 90–100 grade 9. *Assumed:* rappelling a long climb needs the same parts limit. Replaced (16 Nov): rappelling needs only the total rope length (one rope or several) and 2 anchors of any type per 100 m part. A Classic (under 100 m) needs only the rope.
-- **Decided: fog of war colour.** Slate with cadmium orange dots.
+- **Decided: fog of war colour.** Slate with cadmium orange dots. *Replaced (23 Dec, TRANSMISSION 520): blank paper.* What was never seen is the cream of the paper (`#EFE6D2`) with a faint grain and no dots, the known ground ends on a thin tan edge, and the paper darkens at night.
 - **Proposed display rules for knowledge** (from the cell states unknown / remembered / visible and the clarity levels above):
   - **Well seen**, visible now within 15% of the sight range (480 m on a clear day): the full map, every symbol (single trees, stones, pools, small falls) and every name.
   - **Roughly seen**, within 45% of the range (1.4 km): no point symbols; forest and rock masses, contours, streams and textures.
   - **Seen far away**, up to the range (3.2 km): large features only (water, forest and rock masses, cliffs, glaciers, shaded relief), no contours, no small streams, no names; drawn faint.
   - Anything seen through vegetation drops one level; the Observation skill widens or narrows the bands.
   - **Remembered** (seen before, out of sight now): drawn at the best level it was ever seen, as it was last seen, desaturated and veiled; nothing live is shown there.
-  - **Unknown:** slate fog.
+  - **Unknown:** blank paper (user, 23 Dec; slate fog before).
   - Per cell the map stores the best level reached, the current level and the time last seen. *Still to come:* memories that fade with age, and changes in the world since a cell was last seen.
 
 **v66 (14 Nov): knowledge never fades; blended view zones; view state changes.**

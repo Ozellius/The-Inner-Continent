@@ -205,12 +205,12 @@
     "sight": {
       "source": "data/source/sky/sight.csv", "out": "sky/sight.json",
       "id": "ID", "id_pattern": "^[a-z_]+$",
-      "columns": ["ID", "Name", "Least light", "Sight on the big map (m)", "Sight on a detail map (m)"]
+      "columns": ["ID", "Name", "Least light", "Typical light", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Sight on a detail map (m)"]
     },
     "weather": {
       "source": "data/source/sky/weather.csv", "out": "sky/weather.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
-      "columns": ["ID", "Name", "Light left", "Sun shadows", "Farthest sight (m)", "Veil beyond it"]
+      "columns": ["ID", "Name", "Light left", "Sun shadows", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Veil beyond it"]
     },
     "ground_calendar": {
       "source": "data/source/world/ground_calendar.csv", "out": "world/ground_calendar.json",

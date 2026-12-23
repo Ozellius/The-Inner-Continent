@@ -13,15 +13,20 @@ pub struct Sight {
     pub id: String,
     pub name: String,
     pub least: f64,
-    pub big_m: f64,
+    /// the light the ranges are for
+    pub typical: f64,
+    pub ranges: Ranges,
     pub detail_m: f64,
 }
+
+/// How far one makes out big shapes, map detail and every symbol, m.
+pub type Ranges = [f64; 3];
 
 pub struct Weather {
     pub id: String,
     pub light: f64,
     pub shadows: bool,
-    pub sight_m: f64,
+    pub ranges: Ranges,
     pub veil: f64,
 }
 
@@ -63,6 +68,14 @@ fn num(v: &Value, key: &str) -> Result<f64, String> {
 
 fn text(v: &Value, key: &str) -> String {
     v[key].as_str().unwrap_or("").to_string()
+}
+
+fn ranges(v: &Value) -> Result<Ranges, String> {
+    Ok([
+        num(v, "big_shapes")?,
+        num(v, "map_detail")?,
+        num(v, "every_symbol")?,
+    ])
 }
 
 fn smooth(a: f64, b: f64, v: f64) -> f64 {
@@ -135,7 +148,8 @@ impl Sky {
                 id: text(&v, "id"),
                 name: text(&v, "name"),
                 least: num(&v, "least_light")?,
-                big_m: num(&v, "sight_on_the_big_map")?,
+                typical: num(&v, "typical_light")?,
+                ranges: ranges(&v)?,
                 detail_m: num(&v, "sight_on_a_detail_map")?,
             });
         }
@@ -146,7 +160,7 @@ impl Sky {
                 id: text(&v, "id"),
                 light: num(&v, "light_left")?,
                 shadows: v["sun_shadows"].as_bool().unwrap_or(false),
-                sight_m: num(&v, "farthest_sight")?,
+                ranges: ranges(&v)?,
                 veil: num(&v, "veil_beyond_it")?,
             });
         }
@@ -280,12 +294,28 @@ impl Sky {
         l
     }
 
-    /// How far one sees in this light (NL5).
+    /// The name of this light (NL5).
     pub fn sight(&self, light: f64) -> &Sight {
         let s = &self.sights;
         s.iter()
             .find(|t| light >= t.least)
             .unwrap_or(&s[s.len() - 1])
+    }
+
+    /// How far one sees in this light and this weather, in the open: the shortest of both; the
+    /// ranges slide between the rows of the table (user, 23 Dec, TRANSMISSION 516).
+    pub fn ranges(&self, light: f64, w: &Weather) -> Ranges {
+        let s = &self.sights;
+        let i = s
+            .iter()
+            .position(|t| light >= t.typical)
+            .unwrap_or(s.len() - 1)
+            .max(1);
+        let (a, b) = (&s[i - 1], &s[i]);
+        let t = ((light.max(1e-6) / b.typical).ln() / (a.typical / b.typical).ln()).clamp(0.0, 1.0);
+        std::array::from_fn(|q| {
+            (b.ranges[q] * (a.ranges[q] / b.ranges[q]).powf(t)).min(w.ranges[q])
+        })
     }
 
     /// The snowpack and the lake ice of every day of the year (SE4, SE5).
@@ -472,6 +502,31 @@ mod tests {
         assert_eq!(s.sight(l(-30.0, -10.0, 0.0, 30.0)).id, "half_moon");
         let fog = s.weather("fog").unwrap();
         assert!(s.light(body(30.0), (body(-9.0), 0.0), fog, false, false, 0.0) < 0.6);
+    }
+
+    #[test]
+    fn sight_slides_with_the_light_and_stops_at_the_weather() {
+        let s = sky();
+        let clear = s.weather("clear").unwrap();
+        for t in &s.sights {
+            let r = s.ranges(t.typical, clear);
+            assert!((0..3).all(|q| (r[q] - t.ranges[q]).abs() < 1.0), "{}", t.id);
+        }
+        // no step anywhere: a hundredth of the light changes a range by less than a tenth
+        let mut last = s.ranges(1.0, clear);
+        let mut l = 1.0;
+        while l > 0.001 {
+            l *= 0.99;
+            let r = s.ranges(l, clear);
+            assert!(
+                (0..3).all(|q| r[q] <= last[q] && r[q] > 0.9 * last[q]),
+                "{l}"
+            );
+            last = r;
+        }
+        let fog = s.weather("fog").unwrap();
+        assert_eq!(s.ranges(1.0, fog), fog.ranges);
+        assert_eq!(s.ranges(0.0, fog), s.ranges(0.0, clear));
     }
 
     #[test]

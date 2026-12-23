@@ -143,5 +143,15 @@
   "id": "river_ice",
   "value": 18,
   "meaning": "Slow rivers freeze over once lake ice nearby is this thick (cm)."
+ },
+ {
+  "id": "eye_height",
+  "value": 1.7,
+  "meaning": "Height of the explorer's eyes, m."
+ },
+ {
+  "id": "dim_most",
+  "value": 2.3,
+  "meaning": "Plants hide what lies behind once their dimming adds up to this (a tenth of the light gets through)."
  }
 ]

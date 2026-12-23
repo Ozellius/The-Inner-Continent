@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld("game", {
   testGround: (): Promise<unknown> => ipcRenderer.invoke("test:ground"),
   testSnow: (day: number): Promise<unknown> => ipcRenderer.invoke("test:snow", day),
   testDay: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:day", state),
+  testSee: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:see", state),
   testHash: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:hash", state),
   /** The saved test states. */
   testStates: (): Promise<unknown> => ipcRenderer.invoke("test:states"),

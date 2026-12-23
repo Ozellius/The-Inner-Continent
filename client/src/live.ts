@@ -32,15 +32,17 @@ export const clock = (h: number) => {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
 
+const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(m < 9950 ? 1 : 0).replace(/\.0$/, "")} km` : `${m >= 100 ? Math.round(m / 10) * 10 : Math.round(m)} m`);
+
 /** The row of a day table at an hour, its numbers read between two steps. */
 export function rowAt(d: TestDay, hour: number): TestDay["rows"][number] {
   const at = (hour / 24) * (d.rows.length - 1);
   const [a, b] = [d.rows[Math.floor(at)], d.rows[Math.min(d.rows.length - 1, Math.floor(at) + 1)]];
   const t = at - Math.floor(at);
-  const mid = (i: 0 | 2 | 3) => a[i] + (b[i] - a[i]) * t;
+  const mid = (i: 0 | 2 | 3 | 4 | 5 | 6) => a[i] + (b[i] - a[i]) * t;
   const turn = ((b[1] - a[1] + 540) % 360) - 180;
   const near = t < 0.5 ? a : b;
-  return [mid(0), (a[1] + turn * t + 360) % 360, mid(2), mid(3), near[4], near[5], near[6]];
+  return [mid(0), (a[1] + turn * t + 360) % 360, mid(2), mid(3), mid(4), mid(5), mid(6), near[7], near[8]];
 }
 
 export interface Live {
@@ -50,11 +52,13 @@ export interface Live {
   /** The names of the saved states again. */
   refresh(): Promise<void>;
   play(on?: boolean): void;
+  /** The whole map, or only what the explorer has seen. */
+  toggleView(): void;
   dispose(): void;
 }
 
 /** `change` is called with the parts of the state the user moved; `load` with a whole one. */
-export function livePanel(weathers: { id: string; name: string }[], change: (part: Partial<TestState>) => void, load: (s: TestState | null, note: string) => void, shadows: (style: ShadowStyle) => void): Live {
+export function livePanel(weathers: { id: string; name: string }[], change: (part: Partial<TestState>) => void, load: (s: TestState | null, note: string) => void, shadows: (style: ShadowStyle) => void, view: { only(on: boolean): void; forget(): void }): Live {
   const box = el("div", "live");
   const slider = (label: string, min: number, max: number, step: number, set: (v: number) => void) => {
     const row = el("label", "live-row");
@@ -102,6 +106,23 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
     styles.append(b);
     return b;
   });
+  // the whole map, or only what the explorer has seen
+  const views = el("div", "live-weather");
+  views.setAttribute("role", "group");
+  views.setAttribute("aria-label", "Map shown");
+  const only = el("button", "small");
+  only.type = "button";
+  only.append(el("span", "key", "V"), " Explorer's map");
+  only.setAttribute("aria-pressed", "false");
+  const see = (on: boolean) => {
+    only.setAttribute("aria-pressed", String(on));
+    view.only(on);
+  };
+  only.addEventListener("click", () => see(only.getAttribute("aria-pressed") !== "true"));
+  const forget = el("button", "small", "Forget all");
+  forget.type = "button";
+  forget.addEventListener("click", () => view.forget());
+  views.append(only, forget);
   const dial = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   dial.setAttribute("viewBox", "0 0 100 100");
   dial.classList.add("live-dial");
@@ -128,7 +149,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
   const saved = el("div", "live-saved");
   const note = el("p", "count");
   note.setAttribute("role", "status");
-  box.append(sky, styles, mid, acts, el("h4", undefined, "Saved states"), saveRow, saved, note);
+  box.append(sky, styles, views, mid, acts, el("h4", undefined, "Saved states"), saveRow, saved, note);
 
   let state: TestState | null = null;
   let table: TestDay | null = null;
@@ -240,8 +261,10 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
     const rows: [string, string][] = [
       ["sun up", t.day_length >= 24 ? "all day" : t.day_length <= 0 ? "never" : `${clock(12 - t.day_length / 2)} to ${clock(12 + t.day_length / 2)}`],
       ["moon", MOONS[Math.round(t.moon_phase * 8) % 8]],
-      ["light", `${r[3].toFixed(2)}, ${r[5].split(/[,:]/)[0].toLowerCase()}${r[6] ? ", in the shade" : ""}`],
-      ["sees to", r[4] >= 1000 ? `${r[4] / 1000} km` : `${r[4]} m`],
+      ["light", `${r[3].toFixed(2)}, ${r[7].split(/[,:]/)[0].toLowerCase()}${r[8] ? ", in the shade" : ""}`],
+      ["sees shapes to", metres(r[4])],
+      ["map detail to", metres(r[5])],
+      ["symbols to", metres(r[6])],
       ["air, day mean", `${Math.round(t.air_c)} °C`],
       ["snow here", t.snow_cm >= 1 ? `${t.snow_cm} cm` : "none"],
       ["lake ice", t.ice_cm < 1 ? "none" : `${t.ice_cm} cm${t.ice_cm < t.ice_walk ? ", thin" : ""}`],
@@ -256,5 +279,5 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
     drawDial(s, t);
   };
 
-  return { box, show, refresh, play: (on) => setPlay(on ?? !frame), dispose: () => setPlay(false) };
+  return { box, show, refresh, play: (on) => setPlay(on ?? !frame), toggleView: () => only.click(), dispose: () => setPlay(false) };
 }
