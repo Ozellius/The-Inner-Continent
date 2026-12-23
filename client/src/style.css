@@ -1214,6 +1214,17 @@ button {
 .paper-layer.sharp img {
   image-rendering: pixelated;
 }
+.paper-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* the scale beside the row numbers */
+.gridded .paper-scale {
+  left: 2.7rem;
+}
 .paper-scale {
   position: absolute;
   left: 0.8rem;

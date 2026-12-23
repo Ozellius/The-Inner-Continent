@@ -442,6 +442,8 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))");
         await new Promise((r) => setTimeout(r, 100));
       }
+      // --shot-grid: with the map grid
+      if (process.argv.includes("--shot-grid")) await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g' }))");
     }
     // --shot-pan (with --shot-paper): drags the paper map for 3 s at four zooms and prints the
     // time between frames (the M1 gate: a 100 km world pans smoothly)
@@ -539,7 +541,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       } })()`);
     await new Promise((r) => setTimeout(r, 300));
   }
+  // (a still page paints nothing, and the capture would wait for ever: ask for a frame)
+  const again = setInterval(() => win.webContents.invalidate(), 200);
   fs.writeFileSync(file, (await win.webContents.capturePage()).toPNG());
+  clearInterval(again);
   console.log("shot: saved", file);
   app.exit(0);
 }

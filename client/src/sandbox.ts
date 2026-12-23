@@ -11,6 +11,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { api, type Place, type World, type WorldInfo } from "./api";
 import { showGenerate } from "./generate";
+import { gridRef } from "./grid";
 import { tape } from "./look";
 import { openPaper, type PaperView } from "./paper";
 import { ridgeHover } from "./ridges";
@@ -123,13 +124,6 @@ const RULES: Record<string, [string, string]> = {
   "rock pillar or sea stack": ["specials", ""],
   "open fissure": ["specials", ""],
   "oldest tree": ["specials", ""],
-};
-
-/** The world map's grid square of a point: 25 columns A to Y, rows 1 to 25. */
-const gridRef = (x: number, y: number, km: number) => {
-  const c = Math.min(24, Math.max(0, Math.floor((x / km) * 25)));
-  const r = Math.min(24, Math.max(0, Math.floor((y / km) * 25)));
-  return `${"ABCDEFGHIJKLMNOPQRSTUVWXY"[c]}${r + 1}`;
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {

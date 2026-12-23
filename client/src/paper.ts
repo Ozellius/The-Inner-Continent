@@ -1,7 +1,8 @@
 // The big paper map viewer (sandbox library, P): the whole world at 20 m a pixel with the
 // paper symbols, drawn by the core the first time and kept with the world. Drag to pan, the
-// wheel or + and - to zoom, F to fit the whole map, Escape to close.
+// wheel or + and - to zoom, F to fit the whole map, G for the grid, Escape to close.
 import { api, type Paper, type Place } from "./api";
+import { drawGrid, gridRef } from "./grid";
 import { ridgeHover } from "./ridges";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -13,6 +14,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 /** Metres a pixel of the paper map. */
 const MPP = 20;
+/** Whether the grid is shown: off at first, then as last left until the game closes. */
+let gridOn = false;
 
 export interface PaperView {
   /** true when the key was used */
@@ -28,13 +31,17 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   const fitBtn = el("button", "small");
   fitBtn.type = "button";
   fitBtn.append(el("span", "key", "F"), " Whole map");
+  const gridBtn = el("button", "small");
+  gridBtn.type = "button";
+  gridBtn.append(el("span", "key", "G"), " Grid");
   const closeBtn = el("button", "small");
   closeBtn.type = "button";
   closeBtn.append(el("span", "key", "Esc"), " Close");
-  top.append(title, el("span", "sb-gap"), fitBtn, closeBtn);
+  top.append(title, el("span", "sb-gap"), gridBtn, fitBtn, closeBtn);
   const port = el("div", "paper-port");
   const layer = el("div", "paper-layer");
-  port.append(layer);
+  const grid = el("canvas", "paper-grid");
+  port.append(layer, grid);
   const scale = el("div", "well paper-scale");
   const bar = el("div", "paper-bar");
   const barText = el("span");
@@ -55,6 +62,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   const apply = () => {
     layer.style.transform = `scale(${zoom}) translate(${-ox}px, ${-oy}px)`;
     layer.classList.toggle("sharp", zoom >= 1.5);
+    if (gridOn && paper) drawGrid(grid, km, (ox * MPP) / 1000, (oy * MPP) / 1000, (zoom * 1000) / MPP);
     // a round length near 120 px on screen
     const kmPx = MPP / 1000 / zoom;
     let L = 0.1;
@@ -70,9 +78,16 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   const fit = () => {
     if (!paper) return;
     const r = area();
-    zoom = (0.95 * Math.min(r.width, r.height)) / paper.px;
+    zoom = (0.93 * Math.min(r.width, r.height)) / paper.px;
     ox = -(r.width / zoom - paper.px) / 2;
     oy = -(r.height / zoom - paper.px) / 2;
+    apply();
+  };
+  const setGrid = (on: boolean) => {
+    gridOn = on;
+    grid.hidden = !on;
+    box.classList.toggle("gridded", on);
+    gridBtn.setAttribute("aria-pressed", String(on));
     apply();
   };
   const zoomAt = (f: number, sx: number, sy: number) => {
@@ -102,7 +117,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   port.addEventListener("pointermove", (ev) => {
     const r = area();
     const [mx, my] = [(ev.clientX - r.left) / zoom + ox, (ev.clientY - r.top) / zoom + oy];
-    if (paper && mx >= 0 && my >= 0 && mx < paper.px && my < paper.px) where.textContent = `${((mx * MPP) / 1000).toFixed(2)} km east, ${((my * MPP) / 1000).toFixed(2)} km south`;
+    if (paper && mx >= 0 && my >= 0 && mx < paper.px && my < paper.px) where.textContent = `${((mx * MPP) / 1000).toFixed(2)} km east, ${((my * MPP) / 1000).toFixed(2)} km south${gridOn ? ` · ${gridRef((mx * MPP) / 1000, (my * MPP) / 1000, km, true)}` : ""}`;
     else where.textContent = "";
     if (!drag) {
       if (paper) ridge.move((mx * MPP) / 1000, (my * MPP) / 1000, MPP / 1000 / zoom);
@@ -128,6 +143,8 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   const onResize = () => apply();
   window.addEventListener("resize", onResize);
   fitBtn.addEventListener("click", fit);
+  gridBtn.addEventListener("click", () => setGrid(!gridOn));
+  setGrid(gridOn);
   closeBtn.addEventListener("click", close);
 
   // the map: kept, or drawn now (the core's time, about 0.016 s a km²)
@@ -188,6 +205,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
     onKey(ev) {
       if (ev.key === "Escape") close();
       else if (ev.key.toUpperCase() === "F") fit();
+      else if (ev.key.toUpperCase() === "G") setGrid(!gridOn);
       else if (ev.key === "+" || ev.key === "=") {
         const r = area();
         zoomAt(1.25, r.width / 2, r.height / 2);
