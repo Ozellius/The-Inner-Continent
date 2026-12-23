@@ -779,6 +779,7 @@ fn main() -> ExitCode {
                     // simplified symbols, as on a 1:100,000 hiking map (--style=screen: the
                     // screen map's symbols)
                     paper: opt("style").as_deref() != Some("screen"),
+                    unlit: false,
                 };
                 let (rgb, px) = mapdraw::draw(&mut cv, km as f64, &o, ssn.as_ref());
                 eprintln!("drawn {px} x {px} px: {:.1} s", t.elapsed().as_secs_f64());
@@ -877,6 +878,7 @@ fn main() -> ExitCode {
                     serial: false,
                     js: false,
                     paper: false,
+                    unlit: false,
                 };
                 let (mut t_wait, mut t_draw, mut t_write, mut n_tiles, mut bytes) =
                     (0.0, 0.0, 0.0, 0usize, 0u64);
@@ -1009,6 +1011,7 @@ fn main() -> ExitCode {
                     serial: flag("serial"),
                     js: flag("exact"),
                     paper: flag("paper"),
+                    unlit: false,
                 };
                 let (rgb, px) = match opt("tile") {
                     // tiles of `--tile` km, each drawn alone from its cells and `--margin` more

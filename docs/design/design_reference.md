@@ -871,16 +871,24 @@ Weather is simulated as moving systems shaped by terrain; anyone who knows real 
 
 **Fog and the sight range (decided, replaces the earlier opacity rule).** Clouds, rain and night stay see-through: the map remains readable under them. **Fog is opaque**: nothing under it shows on the map, neither contours nor paths nor objects, except within the character's **sight range**. That range is a circle around the character inside which they see the terrain, the contours and every element, including into the fog.
 
-The sight range comes from the conditions at the character's position:
+The sight range comes from the conditions at the character's position (user, 23 Dec, TRANSMISSION 516; replaces the single range):
 
-| Condition | Sight range (in use since v60; night values in NL5) |
-| --- | --- |
-| Clear day | about 20 km |
-| Haze or dust | down to a few km |
-| Rain | 0.7–4 km, by intensity |
-| Low cloud on high ground | about 300 m |
-| Night (no light) | about 250 m |
-| Inside a fog bank | 70–160 m |
+| Condition | Big shapes | Map detail | Every symbol |
+| --- | --- | --- | --- |
+| Day | 20 km | 3.2 km | 480 m |
+| Dusk | 10 km | 1.8 km | 270 m |
+| Full moon, clear | 5 km | 1 km | 150 m |
+| Half moon, or starlight on snow | 2 km | 500 m | 75 m |
+| Starlight | 1 km | 250 m | 40 m |
+| Dark: no moon, clouds or forest | 80 m | 80 m | 12 m |
+| Rain, at most | 2.5 km | 1.5 km | 220 m |
+| Snowfall, at most | 1.2 km | 600 m | 90 m |
+| Storm, at most | 900 m | 450 m | 70 m |
+| Fog, at most | 150 m | 150 m | 40 m |
+
+- **Big shapes:** peaks, glaciers, lakes, forest and rock masses, drawn faint, without contours or names. **Map detail:** contours, streams, textures, special objects. **Every symbol:** single trees, stones, pools, names.
+- **The shortest limit wins:** the light, the weather, the trees (about 50 m in dense forest, 130 m in open forest) and the relief, which hides what lies behind it. The distances slide with the light, without steps.
+- The detail map keeps its own ranges (NL5).
 
 **Inside fog** the character sees only their small circle. The surrounding mountains cannot be observed: the world beyond the range is veiled. **Above fog** they see the fog as a sea of white with peaks rising out of it. **A low sun in the eyes** (under about 9°) blinds a sector towards the sun. The fog hides known topography too: it is opaque (user, 23 Dec, TRANSMISSION 514).
 
@@ -951,7 +959,7 @@ Two systems built on what is already decided: the world clock at R = 4 (1 real d
 
 **NL9 · How the map shows it.** Dawn and dusk: a warm tint and long shadows. Night: the map darkens toward the night instrument style already proposed (glowing contours on graphite), while the part inside the sight range and lamp light is drawn normally; remembered ground fades as it already does. The season shows in the map's colours (already decided) and a small sun-and-moon dial gives the hour, the day length left and the moon phase. Decided. The night's contours stay discreet: barely there, the 100 m lines a little stronger; what the character sees fades out over a zone with an uneven edge, at night and in fog (user, 23 Dec, TRANSMISSION 514, 515).
 
-**Map shadow style (user, 4 Dec, for the later dynamic shadow engine).** Shadows are only lightly smoothed (user, 23 Dec: too much smoothing made the relief unreadable), and their darkness never hides features: relief, contours, lines, symbols and texture stay readable inside them. Shadows are flat tones with no gradient (like cel shading) and no border line (user, 23 Dec, TRANSMISSION 514; the edge line of 4 Dec is dropped), a neutral grey on snow (user, 23 Dec, TRANSMISSION 515), to recall the relief shading of paper maps without copying it.
+**Map shadow style (user, 4 Dec, for the later dynamic shadow engine).** Shadows are only lightly smoothed (user, 23 Dec: too much smoothing made the relief unreadable), and their darkness never hides features: relief, contours, lines, symbols and texture stay readable inside them. Shadows are flat tones with no gradient (like cel shading) and no border line (user, 23 Dec, TRANSMISSION 514; the edge line of 4 Dec is dropped), a neutral grey on snow (user, 23 Dec, TRANSMISSION 515), to recall the relief shading of paper maps without copying it. The game's map has no relief shading: the sun is its only light, and the relief is told by the contours and the shadows (user, 23 Dec, TRANSMISSION 517). The big paper map keeps its shading, since it has no light source.
 
 ## Animals on the map (16 Nov, decided)
 
@@ -1501,7 +1509,7 @@ In the spirit of Fallout: the player rests the pointer on a thing, and after a s
 
 | Map | What can be observed | Sight range (clear, dusk, fog, night) |
 | --- | --- | --- |
-| Big map | special objects only, scarce: cols, scars, smoke, old forest, fords, ruins, cave mouths. Helps plan long or targeted moves. | 3.2 km, 1.8 km, 350 m, 250 m |
+| Big map | special objects only, scarce: cols, scars, smoke, old forest, fords, ruins, cave mouths. Helps plan long or targeted moves. | 3.2 km, 1.8 km, 150 m, 250 m (map detail, TRANSMISSION 516) |
 | Detail map | everything: tracks, plants, rock, springs, remains, dens. Crucial for exploration and progression. | 40, 24, 10, 6 m |
 | Camp map | camp ground: flat, dry, wind, cold air, flood marks, wood, hazards. Once the camp is set, practical observations stop and a few lore lines replace them. | 60, 35, 12, 8 m |
 

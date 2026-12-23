@@ -420,10 +420,11 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too
       const states = argValue("shot-test-states")?.split(";") ?? [];
       for (const [n, st] of states.entries()) {
-        const [day, hour, weather] = st.split(",");
+        const [day, hour, weather, shadows] = st.split(",");
         await js(`(() => { const [d, h] = document.querySelectorAll('.live input[type=range]');
           for (const [e, v] of [[d, ${Number(day)}], [h, ${Number(hour)}]]) { e.value = v; e.dispatchEvent(new Event('input')); }
-          document.querySelector('[data-weather=${JSON.stringify(weather)}]').click(); })()`);
+          document.querySelector('[data-weather=${JSON.stringify(weather)}]').click();
+          document.querySelector('[data-shadows=${JSON.stringify(shadows ?? "flat")}]').click(); })()`);
         await new Promise((r) => setTimeout(r, 2000));
         if (process.argv.includes("--shot-test-plants")) {
           await drawn(`=== '${Math.min(364, Math.max(4, Math.round(Number(day) / 4) * 4))}'`);

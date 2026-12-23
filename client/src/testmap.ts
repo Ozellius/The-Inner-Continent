@@ -11,7 +11,7 @@ import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
-import { type SkyMap, skyMap } from "./skymap";
+import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
 
 /** Side of a sheet, km (core/src/testmap.rs). */
 const SHEET_KM = 2;
@@ -98,6 +98,7 @@ export function showTestMap(host: HTMLElement): TestView {
   // the explorer's state as the panel leaves it, and the light of its day
   let now: TestState | null = null;
   let table: TestDay | null = null;
+  let style: ShadowStyle = "flat";
   let disposed = false;
   let timer = 0;
   let later = 0;
@@ -474,6 +475,7 @@ export function showTestMap(host: HTMLElement): TestView {
       bearing: r[1],
       moon: table.moon_lit * Math.max(0, Math.sin((r[2] * Math.PI) / 180)),
       shadows: table.shadows,
+      style,
       through: table.light_left,
       x: now.x - map.state.x0,
       y: now.y - map.state.y0,
@@ -595,6 +597,10 @@ export function showTestMap(host: HTMLElement): TestView {
       (st) => {
         setState({ ...(st ?? m.state) });
         live?.play(false);
+      },
+      (st) => {
+        style = st;
+        light();
       },
     );
     liveWell.append(live.box);

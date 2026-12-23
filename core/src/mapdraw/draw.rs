@@ -121,6 +121,8 @@ pub struct Opts {
     /// the big paper map's simplified symbols (1:100,000 hiking map): contours every 50 m,
     /// no single trees or ground symbols, light cliffs, sparse marsh marks, small fall marks
     pub paper: bool,
+    /// no relief shading: the game lights this map with its own sun (user, 23 Dec)
+    pub unlit: bool,
 }
 
 /// The picture being drawn.
@@ -1547,7 +1549,9 @@ impl D<'_> {
         let gy = (self.hp(px, py + 1.0) - self.hp(px, py - 1.0)) / (2.0 * km_px);
         let l = [-0.5, -0.5, 0.7071];
         let dot = (-gx * l[0] - gy * l[1] + l[2]) / (gx * gx + gy * gy + 1.0).sqrt();
-        let f = if ice {
+        let f = if self.opts.unlit {
+            1.0
+        } else if ice {
             (1.0 + 0.35 * (dot / l[2] - 1.0)).min(1.08).max(0.8)
         } else {
             (1.0 + 0.45 * (dot / l[2] - 1.0)).min(1.12).max(0.72)

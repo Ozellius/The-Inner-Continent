@@ -1,9 +1,13 @@
 // Draws the test map with the snow, the ice, the sun's shadows and the night laid over it by the
 // graphics card, so that a change of date or hour shows at once. The map's pictures come from
-// the core; so do the numbers (snow and ice a cell, the sun, the light). Style of the shadows
-// (user, 4 and 23 Dec): smoothed, one flat tone without a border, never hiding what the map
-// shows. Fog is opaque: nothing shows beyond the sight range. Style of the night (NL9): glowing contours on graphite, the ground inside the
+// the core; so do the numbers (snow and ice a cell, the sun, the light). The relief is
+// told by the contours and by the sun's shadows alone, no shading of its own (user, 23 Dec).
+// Two ways to draw the shadows, to be chosen: "flat", smoothed, one even tone with a clean edge;
+// "cast", as the sun throws them, crisp by the ridge and softer the farther they fall.
+// Neither has a border nor hides what the map shows. Fog is opaque: nothing shows beyond the sight range. Style of the night (NL9): glowing contours on graphite, the ground inside the
 // sight range drawn dimly.
+
+export type ShadowStyle = "flat" | "cast";
 
 /** The light over the map at one moment. */
 export interface Light {
@@ -14,6 +18,7 @@ export interface Light {
   moon: number;
   /** Whether the sun casts shadows (not under clouds), and the light the clouds let through. */
   shadows: boolean;
+  style: ShadowStyle;
   through: number;
   /** The explorer, km from the square's corner, and how far they see, km. */
   x: number;
@@ -58,8 +63,7 @@ const HEIGHT = `
 uniform highp sampler2D uHeight; uniform float uKm; uniform float uCells;
 vec4 bw(float f) { float g = 1. - f; return vec4(g*g*g, 4. - 6.*f*f + 3.*f*f*f, 4. - 6.*g*g + 3.*g*g*g, f*f*f) / 6.; }
 vec4 bd(float f) { float g = 1. - f; return vec4(-g*g, 3.*f*f - 4.*f, 4.*g - 3.*g*g, f*f) / 2.; }
-vec4 layer = vec4(1., 0., 0., 0.); // which heights are read: as they are, or as deep snow leaves them
-float cell(vec2 c) { return dot(texelFetch(uHeight, ivec2(clamp(c, vec2(0.), vec2(uCells - 1.))), 0), layer); }
+float cell(vec2 c) { return texelFetch(uHeight, ivec2(clamp(c, vec2(0.), vec2(uCells - 1.))), 0).r; }
 // four cells of a row (written out: some graphics drivers read vectors by index wrongly)
 vec4 row(vec2 b) { return vec4(cell(b + vec2(-1., 0.)), cell(b), cell(b + vec2(1., 0.)), cell(b + vec2(2., 0.))); }
 vec3 heightAt(vec2 km) {
@@ -73,16 +77,16 @@ vec3 heightAt(vec2 km) {
 
 /** How far the relief stands above the line to the sun, from -1 to 1 (above 0: in the shade). */
 const SHADE_FS = `#version 300 es
-precision highp float; in vec2 vUv; out vec4 o; uniform vec2 uDir; uniform float uRise; uniform float uTop;
+precision highp float; in vec2 vUv; out vec4 o; uniform vec2 uDir; uniform float uRise; uniform float uTop; uniform float uSoft;
 uniform highp sampler2D uHeight; uniform float uKm; uniform float uCells;
 float h(vec2 km) { vec2 c = km / uKm * uCells - .5; vec2 b = floor(c), f = c - b; ivec2 m = ivec2(uCells) - 1;
-  float a = texelFetch(uHeight, clamp(ivec2(b), ivec2(0), m), 0).b, q = texelFetch(uHeight, clamp(ivec2(b) + ivec2(1, 0), ivec2(0), m), 0).b;
-  float r = texelFetch(uHeight, clamp(ivec2(b) + ivec2(0, 1), ivec2(0), m), 0).b, t = texelFetch(uHeight, clamp(ivec2(b) + 1, ivec2(0), m), 0).b;
+  float a = texelFetch(uHeight, clamp(ivec2(b), ivec2(0), m), 0).g, q = texelFetch(uHeight, clamp(ivec2(b) + ivec2(1, 0), ivec2(0), m), 0).g;
+  float r = texelFetch(uHeight, clamp(ivec2(b) + ivec2(0, 1), ivec2(0), m), 0).g, t = texelFetch(uHeight, clamp(ivec2(b) + 1, ivec2(0), m), 0).g;
   return mix(mix(a, q, f.x), mix(r, t, f.x), f.y); }
 void main() { vec2 p = vec2(vUv.x, vUv.y) * uKm; float h0 = h(p), s = .03, v = -1.;
-  for (int i = 0; i < 260; i++) { vec2 q = p + uDir * s; float ray = h0 + s * uRise;
+  for (int i = 0; i < 330; i++) { vec2 q = p + uDir * s; float ray = h0 + s * uRise;
     if (ray > uTop || q.x < 0. || q.y < 0. || q.x > uKm || q.y > uKm) break;
-    v = max(v, (h(q) - ray) / .006); if (v > 1.) break; s += .012 + s * .012; }
+    v = max(v, (h(q) - ray) / (uSoft > 0. ? s * uSoft : .006)); if (v > 1.) break; s += .012 + s * .0055; }
   o = vec4(clamp(v, -1., 1.) * .5 + .5, 0., 0., 1.); }`;
 
 const BLUR_FS = `#version 300 es
@@ -94,7 +98,7 @@ precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
 uniform vec4 uSee; // explorer x, y, sight km, veil
-uniform vec2 uFreeze; uniform float uPlants;
+uniform vec2 uFreeze; uniform float uPlants, uCast;
 uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
 ${HEIGHT}
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -111,11 +115,9 @@ vec4 change(vec2 c) { // the colour added (rgb) and the share kept (a) at a cell
   float s = b.a / max(a.a, .3); return vec4(b.rgb - a.rgb * s, s); }
 vec4 season() { vec2 c = vKm / uKm * uCells - .5; vec2 b = floor(c), f = c - b;
   return mix(mix(change(b), change(b + vec2(1., 0.)), f.x), mix(change(b + vec2(0., 1.)), change(b + 1.), f.x), f.y); }
-float formOf(vec2 g) { return ((g.x + g.y) * .5 + .7071) / sqrt(dot(g, g) + 1.) / .7071 - 1.; }
 void main() {
   vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb; vec2 uv = vKm / uKm;
   vec4 mask = texture(uMask, uv); vec3 hg = heightAt(vKm); vec3 col = base;
-  float form = formOf(hg.yz);
   // still and running water keep their own colour on the map: read there, near water only
   float wat = (1. - smoothstep(.035, .09, distance(base, vec3(.663, .816, .878)))) * step(.02, mask.g);
   if (uPlants > .5) { vec4 t = season(); 
@@ -126,9 +128,7 @@ void main() {
   float frozen = wat * mix(step(uFreeze.x, ice), step(1., ice), lake);
   // the snow: patches where it is thin, a whole cover from about 15 cm, and a thin edge line
   float cm = pow(texture(uSnow, uv).r * 25.5, 2.);
-  // deep snow fills the hollows between the ribs of rock: its relief is a smoother one
-  float fill = smoothstep(15., 90., cm); if (fill > 0.) { layer = vec4(0., 1., 0., 0.); form = mix(form, formOf(heightAt(vKm).yz), fill); }
-  float relief = form < 0. ? 1. - .40 * (1. - exp(1.7 * form)) : min(1.05, 1. + .5 * form);
+  float fill = smoothstep(15., 90., cm); // deep snow buries the small marks of the ground
   float n = .55 * vn(vKm * 9.) + .3 * vn(vKm * 23. + 7.) + .15 * vn(vKm * 61. + 3.);
   float f = sqrt(cm / 15.) - (.12 + .95 * n); float fw = max(fwidth(f), 1e-4);
   float snow = smoothstep(-fw, fw, f) * (1. - wat * (1. - frozen));
@@ -137,23 +137,29 @@ void main() {
   if (snow > 0. || rim > 0.) {
     // the snow is white; what the map draws finely (contours, trees, rocks, streams) stays on it
     vec3 r = clamp(base / max(far, vec3(.05)), .3, 1.04); float g = lum(r); vec3 ink = mix(mix(vec3(g), r, .6), vec3(1.), .5 * fill * (1. - smoothstep(.35, .65, mask.r)));
-    vec3 white = vec3(.972, .982, .99) * relief;
+    vec3 white = vec3(.965, .975, .985);
     float under = mix(1., .62, smoothstep(.35, .65, mask.r)); // trees stand out of it
     float deep = .86 + .14 * smoothstep(10., 60., cm);
     col = mix(col, white * ink, snow * under * deep);
     col = mix(col, vec3(.66, .755, .83), rim * .55);
   }
+  // the contours carry the relief: drawn again over the snow (blue, as on the glaciers), and over
+  // the ground where the map is seen from too far for its own lines; not on cliffs nor water
+  { float gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
+    float l20 = line(hg.x, .02, gs, .7) * (1. - smoothstep(.0028, .006, gs)), l100 = line(hg.x, .1, gs, 1.1) * (1. - smoothstep(.02, .04, gs));
+    float icy = smoothstep(.02, .08, base.b - base.r); float off = smoothstep(.0022, .0045, uPx);
+    col = mix(col, vec3(.42, .60, .78), max(l20 * .42, l100 * .75) * open_ * snow);
+    col = mix(col, mix(vec3(.60, .40, .26), vec3(.42, .60, .78), icy), max(l20 * .34, l100 * .62) * open_ * off * (1. - snow)); }
   // the sun
   float el = uSun.x; float day = clamp((el + 6.) / 7., 0., 1.); vec3 lit = vec3(1.);
   if (uSun.z > .5) {
-    float s = texture(uShade, uv).r - .5; float sw = max(fwidth(s), 1e-4); float sh = smoothstep(-sw, sw, s);
+    float s = texture(uShade, uv).r - .5; float sw = max(fwidth(s), 1e-4); float sh = uCast > .5 ? smoothstep(-.5, .5, s) : smoothstep(-sw, sw, s);
     float low = clamp(1. - (el - 1.) / 11., 0., 1.); // the last hour's warm light, on what the sun still touches
     vec3 sunny = mix(vec3(1.), vec3(1.05, .965, .84), low);
-    vec3 shady = mix(vec3(.73, .765, .85), vec3(.66, .685, .80), low);
+    vec3 shady = mix(vec3(.73, .765, .85), vec3(.66, .685, .80), low) * (uCast > .5 ? .93 : 1.);
     shady = mix(shady, vec3(lum(shady)) * vec3(.99, 1., 1.025), .85 * snow); // on snow the shade is a plain grey
     if (el <= 0.) sunny = shady;
-    // the relief stays readable in the shade: its forms are drawn a little stronger there
-    lit = mix(sunny, shady * clamp(1.03 + .4 * form, .74, 1.18), sh);
+    lit = mix(sunny, shady, sh);
   } else { float g = lum(col); col = mix(col, vec3(g), .28); lit = vec3(mix(.80, .97, uSun.w)) * vec3(.98, 1., 1.02); }
   col *= mix(vec3(.60, .60, .74), lit, day);
   // what the explorer sees fades out over a zone, along a distance stretched by noise (never a circle)
@@ -291,7 +297,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform4f(p.u("uView"), 0, 1, 1, -1);
   };
   const trace = (l: Light) => {
-    const key = l.shadows && l.sun > 0 ? `${l.sun.toFixed(2)} ${l.bearing.toFixed(2)}` : "none";
+    const key = l.shadows && l.sun > 0 ? `${l.sun.toFixed(2)} ${l.bearing.toFixed(2)} ${l.style}` : "none";
     if (key === traced || key === "none") return;
     traced = key;
     g.viewport(0, 0, SHADE_N, SHADE_N);
@@ -302,10 +308,17 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform2f(shadeP.u("uDir"), Math.sin(b), -Math.cos(b));
     g.uniform1f(shadeP.u("uRise"), Math.tan((Math.max(l.sun, 0.4) * Math.PI) / 180));
     g.uniform1f(shadeP.u("uTop"), top);
+    // (a sun a little wider than the real one, so the softening shows on a map)
+    g.uniform1f(shadeP.u("uSoft"), l.style === "cast" ? 0.035 : 0);
     g.uniform1f(shadeP.u("uKm"), km);
     g.uniform1f(shadeP.u("uCells"), cells);
     g.bindFramebuffer(g.FRAMEBUFFER, shade[0].fb);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    // (the cast shadows keep the edges the sun gives them)
+    if (l.style === "cast") {
+      g.bindFramebuffer(g.FRAMEBUFFER, null);
+      return;
+    }
     blurP.use();
     whole(blurP);
     for (const [from, to, dx, dy] of [[0, 1, 1, 0], [1, 0, 0, 1]] as const) {
@@ -342,6 +355,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform1f(mapP.u("uPx"), 1 / (at.zoom * dpr));
     g.uniform4f(mapP.u("uSun"), now.sun, now.moon, now.shadows ? 1 : 0, now.through);
     g.uniform4f(mapP.u("uSee"), now.x, now.y, now.sight, now.veil);
+    g.uniform1f(mapP.u("uCast"), now.style === "cast" ? 1 : 0);
     g.uniform2f(mapP.u("uFreeze"), now.riverIce, now.walkIce);
     // the whole map under its sheets, whichever came first
     for (const [name, p] of [...pics].sort(([a], [b]) => Number(b === "whole") - Number(a === "whole"))) {
@@ -379,13 +393,11 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       traced = "";
       g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, height);
-      // three layers: the ground, the ground under deep snow, and a ground without its smallest
-      // ribs, for the shadows
-      const layers = new Float32Array(4 * n * n);
+      // the ground, and the ground without its smallest ribs, for the shadows
+      const layers = new Float32Array(2 * n * n);
       const soft = smooth(heights, n);
-      const deep = smooth(smooth(smooth(smooth(soft, n), n), n), n);
-      for (let k = 0; k < n * n; k++) layers.set([heights[k], deep[k], soft[k], 0], 4 * k);
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA32F, n, n, 0, g.RGBA, g.FLOAT, layers);
+      for (let k = 0; k < n * n; k++) layers.set([heights[k], soft[k]], 2 * k);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RG32F, n, n, 0, g.RG, g.FLOAT, layers);
       // forest; near any water; near still water
       const m = new Uint8Array(4 * n * n);
       for (let k = 0; k < n * n; k++) {

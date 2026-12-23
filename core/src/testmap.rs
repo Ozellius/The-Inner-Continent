@@ -312,6 +312,7 @@ pub fn draw(
         serial,
         js: false,
         paper: false,
+        unlit: true,
     };
     let n = cv.n;
     let side = n as f64 / PER_KM as f64;
@@ -443,6 +444,7 @@ mod tests {
                 serial: false,
                 js: false,
                 paper: false,
+                unlit: true,
             };
             let ssn = Season::load(&root, day).unwrap();
             mapdraw::draw(&mut cv.crop(0, 0, 100), 2.0, &o, Some(&ssn))
