@@ -4,8 +4,7 @@
 // Drawn over a map by the client: the map's picture is never drawn again for it.
 const SIDE = 25;
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXY";
-/** A square at least this wide on screen (pixels) carries its ID, then its sub-grid. */
-const ID_FROM = 52;
+/** A square at least this wide on screen (pixels) shows its sub-grid. */
 const SUB_FROM = 420;
 /** Height of the strip with the letters, width of the one with the numbers. */
 const TOP = 20;
@@ -39,7 +38,7 @@ export function drawGrid(canvas: HTMLCanvasElement, km: number, x0: number, y0: 
   const [right, bottom] = [left + SIDE * cell, top + SIDE * cell];
   const sub = cell >= SUB_FROM;
 
-  // the lines, dark with a light edge so they read on any ground; the tenths thinner
+  // the lines, a soft dark over the map (user, 23 Dec); the tenths fainter
   const lines = (step: number, width: number, colour: string) => {
     g.beginPath();
     const n = Math.round((SIDE * cell) / step);
@@ -57,9 +56,8 @@ export function drawGrid(canvas: HTMLCanvasElement, km: number, x0: number, y0: 
     g.strokeStyle = colour;
     g.stroke();
   };
-  if (sub) lines(cell / 10, 1, "rgb(43 38 32 / 32%)");
-  lines(cell, 3, "rgb(247 244 236 / 55%)");
-  lines(cell, 1, "rgb(43 38 32 / 85%)");
+  if (sub) lines(cell / 10, 1, "rgb(70 64 56 / 22%)");
+  lines(cell, 1, "rgb(70 64 56 / 55%)");
 
   const squares = (from: number, size: number) => {
     const out: number[] = [];
@@ -67,28 +65,6 @@ export function drawGrid(canvas: HTMLCanvasElement, km: number, x0: number, y0: 
     return out;
   };
   const [cols, rows] = [squares(left, w), squares(top, h)];
-
-  // each square's ID in its corner, or in the corner of the part in view
-  if (cell >= ID_FROM) {
-    const size = cell >= 110 ? 14 : 11;
-    g.font = `600 ${size}px "IBM Plex Mono", monospace`;
-    g.textAlign = "left";
-    g.textBaseline = "top";
-    g.lineJoin = "round";
-    g.lineWidth = 3;
-    g.strokeStyle = "rgb(247 244 236 / 85%)";
-    g.fillStyle = "#2b2620";
-    for (const c of cols) {
-      for (const r of rows) {
-        const id = LETTERS[c] + (r + 1);
-        const [x, y] = [Math.max(left + c * cell, LEFT) + 5, Math.max(top + r * cell, TOP) + 5];
-        // no room left beside the strips
-        if (x + id.length * size * 0.6 > left + (c + 1) * cell || y + size > top + (r + 1) * cell) continue;
-        g.strokeText(id, x, y);
-        g.fillText(id, x, y);
-      }
-    }
-  }
 
   // the letters along the top and the numbers along the left, always in view: in the middle of
   // their square, or as a tab at its start once the tenths are there
