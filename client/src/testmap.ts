@@ -1,37 +1,29 @@
 // The sandbox's Test map tab (GM6a, GM6d): one fixed square of a world, the same at every
 // launch, with its places, the start of the explorer and the hash of the world state. The core
 // draws the map (whole at 4 m a pixel, then 2 km sheets at 1 m a pixel, once for a day of the
-// year); the marks, the grid and the explorer's cross are drawn here, over it. Drag to pan, the
-// wheel or + and - to zoom, F for the whole map, C to centre on the explorer, R for the grid.
-import { api, type Place, type TestMap } from "./api";
+// year); the graphics card lays snow, ice and light over it (skymap.ts), moved by the live panel
+// (live.ts); the marks, the grid and the explorer's cross are drawn here. Drag to pan, the wheel
+// or + and - to zoom, F for the whole map, C to centre on the explorer, R for the grid, N to
+// play the day.
+import { api, type Place, type TestDay, type TestMap, type TestState } from "./api";
 import { drawGrid, gridRef } from "./grid";
+import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
+import { type SkyMap, skyMap } from "./skymap";
 
 /** Side of a sheet, km (core/src/testmap.rs). */
 const SHEET_KM = 2;
-/** Pixels a km of the whole picture and of the sheets. */
-const WHOLE = 250;
+/** Pixels a km of the sheets. */
 const FULL = 1000;
+/** The plants' colours are drawn for one day in so many, the snow and the light for each. */
+const EVERY = 4;
 /** The sheets are shown once a km is this wide on screen, px. */
 const SHEETS_FROM = 380;
 /** Sheets kept in memory. */
 const KEEP = 14;
 const NEAR_KM = 0.5;
-const MONTHS = [["January", 31], ["February", 28], ["March", 31], ["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31], ["September", 30], ["October", 31], ["November", 30], ["December", 31]] as const;
-
-/** "15 July" from the day of the year. */
-function dateOf(day: number): string {
-  let d = Math.round(day);
-  for (const [name, n] of MONTHS) {
-    if (d <= n) return `${d} ${name}`;
-    d -= n;
-  }
-  return "31 December";
-}
-
-const clock = (h: number) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`;
 const css = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
 export interface TestView {
@@ -55,6 +47,8 @@ export function showTestMap(host: HTMLElement): TestView {
     return b;
   };
   boxed("Test map", about);
+  const liveWell = el("div");
+  boxed("Live", liveWell);
   const cardBox = boxed("Place", card);
   cardBox.hidden = true;
   boxed("Layers", layers);
@@ -95,61 +89,64 @@ export function showTestMap(host: HTMLElement): TestView {
   let zoom = 1;
   let ox = 0;
   let oy = 0;
+  // the pictures there for the day drawn, and the day of each picture shown (0: on its way)
   let there = new Set<string>();
-  const sheets = new Map<string, HTMLImageElement | null>();
+  let drawnDay = 0;
+  const sheets = new Map<string, number>();
+  let sky: SkyMap | null = null;
+  let live: Live | null = null;
+  // the explorer's state as the panel leaves it, and the light of its day
+  let now: TestState | null = null;
+  let table: TestDay | null = null;
   let disposed = false;
   let timer = 0;
+  let later = 0;
 
   const area = () => {
     const r = port.getBoundingClientRect();
     return { left: r.left + port.clientLeft, top: r.top + port.clientTop, width: port.clientWidth, height: port.clientHeight };
   };
 
-  /** Shows the sheets in view, asks for those missing, lets the oldest go. */
-  const showSheets = () => {
+  /** Puts a picture of the day drawn on the map; an older day's stays until then. */
+  const bring = async (name: string, x: number, y: number, km: number) => {
     const g = api();
-    if (!map || !g) return;
-    const near = zoom >= SHEETS_FROM;
-    for (const im of sheets.values()) if (im) im.style.visibility = near ? "visible" : "hidden";
-    if (!near) return;
+    const day = drawnDay;
+    if (!g || !sky || sheets.get(name) === 0) return;
+    const before = sheets.get(name);
+    sheets.set(name, 0);
+    try {
+      const im = await createImageBitmap(new Blob([await g.testPicture(day, name)], { type: "image/webp" }));
+      if (disposed) return;
+      sky.picture(name, im, x, y, km);
+      sheets.set(name, day);
+    } catch {
+      if (before === undefined) sheets.delete(name);
+      else sheets.set(name, before);
+    }
+    for (const k of sheets.keys()) {
+      if (sheets.size <= KEEP + 1) break;
+      if (k === name || k === "whole" || !sheets.get(k)) continue;
+      sky.drop(k);
+      sheets.delete(k);
+    }
+  };
+  /** Asks for the sheets in view that are missing or of another day. */
+  const showSheets = () => {
+    if (!map) return;
+    if (there.has("whole") && sheets.get("whole") !== drawnDay) void bring("whole", 0, 0, map.state.km);
+    if (zoom < SHEETS_FROM) return;
     const { width, height } = area();
     const last = Math.round(map.state.km / SHEET_KM) - 1;
     const at = (v: number) => Math.min(last, Math.max(0, Math.floor(v / SHEET_KM)));
     for (let j = at(oy); j <= at(oy + height / zoom); j++) {
       for (let i = at(ox); i <= at(ox + width / zoom); i++) {
         const name = `${i}_${j}`;
-        const im = sheets.get(name);
-        if (im !== undefined) {
+        const day = sheets.get(name);
+        if (day === drawnDay) {
           // seen again: the last to go
           sheets.delete(name);
-          sheets.set(name, im);
-          continue;
-        }
-        if (!there.has(name)) continue;
-        sheets.set(name, null);
-        void g
-          .testPicture(map.state.day, name)
-          .then(async (src) => {
-            const n = el("img");
-            n.src = src;
-            n.alt = "";
-            n.draggable = false;
-            await n.decode();
-            if (disposed) return;
-            n.style.left = `${i * SHEET_KM * FULL}px`;
-            n.style.top = `${j * SHEET_KM * FULL}px`;
-            n.style.width = n.style.height = `${SHEET_KM * FULL}px`;
-            layer.append(n);
-            if (ridge) layer.append(ridge.layer);
-            sheets.set(name, n);
-            for (const [k, old] of sheets) {
-              if (sheets.size <= KEEP) break;
-              if (!old || k === name) continue;
-              old.remove();
-              sheets.delete(k);
-            }
-          })
-          .catch(() => sheets.delete(name));
+          sheets.set(name, day);
+        } else if (there.has(name)) void bring(name, i * SHEET_KM, j * SHEET_KM, SHEET_KM);
       }
     }
   };
@@ -177,6 +174,14 @@ export function showTestMap(host: HTMLElement): TestView {
     };
     g.lineJoin = g.lineCap = "round";
     const r = MARK;
+    // fog is opaque: nothing is marked beyond what the explorer sees
+    const blind = now !== null && table !== null && table.veil >= 1;
+    g.save();
+    if (blind && now && table) {
+      g.beginPath();
+      g.arc(...at(now.x, now.y), (rowAt(table, now.hour)[4] / 1000) * zoom, 0, 2 * Math.PI);
+      g.clip();
+    }
     for (const k of KINDS) {
       if (!on.has(k.kind)) continue;
       const col = css(k.colour);
@@ -218,8 +223,10 @@ export function showTestMap(host: HTMLElement): TestView {
         }
       }
     }
+    g.restore();
     // the explorer's cross
-    const [ex, ey] = at(map.state.x, map.state.y);
+    const who = now ?? map.state;
+    const [ex, ey] = at(who.x, who.y);
     for (const [width, colour] of [[6, "#f7f4ea"], [2.5, "#c0182a"]] as const) {
       g.beginPath();
       g.moveTo(ex - 9, ey);
@@ -245,7 +252,7 @@ export function showTestMap(host: HTMLElement): TestView {
   const apply = () => {
     if (!map) return;
     layer.style.transform = `scale(${zoom / FULL}) translate(${-ox * FULL}px, ${-oy * FULL}px)`;
-    layer.classList.toggle("sharp", zoom >= 1.5 * FULL);
+    sky?.view(ox, oy, zoom, zoom >= SHEETS_FROM);
     let L = 0.05;
     for (const c of [0.05, 0.1, 0.2, 0.5, 1, 2, 5]) if (c * zoom <= 160) L = c;
     bar.style.width = `${L * zoom}px`;
@@ -272,7 +279,7 @@ export function showTestMap(host: HTMLElement): TestView {
     oy = y - map.state.y0 - height / 2 / zoom;
     apply();
   };
-  const centre = () => map && centreOn(map.state.x, map.state.y);
+  const centre = () => now && centreOn(now.x, now.y);
   const setGrid = (yes: boolean) => {
     grid.hidden = !yes;
     box.classList.toggle("gridded", yes);
@@ -306,7 +313,7 @@ export function showTestMap(host: HTMLElement): TestView {
     if (!near.length) list.append(el("span", "count", "none"));
     return list;
   };
-  const table = (rows: [string, string][]) => {
+  const factsTable = (rows: [string, string][]) => {
     const t = el("table");
     for (const [a, b] of rows) {
       const tr = el("tr");
@@ -319,7 +326,7 @@ export function showTestMap(host: HTMLElement): TestView {
     into.textContent = "Reading the cell…";
     try {
       const c = await api()?.testCell(x, y);
-      into.replaceChildren(table(Object.entries(c ?? {}).map(([k, v]) => [k.replace(/_/g, " "), Array.isArray(v) ? v.join(", ") : String(v)])));
+      into.replaceChildren(factsTable(Object.entries(c ?? {}).map(([k, v]) => [k.replace(/_/g, " "), Array.isArray(v) ? v.join(", ") : String(v)])));
     } catch (e) {
       into.textContent = `Could not read it: ${String(e)}`;
     }
@@ -355,11 +362,14 @@ export function showTestMap(host: HTMLElement): TestView {
         });
         links.append(b);
       }
-      card.replaceChildren(t, el("p", "why", p.why), table(rows), rulesBox(p.kind, map?.rules), links);
+      card.replaceChildren(t, el("p", "why", p.why), factsTable(rows), rulesBox(p.kind, map?.rules), links);
     } else if (at) card.replaceChildren(el("h3", undefined, `Point ${at.x.toFixed(2)}, ${at.y.toFixed(2)} km`));
     const c = at ?? p;
     if (c) {
-      card.append(el("h4", undefined, "Ground there"), cell, el("h4", undefined, `Places within ${NEAR_KM * 1000} m`), nearList(c.x, c.y));
+      const put = el("button", "small", "Put the explorer here");
+      put.type = "button";
+      put.addEventListener("click", () => now && setState({ ...now, x: Math.round(c.x * 1000) / 1000, y: Math.round(c.y * 1000) / 1000 }));
+      card.append(put, el("h4", undefined, "Ground there"), cell, el("h4", undefined, `Places within ${NEAR_KM * 1000} m`), nearList(c.x, c.y));
       void cellRows(c.x, c.y, cell);
       side.scrollTop = Math.max(0, cardBox.offsetTop - side.offsetTop);
     }
@@ -441,30 +451,110 @@ export function showTestMap(host: HTMLElement): TestView {
     }
   };
 
+  /** Lights the map for the state's hour, from the table of its day. */
+  const light = () => {
+    if (!sky || !now || !table || !map) return;
+    const r = rowAt(table, now.hour);
+    marks.classList.toggle("night", r[0] < -4);
+    sky.light({
+      sun: r[0],
+      bearing: r[1],
+      moon: table.moon_lit * Math.max(0, Math.sin((r[2] * Math.PI) / 180)),
+      shadows: table.shadows,
+      through: table.light_left,
+      x: now.x - map.state.x0,
+      y: now.y - map.state.y0,
+      sight: r[4] / 1000,
+      veil: table.veil,
+      riverIce: table.river_ice,
+      walkIce: table.ice_walk,
+    });
+  };
+  /** The state's hash under the map's name: the start's is the one approved. */
+  const showHash = (hash: string) => {
+    if (!map) return;
+    const start = hash === map.expected;
+    const cell = about.querySelector("[data-hash]");
+    if (cell) cell.textContent = hash;
+    const p = about.querySelector("p");
+    if (!p) return;
+    const broken = map.hash !== map.expected;
+    p.className = broken ? "confirm" : "count";
+    p.textContent = broken ? `This world has changed: ${map.expected} was expected.` : start ? "The same world as at every launch." : "The same world, in another state than the start.";
+  };
+  // one question to the core at a time; the last one asked is the one shown
+  let busy = false;
+  let again = false;
+  const work = async () => {
+    const g = api();
+    if (!g || !now || !sky || !live) return;
+    if (busy) {
+      again = true;
+      return;
+    }
+    busy = true;
+    try {
+      do {
+        again = false;
+        const s: TestState = { ...now };
+        const [d, snow] = await Promise.all([g.testDay(s), g.testSnow(s.day)]);
+        if (disposed) return;
+        table = d;
+        sky.day(snow.n, snow.snow, snow.ice);
+        live.show(now, d);
+        light();
+        drawMarks();
+      } while (again);
+    } catch (e) {
+      fail(e);
+    } finally {
+      busy = false;
+    }
+  };
+  /** Moves to another state: the hour at once, the rest once the core has worked it out. */
+  const setState = (s: TestState) => {
+    if (!now || !live) return;
+    const old = now;
+    now = s;
+    live.show(s, null);
+    light();
+    drawMarks();
+    if (s.day !== old.day || s.weather !== old.weather || s.x !== old.x || s.y !== old.y) void work();
+    // the hash and the plants' colours follow once the hand rests
+    window.clearTimeout(later);
+    later = window.setTimeout(() => {
+      void api()?.testHash(s).then(showHash).catch(fail);
+      colours();
+    }, 500);
+  };
+  const colours = () => {
+    if (!now) return;
+    const d = Math.min(364, Math.max(EVERY, Math.round(now.day / EVERY) * EVERY));
+    if (d === drawnDay) return;
+    drawnDay = d;
+    there = new Set();
+    window.clearTimeout(timer);
+    void follow().catch(fail);
+  };
+
   /** Follows the drawing: the whole map first, the sheets as they come. */
   const follow = async () => {
     const g = api();
     if (!g || !map || disposed) return;
+    const day = drawnDay;
     const total = (map.state.km / SHEET_KM) ** 2;
-    const p = await g.testPictures(map.state.day);
-    const first = !there.has("whole") && p.names.includes("whole");
+    const p = await g.testPictures(day);
+    if (day !== drawnDay || disposed) return;
     there = new Set(p.names);
-    if (first) {
-      const im = el("img", "whole-img");
-      im.src = await g.testPicture(map.state.day, "whole");
-      im.alt = `The test map, ${map.state.km} km across`;
-      im.draggable = false;
-      await im.decode();
-      im.style.width = im.style.height = `${(im.naturalWidth / WHOLE) * FULL}px`;
-      layer.prepend(im);
-    }
     const n = p.names.filter((f) => f !== "whole").length;
-    wait.classList.toggle("corner", there.has("whole"));
+    const any = sheets.has("whole") || there.has("whole");
+    wait.classList.toggle("corner", any);
     wait.hidden = p.ended === "";
+    port.dataset.drawn = p.ended === "" ? String(day) : "";
     if (p.ended) wait.textContent = `The map could not be drawn: ${p.ended}`;
-    else wait.textContent = there.has("whole") ? `Drawing the full detail: ${n} of ${total} sheets` : "Drawing the map for the first time (about 20 s)…";
+    else wait.textContent = !any ? "Drawing the map for the first time (about 20 s)…" : `Drawing the plants of this season: ${there.has("whole") ? `${n} of ${total} sheets` : "the whole map"}`;
     showSheets();
-    if (p.ended === undefined && !disposed) timer = window.setTimeout(() => void follow().catch(fail), 700);
+    if (p.ended === undefined) timer = window.setTimeout(() => void follow().catch(fail), 700);
   };
   const fail = (e: unknown) => {
     wait.hidden = false;
@@ -484,27 +574,39 @@ export function showTestMap(host: HTMLElement): TestView {
     map = m;
     places = m.index.places;
     const s = m.state;
+    now = { ...s };
+    sky = skyMap();
+    port.prepend(sky.canvas);
+    live = livePanel(
+      m.weathers,
+      (part) => now && setState({ ...now, ...part }),
+      (st) => {
+        setState({ ...(st ?? m.state) });
+        live?.play(false);
+      },
+    );
+    liveWell.append(live.box);
+    void live.refresh();
     ridge = ridgeHover(places, s.x0, s.y0, s.km);
     layer.style.width = layer.style.height = `${s.km * FULL}px`;
     layer.append(ridge.layer);
-    const same = m.hash === m.expected;
     const code = el("code", "code-small", s.code);
-    about.replaceChildren(
-      table([
-        ["side", `${s.km} km`],
-        ["corner", `${s.x0}, ${s.y0} km`],
-        ["explorer", gridRef(s.x, s.y, s.world_km, true)],
-        ["date", dateOf(s.day)],
-        ["hour", clock(s.hour)],
-        ["weather", s.weather],
-        ["hash", m.hash],
-      ]),
-      el("p", same ? "count" : "confirm", same ? "The same world as at every launch." : `This world has changed: ${m.expected} was expected.`),
-      code,
-    );
+    const facts = factsTable([
+      ["side", `${s.km} km`],
+      ["corner", `${s.x0}, ${s.y0} km`],
+      ["hash", m.hash],
+    ]);
+    facts.querySelector("tr:last-child td")?.setAttribute("data-hash", "");
+    about.replaceChildren(facts, el("p"), code);
+    showHash(m.hash);
     fillLayers();
     fit();
-    await follow();
+    const ground = await g.testGround();
+    if (disposed) return;
+    sky.ground(ground.n, s.km, new Float32Array(ground.heights.slice().buffer), ground.veg, ground.water);
+    live.show(now, null);
+    await work();
+    colours();
   };
 
   return {
@@ -523,6 +625,7 @@ export function showTestMap(host: HTMLElement): TestView {
       if (k === "ESCAPE" && (chosen || point)) show(null);
       else if (k === "F") fit();
       else if (k === "C") centre();
+      else if (k === "N") live?.play();
       else if (k === "R") setGrid(grid.hidden !== false);
       else if (k === "+" || k === "=") zoomAt(1.25, width / 2, height / 2);
       else if (k === "-") zoomAt(0.8, width / 2, height / 2);
@@ -538,6 +641,9 @@ export function showTestMap(host: HTMLElement): TestView {
     dispose() {
       disposed = true;
       window.clearTimeout(timer);
+      window.clearTimeout(later);
+      live?.dispose();
+      sky?.dispose();
       window.removeEventListener("resize", onResize);
     },
   };

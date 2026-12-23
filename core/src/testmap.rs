@@ -3,6 +3,7 @@
 //! both, so two launches can be shown to hold the same world.
 
 use crate::mapdraw::{self, Cover, Opts, Season};
+use crate::sky::{self, Body, Sky};
 use crate::worldgen::cover;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -126,6 +127,155 @@ pub fn cell(dir: &Path, x: f64, y: f64) -> Result<Value, String> {
     }))
 }
 
+/// The state written in `text` instead of the start (a test state saved in the sandbox): of the
+/// same square, the explorer on it, its date and weather real.
+pub fn other_state(dir: &Path, sky: &Sky, text: &str) -> Result<State, String> {
+    let st: State = serde_json::from_str(text).map_err(|e| format!("state: {e}"))?;
+    let a = state(dir)?;
+    let same = (&st.code, st.x0, st.y0, st.km, st.world_km);
+    if same != (&a.code, a.x0, a.y0, a.km, a.world_km) {
+        return Err("this state is of another map".into());
+    }
+    let on = |v: f64, o: f64| v >= o && v < o + a.km;
+    if !on(st.x, a.x0) || !on(st.y, a.y0) {
+        return Err("the explorer is outside the test map".into());
+    }
+    if !(1.0..=365.0).contains(&st.day) || !(0.0..24.0).contains(&st.hour) {
+        return Err("no such day or hour".into());
+    }
+    sky.weather(&st.weather)?;
+    Ok(st)
+}
+
+/// Mean yearly temperature of each cell, °C (`temp.u8`).
+fn warmth(cv: &Cover) -> Result<Vec<f64>, String> {
+    let t = cv.temp.as_ref().ok_or("the test map has no temp.u8")?;
+    Ok(t.iter().map(|&v| f64::from(v) / 4.0 - 30.0).collect())
+}
+
+/// Writes the snow and the lake ice of every day of the year (`sky::Year`) into `out`.
+pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let (sky, st) = (Sky::load(root)?, state(dir)?);
+    let cv = Cover::read(dir, None)?;
+    let forest: Vec<bool> = cv.v.iter().map(|&v| wooded(v)).collect();
+    let y = sky.year(
+        &sky.climate(&st.code)?,
+        &sky::Ground {
+            n: cv.n,
+            e: &cv.e,
+            mean: &warmth(&cv)?,
+            forest: &forest,
+        },
+    );
+    for (name, b) in [("snow.u8", &y.snow), ("ice.u8", &y.ice)] {
+        std::fs::write(out.join(name), b).map_err(|e| format!("{name}: {e}"))?;
+    }
+    Ok(())
+}
+
+fn wooded(v: u8) -> bool {
+    [
+        cover::V_FOREST,
+        cover::V_RAINFOREST,
+        cover::V_SWAMPFOREST,
+        cover::V_MANGROVE,
+    ]
+    .contains(&v)
+}
+
+/// Whether the relief hides the sun from a cell.
+fn shaded(cv: &Cover, k: usize, sun: Body) -> bool {
+    if sun.height <= 0.0 {
+        return false;
+    }
+    let (n, h0) = (cv.n as f64, f64::from(cv.e[k]));
+    let (sin, cos) = sun.bearing.to_radians().sin_cos();
+    let rise = sun.height.to_radians().tan() / PER_KM as f64;
+    let (i, j) = ((k % cv.n) as f64, (k / cv.n) as f64);
+    let mut s = 2.0;
+    loop {
+        let (x, y) = (i + s * sin, j - s * cos);
+        if x < 0.0 || y < 0.0 || x >= n || y >= n {
+            return false;
+        }
+        if f64::from(cv.e[y as usize * cv.n + x as usize]) > h0 + s * rise {
+            return true;
+        }
+        s += 1.0;
+    }
+}
+
+/// Steps of the day table: one every 10 minutes, midnight to midnight.
+const STEPS: usize = 144;
+
+/// The sky and the explorer's light through one day, in the weather given: what the live panel
+/// shows and the map is lit by. `snow_cm` and `ice_cm`: at the explorer's cell on that day.
+pub fn day(root: &Path, dir: &Path, st: &State, year_dir: &Path) -> Result<Value, String> {
+    let sky = Sky::load(root)?;
+    let (c, w) = (sky.climate(&st.code)?, sky.weather(&st.weather)?);
+    let cv = Cover::read(dir, None)?;
+    let k = cell_of(&cv, st.x, st.y).ok_or("the explorer is outside the test map")?;
+    let n = cv.n / 2;
+    let q = (k / cv.n / 2) * n + (k % cv.n) / 2;
+    let at = (st.day.round() as usize).clamp(1, sky::DAYS) - 1;
+    let read = |f: &str| -> Result<u8, String> {
+        let b = std::fs::read(year_dir.join(f)).map_err(|e| format!("{f}: {e}"))?;
+        b.get(at * n * n + q)
+            .copied()
+            .ok_or_else(|| format!("{f}: too short"))
+    };
+    let (snow, ice) = (sky::snow_cm(read("snow.u8")?), read("ice.u8")?);
+    let wood = wooded(cv.v[k]);
+    let rows: Vec<Value> = (0..=STEPS)
+        .map(|i| {
+            let hour = i as f64 * 24.0 / STEPS as f64;
+            let sun = sky.sun(c.lat, st.day, hour);
+            let moon = sky.moon(c.lat, st.day, hour);
+            let sh = w.shadows && shaded(&cv, k, sun);
+            let l = sky.light(sun, moon, w, sh, wood, snow);
+            // (trees dim the ground, but only a night under them shortens the sight on the map)
+            let open = sun.height > -6.0;
+            let s = sky.sight(sky.light(sun, moon, w, sh, wood && !open, snow));
+            // (a clear day sees to the weather's range; dusk and night to the light's)
+            let far = if s.id == sky.sights[0].id {
+                w.sight_m
+            } else {
+                s.big_m.min(w.sight_m)
+            };
+            serde_json::json!([
+                r2(sun.height),
+                r2(sun.bearing),
+                r2(moon.0.height),
+                (l * 1000.0).round() / 1000.0,
+                far,
+                s.name,
+                sh
+            ])
+        })
+        .collect();
+    let long = sky.day_length(c.lat, st.day);
+    Ok(serde_json::json!({
+        "latitude": r2(c.lat),
+        "day_length": r2(long),
+        "moon_phase": r2(sky.moon_phase(st.day)),
+        "moon_lit": r2(sky.moon(c.lat, st.day, 0.0).1),
+        "air_c": r2(sky.air(&c, warmth(&cv)?[k], st.day)),
+        "snow_cm": snow.round(),
+        "ice_cm": ice,
+        "shadows": w.shadows,
+        "light_left": w.light,
+        "veil": w.veil,
+        "ice_walk": sky.rule("ice_walk"),
+        "river_ice": sky.rule("river_ice"),
+        "rows": rows,
+    }))
+}
+
+fn r2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
 /// Draws the map on a day of the year into `out`: `whole.webp`, then its sheets
 /// `<column>_<row>.webp` at 1 m a pixel, each appearing only once it is complete.
 pub fn draw(root: &Path, dir: &Path, out: &Path, day: f64) -> Result<(), String> {
@@ -200,6 +350,63 @@ mod tests {
             ..a
         };
         assert_ne!(h, hash(&dir(), &later).unwrap());
+    }
+
+    /// A state saved in the sandbox opens again as it was; one that makes no sense is refused.
+    #[test]
+    fn a_saved_state_is_checked() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let (sky, a) = (Sky::load(&root).unwrap(), state(&dir()).unwrap());
+        let txt = |s: &State| serde_json::to_string(s).unwrap();
+        let night = State {
+            hour: 23.5,
+            day: 20.0,
+            weather: "snow".into(),
+            ..a.clone()
+        };
+        assert_eq!(other_state(&dir(), &sky, &txt(&night)).unwrap(), night);
+        for bad in [
+            State {
+                x: 10.0,
+                ..a.clone()
+            },
+            State {
+                hour: 24.0,
+                ..a.clone()
+            },
+            State {
+                weather: "sunny".into(),
+                ..a.clone()
+            },
+            State {
+                code: "G8".into(),
+                ..a
+            },
+        ] {
+            assert!(other_state(&dir(), &sky, &txt(&bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    /// The day table of the start: a long summer day, night in the middle, and a relief that
+    /// shades the valley when the sun is low.
+    #[test]
+    fn the_day_of_the_start() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let out = std::env::temp_dir().join(format!("testmap_year_{}", std::process::id()));
+        year(&root, &dir(), &out).unwrap();
+        let v = day(&root, &dir(), &state(&dir()).unwrap(), &out);
+        std::fs::remove_dir_all(&out).unwrap();
+        let v = v.unwrap();
+        assert!(v["day_length"].as_f64().unwrap() > 15.0);
+        assert_eq!(v["snow_cm"].as_f64(), Some(0.0));
+        let rows = v["rows"].as_array().unwrap();
+        let light = |i: usize| rows[i][3].as_f64().unwrap();
+        assert!(light(72) > 4.0 * light(0));
+        assert!(rows.iter().any(|r| r[6] == true), "never in the shade");
+        assert_eq!(rows[72][6], false);
+        // full day at 08:00 under the trees of the start, and a short sight at midnight
+        assert_eq!(rows[48][5], "Day");
+        assert!(rows[0][4].as_f64().unwrap() < 600.0);
     }
 
     /// What the user asked the map to hold (TRANSMISSION 509).

@@ -591,7 +591,8 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       return;
     }
     if (tab === "test") {
-      if (ev.target instanceof HTMLSelectElement || ev.target instanceof HTMLInputElement) return;
+      const f = ev.target;
+      if (f instanceof HTMLInputElement && (f.type === "text" || (f.type === "range" && ev.key.startsWith("Arrow")))) return;
       const k = ev.key.toUpperCase();
       if (k === "L") setTab("lib");
       else if (k === "G") setTab("gen");

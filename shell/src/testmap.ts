@@ -1,6 +1,7 @@
 // The sandbox's Test map tab (GM6d): the fixed square kept in data/sandbox/testmap, its hash,
-// its map drawn by the core (once for a day of the year, then kept) and what a cell holds.
-import { ipcMain } from "electron";
+// its map drawn by the core (once for a day of the year, then kept), what a cell holds, the
+// snow, the ice and the light of a day, and the test states the user saves.
+import { app, ipcMain } from "electron";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -10,6 +11,8 @@ export interface TestDeps {
   root: string;
   /** target/sandbox */
   sandbox: string;
+  /** The folder of the saved test states. */
+  states: string;
   exe: () => string;
   run: (file: string, args: string[], env: NodeJS.ProcessEnv) => Promise<string>;
 }
@@ -17,7 +20,13 @@ export interface TestDeps {
 interface Drawing {
   /** Set once it has ended: "" when it went well. */
   ended?: string;
+  stop?: () => void;
 }
+
+/** Days of the year whose pictures are kept (about 46 MB each). */
+const DAYS_KEPT = 6;
+/** Cells a side of a day's snow and ice (core/src/sky.rs, 40 m). */
+const SNOW_N = 250;
 
 export function registerTestMap(d: TestDeps): void {
   const dir = path.join(d.root, "data", "sandbox", "testmap");
@@ -27,7 +36,7 @@ export function registerTestMap(d: TestDeps): void {
 
   /** The folder of the pictures of a day: another map, another program or other colours give
    * another folder, so an old picture is never shown. */
-  const folder = (day: number): string => {
+  const folder = (day: number | "year"): string => {
     const h = createHash("sha256");
     h.update(fs.readFileSync(path.join(dir, "hash.txt")));
     const st = fs.statSync(d.exe());
@@ -48,8 +57,72 @@ export function registerTestMap(d: TestDeps): void {
       const p = path.join(d.root, "data", "game", "sites", `${f}.json`);
       if (fs.existsSync(p)) rules[f] = JSON.parse(fs.readFileSync(p, "utf-8"));
     }
-    return { state, index: read("index.json"), hash, expected, rules };
+    const weathers = (JSON.parse(fs.readFileSync(path.join(d.root, "data", "game", "sky", "weather.json"), "utf-8")) as { id: string; name: string }[]).map((w) => ({ id: w.id, name: w.name }));
+    return { state, index: read("index.json"), hash, expected, rules, weathers };
   });
+  // the heights, plant covers and waters of the cells, for the light and the snow
+  ipcMain.handle("test:ground", () => {
+    const f = (name: string) => new Uint8Array(fs.readFileSync(path.join(dir, name)));
+    return { n: (read("meta.json") as { n: number }).n, heights: f("e.f32"), veg: f("veg.u8"), water: f("water.u8") };
+  });
+
+  // the snow and ice of every day of the year, worked out once (about a second)
+  let years: Promise<string> | undefined;
+  const year = (): Promise<string> => {
+    const out = folder("year");
+    if (fs.existsSync(path.join(out, "done"))) return Promise.resolve(out);
+    years ??= d
+      .run(d.exe(), ["testmap", "year", dir, out], {})
+      .then(() => {
+        fs.writeFileSync(path.join(out, "done"), "");
+        return out;
+      })
+      .finally(() => (years = undefined));
+    return years;
+  };
+  ipcMain.handle("test:snow", async (_e, v: unknown) => {
+    const day = dayOf(v);
+    const out = await year();
+    const size = SNOW_N * SNOW_N;
+    const part = (name: string) => {
+      const b = new Uint8Array(size);
+      const fd = fs.openSync(path.join(out, name), "r");
+      try {
+        fs.readSync(fd, b, 0, size, (day - 1) * size);
+      } finally {
+        fs.closeSync(fd);
+      }
+      return b;
+    };
+    return { n: SNOW_N, snow: part("snow.u8"), ice: part("ice.u8") };
+  });
+  // the sky and the light of a day where the explorer stands; the core checks the state
+  const stateText = (v: unknown): string => {
+    const t = JSON.stringify(v);
+    if (typeof t !== "string" || t.length > 2000) throw new Error("bad state");
+    return t;
+  };
+  ipcMain.handle("test:day", async (_e, st: unknown) => JSON.parse(await d.run(d.exe(), ["testmap", "day", dir, stateText(st), await year()], {})) as unknown);
+  ipcMain.handle("test:hash", async (_e, st: unknown) => (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim());
+
+  // the saved test states: one small file each, named by the user
+  const file = (name: unknown): string => {
+    if (typeof name !== "string" || !/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$/u.test(name)) throw new Error("a name takes letters, digits, spaces, - and _, up to 40");
+    return path.join(d.states, `${name.trim()}.json`);
+  };
+  ipcMain.handle("test:states", () => (fs.existsSync(d.states) ? fs.readdirSync(d.states).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort((a, b) => a.localeCompare(b)) : []));
+  ipcMain.handle("test:save", async (_e, name: unknown, st: unknown) => {
+    const f = file(name);
+    const hash = (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim();
+    fs.mkdirSync(d.states, { recursive: true });
+    fs.writeFileSync(f, `${JSON.stringify({ state: st, hash }, null, 1)}\n`);
+  });
+  ipcMain.handle("test:load", async (_e, name: unknown) => {
+    const v = JSON.parse(fs.readFileSync(file(name), "utf-8")) as { state: unknown; hash: string };
+    const hash = (await d.run(d.exe(), ["testmap", "hash", dir, stateText(v.state)], {})).trim();
+    return { state: v.state, same: hash === v.hash };
+  });
+  ipcMain.handle("test:forget", (_e, name: unknown) => fs.rmSync(file(name), { force: true }));
 
   // starts the drawing of a day if it is not kept, and says which pictures are there
   ipcMain.handle("test:pictures", (_e, v: unknown) => {
@@ -59,6 +132,19 @@ export function registerTestMap(d: TestDeps): void {
       // the pictures of another map or program are of no more use
       const now = path.basename(path.dirname(out));
       if (fs.existsSync(kept)) for (const f of fs.readdirSync(kept)) if (f !== now) fs.rmSync(path.join(kept, f), { recursive: true, force: true });
+      // one day is drawn at a time: the one looked at (another goes on later where it stopped)
+      for (const [k, o] of drawings) {
+        if (o.ended === undefined) o.stop?.();
+        if (k !== out && !fs.existsSync(path.join(k, "done"))) drawings.delete(k);
+      }
+      const days = path.dirname(out);
+      if (fs.existsSync(days)) {
+        const old = fs.readdirSync(days).filter((f) => /^\d+$/.test(f) && f !== String(day)).map((f) => ({ f: path.join(days, f), at: fs.statSync(path.join(days, f)).mtimeMs }));
+        for (const o of old.sort((a, b) => b.at - a.at).slice(DAYS_KEPT - 1)) {
+          fs.rmSync(o.f, { recursive: true, force: true });
+          drawings.delete(o.f);
+        }
+      }
       const dr: Drawing = {};
       drawings.set(out, dr);
       if (fs.existsSync(path.join(out, "done"))) dr.ended = "";
@@ -72,9 +158,9 @@ export function registerTestMap(d: TestDeps): void {
           if (code === 0) fs.writeFileSync(path.join(out, "done"), "");
           dr.ended ??= code === 0 ? "" : err.slice(-400) || `stopped (${String(code)})`;
           // a drawing that failed can be asked for again
-          if (code !== 0) drawings.delete(out);
+          if (code !== 0 && drawings.get(out) === dr) drawings.delete(out);
         });
-        process.once("exit", () => p.kill());
+        dr.stop = () => p.kill();
       }
     }
     const dr = drawings.get(out) as Drawing;
@@ -83,8 +169,7 @@ export function registerTestMap(d: TestDeps): void {
   });
   ipcMain.handle("test:picture", (_e, v: unknown, name: unknown) => {
     if (typeof name !== "string" || !/^(whole|\d_\d)$/.test(name)) throw new Error("bad picture name");
-    const f = path.join(folder(dayOf(v)), `${name}.webp`);
-    return `data:image/webp;base64,${fs.readFileSync(f).toString("base64")}`;
+    return new Uint8Array(fs.readFileSync(path.join(folder(dayOf(v)), `${name}.webp`)));
   });
   ipcMain.handle("test:cell", async (_e, x: unknown, y: unknown) => {
     const n = (v: unknown) => {
@@ -92,5 +177,8 @@ export function registerTestMap(d: TestDeps): void {
       return v.toFixed(4);
     };
     return JSON.parse(await d.run(d.exe(), ["testmap", "cell", dir, n(x), n(y)], {})) as unknown;
+  });
+  app.on("will-quit", () => {
+    for (const o of drawings.values()) if (o.ended === undefined) o.stop?.();
   });
 }

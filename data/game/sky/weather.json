@@ -1,0 +1,42 @@
+[
+ {
+  "id": "clear",
+  "name": "Clear",
+  "light_left": 1,
+  "sun_shadows": true,
+  "farthest_sight": 20000,
+  "veil_beyond_it": 0
+ },
+ {
+  "id": "rain",
+  "name": "Rain",
+  "light_left": 0.45,
+  "sun_shadows": false,
+  "farthest_sight": 2500,
+  "veil_beyond_it": 0.35
+ },
+ {
+  "id": "fog",
+  "name": "Fog",
+  "light_left": 0.5,
+  "sun_shadows": false,
+  "farthest_sight": 150,
+  "veil_beyond_it": 1
+ },
+ {
+  "id": "storm",
+  "name": "Storm",
+  "light_left": 0.3,
+  "sun_shadows": false,
+  "farthest_sight": 900,
+  "veil_beyond_it": 0.5
+ },
+ {
+  "id": "snow",
+  "name": "Snowfall",
+  "light_left": 0.5,
+  "sun_shadows": false,
+  "farthest_sight": 1200,
+  "veil_beyond_it": 0.5
+ }
+]

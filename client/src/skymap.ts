@@ -1,0 +1,377 @@
+// Draws the test map with the snow, the ice, the sun's shadows and the night laid over it by the
+// graphics card, so that a change of date or hour shows at once. The map's pictures come from
+// the core; so do the numbers (snow and ice a cell, the sun, the light). Style of the shadows
+// (user, 4 and 23 Dec): smoothed, one flat tone without a border, never hiding what the map
+// shows. Fog is opaque: nothing shows beyond the sight range. Style of the night (NL9): glowing contours on graphite, the ground inside the
+// sight range drawn dimly.
+
+/** The light over the map at one moment. */
+export interface Light {
+  /** Height and bearing of the sun, degrees. */
+  sun: number;
+  bearing: number;
+  /** 0 to 1: how bright the moon makes the ground. */
+  moon: number;
+  /** Whether the sun casts shadows (not under clouds), and the light the clouds let through. */
+  shadows: boolean;
+  through: number;
+  /** The explorer, km from the square's corner, and how far they see, km. */
+  x: number;
+  y: number;
+  sight: number;
+  /** How much the weather veils the map beyond that. */
+  veil: number;
+  /** Ice that freezes a slow river, cm; ice that can be walked on, cm. */
+  riverIce: number;
+  walkIce: number;
+}
+
+export interface SkyMap {
+  readonly canvas: HTMLCanvasElement;
+  /** The ground: heights (km) and masks of `n` x `n` cells, over `km` km. */
+  ground(n: number, km: number, heights: Float32Array, veg: Uint8Array, water: Uint8Array): void;
+  /** Snow and ice of a day, `n` x `n` cells. */
+  day(n: number, snow: Uint8Array, ice: Uint8Array): void;
+  /** Puts a picture of the map at (x, y) km, `km` wide; the same name replaces it. */
+  picture(name: string, im: ImageBitmap, x: number, y: number, km: number): void;
+  drop(name: string): void;
+  light(l: Light): void;
+  /** The view: the corner of the screen in km, pixels a km. */
+  view(ox: number, oy: number, zoom: number, detail: boolean): void;
+  dispose(): void;
+}
+
+const VS = `#version 300 es
+in vec2 p; uniform vec4 uBox; uniform vec4 uView; out vec2 vKm; out vec2 vUv;
+void main() { vUv = p; vKm = uBox.xy + p * uBox.zw; vec2 s = (vKm - uView.xy) / uView.zw; gl_Position = vec4(s.x * 2. - 1., 1. - s.y * 2., 0., 1.); }`;
+
+/** Shared: the height of a point (km) read smoothly from the 20 m cells, with its slope. */
+const HEIGHT = `
+uniform highp sampler2D uHeight; uniform float uKm; uniform float uCells;
+vec4 bw(float f) { float g = 1. - f; return vec4(g*g*g, 4. - 6.*f*f + 3.*f*f*f, 4. - 6.*g*g + 3.*g*g*g, f*f*f) / 6.; }
+vec4 bd(float f) { float g = 1. - f; return vec4(-g*g, 3.*f*f - 4.*f, 4.*g - 3.*g*g, f*f) / 2.; }
+float cell(vec2 c) { return texelFetch(uHeight, ivec2(clamp(c, vec2(0.), vec2(uCells - 1.))), 0).r; }
+// four cells of a row (written out: some graphics drivers read vectors by index wrongly)
+vec4 row(vec2 b) { return vec4(cell(b + vec2(-1., 0.)), cell(b), cell(b + vec2(1., 0.)), cell(b + vec2(2., 0.))); }
+vec3 heightAt(vec2 km) {
+  vec2 c = km / uKm * uCells - .5; vec2 b = floor(c), f = c - b;
+  vec4 kx = bw(f.x), ky = bw(f.y), ex = bd(f.x), ey = bd(f.y);
+  vec4 r0 = row(b + vec2(0., -1.)), r1 = row(b), r2 = row(b + vec2(0., 1.)), r3 = row(b + vec2(0., 2.));
+  vec4 v = vec4(dot(r0, kx), dot(r1, kx), dot(r2, kx), dot(r3, kx));
+  vec4 q = vec4(dot(r0, ex), dot(r1, ex), dot(r2, ex), dot(r3, ex));
+  return vec3(dot(v, ky), vec2(dot(q, ky), dot(v, ey)) * uCells / uKm);
+}`;
+
+/** How far the relief stands above the line to the sun, from -1 to 1 (above 0: in the shade). */
+const SHADE_FS = `#version 300 es
+precision highp float; in vec2 vUv; out vec4 o; uniform vec2 uDir; uniform float uRise; uniform float uTop;
+uniform highp sampler2D uHeight; uniform float uKm; uniform float uCells;
+float h(vec2 km) { vec2 c = km / uKm * uCells - .5; vec2 b = floor(c), f = c - b; ivec2 m = ivec2(uCells) - 1;
+  float a = texelFetch(uHeight, clamp(ivec2(b), ivec2(0), m), 0).r, q = texelFetch(uHeight, clamp(ivec2(b) + ivec2(1, 0), ivec2(0), m), 0).r;
+  float r = texelFetch(uHeight, clamp(ivec2(b) + ivec2(0, 1), ivec2(0), m), 0).r, t = texelFetch(uHeight, clamp(ivec2(b) + 1, ivec2(0), m), 0).r;
+  return mix(mix(a, q, f.x), mix(r, t, f.x), f.y); }
+void main() { vec2 p = vec2(vUv.x, vUv.y) * uKm; float h0 = h(p), s = .03, v = -1.;
+  for (int i = 0; i < 260; i++) { vec2 q = p + uDir * s; float ray = h0 + s * uRise;
+    if (ray > uTop || q.x < 0. || q.y < 0. || q.x > uKm || q.y > uKm) break;
+    v = max(v, (h(q) - ray) / .006); if (v > 1.) break; s += .012 + s * .012; }
+  o = vec4(clamp(v, -1., 1.) * .5 + .5, 0., 0., 1.); }`;
+
+const BLUR_FS = `#version 300 es
+precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uStep;
+void main() { float s = 0., w = 0.; for (int i = -2; i <= 2; i++) { float k = exp(-float(i * i) / 1.3); s += k * texture(uSrc, vUv + float(i) * uStep).r; w += k; } o = vec4(s / w, 0., 0., 1.); }`;
+
+const MAP_FS = `#version 300 es
+precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
+uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
+uniform vec4 uSun; // height, moon, shadows on, light through the clouds
+uniform vec4 uSee; // explorer x, y, sight km, veil
+uniform vec2 uFreeze;
+${HEIGHT}
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
+// a line of w pixels where v crosses a multiple of s
+float line(float v, float s, float d, float w) { float t = abs(fract(v / s - .5) - .5) * s; return 1. - smoothstep(w * .5, w * .5 + 1., t / max(d, 1e-9)); }
+void main() {
+  vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb; vec2 uv = vKm / uKm;
+  vec4 mask = texture(uMask, uv); vec3 hg = heightAt(vKm); vec3 col = base;
+  float slopeShade = (hg.y + hg.z) * .5 + .7071; slopeShade /= sqrt(dot(hg.yz, hg.yz) + 1.);
+  float form = slopeShade / .7071 - 1.; float relief = form < 0. ? 1. - .40 * (1. - exp(1.7 * form)) : min(1.05, 1. + .5 * form);
+  // still and running water keep their own colour on the map: read there, near water only
+  float wat = (1. - smoothstep(.035, .09, distance(base, vec3(.663, .816, .878)))) * step(.02, mask.g);
+  float ice = texture(uIce, uv).r * 255.; float lake = step(.5, mask.b);
+  float frozen = wat * mix(step(uFreeze.x, ice), step(1., ice), lake);
+  // the snow: patches where it is thin, a whole cover from about 15 cm, and a thin edge line
+  float cm = pow(texture(uSnow, uv).r * 25.5, 2.);
+  float n = .55 * vn(vKm * 9.) + .3 * vn(vKm * 23. + 7.) + .15 * vn(vKm * 61. + 3.);
+  float f = sqrt(cm / 15.) - (.12 + .95 * n); float fw = max(fwidth(f), 1e-4);
+  float snow = smoothstep(-fw, fw, f) * (1. - wat * (1. - frozen));
+  float rim = (1. - smoothstep(0., 1.6, abs(f) / fw)) * step(1e-3, cm) * (1. - wat);
+  if (frozen > 0.) { float thin = step(ice, uFreeze.y) * step(fract((vKm.x + vKm.y) / (uPx * 8.)), .4) * lake; col = mix(col, mix(vec3(.867, .914, .941), base, thin), frozen); }
+  if (snow > 0. || rim > 0.) {
+    // the snow is white; what the map draws finely (contours, trees, rocks, streams) stays on it
+    vec3 r = clamp(base / max(far, vec3(.05)), .3, 1.04); float g = lum(r); vec3 ink = mix(vec3(g), r, .6);
+    vec3 white = vec3(.972, .982, .99) * relief;
+    float under = mix(1., .62, smoothstep(.35, .65, mask.r)); // trees stand out of it
+    float deep = .86 + .14 * smoothstep(10., 60., cm);
+    col = mix(col, white * ink, snow * under * deep);
+    col = mix(col, vec3(.66, .755, .83), rim * .55);
+  }
+  // the sun
+  float el = uSun.x; float day = clamp((el + 6.) / 7., 0., 1.); vec3 lit = vec3(1.);
+  if (uSun.z > .5) {
+    float s = texture(uShade, uv).r - .5; float sw = max(fwidth(s), 1e-4); float sh = smoothstep(-sw, sw, s);
+    float low = clamp(1. - (el - 1.) / 11., 0., 1.); // the last hour's warm light, on what the sun still touches
+    vec3 sunny = mix(vec3(1.), vec3(1.05, .965, .84), low);
+    vec3 shady = mix(vec3(.73, .765, .85), vec3(.66, .685, .80), low);
+    if (el <= 0.) sunny = shady;
+    // the relief stays readable in the shade: its forms are drawn a little stronger there
+    lit = mix(sunny, shady * clamp(1.03 + .4 * form, .74, 1.18), sh);
+  } else { float g = lum(col); col = mix(col, vec3(g), .28); lit = vec3(mix(.80, .97, uSun.w)) * vec3(.98, 1., 1.02); }
+  col *= mix(vec3(.60, .60, .74), lit, day);
+  float d = distance(vKm, uSee.xy); float edgeKm = max(uSee.z * .06, uPx * 6.); float in_ = 1. - smoothstep(uSee.z - edgeKm, uSee.z + edgeKm, d);
+  // the night: graphite and glowing contours; inside the sight range the ground, dimly
+  float night = clamp(-el / 8., 0., 1.);
+  if (night > 0.) {
+    float gd = length(hg.yz) * uPx; float c20 = line(hg.x, .02, gd, .6) * (1. - smoothstep(.0035, .007, gd)); float c100 = line(hg.x, .1, gd, .9) * (1. - smoothstep(.022, .045, gd));
+    float glow = max(c20 * .2, c100 * .42); vec3 dark = mix(vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
+    dark = mix(dark, vec3(.118, .204, .306), wat * (1. - .5 * frozen));
+    float b = max(.27, .42 * uSun.y * uSun.w + .2); // never black: the ground close by stays readable (NL5)
+    vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * vec3(.06, .11, .16);
+    col = mix(col, mix(dark, near, in_), night);
+  }
+  if (uSee.w > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uSee.w * (1. - in_)); }
+  // the ring of the sight range, when it is on the map
+  float ring = 1. - smoothstep(.6, 1.6, abs(d - uSee.z) / uPx); vec2 a = vKm - uSee.xy; float dash = step(.45, fract(atan(a.y, a.x) * uSee.z / (uPx * 11.)));
+  col = mix(col, mix(vec3(.16, .2, .18), vec3(.6, .8, 1.), night), ring * dash * .6 * step(uSee.z, uKm * 1.5));
+  o = vec4(col, 1.);
+}`;
+
+/** Cells whose cover is a forest (codes of data/source/world/vegetation_types.csv, by row). */
+const WOODS = [5, 6, 10, 11];
+/** Still water: lake, oxbow, pond; running or seasonal water. */
+const STILL = [3, 6, 7];
+const RUNNING = [1, 2];
+
+export function skyMap(woods: number[] = WOODS): SkyMap {
+  const canvas = document.createElement("canvas");
+  canvas.className = "sky-map";
+  const ctx = canvas.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: true });
+  if (!ctx) throw new Error("this computer's graphics cannot draw the map (WebGL 2 is missing)");
+  const g: WebGL2RenderingContext = ctx;
+  const fine = g.getExtension("EXT_color_buffer_float") !== null;
+
+  const program = (fs: string) => {
+    const pr = g.createProgram() as WebGLProgram;
+    for (const [type, src] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, fs]] as const) {
+      const s = g.createShader(type) as WebGLShader;
+      g.shaderSource(s, src);
+      g.compileShader(s);
+      if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(`shader: ${g.getShaderInfoLog(s) ?? ""}`);
+      g.attachShader(pr, s);
+    }
+    g.bindAttribLocation(pr, 0, "p");
+    g.linkProgram(pr);
+    if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error(`shader: ${g.getProgramInfoLog(pr) ?? ""}`);
+    const at = new Map<string, WebGLUniformLocation | null>();
+    return {
+      use: () => g.useProgram(pr),
+      u: (name: string) => {
+        if (!at.has(name)) at.set(name, g.getUniformLocation(pr, name));
+        return at.get(name) ?? null;
+      },
+    };
+  };
+  const [mapP, shadeP, blurP] = [program(MAP_FS), program(SHADE_FS), program(BLUR_FS)];
+  const quad = g.createBuffer();
+  g.bindBuffer(g.ARRAY_BUFFER, quad);
+  g.bufferData(g.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), g.STATIC_DRAW);
+  g.enableVertexAttribArray(0);
+  g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+  g.pixelStorei(g.UNPACK_ALIGNMENT, 1);
+
+  const texture = (linear: boolean) => {
+    const t = g.createTexture() as WebGLTexture;
+    g.bindTexture(g.TEXTURE_2D, t);
+    const f = linear ? g.LINEAR : g.NEAREST;
+    for (const [k, v] of [[g.TEXTURE_MIN_FILTER, f], [g.TEXTURE_MAG_FILTER, f], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
+    return t;
+  };
+  const [height, snowT, iceT, maskT] = [texture(false), texture(true), texture(true), texture(true)];
+  // the shade, at 10 m: traced, then smoothed across and down
+  const SHADE_N = 1000;
+  const shade = [0, 1].map(() => {
+    const t = texture(true);
+    if (fine) g.texImage2D(g.TEXTURE_2D, 0, g.R16F, SHADE_N, SHADE_N, 0, g.RED, g.HALF_FLOAT, null);
+    else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, SHADE_N, SHADE_N, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+    const fb = g.createFramebuffer() as WebGLFramebuffer;
+    g.bindFramebuffer(g.FRAMEBUFFER, fb);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0);
+    return { t, fb };
+  });
+  g.bindFramebuffer(g.FRAMEBUFFER, null);
+
+  interface Pic {
+    t: WebGLTexture;
+    px: number;
+    x: number;
+    y: number;
+    km: number;
+  }
+  const pics = new Map<string, Pic>();
+  let cells = 0;
+  let km = 1;
+  let top = 0;
+  let now: Light | null = null;
+  let traced = "";
+  let at = { ox: 0, oy: 0, zoom: 1, detail: false };
+  let asked = 0;
+
+  const bind = (p: ReturnType<typeof program>, name: string, unit: number, t: WebGLTexture) => {
+    g.activeTexture(g.TEXTURE0 + unit);
+    g.bindTexture(g.TEXTURE_2D, t);
+    g.uniform1i(p.u(name), unit);
+  };
+  const whole = (p: ReturnType<typeof program>) => {
+    // the square upside down: row 0 of the texture is the north
+    g.uniform4f(p.u("uBox"), 0, 0, 1, 1);
+    g.uniform4f(p.u("uView"), 0, 1, 1, -1);
+  };
+  const trace = (l: Light) => {
+    const key = l.shadows && l.sun > 0 ? `${l.sun.toFixed(2)} ${l.bearing.toFixed(2)}` : "none";
+    if (key === traced || key === "none") return;
+    traced = key;
+    g.viewport(0, 0, SHADE_N, SHADE_N);
+    shadeP.use();
+    whole(shadeP);
+    bind(shadeP, "uHeight", 0, height);
+    const b = (l.bearing * Math.PI) / 180;
+    g.uniform2f(shadeP.u("uDir"), Math.sin(b), -Math.cos(b));
+    g.uniform1f(shadeP.u("uRise"), Math.tan((Math.max(l.sun, 0.4) * Math.PI) / 180));
+    g.uniform1f(shadeP.u("uTop"), top);
+    g.uniform1f(shadeP.u("uKm"), km);
+    g.uniform1f(shadeP.u("uCells"), cells);
+    g.bindFramebuffer(g.FRAMEBUFFER, shade[0].fb);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    blurP.use();
+    whole(blurP);
+    for (const [from, to, dx, dy] of [[0, 1, 1, 0], [1, 0, 0, 1]] as const) {
+      bind(blurP, "uSrc", 0, shade[from].t);
+      g.uniform2f(blurP.u("uStep"), dx / SHADE_N, dy / SHADE_N);
+      g.bindFramebuffer(g.FRAMEBUFFER, shade[to].fb);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    }
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+  };
+  const draw = () => {
+    asked = 0;
+    const dpr = window.devicePixelRatio;
+    const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const css = getComputedStyle(canvas).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [20, 20, 20];
+    if (now && cells) trace(now);
+    g.viewport(0, 0, canvas.width, canvas.height);
+    g.clearColor(css[0] / 255, css[1] / 255, css[2] / 255, 1);
+    g.clear(g.COLOR_BUFFER_BIT);
+    if (!now || !cells || !w) return;
+    mapP.use();
+    bind(mapP, "uHeight", 1, height);
+    bind(mapP, "uSnow", 2, snowT);
+    bind(mapP, "uIce", 3, iceT);
+    bind(mapP, "uShade", 4, shade[0].t);
+    bind(mapP, "uMask", 5, maskT);
+    g.uniform4f(mapP.u("uView"), at.ox, at.oy, w / at.zoom, h / at.zoom);
+    g.uniform1f(mapP.u("uKm"), km);
+    g.uniform1f(mapP.u("uCells"), cells);
+    g.uniform1f(mapP.u("uPx"), 1 / (at.zoom * dpr));
+    g.uniform4f(mapP.u("uSun"), now.sun, now.moon, now.shadows ? 1 : 0, now.through);
+    g.uniform4f(mapP.u("uSee"), now.x, now.y, now.sight, now.veil);
+    g.uniform2f(mapP.u("uFreeze"), now.riverIce, now.walkIce);
+    for (const [name, p] of pics) {
+      if (name !== "whole" && !at.detail) continue;
+      if (p.x > at.ox + w / at.zoom || p.y > at.oy + h / at.zoom || p.x + p.km < at.ox || p.y + p.km < at.oy) continue;
+      bind(mapP, "uBase", 0, p.t);
+      g.uniform4f(mapP.u("uBox"), p.x, p.y, p.km, p.km);
+      // the picture smoothed over about 25 m, to tell its lines from its ground
+      g.uniform1f(mapP.u("uLod"), Math.log2((0.025 * p.px) / p.km));
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    }
+  };
+  const ask = () => {
+    if (!asked) asked = requestAnimationFrame(draw);
+  };
+  const bytes = (t: WebGLTexture, n: number, v: Uint8Array) => {
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, t);
+    g.texImage2D(g.TEXTURE_2D, 0, g.R8, n, n, 0, g.RED, g.UNSIGNED_BYTE, v);
+  };
+
+  return {
+    canvas,
+    ground(n, side, heights, veg, water) {
+      cells = n;
+      km = side;
+      top = heights.reduce((a, b) => Math.max(a, b), 0);
+      traced = "";
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, height);
+      g.texImage2D(g.TEXTURE_2D, 0, g.R32F, n, n, 0, g.RED, g.FLOAT, heights);
+      // forest; near any water; near still water
+      const m = new Uint8Array(4 * n * n);
+      for (let k = 0; k < n * n; k++) {
+        if (woods.includes(veg[k])) m[4 * k] = 255;
+        const still = STILL.includes(water[k]);
+        if (!still && !RUNNING.includes(water[k])) continue;
+        const [i, j] = [k % n, Math.floor(k / n)];
+        for (let b = Math.max(0, j - 2); b <= Math.min(n - 1, j + 2); b++) {
+          for (let a = Math.max(0, i - 2); a <= Math.min(n - 1, i + 2); a++) {
+            m[4 * (b * n + a) + 1] = 255;
+            if (still) m[4 * (b * n + a) + 2] = 255;
+          }
+        }
+      }
+      g.bindTexture(g.TEXTURE_2D, maskT);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, n, n, 0, g.RGBA, g.UNSIGNED_BYTE, m);
+      ask();
+    },
+    day(n, snow, ice) {
+      bytes(snowT, n, snow);
+      bytes(iceT, n, ice);
+      ask();
+    },
+    picture(name, im, x, y, side) {
+      const old = pics.get(name);
+      const t = old?.t ?? texture(true);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, t);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, im);
+      g.generateMipmap(g.TEXTURE_2D);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+      pics.set(name, { t, px: im.width, x, y, km: side });
+      im.close();
+      ask();
+    },
+    drop(name) {
+      const p = pics.get(name);
+      if (p) g.deleteTexture(p.t);
+      pics.delete(name);
+      ask();
+    },
+    light(l) {
+      now = l;
+      ask();
+    },
+    view(ox, oy, zoom, detail) {
+      at = { ox, oy, zoom, detail };
+      ask();
+    },
+    dispose() {
+      if (asked) cancelAnimationFrame(asked);
+      g.getExtension("WEBGL_lose_context")?.loseContext();
+    },
+  };
+}

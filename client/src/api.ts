@@ -156,6 +156,28 @@ export interface TestMap {
   hash: string;
   expected: string;
   rules: Record<string, Record<string, unknown>>;
+  weathers: { id: string; name: string }[];
+}
+
+/** The sky and the light through one day where the explorer stands (core/src/testmap.rs, day). */
+export interface TestDay {
+  latitude: number;
+  /** Hours; the sun stands highest at 12. */
+  day_length: number;
+  /** 0 new, 0.5 full; the lit share of its face. */
+  moon_phase: number;
+  moon_lit: number;
+  air_c: number;
+  snow_cm: number;
+  ice_cm: number;
+  shadows: boolean;
+  light_left: number;
+  veil: number;
+  ice_walk: number;
+  river_ice: number;
+  /** From midnight to midnight in even steps: height and bearing of the sun, height of the
+   * moon, light (0 to 1), sight (m), its name, in the shade or not. */
+  rows: [number, number, number, number, number, string, boolean][];
 }
 
 /** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */
@@ -176,7 +198,15 @@ interface GameApi {
   paper(code: string): Promise<Paper>;
   testOpen(): Promise<TestMap>;
   testPictures(day: number): Promise<TestPictures>;
-  testPicture(day: number, name: string): Promise<string>;
+  testPicture(day: number, name: string): Promise<Uint8Array<ArrayBuffer>>;
+  testGround(): Promise<{ n: number; heights: Uint8Array<ArrayBuffer>; veg: Uint8Array; water: Uint8Array }>;
+  testSnow(day: number): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
+  testDay(state: TestState): Promise<TestDay>;
+  testHash(state: TestState): Promise<string>;
+  testStates(): Promise<string[]>;
+  testSave(name: string, state: TestState): Promise<void>;
+  testLoad(name: string): Promise<{ state: TestState; same: boolean }>;
+  testForget(name: string): Promise<void>;
   testCell(x: number, y: number): Promise<Record<string, unknown>>;
   genVersion(): Promise<number>;
   genCheck(code: string): Promise<Checked>;

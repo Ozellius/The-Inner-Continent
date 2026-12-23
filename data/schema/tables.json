@@ -192,6 +192,26 @@
       "id": "ID", "id_pattern": "^[a-z_]+$",
       "columns": ["ID", "Value", "Meaning"]
     },
+    "sky_rules": {
+      "source": "data/source/sky/sky_rules.csv", "out": "sky/sky_rules.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Value", "Meaning"]
+    },
+    "latitudes": {
+      "source": "data/source/sky/latitudes.csv", "out": "sky/latitudes.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Warmth at sea level (°C)", "Latitude (degrees)", "Swing of the year (°C)"]
+    },
+    "sight": {
+      "source": "data/source/sky/sight.csv", "out": "sky/sight.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Name", "Least light", "Sight on the big map (m)", "Sight on a detail map (m)"]
+    },
+    "weather": {
+      "source": "data/source/sky/weather.csv", "out": "sky/weather.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Light left", "Sun shadows", "Farthest sight (m)", "Veil beyond it"]
+    },
     "ground_calendar": {
       "source": "data/source/world/ground_calendar.csv", "out": "world/ground_calendar.json",
       "id": "ID", "id_pattern": "^[a-z]+-[0-9]+$",

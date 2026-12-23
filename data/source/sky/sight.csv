@@ -1,0 +1,7 @@
+ID,Name,Least light,Sight on the big map (m),Sight on a detail map (m)
+day,Day,0.35,3200,40
+dusk,Dusk,0.12,1800,24
+full_moon,Full moon,0.085,1000,14
+half_moon,"Half moon, or stars on snow",0.04,500,9
+stars,Starlight,0.015,250,6
+dark,"Dark: no moon, clouds or forest",0,80,3

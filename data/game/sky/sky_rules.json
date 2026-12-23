@@ -1,0 +1,147 @@
+[
+ {
+  "id": "axis_tilt",
+  "value": 23.44,
+  "meaning": "Tilt of the world's axis, degrees: it sets how far the days grow and shrink."
+ },
+ {
+  "id": "warmest_day",
+  "value": 200,
+  "meaning": "Day of the year when the air is warmest (19 July, a month after midsummer)."
+ },
+ {
+  "id": "lapse_rate",
+  "value": 6.5,
+  "meaning": "Degrees colder for each km higher."
+ },
+ {
+  "id": "moon_days",
+  "value": 29.53,
+  "meaning": "Days from one full moon to the next."
+ },
+ {
+  "id": "moon_start",
+  "value": 3,
+  "meaning": "Age of the moon on 1 January, days."
+ },
+ {
+  "id": "moon_light",
+  "value": 0.11,
+  "meaning": "Light of a high full moon in a clear sky (1 is full day)."
+ },
+ {
+  "id": "star_light",
+  "value": 0.02,
+  "meaning": "Light of the stars alone."
+ },
+ {
+  "id": "shadow_light",
+  "value": 0.6,
+  "meaning": "Share of the light left at a place the relief puts in shadow."
+ },
+ {
+  "id": "canopy_light",
+  "value": 0.3,
+  "meaning": "Share of the light left under a dense forest."
+ },
+ {
+  "id": "snow_glow",
+  "value": 2.4,
+  "meaning": "How many times lighter a night is on snow."
+ },
+ {
+  "id": "wet_days",
+  "value": 0.42,
+  "meaning": "Share of the days with rain or snow."
+ },
+ {
+  "id": "spell_swing",
+  "value": 3,
+  "meaning": "Degrees the air swings by, over spells of some days."
+ },
+ {
+  "id": "day_swing",
+  "value": 1.5,
+  "meaning": "Degrees the air swings by, from one day to the next."
+ },
+ {
+  "id": "snow_below",
+  "value": 0.5,
+  "meaning": "Rain falls as snow at this mean temperature of the day or colder (°C)."
+ },
+ {
+  "id": "snow_height_gain",
+  "value": 0.4,
+  "meaning": "Share more snow for each km above the lowest ground."
+ },
+ {
+  "id": "snow_density",
+  "value": 0.3,
+  "meaning": "Weight of lying snow against water: 1 mm of water makes 1 / (10 x this) cm of snow."
+ },
+ {
+  "id": "snow_lee",
+  "value": 0.35,
+  "meaning": "Share more snow on slopes facing away from the wind, and less on slopes facing it."
+ },
+ {
+  "id": "snow_melt",
+  "value": 3.5,
+  "meaning": "Millimetres of water a day that melt for each degree above 0."
+ },
+ {
+  "id": "melt_sun",
+  "value": 0.5,
+  "meaning": "Share faster melting on steep sunny slopes."
+ },
+ {
+  "id": "melt_shade",
+  "value": 0.4,
+  "meaning": "Share slower melting on steep shaded slopes."
+ },
+ {
+  "id": "melt_forest",
+  "value": 0.75,
+  "meaning": "Melting under a forest, against open ground."
+ },
+ {
+  "id": "snow_slope_full",
+  "value": 38,
+  "meaning": "Slopes up to this many degrees hold all their snow."
+ },
+ {
+  "id": "snow_slope_none",
+  "value": 52,
+  "meaning": "Slopes from this many degrees up hold none (cliffs)."
+ },
+ {
+  "id": "bare_day",
+  "value": 190,
+  "meaning": "Day of the year the map's own ground is true for (9 July): snow older than that is the firn and ice the map already draws."
+ },
+ {
+  "id": "thaw_from",
+  "value": 100,
+  "meaning": "High snow that would last all summer thins from this day until the bare day."
+ },
+ {
+  "id": "ice_growth",
+  "value": 2.7,
+  "meaning": "Ice in cm is this times the square root of the degrees below 0, added day by day."
+ },
+ {
+  "id": "ice_melt",
+  "value": 0.6,
+  "meaning": "Centimetres of ice a day that melt for each degree above 0."
+ },
+ {
+  "id": "ice_walk",
+  "value": 10,
+  "meaning": "Ice this thick can be walked on (cm)."
+ },
+ {
+  "id": "river_ice",
+  "value": 18,
+  "meaning": "Slow rivers freeze over once lake ice nearby is this thick (cm)."
+ }
+]

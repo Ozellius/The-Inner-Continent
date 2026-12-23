@@ -1,0 +1,6 @@
+ID,Name,Light left,Sun shadows,Farthest sight (m),Veil beyond it
+clear,Clear,1,TRUE,20000,0
+rain,Rain,0.45,FALSE,2500,0.35
+fog,Fog,0.5,FALSE,150,1
+storm,Storm,0.3,FALSE,900,0.5
+snow,Snowfall,0.5,FALSE,1200,0.5

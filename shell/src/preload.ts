@@ -23,6 +23,16 @@ contextBridge.exposeInMainWorld("game", {
   testOpen: (): Promise<unknown> => ipcRenderer.invoke("test:open"),
   testPictures: (day: number): Promise<unknown> => ipcRenderer.invoke("test:pictures", day),
   testPicture: (day: number, name: string): Promise<unknown> => ipcRenderer.invoke("test:picture", day, name),
+  /** The cells of its ground; the snow and ice of a day; the sky and light of a state's day. */
+  testGround: (): Promise<unknown> => ipcRenderer.invoke("test:ground"),
+  testSnow: (day: number): Promise<unknown> => ipcRenderer.invoke("test:snow", day),
+  testDay: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:day", state),
+  testHash: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:hash", state),
+  /** The saved test states. */
+  testStates: (): Promise<unknown> => ipcRenderer.invoke("test:states"),
+  testSave: (name: string, state: unknown): Promise<unknown> => ipcRenderer.invoke("test:save", name, state),
+  testLoad: (name: string): Promise<unknown> => ipcRenderer.invoke("test:load", name),
+  testForget: (name: string): Promise<unknown> => ipcRenderer.invoke("test:forget", name),
   testCell: (x: number, y: number): Promise<unknown> => ipcRenderer.invoke("test:cell", x, y),
   /** Map generation: the generator version, a code checked, a live preview of a code. */
   genVersion: (): Promise<unknown> => ipcRenderer.invoke("gen:version"),

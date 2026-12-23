@@ -1,0 +1,11 @@
+Field,Meaning
+sky_rules.csv,"The sun, the moon, light, snow and ice: numbers of the decided rules SE3 to SE5 and NL1 to NL4. Values from the Sun and Season prototype, the others Proposed (Claude, 23 Dec)."
+Value,"The value, in the unit its Meaning gives."
+latitudes.csv,"A world has no latitude in its code: it is read from its warmth at sea level, between these points. Values Proposed (Claude, 23 Dec)."
+Swing of the year (°C),"How much warmer than the mean the warmest day is, and how much colder the coldest."
+sight.csv,"How far the explorer sees by the light there is (NL5, decided)."
+Least light,"The row holds from this light level up (0 black, 1 full day)."
+weather.csv,"What the sandbox's five weathers do to the light and the sight until weather is simulated (M3 and M5). Sight from the decided weather table; the rest Proposed (Claude, 23 Dec)."
+Light left,"Share of the light that comes through the clouds."
+Farthest sight (m),"The sight range by day in this weather; the night can make it shorter."
+Veil beyond it,"How much the map is veiled beyond the sight range (0 not at all, 1 hidden)."

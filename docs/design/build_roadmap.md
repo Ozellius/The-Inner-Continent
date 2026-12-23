@@ -74,7 +74,7 @@ M2 is the first key development (GM6a): a working menu, and a sandbox that is id
 **Sandbox.**
 
 - **Fixed content** (built 23 Dec, TRANSMISSION 512: 10 × 10 km of the world Falls, its own tab). A fixed map from one fixed world code, with a fixed start place, start time, weather script and detail maps (one per site type, added as each type arrives). Two launches give the same world, checked by a hash of the world state.
-- **Live panel (GM6).** Features, stats, weather, time, season and light, spawning an encounter, and saving and loading test states.
+- **Live panel (GM6).** Features, stats, weather, time, season and light, spawning an encounter, and saving and loading test states. Built for the Test map tab with what works today (TRANSMISSION 511, 513, 514): date, hour, weather, the explorer's place, saved states, and with them seasonal snow, lake ice, sun shadows and night (brought forward from M5). Features, stats and encounters join it with their milestones.
 - **Debug layer.** On hover, the variables behind what is shown, the data row it comes from and its IDs. Always visible: the seed, the generator version and the frame time. The text ID copy button (NA11) works everywhere. None of this appears in the normal game.
 - **Scenarios.** A saved sandbox state with a name can be replayed by the automated tests with no window, so each feature gets a scenario that guards it from then on.
 
@@ -112,7 +112,7 @@ M4 makes the character a body that eats, tires, gets cold and makes camp, so the
 
 M5 makes the world move without the player: weather, seasons, water and animals change, and the land starts telling its stories.
 
-- **Sky and seasons:** weather and the forecast, seasons, sun and moon, plant phases and seasonal colours.
+- **Sky and seasons:** weather and the forecast, seasons, sun and moon, plant phases and seasonal colours. Snow cover, lake ice, sun, moon, shadows and night already work on the test map (M2, TRANSMISSION 513); here they join the living world, with moving weather and water levels.
 - **Water:** tides and the tide clock, river levels and crossings, floods.
 - **Animals:** patches and herds with their day plans, signs and tracks, hidden biters.
 - **Change:** world events, the land's acceptance, and the offline rules.

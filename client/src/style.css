@@ -1338,3 +1338,112 @@ button {
 .test-box .about td {
   text-align: right;
 }
+.sky-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #161a17;
+}
+.test-port .paper-layer {
+  pointer-events: none;
+}
+/* the live panel */
+.live-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 0.6rem;
+  margin-bottom: 0.35rem;
+}
+.live-name {
+  color: var(--dim);
+}
+.live-value {
+  text-align: right;
+}
+.live-row input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0.1rem 0;
+  accent-color: var(--text);
+}
+.live-weather,
+.live-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 0.45rem;
+  align-items: center;
+}
+.live-mid table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.live-mid th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--dim);
+  white-space: nowrap;
+  padding-right: 0.4rem;
+}
+.live-mid td {
+  text-align: right;
+}
+.live-mid {
+  margin-bottom: 0.45rem;
+}
+.live-dial {
+  display: block;
+  width: 7.5rem;
+  margin: 0.2rem auto 0.4rem;
+}
+.live-dial circle,
+.live-dial path {
+  fill: none;
+  stroke-width: 7;
+}
+.live-dial .night {
+  stroke: #2d3e63;
+}
+.live-dial .dusk {
+  stroke: #d98a4e;
+}
+.live-dial .day {
+  stroke: #e7c35a;
+}
+.live-dial .hand {
+  stroke: #f3eedf;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.live-dial .moon-dark {
+  fill: #2a3037;
+  stroke: none;
+}
+.live-dial .moon {
+  fill: #ede8d6;
+  stroke: none;
+}
+.live-dial text {
+  fill: var(--dim);
+  font: 7px var(--ui);
+  text-anchor: middle;
+}
+.live-save {
+  flex: 1;
+  min-width: 0;
+  padding: 0.15rem 0.35rem;
+  font: inherit;
+}
+.live-saved .link {
+  flex: 1;
+  text-align: left;
+}
+.live small,
+.live .count {
+  margin: 0;
+}
+/* the marks stand out of the night's dark ground */
+.test-port .night {
+  filter: brightness(2.1) saturate(0.85);
+}

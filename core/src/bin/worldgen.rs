@@ -1189,14 +1189,24 @@ fn main() -> ExitCode {
             let run = || -> Result<(), String> {
                 let num = |v: &str| v.parse::<f64>().map_err(|_| format!("not a number: {v}"));
                 let d = Path::new(dir);
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
                 match (what.as_str(), rest) {
+                    // (with a state as JSON: its own hash, or why it is refused)
                     ("hash", []) => println!("{}", testmap::hash(d, &testmap::state(d)?)?),
+                    ("hash", [st]) => {
+                        let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
+                        println!("{}", testmap::hash(d, &st)?);
+                    }
+                    ("year", [out]) => testmap::year(&root, d, Path::new(out))?,
+                    ("day", [st, year]) => {
+                        let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
+                        println!("{}", testmap::day(&root, d, &st, Path::new(year))?);
+                    }
                     ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
                     ("draw", [out, day]) => {
-                        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
                         testmap::draw(&root, d, Path::new(out), num(day)?)?;
                     }
-                    _ => return Err("testmap hash|cell|draw: see the usage".into()),
+                    _ => return Err("testmap hash|cell|draw|year|day: see the usage".into()),
                 }
                 Ok(())
             };
@@ -1347,7 +1357,8 @@ fn main() -> ExitCode {
        worldgen bake <world settings> <folder> [start x km] [start y km]
        worldgen index <world settings> <bake folder> <out.json>
        worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
-       worldgen testmap hash <dir> | cell <dir> <x> <y> | draw <dir> <out dir> <day>   (the sandbox's fixed test map)
+       worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> |
+                        year <dir> <out dir> | day <dir> <state json> <year dir>   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );
             ExitCode::FAILURE

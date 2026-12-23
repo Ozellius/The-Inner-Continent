@@ -1,0 +1,44 @@
+[
+ {
+  "id": "day",
+  "name": "Day",
+  "least_light": 0.35,
+  "sight_on_the_big_map": 3200,
+  "sight_on_a_detail_map": 40
+ },
+ {
+  "id": "dusk",
+  "name": "Dusk",
+  "least_light": 0.12,
+  "sight_on_the_big_map": 1800,
+  "sight_on_a_detail_map": 24
+ },
+ {
+  "id": "full_moon",
+  "name": "Full moon",
+  "least_light": 0.085,
+  "sight_on_the_big_map": 1000,
+  "sight_on_a_detail_map": 14
+ },
+ {
+  "id": "half_moon",
+  "name": "Half moon, or stars on snow",
+  "least_light": 0.04,
+  "sight_on_the_big_map": 500,
+  "sight_on_a_detail_map": 9
+ },
+ {
+  "id": "stars",
+  "name": "Starlight",
+  "least_light": 0.015,
+  "sight_on_the_big_map": 250,
+  "sight_on_a_detail_map": 6
+ },
+ {
+  "id": "dark",
+  "name": "Dark: no moon, clouds or forest",
+  "least_light": 0,
+  "sight_on_the_big_map": 80,
+  "sight_on_a_detail_map": 3
+ }
+]

@@ -399,10 +399,13 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
     // keys (e.g. c++ to centre on the explorer and zoom in); it prints the hash
     if (process.argv.some((a) => a.startsWith("--shot-test"))) {
       await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 't' }))");
-      for (let i = 0; i < 720; i++) {
-        if ((await js("document.querySelector('.whole-img') !== null && document.querySelector('.test-map .paper-wait').hidden")) === true) break;
-        await new Promise((r) => setTimeout(r, 250));
-      }
+      const drawn = async (day: string) => {
+        for (let i = 0; i < 720; i++) {
+          if ((await js(`(document.querySelector('.test-port')?.dataset.drawn ?? '') ${day}`)) === true) break;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      };
+      await drawn("!== ''");
       for (const key of argValue("shot-test") ?? "") {
         await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
         await new Promise((r) => setTimeout(r, 400));
@@ -412,6 +415,50 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       if (at) {
         await js(`(() => { const p = document.querySelector('.test-port'); const r = p.getBoundingClientRect(); p.setPointerCapture = () => {};
           for (const t of ['pointerdown', 'pointerup']) p.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: r.left + r.width * ${at[0]}, clientY: r.top + r.height * ${at[1]} })); })()`);
+      }
+      // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
+      // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too
+      const states = argValue("shot-test-states")?.split(";") ?? [];
+      for (const [n, st] of states.entries()) {
+        const [day, hour, weather] = st.split(",");
+        await js(`(() => { const [d, h] = document.querySelectorAll('.live input[type=range]');
+          for (const [e, v] of [[d, ${Number(day)}], [h, ${Number(hour)}]]) { e.value = v; e.dispatchEvent(new Event('input')); }
+          document.querySelector('[data-weather=${JSON.stringify(weather)}]').click(); })()`);
+        await new Promise((r) => setTimeout(r, 2000));
+        if (process.argv.includes("--shot-test-plants")) {
+          await drawn(`=== '${Math.min(364, Math.max(4, Math.round(Number(day) / 4) * 4))}'`);
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+        win.webContents.invalidate();
+        fs.writeFileSync(file.replace(/\.png$/, `_${n + 1}.png`), (await win.webContents.capturePage()).toPNG());
+      }
+      // --shot-test-save: moves the date, saves the state, goes back to the start, loads it again
+      // and deletes it; prints the hash after each (the start's must come back, then the saved one)
+      if (process.argv.includes("--shot-test-save")) {
+        const rest = () => new Promise((r) => setTimeout(r, 2500));
+        const hash = async () => String(await js("document.querySelector('[data-hash]')?.textContent"));
+        const click = (text: string) => js(`(() => { const b = [...document.querySelectorAll('.live button')].find((e) => e.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return !!b; })()`);
+        await click("Back to the start");
+        await rest();
+        const start = await hash();
+        await js("(() => { const e = document.querySelector('.live input[type=range]'); e.value = 40; e.dispatchEvent(new Event('input')); })()");
+        await rest();
+        const moved = await hash();
+        await js("document.querySelector('#test-state-name').value = 'Check 1'");
+        await click("Save");
+        await rest();
+        await click("Back to the start");
+        await rest();
+        const back = await hash();
+        const loaded = await click("Check 1");
+        await rest();
+        const again = await hash();
+        await click("Delete");
+        await click("Really?");
+        await rest();
+        const gone = !(await click("Check 1"));
+        const ok = start === back && moved === again && start !== moved && loaded === true && gone;
+        console.log(`saved states: ${ok ? "ok" : "WRONG"} (${start} ${moved} ${back} ${again}, loaded ${String(loaded)}, deleted ${String(gone)})`);
       }
       console.log(`test map: ${String(await js("[...document.querySelectorAll('.test-box tr')].find((r) => r.textContent.startsWith('hash'))?.textContent + ' ' + document.querySelector('.test-box .about p')?.textContent"))}`);
       await new Promise((r) => setTimeout(r, 2500));
@@ -577,7 +624,14 @@ app.whenReady().then(() => {
   const win = createWindow();
   const deps = { root: ROOT, sandbox: SANDBOX, exe: worldgenExe, win: () => (win.isDestroyed() ? undefined : win) };
   registerGenerate(deps);
-  registerTestMap({ root: ROOT, sandbox: SANDBOX, exe: worldgenExe, run });
+  registerTestMap({
+    root: ROOT,
+    sandbox: SANDBOX,
+    // (checks and review pictures never touch the player's saved states)
+    states: HIDDEN ? path.join(SANDBOX, "_states") : path.join(app.getPath("userData"), "test-states"),
+    exe: worldgenExe,
+    run,
+  });
   // closing while a world is being made asks first; the world is then cancelled
   win.on("close", (ev) => {
     if (!generating() || SHOT || SMOKE_TEST) return;
