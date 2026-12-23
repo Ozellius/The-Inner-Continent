@@ -40,7 +40,6 @@ pub struct Summit {
     pub wide_cluster: f64,
     pub wide_biomes: Vec<String>,
     pub wide_karst: f64,
-    pub jungle_biomes: Vec<String>,
     pub jungle_karst_cluster: f64,
     pub low_relief_biomes: Vec<String>,
     pub low_relief: f64,

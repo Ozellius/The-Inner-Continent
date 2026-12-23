@@ -419,8 +419,15 @@ pub fn sunk(g: &Global, p: &super::rivers::RPoint, sd: f64) -> f64 {
         * (0.010 + 0.015 * v + 0.02 * v.powi(8))
 }
 
+/// How far up a side stream follows a river that sank, km, and the most it follows it down, km:
+/// a deeper step (a canyon's or a gorge's) stays a step, and the stream falls over it.
+const JOIN_RUN: f64 = 1.5;
+const JOIN_MAX: f64 = 0.045;
+
 /// The side streams of a river that sank follow it down: each comes to its level at the junction,
-/// from about 1 km up, instead of hanging over the river's banks (a canyon's may hang).
+/// the lowering fading out over `JOIN_RUN` upstream, instead of hanging over the river's banks (a
+/// canyon's may hang). The stream above keeps its bed: held to a gentle slope instead, whole
+/// mountain streams were cut into slots hundreds of metres deep (user, 23 Dec).
 pub fn join_sides(g: &Global, net: &mut Network, before: &[Vec<f64>], sd: f64) {
     if g.version < FROM {
         return;
@@ -449,40 +456,46 @@ pub fn join_sides(g: &Global, net: &mut Network, before: &[Vec<f64>], sd: f64) {
             }
         }
     }
-    // (from each of their junctions up, and on up the streams that join higher)
-    let mut todo: Vec<(usize, f64)> = Vec::new();
+    // (from each of their junctions up, and on up the streams that join higher: the stream, how
+    // far it is lowered at its end and how far that end is from the river, km)
+    let mut todo: Vec<(usize, f64, f64)> = Vec::new();
     for (ri, r) in net.reaches.iter().enumerate() {
         let p = r.pts[0];
-        if low[ri] && before[ri][0] - p.z > 0.5 * SUNK_MIN {
+        let drop = before[ri][0] - p.z;
+        if low[ri] && drop > 0.5 * SUNK_MIN {
             for &up in into.get(&key(&p)).into_iter().flatten() {
-                todo.push((up, p.z));
+                todo.push((up, drop.min(JOIN_MAX), 0.0));
             }
         }
     }
-    while let Some((ri, z0)) = todo.pop() {
+    while let Some((ri, drop, s0)) = todo.pop() {
+        let old = &before[ri];
         let pts = &mut net.reaches[ri].pts;
-        let mut lim = z0;
-        let mut cut = false;
-        for i in (0..pts.len()).rev() {
-            if i + 1 < pts.len() {
-                lim += 0.025 * hypot(pts[i].x - pts[i + 1].x, pts[i].y - pts[i + 1].y);
-            }
-            // (the last point is at the junction's level already)
-            if i + 1 == pts.len() {
-                pts[i].z = pts[i].z.min(lim);
-                continue;
-            }
+        // how far up it reaches: a lake on the way keeps its level, so it ends below it
+        let m = pts.len();
+        let mut at = vec![s0; m];
+        let mut run = JOIN_RUN;
+        for i in (0..m - 1).rev() {
+            at[i] = at[i + 1] + hypot(pts[i].x - pts[i + 1].x, pts[i].y - pts[i + 1].y);
             let k = cell_of(g, pts[i].x, pts[i].y);
-            cut = pts[i].z > lim + 1e-6 && g.lake[k] == 0 && g.sea[k] == 0;
-            if !cut {
+            if g.lake[k] != 0 || g.sea[k] != 0 {
+                run = run.min(at[i]);
                 break;
             }
-            pts[i].z = lim;
+            if at[i] >= run {
+                break;
+            }
         }
-        if cut {
+        for i in (0..m).rev() {
+            if at[i] >= run || (i + 1 < m && at[i] <= s0) {
+                break;
+            }
+            pts[i].z = pts[i].z.min(old[i] - drop * smoothc(run, 0.0, at[i]));
+        }
+        if m > 1 && at[0] > s0 && at[0] < run {
             let p = pts[0];
             for &up in into.get(&key(&p)).into_iter().flatten() {
-                todo.push((up, p.z));
+                todo.push((up, drop, at[0]));
             }
         }
     }
@@ -1152,5 +1165,51 @@ mod tests {
             }
         }
         assert!(seen > 0, "no dammed river to check");
+    }
+
+    /// A side stream follows a sunken river down near the junction only: held to a gentle slope,
+    /// it was once cut into a slot hundreds of metres deep, up to its source (user, 23 Dec).
+    #[test]
+    fn side_streams_keep_their_beds() {
+        use crate::worldgen::{biomes, global, landforms, rivers, world};
+        let mut lowered = 0;
+        for code in [
+            "G8_S40_R3_T10_P900_C1_W3_Acollision_D0.6_Y0.5",
+            "G8_S40_R3_T27_P2000_C1_W2_Astable_D0.6_Y0.5",
+        ] {
+            let ws = world::WorldSettings::parse(code).unwrap();
+            let w = world::generate(&ws, &biomes::load_default().unwrap());
+            let sd = ws.seed * 101.0;
+            let g = global::build(&w, ws.size_km, sd, global::Fabric::Strike);
+            let mut net = rivers::trace(&g, sd);
+            let old: Vec<Vec<f64>> = net
+                .reaches
+                .iter()
+                .map(|r| r.pts.iter().map(|p| p.z).collect())
+                .collect();
+            let lf = landforms::place(&g, &mut net, sd);
+            for (r, o) in net.reaches.iter().zip(&old) {
+                for (i, p) in r.pts.iter().enumerate() {
+                    // (streams too small for a gorge or a terrace of their own, off canyon
+                    // country; the last point stands at the level of the river it joins)
+                    if i + 1 == r.pts.len()
+                        || p.w >= 3.0
+                        || super::super::dry::canyon_depth(&lf.dry, &g, p.x, p.y) > 0.0
+                    {
+                        continue;
+                    }
+                    let cut = o[i] - p.z;
+                    assert!(
+                        cut <= JOIN_MAX + 1e-9,
+                        "{code}: a stream cut {:.0} m deep at {:.1}, {:.1}",
+                        1000.0 * cut,
+                        p.x,
+                        p.y
+                    );
+                    lowered += usize::from(cut > SUNK_MIN);
+                }
+            }
+        }
+        assert!(lowered > 20, "no side stream to check");
     }
 }

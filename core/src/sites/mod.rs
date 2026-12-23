@@ -280,10 +280,9 @@ pub fn index(
         let wide = r.summit.wide_biomes.contains(&biome)
             || karst >= r.summit.wide_karst
             || (r.summit.low_relief_biomes.contains(&biome) && prom < r.summit.low_relief);
-        // a tower or a cone of jungle karst, never a real mountain that stands in it
-        let tower = karst >= r.summit.wide_karst
-            && prom < r.summit.notable_prominence
-            && r.summit.jungle_biomes.contains(&biome);
+        // a tower or a cone of jungle karst (they grow nowhere else, whatever the plant cover),
+        // never a real mountain that stands in it
+        let tower = karst >= r.summit.wide_karst && prom < r.summit.notable_prominence;
         let rad = if tower {
             r.summit.jungle_karst_cluster
         } else if wide {
