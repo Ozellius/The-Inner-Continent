@@ -793,14 +793,14 @@ impl Network {
             zg[ri] = v;
         }
         // the fall within `GORGE_RUN` below each point (down this reach and the ones below)
-        let run_fall = |ri: usize, i: usize| -> f64 {
+        let run_fall = |ri: usize, i: usize, run: f64| -> f64 {
             let z0 = self.reaches[ri].pts[i].z;
             let (mut r, mut j, mut len, mut best) = (ri, i, 0.0, 0.0f64);
             loop {
                 let p = &self.reaches[r].pts;
                 while j + 1 < p.len() {
                     len += hypot(p[j + 1].x - p[j].x, p[j + 1].y - p[j].y);
-                    if len > GORGE_RUN {
+                    if len > run {
                         return best;
                     }
                     j += 1;
@@ -849,8 +849,14 @@ impl Network {
                         }
                         let (free, bounded) = depth(ri, i, q);
                         let bounded = held[ri].get(i).copied().unwrap_or(bounded);
+                        // (a rare deep gorge is held low further down its river)
+                        let run = if g.version >= 8 {
+                            GORGE_RUN * (1.0 + 1.5 * rare(q))
+                        } else {
+                            GORGE_RUN
+                        };
                         let bounded = if bounded > 0.0 {
-                            bounded.min(run_fall(ri, i))
+                            bounded.min(run_fall(ri, i, run))
                         } else {
                             0.0
                         };

@@ -151,6 +151,31 @@ fn walls(
         .collect()
 }
 
+/// How high the ground rises on one side of a river within `r.gorge_reach_m`, m, counting only
+/// ground at least `r.gorge_slope` steep on average from the water's edge: cliff or wooded side.
+fn side(l: &Land, r: &super::rules::Canyon, p: &RPoint, (nx, ny): (f64, f64)) -> f64 {
+    let n = l.side;
+    let edge = p.w / 2000.0;
+    let mut best = 0.0f64;
+    let mut d = CELL_KM;
+    while d <= r.gorge_reach_m / 1000.0 {
+        let (x, y) = (p.x + nx * (edge + d), p.y + ny * (edge + d));
+        if x < 0.0 || y < 0.0 {
+            break;
+        }
+        let (i, j) = ((x / CELL_KM) as usize, (y / CELL_KM) as usize);
+        if i >= n || j >= n {
+            break;
+        }
+        let rise = f64::from(l.e[j * n + i]) - p.z;
+        if rise >= r.gorge_slope * d {
+            best = best.max(rise);
+        }
+        d += CELL_KM;
+    }
+    1000.0 * best
+}
+
 /// Runs of points that pass `keep`, joined over gaps of `join` m: (first, last, gaps).
 fn runs(d: &[f64], keep: &[bool], join: f64) -> Vec<(usize, usize, usize)> {
     let mut v: Vec<(usize, usize, usize)> = Vec::new();
@@ -201,6 +226,7 @@ pub fn find(
     cmask: &[bool],
     inside: &(dyn Fn(usize) -> bool + Sync),
     rock_at: &(dyn Fn(f64, f64) -> u8 + Sync),
+    land: &(dyn Fn(f64, f64) -> f64 + Sync),
 ) -> (Vec<Canyon>, Vec<Gorge>) {
     let lines: Vec<usize> = (0..l.lines.len()).collect();
     let per = par_map(&lines, |&li| {
@@ -218,9 +244,35 @@ pub fn find(
             let m = &pts[(a + b) / 2];
             rock_at(m.x, m.y)
         };
-        // gorges: high walls within a wider reach
-        let gw = walls(l, cmask, pts, r.gorge_reach_m, r.gorge_top_m, inside);
-        let gk: Vec<bool> = gw.iter().map(|w| w.0 >= r.gorge_wall).collect();
+        // gorges: high walls within a wider reach, or (user, 23 Dec: cliffs are not needed) a
+        // river sunk well below the land it crosses, between steep sides
+        let gw: Vec<(f64, bool)> = walls(l, cmask, pts, r.gorge_reach_m, r.gorge_top_m, inside)
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let p = &pts[i];
+                if w.0 >= r.gorge_wall {
+                    return (w.0, true);
+                }
+                let (i0, i1) = (i.saturating_sub(1), (i + 1).min(pts.len() - 1));
+                let (tx, ty) = (pts[i1].x - pts[i0].x, pts[i1].y - pts[i0].y);
+                let tl = tx.hypot(ty);
+                let (ci, cj) = ((p.x / CELL_KM) as usize, (p.y / CELL_KM) as usize);
+                if tl <= 0.0
+                    || ci >= l.side
+                    || cj >= l.side
+                    || matches!(l.water[cj * l.side + ci], SEA | LAKE | POND | OXBOW)
+                    || !inside(cj * l.side + ci)
+                    || land(p.x, p.y) - 1000.0 * p.z < r.gorge_cut
+                {
+                    return (w.0, false);
+                }
+                let nrm = (-ty / tl, tx / tl);
+                let h = side(l, r, p, nrm).min(side(l, r, p, (-nrm.0, -nrm.1)));
+                (w.0.max(h), h >= r.gorge_rise)
+            })
+            .collect();
+        let gk: Vec<bool> = gw.iter().map(|w| w.1).collect();
         for (a, b, _) in runs(&d, &gk, r.join) {
             let len = (d[b] - d[a]) * 1000.0;
             if len < r.gorge_min_length {
@@ -572,7 +624,7 @@ mod tests {
             .collect();
         l.lines = vec![pts];
         let r = crate::sites::rules::load().unwrap().canyon;
-        let (cs, _) = find(&l, &r, &cmask, &|_| true, &|_, _| 1);
+        let (cs, _) = find(&l, &r, &cmask, &|_| true, &|_, _| 1, &|_, _| 0.0);
         assert_eq!(cs.len(), 1);
         let c = &cs[0];
         assert_eq!(c.water, 2);

@@ -978,7 +978,12 @@ pub fn index(
         let sd = t.sd;
         let g = &t.g;
         let rock_at = |x: f64, y: f64| crate::worldgen::geology::rock_at(g, x, y, sd);
-        let (cs, gs) = canyons::find(&l, &r.canyon, &cmask, &inside, &rock_at);
+        // the land before its rivers sank into it: the 100 m surface
+        let (gk, gn) = (g.m / 1000.0, g.n);
+        let land = |x: f64, y: f64| {
+            1000.0 * crate::worldgen::global::cubic(&g.e, gn, x / gk - 0.5, y / gk - 0.5)
+        };
+        let (cs, gs) = canyons::find(&l, &r.canyon, &cmask, &inside, &rock_at, &land);
         clock.tick("canyons");
         let rock_name =
             |q: u8| ["crystalline", "limestone", "soft rock", "volcanic"][q.min(3) as usize];
@@ -1000,7 +1005,7 @@ pub fn index(
                 hp,
                 hz,
                 format!(
-                    "gorge in {}: {:.1} km between walls of {:.0} m (up to {:.0} m)",
+                    "gorge in {}: {:.1} km between sides of {:.0} m (up to {:.0} m)",
                     rock_name(go.rock),
                     go.length_m / 1000.0,
                     go.wall_m,

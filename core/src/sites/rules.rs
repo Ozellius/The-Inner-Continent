@@ -197,6 +197,9 @@ pub struct Canyon {
     pub gorge_top_m: f64,
     pub gorge_wall: f64,
     pub gorge_min_length: f64,
+    pub gorge_cut: f64,
+    pub gorge_rise: f64,
+    pub gorge_slope: f64,
 }
 
 /// Glaciers, places of their own (user: they are played).

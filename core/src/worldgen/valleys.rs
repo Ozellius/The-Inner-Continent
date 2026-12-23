@@ -266,7 +266,7 @@ pub fn gorge_depth(v: &Valleys, g: &Global, ri: usize, i: usize, q: &super::rive
 /// Where rivers cut deeper gorges than their size gives, 0 to 1: a few places a world (v8,
 /// Proposed; true gorges are to stay as rare sights).
 pub fn gorge_rare(v: &Valleys, x: f64, y: f64) -> f64 {
-    smoothc(0.6, 0.68, fbm(x / 9.0, y / 9.0, v.sd + 3869.0, 2))
+    smoothc(0.52, 0.6, fbm(x / 9.0, y / 9.0, v.sd + 3869.0, 2))
 }
 
 /// Bilinear read of a 100 m field at a point in km.
@@ -349,7 +349,7 @@ pub fn braid_score(g: &Global, x: f64, y: f64, w: f64, grad: f64) -> f64 {
 }
 
 /// Decides the valleys of a world (`sd`: the world's stream base). `open`: where a river that
-/// lies well below its ground opens a V of its own (v8, on the lowered rivers only).
+/// lies well below its ground opens a valley of its own (v8, on the lowered rivers only).
 pub fn build(
     g: &Global,
     net: &Network,
@@ -530,7 +530,11 @@ pub fn build(
                     o.fl = gw_at(i) as f32;
                     o.fr = gw_at(i) as f32;
                     // the rim distance where a slot's plateau is restored; none for a cut gorge
-                    o.wv = if slot { wv_at(i) as f32 } else { 0.0 };
+                    o.wv = if slot && g.version < 8 {
+                        wv_at(i) as f32
+                    } else {
+                        0.0
+                    };
                     o.rl = (q.z + rl[i]) as f32;
                     o.rr = (q.z + rr[i]) as f32;
                     // no gorge where the rims stand less than 8 m over the water (user, 12 Dec:
@@ -607,20 +611,24 @@ pub fn build(
         }
     }
 
-    // from v8, where a river lies well below its ground outside a gorge (above and below one,
-    // mostly), its valley is an open V: with no style there its banks stood as walls around the
-    // gorge's end (user, 23 Dec: blunt round ends)
+    // from v8 every river that lies well below its ground, in a gorge or not, runs in one kind of
+    // deep valley, the same all along (shaped in `at`): with the gorges' own strength, floor and
+    // rims, its sides changed from one point of the river to the next, two even bands of cliff
+    // here, blunt round ends and grooves there (user, 23 Dec)
     if let Some(open) = open.filter(|_| g.version >= 8) {
         for (ri, r) in net.reaches.iter().enumerate() {
             for (i, q) in r.pts.iter().enumerate() {
                 let o = v.style(ri, i);
-                let plain = o.style == PLAIN || o.k <= 0.0;
-                if !(plain || (o.style == GORGE && f64::from(o.k) < OPEN_K))
+                let plain = o.style == PLAIN || o.k <= 0.0 || o.style == GORGE;
+                if !plain
                     || height(g, q.x, q.y) - q.z < OPEN_MIN
                     || cold.ice_at(g, q.x, q.y).0
                     || water_near(g, q.x, q.y, 0.04)
                     || !open(q.x, q.y)
                 {
+                    if o.style == GORGE {
+                        v.at[ri][i] = VPoint::default();
+                    }
                     continue;
                 }
                 if v.at[ri].is_empty() {
@@ -628,7 +636,7 @@ pub fn build(
                 }
                 v.at[ri][i] = VPoint {
                     style: GORGE,
-                    k: OPEN_K as f32,
+                    k: 1.0,
                     ..VPoint::default()
                 };
             }
@@ -1195,20 +1203,51 @@ pub fn build(
     v
 }
 
-/// The strength of a gorge that is only an open V, with no cliff, and the least depth that makes
-/// one, km (v8).
-const OPEN_K: f64 = 0.02;
+/// The least depth below its ground that gives a river a deep valley of its own, km (v8).
 const OPEN_MIN: f64 = 0.012;
+/// How far from its river the side of a deep valley runs at most, km (v8).
+const SIDE_OUT: f64 = 0.5;
 
 /// How far beyond its floor a style's walls can reach, km.
 fn reach_out(style: u8, version: u32) -> f64 {
     match style {
         // (from v8 the sides lean back above the cliffs)
-        GORGE if version >= 8 => 0.36,
+        GORGE if version >= 8 => SIDE_OUT,
         GORGE => 0.08,
         TROUGH => 0.55,
         _ => 0.2,
     }
+}
+
+/// The side of a deep river valley from v8 (user, 23 Dec: smoother than two even bands of cliff),
+/// at a place whose ground stands `deep` km over the water and `d` km from the river's edge: its
+/// height over the water, km. A flat floor in places, a wooded slope, here and there a cliff part
+/// way up it, a slope again; every measure from noise on the ground, so nothing changes from one
+/// point of the river to the next.
+fn deep_side(v: &Valleys, x: f64, y: f64, deep: f64, d: f64) -> f64 {
+    let nz = |l: f64, o: f64| fbm(x / l, y / l, v.sd + o, 2);
+    // (longer and higher cliffs in the rare deep gorges)
+    let big = gorge_rare(v, x, y) * smoothc(0.09, 0.16, deep);
+    let floor = 0.004 + 0.06 * smoothc(0.52, 0.72, nz(0.9, 3868.0));
+    let lean = 0.55 + 0.5 * nz(0.28, 3866.0);
+    let gap = 0.5 - 0.08 * big;
+    let sheer = smoothc(gap, gap + 0.12, nz(0.35, 3867.0)) * smoothc(0.03, 0.07, deep);
+    let steep = lean + (4.5 - lean) * sheer;
+    // the wooded foot, then the cliff
+    let foot = deep * (0.1 + 0.6 * nz(0.4, 3886.0));
+    let face = deep * (0.2 + 0.2 * big);
+    let u = (d - floor).max(0.0);
+    let a = foot / lean;
+    let b = face / steep;
+    let up = if u < a {
+        lean * u
+    } else if u < a + b {
+        foot + steep * (u - a)
+    } else {
+        foot + face + lean * (u - a - b)
+    };
+    // (nothing is left to cut where the side ends)
+    up + 1.2 * deep * smoothc(0.6 * SIDE_OUT, SIDE_OUT, d)
 }
 
 /// Distance from (x, y) to the nearest side drainage line (100 m cells draining between 1 km²,
@@ -1451,33 +1490,13 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                     };
                     let cliff = 0.8 + 5.2 * k;
                     if g.version >= 8 {
-                        // broken cliffs between wooded sides, and sides leaning back above
-                        // them to a rounded brink, instead of two even bands of cliff
                         let deep = (e - zn).max(0.0);
-                        let nz = |l: f64, o: f64| fbm(x / l, y / l, v.sd + o, 2);
-                        let lean = 0.5 + 0.55 * nz(0.28, 3866.0);
-                        let sheer = smoothc(0.05, 0.5, k) * smoothc(0.44, 0.58, nz(0.3, 3867.0));
-                        let steep = lean + (cliff - lean).max(0.0) * sheer;
-                        let hc = deep * (0.2 + 0.6 * nz(0.45, 3868.0));
-                        let up = (xw - tal).max(0.0);
-                        let wall = 0.7 * xw.min(tal)
-                            + if up * steep < hc {
-                                up * steep
-                            } else {
-                                hc + lean * (up - hc / steep)
-                            };
-                        // (nothing left to cut at the end of the walls' reach)
-                        let far = smoothc(0.6, 1.0, d / ext) * deep;
-                        let prof = zn + 0.001 + wall + soft + far;
+                        let prof = zn + 0.001 + soft + deep_side(v, x, y, deep, (d - hw).max(0.0));
+                        // a rounded brink
                         let r = (0.4 * deep).min(0.02);
                         let h = ((r - (e - prof).abs()) / r.max(1e-9)).max(0.0);
                         hi = hi.min(e.min(prof) - 0.25 * r * h * h);
-                        if d < wg {
-                            out.flat = out.flat.max(k);
-                        }
-                        out.gorge = out
-                            .gorge
-                            .max((0.3 + 0.7 * sheer) * smoothc(0.008, 0.03, deep));
+                        out.gorge = out.gorge.max(0.3 * smoothc(0.008, 0.03, deep));
                         continue;
                     }
                     let wall = if xw < tal {
