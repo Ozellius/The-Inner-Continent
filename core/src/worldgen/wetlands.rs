@@ -259,6 +259,53 @@ fn noises(kind: u8, xp: f64, yp: f64, a: f64, sd: f64) -> (f64, f64) {
 
 /// Wetlands on the sheet: sets `wet` on the cells and turns the ponds to open water. Runs after
 /// the streams (drawn only: no stream is rerouted). Returns the tidal creeks, as stream lines.
+/// How far limestone drains the ground here, 0 (wet as its climate says) to 1 (dry): v8, user,
+/// 23 Dec (TRANSMISSION 491, 492; values Proposed). The rain sinks into flat limestone, so its
+/// plains are dry country. Marsh stays where something seals the rock or holds the water up:
+/// - the mud of the larger rivers (10 m and wider), in uneven patches along them;
+/// - low soft coasts, where the sea holds the water table at the surface;
+/// - cold country, on frozen ground, till and peat;
+/// - a rare large limestone marsh, kept as an oddity.
+#[allow(clippy::too_many_arguments)]
+fn drained(
+    g: &Global,
+    x: f64,
+    y: f64,
+    t: f64,
+    z: f64,
+    soft_coast: bool,
+    (dp10, wp10): (f64, f64),
+    sd: f64,
+) -> f64 {
+    // (the rock's border is read at a warped place, so the marsh ends in patches, not a line)
+    let wx = 0.9 * (fbm(x / 0.8, y / 0.8, sd + 2137.0, 3) - 0.5);
+    let wy = 0.9 * (fbm(x / 0.8 + 5.0, y / 0.8, sd + 2137.0, 3) - 0.5);
+    let lime = smoothc(0.35, 0.65, g.geo.at(x + wx, y + wy).limestone);
+    if lime <= 0.0 {
+        return 0.0;
+    }
+    // the river's mud: from none to over 1 km wide on each side, by reaches, more by wider
+    // rivers, its edge in bays and spurs (4 px a cell, 5 m a px)
+    let reach = ((fbm(x / 2.6, y / 2.6, sd + 2138.0, 2) - 0.34) / 0.34).clamp(0.0, 1.0);
+    let belt = wp10
+        + (170.0 + 3.0 * wp10) * reach * reach
+        + 130.0 * (fbm(x / 0.45, y / 0.45, sd + 2141.0, 3) - 0.5);
+    let mud = smoothc(belt + 12.0, belt - 12.0, dp10);
+    let coast = if soft_coast {
+        smoothc(12.0, 6.0, z)
+    } else {
+        0.0
+    };
+    let cold = smoothc(5.0, 2.5, t);
+    let odd = smoothc(
+        0.70,
+        0.72,
+        fbm(x / 16.0, y / 16.0, sd + 2139.0, 2)
+            + 0.05 * (fbm(x / 0.9, y / 0.9, sd + 2140.0, 3) - 0.5),
+    );
+    lime * (1.0 - mud.max(coast).max(cold).max(odd))
+}
+
 pub fn build(
     g: &Global,
     net: &Network,
@@ -477,7 +524,12 @@ pub fn build(
                 .max(near_w)
                 .max(hol)
                 .max(0.85 * low_r)
-            * thaw;
+            * thaw
+            * if g.version >= 8 {
+                1.0 - drained(g, x, y, t, f[k], soft[k], (dp10, wp10), sd)
+            } else {
+                1.0
+            };
         ((p, t), wgk, true, jungle, st)
     });
     let mut st = [0usize; 5];
