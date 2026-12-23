@@ -241,6 +241,12 @@ impl Season {
         })
     }
 
+    /// Moves to another day of the year (and forgets the colours of the last one).
+    pub fn set_day(&mut self, day: f64) {
+        self.day = day;
+        CACHE.with(|c| c.borrow_mut().clear());
+    }
+
     /// A plant's colour on the day, `shift` days late in spring and early in autumn.
     pub fn leaf(&self, s: &Plant, shift: f64) -> [f64; 3] {
         let day = self.day;

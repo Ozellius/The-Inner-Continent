@@ -197,7 +197,9 @@ interface GameApi {
   paperState(code: string): Promise<PaperState>;
   paper(code: string): Promise<Paper>;
   testOpen(): Promise<TestMap>;
-  testPictures(day: number): Promise<TestPictures>;
+  testPictures(day: number, x: number, y: number): Promise<TestPictures>;
+  testPlants(): Promise<{ kind: Uint8Array; late: Uint8Array }>;
+  testTint(day: number): Promise<Uint8Array<ArrayBuffer>>;
   testPicture(day: number, name: string): Promise<Uint8Array<ArrayBuffer>>;
   testGround(): Promise<{ n: number; heights: Uint8Array<ArrayBuffer>; veg: Uint8Array; water: Uint8Array }>;
   testSnow(day: number): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;

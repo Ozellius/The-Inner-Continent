@@ -20,6 +20,7 @@ pub mod input;
 pub mod js;
 mod marks;
 pub mod season;
+pub mod tint;
 
 pub use draw::{Opts, draw};
 

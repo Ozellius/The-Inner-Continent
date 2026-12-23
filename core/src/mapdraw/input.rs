@@ -75,6 +75,19 @@ pub struct Cover {
     pub sh: (usize, usize),
 }
 
+impl Cover {
+    /// Days a cell runs behind the calendars, from its mean temperature and its facing.
+    pub(super) fn delay_of(&self, ssn: &super::season::Season, temp: &[u8], k: usize) -> f64 {
+        let (n, e) = (self.n, &self.e);
+        let j = k / n;
+        let (a, b, i) = (j.saturating_sub(1), (j + 1).min(n - 1), k % n);
+        let north =
+            ((f64::from(e[b * n + i]) - f64::from(e[a * n + i])) / ((b - a) as f64 * 0.02) / 0.3)
+                .clamp(-1.0, 1.0);
+        ssn.delay(f64::from(temp[k]) / 4.0 - 30.0, north)
+    }
+}
+
 fn f32s(b: &[u8]) -> Vec<f32> {
     b.as_chunks::<4>()
         .0

@@ -25,6 +25,18 @@ interface Drawing {
 
 /** Days of the year whose pictures are kept (about 46 MB each). */
 const DAYS_KEPT = 6;
+/** A part of a file. */
+function slice(file: string, from: number, size: number): Uint8Array {
+  const b = new Uint8Array(size);
+  const fd = fs.openSync(file, "r");
+  try {
+    fs.readSync(fd, b, 0, size, from);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return b;
+}
+
 /** Cells a side of a day's snow and ice (core/src/sky.rs, 40 m). */
 const SNOW_N = 250;
 
@@ -84,17 +96,19 @@ export function registerTestMap(d: TestDeps): void {
     const day = dayOf(v);
     const out = await year();
     const size = SNOW_N * SNOW_N;
-    const part = (name: string) => {
-      const b = new Uint8Array(size);
-      const fd = fs.openSync(path.join(out, name), "r");
-      try {
-        fs.readSync(fd, b, 0, size, (day - 1) * size);
-      } finally {
-        fs.closeSync(fd);
-      }
-      return b;
-    };
+    const part = (name: string) => slice(path.join(out, name), (day - 1) * size, size);
     return { n: SNOW_N, snow: part("snow.u8"), ice: part("ice.u8") };
+  });
+  // the plants' colours: what grows in each cell, and how each kind is coloured on a day
+  ipcMain.handle("test:plants", async () => {
+    const out = await year();
+    const f = (name: string) => new Uint8Array(fs.readFileSync(path.join(out, name)));
+    return { kind: f("kind.u8"), late: f("late.u8") };
+  });
+  ipcMain.handle("test:tint", async (_e, v: unknown) => {
+    const f = path.join(await year(), "tint.i16");
+    const size = fs.statSync(f).size / 365;
+    return slice(f, (dayOf(v) - 1) * size, size);
   });
   // the sky and the light of a day where the explorer stands; the core checks the state
   const stateText = (v: unknown): string => {
@@ -125,8 +139,10 @@ export function registerTestMap(d: TestDeps): void {
   ipcMain.handle("test:forget", (_e, name: unknown) => fs.rmSync(file(name), { force: true }));
 
   // starts the drawing of a day if it is not kept, and says which pictures are there
-  ipcMain.handle("test:pictures", (_e, v: unknown) => {
+  ipcMain.handle("test:pictures", (_e, v: unknown, x: unknown, y: unknown) => {
     const day = dayOf(v);
+    // the point looked at: its sheets are drawn first
+    const at = [x, y].map((c) => (typeof c === "number" && Number.isFinite(c) ? Math.max(0, c) : 0).toFixed(2));
     const out = folder(day);
     if (!drawings.has(out)) {
       // the pictures of another map or program are of no more use
@@ -151,7 +167,7 @@ export function registerTestMap(d: TestDeps): void {
       else {
         fs.mkdirSync(out, { recursive: true });
         let err = "";
-        const p = spawn(d.exe(), ["testmap", "draw", dir, out, String(day)], { cwd: d.root, stdio: ["ignore", "ignore", "pipe"] });
+        const p = spawn(d.exe(), ["testmap", "draw", dir, out, String(day), ...at], { cwd: d.root, stdio: ["ignore", "ignore", "pipe"] });
         p.stderr.on("data", (b: Buffer) => (err += b.toString()));
         p.on("error", (e) => (dr.ended = e.message));
         p.on("close", (code) => {

@@ -21,7 +21,10 @@ contextBridge.exposeInMainWorld("game", {
   paper: (code: string): Promise<unknown> => ipcRenderer.invoke("sandbox:paper", code),
   /** The fixed test map: its state, places and hash; its pictures on a day of the year; a cell. */
   testOpen: (): Promise<unknown> => ipcRenderer.invoke("test:open"),
-  testPictures: (day: number): Promise<unknown> => ipcRenderer.invoke("test:pictures", day),
+  testPictures: (day: number, x: number, y: number): Promise<unknown> => ipcRenderer.invoke("test:pictures", day, x, y),
+  /** What grows in each cell; how the plants colour the ground on a day. */
+  testPlants: (): Promise<unknown> => ipcRenderer.invoke("test:plants"),
+  testTint: (day: number): Promise<unknown> => ipcRenderer.invoke("test:tint", day),
   testPicture: (day: number, name: string): Promise<unknown> => ipcRenderer.invoke("test:picture", day, name),
   /** The cells of its ground; the snow and ice of a day; the sky and light of a state's day. */
   testGround: (): Promise<unknown> => ipcRenderer.invoke("test:ground"),

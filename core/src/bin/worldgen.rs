@@ -1204,7 +1204,11 @@ fn main() -> ExitCode {
                     }
                     ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
                     ("draw", [out, day]) => {
-                        testmap::draw(&root, d, Path::new(out), num(day)?)?;
+                        testmap::draw(&root, d, Path::new(out), num(day)?, None)?;
+                    }
+                    ("draw", [out, day, x, y]) => {
+                        let first = Some((num(x)?, num(y)?));
+                        testmap::draw(&root, d, Path::new(out), num(day)?, first)?;
                     }
                     _ => return Err("testmap hash|cell|draw|year|day: see the usage".into()),
                 }
@@ -1357,7 +1361,7 @@ fn main() -> ExitCode {
        worldgen bake <world settings> <folder> [start x km] [start y km]
        worldgen index <world settings> <bake folder> <out.json>
        worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
-       worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> |
+       worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> [<x> <y>] |
                         year <dir> <out dir> | day <dir> <state json> <year dir>   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );

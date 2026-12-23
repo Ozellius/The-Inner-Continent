@@ -972,18 +972,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         }),
     };
     if let (Some(ssn), Some(temp)) = (ssn, cv.temp.as_ref()) {
-        d.dcell = (0..n * n)
-            .map(|k| {
-                let j = k / n;
-                let (a, b, i) = (j.saturating_sub(1), (j + 1).min(n - 1), k % n);
-                let e = &cv.e;
-                let north = ((f64::from(e[b * n + i]) - f64::from(e[a * n + i]))
-                    / ((b - a) as f64 * 0.02)
-                    / 0.3)
-                    .clamp(-1.0, 1.0);
-                ssn.delay(f64::from(temp[k]) / 4.0 - 30.0, north)
-            })
-            .collect();
+        d.dcell = (0..n * n).map(|k| cv.delay_of(ssn, temp, k)).collect();
     }
     // dunes: the slip mask blurred by one cell
     if let (Some(_), Some(sl)) = (&cv.du, &cv.sl) {

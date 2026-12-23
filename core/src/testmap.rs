@@ -153,7 +153,8 @@ fn warmth(cv: &Cover) -> Result<Vec<f64>, String> {
     Ok(t.iter().map(|&v| f64::from(v) / 4.0 - 30.0).collect())
 }
 
-/// Writes the snow and the lake ice of every day of the year (`sky::Year`) into `out`.
+/// Writes the snow and the lake ice of every day of the year (`sky::Year`) into `out`, and the
+/// plants' colours of every day (`mapdraw::tint`): `kind.u8` and `late.u8` a cell, `tint.i16`.
 pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let (sky, st) = (Sky::load(root)?, state(dir)?);
@@ -169,6 +170,16 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
         },
     );
     for (name, b) in [("snow.u8", &y.snow), ("ice.u8", &y.ice)] {
+        std::fs::write(out.join(name), b).map_err(|e| format!("{name}: {e}"))?;
+    }
+    let t = mapdraw::tint::tints(&cv, &mut Season::load(root, 1.0)?, sky::DAYS)
+        .ok_or("no plants in the test map")?;
+    let table: Vec<u8> = t.table.iter().flat_map(|v| v.to_le_bytes()).collect();
+    for (name, b) in [
+        ("kind.u8", &t.kind),
+        ("late.u8", &t.late),
+        ("tint.i16", &table),
+    ] {
         std::fs::write(out.join(name), b).map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
@@ -277,8 +288,15 @@ fn r2(v: f64) -> f64 {
 }
 
 /// Draws the map on a day of the year into `out`: `whole.webp`, then its sheets
-/// `<column>_<row>.webp` at 1 m a pixel, each appearing only once it is complete.
-pub fn draw(root: &Path, dir: &Path, out: &Path, day: f64) -> Result<(), String> {
+/// `<column>_<row>.webp` at 1 m a pixel, each appearing only once it is complete; the sheets
+/// nearest to `first` (km from the square's corner) come first.
+pub fn draw(
+    root: &Path,
+    dir: &Path,
+    out: &Path,
+    day: f64,
+    first: Option<(f64, f64)>,
+) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let cv = Cover::read(dir, Some(&dir.join("index.json")))?;
     let ssn = Season::load(root, day)?;
@@ -304,9 +322,10 @@ pub fn draw(root: &Path, dir: &Path, out: &Path, day: f64) -> Result<(), String>
     }
     let tc = SHEET_KM * PER_KM;
     let nt = n / tc;
-    // from the middle of the map outwards
     let mut ids: Vec<(usize, usize)> = (0..nt * nt).map(|t| (t % nt, t / nt)).collect();
-    ids.sort_by_key(|&(i, j)| (2 * i + 1).abs_diff(nt).pow(2) + (2 * j + 1).abs_diff(nt).pow(2));
+    let (fx, fy) = first.unwrap_or((side / 2.0, side / 2.0));
+    let far = |t: usize, f: f64| ((t as f64 + 0.5) * SHEET_KM as f64 - f).powi(2);
+    ids.sort_by(|a, b| (far(a.0, fx) + far(a.1, fy)).total_cmp(&(far(b.0, fx) + far(b.1, fy))));
     ids.retain(|(i, j)| !out.join(format!("{i}_{j}.webp")).exists());
     let done = crate::sites::par::par_map(&ids, |&(ti, tj)| {
         let m = (tc + 2 * MARGIN).min(n);
@@ -407,6 +426,50 @@ mod tests {
         // full day at 08:00 under the trees of the start, and a short sight at midnight
         assert_eq!(rows[48][5], "Day");
         assert!(rows[0][4].as_f64().unwrap() < 600.0);
+    }
+
+    /// A map recoloured by the plants' table has the colours of the map drawn on that day, over
+    /// squares of 100 m (each tree's symbol and the wobble of the edges wait for the drawing).
+    #[test]
+    fn the_plants_table_follows_the_drawing() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let cv = Cover::read(&dir(), None).unwrap().crop(200, 330, 100);
+        let t = mapdraw::tint::tints(&cv, &mut Season::load(&root, 1.0).unwrap(), 264).unwrap();
+        let on = |day: f64| {
+            let o = Opts {
+                mpp: 10.0,
+                ground_symbols: false,
+                labels: false,
+                serial: false,
+                js: false,
+                paper: false,
+            };
+            let ssn = Season::load(&root, day).unwrap();
+            mapdraw::draw(&mut cv.crop(0, 0, 100), 2.0, &o, Some(&ssn))
+        };
+        let ((a, px), (b, _)) = (on(196.0), on(264.0));
+        let cell = |k: usize, day: usize, q: usize| {
+            let at = ((day - 1) * t.kinds + t.kind[k] as usize) * mapdraw::tint::LATES;
+            f64::from(t.table[(at + t.late[k] as usize) * 4 + q])
+        };
+        // sums over each square of 5 cells: how far from the drawing before and after
+        let mut off = vec![[0.0f64; 2]; 20 * 20 * 3];
+        for p in 0..px * px {
+            let (i, j) = (p % px * 100 / px, p / px * 100 / px);
+            let k = j * 100 + i;
+            let s = cell(k, 264, 3) / cell(k, 196, 3).max(0.3 * 8192.0);
+            for q in 0..3 {
+                let (x, y) = (f64::from(a[p * 3 + q]), f64::from(b[p * 3 + q]));
+                let z = x * s + (cell(k, 264, q) - cell(k, 196, q) * s) / 32.0;
+                let o = &mut off[(j / 5 * 20 + i / 5) * 3 + q];
+                o[0] += x - y;
+                o[1] += z.clamp(0.0, 255.0) - y;
+            }
+        }
+        let each = (px * px) as f64 / 400.0 * off.len() as f64;
+        let mean = |w: usize| off.iter().map(|o| o[w].abs()).sum::<f64>() / each;
+        let (before, after) = (mean(0), mean(1));
+        assert!(after < 1.5 && after < 0.5 * before, "{after} of {before}");
     }
 
     /// What the user asked the map to hold (TRANSMISSION 509).

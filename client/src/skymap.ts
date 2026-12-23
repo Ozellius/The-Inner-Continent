@@ -32,8 +32,16 @@ export interface SkyMap {
   ground(n: number, km: number, heights: Float32Array, veg: Uint8Array, water: Uint8Array): void;
   /** Snow and ice of a day, `n` x `n` cells. */
   day(n: number, snow: Uint8Array, ice: Uint8Array): void;
-  /** Puts a picture of the map at (x, y) km, `km` wide; the same name replaces it. */
-  picture(name: string, im: ImageBitmap, x: number, y: number, km: number): void;
+  /** What grows in each cell: its kind of ground and how late it is (core/src/mapdraw/tint.rs). */
+  plants(kind: Uint8Array, late: Uint8Array): void;
+  /** How the plants colour the ground on a day, for each kind and delay. */
+  tint(day: number, v: Int16Array): void;
+  has(day: number): boolean;
+  /** The day whose plant colours are shown (its tint must be there). */
+  season(day: number): void;
+  /** Puts a picture of the map, drawn for a day, at (x, y) km, `km` wide; the same name
+   * replaces it. */
+  picture(name: string, im: ImageBitmap, x: number, y: number, km: number, day: number): void;
   drop(name: string): void;
   light(l: Light): void;
   /** The view: the corner of the screen in km, pixels a km. */
@@ -50,7 +58,8 @@ const HEIGHT = `
 uniform highp sampler2D uHeight; uniform float uKm; uniform float uCells;
 vec4 bw(float f) { float g = 1. - f; return vec4(g*g*g, 4. - 6.*f*f + 3.*f*f*f, 4. - 6.*g*g + 3.*g*g*g, f*f*f) / 6.; }
 vec4 bd(float f) { float g = 1. - f; return vec4(-g*g, 3.*f*f - 4.*f, 4.*g - 3.*g*g, f*f) / 2.; }
-float cell(vec2 c) { return texelFetch(uHeight, ivec2(clamp(c, vec2(0.), vec2(uCells - 1.))), 0).r; }
+vec4 layer = vec4(1., 0., 0., 0.); // which heights are read: as they are, or as deep snow leaves them
+float cell(vec2 c) { return dot(texelFetch(uHeight, ivec2(clamp(c, vec2(0.), vec2(uCells - 1.))), 0), layer); }
 // four cells of a row (written out: some graphics drivers read vectors by index wrongly)
 vec4 row(vec2 b) { return vec4(cell(b + vec2(-1., 0.)), cell(b), cell(b + vec2(1., 0.)), cell(b + vec2(2., 0.))); }
 vec3 heightAt(vec2 km) {
@@ -67,8 +76,8 @@ const SHADE_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform vec2 uDir; uniform float uRise; uniform float uTop;
 uniform highp sampler2D uHeight; uniform float uKm; uniform float uCells;
 float h(vec2 km) { vec2 c = km / uKm * uCells - .5; vec2 b = floor(c), f = c - b; ivec2 m = ivec2(uCells) - 1;
-  float a = texelFetch(uHeight, clamp(ivec2(b), ivec2(0), m), 0).r, q = texelFetch(uHeight, clamp(ivec2(b) + ivec2(1, 0), ivec2(0), m), 0).r;
-  float r = texelFetch(uHeight, clamp(ivec2(b) + ivec2(0, 1), ivec2(0), m), 0).r, t = texelFetch(uHeight, clamp(ivec2(b) + 1, ivec2(0), m), 0).r;
+  float a = texelFetch(uHeight, clamp(ivec2(b), ivec2(0), m), 0).b, q = texelFetch(uHeight, clamp(ivec2(b) + ivec2(1, 0), ivec2(0), m), 0).b;
+  float r = texelFetch(uHeight, clamp(ivec2(b) + ivec2(0, 1), ivec2(0), m), 0).b, t = texelFetch(uHeight, clamp(ivec2(b) + 1, ivec2(0), m), 0).b;
   return mix(mix(a, q, f.x), mix(r, t, f.x), f.y); }
 void main() { vec2 p = vec2(vUv.x, vUv.y) * uKm; float h0 = h(p), s = .03, v = -1.;
   for (int i = 0; i < 260; i++) { vec2 q = p + uDir * s; float ray = h0 + s * uRise;
@@ -85,7 +94,8 @@ precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
 uniform vec4 uSee; // explorer x, y, sight km, veil
-uniform vec2 uFreeze;
+uniform vec2 uFreeze; uniform float uPlants;
+uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
 ${HEIGHT}
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -93,17 +103,32 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 // a line of w pixels where v crosses a multiple of s
 float line(float v, float s, float d, float w) { float t = abs(fract(v / s - .5) - .5) * s; return 1. - smoothstep(w * .5, w * .5 + 1., t / max(d, 1e-9)); }
+// The plants' colours of the day: a picture drawn for another day is recoloured, each kind of
+// ground by its own table, smoothly between neighbouring cells.
+vec4 change(vec2 c) { // the colour added (rgb) and the share kept (a) at a cell
+  ivec2 k = ivec2(texelFetch(uKind, ivec2(clamp(c, vec2(0.), vec2(uCells - 1.))), 0).rg); if (k.x == 0) return vec4(0., 0., 0., 1.);
+  vec4 a = vec4(texelFetch(uTintPic, k.yx, 0)) / vec4(vec3(32. * 255.), 8192.), b = vec4(texelFetch(uTintNow, k.yx, 0)) / vec4(vec3(32. * 255.), 8192.);
+  float s = b.a / max(a.a, .3); return vec4(b.rgb - a.rgb * s, s); }
+vec4 season() { vec2 c = vKm / uKm * uCells - .5; vec2 b = floor(c), f = c - b;
+  return mix(mix(change(b), change(b + vec2(1., 0.)), f.x), mix(change(b + vec2(0., 1.)), change(b + 1.), f.x), f.y); }
+float formOf(vec2 g) { return ((g.x + g.y) * .5 + .7071) / sqrt(dot(g, g) + 1.) / .7071 - 1.; }
 void main() {
   vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb; vec2 uv = vKm / uKm;
   vec4 mask = texture(uMask, uv); vec3 hg = heightAt(vKm); vec3 col = base;
-  float slopeShade = (hg.y + hg.z) * .5 + .7071; slopeShade /= sqrt(dot(hg.yz, hg.yz) + 1.);
-  float form = slopeShade / .7071 - 1.; float relief = form < 0. ? 1. - .40 * (1. - exp(1.7 * form)) : min(1.05, 1. + .5 * form);
+  float form = formOf(hg.yz);
   // still and running water keep their own colour on the map: read there, near water only
   float wat = (1. - smoothstep(.035, .09, distance(base, vec3(.663, .816, .878)))) * step(.02, mask.g);
-  float ice = texture(uIce, uv).r * 255.; float lake = step(.5, mask.b);
+  if (uPlants > .5) { vec4 t = season(); 
+    // water and the grey of bare rock keep their colour
+    float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)); float rock = (1. - smoothstep(.09, .2, sat)) * (1. - smoothstep(.55, .7, lum(base)));
+    vec4 w = mix(t, vec4(0., 0., 0., 1.), max(wat, rock)); base = clamp(base * w.a + w.rgb, 0., 1.); far = clamp(far * w.a + w.rgb, 0., 1.); }
+  col = base; float ice = texture(uIce, uv).r * 255.; float lake = step(.5, mask.b);
   float frozen = wat * mix(step(uFreeze.x, ice), step(1., ice), lake);
   // the snow: patches where it is thin, a whole cover from about 15 cm, and a thin edge line
   float cm = pow(texture(uSnow, uv).r * 25.5, 2.);
+  // deep snow fills the hollows between the ribs of rock: its relief is a smoother one
+  float fill = smoothstep(15., 90., cm); if (fill > 0.) { layer = vec4(0., 1., 0., 0.); form = mix(form, formOf(heightAt(vKm).yz), fill); }
+  float relief = form < 0. ? 1. - .40 * (1. - exp(1.7 * form)) : min(1.05, 1. + .5 * form);
   float n = .55 * vn(vKm * 9.) + .3 * vn(vKm * 23. + 7.) + .15 * vn(vKm * 61. + 3.);
   float f = sqrt(cm / 15.) - (.12 + .95 * n); float fw = max(fwidth(f), 1e-4);
   float snow = smoothstep(-fw, fw, f) * (1. - wat * (1. - frozen));
@@ -111,7 +136,7 @@ void main() {
   if (frozen > 0.) { float thin = step(ice, uFreeze.y) * step(fract((vKm.x + vKm.y) / (uPx * 8.)), .4) * lake; col = mix(col, mix(vec3(.867, .914, .941), base, thin), frozen); }
   if (snow > 0. || rim > 0.) {
     // the snow is white; what the map draws finely (contours, trees, rocks, streams) stays on it
-    vec3 r = clamp(base / max(far, vec3(.05)), .3, 1.04); float g = lum(r); vec3 ink = mix(vec3(g), r, .6);
+    vec3 r = clamp(base / max(far, vec3(.05)), .3, 1.04); float g = lum(r); vec3 ink = mix(mix(vec3(g), r, .6), vec3(1.), .5 * fill * (1. - smoothstep(.35, .65, mask.r)));
     vec3 white = vec3(.972, .982, .99) * relief;
     float under = mix(1., .62, smoothstep(.35, .65, mask.r)); // trees stand out of it
     float deep = .86 + .14 * smoothstep(10., 60., cm);
@@ -125,17 +150,19 @@ void main() {
     float low = clamp(1. - (el - 1.) / 11., 0., 1.); // the last hour's warm light, on what the sun still touches
     vec3 sunny = mix(vec3(1.), vec3(1.05, .965, .84), low);
     vec3 shady = mix(vec3(.73, .765, .85), vec3(.66, .685, .80), low);
+    shady = mix(shady, vec3(lum(shady)) * vec3(.99, 1., 1.025), .85 * snow); // on snow the shade is a plain grey
     if (el <= 0.) sunny = shady;
     // the relief stays readable in the shade: its forms are drawn a little stronger there
     lit = mix(sunny, shady * clamp(1.03 + .4 * form, .74, 1.18), sh);
   } else { float g = lum(col); col = mix(col, vec3(g), .28); lit = vec3(mix(.80, .97, uSun.w)) * vec3(.98, 1., 1.02); }
   col *= mix(vec3(.60, .60, .74), lit, day);
-  float d = distance(vKm, uSee.xy); float edgeKm = max(uSee.z * .06, uPx * 6.); float in_ = 1. - smoothstep(uSee.z - edgeKm, uSee.z + edgeKm, d);
+  // what the explorer sees fades out over a zone, along a distance stretched by noise (never a circle)
+  float d = distance(vKm, uSee.xy); vec2 q = vKm / uSee.z; float in_ = 1. - smoothstep(.6, 1.12, d / uSee.z * (1. + .34 * (vn(q * 2.3 + 5.) - .5) + .14 * (vn(q * 7. + 9.) - .5)));
   // the night: graphite and glowing contours; inside the sight range the ground, dimly
   float night = clamp(-el / 8., 0., 1.);
   if (night > 0.) {
     float gd = length(hg.yz) * uPx; float c20 = line(hg.x, .02, gd, .6) * (1. - smoothstep(.0035, .007, gd)); float c100 = line(hg.x, .1, gd, .9) * (1. - smoothstep(.022, .045, gd));
-    float glow = max(c20 * .2, c100 * .42); vec3 dark = mix(vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
+    float glow = max(c20 * .09, c100 * .2); vec3 dark = mix(vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
     dark = mix(dark, vec3(.118, .204, .306), wat * (1. - .5 * frozen));
     float b = max(.27, .42 * uSun.y * uSun.w + .2); // never black: the ground close by stays readable (NL5)
     vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * vec3(.06, .11, .16);
@@ -144,15 +171,32 @@ void main() {
   if (uSee.w > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uSee.w * (1. - in_)); }
   // the ring of the sight range, when it is on the map
   float ring = 1. - smoothstep(.6, 1.6, abs(d - uSee.z) / uPx); vec2 a = vKm - uSee.xy; float dash = step(.45, fract(atan(a.y, a.x) * uSee.z / (uPx * 11.)));
-  col = mix(col, mix(vec3(.16, .2, .18), vec3(.6, .8, 1.), night), ring * dash * .6 * step(uSee.z, uKm * 1.5));
+  col = mix(col, mix(vec3(.16, .2, .18), vec3(.6, .8, 1.), night), ring * dash * .6 * step(uSee.z, uKm * 1.5) * (1. - night) * step(uSee.w, .01));
   o = vec4(col, 1.);
 }`;
+
+/** Delays a table of plant colours holds (core/src/mapdraw/tint.rs). */
+const LATES = 112;
 
 /** Cells whose cover is a forest (codes of data/source/world/vegetation_types.csv, by row). */
 const WOODS = [5, 6, 10, 11];
 /** Still water: lake, oxbow, pond; running or seasonal water. */
 const STILL = [3, 6, 7];
 const RUNNING = [1, 2];
+
+/** Heights smoothed over their neighbours (1 2 1, across and down). */
+function smooth(v: Float32Array, n: number): Float32Array {
+  let from = v;
+  for (const step of [1, n]) {
+    const to = new Float32Array(n * n);
+    for (let k = 0; k < n * n; k++) {
+      const c = step === 1 ? k % n : Math.floor(k / n);
+      to[k] = (from[c > 0 ? k - step : k] + 2 * from[k] + from[c < n - 1 ? k + step : k]) / 4;
+    }
+    from = to;
+  }
+  return from;
+}
 
 export function skyMap(woods: number[] = WOODS): SkyMap {
   const canvas = document.createElement("canvas");
@@ -184,6 +228,9 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     };
   };
   const [mapP, shadeP, blurP] = [program(MAP_FS), program(SHADE_FS), program(BLUR_FS)];
+  // (each sampler keeps its own unit: two kinds of texture may not share one)
+  mapP.use();
+  for (const [name, unit] of [["uTintPic", 6], ["uTintNow", 7], ["uKind", 8]] as const) g.uniform1i(mapP.u(name), unit);
   const quad = g.createBuffer();
   g.bindBuffer(g.ARRAY_BUFFER, quad);
   g.bufferData(g.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), g.STATIC_DRAW);
@@ -198,7 +245,11 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     for (const [k, v] of [[g.TEXTURE_MIN_FILTER, f], [g.TEXTURE_MAG_FILTER, f], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
     return t;
   };
-  const [height, snowT, iceT, maskT] = [texture(false), texture(true), texture(true), texture(true)];
+  const [height, snowT, iceT, maskT, kindT] = [texture(false), texture(true), texture(true), texture(true), texture(false)];
+  // the plants' colours of the days in use: the one shown and those the pictures were drawn for
+  const tints = new Map<number, WebGLTexture>();
+  let shown = 0;
+  let planted = false;
   // the shade, at 10 m: traced, then smoothed across and down
   const SHADE_N = 1000;
   const shade = [0, 1].map(() => {
@@ -218,6 +269,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     x: number;
     y: number;
     km: number;
+    day: number;
   }
   const pics = new Map<string, Pic>();
   let cells = 0;
@@ -291,11 +343,19 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform4f(mapP.u("uSun"), now.sun, now.moon, now.shadows ? 1 : 0, now.through);
     g.uniform4f(mapP.u("uSee"), now.x, now.y, now.sight, now.veil);
     g.uniform2f(mapP.u("uFreeze"), now.riverIce, now.walkIce);
-    for (const [name, p] of pics) {
+    // the whole map under its sheets, whichever came first
+    for (const [name, p] of [...pics].sort(([a], [b]) => Number(b === "whole") - Number(a === "whole"))) {
       if (name !== "whole" && !at.detail) continue;
       if (p.x > at.ox + w / at.zoom || p.y > at.oy + h / at.zoom || p.x + p.km < at.ox || p.y + p.km < at.oy) continue;
       bind(mapP, "uBase", 0, p.t);
       g.uniform4f(mapP.u("uBox"), p.x, p.y, p.km, p.km);
+      const [a, b] = [tints.get(p.day), tints.get(shown)];
+      g.uniform1f(mapP.u("uPlants"), planted && a && b && a !== b ? 1 : 0);
+      if (a && b) {
+        bind(mapP, "uTintPic", 6, a);
+        bind(mapP, "uTintNow", 7, b);
+      }
+      bind(mapP, "uKind", 8, kindT);
       // the picture smoothed over about 25 m, to tell its lines from its ground
       g.uniform1f(mapP.u("uLod"), Math.log2((0.025 * p.px) / p.km));
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
@@ -319,7 +379,13 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       traced = "";
       g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, height);
-      g.texImage2D(g.TEXTURE_2D, 0, g.R32F, n, n, 0, g.RED, g.FLOAT, heights);
+      // three layers: the ground, the ground under deep snow, and a ground without its smallest
+      // ribs, for the shadows
+      const layers = new Float32Array(4 * n * n);
+      const soft = smooth(heights, n);
+      const deep = smooth(smooth(smooth(smooth(soft, n), n), n), n);
+      for (let k = 0; k < n * n; k++) layers.set([heights[k], deep[k], soft[k], 0], 4 * k);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA32F, n, n, 0, g.RGBA, g.FLOAT, layers);
       // forest; near any water; near still water
       const m = new Uint8Array(4 * n * n);
       for (let k = 0; k < n * n; k++) {
@@ -343,7 +409,38 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       bytes(iceT, n, ice);
       ask();
     },
-    picture(name, im, x, y, side) {
+    plants(kind, late) {
+      const n = Math.round(Math.sqrt(kind.length));
+      const v = new Uint8Array(2 * n * n);
+      for (let k = 0; k < n * n; k++) v.set([kind[k], late[k]], 2 * k);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, kindT);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RG8UI, n, n, 0, g.RG_INTEGER, g.UNSIGNED_BYTE, v);
+      planted = true;
+      ask();
+    },
+    tint(day, v) {
+      const t = tints.get(day) ?? texture(false);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, t);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16I, LATES, v.length / 4 / LATES, 0, g.RGBA_INTEGER, g.SHORT, v);
+      tints.set(day, t);
+      // only the days in use are kept
+      const used = new Set([day, shown, ...[...pics.values()].map((p) => p.day)]);
+      for (const [d, old] of tints) {
+        if (tints.size <= 24) break;
+        if (used.has(d)) continue;
+        g.deleteTexture(old);
+        tints.delete(d);
+      }
+      ask();
+    },
+    has: (day) => tints.has(day),
+    season(day) {
+      shown = day;
+      ask();
+    },
+    picture(name, im, x, y, side, day) {
       const old = pics.get(name);
       const t = old?.t ?? texture(true);
       g.activeTexture(g.TEXTURE0);
@@ -351,7 +448,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, im);
       g.generateMipmap(g.TEXTURE_2D);
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
-      pics.set(name, { t, px: im.width, x, y, km: side });
+      pics.set(name, { t, px: im.width, x, y, km: side, day });
       im.close();
       ask();
     },

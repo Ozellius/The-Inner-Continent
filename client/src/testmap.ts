@@ -107,6 +107,13 @@ export function showTestMap(host: HTMLElement): TestView {
     return { left: r.left + port.clientLeft, top: r.top + port.clientTop, width: port.clientWidth, height: port.clientHeight };
   };
 
+  /** Makes sure the plants' colours of a day are there. */
+  const tint = async (day: number) => {
+    const g = api();
+    if (!g || !sky || sky.has(day)) return;
+    const b = await g.testTint(day);
+    if (!disposed) sky.tint(day, new Int16Array(b.slice().buffer));
+  };
   /** Puts a picture of the day drawn on the map; an older day's stays until then. */
   const bring = async (name: string, x: number, y: number, km: number) => {
     const g = api();
@@ -117,9 +124,12 @@ export function showTestMap(host: HTMLElement): TestView {
     try {
       const im = await createImageBitmap(new Blob([await g.testPicture(day, name)], { type: "image/webp" }));
       if (disposed) return;
-      sky.picture(name, im, x, y, km);
+      await tint(day);
+      sky.picture(name, im, x, y, km, day);
       sheets.set(name, day);
-    } catch {
+    } catch (e) {
+      // (kept as it was: a picture may have gone with its day; asked again at the next move)
+      console.warn(`picture ${name} of day ${day}:`, e);
       if (before === undefined) sheets.delete(name);
       else sheets.set(name, before);
     }
@@ -174,14 +184,6 @@ export function showTestMap(host: HTMLElement): TestView {
     };
     g.lineJoin = g.lineCap = "round";
     const r = MARK;
-    // fog is opaque: nothing is marked beyond what the explorer sees
-    const blind = now !== null && table !== null && table.veil >= 1;
-    g.save();
-    if (blind && now && table) {
-      g.beginPath();
-      g.arc(...at(now.x, now.y), (rowAt(table, now.hour)[4] / 1000) * zoom, 0, 2 * Math.PI);
-      g.clip();
-    }
     for (const k of KINDS) {
       if (!on.has(k.kind)) continue;
       const col = css(k.colour);
@@ -223,7 +225,18 @@ export function showTestMap(host: HTMLElement): TestView {
         }
       }
     }
-    g.restore();
+    // fog is opaque: the marks fade out with what the explorer sees
+    if (now && table && table.veil >= 1) {
+      const [cx, cy] = at(now.x, now.y);
+      const far = (rowAt(table, now.hour)[4] / 1000) * zoom;
+      const fade = g.createRadialGradient(cx, cy, 0.6 * far, cx, cy, far);
+      fade.addColorStop(0, "#000");
+      fade.addColorStop(1, "transparent");
+      g.globalCompositeOperation = "destination-in";
+      g.fillStyle = fade;
+      g.fillRect(0, 0, w, h);
+      g.globalCompositeOperation = "source-over";
+    }
     // the explorer's cross
     const who = now ?? map.state;
     const [ex, ey] = at(who.x, who.y);
@@ -497,10 +510,11 @@ export function showTestMap(host: HTMLElement): TestView {
       do {
         again = false;
         const s: TestState = { ...now };
-        const [d, snow] = await Promise.all([g.testDay(s), g.testSnow(s.day)]);
+        const [d, snow] = await Promise.all([g.testDay(s), g.testSnow(s.day), tint(s.day)]);
         if (disposed) return;
         table = d;
         sky.day(snow.n, snow.snow, snow.ice);
+        sky.season(s.day);
         live.show(now, d);
         light();
         drawMarks();
@@ -542,17 +556,15 @@ export function showTestMap(host: HTMLElement): TestView {
     const g = api();
     if (!g || !map || disposed) return;
     const day = drawnDay;
-    const total = (map.state.km / SHEET_KM) ** 2;
-    const p = await g.testPictures(day);
+    const p = await g.testPictures(day, ox + area().width / zoom / 2, oy + area().height / zoom / 2);
     if (day !== drawnDay || disposed) return;
     there = new Set(p.names);
-    const n = p.names.filter((f) => f !== "whole").length;
     const any = sheets.has("whole") || there.has("whole");
+    // (another day shows at once in its colours, and its exact picture replaces it quietly)
+    wait.hidden = any && !p.ended;
     wait.classList.toggle("corner", any);
-    wait.hidden = p.ended === "";
+    wait.textContent = p.ended ? `The map could not be drawn: ${p.ended}` : "Drawing the map for the first time (about 20 s)…";
     port.dataset.drawn = p.ended === "" ? String(day) : "";
-    if (p.ended) wait.textContent = `The map could not be drawn: ${p.ended}`;
-    else wait.textContent = !any ? "Drawing the map for the first time (about 20 s)…" : `Drawing the plants of this season: ${there.has("whole") ? `${n} of ${total} sheets` : "the whole map"}`;
     showSheets();
     if (p.ended === undefined) timer = window.setTimeout(() => void follow().catch(fail), 700);
   };
@@ -603,6 +615,9 @@ export function showTestMap(host: HTMLElement): TestView {
     fit();
     const ground = await g.testGround();
     if (disposed) return;
+    const plants = await g.testPlants();
+    if (disposed) return;
+    sky.plants(plants.kind, plants.late);
     sky.ground(ground.n, s.km, new Float32Array(ground.heights.slice().buffer), ground.veg, ground.water);
     live.show(now, null);
     await work();
