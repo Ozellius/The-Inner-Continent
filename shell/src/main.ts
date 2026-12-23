@@ -8,6 +8,7 @@ import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { generating, registerGenerate, stopAll } from "./generate";
+import { registerTestMap } from "./testmap";
 
 const SMOKE_TEST = process.argv.includes("--smoke-test");
 const SMOKE_TIMEOUT_MS = 30_000;
@@ -394,6 +395,27 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           if (b.checked !== on) b.click();
         }); })()`);
     }
+    // --shot-test[=<keys>]: the Test map tab, once its map is drawn (up to 3 min), then those
+    // keys (e.g. c++ to centre on the explorer and zoom in); it prints the hash
+    if (process.argv.some((a) => a.startsWith("--shot-test"))) {
+      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 't' }))");
+      for (let i = 0; i < 720; i++) {
+        if ((await js("document.querySelector('.whole-img') !== null && document.querySelector('.test-map .paper-wait').hidden")) === true) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      for (const key of argValue("shot-test") ?? "") {
+        await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      // --shot-test-click=0.5,0.5: a click on that point of the map
+      const at = argValue("shot-test-click")?.split(",").map(Number);
+      if (at) {
+        await js(`(() => { const p = document.querySelector('.test-port'); const r = p.getBoundingClientRect(); p.setPointerCapture = () => {};
+          for (const t of ['pointerdown', 'pointerup']) p.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: r.left + r.width * ${at[0]}, clientY: r.top + r.height * ${at[1]} })); })()`);
+      }
+      console.log(`test map: ${String(await js("[...document.querySelectorAll('.test-box tr')].find((r) => r.textContent.startsWith('hash'))?.textContent + ' ' + document.querySelector('.test-box .about p')?.textContent"))}`);
+      await new Promise((r) => setTimeout(r, 2500));
+    }
     // --shot-hover=0.5,0.4: the pointer over that point of the map (shares of its picture)
     const hover = argValue("shot-hover")?.split(",").map(Number);
     if (hover) {
@@ -555,6 +577,7 @@ app.whenReady().then(() => {
   const win = createWindow();
   const deps = { root: ROOT, sandbox: SANDBOX, exe: worldgenExe, win: () => (win.isDestroyed() ? undefined : win) };
   registerGenerate(deps);
+  registerTestMap({ root: ROOT, sandbox: SANDBOX, exe: worldgenExe, run });
   // closing while a world is being made asks first; the world is then cancelled
   win.on("close", (ev) => {
     if (!generating() || SHOT || SMOKE_TEST) return;

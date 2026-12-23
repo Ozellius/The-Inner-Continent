@@ -1183,6 +1183,31 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, what, dir, rest @ ..] if cmd == "testmap" => {
+            // the sandbox's fixed test map (core/src/testmap.rs, data/sandbox/testmap)
+            use game_core::testmap;
+            let run = || -> Result<(), String> {
+                let num = |v: &str| v.parse::<f64>().map_err(|_| format!("not a number: {v}"));
+                let d = Path::new(dir);
+                match (what.as_str(), rest) {
+                    ("hash", []) => println!("{}", testmap::hash(d, &testmap::state(d)?)?),
+                    ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
+                    ("draw", [out, day]) => {
+                        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+                        testmap::draw(&root, d, Path::new(out), num(day)?)?;
+                    }
+                    _ => return Err("testmap hash|cell|draw: see the usage".into()),
+                }
+                Ok(())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code, bake, x, y] if cmd == "probe" => {
             // what the 20 m map holds at a point (sandbox debug, user 20 Dec): the cell of the
             // detail pass, read from the world baked in `bake`, and the cover drawn there
@@ -1322,6 +1347,7 @@ fn main() -> ExitCode {
        worldgen bake <world settings> <folder> [start x km] [start y km]
        worldgen index <world settings> <bake folder> <out.json>
        worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
+       worldgen testmap hash <dir> | cell <dir> <x> <y> | draw <dir> <out dir> <day>   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );
             ExitCode::FAILURE

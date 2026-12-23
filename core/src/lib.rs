@@ -5,6 +5,7 @@
 pub mod make;
 pub mod mapdraw;
 pub mod sites;
+pub mod testmap;
 pub mod worldgen;
 
 /// Version of the core, taken from Cargo.toml.

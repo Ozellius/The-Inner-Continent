@@ -135,6 +135,35 @@ export interface Detail {
   image: string;
 }
 
+/** The start of the fixed test map (core/src/testmap.rs, State); places in km of its world. */
+export interface TestState {
+  code: string;
+  x0: number;
+  y0: number;
+  km: number;
+  world_km: number;
+  x: number;
+  y: number;
+  day: number;
+  hour: number;
+  weather: string;
+}
+
+export interface TestMap {
+  state: TestState;
+  index: Index;
+  /** The hash of what was just loaded, and the one approved. */
+  hash: string;
+  expected: string;
+  rules: Record<string, Record<string, unknown>>;
+}
+
+/** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */
+export interface TestPictures {
+  names: string[];
+  ended?: string;
+}
+
 interface GameApi {
   quit(): Promise<void>;
   /** The interface size: 1 is 100 %. */
@@ -145,6 +174,10 @@ interface GameApi {
   probe(code: string, x: number, y: number): Promise<string>;
   paperState(code: string): Promise<PaperState>;
   paper(code: string): Promise<Paper>;
+  testOpen(): Promise<TestMap>;
+  testPictures(day: number): Promise<TestPictures>;
+  testPicture(day: number, name: string): Promise<string>;
+  testCell(x: number, y: number): Promise<Record<string, unknown>>;
   genVersion(): Promise<number>;
   genCheck(code: string): Promise<Checked>;
   genPreview(code: string): Promise<Preview>;

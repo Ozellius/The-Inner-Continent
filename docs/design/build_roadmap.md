@@ -73,7 +73,7 @@ M2 is the first key development (GM6a): a working menu, and a sandbox that is id
 
 **Sandbox.**
 
-- **Fixed content.** A fixed 3 × 3 tile map from one fixed world code, with a fixed start place, start time, weather script and detail maps (one per site type, added as each type arrives). Two launches give the same world, checked by a hash of the world state.
+- **Fixed content** (built 23 Dec, TRANSMISSION 512: 10 × 10 km of the world Falls, its own tab). A fixed map from one fixed world code, with a fixed start place, start time, weather script and detail maps (one per site type, added as each type arrives). Two launches give the same world, checked by a hash of the world state.
 - **Live panel (GM6).** Features, stats, weather, time, season and light, spawning an encounter, and saving and loading test states.
 - **Debug layer.** On hover, the variables behind what is shown, the data row it comes from and its IDs. Always visible: the seed, the generator version and the frame time. The text ID copy button (NA11) works everywhere. None of this appears in the normal game.
 - **Scenarios.** A saved sandbox state with a name can be replayed by the automated tests with no window, so each feature gets a scenario that guards it from then on.

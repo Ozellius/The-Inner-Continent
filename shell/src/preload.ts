@@ -19,6 +19,11 @@ contextBridge.exposeInMainWorld("game", {
   /** The big paper map: whether it is drawn, and the map itself (drawn the first time). */
   paperState: (code: string): Promise<unknown> => ipcRenderer.invoke("sandbox:paperState", code),
   paper: (code: string): Promise<unknown> => ipcRenderer.invoke("sandbox:paper", code),
+  /** The fixed test map: its state, places and hash; its pictures on a day of the year; a cell. */
+  testOpen: (): Promise<unknown> => ipcRenderer.invoke("test:open"),
+  testPictures: (day: number): Promise<unknown> => ipcRenderer.invoke("test:pictures", day),
+  testPicture: (day: number, name: string): Promise<unknown> => ipcRenderer.invoke("test:picture", day, name),
+  testCell: (x: number, y: number): Promise<unknown> => ipcRenderer.invoke("test:cell", x, y),
   /** Map generation: the generator version, a code checked, a live preview of a code. */
   genVersion: (): Promise<unknown> => ipcRenderer.invoke("gen:version"),
   genCheck: (code: string): Promise<unknown> => ipcRenderer.invoke("gen:check", code),

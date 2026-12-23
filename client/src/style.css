@@ -1284,3 +1284,57 @@ button {
     flex: 1 1 100%;
   }
 }
+
+/* the fixed test map (T) */
+.test-box {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 18.5rem 1fr;
+  gap: 5px;
+  padding: 0 5px 5px;
+}
+.test-box[hidden] {
+  display: none;
+}
+.test-map {
+  position: relative;
+  min-width: 0;
+}
+.test-port {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+.test-btns {
+  position: absolute;
+  right: 0.8rem;
+  top: 0.8rem;
+  display: flex;
+  gap: 4px;
+}
+.gridded .test-btns {
+  top: 1.9rem;
+}
+.paper-wait.corner {
+  left: 0.8rem;
+  top: 0.8rem;
+  width: auto;
+  padding: 0.25rem 0.5rem;
+  transform: none;
+  font-size: 12px;
+}
+.test-box .code-small {
+  display: block;
+}
+.test-box .about table {
+  width: 100%;
+}
+.test-box .about th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--dim);
+}
+.test-box .about td {
+  text-align: right;
+}
