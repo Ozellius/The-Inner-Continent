@@ -23,6 +23,8 @@ import { type Walker, walker } from "./walk";
 const SHEET_KM = 2;
 /** Pixels a km of the sheets. */
 const FULL = 1000;
+/** The marks stand out of the night's dark ground: brightened this much. */
+const NIGHT_LIT = 2.1;
 /** The plants' colours are drawn for one day in so many, the snow and the light for each. */
 const EVERY = 4;
 /** The sheets are shown once a km is this wide on screen, px. */
@@ -211,6 +213,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     }
   };
 
+  let lit = 1;
   const drawMarks = () => {
     if (!map) return;
     const { x0, y0 } = map.state;
@@ -284,7 +287,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       }
     }
     // the way drawn and the way come, under the explorer's cross
-    walk?.draw(g, at);
+    walk?.draw(g, at, lit);
     const who = now ?? map.state;
     const [ex, ey] = at(who.x, who.y);
     for (const [width, colour] of [[6, "#f7f4ea"], [2.5, "#c0182a"]] as const) {
@@ -603,7 +606,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       sky.sight(500, sight.now, sight.cover, sight.detail, sight.symbols, only);
       drawMarks();
     }
-    marks.classList.toggle("night", r[0] < -4);
+    lit = r[0] < -4 ? NIGHT_LIT : 1;
+    marks.style.filter = lit === 1 ? "" : `brightness(${lit}) saturate(0.85)`;
     const s = settings();
     sky.fog({ colour: s.fog, pattern: s.fogPattern, ink: s.fogInk });
     sky.light({

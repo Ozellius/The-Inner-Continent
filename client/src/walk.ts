@@ -34,16 +34,17 @@ export interface Walker {
   back(): boolean;
   /** The explorer was put elsewhere, or the date, the hour or the map shown changed. */
   changed(before: TestState | null): void;
-  draw(g: CanvasRenderingContext2D, at: At): void;
+  /** `lit`: how much the page brightens these marks (at night), taken off the colours here. */
+  draw(g: CanvasRenderingContext2D, at: At, lit: number): void;
   dispose(): void;
 }
 
-/** How hard a stretch is: its name and colour (blue stays the colour of the route). */
+/** How hard a stretch is: its name and colour (quiet: user, 24 Dec; blue stays the colour of the route). */
 const BANDS = [
-  ["easy", "#2f8fff"],
-  ["moderate", "#ffd23f"],
-  ["hard", "#ff8a2a"],
-  ["very hard", "#ff3b5c"],
+  ["easy", "#7fa9cf"],
+  ["moderate", "#dcc673"],
+  ["hard", "#d39256"],
+  ["very hard", "#c25f68"],
 ] as const;
 const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way", river: "A river too strong to wade is in the way", ice: "Ice too thin to walk on is in the way" };
 const SPEEDS = [1, 10, 60];
@@ -268,14 +269,14 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       ["there at", `${clock(there)}${days ? ` +${days} d` : ""}`],
       ["up", `${Math.round(up)} m`],
       ["down", `${Math.round(down)} m`],
-      ["effort", `${(e / 1000).toFixed(1)} km`],
+      ["effort", `×${(e / Math.max(1, m)).toFixed(1)}`],
     ];
     if (fords.length) cells.push(["fords", `${fords.length} · ${Math.round(fords.reduce((t, f) => t + f.minutes, 0))} min`]);
     facts.replaceChildren(
       ...cells.map(([a, b]) => {
         const c = el("div");
         c.append(el("small", undefined, a), el("span", undefined, b));
-        if (a === "effort") c.title = "What it costs, as a distance on easy flat ground";
+        if (a === "effort") c.title = `How tiring each metre is: ×1 on easy flat ground, moderate from ×${rules.moderate_from}, hard from ×${rules.hard_from}, very hard from ×${rules.severe_from}`;
         if (a === "fords") c.title = fords.map((f) => `${f.width.toFixed(1)} m wide, ${Math.round(100 * f.depth)} cm deep, ${f.current.toFixed(1)} m/s: ${BANDS[wading(f)][0]}, ${Math.round(f.minutes)} min`).join("\n");
         return c;
       }),
@@ -492,7 +493,8 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       }
       show();
     },
-    draw(g, at) {
+    draw(g, at, lit) {
+      const ink = (c: string) => (lit === 1 ? c : `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) / lit)).join(" ")})`);
       const s = host.state();
       if (!s) return;
       g.save();
@@ -536,14 +538,17 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
           for (let i = a; i <= b; i++) g.lineTo(...at(p[i].x, p[i].y));
           g.stroke();
         };
-        g.lineWidth = 6;
-        g.strokeStyle = "rgb(20 26 30 / 80%)";
+        // (a pale edge: a dark one makes the hard stretches look like contours)
+        g.globalAlpha = lit === 1 ? 0.75 : 0.25;
+        g.lineWidth = 4.6;
+        g.strokeStyle = ink("#f7f4ea");
         trace(from, p.length - 1);
-        g.lineWidth = 3.2;
+        g.globalAlpha = 1;
+        g.lineWidth = 2.2;
         for (let i = from; i < p.length; ) {
           const [b, k, a] = [band(p[i - 1], p[i]), p[i].known, i];
           while (i < p.length && band(p[i - 1], p[i]) === b && p[i].known === k) i++;
-          g.strokeStyle = k ? BANDS[b][1] : "#cfd3c4";
+          g.strokeStyle = ink(k ? BANDS[b][1] : "#8f9689");
           g.setLineDash(k ? [] : [5, 7]);
           trace(a, i - 1);
         }
@@ -551,7 +556,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
         // where a stream is waded, by how hard it is
         for (let i = from; i < p.length; i++) {
           const f = p[i].ford;
-          if (f) dot(g, at(p[i].x, p[i].y), 4.5, BANDS[wading(f)][1], "#f7f4ea");
+          if (f) dot(g, at(p[i].x, p[i].y), 4, ink(BANDS[wading(f)][1]), ink("#f7f4ea"));
         }
       }
       // the points, and what cannot be walked to
@@ -571,7 +576,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
           g.setLineDash([]);
         }
       }
-      points.forEach((q, i) => dot(g, at(...q), 5.5, !w || i < w.ends.length ? "#2f8fff" : "#8f9689", "#f7f4ea"));
+      points.forEach((q, i) => dot(g, at(...q), 5.5, ink(!w || i < w.ends.length ? "#2f8fff" : "#8f9689"), ink("#f7f4ea")));
       if (end) {
         for (const [width, colour] of [[6, "#f7f4ea"], [3, "#d3122e"]] as const) {
           g.lineWidth = width;

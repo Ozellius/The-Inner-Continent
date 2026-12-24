@@ -1598,10 +1598,6 @@ button {
 .live .count {
   margin: 0;
 }
-/* the marks stand out of the night's dark ground */
-.test-port .night {
-  filter: brightness(2.1) saturate(0.85);
-}
 
 /* the game's interface over a map (gameui.ts): the boxes keep to the edges, the map between them
    stays free and takes the pointer */

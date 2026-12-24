@@ -411,26 +411,33 @@ impl<'a> Ground<'a> {
         g
     }
 
-    /// The mean cost, effort and time of a metre of the known ground that can be walked.
+    /// The mean cost, effort and time of a metre towards a place over the known ground: what the
+    /// ground nobody has seen is counted as.
     fn average(&self, base: f64) -> [f64; 3] {
         let (mut t, mut count) = ([0.0; 3], 0.0);
         if self.known.is_none() {
             return self.mean;
         }
-        for k in (0..self.n * self.n - 1).step_by(3) {
-            if k % self.n == self.n - 1 || !(self.knows(k) && self.knows(k + 1)) {
+        let walk = self.r.often.walk;
+        for k in (0..self.n * (self.n - 1)).step_by(3) {
+            if k % self.n == self.n - 1 {
                 continue;
             }
-            let s = f64::from(self.cv.e[k + 1] - self.cv.e[k]) * 1000.0 / CELL;
-            if self.wall[k].is_some() || s.abs() > self.r.often.walk {
-                continue;
+            // across and down, so that no direction of the slopes is favoured
+            for q in [k + 1, k + self.n] {
+                if !(self.knows(k) && self.knows(q)) || self.wall[k].is_some() {
+                    continue;
+                }
+                let s = f64::from(self.cv.e[q] - self.cv.e[k]) * 1000.0 / CELL;
+                // too steep to go straight: longer, at the steepest one walks
+                let (long, s) = ((s.abs() / walk).max(1.0), s.clamp(-walk, walk));
+                let (e, h) = self.metre(q, s, base);
+                let climb = (self.r.often.up + self.r.often.down) / 2.0;
+                t[0] += long * (1.0 + 2.0 * s * s + climb * s.abs());
+                t[1] += long * e;
+                t[2] += long * h;
+                count += 1.0;
             }
-            let (e, h) = self.metre(k + 1, s, base);
-            let climb = (self.r.often.up + self.r.often.down) / 2.0;
-            t[0] += 1.0 + 2.0 * s * s + climb * s.abs();
-            t[1] += e;
-            t[2] += h;
-            count += 1.0;
         }
         if count < 20.0 {
             self.mean
@@ -1333,6 +1340,24 @@ mod tests {
         }
         let n = way(&cv, &r, None, &again).unwrap();
         assert!(n.stop.is_none() && n.plan != q.plan);
+    }
+
+    /// Hills never seen are told about as they turn out to be, not as if they were flat.
+    #[test]
+    fn unseen_ground_is_told_like_the_ground_seen() {
+        // hills to walk among, and ridges that cannot be walked round
+        for (up, over) in [(30.0, 30.0), (40.0, 15.0), (60.0, 0.0)] {
+            let hills = |i: usize, j: usize| {
+                up * (i as f64 / 5.0).sin() + over * (j as f64 / 5.0).cos() + 500.0
+            };
+            let (cv, r) = (land(hills), rules());
+            let a = ask(&[[3.41, 2.41]]);
+            let near: Vec<u8> = (0..N * N).map(|k| u8::from(k % N < 60)).collect();
+            let real = end(&way(&cv, &r, None, &a).unwrap()).hours;
+            let told = end(&way(&cv, &r, Some(&near), &a).unwrap()).hours;
+            let far = real / told;
+            assert!((0.7..1.5).contains(&far), "{up} {over}: {far}");
+        }
     }
 
     /// On the sandbox's map: from the start down the valley, within a sensible time, on ground
