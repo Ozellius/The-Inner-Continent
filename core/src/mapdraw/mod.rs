@@ -23,7 +23,7 @@ pub mod season;
 mod shapes;
 pub mod tint;
 
-pub use draw::{Drawn, Opts, draw, draw_over};
+pub use draw::{Drawn, Opts, cliffs, draw, draw_over};
 
 /// Rows `0..n` computed by `f`, on all cores when `par` (the rows must not depend on each
 /// other), joined in order.

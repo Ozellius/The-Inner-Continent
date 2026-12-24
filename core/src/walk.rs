@@ -93,7 +93,7 @@ impl Rules {
         let often = Often {
             walk: n("slope_walk")?,
             steep: n("slope_steep")?,
-            cliff: n("slope_cliff")?,
+            cliff: n("cliff_share")?,
             up: n("climb_effort")?,
             down: n("descend_effort")?,
             avoid: n("avoid_weight")?,
@@ -204,7 +204,14 @@ struct Ground<'a> {
 }
 
 impl<'a> Ground<'a> {
-    fn new(cv: &'a Cover, r: &'a Rules, known: Option<&'a [u8]>, base: f64) -> Ground<'a> {
+    /// `cliffs`: the share of each cell drawn as a cliff (`mapdraw::cliffs`).
+    fn new(
+        cv: &'a Cover,
+        cliffs: &[u8],
+        r: &'a Rules,
+        known: Option<&'a [u8]>,
+        base: f64,
+    ) -> Ground<'a> {
         let n = cv.n;
         let at = |i: usize, j: usize| f64::from(cv.e[j * n + i]);
         let grad = |k: usize| {
@@ -217,7 +224,6 @@ impl<'a> Ground<'a> {
                 per(at(i, d), at(i, c), d - c),
             )
         };
-        let cliff = r.often.cliff;
         let still = |k: usize| matches!(cv.w[k], 3 | 4 | 6 | 7);
         let ford: Vec<bool> = cv.w.iter().map(|&w| matches!(w, 1 | 2 | 5)).collect();
         let steep: Vec<f64> = (0..n * n)
@@ -226,8 +232,10 @@ impl<'a> Ground<'a> {
                 g.0.hypot(g.1)
             })
             .collect();
-        let rock: Vec<bool> = (0..n * n)
-            .map(|k| steep[k] >= cliff || cv.cl.as_ref().is_some_and(|c| c[k] > 0))
+        // only the cliffs the map draws are walls, however steep the other ground (user, 24 Dec)
+        let rock: Vec<bool> = cliffs
+            .iter()
+            .map(|&c| f64::from(c) >= r.often.cliff * 255.0)
             .collect();
         let round = |k: usize| {
             let (i, j) = ((k % n) as i64, (k / n) as i64);
@@ -488,7 +496,7 @@ impl Search<'_> {
             let s = up / (far * CELL);
             let gully = g.gully[k] && g.gully[q];
             let most = if gully { r.often.steep } else { r.often.walk };
-            if self.strict && s.abs() > most || s.abs() > r.often.cliff && !stuck {
+            if self.strict && s.abs() > most {
                 return None;
             }
             let own = if self.strict {
@@ -719,9 +727,18 @@ fn ease(g: &Ground, cells: &[usize], a: [f64; 2], b: [f64; 2]) -> Vec<[f64; 2]> 
 }
 
 /// The way through the points asked for, over the ground known (`known`: above 0 where it is;
-/// none: all of it).
-pub fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way, String> {
+/// none: all of it). `cliffs`: the share of each cell drawn as a cliff (`mapdraw::cliffs`).
+pub fn way(
+    cv: &Cover,
+    cliffs: &[u8],
+    r: &Rules,
+    known: Option<&[u8]>,
+    ask: &Ask,
+) -> Result<Way, String> {
     let n = cv.n;
+    if cliffs.len() != n * n {
+        return Err("the cliffs are of another map".into());
+    }
     if known.is_some_and(|k| k.len() != n * n) {
         return Err("the known ground is of another map".into());
     }
@@ -736,7 +753,7 @@ pub fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way
         return Err("a point of the way is outside the map".into());
     }
     let base = r.get(if ask.rig { "speed_rig" } else { "speed_free" });
-    let g = Ground::new(cv, r, known, base);
+    let g = Ground::new(cv, cliffs, r, known, base);
     let mut here = cells(ask.at);
     let mut from = cells(ask.from);
     let start = Point {
@@ -835,6 +852,7 @@ pub fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mapdraw::cliffs;
 
     const N: usize = 200;
 
@@ -865,6 +883,9 @@ mod tests {
             walked: Vec::new(),
             heading: None,
         }
+    }
+    fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way, String> {
+        super::way(cv, &cliffs(cv), r, known, ask)
     }
     fn end(w: &Way) -> &Point {
         w.points.last().unwrap()
@@ -959,7 +980,11 @@ mod tests {
     #[test]
     fn cliffs_stop_the_walk_and_a_gorge_has_no_bank() {
         let r = rules();
-        let wall = land(|i, _| if i < 100 { 0.0 } else { 90.0 });
+        // rock, where the map draws a cliff; as steep, but of soil, it is climbed at its price
+        let mut wall = land(|i, _| if i < 100 { 0.0 } else { 90.0 });
+        let w = way(&wall, &r, None, &ask(&[[3.41, 2.01]])).unwrap();
+        assert!(w.stop.is_none() && end(&w).effort > 2.0 * end(&w).m);
+        wall.g.fill(1);
         let w = way(&wall, &r, None, &ask(&[[3.41, 2.01]])).unwrap();
         assert_eq!(w.stop, Some(Stop::Cliff));
         assert!(end(&w).x < 1.99 && end(&w).x > 1.9);
@@ -969,6 +994,7 @@ mod tests {
         let w = way(&cv, &r, None, &ask(&[[2.01, 2.01]])).unwrap();
         assert!(w.stop.is_none() && w.fords == 1);
         let mut cv = land(|i, _| if i < 62 { 0.0 } else { 90.0 });
+        cv.g.fill(1);
         (0..N).for_each(|j| cv.w[j * N + 60] = 1);
         let w = way(&cv, &r, None, &ask(&[[1.23, 2.01]])).unwrap();
         assert!(w.stop.is_some());
@@ -1022,7 +1048,7 @@ mod tests {
         };
         let w = go([77.19, 84.71], [78.9, 84.2]);
         assert!(end(&w).m > 200.0 && end(&w).hours > end(&w).m / 8000.0);
-        let g = Ground::new(&cv, &r, None, 6.0);
+        let g = Ground::new(&cv, &cliffs(&cv), &r, None, 6.0);
         for p in &w.points {
             let k = g.cell([(p.x - cv.x0) * 50.0, (p.y - cv.y0) * 50.0]);
             assert!(g.wall[k].is_none(), "{p:?}");

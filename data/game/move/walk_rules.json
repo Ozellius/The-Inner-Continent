@@ -35,9 +35,9 @@
   "meaning": "Steeper than this a slope costs far more effort; a gully between rock walls is climbed straight up to it."
  },
  {
-  "id": "slope_cliff",
-  "value": 1,
-  "meaning": "Ground this steep is a cliff: the walk stops there (45 degrees)."
+  "id": "cliff_share",
+  "value": 0.5,
+  "meaning": "A cell of 20 m of which the map draws at least this share as a cliff stops the walk (only the cliffs drawn count: decided)."
  },
  {
   "id": "wall_near",

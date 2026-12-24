@@ -6,7 +6,7 @@ corridor,0.2,"Width of the ground the walker looks at for a better way, against 
 too_long,3,"A way round longer than this many times the leg is refused (decided)."
 slope_walk,0.27,"Steepest step the walker takes while there is another way (rise over run)."
 slope_steep,0.62,"Steeper than this a slope costs far more effort; a gully between rock walls is climbed straight up to it."
-slope_cliff,1,"Ground this steep is a cliff: the walk stops there (45 degrees)."
+cliff_share,0.5,"A cell of 20 m of which the map draws at least this share as a cliff stops the walk (only the cliffs drawn count: decided)."
 wall_near,6,"The rock walls of a gully stand at least this much above its floor, m."
 climb_effort,8,"Metres of easy walking that one metre up costs, besides its slope."
 descend_effort,3,"The same for one metre down."

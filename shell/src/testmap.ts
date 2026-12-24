@@ -135,14 +135,15 @@ export function registerTestMap(d: TestDeps): void {
   });
   // the way between points (core/src/walk.rs): the question and the ground known go in two files
   ipcMain.handle("test:way", async (_e, ask: unknown, known: unknown) => {
+    const files = await year();
     const text = JSON.stringify(ask);
     if (typeof text !== "string" || text.length > 1_000_000) throw new Error("bad way");
     if (known !== null && !(known instanceof Uint8Array && known.length <= 1_000_000)) throw new Error("bad known ground");
-    const f = path.join(await year(), `way${process.pid}_${looks++}`);
+    const f = path.join(files, `way${process.pid}_${looks++}`);
     try {
       fs.writeFileSync(`${f}.json`, text);
       if (known) fs.writeFileSync(`${f}.bin`, known);
-      return JSON.parse(await d.run(d.exe(), ["testmap", "way", dir, `${f}.json`, known ? `${f}.bin` : "-"], {})) as unknown;
+      return JSON.parse(await d.run(d.exe(), ["testmap", "way", dir, `${f}.json`, known ? `${f}.bin` : "-", files], {})) as unknown;
     } finally {
       for (const x of [".json", ".bin"]) fs.rmSync(f + x, { force: true });
     }

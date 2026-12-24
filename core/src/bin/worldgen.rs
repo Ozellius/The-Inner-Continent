@@ -783,6 +783,7 @@ fn main() -> ExitCode {
                     contours: true,
                     masses: false,
                     woods: false,
+                    cliffs: false,
                 };
                 let (rgb, px) = mapdraw::draw(&mut cv, km as f64, &o, ssn.as_ref());
                 eprintln!("drawn {px} x {px} px: {:.1} s", t.elapsed().as_secs_f64());
@@ -885,6 +886,7 @@ fn main() -> ExitCode {
                     contours: true,
                     masses: false,
                     woods: false,
+                    cliffs: false,
                 };
                 let (mut t_wait, mut t_draw, mut t_write, mut n_tiles, mut bytes) =
                     (0.0, 0.0, 0.0, 0usize, 0u64);
@@ -1021,6 +1023,7 @@ fn main() -> ExitCode {
                     contours: true,
                     masses: false,
                     woods: false,
+                    cliffs: false,
                 };
                 let (rgb, px) = match opt("tile") {
                     // tiles of `--tile` km, each drawn alone from its cells and `--margin` more
@@ -1218,8 +1221,11 @@ fn main() -> ExitCode {
                         let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
                         testmap::see(&root, d, &st, Path::new(out))?;
                     }
-                    ("way", [ask, known]) => {
-                        println!("{}", testmap::way(&root, d, Path::new(ask), known)?);
+                    ("way", [ask, known, year]) => {
+                        println!(
+                            "{}",
+                            testmap::way(&root, d, Path::new(ask), known, Path::new(year))?
+                        );
                     }
                     ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
                     ("draw", [out, day]) => {

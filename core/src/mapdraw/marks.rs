@@ -814,33 +814,12 @@ impl D<'_> {
         let _ = (mpx, n);
     }
 
-    /// Rock hatching, stones, cliffs and talus (the survey way and the IGN way).
-    fn rock(&self, pic: &mut Pic) {
+    /// Where the map draws cliffs, pixel by pixel (1: a cliff): steep rock, along its ribs, and
+    /// ledges, without the smallest patches. The walk stops at these too (`cliffs`).
+    pub(super) fn faces(&self) -> Vec<u8> {
         let cv = self.cv;
-        let (sc, km_px, scale, pn, mpx) = (self.sc, self.km_px, self.scale, self.px, self.mpx);
-        let p1 = (pn - 1) as f64;
+        let (km_px, scale, pn, mpx) = (self.km_px, self.scale, self.px, self.mpx);
         let mut tk = super::Tick::new();
-        let s_ = super::rows(pn, self.par, |py| {
-            (0..pn)
-                .map(|px| {
-                    let (x, y) = (px as f64, py as f64);
-                    js::hypot(
-                        (self.hp(x + 1.0, y) - self.hp(x - 1.0, y)) / (2.0 * km_px),
-                        (self.hp(x, y + 1.0) - self.hp(x, y - 1.0)) / (2.0 * km_px),
-                    ) as f32
-                })
-                .collect()
-        });
-        let sp0 = |x: f64, y: f64| {
-            f64::from(
-                s_[js::round(y).clamp(0.0, p1) as usize * pn
-                    + js::round(x).clamp(0.0, p1) as usize],
-            )
-        };
-        let rock_at = |k: usize| {
-            let g = cv.g[self.lo(k)];
-            g == G_ROCK || g == G_SCREE
-        };
         let hs = |x: f64, y: f64| self.hp(x, y);
         let grad = |x: f64, y: f64| {
             (
@@ -952,6 +931,45 @@ impl D<'_> {
             }
         }
         tk.at("  specks");
+        face
+    }
+
+    /// Rock hatching, stones, cliffs and talus (the survey way and the IGN way).
+    fn rock(&self, pic: &mut Pic) {
+        let cv = self.cv;
+        let (sc, km_px, pn, mpx) = (self.sc, self.km_px, self.px, self.mpx);
+        let p1 = (pn - 1) as f64;
+        let mut tk = super::Tick::new();
+        let s_ = super::rows(pn, self.par, |py| {
+            (0..pn)
+                .map(|px| {
+                    let (x, y) = (px as f64, py as f64);
+                    js::hypot(
+                        (self.hp(x + 1.0, y) - self.hp(x - 1.0, y)) / (2.0 * km_px),
+                        (self.hp(x, y + 1.0) - self.hp(x, y - 1.0)) / (2.0 * km_px),
+                    ) as f32
+                })
+                .collect()
+        });
+        let sp0 = |x: f64, y: f64| {
+            f64::from(
+                s_[js::round(y).clamp(0.0, p1) as usize * pn
+                    + js::round(x).clamp(0.0, p1) as usize],
+            )
+        };
+        let rock_at = |k: usize| {
+            let g = cv.g[self.lo(k)];
+            g == G_ROCK || g == G_SCREE
+        };
+        let hs = |x: f64, y: f64| self.hp(x, y);
+        let grad = |x: f64, y: f64| {
+            (
+                (hs(x + 1.0, y) - hs(x - 1.0, y)) / (2.0 * km_px),
+                (hs(x, y + 1.0) - hs(x, y - 1.0)) / (2.0 * km_px),
+            )
+        };
+        let face = self.faces();
+        tk.at("  faces");
         let in_face = |x: f64, y: f64| {
             let (xr, yr) = (js::round(x), js::round(y));
             let p = pn as f64;

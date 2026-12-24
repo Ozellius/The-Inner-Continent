@@ -160,7 +160,8 @@ fn warmth(cv: &Cover) -> Result<Vec<f64>, String> {
 }
 
 /// Writes the snow and the lake ice of every day of the year (`sky::Year`) into `out`, and the
-/// plants' colours of every day (`mapdraw::tint`): `kind.u8` and `late.u8` a cell, `tint.i16`.
+/// plants' colours of every day (`mapdraw::tint`): `kind.u8` and `late.u8` a cell, `tint.i16`;
+/// and the share of each cell drawn as a cliff (`mapdraw::cliffs`), where the walk stops.
 pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let (sky, st) = (Sky::load(root)?, state(dir)?);
@@ -185,6 +186,7 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
         ("kind.u8", &t.kind),
         ("late.u8", &t.late),
         ("tint.i16", &table),
+        ("cliffs.u8", &mapdraw::cliffs(&cv)),
     ] {
         std::fs::write(out.join(name), b).map_err(|e| format!("{name}: {e}"))?;
     }
@@ -278,8 +280,14 @@ pub fn see(root: &Path, dir: &Path, st: &State, out: &Path) -> Result<(), String
 
 /// The way to walk (`walk::way`) that `ask` (a file, `walk::Ask` as JSON) wants, with the rules'
 /// numbers that draw and pace it. `known`: a file with what the explorer knows of each cell (0:
-/// nothing), or "-" for all of it.
-pub fn way(root: &Path, dir: &Path, ask: &Path, known: &str) -> Result<Value, String> {
+/// nothing), or "-" for all of it. `year_dir`: where `year` wrote its files, the cliffs too.
+pub fn way(
+    root: &Path,
+    dir: &Path,
+    ask: &Path,
+    known: &str,
+    year_dir: &Path,
+) -> Result<Value, String> {
     let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
     let ask = serde_json::from_slice(&read(ask)?).map_err(|e| format!("way: {e}"))?;
     let known = match known {
@@ -287,7 +295,9 @@ pub fn way(root: &Path, dir: &Path, ask: &Path, known: &str) -> Result<Value, St
         f => Some(read(Path::new(f))?),
     };
     let r = crate::walk::Rules::load(root)?;
-    let w = crate::walk::way(&Cover::read(dir, None)?, &r, known.as_deref(), &ask)?;
+    let cliffs = read(&year_dir.join("cliffs.u8"))?;
+    let cv = Cover::read(dir, None)?;
+    let w = crate::walk::way(&cv, &cliffs, &r, known.as_deref(), &ask)?;
     serde_json::to_value(w).map_err(|e| e.to_string())
 }
 
@@ -398,6 +408,7 @@ pub fn draw(
         contours: false,
         masses: false,
         woods: false,
+        cliffs: false,
     };
     let n = cv.n;
     let side = n as f64 / PER_KM as f64;
@@ -589,6 +600,7 @@ mod tests {
             contours: false,
             masses: true,
             woods: false,
+            cliffs: false,
         };
         let on = |i: usize, j: usize| mapdraw::draw(&mut cv.crop(i, j, 60), 1.2, &o, None);
         let ((a, px), (b, _)) = (on(230, 420), on(250, 420));
@@ -629,6 +641,7 @@ mod tests {
                 contours,
                 masses: false,
                 woods: false,
+                cliffs: false,
             };
             let ssn = Season::load(&root, day).unwrap();
             mapdraw::draw(&mut cv.crop(0, 0, 100), 2.0, &o, Some(&ssn))

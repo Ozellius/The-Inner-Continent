@@ -104,6 +104,9 @@ pub(super) const F_THORN: u8 = 3;
 
 const PI: f64 = std::f64::consts::PI;
 
+/// Side of a cell, m.
+const CELL_M: f64 = 20.0;
+
 /// Drawing options (`drawCover` opts).
 #[derive(Clone, Debug)]
 pub struct Opts {
@@ -129,6 +132,8 @@ pub struct Opts {
     pub masses: bool,
     /// only where the forests are, white on black, along the edges the map draws
     pub woods: bool,
+    /// only where the cliffs are, white on black (`D::faces`)
+    pub cliffs: bool,
 }
 
 /// The picture being drawn.
@@ -794,6 +799,33 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
     (d.rgb, d.px)
 }
 
+/// The share of each cell that the map draws as a cliff, 0 to 255.
+pub fn cliffs(cv: &Cover) -> Vec<u8> {
+    /// Pixels of a cell's side.
+    const SIDE: usize = 5;
+    let n = cv.n;
+    let o = Opts {
+        mpp: CELL_M / SIDE as f64,
+        ground_symbols: true,
+        labels: false,
+        serial: false,
+        js: false,
+        paper: false,
+        unlit: true,
+        contours: false,
+        masses: false,
+        woods: false,
+        cliffs: true,
+    };
+    let (rgb, px) = draw(&mut cv.crop(0, 0, n), n as f64 * CELL_M / 1000.0, &o, None);
+    let mut count = vec![0usize; n * n];
+    for (q, p) in rgb.as_chunks::<3>().0.iter().enumerate() {
+        count[q / px / SIDE * n + q % px / SIDE] += usize::from(p[0] > 0);
+    }
+    let all = SIDE * SIDE;
+    count.iter().map(|c| (c * 255 / all) as u8).collect()
+}
+
 /// A square drawn: the picture (RGB), how much of each pixel its symbols hide (0 to 255: trees,
 /// stones, cliff marks, streams), so lines drawn later pass behind them, and its side in pixels.
 pub struct Drawn {
@@ -1429,6 +1461,15 @@ fn picture(
         }
     }
     tk.at("shore distance");
+    if opts.cliffs {
+        let rgb = d.faces().iter().flat_map(|&f| [f * 255; 3]).collect();
+        return Drawn {
+            rgb,
+            over: Vec::new(),
+            px,
+            bare: None,
+        };
+    }
     let rgb = super::rows(px, par, |py| {
         let mut row = Vec::with_capacity(px * 3);
         for pxx in 0..px {

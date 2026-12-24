@@ -447,11 +447,11 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   const told = /(?:(\d+) h )?(\d+)/.exec(one);
   const h = Number(told?.[1] ?? 0) + Number(told?.[2] ?? 0) / 60;
   check("in about the time told", all > 0.5 * h && all < 2.5 * h, `${(60 * all).toFixed(0)} min for ${one}`);
-  // the whole map: a cliff that no way passes
+  // the whole map: to a cliff the map draws (only those stop the walk)
   await js("[...document.querySelectorAll('.live button')].find((b) => b.textContent.trim() === 'Back to the start').click()");
   await key("v");
   await pause(500);
-  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [78.9, 84.2] }))");
+  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [77.13, 85.85] }))");
   await pause(700);
   check("a cliff in the way is told before the walk", /cliff/.test(await note()), await note());
   await key("Enter");
@@ -497,7 +497,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
     return out.join('; ');
   })()`;
   // (with a way drawn, so that the Route box is there too)
-  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [78.9, 84.2] }))");
+  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [77.13, 85.85] }))");
   await pause(1500);
   for (const [w, h, size] of [[1920, 1080, 1], [1600, 900, 1], [1536, 864, 1], [1366, 768, 1], [1280, 800, 1], [1280, 720, 1], [1920, 1080, 1.3], [1280, 800, 1.3]] as const) {
     win.setContentSize(w, h);
