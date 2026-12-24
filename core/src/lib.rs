@@ -8,6 +8,7 @@ pub mod see;
 pub mod sites;
 pub mod sky;
 pub mod testmap;
+pub mod walk;
 pub mod worldgen;
 
 /// Version of the core, taken from Cargo.toml.

@@ -1,0 +1,3 @@
+Field,Meaning
+walk_rules.csv,"Moving on foot (design, Movement): the route found between two points and its time and effort. Values from the movement prototype (v56 to v62) unless marked decided; slope_cliff, trail_hours and the last three are Proposed (Claude, 24 Dec, TRANSMISSION 545)."
+Value,"The value, in the unit its Meaning gives."

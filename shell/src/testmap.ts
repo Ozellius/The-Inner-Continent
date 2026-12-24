@@ -76,7 +76,8 @@ export function registerTestMap(d: TestDeps): void {
     // the debug layer: the tables the cells point into, and the texts of Look
     const table = (p: string): unknown => JSON.parse(fs.readFileSync(path.join(d.root, "data", "game", `${p}.json`), "utf-8"));
     const debug = { ...Object.fromEntries(["ground_types", "vegetation_types", "forest_stands", "shrub_stands"].map((t) => [t, table(`world/${t}`)])), texts: table("text/look") };
-    return { state, index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
+    const walk = Object.fromEntries((table("move/walk_rules") as { id: string; value: number }[]).map((v) => [v.id, v.value]));
+    return { state, walk, index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
   });
   // the heights, plant covers and waters of the cells, for the light and the snow
   ipcMain.handle("test:ground", () => {
@@ -131,6 +132,20 @@ export function registerTestMap(d: TestDeps): void {
     const b = new Uint8Array(fs.readFileSync(f));
     fs.rmSync(f, { force: true });
     return { clear: b.slice(0, b.length / 2), stretch: b.slice(b.length / 2) };
+  });
+  // the way between points (core/src/walk.rs): the question and the ground known go in two files
+  ipcMain.handle("test:way", async (_e, ask: unknown, known: unknown) => {
+    const text = JSON.stringify(ask);
+    if (typeof text !== "string" || text.length > 1_000_000) throw new Error("bad way");
+    if (known !== null && !(known instanceof Uint8Array && known.length <= 1_000_000)) throw new Error("bad known ground");
+    const f = path.join(await year(), `way${process.pid}_${looks++}`);
+    try {
+      fs.writeFileSync(`${f}.json`, text);
+      if (known) fs.writeFileSync(`${f}.bin`, known);
+      return JSON.parse(await d.run(d.exe(), ["testmap", "way", dir, `${f}.json`, known ? `${f}.bin` : "-"], {})) as unknown;
+    } finally {
+      for (const x of [".json", ".bin"]) fs.rmSync(f + x, { force: true });
+    }
   });
   ipcMain.handle("test:hash", async (_e, st: unknown) => (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim());
 

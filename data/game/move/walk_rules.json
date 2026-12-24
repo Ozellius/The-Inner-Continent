@@ -1,0 +1,122 @@
+[
+ {
+  "id": "speed_rig",
+  "value": 6,
+  "meaning": "Walking speed on flat firm ground with the rig, km/h (decided)."
+ },
+ {
+  "id": "speed_free",
+  "value": 9,
+  "meaning": "The same without the rig (decided)."
+ },
+ {
+  "id": "game_speed",
+  "value": 4,
+  "meaning": "Game hours that pass in one real hour (decided)."
+ },
+ {
+  "id": "corridor",
+  "value": 0.2,
+  "meaning": "Width of the ground the walker looks at for a better way, against the length of the leg; it narrows to a point at both ends (decided)."
+ },
+ {
+  "id": "too_long",
+  "value": 3,
+  "meaning": "A way round longer than this many times the leg is refused (decided)."
+ },
+ {
+  "id": "slope_walk",
+  "value": 0.27,
+  "meaning": "Steepest step the walker takes while there is another way (rise over run)."
+ },
+ {
+  "id": "slope_steep",
+  "value": 0.62,
+  "meaning": "Steeper than this a slope costs far more effort; a gully between rock walls is climbed straight up to it."
+ },
+ {
+  "id": "slope_cliff",
+  "value": 1,
+  "meaning": "Ground this steep is a cliff: the walk stops there (45 degrees)."
+ },
+ {
+  "id": "wall_near",
+  "value": 6,
+  "meaning": "The rock walls of a gully stand at least this much above its floor, m."
+ },
+ {
+  "id": "climb_effort",
+  "value": 8,
+  "meaning": "Metres of easy walking that one metre up costs, besides its slope."
+ },
+ {
+  "id": "descend_effort",
+  "value": 3,
+  "meaning": "The same for one metre down."
+ },
+ {
+  "id": "ford_effort",
+  "value": 1.5,
+  "meaning": "Effort of wading, against dry ground."
+ },
+ {
+  "id": "ford_speed",
+  "value": 0.5,
+  "meaning": "Speed of wading, against dry ground."
+ },
+ {
+  "id": "ford_cost",
+  "value": 80,
+  "meaning": "Metres of easy walking that each crossing of a stream costs, until the river rules are built."
+ },
+ {
+  "id": "ford_minutes",
+  "value": 5,
+  "meaning": "Minutes that each crossing takes (boots, load), until the river rules are built."
+ },
+ {
+  "id": "slowest",
+  "value": 0.1,
+  "meaning": "No ground is walked slower than this, km/h."
+ },
+ {
+  "id": "avoid_weight",
+  "value": 0.45,
+  "meaning": "Ground with a mobility weight under this is avoided like steep ground."
+ },
+ {
+  "id": "look_again",
+  "value": 100,
+  "meaning": "The walker plans again every so many metres."
+ },
+ {
+  "id": "better_by",
+  "value": 0.15,
+  "meaning": "A new plan must be this share cheaper to replace the one being walked."
+ },
+ {
+  "id": "walked_cost",
+  "value": 2,
+  "meaning": "Ground already walked on this leg costs this many times more."
+ },
+ {
+  "id": "trail_hours",
+  "value": 6,
+  "meaning": "Game hours for the line behind the explorer to fade away."
+ },
+ {
+  "id": "moderate_from",
+  "value": 1.6,
+  "meaning": "Metres of easy walking a metre costs from which the route is drawn as moderate."
+ },
+ {
+  "id": "hard_from",
+  "value": 3,
+  "meaning": "The same for hard."
+ },
+ {
+  "id": "severe_from",
+  "value": 7,
+  "meaning": "The same for very hard."
+ }
+]

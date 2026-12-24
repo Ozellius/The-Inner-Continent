@@ -276,6 +276,21 @@ pub fn see(root: &Path, dir: &Path, st: &State, out: &Path) -> Result<(), String
         .map_err(|e| format!("{}: {e}", out.display()))
 }
 
+/// The way to walk (`walk::way`) that `ask` (a file, `walk::Ask` as JSON) wants, with the rules'
+/// numbers that draw and pace it. `known`: a file with what the explorer knows of each cell (0:
+/// nothing), or "-" for all of it.
+pub fn way(root: &Path, dir: &Path, ask: &Path, known: &str) -> Result<Value, String> {
+    let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+    let ask = serde_json::from_slice(&read(ask)?).map_err(|e| format!("way: {e}"))?;
+    let known = match known {
+        "-" => None,
+        f => Some(read(Path::new(f))?),
+    };
+    let r = crate::walk::Rules::load(root)?;
+    let w = crate::walk::way(&Cover::read(dir, None)?, &r, known.as_deref(), &ask)?;
+    serde_json::to_value(w).map_err(|e| e.to_string())
+}
+
 /// Steps of the day table: one every 10 minutes, midnight to midnight.
 const STEPS: usize = 144;
 

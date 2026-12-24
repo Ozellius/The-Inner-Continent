@@ -368,6 +368,100 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   return bad ? 1 : 0;
 }
 
+// --shot-test-move (with --shot-test): draws ways with real clicks and walks them (about 40 s):
+// points and Esc, the clock, the ground learnt, stopping, a cliff in the way, smooth frames.
+async function checkMove(win: BrowserWindow): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${more ? ` (${more})` : ""}`);
+  };
+  const until = async (test: string, s: number) => {
+    for (let i = 0; i < 10 * s; i++) {
+      if ((await js(test)) === true) return true;
+      await pause(100);
+    }
+    return false;
+  };
+  const key = async (keyCode: string) => {
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+    if (keyCode.length === 1) win.webContents.sendInputEvent({ type: "char", keyCode });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+    await pause(250);
+  };
+  // a click so far from the middle of the map, where the explorer is after C
+  const click = async (dx: number, dy: number, shift = false) => {
+    const [x, y] = (await js("(() => { const r = document.querySelector('.test-port').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")) as [number, number];
+    const p = { x: Math.round(x + dx), y: Math.round(y + dy), button: "left" as const, clickCount: 1, modifiers: shift ? ["shift" as const] : [] };
+    win.webContents.sendInputEvent({ type: "mouseDown", ...p });
+    win.webContents.sendInputEvent({ type: "mouseUp", ...p });
+    await pause(700);
+  };
+  const press = (sel: string) => js(`document.querySelector(${JSON.stringify(sel)}).click()`);
+  const fact = async (name: string) => String(await js(`[...document.querySelectorAll('.route-facts > div')].find((d) => d.firstChild.textContent === '${name}')?.lastChild.textContent ?? ''`));
+  const box = "document.querySelector('.gui-route').hidden === false";
+  const walking = "document.querySelector('[data-button=Move]').getAttribute('aria-pressed') === 'true'";
+  const hour = () => js("(() => { const [h, m] = document.querySelector('.gui-hour').textContent.split(':').map(Number); return h + m / 60; })()") as Promise<number>;
+  const note = () => js("document.querySelector('.route-note').textContent") as Promise<string>;
+  const card = "[...document.querySelectorAll('.side .box')].some((b) => !b.hidden && /^(Point|summit)/.test(b.querySelector('h3')?.textContent ?? ''))";
+  win.setContentSize(1600, 900);
+  win.webContents.focus();
+  await key("v");
+  await key("c");
+  await press("[data-button=Move]");
+  await pause(200);
+  check("Move without a way says what to do", /Click on the map/.test(await note()));
+  await key("Escape");
+  await click(120, -110);
+  check("a click draws a way", (await js(box)) === true && (await fact("time")) !== "");
+  const one = await fact("time");
+  await click(230, -60);
+  const two = await fact("time");
+  check("a second click goes on from it", two !== "" && two !== one, `${one}, then ${two}`);
+  await key("Escape");
+  await pause(500);
+  check("Esc takes the last point back", (await fact("time")) === one);
+  await click(40, 60, true);
+  check("Shift and a click say what is there, and add no point", (await js(card)) === true && (await fact("time")) === one);
+  await key("Escape");
+  const seen = () => js("[...document.querySelectorAll('.route-note')].map((e) => e.textContent).join()");
+  check("ground never seen is told", /never seen/.test(String(await seen())));
+  // the walk at 10 times the pace: the hour moves, the frames stay short
+  await press("[data-speed='10']");
+  const h0 = await hour();
+  await key("Enter");
+  check("Enter starts the walk", (await js(walking)) === true);
+  const gaps = (await js("new Promise((done) => { const t = []; let a = performance.now(); const f = (b) => { t.push(b - a); a = b; if (t.length < 240) requestAnimationFrame(f); else done(t.sort((x, y) => x - y)); }; requestAnimationFrame(f); })")) as number[];
+  check("the walk is smooth", gaps[Math.floor(0.95 * gaps.length)] < 40 && gaps[gaps.length - 1] < 250, `frames: half within ${gaps[120].toFixed(0)} ms, 95 % within ${gaps[228].toFixed(0)}, the longest ${gaps[239].toFixed(0)}`);
+  await key("Enter");
+  check("Enter stops it, the rest of the way stays", (await js(walking)) === false && (await until(`${box} && document.querySelectorAll('.route-facts > div').length > 0`, 3)));
+  const h1 = await hour();
+  check("the clock ran", h1 > h0, `${h0.toFixed(2)} to ${h1.toFixed(2)}`);
+  await press("[data-speed='60']");
+  await key("Enter");
+  check("the explorer arrives, and the box closes", (await until(`!(${walking}) && !(${box})`, 25)) === true);
+  const all = (await hour()) - h0;
+  // (the way was drawn over ground mostly unknown: its time is an estimate)
+  const told = /(?:(\d+) h )?(\d+)/.exec(one);
+  const h = Number(told?.[1] ?? 0) + Number(told?.[2] ?? 0) / 60;
+  check("in about the time told", all > 0.5 * h && all < 2.5 * h, `${(60 * all).toFixed(0)} min for ${one}`);
+  // the whole map: a cliff that no way passes
+  await js("[...document.querySelectorAll('.live button')].find((b) => b.textContent.trim() === 'Back to the start').click()");
+  await key("v");
+  await pause(500);
+  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [78.9, 84.2] }))");
+  await pause(700);
+  check("a cliff in the way is told before the walk", /cliff/.test(await note()), await note());
+  await key("Enter");
+  check("the walk ends at the cliff", (await until(`!(${walking})`, 25)) && /cliff/.test(await note()));
+  await key("Escape");
+  check("Esc closes the box", (await js(box)) === false);
+  console.log(bad ? `movement check: FAILED, ${bad}` : "movement check: all passed");
+  return bad ? 1 : 0;
+}
+
 // --shot-test-ui (with --shot-test): the game's interface over the test map at several window
 // sizes: no box may cover another nor leave the map, and its keys must do what they say.
 async function checkGameUi(win: BrowserWindow): Promise<number> {
@@ -402,6 +496,9 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
     for (const e of document.querySelectorAll('.gui .key-btn, .gui .gui-rows dd')) if (e.scrollWidth > e.clientWidth + 1) out.push(e.textContent + ' is cut');
     return out.join('; ');
   })()`;
+  // (with a way drawn, so that the Route box is there too)
+  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [78.9, 84.2] }))");
+  await pause(1500);
   for (const [w, h, size] of [[1920, 1080, 1], [1600, 900, 1], [1536, 864, 1], [1366, 768, 1], [1280, 800, 1], [1280, 720, 1], [1920, 1080, 1.3], [1280, 800, 1.3]] as const) {
     win.setContentSize(w, h);
     win.webContents.setZoomFactor(size);
@@ -412,6 +509,8 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
       await key("x");
     }
   }
+  check("the Route box is among them", (await js("document.querySelector('.gui-route').hidden")) === false);
+  await key("Escape");
   win.webContents.setZoomFactor(1);
   await pause();
   const place = () => js("document.querySelector('.test-port .paper-layer').style.transform");
@@ -431,7 +530,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
   const p1 = await place();
   const later = Number(await js("(() => { const l = [...document.querySelectorAll('.gui [aria-disabled=true]')]; l.forEach((b) => b.click()); return l.filter((b) => /^Comes with M/.test(b.title)).length; })()"));
   await pause();
-  check("the greyed buttons do nothing and say when they come", later === 13 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
+  check("the greyed buttons do nothing and say when they come", later === 12 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
   await key("x");
   check("X folds the column and the tabs", (await folded()) === true && (await js("document.querySelector('.sb-tabs').offsetHeight + document.querySelector('.test-box > .side').offsetHeight")) === 0);
   await key("Escape");
@@ -500,6 +599,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         app.exit(await checkGameUi(win));
         return;
       }
+      if (process.argv.includes("--shot-test-move")) {
+        app.exit(await checkMove(win));
+        return;
+      }
       for (const key of argValue("shot-test") ?? "") {
         await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
         await new Promise((r) => setTimeout(r, 400));
@@ -524,6 +627,23 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       for (const key of argValue("shot-test-then") ?? "") {
         await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
         await new Promise((r) => setTimeout(r, 1200));
+      }
+      // --shot-test-route=76.5,82.4;78.0,79.3: draws the way through these points; with
+      // --shot-test-go=<speed>[,<seconds>] the explorer walks it, for so long (else to its end)
+      const route = argValue("shot-test-route")?.split(";") ?? [];
+      for (const at of route) {
+        await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [${at.split(",").map(Number).join(", ")}] }))`);
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      const [pace, seconds] = argValue("shot-test-go")?.split(",").map(Number) ?? [];
+      if (pace) {
+        await js(`document.querySelector('[data-speed="${pace}"]').click()`);
+        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))");
+        for (let i = 0; i < 4 * (seconds || 100); i++) {
+          await new Promise((r) => setTimeout(r, 250));
+          if (!seconds && (await js("document.querySelector('[data-button=Move]').getAttribute('aria-pressed')")) === "false") break;
+        }
+        await new Promise((r) => setTimeout(r, seconds ? 0 : 1500));
       }
       // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
       // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too

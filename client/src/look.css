@@ -76,6 +76,7 @@
 .small:active,
 .big:active,
 .small[aria-pressed="true"],
+.gui-btn[aria-pressed="true"],
 .tab[aria-selected="true"] {
   border-image-source: var(--key-down);
   color: var(--text);

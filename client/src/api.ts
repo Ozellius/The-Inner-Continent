@@ -159,6 +159,8 @@ export interface TestMap {
   expected: string;
   rules: Record<string, Record<string, unknown>>;
   weathers: { id: string; name: string }[];
+  /** The numbers of walk_rules.csv. */
+  walk: Record<string, number>;
   /** The tables its cells point into, and the Look texts (the debug layer). */
   debug: DebugData;
 }
@@ -190,6 +192,42 @@ export interface TestDay {
   rows: [number, number, number, number, number, number, number, string, boolean][];
 }
 
+/** A point of a way, with what it took to come there from its start (core/src/walk.rs): m,
+ * hours, and metres of easy walking. */
+export interface WayPoint {
+  x: number;
+  y: number;
+  z: number;
+  m: number;
+  hours: number;
+  effort: number;
+  ford: boolean;
+  known: boolean;
+}
+export interface Way {
+  points: WayPoint[];
+  /** For each point asked for and reached, the number of its last point. */
+  ends: number[];
+  stop: "cliff" | "water" | "gorge" | null;
+  up: number;
+  down: number;
+  fords: number;
+  /** The cells of the first leg, given back with the next question; metres of it on known ground. */
+  plan: number[];
+  sure: number;
+}
+export interface WayAsk {
+  at: [number, number];
+  from: [number, number];
+  to: [number, number][];
+  rig: boolean;
+  straight: boolean;
+  plan: number[];
+  walked: number[];
+  /** Where the explorer is heading, when they are on their way. */
+  heading?: [number, number];
+}
+
 /** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */
 export interface TestPictures {
   names: string[];
@@ -215,6 +253,7 @@ interface GameApi {
   testSnow(day: number): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
   testDay(state: TestState): Promise<TestDay>;
   testSee(state: TestState): Promise<{ clear: Uint8Array; stretch: Uint8Array }>;
+  testWay(ask: WayAsk, known: Uint8Array | null): Promise<Way>;
   testHash(state: TestState): Promise<string>;
   testStates(): Promise<string[]>;
   testSave(name: string, state: TestState): Promise<void>;

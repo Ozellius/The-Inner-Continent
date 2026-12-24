@@ -17,6 +17,7 @@ import { ridgeHover } from "./ridges";
 import { settings } from "./settings";
 import { Sight } from "./sight";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
+import { type Walker, walker } from "./walk";
 
 /** Side of a sheet, km (core/src/testmap.rs). */
 const SHEET_KM = 2;
@@ -89,7 +90,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
   debugBtn.setAttribute("aria-pressed", "false");
   tools.append(gridBtn, btn("F", "Whole map", () => fit()), debugBtn);
   const box = el("div", "test-map");
-  const gui = gameUi({ settings: openSettings, centre: () => centre(), zoom: (closer) => zoomMiddle(closer) });
+  const gui = gameUi({ move: () => walk?.go(), settings: openSettings, centre: () => centre(), zoom: (closer) => zoomMiddle(closer) });
   // the sandbox's own parts fold away, by X or by the small key beside Surroundings
   const foldBtn = el("button", "small test-fold");
   foldBtn.type = "button";
@@ -135,6 +136,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
   const sheets = new Map<string, number>();
   let sky: SkyMap | null = null;
   let live: Live | null = null;
+  let walk: Walker | null = null;
   // the explorer's state as the panel leaves it, and the light of its day
   let now: TestState | null = null;
   let table: TestDay | null = null;
@@ -281,7 +283,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
         }
       }
     }
-    // the explorer's cross
+    // the way drawn and the way come, under the explorer's cross
+    walk?.draw(g, at);
     const who = now ?? map.state;
     const [ex, ey] = at(who.x, who.y);
     for (const [width, colour] of [[6, "#f7f4ea"], [2.5, "#c0182a"]] as const) {
@@ -525,12 +528,19 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     drag = null;
     const q = under(ev);
     if (moved || !inside(q)) return;
-    show(placeAt(q), q);
+    // a click draws the way; with Shift, or with the debug layer on, it says what is there
+    if (ev.shiftKey || probe.on || !walk) show(placeAt(q), q);
+    else walk.add(q.x, q.y);
   });
   // the window test (shell, --shot-test-walk) moves the explorer
   port.addEventListener("put", (e) => {
     const [x, y] = (e as CustomEvent<[number, number]>).detail;
     if (now) setState({ ...now, x, y });
+  });
+  // (and, --shot-test-route, draws a way)
+  port.addEventListener("route", (e) => {
+    const [x, y] = (e as CustomEvent<[number, number]>).detail;
+    walk?.add(x, y);
   });
   port.addEventListener("pointercancel", () => (drag = null));
   port.addEventListener("pointerleave", () => {
@@ -622,19 +632,20 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     p.textContent = broken ? `This world has changed: ${map.expected} was expected.` : start ? "The same world as at every launch." : "The same world, in another state than the start.";
   };
   // one question to the core at a time; the last one asked is the one shown
-  let busy = false;
+  let running: Promise<void> | null = null;
   let again = false;
-  const work = async () => {
+  const work = (): Promise<void> => {
+    if (running) again = true;
+    else running = catchUp().finally(() => (running = null));
+    return running;
+  };
+  const catchUp = async () => {
     const g = api();
-    if (!g || !now || !sky || !live) return;
-    if (busy) {
-      again = true;
-      return;
-    }
-    busy = true;
+    if (!g || !sky || !live) return;
     try {
       do {
         again = false;
+        if (!now) return;
         const s: TestState = { ...now };
         const spot = `${s.x} ${s.y}`;
         const [d, snow, seen] = await Promise.all([g.testDay(s), g.testSnow(s.day), spot === stood ? null : g.testSee(s), tint(s.day)]);
@@ -643,6 +654,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
           sight ??= new Sight(500, (map.state.km * 1000) / 500);
           sight.stand(s.x - map.state.x0, s.y - map.state.y0, seen);
           stood = spot;
+          lookedAt = -LOOK_MS;
         }
         table = d;
         sky.day(snow.n, snow.snow, snow.ice);
@@ -653,8 +665,6 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       } while (again);
     } catch (e) {
       fail(e);
-    } finally {
-      busy = false;
     }
   };
   /** Moves to another state: the hour at once, the rest once the core has worked it out. */
@@ -665,13 +675,38 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     live.show(s, null);
     light();
     drawMarks();
+    walk?.changed(old);
     if (s.day !== old.day || s.weather !== old.weather || s.x !== old.x || s.y !== old.y) void work();
-    // the hash and the plants' colours follow once the hand rests
+    rest(s);
+  };
+  /** The hash and the plants' colours follow once the hand, or the explorer, rests. */
+  const rest = (s: TestState) => {
     window.clearTimeout(later);
     later = window.setTimeout(() => {
       void api()?.testHash(s).then(showHash).catch(fail);
       colours();
     }, 500);
+  };
+  /** The explorer walks: the hour, the light and the cross at once; the look round when asked. */
+  const step = (s: TestState) => {
+    if (!now || !live) return;
+    // the map follows the explorer once they come near its edge
+    const { width, height } = area();
+    const { x0, y0 } = s;
+    const follow = (o: number, a: number, b: number, size: number) => {
+      const [p, q] = [(a - o) * zoom, (b - o) * zoom];
+      const off = p > 0 && p < size && ((q < 0.12 * size && q < p) || (q > 0.88 * size && q > p));
+      return off ? o + b - a : o;
+    };
+    const [nx, ny] = [follow(ox, now.x - x0, s.x - x0, width), follow(oy, now.y - y0, s.y - y0, height)];
+    now = s;
+    live.show(s, null);
+    light();
+    if (nx !== ox || ny !== oy) {
+      [ox, oy] = [nx, ny];
+      apply();
+    } else drawMarks();
+    rest(s);
   };
   const colours = () => {
     if (!now) return;
@@ -735,6 +770,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
           only = on;
           looked = "";
           light();
+          walk?.changed(now);
         },
         forget() {
           sight?.forget();
@@ -744,6 +780,19 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       },
     );
     liveWell.append(live.box);
+    walk = walker(m.walk, {
+      state: () => now,
+      known: () => (only && sight ? sight.best : null),
+      move: step,
+      look: work,
+      redraw: drawMarks,
+      walking(on) {
+        gui.walking(on);
+        if (on) live?.play(false);
+      },
+    });
+    gui.box.append(walk.box);
+    live.box.querySelectorAll(".live-weather")[1]?.after(walk.tools);
     void live.refresh();
     ridge = ridgeHover(places, s.x0, s.y0, s.km);
     layer.style.width = layer.style.height = `${s.km * FULL}px`;
@@ -786,6 +835,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     onKey(ev) {
       const k = ev.key.toUpperCase();
       if (k === "ESCAPE" && (chosen || point)) show(null);
+      else if (k === "ESCAPE" && walk?.back()) return ev.preventDefault(), true;
+      else if (k === "ENTER" && !(ev.target instanceof Element && ev.target.closest("button, input, a"))) walk?.go();
       else if (k === "X" || (k === "ESCAPE" && host.classList.contains("folded"))) setFold(!host.classList.contains("folded"));
       else if (k === "F") fit();
       else if (k === "C") centre();
@@ -809,6 +860,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       window.clearTimeout(timer);
       window.clearTimeout(later);
       live?.dispose();
+      walk?.dispose();
       stopFrames();
       probe.hide();
       sky?.dispose();

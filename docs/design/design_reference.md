@@ -1584,6 +1584,15 @@ These refine the click-to-move rules above. Where they differ, the reconciliatio
 - **Vision:** the model first converges with full vision, then is tested and adjusted with real vision conditions (fog of war, night, relief).
 - **Purpose of the terrain generator (Biome Atlas):** a tool for reviewing the generation model. All the knowledge, tweaks and debugging gathered in it will be used to build the final engine as efficiently as possible, in whatever language.
 
+**Built in the sandbox (24 Dec, TRANSMISSION 545, 546), parts 1 and 2 of the movement plan:**
+
+- **Drawing the way (user):** each left click adds a point; Move or Enter starts the walk, and stops it; Esc takes the last point back. The right-click menu waits for Look and Observe. The speeds ×1, ×10, ×60 and the walk without the rig are for the sandbox only; the game starts with the rig.
+- **The way:** as settled above (least curvature, steps up to 27 %, switchbacks, a corridor of 20 %). Where no such way exists the walker takes the steep ground at its price and eases again as soon as it can. Cliffs, still water and gorges without banks stop the walk at their edge. *Proposed (Claude):* a cliff, for a walker, is ground of 45° or more, or a cliff cell of the map; a point set on a cliff or in a lake is walked to as far as its edge.
+- **Knowledge:** on the explorer's map only what was seen counts; unknown ground is average ground and is drawn dashed. Every 100 m, or sooner where known ground ends, the explorer looks round and the way is worked out again.
+- **Shown before committing:** the line coloured by difficulty (*Proposed:* easy blue, moderate yellow, hard orange, very hard red, by effort a metre), a ring at each ford, a cross where the walk will end, and the Route box: length, time, hour of arrival, metres up and down, effort (as a distance on easy flat ground), profile. *Proposed:* the box opens above the actions.
+- **The line behind** fades over 6 game hours (*Proposed*).
+- **Not yet:** the river rules (each ford costs 5 minutes for now), snow, lake ice and night on the speed, choices at an obstacle, path magnetism and worn paths, getting lost, exertion.
+
 *The prototype iterations v60–v71, with the decisions taken along the way (v69, v70), are in the Appendix (Movement prototype).*
 
 ### River crossing (14 Nov)

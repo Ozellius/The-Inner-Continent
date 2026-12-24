@@ -1822,6 +1822,58 @@ button {
   width: 23px;
   height: 23px;
 }
+.gui .gui-route {
+  left: 50%;
+  bottom: calc(var(--keys) + 4px);
+  width: 446px;
+  transform: translateX(-50%);
+}
+.gui .gui-route[hidden] {
+  display: none;
+}
+.gui-route .well {
+  display: grid;
+  gap: 4px;
+}
+.route-facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.route-facts small {
+  display: block;
+  color: var(--dim);
+  font-size: 10px;
+  line-height: 12px;
+}
+.route-facts span {
+  white-space: nowrap;
+}
+.gui-route svg {
+  display: block;
+  width: 100%;
+  height: 48px;
+}
+.route-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.route-key {
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+  font-size: 10px;
+}
+.route-key i {
+  width: 10px;
+  height: 4px;
+  margin: 0 4px 0 8px;
+}
+.route-key i:first-child {
+  margin-left: 0;
+}
 .gui .gui-btns {
   right: 0;
   bottom: 0;

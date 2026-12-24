@@ -197,6 +197,11 @@
       "id": "ID", "id_pattern": "^[a-z_]+$",
       "columns": ["ID", "Value", "Meaning"]
     },
+    "walk_rules": {
+      "source": "data/source/move/walk_rules.csv", "out": "move/walk_rules.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Value", "Meaning"]
+    },
     "tree_heights": {
       "source": "data/source/sky/tree_heights.csv", "out": "sky/tree_heights.json",
       "id": "ID", "id_pattern": "^T[0-9]{2}$",

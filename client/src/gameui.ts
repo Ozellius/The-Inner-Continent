@@ -73,11 +73,13 @@ export interface GameUi {
   show(s: TestState, d: TestDay, weather: string): void;
   /** The scale bar, `px` wide on the screen. */
   scale(px: number, text: string): void;
+  /** Whether the explorer walks: Move shows it and stops them. */
+  walking(on: boolean): void;
   /** The part of the map between the boxes, in pixels from the map's corner. */
   free(): { left: number; top: number; width: number; height: number };
 }
 
-export function gameUi(act: { settings(): void; centre(): void; zoom(closer: boolean): void }): GameUi {
+export function gameUi(act: { move(): void; settings(): void; centre(): void; zoom(closer: boolean): void }): GameUi {
   const box = el("div", "gui");
   const button = (b: Button): HTMLButtonElement => {
     const e = el("button", "key-btn gui-btn");
@@ -192,7 +194,7 @@ export function gameUi(act: { settings(): void; centre(): void; zoom(closer: boo
   const keys = (cls: string, list: Button[]) => panel(cls).append(...list.map(button));
   keys(
     "act",
-    ["Move", "Observe", "Actions", "Note", "Map"].map((label) => ({ label, later: "M3" })),
+    [{ label: "Move", title: "Walks the way drawn by clicking on the map, or stops (Enter); Esc takes the last point back", run: act.move }, ...["Observe", "Actions", "Note", "Map"].map((label) => ({ label, later: "M3" }))],
   );
   keys("btns", [
     ...["Stats", "Rig", "Wear", "Hands", "Bags"].map((label) => ({ label, later: "M4" })),
@@ -228,6 +230,9 @@ export function gameUi(act: { settings(): void; centre(): void; zoom(closer: boo
     scale(px, text) {
       bar.style.width = `calc(${px}px / var(--fit, 1))`;
       barText.textContent = text;
+    },
+    walking(on) {
+      box.querySelector("[data-button='Move']")?.setAttribute("aria-pressed", String(on));
     },
     free() {
       const at = (e: Element) => e.getBoundingClientRect();

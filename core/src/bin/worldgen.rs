@@ -1218,6 +1218,9 @@ fn main() -> ExitCode {
                         let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
                         testmap::see(&root, d, &st, Path::new(out))?;
                     }
+                    ("way", [ask, known]) => {
+                        println!("{}", testmap::way(&root, d, Path::new(ask), known)?);
+                    }
                     ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
                     ("draw", [out, day]) => {
                         testmap::draw(&root, d, Path::new(out), num(day)?, None)?;
@@ -1226,7 +1229,9 @@ fn main() -> ExitCode {
                         let first = Some((num(x)?, num(y)?));
                         testmap::draw(&root, d, Path::new(out), num(day)?, first)?;
                     }
-                    _ => return Err("testmap hash|cell|draw|year|day|see: see the usage".into()),
+                    _ => {
+                        return Err("testmap hash|cell|draw|year|day|see|way: see the usage".into());
+                    }
                 }
                 Ok(())
             };
@@ -1379,7 +1384,7 @@ fn main() -> ExitCode {
        worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
        worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> [<x> <y>] |
                         year <dir> <out dir> | day <dir> <state json> <year dir> |
-                        see <dir> <state json> <out file>   (the sandbox's fixed test map)
+                        see <dir> <state json> <out file> | way <dir> <ask file> <known file or ->   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );
             ExitCode::FAILURE
