@@ -1,3 +1,6 @@
 Field,Meaning
-walk_rules.csv,"Moving on foot (design, Movement): the route found between two points and its time and effort. Values from the movement prototype (v56 to v62) unless marked decided; cliff_share, trail_hours and the last three are Proposed (Claude, 24 Dec, TRANSMISSION 545)."
+walk_rules.csv,"Moving on foot (design, Movement): the route found between two points and its time and effort. Values from the movement prototype (v56 to v62) unless marked decided; cliff_share, trail_hours and the last three are Proposed (Claude, 24 Dec, TRANSMISSION 545), and those of the rivers, snow and night not marked decided too (TRANSMISSION 549)."
 Value,"The value, in the unit its Meaning gives."
+river_beds.csv,"What the beds of the streams are made of, and how much harder each makes a crossing (user, 21 Nov)."
+Factor,"The difficulty of a crossing is multiplied by this (decided)."
+Grounds,"Grounds beside a stream that give it this bed (ground_types.csv). Proposed (Claude, 24 Dec). A steep stream has at least cobbles, a very steep one boulders (bed_cobbles and bed_boulders in walk_rules.csv)."

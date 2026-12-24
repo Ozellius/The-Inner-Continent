@@ -202,6 +202,12 @@
       "id": "ID", "id_pattern": "^[a-z_]+$",
       "columns": ["ID", "Value", "Meaning"]
     },
+    "river_beds": {
+      "source": "data/source/move/river_beds.csv", "out": "move/river_beds.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Factor", "Grounds"],
+      "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
+    },
     "tree_heights": {
       "source": "data/source/sky/tree_heights.csv", "out": "sky/tree_heights.json",
       "id": "ID", "id_pattern": "^T[0-9]{2}$",
@@ -221,7 +227,7 @@
     "weather": {
       "source": "data/source/sky/weather.csv", "out": "sky/weather.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
-      "columns": ["ID", "Name", "Light left", "Sun shadows", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Veil beyond it", "Veil over known ground"]
+      "columns": ["ID", "Name", "Light left", "Sun shadows", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Veil beyond it", "Veil over known ground", "River flow"]
     },
     "ground_calendar": {
       "source": "data/source/world/ground_calendar.csv", "out": "world/ground_calendar.json",

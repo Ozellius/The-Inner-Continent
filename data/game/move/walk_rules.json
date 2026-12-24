@@ -55,24 +55,144 @@
   "meaning": "The same for one metre down."
  },
  {
-  "id": "ford_effort",
+  "id": "wade_deep",
+  "value": 1,
+  "meaning": "Water this deep cannot be waded, m (decided)."
+ },
+ {
+  "id": "wade_push",
+  "value": 1,
+  "meaning": "Nor where depth times current reaches this, m2/s (decided)."
+ },
+ {
+  "id": "torrent_slope",
+  "value": 0.05,
+  "meaning": "A stream this steep is a torrent where it is deeper than torrent_deep: it cannot be waded (decided)."
+ },
+ {
+  "id": "torrent_deep",
+  "value": 0.4,
+  "meaning": "See torrent_slope, m (decided)."
+ },
+ {
+  "id": "wade_fast",
   "value": 1.5,
-  "meaning": "Effort of wading, against dry ground."
+  "meaning": "Speed of an easy crossing, km/h (decided)."
  },
  {
-  "id": "ford_speed",
-  "value": 0.5,
-  "meaning": "Speed of wading, against dry ground."
- },
- {
-  "id": "ford_cost",
-  "value": 80,
-  "meaning": "Metres of easy walking that each crossing of a stream costs, until the river rules are built."
+  "id": "wade_slow",
+  "value": 0.3,
+  "meaning": "Speed of a crossing at the limit, km/h (decided)."
  },
  {
   "id": "ford_minutes",
   "value": 5,
-  "meaning": "Minutes that each crossing takes (boots, load), until the river rules are built."
+  "meaning": "Minutes to get ready for a crossing and set off again (boots, load; a few minutes: decided)."
+ },
+ {
+  "id": "ford_cost",
+  "value": 80,
+  "meaning": "Metres of easy walking that a crossing costs at the limit, besides its width; a quarter of it when easy."
+ },
+ {
+  "id": "ford_effort",
+  "value": 1.5,
+  "meaning": "Effort of a metre in the water, against dry ground (decided)."
+ },
+ {
+  "id": "wade_push_share",
+  "value": 0.8,
+  "meaning": "Share of the difficulty that comes from depth times current; the rest from the width."
+ },
+ {
+  "id": "wade_wide",
+  "value": 30,
+  "meaning": "A river this wide counts in full for the difficulty, m."
+ },
+ {
+  "id": "step_over",
+  "value": 1.5,
+  "meaning": "A brook up to this wide, m, and not deeper than step_deep is stepped over: nothing to wade."
+ },
+ {
+  "id": "step_deep",
+  "value": 0.3,
+  "meaning": "See step_over, m."
+ },
+ {
+  "id": "brook_width",
+  "value": 3,
+  "meaning": "Width of a stream the map gives none, m."
+ },
+ {
+  "id": "bed_cobbles",
+  "value": 0.02,
+  "meaning": "A stream at least this steep has a bed of cobbles or harder (fall over run)."
+ },
+ {
+  "id": "bed_boulders",
+  "value": 0.06,
+  "meaning": "A stream at least this steep has a bed of boulders or harder."
+ },
+ {
+  "id": "river_deepest",
+  "value": 1.5,
+  "meaning": "Depth of the deep part of a stream, against its mean depth."
+ },
+ {
+  "id": "river_widens",
+  "value": 0.26,
+  "meaning": "How a stream widens with its flow (power)."
+ },
+ {
+  "id": "seasonal_dry",
+  "value": 0.5,
+  "meaning": "Seasonal streams are dry once the flow falls to this share of its yearly mean."
+ },
+ {
+  "id": "glacier_swing",
+  "value": 0.4,
+  "meaning": "How far the flow below a glacier swings each day around its mean, in warm weather."
+ },
+ {
+  "id": "glacier_peak",
+  "value": 17,
+  "meaning": "Hour of the day when it is highest."
+ },
+ {
+  "id": "glacier_warm",
+  "value": 8,
+  "meaning": "Mean air of the day (deg C) from which it swings in full."
+ },
+ {
+  "id": "snow_free",
+  "value": 10,
+  "meaning": "Snow up to this deep does not slow the walk, cm (decided)."
+ },
+ {
+  "id": "snow_deep",
+  "value": 60,
+  "meaning": "Snow this deep slows it the most, cm (decided)."
+ },
+ {
+  "id": "snow_slowest",
+  "value": 0.4,
+  "meaning": "Speed in deep snow, against bare ground (decided)."
+ },
+ {
+  "id": "night_from",
+  "value": 0.2,
+  "meaning": "The walk slows once the light falls below this (0 black, 1 full day): dusk."
+ },
+ {
+  "id": "night_stars",
+  "value": 0.4,
+  "meaning": "Speed off the paths under the stars without a lamp (decided)."
+ },
+ {
+  "id": "night_lamp",
+  "value": 0.6,
+  "meaning": "Slowest speed off the paths with a headlamp (decided)."
  },
  {
   "id": "slowest",

@@ -8,8 +8,13 @@
 //! gorges without banks stop it. Hard ground that can be crossed (forest, fords, scrub) is not
 //! avoided: going round it, leg by leg, is the player's skill. What the explorer does not know
 //! counts as average ground, neither a short cut nor a wall.
+//!
+//! The moment counts too (`Now`): streams are waded by the rules of `ford`, lakes and rivers are
+//! crossed on thick ice, snow and darkness slow the walk (user, 24 Dec, TRANSMISSION 548).
 
+use crate::ford::{Ford, State, is_stream};
 use crate::mapdraw::Cover;
+use crate::worldgen::cover::G_SNOW;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -17,7 +22,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::path::Path;
 
 /// Side of a cell, m.
-const CELL: f64 = 20.0;
+pub(crate) const CELL: f64 = 20.0;
 /// The sixteen moves of a step: cells across and down.
 const DIRS: [(i32, i32); 16] = [
     (1, 0),
@@ -52,6 +57,9 @@ pub struct Rules {
     weight: Vec<f64>,
     /// How much a full cover of each kind of plants slows.
     plants: Vec<f64>,
+    /// The bed each ground gives a stream (its number in `beds`), and the factor of each bed.
+    grounds: Vec<usize>,
+    beds: Vec<(String, f64)>,
     /// The numbers the search reads at every step.
     often: Often,
 }
@@ -66,8 +74,9 @@ struct Often {
     walked: f64,
     corridor: f64,
     slowest: f64,
-    ford_effort: f64,
-    ford_speed: f64,
+    snow_free: f64,
+    snow_deep: f64,
+    snow_slowest: f64,
 }
 
 impl Rules {
@@ -100,11 +109,32 @@ impl Rules {
             walked: n("walked_cost")?,
             corridor: n("corridor")?,
             slowest: n("slowest")?,
-            ford_effort: n("ford_effort")?,
-            ford_speed: n("ford_speed")?,
+            snow_free: n("snow_free")?,
+            snow_deep: n("snow_deep")?,
+            snow_slowest: n("snow_slowest")?,
         };
+        let rows = table(root, "move/river_beds.json")?;
+        let listed = |v: &Value| v["grounds"].as_str().unwrap_or("").to_string();
+        let grounds = table(root, "world/ground_types.json")?
+            .iter()
+            .map(|g| {
+                let id = g["id"].as_str().unwrap_or("");
+                let has = |v: &Value| listed(v).split(';').any(|s| s.trim() == id);
+                let at = rows.iter().position(has);
+                at.ok_or_else(|| format!("river_beds.csv: no bed for {id}"))
+            })
+            .collect::<Result<_, _>>()?;
+        let beds = rows
+            .iter()
+            .map(|v| {
+                let id = v["id"].as_str().unwrap_or("").to_string();
+                Ok((id, v["factor"].as_f64().ok_or("river_beds: no factor")?))
+            })
+            .collect::<Result<_, String>>()?;
         Ok(Rules {
             often,
+            grounds,
+            beds,
             walk,
             weight: col("world/ground_types.json", "mobility_weight")?,
             plants: col("world/vegetation_types.json", "movement")?,
@@ -116,6 +146,57 @@ impl Rules {
             .walk
             .get(id)
             .unwrap_or_else(|| panic!("walk_rules.csv has no {id}"))
+    }
+    /// How much harder the bed makes a crossing: by the ground of the bank, a steep stream having
+    /// at least cobbles, a very steep one boulders.
+    pub fn bed(&self, ground: u8, slope: f64) -> f64 {
+        let of = |id: &str| self.beds.iter().find(|b| b.0 == id).map_or(1.0, |b| b.1);
+        let own = self.beds[self.grounds[usize::from(ground)]].1;
+        own.max(if slope >= self.get("bed_boulders") {
+            of("boulders")
+        } else if slope >= self.get("bed_cobbles") {
+            of("cobbles")
+        } else {
+            1.0
+        })
+    }
+    /// Share of the speed the light leaves off the paths (NL7): all of it down to dusk, less and
+    /// less down to the stars; a headlamp keeps it from falling as low.
+    pub fn night(&self, light: f64, stars: f64, lamp: bool) -> f64 {
+        let (from, low) = (self.get("night_from"), self.get("night_stars"));
+        let t = ((light.max(1e-6) / stars).ln() / (from / stars).ln()).clamp(0.0, 1.0);
+        let own = low + (1.0 - low) * t;
+        if lamp {
+            own.max(self.get("night_lamp"))
+        } else {
+            own
+        }
+    }
+}
+
+/// What the walker meets at the moment they set off, cell by cell.
+pub struct Now {
+    /// The share of each cell drawn as a cliff (`mapdraw::cliffs`).
+    pub cliffs: Vec<u8>,
+    /// Snow, and the ice a lake carries there, cm.
+    pub snow: Vec<f32>,
+    pub ice: Vec<f32>,
+    pub fords: Vec<Option<Ford>>,
+    /// Share of the speed the light leaves through the day, in even steps from midnight to
+    /// midnight: in the open, in the woods.
+    pub pace: Vec<[f64; 2]>,
+    pub hour: f64,
+    /// Ice that carries a walker, and lake ice from which the rivers are frozen too, cm.
+    pub ice_walk: f64,
+    pub river_ice: f64,
+}
+
+impl Now {
+    fn pace(&self, hour: f64, wood: bool) -> f64 {
+        let at = hour.rem_euclid(24.0) / 24.0 * (self.pace.len() - 1) as f64;
+        let i = (at as usize).min(self.pace.len() - 2);
+        let of = |i: usize| self.pace[i][usize::from(wood)];
+        of(i) + (of(i + 1) - of(i)) * (at - i as f64)
     }
 }
 
@@ -151,8 +232,8 @@ pub struct Point {
     pub hours: f64,
     /// Metres of easy walking.
     pub effort: f64,
-    /// Whether the step to here is a ford, and whether its ground is known.
-    pub ford: bool,
+    /// The stream waded on the step to here, and whether its ground is known.
+    pub ford: Option<Ford>,
     pub known: bool,
 }
 
@@ -163,6 +244,10 @@ pub enum Stop {
     Cliff,
     Water,
     Gorge,
+    /// A river too deep or too strong to wade.
+    River,
+    /// Ice too thin to carry a walker.
+    Ice,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -193,6 +278,8 @@ struct Ground<'a> {
     cv: &'a Cover,
     r: &'a Rules,
     n: usize,
+    /// Share of the speed the snow leaves.
+    snow: Vec<f64>,
     /// What stops a walker at each cell, once known.
     wall: Vec<Option<Stop>>,
     ford: Vec<bool>,
@@ -204,10 +291,9 @@ struct Ground<'a> {
 }
 
 impl<'a> Ground<'a> {
-    /// `cliffs`: the share of each cell drawn as a cliff (`mapdraw::cliffs`).
     fn new(
         cv: &'a Cover,
-        cliffs: &[u8],
+        now: &Now,
         r: &'a Rules,
         known: Option<&'a [u8]>,
         base: f64,
@@ -225,7 +311,19 @@ impl<'a> Ground<'a> {
             )
         };
         let still = |k: usize| matches!(cv.w[k], 3 | 4 | 6 | 7);
-        let ford: Vec<bool> = cv.w.iter().map(|&w| matches!(w, 1 | 2 | 5)).collect();
+        // (a frozen stream is walked over like ground)
+        let ford: Vec<bool> = (0..n * n)
+            .map(|k| is_stream(cv.w[k]) && f64::from(now.ice[k]) < now.river_ice)
+            .collect();
+        let o = &r.often;
+        let snow = now
+            .snow
+            .iter()
+            .map(|&cm| {
+                let t = (f64::from(cm) - o.snow_free) / (o.snow_deep - o.snow_free);
+                1.0 - (1.0 - o.snow_slowest) * t.clamp(0.0, 1.0)
+            })
+            .collect();
         let steep: Vec<f64> = (0..n * n)
             .map(|k| {
                 let g = grad(k);
@@ -233,7 +331,8 @@ impl<'a> Ground<'a> {
             })
             .collect();
         // only the cliffs the map draws are walls, however steep the other ground (user, 24 Dec)
-        let rock: Vec<bool> = cliffs
+        let rock: Vec<bool> = now
+            .cliffs
             .iter()
             .map(|&c| f64::from(c) >= r.often.cliff * 255.0)
             .collect();
@@ -248,10 +347,18 @@ impl<'a> Ground<'a> {
         // needed; else the bank, and the water beside it, are a gorge
         let mut wall: Vec<Option<Stop>> = (0..n * n)
             .map(|k| {
-                if still(k) {
-                    Some(Stop::Water)
+                // (the sea's own ice is not worked out: it stays water)
+                let ice = if cv.w[k] == 4 {
+                    0.0
+                } else {
+                    f64::from(now.ice[k])
+                };
+                if still(k) && ice < now.ice_walk {
+                    Some(if ice >= 1.0 { Stop::Ice } else { Stop::Water })
                 } else if rock[k] {
                     Some(Stop::Cliff)
+                } else if ford[k] && now.fords[k].is_some_and(|f| f.state == State::Blocked) {
+                    Some(Stop::River)
                 } else {
                     None
                 }
@@ -291,6 +398,7 @@ impl<'a> Ground<'a> {
             .collect();
         let mut g = Ground {
             cv,
+            snow,
             r,
             n,
             wall,
@@ -343,19 +451,25 @@ impl<'a> Ground<'a> {
     /// Effort and hours of one metre walked onto a cell, at a slope.
     fn metre(&self, k: usize, s: f64, base: f64) -> (f64, f64) {
         let r = self.r;
-        let w = self.r.weight[usize::from(self.cv.g[k])];
-        let w = if w > 0.0 { w } else { 1.0 };
+        let w = self.weight(k);
         let v = 1.0 + r.plants[usize::from(self.cv.v[k])] * f64::from(self.cv.vd[k]) / 255.0;
         let climb = if s > 0.0 { r.often.up } else { r.often.down };
-        let (fe, fs) = if self.ford[k] {
-            (r.often.ford_effort, r.often.ford_speed)
-        } else {
-            (1.0, 1.0)
-        };
-        let effort = self.slope_effort(s) * v / w * fe + climb * s.abs();
+        let effort = self.slope_effort(s) * v / w + climb * s.abs();
         // Tobler's hiking function, fastest on a gentle way down, brought to `base` on the flat
-        let kmh = base * (-3.5 * ((s + 0.05).abs() - 0.05)).exp() / v * w * fs;
+        let kmh = base * (-3.5 * ((s + 0.05).abs() - 0.05)).exp() / v * w;
         (effort, 1.0 / 1000.0 / kmh.max(r.often.slowest))
+    }
+
+    /// Share of the speed the ground of a cell leaves, under its snow; the ice of a lake is as
+    /// slow as snow and ice on land. The bank of a stream is easy ground.
+    fn weight(&self, k: usize) -> f64 {
+        let g = if matches!(self.cv.w[k], 3 | 6 | 7) {
+            G_SNOW
+        } else {
+            self.cv.g[k]
+        };
+        let w = self.r.weight[usize::from(g)];
+        (if w > 0.0 { w } else { 1.0 }) * self.snow[k]
     }
 
     fn slope_effort(&self, s: f64) -> f64 {
@@ -372,6 +486,31 @@ impl<'a> Ground<'a> {
     fn cell(&self, p: [f64; 2]) -> usize {
         let c = |v: f64| v.floor().clamp(0.0, self.n as f64 - 1.0) as usize;
         c(p[1]) * self.n + c(p[0])
+    }
+
+    /// The cells a step passes over, without the one it leaves; a step across a corner between
+    /// two cells of water passes over one of them.
+    fn passed(&self, p: [f64; 2], q: [f64; 2]) -> Vec<usize> {
+        let parts = ((q[0] - p[0]).hypot(q[1] - p[1]) * 8.0).ceil().max(1.0);
+        let mut last = self.cell(p);
+        let mut out = Vec::new();
+        for i in 1..=parts as usize {
+            let t = i as f64 / parts;
+            let k = self.cell([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+            if k == last {
+                continue;
+            }
+            let (a, b) = (
+                last / self.n * self.n + k % self.n,
+                k / self.n * self.n + last % self.n,
+            );
+            if a != k && b != k && self.ford[a] && self.ford[b] {
+                out.push(a);
+            }
+            out.push(k);
+            last = k;
+        }
+        out
     }
 
     fn middle(&self, k: usize) -> [f64; 2] {
@@ -507,8 +646,8 @@ impl Search<'_> {
             let climb = if up > 0.0 { r.often.up } else { r.often.down };
             let mut c = far * own + climb * up.abs() / CELL;
             // very hard ground is avoided like steep ground; forest, scrub and fords are not
-            let w = r.weight[usize::from(g.cv.g[q])];
-            if w > 0.0 && w < r.often.avoid {
+            let w = g.weight(q);
+            if w < r.often.avoid {
                 c /= w;
             }
             c
@@ -727,17 +866,23 @@ fn ease(g: &Ground, cells: &[usize], a: [f64; 2], b: [f64; 2]) -> Vec<[f64; 2]> 
 }
 
 /// The way through the points asked for, over the ground known (`known`: above 0 where it is;
-/// none: all of it). `cliffs`: the share of each cell drawn as a cliff (`mapdraw::cliffs`).
+/// none: all of it), at the moment `now`.
 pub fn way(
     cv: &Cover,
-    cliffs: &[u8],
+    now: &Now,
     r: &Rules,
     known: Option<&[u8]>,
     ask: &Ask,
 ) -> Result<Way, String> {
     let n = cv.n;
-    if cliffs.len() != n * n {
-        return Err("the cliffs are of another map".into());
+    let size = [
+        now.cliffs.len(),
+        now.snow.len(),
+        now.ice.len(),
+        now.fords.len(),
+    ];
+    if size != [n * n; 4] || now.pace.len() < 2 {
+        return Err("the snow, the ice or the rivers are of another map".into());
     }
     if known.is_some_and(|k| k.len() != n * n) {
         return Err("the known ground is of another map".into());
@@ -753,7 +898,7 @@ pub fn way(
         return Err("a point of the way is outside the map".into());
     }
     let base = r.get(if ask.rig { "speed_rig" } else { "speed_free" });
-    let g = Ground::new(cv, cliffs, r, known, base);
+    let g = Ground::new(cv, now, r, known, base);
     let mut here = cells(ask.at);
     let mut from = cells(ask.from);
     let start = Point {
@@ -763,7 +908,7 @@ pub fn way(
         m: 0.0,
         hours: 0.0,
         effort: 0.0,
-        ford: false,
+        ford: None,
         known: true,
     };
     let mut out = Way {
@@ -776,7 +921,12 @@ pub fn way(
         plan: Vec::new(),
         sure: 0.0,
     };
-    let mut wet = g.ford[g.cell(here)];
+    // the stream one is in, and the point where its crossing is counted (none for one stepped
+    // over, or the water one already stands in)
+    let mut wet: Option<(Option<usize>, f64)> = None;
+    if g.ford[g.cell(here)] {
+        wet = Some((None, f64::INFINITY));
+    }
     for (i, &to) in ask.to.iter().enumerate() {
         let to = cells(to);
         let l = leg(&g, ask, from, here, to, i == 0);
@@ -805,19 +955,65 @@ pub fn way(
             // (unknown ground: no height is given away, the last one known goes on)
             let z = if known { g.height(q) } else { last.z };
             let (mut e, mut h) = (g.mean[1] * m, g.mean[2] * m);
-            let mut ford = false;
+            let mut ford = None;
+            let wood = known && crate::testmap::wooded(cv.v[k]);
             if known {
                 let (a, b) = g.metre(k, (z - last.z) / m, base);
                 (e, h) = (a * m, b * m);
                 out.up += (z - last.z).max(0.0);
                 out.down += (last.z - z).max(0.0);
-                ford = g.ford[k];
-                if ford && !wet {
-                    e += r.get("ford_cost");
-                    h += r.get("ford_minutes") / 60.0;
-                    out.fords += 1;
+            }
+            // the dark slows every step, known or not
+            h /= now.pace(now.hour + last.hours, wood);
+            if known {
+                // into the water: the whole crossing is counted here; where a brook runs into a
+                // river, the hardest of the two counts
+                let cost = |f: &Ford| {
+                    r.get("ford_cost") * (0.25 + 0.75 * f.difficulty)
+                        + r.get("ford_effort") * f.width
+                };
+                for c in g.passed(p, q) {
+                    if !g.ford[c] {
+                        wet = None;
+                        continue;
+                    }
+                    let (at, most) = wet.unwrap_or((None, 0.0));
+                    wet = Some((at, most));
+                    let wade = now.fords[c].filter(|f| f.state != State::Over);
+                    let Some(f) = wade.filter(|f| f.minutes > most) else {
+                        continue;
+                    };
+                    // (counted already on this step, or on one before)
+                    let mut old = None;
+                    if let Some(i) = at {
+                        old = if i == out.points.len() {
+                            ford.take()
+                        } else {
+                            out.points[i].ford.take()
+                        };
+                    }
+                    if let Some(o) = &old {
+                        e -= cost(o);
+                        h -= o.minutes / 60.0;
+                    } else {
+                        out.fords += 1;
+                    }
+                    e += cost(&f);
+                    h += f.minutes / 60.0;
+                    wet = Some((Some(out.points.len()), f.minutes));
+                    // (two streams on one step show as one crossing, the harder, with both times)
+                    ford = Some(match ford.take() {
+                        Some(o) => {
+                            out.fords -= 1;
+                            let hard = if o.difficulty > f.difficulty { o } else { f };
+                            Ford {
+                                minutes: o.minutes + f.minutes,
+                                ..hard
+                            }
+                        }
+                        None => f,
+                    });
                 }
-                wet = ford;
             }
             out.points.push(Point {
                 x: cv.x0 + q[0] * CELL / 1000.0,
@@ -864,6 +1060,7 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sandbox/testmap");
         let mut cv = Cover::read(&dir, None).unwrap().crop(0, 0, N);
         (cv.x0, cv.y0, cv.cl) = (0.0, 0.0, None);
+        cv.rivers.clear();
         for v in [&mut cv.w, &mut cv.g, &mut cv.v, &mut cv.vd] {
             v.fill(0);
         }
@@ -884,8 +1081,29 @@ mod tests {
             heading: None,
         }
     }
+    /// A summer day at noon, the rivers at their mean flow.
+    fn plain(cv: &Cover, r: &Rules) -> Now {
+        let size = cv.n * cv.n;
+        let mean = crate::ford::Flow {
+            season: 1.0,
+            glacier: 1.0,
+        };
+        Now {
+            cliffs: cliffs(cv),
+            snow: vec![0.0; size],
+            ice: vec![0.0; size],
+            fords: crate::ford::reaches(cv, r)
+                .iter()
+                .map(|v| v.as_ref().map(|v| crate::ford::ford(r, v, mean)))
+                .collect(),
+            pace: vec![[1.0; 2]; 25],
+            hour: 12.0,
+            ice_walk: 10.0,
+            river_ice: 18.0,
+        }
+    }
     fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way, String> {
-        super::way(cv, &cliffs(cv), r, known, ask)
+        super::way(cv, &plain(cv, r), r, known, ask)
     }
     fn end(w: &Way) -> &Point {
         w.points.last().unwrap()
@@ -1000,6 +1218,92 @@ mod tests {
         assert!(w.stop.is_some());
     }
 
+    #[test]
+    fn snow_and_night_slow_the_walk() {
+        let (cv, r) = (land(|_, _| 500.0), rules());
+        let a = ask(&[[3.41, 2.01]]);
+        let hours = |f: &dyn Fn(&mut Now)| {
+            let mut now = plain(&cv, &r);
+            f(&mut now);
+            end(&super::way(&cv, &now, &r, None, &a).unwrap()).hours
+        };
+        let bare = hours(&|_| ());
+        let under = |cm: f32| bare / hours(&|n| n.snow.fill(cm));
+        assert!((under(10.0) - 1.0).abs() < 1e-6);
+        assert!((under(35.0) - 0.7).abs() < 0.02, "{}", under(35.0));
+        assert!((under(60.0) - 0.4).abs() < 0.02 && (under(200.0) - 0.4).abs() < 0.02);
+        // the share of the speed by light: day, full moon, stars, black; with a lamp
+        let l = |v: f64, lamp: bool| r.night(v, 0.02, lamp);
+        assert!(l(1.0, false) == 1.0 && l(0.2, false) == 1.0);
+        assert!(l(0.1, false) > 0.7 && l(0.1, false) < 0.9);
+        assert!((l(0.02, false) - 0.4).abs() < 1e-9 && (l(0.001, false) - 0.4).abs() < 1e-9);
+        assert!((l(0.02, true) - 0.6).abs() < 1e-9 && l(0.1, true) == l(0.1, false));
+        // night falls on the way: an hour of daylight at noon, the dark after 13:00
+        let dusk = hours(&|n| {
+            n.pace[13..].fill([0.5; 2]);
+            n.hour = 12.75;
+        });
+        assert!(dusk > 1.2 * bare && dusk < 2.0 * bare, "{dusk} {bare}");
+    }
+
+    #[test]
+    fn ice_carries_once_it_is_thick_and_a_flood_stops_the_walk() {
+        let (mut cv, r) = (land(|_, _| 500.0), rules());
+        let to = ask(&[[3.41, 2.01]]);
+        let go = |cv: &Cover, f: &dyn Fn(&mut Now)| {
+            let mut now = plain(cv, &r);
+            f(&mut now);
+            super::way(cv, &now, &r, None, &to).unwrap()
+        };
+        // a lake across the whole land
+        let across = |cv: &mut Cover, w: u8, i: usize| {
+            for j in 0..N {
+                cv.w[j * N + i] = w;
+                cv.w[j * N + i + 1] = w;
+            }
+        };
+        across(&mut cv, 3, 90);
+        assert_eq!(go(&cv, &|_| ()).stop, Some(Stop::Water));
+        assert_eq!(go(&cv, &|n| n.ice.fill(6.0)).stop, Some(Stop::Ice));
+        assert_eq!(go(&cv, &|n| n.ice.fill(12.0)).stop, None);
+        // a river one cell wide is never stepped across unseen, straight or slanting
+        for slant in [0, 1] {
+            let mut thin = land(|_, _| 500.0);
+            for j in 0..N {
+                let i = 50 + slant * (j / 2);
+                thin.w[j * N + i.min(N - 1)] = 2;
+            }
+            assert_eq!(go(&thin, &|_| ()).fords, 1, "slant {slant}");
+        }
+        // a brook beside a river does not hide it
+        let mut both = land(|_, _| 500.0);
+        across(&mut both, 1, 88);
+        across(&mut both, 2, 90);
+        let w = go(&both, &|n| {
+            for (k, f) in n.fords.iter_mut().enumerate() {
+                if let Some(f) = f.as_mut().filter(|_| k % N < 90) {
+                    (f.state, f.minutes) = (State::Over, 0.0);
+                }
+            }
+        });
+        assert_eq!(w.fords, 1);
+        // a river: waded, too strong in flood, walked over once it is frozen
+        across(&mut cv, 2, 90);
+        let w = go(&cv, &|_| ());
+        let f = w.points.iter().find_map(|p| p.ford).unwrap();
+        assert!(w.stop.is_none() && w.fords == 1 && f.minutes > 5.0);
+        let flood = |n: &mut Now| {
+            let blocked = |f: &mut Ford| f.state = State::Blocked;
+            n.fords.iter_mut().flatten().for_each(blocked);
+        };
+        assert_eq!(go(&cv, &flood).stop, Some(Stop::River));
+        let frozen = go(&cv, &|n| {
+            flood(n);
+            n.ice.fill(20.0);
+        });
+        assert!(frozen.stop.is_none() && frozen.fords == 0);
+    }
+
     /// Asking again on the way: the plan stays the same while nothing new is known, and changes
     /// once a lake shows across it.
     #[test]
@@ -1048,7 +1352,8 @@ mod tests {
         };
         let w = go([77.19, 84.71], [78.9, 84.2]);
         assert!(end(&w).m > 200.0 && end(&w).hours > end(&w).m / 8000.0);
-        let g = Ground::new(&cv, &cliffs(&cv), &r, None, 6.0);
+        let now = plain(&cv, &r);
+        let g = Ground::new(&cv, &now, &r, None, 6.0);
         for p in &w.points {
             let k = g.cell([(p.x - cv.x0) * 50.0, (p.y - cv.y0) * 50.0]);
             assert!(g.wall[k].is_none(), "{p:?}");

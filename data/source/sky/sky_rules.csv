@@ -35,3 +35,8 @@ shelter_line,7,"Ground that rises upwind above a line this steep gives shelter f
 trees_at_line,0.4,"Height of the trees at the tree line, against the usual height of their kind."
 trees_full,3,"Trees reach their full height from this many degrees above the tree line up (°C)."
 trees_on_bog,0.35,"Height of the trees on a bog, against the usual height of their kind."
+flow_quick,0.4,"Share of the rain and melt that reaches the rivers fast; the rest seeps through the ground."
+flow_quick_days,3,"Days the fast share takes."
+flow_slow_days,45,"Days the slow share takes."
+flow_least,0.2,"Lowest flow of the rivers in a dry season, against the yearly mean (decided)."
+flow_most,3,"Highest flow the season alone gives; storms come on top."

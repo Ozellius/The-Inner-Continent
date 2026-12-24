@@ -458,6 +458,26 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   check("the walk ends at the cliff", (await until(`!(${walking})`, 25)) && /cliff/.test(await note()));
   await key("Escape");
   check("Esc closes the box", (await js(box)) === false);
+  // the same way across a river at other moments: summer, a storm, deep winter, the night
+  await js("[...document.querySelectorAll('.live button')].find((b) => b.textContent.trim() === 'Back to the start').click()");
+  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [78.4, 85.0] }))");
+  const at = async (day: number, h: number, weather: string) => {
+    await js(`(() => { const [d, h] = document.querySelectorAll('.live input[type=range]');
+      for (const [e, v] of [[d, ${day}], [h, ${h}]]) { e.value = v; e.dispatchEvent(new Event('input')); }
+      document.querySelector('[data-weather=${weather}]').click(); })()`);
+    await pause(1500);
+    const m = /(?:(\d+) h )?(\d+)/.exec(await fact("time"));
+    return { min: 60 * Number(m?.[1] ?? 0) + Number(m?.[2] ?? 0), fords: await fact("fords"), note: await note() };
+  };
+  const [summer, storm, winter] = [await at(196, 10, "clear"), await at(196, 10, "storm"), await at(15, 12, "clear")];
+  check("a river is waded, and its time told", /^1 · \d+ min$/.test(summer.fords), summer.fords);
+  check("in flood it stops the walk", /river/.test(storm.note), storm.note);
+  check("in winter it is walked over, slowly in the snow", winter.fords === "" && !winter.note && winter.min > 1.4 * summer.min, `${winter.min} min for ${summer.min}`);
+  const lit = await at(196, 23, "clear");
+  await js("[...document.querySelectorAll('.live button')].find((b) => b.textContent === 'Lamp').click()");
+  const dark = await at(196, 23, "clear");
+  check("the night slows the walk, more without the lamp", lit.min > 1.2 * summer.min && dark.min > 1.2 * lit.min, `${lit.min} min, then ${dark.min}`);
+  await key("Escape");
   console.log(bad ? `movement check: FAILED, ${bad}` : "movement check: all passed");
   return bad ? 1 : 0;
 }

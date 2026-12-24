@@ -178,5 +178,30 @@
   "id": "trees_on_bog",
   "value": 0.35,
   "meaning": "Height of the trees on a bog, against the usual height of their kind."
+ },
+ {
+  "id": "flow_quick",
+  "value": 0.4,
+  "meaning": "Share of the rain and melt that reaches the rivers fast; the rest seeps through the ground."
+ },
+ {
+  "id": "flow_quick_days",
+  "value": 3,
+  "meaning": "Days the fast share takes."
+ },
+ {
+  "id": "flow_slow_days",
+  "value": 45,
+  "meaning": "Days the slow share takes."
+ },
+ {
+  "id": "flow_least",
+  "value": 0.2,
+  "meaning": "Lowest flow of the rivers in a dry season, against the yearly mean (decided)."
+ },
+ {
+  "id": "flow_most",
+  "value": 3,
+  "meaning": "Highest flow the season alone gives; storms come on top."
  }
 ]

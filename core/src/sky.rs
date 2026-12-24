@@ -31,6 +31,8 @@ pub struct Weather {
     pub veil: f64,
     /// the same over ground the explorer has already seen, on their own map
     pub veil_known: f64,
+    /// what it does to the flow of the rivers, times that of the season
+    pub flow: f64,
 }
 
 pub struct Sky {
@@ -114,6 +116,8 @@ pub struct Year {
     pub snow: Vec<u8>,
     /// The ice a lake would carry there, cm.
     pub ice: Vec<u8>,
+    /// The flow of the rivers each day, against its mean of the year.
+    pub flow: Vec<f32>,
 }
 
 /// Side of a cell of `Year`, m.
@@ -130,6 +134,8 @@ pub struct Ground<'a> {
     pub e: &'a [f32],
     pub mean: &'a [f64],
     pub forest: &'a [bool],
+    /// Glacier: its ice goes on melting once the snow is gone.
+    pub glacier: &'a [bool],
 }
 
 impl Sky {
@@ -168,6 +174,7 @@ impl Sky {
                 ranges: ranges(&v)?,
                 veil: num(&v, "veil_beyond_it")?,
                 veil_known: num(&v, "veil_over_known_ground")?,
+                flow: num(&v, "river_flow")?,
             });
         }
         if lats.len() < 2 || sights.is_empty() || weathers.is_empty() {
@@ -463,17 +470,25 @@ impl Sky {
             // from the bare day, twice round for the ice (the high lakes keep theirs); the snow
             // of a year starts from nothing there: what is older is the map's own firn
             let mut depth = vec![0.0f64; DAYS];
+            // the rain and the melt of each day, mm
+            let mut runs = vec![0f32; DAYS];
+            let glacier = g.glacier[k];
             for step in 0..2 * DAYS {
                 let d = (bare + step) % DAYS;
                 if d == bare {
                     water = 0.0;
                 }
                 let t = days[d].0 + mean;
+                let mut run = 0.0;
                 if t < r("snow_below") {
                     water += days[d].1 * gain;
+                } else {
+                    run += days[d].1;
                 }
                 if t > 0.0 {
-                    water = (water - melts[d / SUN_DAYS] * t).max(0.0);
+                    let melt = melts[d / SUN_DAYS] * t;
+                    run += if glacier { melt } else { melt.min(water) };
+                    water = (water - melt).max(0.0);
                     ice = (ice - r("ice_melt") * t).max(0.0);
                     frost = (ice / r("ice_growth")).powi(2);
                 } else {
@@ -481,6 +496,7 @@ impl Sky {
                     ice = r("ice_growth") * frost.sqrt();
                 }
                 depth[d] = water;
+                runs[d] = run as f32;
                 out[DAYS + d] = ice.round().min(255.0) as u8;
             }
             // what the summer would not melt thins away before the bare day comes again
@@ -494,20 +510,64 @@ impl Sky {
                 let cm = (w - left * thaw).max(0.0) / (10.0 * r("snow_density"));
                 out[d] = (10.0 * cm.sqrt()).round().min(255.0) as u8;
             }
-            out
+            // (one cell in four is enough for the mean of the map)
+            (
+                out,
+                if i % 4 == 0 && j % 4 == 0 {
+                    runs
+                } else {
+                    Vec::new()
+                },
+            )
         });
         let mut y = Year {
             n,
             snow: vec![0; DAYS * n * n],
             ice: vec![0; DAYS * n * n],
+            flow: self.flow(series.iter().map(|s| &s.1[..])),
         };
-        for (q, s) in series.iter().enumerate() {
+        for (q, (s, _)) in series.iter().enumerate() {
             for d in 0..DAYS {
                 y.snow[d * n * n + q] = s[d];
                 y.ice[d * n * n + q] = s[DAYS + d];
             }
         }
         y
+    }
+}
+
+impl Sky {
+    /// The flow of the rivers each day against its mean of the year, from the water (rain and
+    /// melt, mm) that leaves each place each day: a part runs off fast, the rest seeps.
+    fn flow<'a>(&self, places: impl Iterator<Item = &'a [f32]>) -> Vec<f32> {
+        let r = |id: &str| self.rule(id);
+        let mut all = vec![0.0f64; DAYS];
+        for p in places {
+            for (a, v) in all.iter_mut().zip(p) {
+                *a += f64::from(*v);
+            }
+        }
+        let stores = [
+            (r("flow_quick"), r("flow_quick_days")),
+            (1.0 - r("flow_quick"), r("flow_slow_days")),
+        ];
+        let mut flow = vec![0.0f64; DAYS];
+        for (share, days) in stores {
+            // (three times round the year: the stores forget how they started)
+            let mut held = 0.0;
+            for d in 0..3 * DAYS {
+                held += share * all[d % DAYS];
+                let out = held / days;
+                held -= out;
+                if d >= 2 * DAYS {
+                    flow[d - 2 * DAYS] += out;
+                }
+            }
+        }
+        let mean = flow.iter().sum::<f64>() / DAYS as f64;
+        flow.iter()
+            .map(|v| (v / mean.max(1e-9)).clamp(r("flow_least"), r("flow_most")) as f32)
+            .collect()
     }
 }
 
@@ -649,6 +709,7 @@ mod tests {
                     e: &e,
                     mean: &mean,
                     forest: &forest,
+                    glacier: &vec![false; forest.len()],
                 },
             );
             (0..DAYS)
@@ -684,6 +745,7 @@ mod tests {
                 e: &e,
                 mean: &mean,
                 forest: &forest,
+                glacier: &vec![false; forest.len()],
             },
         );
         let days = |i: usize| {

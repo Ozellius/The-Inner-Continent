@@ -161,12 +161,15 @@ fn warmth(cv: &Cover) -> Result<Vec<f64>, String> {
 
 /// Writes the snow and the lake ice of every day of the year (`sky::Year`) into `out`, and the
 /// plants' colours of every day (`mapdraw::tint`): `kind.u8` and `late.u8` a cell, `tint.i16`;
-/// and the share of each cell drawn as a cliff (`mapdraw::cliffs`), where the walk stops.
+/// the share of each cell drawn as a cliff (`mapdraw::cliffs`), where the walk stops; and the
+/// flow of the rivers each day (`flow.f32`).
 pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let (sky, st) = (Sky::load(root)?, state(dir)?);
     let cv = Cover::read(dir, None)?;
     let forest: Vec<bool> = cv.v.iter().map(|&v| wooded(v)).collect();
+    let ice = [cover::G_ICE, cover::G_ICEFALL];
+    let glacier: Vec<bool> = cv.g.iter().map(|g| ice.contains(g)).collect();
     let y = sky.year(
         &sky.climate(&st.code)?,
         &sky::Ground {
@@ -174,6 +177,7 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
             e: &cv.e,
             mean: &warmth(&cv)?,
             forest: &forest,
+            glacier: &glacier,
         },
     );
     for (name, b) in [("snow.u8", &y.snow), ("ice.u8", &y.ice)] {
@@ -182,10 +186,12 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     let t = mapdraw::tint::tints(&cv, &mut Season::load(root, 1.0)?, sky::DAYS)
         .ok_or("no plants in the test map")?;
     let table: Vec<u8> = t.table.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let flow: Vec<u8> = y.flow.iter().flat_map(|v| v.to_le_bytes()).collect();
     for (name, b) in [
         ("kind.u8", &t.kind),
         ("late.u8", &t.late),
         ("tint.i16", &table),
+        ("flow.f32", &flow),
         ("cliffs.u8", &mapdraw::cliffs(&cv)),
     ] {
         std::fs::write(out.join(name), b).map_err(|e| format!("{name}: {e}"))?;
@@ -205,7 +211,7 @@ pub(crate) fn trees(v: u8) -> bool {
     wooded(v) || v == cover::V_KRUMMHOLZ
 }
 
-fn wooded(v: u8) -> bool {
+pub(crate) fn wooded(v: u8) -> bool {
     [
         cover::V_FOREST,
         cover::V_RAINFOREST,
@@ -289,16 +295,110 @@ pub fn way(
     year_dir: &Path,
 ) -> Result<Value, String> {
     let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
-    let ask = serde_json::from_slice(&read(ask)?).map_err(|e| format!("way: {e}"))?;
+    let ask: Question = serde_json::from_slice(&read(ask)?).map_err(|e| format!("way: {e}"))?;
     let known = match known {
         "-" => None,
         f => Some(read(Path::new(f))?),
     };
     let r = crate::walk::Rules::load(root)?;
-    let cliffs = read(&year_dir.join("cliffs.u8"))?;
     let cv = Cover::read(dir, None)?;
-    let w = crate::walk::way(&cv, &cliffs, &r, known.as_deref(), &ask)?;
+    let now = moment(root, dir, &cv, &r, &ask, year_dir)?;
+    let w = crate::walk::way(&cv, &now, &r, known.as_deref(), &ask.ask)?;
     serde_json::to_value(w).map_err(|e| e.to_string())
+}
+
+/// A question about the way, and when it is asked.
+#[derive(Deserialize)]
+struct Question {
+    #[serde(flatten)]
+    ask: crate::walk::Ask,
+    day: f64,
+    hour: f64,
+    weather: String,
+    lamp: bool,
+}
+
+/// A day of one of the files of `year`, 40 m cells row by row.
+fn of_day(year_dir: &Path, f: &str, day: f64, n: usize) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let at = (day.round() as usize).clamp(1, sky::DAYS) - 1;
+    let mut b = vec![0; n * n];
+    let mut go = || {
+        let mut h = std::fs::File::open(year_dir.join(f))?;
+        h.seek(SeekFrom::Start((at * n * n) as u64))?;
+        h.read_exact(&mut b)
+    };
+    go().map_err(|e: std::io::Error| format!("{f}: {e}"))?;
+    Ok(b)
+}
+
+/// The flow of the rivers on a day in this weather, against the mean of the year.
+fn flow(year_dir: &Path, day: f64, w: &sky::Weather) -> Result<f64, String> {
+    let b = std::fs::read(year_dir.join("flow.f32")).map_err(|e| format!("flow.f32: {e}"))?;
+    let at = (day.round() as usize).clamp(1, sky::DAYS) - 1;
+    let v = b.as_chunks::<4>().0.get(at).ok_or("flow.f32: too short")?;
+    Ok(f64::from(f32::from_le_bytes(*v)) * w.flow)
+}
+
+/// What the walk meets at the moment of a question: the snow, the ice, the rivers, the light.
+fn moment(
+    root: &Path,
+    dir: &Path,
+    cv: &Cover,
+    r: &crate::walk::Rules,
+    q: &Question,
+    year_dir: &Path,
+) -> Result<crate::walk::Now, String> {
+    let sky = Sky::load(root)?;
+    let code = state(dir)?.code;
+    let (c, w) = (sky.climate(&code)?, sky.weather(&q.weather)?);
+    let (n, half) = (cv.n, cv.n / 2);
+    let fine = |b: Vec<u8>, f: &dyn Fn(u8) -> f64| -> Vec<f32> {
+        (0..n * n)
+            .map(|k| f(b[(k / n / 2) * half + (k % n) / 2]) as f32)
+            .collect()
+    };
+    let snow = fine(of_day(year_dir, "snow.u8", q.day, half)?, &sky::snow_cm);
+    let ice = fine(of_day(year_dir, "ice.u8", q.day, half)?, &f64::from);
+    let cliffs =
+        std::fs::read(year_dir.join("cliffs.u8")).map_err(|e| format!("cliffs.u8: {e}"))?;
+    let season = flow(year_dir, q.day, w)?;
+    let warm = warmth(cv)?;
+    let fords = crate::ford::reaches(cv, r)
+        .iter()
+        .enumerate()
+        .map(|(k, v)| {
+            let v = v.as_ref()?;
+            let glacier = crate::ford::glacier_flow(r, q.hour, sky.air(&c, warm[k], q.day));
+            Some(crate::ford::ford(
+                r,
+                v,
+                crate::ford::Flow { season, glacier },
+            ))
+        })
+        .collect();
+    let here = cell_of(cv, q.ask.at[0], q.ask.at[1]).map_or(0.0, |k| f64::from(snow[k]));
+    let pace = (0..=STEPS)
+        .map(|i| {
+            let hour = i as f64 * 24.0 / STEPS as f64;
+            let (sun, moon) = (sky.sun(c.lat, q.day, hour), sky.moon(c.lat, q.day, hour));
+            // (as for sight: the shade of the woods counts at night only)
+            [false, true].map(|wood| {
+                let l = sky.light(sun, moon, w, false, wood && sun.height < -6.0, here);
+                r.night(l, sky.rule("star_light"), q.lamp)
+            })
+        })
+        .collect();
+    Ok(crate::walk::Now {
+        cliffs,
+        snow,
+        ice,
+        fords,
+        pace,
+        hour: q.hour,
+        ice_walk: sky.rule("ice_walk"),
+        river_ice: sky.rule("river_ice"),
+    })
 }
 
 /// Steps of the day table: one every 10 minutes, midnight to midnight.
@@ -313,13 +413,7 @@ pub fn day(root: &Path, dir: &Path, st: &State, year_dir: &Path) -> Result<Value
     let k = cell_of(&cv, st.x, st.y).ok_or("the explorer is outside the test map")?;
     let n = cv.n / 2;
     let q = (k / cv.n / 2) * n + (k % cv.n) / 2;
-    let at = (st.day.round() as usize).clamp(1, sky::DAYS) - 1;
-    let read = |f: &str| -> Result<u8, String> {
-        let b = std::fs::read(year_dir.join(f)).map_err(|e| format!("{f}: {e}"))?;
-        b.get(at * n * n + q)
-            .copied()
-            .ok_or_else(|| format!("{f}: too short"))
-    };
+    let read = |f: &str| Ok::<u8, String>(of_day(year_dir, f, st.day, n)?[q]);
     let (snow, ice) = (sky::snow_cm(read("snow.u8")?), read("ice.u8")?);
     let wood = wooded(cv.v[k]);
     let rows: Vec<Value> = (0..=STEPS)
@@ -358,6 +452,7 @@ pub fn day(root: &Path, dir: &Path, st: &State, year_dir: &Path) -> Result<Value
         "air_c": r2(sky.air(&c, warmth(&cv)?[k], st.day)),
         "snow_cm": snow.round(),
         "ice_cm": ice,
+        "flow": r2(flow(year_dir, st.day, w)?),
         "shadows": w.shadows,
         "light_left": w.light,
         "veil": w.veil,

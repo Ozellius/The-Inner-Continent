@@ -176,6 +176,8 @@ export interface TestDay {
   air_c: number;
   snow_cm: number;
   ice_cm: number;
+  /** Flow of the rivers against the mean of the year. */
+  flow: number;
   shadows: boolean;
   light_left: number;
   veil: number;
@@ -201,14 +203,23 @@ export interface WayPoint {
   m: number;
   hours: number;
   effort: number;
-  ford: boolean;
+  /** The stream waded on the step to here. */
+  ford: Ford | null;
   known: boolean;
+}
+/** A crossing on foot: metres, metres a second, difficulty from 0 (easy) to 1 (the limit). */
+export interface Ford {
+  width: number;
+  depth: number;
+  current: number;
+  difficulty: number;
+  minutes: number;
 }
 export interface Way {
   points: WayPoint[];
   /** For each point asked for and reached, the number of its last point. */
   ends: number[];
-  stop: "cliff" | "water" | "gorge" | null;
+  stop: "cliff" | "water" | "gorge" | "river" | "ice" | null;
   up: number;
   down: number;
   fords: number;
@@ -226,6 +237,11 @@ export interface WayAsk {
   walked: number[];
   /** Where the explorer is heading, when they are on their way. */
   heading?: [number, number];
+  /** The moment: the snow, the ice, the rivers and the light of the way. */
+  day: number;
+  hour: number;
+  weather: string;
+  lamp: boolean;
 }
 
 /** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */

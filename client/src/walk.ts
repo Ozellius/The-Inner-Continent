@@ -4,7 +4,7 @@
 // ground is looked at again every so many metres and the way is worked out again with what was
 // learnt. Here: the line on the map, the Route box with its profile, the walk itself and the
 // line that fades behind.
-import { api, type TestState, type Way, type WayPoint } from "./api";
+import { api, type Ford, type TestState, type Way, type WayPoint } from "./api";
 import { clock, metres } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
@@ -45,7 +45,7 @@ const BANDS = [
   ["hard", "#ff8a2a"],
   ["very hard", "#ff3b5c"],
 ] as const;
-const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way" };
+const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way", river: "A river too strong to wade is in the way", ice: "Ice too thin to walk on is in the way" };
 const SPEEDS = [1, 10, 60];
 /** Points drawn between two of the core's, so the line bends smoothly. */
 const FINE = 4;
@@ -72,7 +72,7 @@ function fine(w: Way): Way {
       const t = q / FINE;
       const curve = (k: "x" | "y") => b[k] + 0.5 * t * (c[k] - a[k] + t * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + t * (3 * (b[k] - c[k]) + d[k] - a[k])));
       const mid = (k: "z" | "m" | "hours" | "effort") => b[k] + (c[k] - b[k]) * t;
-      out.push({ x: curve("x"), y: curve("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: c.ford, known: c.known });
+      out.push({ x: curve("x"), y: curve("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: q === FINE ? c.ford : null, known: c.known });
     }
   }
   return { ...w, points: out, ends: w.ends.map((e) => e * FINE) };
@@ -113,7 +113,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
   well.append(facts, chart, note, foot);
   box.append(head, well);
 
-  const tools = el("div", "live-weather");
+  const tools = el("div", "live-weather live-walk");
   tools.setAttribute("role", "group");
   tools.setAttribute("aria-label", "Walking, sandbox only");
   tools.append(el("span", "live-name", "Walk"));
@@ -137,11 +137,20 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     pressed();
     plan();
   });
-  tools.append(rigBtn);
+  const lampBtn = el("button", "small", "Lamp");
+  lampBtn.type = "button";
+  lampBtn.title = "Headlamp: at night the walk keeps more of its speed";
+  lampBtn.addEventListener("click", () => {
+    lamp = !lamp;
+    pressed();
+    plan();
+  });
+  tools.append(rigBtn, lampBtn);
 
   // ---- the state ----
   let speed = 1;
   let rig = true;
+  let lamp = true;
   let straight = false;
   let points: [number, number][] = [];
   let way: Way | null = null;
@@ -166,6 +175,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
   const pressed = () => {
     for (const [b, v] of speeds) b.setAttribute("aria-pressed", String(v === speed));
     rigBtn.setAttribute("aria-pressed", String(rig));
+    lampBtn.setAttribute("aria-pressed", String(lamp));
   };
   pressed();
 
@@ -174,13 +184,18 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     return e >= rules.severe_from ? 3 : e >= rules.hard_from ? 2 : e >= rules.moderate_from ? 1 : 0;
   };
 
+  /** The band of a crossing: even steps of its difficulty. */
+  const wading = (f: Ford) => Math.min(3, Math.floor(4 * f.difficulty));
+
   // ---- the question to the core: one at a time, the last one counts ----
   let busy = false;
+  let moment = 0;
   let again = false;
-  const question = async (at: [number, number], from: [number, number], to: [number, number][], plan: number[], walked: number[], heading?: [number, number]): Promise<Way> => {
+  const question = async (at: [number, number], from: [number, number], to: [number, number][], plan: number[], walked: number[], heading?: [number, number], later = 0): Promise<Way> => {
     const g = api();
-    if (!g) throw new Error("the way needs the game window");
-    return fine(await g.testWay({ at, from, to, rig, straight, plan, walked, heading }, host.known()));
+    const s = host.state();
+    if (!g || !s) throw new Error("the way needs the game window");
+    return fine(await g.testWay({ at, from, to, rig, straight, plan, walked, heading, day: s.day, hour: (s.hour + later) % 24, weather: s.weather, lamp }, host.known()));
   };
   const ask = async (): Promise<Way | null> => {
     const s = host.state();
@@ -246,6 +261,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       else down -= d;
     }
     const days = Math.floor(there / 24);
+    const fords = p.flatMap((q) => (q.ford && q.m > here.m ? [q.ford] : []));
     const cells: [string, string][] = [
       ["length", metres(m)],
       ["time", lasting(h)],
@@ -254,11 +270,13 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       ["down", `${Math.round(down)} m`],
       ["effort", `${(e / 1000).toFixed(1)} km`],
     ];
+    if (fords.length) cells.push(["fords", `${fords.length} · ${Math.round(fords.reduce((t, f) => t + f.minutes, 0))} min`]);
     facts.replaceChildren(
       ...cells.map(([a, b]) => {
         const c = el("div");
         c.append(el("small", undefined, a), el("span", undefined, b));
         if (a === "effort") c.title = "What it costs, as a distance on easy flat ground";
+        if (a === "fords") c.title = fords.map((f) => `${f.width.toFixed(1)} m wide, ${Math.round(100 * f.depth)} cm deep, ${f.current.toFixed(1)} m/s: ${BANDS[wading(f)][0]}, ${Math.round(f.minutes)} min`).join("\n");
         return c;
       }),
     );
@@ -304,7 +322,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     const [a, b] = [p[i - 1], p[i]];
     const t = Math.min(1, Math.max(0, (v - a[k]) / Math.max(1e-9, b[k] - a[k])));
     const mid = (c: "x" | "y" | "z" | "m" | "hours" | "effort") => a[c] + (b[c] - a[c]) * t;
-    return { x: mid("x"), y: mid("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: b.ford, known: b.known };
+    return { x: mid("x"), y: mid("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: null, known: b.known };
   };
   const cell = (s: TestState) => Math.floor((s.y - s.y0) * PER_KM) * Math.round(s.km * PER_KM) + Math.floor((s.x - s.x0) * PER_KM);
   const mark = (s: TestState) => {
@@ -332,7 +350,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       if (on && to.length && (host.known() || dirty) && !(join >= legEnd && !after)) {
         dirty = false;
         const at: [number, number] = [there.x, there.y];
-        const w = await question(at, after ? at : (leg.from ?? at), to, after ? [] : leg.plan, after ? [] : leg.walked, [there.x - before.x, there.y - before.y]);
+        const w = await question(at, after ? at : (leg.from ?? at), to, after ? [] : leg.plan, after ? [] : leg.walked, [there.x - before.x, there.y - before.y], there.hours - spot(gone).hours);
         if (!on || disposed || way !== old) return;
         const here = spot(gone);
         const kept = [here, ...old.points.filter((q) => q.m > here.m + 0.01 && q.m < there.m - 0.01), there];
@@ -467,6 +485,11 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
         trail.push(null);
       }
       if (moved || before === s) plan();
+      else if (points.length && (before.day !== s.day || before.hour !== s.hour || before.weather !== s.weather)) {
+        // another moment: other snow, ice, rivers and light (asked once the hand rests)
+        window.clearTimeout(moment);
+        moment = window.setTimeout(plan, 250);
+      }
       show();
     },
     draw(g, at) {
@@ -525,10 +548,10 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
           trace(a, i - 1);
         }
         g.setLineDash([]);
-        // where a stream is waded
+        // where a stream is waded, by how hard it is
         for (let i = from; i < p.length; i++) {
-          if (!p[i].ford || p[i - 1].ford) continue;
-          dot(g, at(p[i].x, p[i].y), 4, "#e8f6ff", "#1c5f9e");
+          const f = p[i].ford;
+          if (f) dot(g, at(p[i].x, p[i].y), 4.5, BANDS[wading(f)][1], "#f7f4ea");
         }
       }
       // the points, and what cannot be walked to
@@ -580,6 +603,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     dispose() {
       disposed = true;
       on = false;
+      window.clearTimeout(moment);
       cancelAnimationFrame(frame);
     },
   };

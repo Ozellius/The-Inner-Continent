@@ -1943,3 +1943,7 @@ button {
     top: 54px;
   }
 }
+.live-walk {
+  flex-wrap: nowrap;
+  gap: 3px;
+}

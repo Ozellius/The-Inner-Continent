@@ -8,7 +8,8 @@
   "map_detail": 3200,
   "every_symbol": 480,
   "veil_beyond_it": 0,
-  "veil_over_known_ground": 0
+  "veil_over_known_ground": 0,
+  "river_flow": 1
  },
  {
   "id": "rain",
@@ -19,7 +20,8 @@
   "map_detail": 1500,
   "every_symbol": 220,
   "veil_beyond_it": 0.35,
-  "veil_over_known_ground": 0.35
+  "veil_over_known_ground": 0.35,
+  "river_flow": 1.5
  },
  {
   "id": "fog",
@@ -30,7 +32,8 @@
   "map_detail": 150,
   "every_symbol": 40,
   "veil_beyond_it": 1,
-  "veil_over_known_ground": 0.72
+  "veil_over_known_ground": 0.72,
+  "river_flow": 1
  },
  {
   "id": "storm",
@@ -41,7 +44,8 @@
   "map_detail": 450,
   "every_symbol": 70,
   "veil_beyond_it": 0.5,
-  "veil_over_known_ground": 0.5
+  "veil_over_known_ground": 0.5,
+  "river_flow": 5
  },
  {
   "id": "snow",
@@ -52,6 +56,7 @@
   "map_detail": 600,
   "every_symbol": 90,
   "veil_beyond_it": 0.5,
-  "veil_over_known_ground": 0.5
+  "veil_over_known_ground": 0.5,
+  "river_flow": 1
  }
 ]
