@@ -1,5 +1,6 @@
 // What the shell offers the page (shell/src/preload.ts). Absent when the page runs outside the
 // shell (vite dev): the sandbox then says so.
+import type { DebugData } from "./debug";
 
 /** Whether a world's big paper map is drawn (`sandbox:paperState`). */
 export interface PaperState {
@@ -37,7 +38,8 @@ export interface Place {
   m: Record<string, number>;
   line?: [number, number][][];
   links?: number[];
-  seed: number;
+  /** Exact, so as text: it is longer than a number holds. */
+  seed: string;
   why: string;
   /** A logbook page's hint toward the team's next site (slice 4). */
   hint?: string;
@@ -157,6 +159,8 @@ export interface TestMap {
   expected: string;
   rules: Record<string, Record<string, unknown>>;
   weathers: { id: string; name: string }[];
+  /** The tables its cells point into, and the Look texts (the debug layer). */
+  debug: DebugData;
 }
 
 /** The sky and the light through one day where the explorer stands (core/src/testmap.rs, day). */
@@ -174,6 +178,10 @@ export interface TestDay {
   light_left: number;
   veil: number;
   veil_known: number;
+  /** Where the prevailing wind comes from, degrees from the north, and whether the ground
+   * upwind shelters the explorer. */
+  wind_from: number;
+  sheltered: boolean;
   ice_walk: number;
   river_ice: number;
   /** From midnight to midnight in even steps: height and bearing of the sun, height of the

@@ -117,7 +117,9 @@ pub fn cell(dir: &Path, x: f64, y: f64) -> Result<Value, String> {
         "height_m": (f64::from(cv.e[k]) * 10000.0).round() / 10.0,
         "slope_deg": (slope(&cv, k).atan().to_degrees() * 10.0).round() / 10.0,
         "ground": cover::ground_name(cv.g[k]),
+        "ground_code": cv.g[k],
         "plants": cover::veg_name(cv.v[k]),
+        "plants_code": cv.v[k],
         "plant_density": cv.vd[k],
         "trees": cv.t[k],
         "shrubs": at(&cv.shrub),
@@ -219,6 +221,31 @@ fn shaded(cv: &Cover, k: usize, sun: Body) -> bool {
     }
 }
 
+/// Whether the ground upwind shelters a cell (design, Wind): anything that rises above a line of
+/// `line` degrees, a forest counting as `trees` m more; or the forest one stands in.
+fn sheltered(cv: &Cover, k: usize, wind_from: f64, line: f64, trees: f64) -> bool {
+    if wooded(cv.v[k]) {
+        return true;
+    }
+    let (n, h0) = (cv.n as f64, f64::from(cv.e[k]));
+    let (sin, cos) = wind_from.to_radians().sin_cos();
+    let rise = line.to_radians().tan() / PER_KM as f64;
+    let (i, j) = ((k % cv.n) as f64 + 0.5, (k / cv.n) as f64 + 0.5);
+    let mut s = 1.0;
+    loop {
+        let (x, y) = (i + s * sin, j - s * cos);
+        if x < 0.0 || y < 0.0 || x >= n || y >= n {
+            return false;
+        }
+        let q = y as usize * cv.n + x as usize;
+        let top = f64::from(cv.e[q]) + if wooded(cv.v[q]) { trees / 1000.0 } else { 0.0 };
+        if top > h0 + s * rise {
+            return true;
+        }
+        s += 1.0;
+    }
+}
+
 /// What the explorer sees from where they stand (`see::from`), cell by cell into the file `out`:
 /// how clearly each shows, then how much farther each seems.
 pub fn see(root: &Path, dir: &Path, st: &State, out: &Path) -> Result<(), String> {
@@ -278,6 +305,14 @@ pub fn day(root: &Path, dir: &Path, st: &State, year_dir: &Path) -> Result<Value
         })
         .collect();
     let long = sky.day_length(c.lat, st.day);
+    let wind = Sky::wind_from(&st.code, st.day)?;
+    let lee = sheltered(
+        &cv,
+        k,
+        wind,
+        sky.rule("shelter_line"),
+        sky.rule("shelter_forest"),
+    );
     Ok(serde_json::json!({
         "latitude": r2(c.lat),
         "day_length": r2(long),
@@ -290,6 +325,8 @@ pub fn day(root: &Path, dir: &Path, st: &State, year_dir: &Path) -> Result<Value
         "light_left": w.light,
         "veil": w.veil,
         "veil_known": w.veil_known,
+        "wind_from": wind,
+        "sheltered": lee,
         "ice_walk": sky.rule("ice_walk"),
         "river_ice": sky.rule("river_ice"),
         "rows": rows,
@@ -496,6 +533,28 @@ mod tests {
         let mean = |w: usize| off.iter().map(|o| o[w].abs()).sum::<f64>() / each;
         let (before, after) = (mean(0), mean(1));
         assert!(after < 1.5 && after < 0.5 * before, "{after} of {before}");
+    }
+
+    /// The highest ground of the map stands in the wind whatever side it comes from; the ground
+    /// just under a rise, and a wood, are sheltered from that side.
+    #[test]
+    fn relief_and_woods_shelter_from_the_wind() {
+        let cv = Cover::read(&dir(), None).unwrap();
+        let n = cv.n;
+        let lee = |k: usize, from: f64| sheltered(&cv, k, from, 7.0, 15.0);
+        let top = (0..n * n)
+            .max_by(|&a, &b| cv.e[a].total_cmp(&cv.e[b]))
+            .unwrap();
+        for from in [0.0, 90.0, 180.0, 270.0] {
+            assert!(!lee(top, from), "wind from {from}");
+        }
+        // open ground two cells east of ground 20 m higher: sheltered from the west wind
+        let under = (0..n * n)
+            .find(|&k| k % n > 2 && !wooded(cv.v[k]) && cv.e[k - 2] > cv.e[k] + 0.02)
+            .unwrap();
+        assert!(lee(under, 270.0));
+        let wood = (0..n * n).find(|&k| wooded(cv.v[k])).unwrap();
+        assert!(lee(wood, 90.0));
     }
 
     /// Relief and trees hide the ground: a dense wood closes the view after 50 to 130 m (only

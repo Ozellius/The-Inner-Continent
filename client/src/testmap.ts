@@ -4,8 +4,10 @@
 // year); the graphics card lays snow, ice and light over it (skymap.ts), moved by the live panel
 // (live.ts); the marks, the grid and the explorer's cross are drawn here. Drag to pan, the wheel
 // or + and - to zoom, F for the whole map, C to centre on the explorer, R for the grid, N to
-// play the day, V for what the explorer has seen.
+// play the day, V for what the explorer has seen, D for the debug layer.
 import { api, type Place, type TestDay, type TestMap, type TestState } from "./api";
+import { compass } from "./compass";
+import { cellAt, type DebugData, frameTimes, hover, rowsBox, rowsOf, textsBox, textsOf } from "./debug";
 import { drawGrid, gridRef } from "./grid";
 import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
@@ -79,9 +81,21 @@ export function showTestMap(host: HTMLElement): TestView {
   };
   const gridBtn = btn("R", "Grid", () => setGrid(grid.hidden !== false));
   const btns = el("div", "test-btns");
-  btns.append(btn("C", "Explorer", () => centre()), gridBtn, btn("F", "Whole map", () => fit()));
+  const debugBtn = btn("D", "Debug", () => setDebug(!probe.on));
+  debugBtn.setAttribute("aria-pressed", "false");
+  btns.append(btn("C", "Explorer", () => centre()), gridBtn, btn("F", "Whole map", () => fit()), debugBtn);
   const box = el("div", "test-map");
-  box.append(port, scale, where, wait, btns);
+  const rose = compass();
+  rose.box.hidden = true;
+  let debugData: DebugData | null = null;
+  const probe = hover(() => debugData);
+  port.append(probe.box);
+  const setDebug = (yes: boolean) => {
+    probe.on = yes;
+    debugBtn.setAttribute("aria-pressed", String(yes));
+    if (!yes) probe.hide();
+  };
+  box.append(port, scale, where, rose.box, wait, btns);
   host.append(side, box);
 
   let map: TestMap | null = null;
@@ -344,11 +358,18 @@ export function showTestMap(host: HTMLElement): TestView {
     }
     return t;
   };
-  const cellRows = async (x: number, y: number, into: HTMLElement) => {
+  /** The values of a cell, the rows of data it points to and the texts of what is there. */
+  const cellRows = async (x: number, y: number, kind: string | null, into: HTMLElement) => {
     into.textContent = "Reading the cell…";
     try {
-      const c = await api()?.testCell(x, y);
-      into.replaceChildren(factsTable(Object.entries(c ?? {}).map(([k, v]) => [k.replace(/_/g, " "), Array.isArray(v) ? v.join(", ") : String(v)])));
+      const c = await cellAt(x, y);
+      const vals = el("div", "count");
+      vals.append(factsTable(Object.entries(c).map(([k, v]) => [k.replace(/_/g, " "), Array.isArray(v) ? v.join(", ") : String(v)])));
+      into.replaceChildren(vals);
+      if (!debugData) return;
+      const rows = rowsOf(c, debugData);
+      const names = [...(kind ? [kind] : []), ...rows.map(([, r]) => String(r.id))];
+      into.append(el("h4", undefined, "Data rows"), rowsBox(rows), el("h4", undefined, "Look texts"), textsBox(textsOf(names, debugData)));
     } catch (e) {
       into.textContent = `Could not read it: ${String(e)}`;
     }
@@ -359,7 +380,7 @@ export function showTestMap(host: HTMLElement): TestView {
     chosen = p;
     point = p ? null : at;
     cardBox.hidden = !p && !at;
-    const cell = el("div", "count");
+    const cell = el("div");
     if (p) {
       const t = el("h3");
       const sw = el("span", "swatch");
@@ -370,7 +391,7 @@ export function showTestMap(host: HTMLElement): TestView {
         ["height", `${fmt(p.z)} m`],
         ["biome", p.biome],
         ...Object.entries(p.m).map(([k, v]): [string, string] => [k.replace(/_/g, " "), fmt(v)]),
-        ["seed", String(p.seed)],
+        ["seed", p.seed],
       ];
       const links = el("div", "links");
       for (const id of p.links ?? []) {
@@ -392,7 +413,7 @@ export function showTestMap(host: HTMLElement): TestView {
       put.type = "button";
       put.addEventListener("click", () => now && setState({ ...now, x: Math.round(c.x * 1000) / 1000, y: Math.round(c.y * 1000) / 1000 }));
       card.append(put, el("h4", undefined, "Ground there"), cell, el("h4", undefined, `Places within ${NEAR_KM * 1000} m`), nearList(c.x, c.y));
-      void cellRows(c.x, c.y, cell);
+      void cellRows(c.x, c.y, p?.kind ?? null, cell);
       side.scrollTop = Math.max(0, cardBox.offsetTop - side.offsetTop);
     }
     drawMarks();
@@ -417,9 +438,42 @@ export function showTestMap(host: HTMLElement): TestView {
     port.setPointerCapture(ev.pointerId);
     drag = { x: ev.clientX, y: ev.clientY, moved: false };
   });
+  /** The place marked at a point, if any. */
+  const placeAt = (q: { x: number; y: number }): Place | null => {
+    let best: Place | null = null;
+    let bd = (MARK * 2) / zoom;
+    for (const p of places) {
+      if (!on.has(p.kind)) continue;
+      const d = Math.min(Math.hypot(p.x - q.x, p.y - q.y), ...(p.line ?? []).flat().map((c) => Math.hypot(c[0] - q.x, c[1] - q.y)));
+      if (d < bd) [bd, best] = [d, p];
+    }
+    return best;
+  };
+  /** The debug readout: the place, how clearly the explorer knows the ground, then the cell. */
+  const read = (ev: PointerEvent, q: { x: number; y: number }) => {
+    if (!probe.on) return;
+    if (drag || !map || !inside(q)) {
+      probe.hide();
+      return;
+    }
+    const { x0, y0 } = map.state;
+    const p = placeAt(q);
+    const lines = [`x ${q.x.toFixed(3)}, y ${q.y.toFixed(3)} km`];
+    if (p) {
+      lines.unshift(`${p.kind} ${p.id}`);
+      lines.push([`seed ${p.seed}`, ...Object.entries(p.m).map(([k, v]) => `${k.replace(/_/g, " ")} ${fmt(v)}`)].join(" · "));
+    }
+    if (sight) {
+      const c = sight.of(q.x - x0, q.y - y0);
+      lines.push(`clarity now ${c.now.toFixed(1)}, best ${c.best.toFixed(1)} (of 3)`);
+    }
+    const r = area();
+    probe.at(ev.clientX - r.left, ev.clientY - r.top, q.x, q.y, lines);
+  };
   port.addEventListener("pointermove", (ev) => {
     const q = under(ev);
     where.textContent = map && inside(q) ? `${q.x.toFixed(2)} km east, ${q.y.toFixed(2)} km south · ${gridRef(q.x, q.y, map.state.world_km, true)}` : "";
+    read(ev, q);
     if (!drag) {
       ridge?.move(q.x, q.y, 1 / zoom);
       return;
@@ -436,14 +490,7 @@ export function showTestMap(host: HTMLElement): TestView {
     drag = null;
     const q = under(ev);
     if (moved || !inside(q)) return;
-    let best: Place | null = null;
-    let bd = (MARK * 2) / zoom;
-    for (const p of places) {
-      if (!on.has(p.kind)) continue;
-      const d = Math.min(Math.hypot(p.x - q.x, p.y - q.y), ...(p.line ?? []).flat().map((c) => Math.hypot(c[0] - q.x, c[1] - q.y)));
-      if (d < bd) [bd, best] = [d, p];
-    }
-    show(best, q);
+    show(placeAt(q), q);
   });
   // the window test (shell, --shot-test-walk) moves the explorer
   port.addEventListener("put", (e) => {
@@ -451,7 +498,10 @@ export function showTestMap(host: HTMLElement): TestView {
     if (now) setState({ ...now, x, y });
   });
   port.addEventListener("pointercancel", () => (drag = null));
-  port.addEventListener("pointerleave", () => ridge?.clear());
+  port.addEventListener("pointerleave", () => {
+    ridge?.clear();
+    probe.hide();
+  });
   const onResize = () => {
     if (!host.hidden) apply();
   };
@@ -485,7 +535,8 @@ export function showTestMap(host: HTMLElement): TestView {
   const light = () => {
     if (!sky || !now || !table || !map) return;
     const r = rowAt(table, now.hour);
-    port.dataset.sun = `${r[0].toFixed(1)},${r[1].toFixed(1)},${table.shadows ? 1 : 0}`;
+    rose.show(table, now.hour);
+    rose.box.hidden = false;
     // the look round follows the light
     const ranges = `${r[4]} ${r[5]} ${r[6]} ${stood}`;
     const since = performance.now() - lookedAt;
@@ -610,6 +661,7 @@ export function showTestMap(host: HTMLElement): TestView {
     wait.textContent = `The test map could not be opened: ${e instanceof Error ? e.message : String(e)}`;
   };
 
+  let stopFrames = () => {};
   let opening = false;
   const open = async () => {
     const g = api();
@@ -622,6 +674,7 @@ export function showTestMap(host: HTMLElement): TestView {
     if (disposed) return;
     map = m;
     places = m.index.places;
+    debugData = m.debug;
     const s = m.state;
     now = { ...s };
     sky = skyMap();
@@ -652,13 +705,18 @@ export function showTestMap(host: HTMLElement): TestView {
     layer.style.width = layer.style.height = `${s.km * FULL}px`;
     layer.append(ridge.layer);
     const code = el("code", "code-small", s.code);
+    const part = (c: string) => s.code.split("_").find((f) => f.startsWith(c))?.slice(1) ?? "";
     const facts = factsTable([
+      ["generator", part("G")],
+      ["seed", part("W")],
+      ["frame", "…"],
       ["side", `${s.km} km`],
       ["corner", `${s.x0}, ${s.y0} km`],
       ["hash", m.hash],
     ]);
     facts.querySelector("tr:last-child td")?.setAttribute("data-hash", "");
     about.replaceChildren(facts, el("p"), code);
+    stopFrames = frameTimes(facts.querySelector("tr:nth-child(3) td") as HTMLElement);
     showHash(m.hash);
     fillLayers();
     fit();
@@ -691,6 +749,7 @@ export function showTestMap(host: HTMLElement): TestView {
       else if (k === "C") centre();
       else if (k === "N") live?.play();
       else if (k === "V") live?.toggleView();
+      else if (k === "D") setDebug(!probe.on);
       else if (k === "R") setGrid(grid.hidden !== false);
       else if (k === "+" || k === "=") zoomAt(1.25, width / 2, height / 2);
       else if (k === "-") zoomAt(0.8, width / 2, height / 2);
@@ -708,6 +767,8 @@ export function showTestMap(host: HTMLElement): TestView {
       window.clearTimeout(timer);
       window.clearTimeout(later);
       live?.dispose();
+      stopFrames();
+      probe.hide();
       sky?.dispose();
       window.removeEventListener("resize", onResize);
       window.removeEventListener("settings", onSettings);

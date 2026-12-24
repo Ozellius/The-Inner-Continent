@@ -309,7 +309,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       row("height", `${fmt(p.z)} m`);
       row("biome", p.biome);
       for (const [k, v] of Object.entries(p.m)) row(k.replace(/_/g, " "), fmt(v));
-      row("seed", String(p.seed));
+      row("seed", p.seed);
       const why = el("p", "why", p.why);
       if (p.hint) why.append(el("br"), el("em", undefined, `Page: ${p.hint}`));
       const links = el("div", "links");

@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { generating, registerGenerate, stopAll } from "./generate";
-import { registerTestMap } from "./testmap";
+import { readIndex, registerTestMap } from "./testmap";
 
 const SMOKE_TEST = process.argv.includes("--smoke-test");
 const SMOKE_TIMEOUT_MS = 30_000;
@@ -128,7 +128,7 @@ function registerSandbox(): void {
   ipcMain.handle("sandbox:world", (_e, code: unknown) => {
     const w = knownWorld(code);
     const dir = path.join(SANDBOX, w.code);
-    const index: unknown = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf-8"));
+    const index: unknown = readIndex(path.join(dir, "index.json"));
     // overview.jpg from tools/sandbox/build.py, overview.png from the Map generation tab
     const jpg = path.join(dir, "overview.jpg");
     const overview = fs.existsSync(jpg)
@@ -419,6 +419,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         await js(`(() => { const p = document.querySelector('.test-port'); const r = p.getBoundingClientRect(); p.setPointerCapture = () => {};
           for (const t of ['pointerdown', 'pointerup']) p.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: r.left + r.width * ${at[0]}, clientY: r.top + r.height * ${at[1]} })); })()`);
       }
+      // --shot-test-hover=0.5,0.5: the pointer over that point in the pictures of the states
+      const hoverAt = argValue("shot-test-hover")?.split(",").map(Number);
+      const point = () => js(`(() => { const p = document.querySelector('.test-port'); const r = p.getBoundingClientRect();
+          p.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width * ${hoverAt?.[0]}, clientY: r.top + r.height * ${hoverAt?.[1]} })); })()`);
       // --shot-test-walk=76.5,82.4;78.0,79.3: puts the explorer there, one after the other
       for (const at of argValue("shot-test-walk")?.split(";") ?? []) {
         const [x, y] = at.split(",").map(Number);
@@ -427,14 +431,6 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       }
       // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
       // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too
-      // an arrow the way the sunlight goes, on these pictures only (user, 23 Dec)
-      const sunOnPicture = () => js(`(() => { const p = document.querySelector('.test-port'); p.querySelector('.shot-sun')?.remove();
-          const [h, b, on] = p.dataset.sun.split(',').map(Number); const c = ['N','NE','E','SE','S','SW','W','NW'][Math.round(b / 45) % 8];
-          const d = document.createElement('div'); d.className = 'shot-sun';
-          d.style.cssText = 'position:absolute;right:12px;bottom:12px;width:150px;background:#0c0d06e6;color:#f7cf46;font:12px "IBM Plex Mono",monospace;padding:6px;text-align:center;z-index:9';
-          const up = h > 0; const l = up && on ? 'sun from ' + c + ' (' + Math.round(b) + '°)<br>' + Math.round(h) + '° above the horizon' : up ? 'sun behind clouds,<br>no shadows' : 'sun down';
-          d.innerHTML = (up && on ? '<svg viewBox="-50 -50 100 100" width="84" height="84"><circle r="44" fill="none" stroke="#f7cf4666"/><text y="-34" text-anchor="middle" fill="#f7cf46" font-size="11">N</text><g transform="rotate(' + b + ')"><circle cy="-38" r="7" fill="#f7cf46"/><path d="M0-28V30M-8 18L0 32L8 18" fill="none" stroke="#ff5a3c" stroke-width="4"/></g></svg><br>' : '') + l;
-          p.append(d); })()`);
       const states = argValue("shot-test-states")?.split(";") ?? [];
       for (const [n, st] of states.entries()) {
         const [day, hour, weather] = st.split(",");
@@ -442,12 +438,12 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           for (const [e, v] of [[d, ${Number(day)}], [h, ${Number(hour)}]]) { e.value = v; e.dispatchEvent(new Event('input')); }
           document.querySelector('[data-weather=${JSON.stringify(weather)}]').click();
         })()`);
+        if (hoverAt) await point();
         await new Promise((r) => setTimeout(r, 2000));
         if (process.argv.includes("--shot-test-plants")) {
           await drawn(`=== '${Math.min(364, Math.max(4, Math.round(Number(day) / 4) * 4))}'`);
           await new Promise((r) => setTimeout(r, 1500));
         }
-        await sunOnPicture();
         win.webContents.invalidate();
         await new Promise((r) => setTimeout(r, 150));
         fs.writeFileSync(file.replace(/\.png$/, `_${n + 1}.png`), (await win.webContents.capturePage()).toPNG());

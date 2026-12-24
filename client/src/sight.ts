@@ -10,8 +10,8 @@ const smooth = (a: number, b: number, v: number) => {
 };
 /** Clarity 0 to 3 in a byte. */
 const UNIT = 84;
-/** Unknown pockets of so few cells (2 ha) are cleared: they are known at the clarity of big
- * shapes (user, 23 Dec; the prototype cleared 4 cells). */
+/** Unknown pockets of so few cells (2 ha) are cleared: they show as clearly as the ground around
+ * them (user, 23 and 24 Dec; the prototype cleared 4 cells). */
 const POCKET = 50;
 /** Known ground of so few cells (1 ha) lost in the unknown is not drawn, though it is kept. */
 const SPECK = 25;
@@ -22,7 +22,10 @@ const EDGE = 107;
 
 export class Sight {
   readonly now: Uint8Array;
+  /** The clearest each cell was ever seen, the cleared pockets filled in. */
   readonly best: Uint8Array;
+  /** The same without the pockets: only what was truly seen. */
+  private readonly seen: Uint8Array;
   /** To draw: how clear the ground is, a little beyond its edge too; and the known ground with a
    * smooth edge (0 to 255, the edge at 107). */
   readonly drawn: Uint8Array;
@@ -40,6 +43,7 @@ export class Sight {
   ) {
     this.now = new Uint8Array(n * n);
     this.best = new Uint8Array(n * n);
+    this.seen = new Uint8Array(n * n);
     this.drawn = new Uint8Array(n * n);
     this.cover = new Uint8Array(n * n);
   }
@@ -63,11 +67,12 @@ export class Sight {
   }
   forget(): void {
     this.best.fill(0);
+    this.seen.fill(0);
     this.stale = true;
   }
   /** Looks round with these distances (m): big shapes, map detail, every symbol. */
   look(shapes: number, detail: number, symbols: number): void {
-    const { now, best, cells, far, less } = this;
+    const { now, best, seen, cells, far, less } = this;
     let more = this.stale;
     for (let q = 0; q < cells.length; q++) {
       const m = far[q];
@@ -80,8 +85,9 @@ export class Sight {
       }
       const v = Math.round(c * UNIT);
       now[cells[q]] = v;
-      if (v > best[cells[q]]) {
-        best[cells[q]] = v;
+      if (v > seen[cells[q]]) {
+        seen[cells[q]] = v;
+        best[cells[q]] = Math.max(best[cells[q]], v);
         more = true;
       }
     }
@@ -96,14 +102,17 @@ export class Sight {
   }
   /** Clears the small pockets of unknown, then draws the known ground with a smooth edge. */
   private tidy(): void {
-    const { n, best, drawn, cover } = this;
-    for (const k of this.small((q) => best[q] === 0, POCKET)) best[k] = UNIT;
+    const { n, best, seen, drawn, cover } = this;
+    // (the pockets cleared before again too: the ground around them may show more clearly now)
+    const pockets = new Set(this.small((q) => seen[q] === 0, POCKET));
+    for (let k = 0; k < n * n; k++) if (best[k] && !seen[k]) pockets.add(k);
+    this.fill([...pockets]);
     // (rounding the edge shrinks some pockets under the limit: those are cleared as well)
     for (let turn = 0; turn < 3; turn++) {
       this.round();
       const left = this.small((q) => cover[q] < EDGE, POCKET);
       if (!left.length) break;
-      for (const k of left) best[k] = best[k] || UNIT;
+      this.fill(left.filter((k) => !best[k]));
       if (turn === 2) for (const k of left) cover[k] = Math.max(cover[k], EDGE + 10);
     }
     drawn.set(best);
@@ -114,6 +123,33 @@ export class Sight {
         if (from[k] || !cover[k]) continue;
         const i = k % n;
         drawn[k] = Math.max(i > 0 ? from[k - 1] : 0, i < n - 1 ? from[k + 1] : 0, k >= n ? from[k - n] : 0, k < n * (n - 1) ? from[k + n] : 0);
+      }
+    }
+  }
+  /** Fills cells from the known ground around them inward: each as clear as the mean of its
+   * known neighbours, never less than it was. */
+  private fill(cells: number[]): void {
+    const { n, best } = this;
+    const open = new Set(cells);
+    while (open.size) {
+      const ring: [number, number][] = [];
+      for (const k of open) {
+        const [i, j] = [k % n, Math.floor(k / n)];
+        let [sum, count] = [0, 0];
+        for (let y = Math.max(0, j - 1); y <= Math.min(n - 1, j + 1); y++) {
+          for (let x = Math.max(0, i - 1); x <= Math.min(n - 1, i + 1); x++) {
+            const q = y * n + x;
+            if (open.has(q) || !best[q]) continue;
+            sum += best[q];
+            count++;
+          }
+        }
+        if (count) ring.push([k, sum / count]);
+      }
+      if (!ring.length) break;
+      for (const [k, v] of ring) {
+        best[k] = Math.max(best[k], Math.round(v));
+        open.delete(k);
       }
     }
   }

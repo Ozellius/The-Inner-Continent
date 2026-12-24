@@ -25,6 +25,9 @@ interface Drawing {
 
 /** Days of the year whose pictures are kept (about 46 MB each). */
 const DAYS_KEPT = 6;
+/** A land index file. Its places' seeds are longer than a JavaScript number holds exactly: they
+ * are kept as text. */
+export const readIndex = (file: string): unknown => JSON.parse(fs.readFileSync(file, "utf-8").replace(/"seed":\s*(\d+)/g, '"seed":"$1"'));
 /** A part of a file. */
 function slice(file: string, from: number, size: number): Uint8Array {
   const b = new Uint8Array(size);
@@ -70,7 +73,10 @@ export function registerTestMap(d: TestDeps): void {
       if (fs.existsSync(p)) rules[f] = JSON.parse(fs.readFileSync(p, "utf-8"));
     }
     const weathers = (JSON.parse(fs.readFileSync(path.join(d.root, "data", "game", "sky", "weather.json"), "utf-8")) as { id: string; name: string }[]).map((w) => ({ id: w.id, name: w.name }));
-    return { state, index: read("index.json"), hash, expected, rules, weathers };
+    // the debug layer: the tables the cells point into, and the texts of Look
+    const table = (p: string): unknown => JSON.parse(fs.readFileSync(path.join(d.root, "data", "game", `${p}.json`), "utf-8"));
+    const debug = { ...Object.fromEntries(["ground_types", "vegetation_types", "forest_stands", "shrub_stands"].map((t) => [t, table(`world/${t}`)])), texts: table("text/look") };
+    return { state, index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
   });
   // the heights, plant covers and waters of the cells, for the light and the snow
   ipcMain.handle("test:ground", () => {

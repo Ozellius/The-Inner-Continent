@@ -1316,8 +1316,79 @@ button {
 .gridded .test-btns {
   top: 1.9rem;
 }
-.paper-wait.corner {
+/* the compass, the sun and the wind around it */
+.test-compass {
+  position: absolute;
   left: 0.8rem;
+  top: 0.8rem;
+  min-width: 9.4rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+.gridded .test-compass {
+  left: 2.7rem;
+  top: 1.9rem;
+}
+.test-compass svg {
+  display: block;
+  width: 7.5rem;
+  margin: 0 auto;
+}
+.test-compass circle,
+.test-compass path {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+.test-compass .needle {
+  fill: var(--harm);
+  stroke: none;
+}
+.test-compass .sun circle {
+  fill: var(--text);
+  stroke: none;
+}
+.test-compass .sun path {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.test-compass .sun > path {
+  stroke-width: 3;
+}
+.test-compass .hidden-sun circle {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+.test-compass .hidden-sun path {
+  stroke: var(--dim);
+}
+.test-compass .wind path {
+  stroke: var(--harm);
+  stroke-width: 3;
+}
+.test-compass .wind.sheltered path {
+  stroke: var(--help);
+}
+/* the debug layer: what is under the pointer */
+.debug-hover {
+  position: absolute;
+  z-index: 5;
+  max-width: 24rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 12px;
+  pointer-events: none;
+}
+.debug-id {
+  color: var(--help);
+}
+.debug-rows > div {
+  margin-bottom: 0.4rem;
+}
+.paper-wait.corner {
+  left: 11rem;
   top: 0.8rem;
   width: auto;
   padding: 0.25rem 0.5rem;

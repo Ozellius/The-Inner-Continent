@@ -2,6 +2,7 @@
 //! to NL5), ported from the Sun and Season prototype. Numbers in `data/source/sky`. Everything
 //! follows from the world's code and the date, so the same day always looks the same.
 
+use crate::worldgen::world::{Season, WorldSettings};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -210,6 +211,29 @@ impl Sky {
             swing: at(2),
             rain: field('P')?,
         })
+    }
+
+    /// Where a world's prevailing wind comes from on a day, degrees clockwise from the north: the
+    /// strongest of its winds (code field F) that blow in that season, or the west wind. The wind
+    /// of the hour comes with the simulated weather.
+    pub fn wind_from(code: &str, day: f64) -> Result<f64, String> {
+        // the seasons start on 1 March, June, September and December (SE1)
+        let season = match day {
+            d if d < 60.0 => Season::Winter,
+            d if d < 152.0 => Season::Spring,
+            d if d < 244.0 => Season::Summer,
+            d if d < 335.0 => Season::Autumn,
+            _ => Season::Winter,
+        };
+        let fronts = WorldSettings::parse(code)?.fronts;
+        let mut best: Option<(f64, f64)> = None;
+        for f in &fronts {
+            let on = f.seasons.is_empty() || f.seasons.contains(&season);
+            if on && best.is_none_or(|b| f.share > b.0) {
+                best = Some((f.share, f.from_deg));
+            }
+        }
+        Ok(best.map_or(270.0, |b| b.1))
     }
 
     /// The angle between the sun and the equator, radians.
@@ -438,6 +462,16 @@ mod tests {
 
     fn code(t: i32) -> String {
         format!("G8_S100_R3_T{t}_P900_C1_W1_Acollision_D0.6_Y0.5")
+    }
+
+    #[test]
+    fn the_wind_follows_the_code_and_the_season() {
+        let from = |fronts: &str, day: f64| Sky::wind_from(&(code(10) + fronts), day).unwrap();
+        assert_eq!(from("", 196.0), 270.0);
+        let two = "_FNE60+S80w";
+        assert_eq!(from(two, 196.0), 45.0);
+        assert_eq!(from(two, 10.0), 180.0);
+        assert_eq!(from(two, 360.0), 180.0);
     }
 
     #[test]

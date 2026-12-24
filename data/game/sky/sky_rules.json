@@ -153,5 +153,15 @@
   "id": "dim_most",
   "value": 2.3,
   "meaning": "Plants hide what lies behind once their dimming adds up to this (a tenth of the light gets through)."
+ },
+ {
+  "id": "shelter_line",
+  "value": 7,
+  "meaning": "Ground that rises upwind above a line this steep gives shelter from the wind (degrees)."
+ },
+ {
+  "id": "shelter_forest",
+  "value": 15,
+  "meaning": "Height a forest adds to the ground when it shelters from the wind, m."
  }
 ]
