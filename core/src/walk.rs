@@ -1,13 +1,9 @@
-//! Moving on foot (design, Movement): the way between two points of the map, found inside a
-//! corridor around the straight line, with its time and its effort. Port of the movement
-//! prototype (`walkPlan`, `reference/prototypes/biomes.html`, v56 to v62).
-//!
-//! The walker first looks for the way that turns least and never takes a step steeper than it
-//! can walk (up or down): a slope too steep to go straight is crossed at a slant, with
-//! switchbacks. Where there is none it climbs the steep ground, at its price; cliffs, lakes and
-//! gorges without banks stop it. Hard ground that can be crossed (forest, fords, scrub) is not
-//! avoided: going round it, leg by leg, is the player's skill. What the explorer does not know
-//! counts as average ground, neither a short cut nor a wall.
+//! Moving on foot (design, Movement, Click to move): from one point to the next in a straight
+//! line, shifting sideways inside a wandering zone to the ground that tires least, with its time
+//! and its effort. The walker always moves forward and looks for no way through: a cliff, a lake,
+//! a river too strong or a gorge without banks ends the walk, unless a step aside just ahead is
+//! enough. Finding the way, point by point, is the player's (user, 24 Dec, TRANSMISSION 553).
+//! What the explorer does not know counts as average ground, neither a short cut nor a wall.
 //!
 //! The moment counts too (`Now`): streams are waded by the rules of `ford`, lakes and rivers are
 //! crossed on thick ice, snow and darkness slow the walk (user, 24 Dec, TRANSMISSION 548).
@@ -17,31 +13,11 @@ use crate::mapdraw::Cover;
 use crate::worldgen::cover::G_SNOW;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Side of a cell, m.
 pub(crate) const CELL: f64 = 20.0;
-/// The sixteen moves of a step: cells across and down.
-const DIRS: [(i32, i32); 16] = [
-    (1, 0),
-    (2, 1),
-    (1, 1),
-    (1, 2),
-    (0, 1),
-    (-1, 2),
-    (-1, 1),
-    (-2, 1),
-    (-1, 0),
-    (-2, -1),
-    (-1, -1),
-    (-1, -2),
-    (0, -1),
-    (1, -2),
-    (1, -1),
-    (2, -1),
-];
 
 fn table(root: &Path, name: &str) -> Result<Vec<Value>, String> {
     let p = root.join("data/game").join(name);
@@ -70,14 +46,13 @@ struct Often {
     cliff: f64,
     up: f64,
     down: f64,
-    avoid: f64,
-    walked: f64,
+    turn: f64,
+    foresee: f64,
     corridor: f64,
     slowest: f64,
     snow_free: f64,
     snow_deep: f64,
     snow_slowest: f64,
-    cross: f64,
 }
 
 impl Rules {
@@ -106,14 +81,13 @@ impl Rules {
             cliff: n("cliff_share")?,
             up: n("climb_effort")?,
             down: n("descend_effort")?,
-            avoid: n("avoid_weight")?,
-            walked: n("walked_cost")?,
+            turn: n("turn_cost")? / CELL,
+            foresee: n("foresee")?,
             corridor: n("corridor")?,
             slowest: n("slowest")?,
             snow_free: n("snow_free")?,
             snow_deep: n("snow_deep")?,
             snow_slowest: n("snow_slowest")?,
-            cross: n("cross_cost")? / CELL,
         };
         let rows = table(root, "move/river_beds.json")?;
         let listed = |v: &Value| v["grounds"].as_str().unwrap_or("").to_string();
@@ -213,11 +187,6 @@ pub struct Ask {
     pub rig: bool,
     /// Straight to each point, without looking for a better way.
     pub straight: bool,
-    /// The cells of the way being walked and those already walked on this leg.
-    #[serde(default)]
-    pub plan: Vec<usize>,
-    #[serde(default)]
-    pub walked: Vec<usize>,
     /// Where the walker is heading (across, down), when they are on their way.
     #[serde(default)]
     pub heading: Option<[f64; 2]>,
@@ -262,17 +231,8 @@ pub struct Way {
     pub up: f64,
     pub down: f64,
     pub fords: usize,
-    /// The cells of the first leg, to be given back with the next question.
-    pub plan: Vec<usize>,
     /// How far the first leg is on known ground, m.
     pub sure: f64,
-}
-
-/// The way through the cells of one leg.
-struct Leg {
-    /// Cells, the first and last being those of its ends.
-    cells: Vec<usize>,
-    stop: Option<Stop>,
 }
 
 /// The ground as the walker reads it.
@@ -285,8 +245,6 @@ struct Ground<'a> {
     /// What stops a walker at each cell, once known.
     wall: Vec<Option<Stop>>,
     ford: Vec<bool>,
-    /// Water that has to be waded.
-    wade: Vec<bool>,
     /// A gully between rock walls: climbed straight, without switchbacks.
     gully: Vec<bool>,
     known: Option<&'a [u8]>,
@@ -318,9 +276,6 @@ impl<'a> Ground<'a> {
         // (a frozen stream is walked over like ground)
         let ford: Vec<bool> = (0..n * n)
             .map(|k| is_stream(cv.w[k]) && f64::from(now.ice[k]) < now.river_ice)
-            .collect();
-        let wade = (0..n * n)
-            .map(|k| ford[k] && now.fords[k].is_some_and(|f| f.state == State::Wade))
             .collect();
         let o = &r.often;
         let snow = now
@@ -410,7 +365,6 @@ impl<'a> Ground<'a> {
             n,
             wall,
             ford,
-            wade,
             gully,
             known,
             mean: [1.25, 1.5, 1.5 / base / 1000.0],
@@ -467,12 +421,32 @@ impl<'a> Ground<'a> {
     fn metre(&self, k: usize, s: f64, base: f64) -> (f64, f64) {
         let r = self.r;
         let w = self.weight(k);
-        let v = 1.0 + r.plants[usize::from(self.cv.v[k])] * f64::from(self.cv.vd[k]) / 255.0;
-        let climb = if s > 0.0 { r.often.up } else { r.often.down };
-        let effort = self.slope_effort(s) * v / w + climb * s.abs();
+        let v = self.plants(k);
+        let effort = self.effort(k, s);
         // Tobler's hiking function, fastest on a gentle way down, brought to `base` on the flat
         let kmh = base * (-3.5 * ((s + 0.05).abs() - 0.05)).exp() / v * w;
         (effort, 1.0 / 1000.0 / kmh.max(r.often.slowest))
+    }
+
+    /// Metres of easy walking that one metre onto a cell costs, at a slope.
+    fn effort(&self, k: usize, s: f64) -> f64 {
+        let o = &self.r.often;
+        let climb = if s > 0.0 { o.up } else { o.down };
+        self.slope_effort(s) * self.plants(k) / self.weight(k) + climb * s.abs()
+    }
+
+    /// How much the plants of a cell slow the walker.
+    fn plants(&self, k: usize) -> f64 {
+        1.0 + self.r.plants[usize::from(self.cv.v[k])] * f64::from(self.cv.vd[k]) / 255.0
+    }
+
+    /// What stops a walker on a short straight stretch, if anything known does.
+    fn met(&self, p: [f64; 2], q: [f64; 2]) -> Option<Stop> {
+        self.passed(p, q).into_iter().find_map(|k| self.stops(k))
+    }
+
+    fn shut(&self, p: [f64; 2], q: [f64; 2]) -> bool {
+        self.met(p, q).is_some()
     }
 
     /// Share of the speed the ground of a cell leaves, under its snow; the ice of a lake is as
@@ -519,17 +493,14 @@ impl<'a> Ground<'a> {
                 last / self.n * self.n + k % self.n,
                 k / self.n * self.n + last % self.n,
             );
-            if a != k && b != k && self.ford[a] && self.ford[b] {
+            let both = |f: &dyn Fn(usize) -> bool| f(a) && f(b);
+            if a != k && b != k && (both(&|c| self.ford[c]) || both(&|c| self.wall[c].is_some())) {
                 out.push(a);
             }
             out.push(k);
             last = k;
         }
         out
-    }
-
-    fn middle(&self, k: usize) -> [f64; 2] {
-        [(k % self.n) as f64 + 0.5, (k / self.n) as f64 + 0.5]
     }
 
     /// Height at a point, m, read between the middles of the cells.
@@ -545,38 +516,263 @@ impl<'a> Ground<'a> {
     }
 }
 
-/// One search: the leg's corridor and what the walker already did on it.
-struct Search<'a> {
+/// The sideways moves of a slice, each way: up to twice its length, so that a slope of twice
+/// what one can walk is still crossed at a slant.
+const SIDE: usize = 4;
+const MOVES: usize = 2 * SIDE + 1;
+
+/// The ground of one leg cut into slices across the straight line (design, Click to move): the
+/// walker shifts sideways a little at each slice, inside the wandering zone, and always moves
+/// forward, so this never becomes a search for a way through.
+struct Zone<'a> {
     g: &'a Ground<'a>,
-    /// Ends of the leg (cells from the corner) and its length.
+    /// Ends of the leg, cells from the corner, and the directions along and across it.
     a: [f64; 2],
     b: [f64; 2],
-    long: f64,
-    here: [f64; 2],
-    goal: usize,
-    walked: HashSet<usize>,
-    /// The heading one starts with: turning back costs as much as anywhere.
-    dir: Option<usize>,
-    /// Never a step steeper than one can walk; else steep ground at its price.
-    strict: bool,
+    along: [f64; 2],
+    /// Slices, their length, the distance between two places across one, places each side.
+    n: usize,
+    ds: f64,
+    dl: f64,
+    half: usize,
+    /// The mean fatigue of a cell of the zone that can be walked: what the ground that stops a
+    /// walker counts for, so that it neither draws the way nor pushes it off.
+    even: f64,
+    /// For each slice, place across it and move from there: the fatigue to the end of the leg,
+    /// whatever stands in the way.
+    rest: Vec<f32>,
 }
 
-/// A place reached in the search: its cost so far with the least still to come, cell and heading.
-struct Open(f64, usize);
-impl PartialEq for Open {
-    fn eq(&self, o: &Open) -> bool {
-        self.cmp(o) == Ordering::Equal
+impl<'a> Zone<'a> {
+    fn new(g: &'a Ground<'a>, a: [f64; 2], b: [f64; 2]) -> Zone<'a> {
+        let long = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-6);
+        let n = long.round().max(1.0) as usize;
+        let ds = long / n as f64;
+        let dl = 2.0 * ds / SIDE as f64;
+        let widest = g.r.often.corridor / 2.0 * long;
+        let half = (widest / dl) as usize + 1;
+        let mut z = Zone {
+            g,
+            a,
+            b,
+            along: [(b[0] - a[0]) / long, (b[1] - a[1]) / long],
+            n,
+            ds,
+            dl,
+            half,
+            even: 1.0,
+            rest: Vec::new(),
+        };
+        let wide = z.wide();
+        let (mut sum, mut far) = (0.0, 0.0);
+        for (i, j) in (0..n).flat_map(|i| (0..wide).map(move |j| (i, j))) {
+            let Some(q) = z.to(i, j, SIDE).filter(|_| z.inside(i, j)) else {
+                continue;
+            };
+            let (p, q) = (z.at(i, j), z.at(i + 1, q));
+            if !g.shut(p, q) {
+                sum += z.fatigue(p, q);
+                far += (q[0] - p[0]).hypot(q[1] - p[1]);
+            }
+        }
+        if far > 0.0 {
+            z.even = sum / far;
+        }
+        z.rest = vec![f32::INFINITY; (n + 1) * wide * MOVES];
+        for i in (0..n).rev() {
+            for j in 0..wide {
+                if !z.inside(i, j) {
+                    continue;
+                }
+                for m in 0..MOVES {
+                    if let Some(q) = z.to(i, j, m) {
+                        let c = z.fatigue(z.at(i, j), z.at(i + 1, q)) + z.after(i + 1, q, m);
+                        z.rest[(i * wide + j) * MOVES + m] = c as f32;
+                    }
+                }
+            }
+        }
+        z
     }
-}
-impl Eq for Open {}
-impl PartialOrd for Open {
-    fn partial_cmp(&self, o: &Open) -> Option<Ordering> {
-        Some(self.cmp(o))
+
+    fn wide(&self) -> usize {
+        2 * self.half + 1
     }
-}
-impl Ord for Open {
-    fn cmp(&self, o: &Open) -> Ordering {
-        o.0.total_cmp(&self.0).then(o.1.cmp(&self.1))
+
+    /// A place of a slice, cells from the corner.
+    fn at(&self, i: usize, j: usize) -> [f64; 2] {
+        if i == self.n {
+            return self.b;
+        }
+        let (u, v) = (i as f64 * self.ds, self.across(j));
+        [
+            self.a[0] + u * self.along[0] - v * self.along[1],
+            self.a[1] + u * self.along[1] + v * self.along[0],
+        ]
+    }
+
+    fn across(&self, j: usize) -> f64 {
+        (j as f64 - self.half as f64) * self.dl
+    }
+
+    /// The wandering zone: a share of the length, narrowing to a point at both ends.
+    fn inside(&self, i: usize, j: usize) -> bool {
+        let t = i as f64 / self.n as f64;
+        let widest = self.g.r.often.corridor / 2.0 * self.n as f64 * self.ds;
+        self.across(j).abs() <= widest * (4.0 * t * (1.0 - t)).sqrt() + 1e-9
+    }
+
+    /// The place a move leads to on the next slice, if it stays in the zone.
+    fn to(&self, i: usize, j: usize, m: usize) -> Option<usize> {
+        let q = (j + m).checked_sub(SIDE)?;
+        (q < self.wide() && self.inside(i + 1, q)).then_some(q)
+    }
+
+    /// The angle of a move to the straight line, radians.
+    fn angle(&self, m: usize) -> f64 {
+        ((m as f64 - SIDE as f64) * self.dl / self.ds).atan()
+    }
+
+    /// Turning costs, a sharp turn far more than two gentle ones.
+    fn turn(&self, from: f64, m: usize, k: usize) -> f64 {
+        let t = (self.angle(m) - from) / std::f64::consts::FRAC_PI_8;
+        let gully = if self.g.gully[k] { 4.0 } else { 1.0 };
+        self.g.r.often.turn * t * t * gully
+    }
+
+    /// The least fatigue from a place one came to by a move.
+    fn after(&self, i: usize, j: usize, m: usize) -> f64 {
+        if i == self.n {
+            return 0.0;
+        }
+        let (k, from) = (self.g.cell(self.at(i, j)), self.angle(m));
+        let row = &self.rest[(i * self.wide() + j) * MOVES..][..MOVES];
+        (0..MOVES)
+            .map(|q| f64::from(row[q]) + self.turn(from, q, k))
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// The fatigue of a stretch, in cells of easy ground. What stops a walker plays no part:
+    /// finding the way round a cliff, a lake or a river is the player's (user, 24 Dec).
+    fn fatigue(&self, p: [f64; 2], q: [f64; 2]) -> f64 {
+        let g = self.g;
+        let mid = [0, 1].map(|c| (p[c] + q[c]) / 2.0);
+        let part = |p: [f64; 2], q: [f64; 2]| {
+            let far = (q[0] - p[0]).hypot(q[1] - p[1]);
+            let (k, o) = (g.cell(q), g.cell(p));
+            if !(g.knows(k) && g.knows(o)) || far < 1e-9 {
+                return far * g.mean[1];
+            }
+            if g.wall[k].is_some() || g.wall[o].is_some() {
+                return far * self.even;
+            }
+            let e = g.effort(k, (g.height(q) - g.height(p)) / (far * CELL));
+            // no two places are quite alike, so a way over even ground still wanders a little
+            far * e * (0.94 + 0.12 * rough(k))
+        };
+        part(p, mid) + part(mid, q)
+    }
+
+    /// The way from where one stands, heading `from` (radians to the straight line): the least
+    /// fatigue, with a step aside for what stops a walker only where it shows just ahead.
+    fn walk(&self, here: [f64; 2], from: Option<f64>) -> Vec<[f64; 2]> {
+        let (dx, dy) = (here[0] - self.a[0], here[1] - self.a[1]);
+        let u = dx * self.along[0] + dy * self.along[1];
+        let v = dy * self.along[0] - dx * self.along[1];
+        let mut line = vec![here];
+        let mut i = ((u / self.ds + 0.4).floor().max(0.0) as usize + 1).min(self.n);
+        let mut from = from;
+        // onto the next slice: any place near enough, or the nearest there is
+        let ahead = (i as f64 * self.ds - u).max(0.4 * self.ds);
+        let ok = |j: &usize| i < self.n && self.inside(i, *j);
+        let near = |j: &usize| (self.across(*j) - v).abs() <= 2.0 * ahead + 1e-6;
+        let first = |keep: &dyn Fn(&usize) -> bool| {
+            (0..self.wide())
+                .filter(ok)
+                .filter(keep)
+                .map(|j| {
+                    let a = ((self.across(j) - v) / ahead).atan();
+                    let m = (a.tan() * self.ds / self.dl).round() + SIDE as f64;
+                    let m = m.clamp(0.0, MOVES as f64 - 1.0) as usize;
+                    let t = from.map_or(0.0, |f| self.turn(f, m, self.g.cell(here)));
+                    let q = self.at(i, j);
+                    let shut = if self.g.shut(here, q) { 1e6 } else { 0.0 };
+                    let c = self.fatigue(here, q) + t + self.after(i, j, m) + shut;
+                    (c, j, m)
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+        };
+        let Some((_, mut j, m)) = first(&near).or_else(|| first(&|_| true)) else {
+            line.push(self.b);
+            return line;
+        };
+        line.push(self.at(i, j));
+        from = Some(self.angle(m));
+        let foresee = (self.g.r.often.foresee / CELL / self.ds).round() as usize;
+        while i < self.n {
+            let turn = from.unwrap_or(0.0);
+            let k = self.g.cell(self.at(i, j));
+            let best = |cost: &dyn Fn(usize) -> f64| {
+                (0..MOVES)
+                    .map(|m| (cost(m) + self.turn(turn, m, k), m))
+                    .filter(|c| c.0.is_finite())
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .map(|c| c.1)
+            };
+            let free = self.clear(i, j, foresee);
+            let blind = |m: usize| f64::from(self.rest[(i * self.wide() + j) * MOVES + m]);
+            // (shut off just ahead: on, up to what stops the walk)
+            let Some(m) = best(&|m| free[m]).or_else(|| best(&blind)) else {
+                break;
+            };
+            let Some(q) = self.to(i, j, m) else { break };
+            (i, j, from) = (i + 1, q, Some(self.angle(m)));
+            line.push(self.at(i, j));
+        }
+        line
+    }
+
+    /// The least fatigue of each move from a place when nothing may stop the walk over the next
+    /// slices.
+    fn clear(&self, i: usize, j: usize, slices: usize) -> [f64; MOVES] {
+        let end = (i + slices).min(self.n);
+        let (lo, wide) = (j.saturating_sub(SIDE * slices), 2 * SIDE * slices + 1);
+        let mut next: Vec<f64> = Vec::new();
+        let mut out = [f64::INFINITY; MOVES];
+        for s in (i..end).rev() {
+            let reach = SIDE * (s - i);
+            let mut row = vec![f64::INFINITY; wide * MOVES];
+            for q in j.saturating_sub(reach)..=(j + reach).min(self.wide() - 1) {
+                if !self.inside(s, q) {
+                    continue;
+                }
+                for m in 0..MOVES {
+                    let Some(t) = self.to(s, q, m) else { continue };
+                    let (p, o) = (self.at(s, q), self.at(s + 1, t));
+                    if self.g.shut(p, o) {
+                        continue;
+                    }
+                    let then = if s + 1 == end {
+                        self.after(s + 1, t, m)
+                    } else {
+                        let k = self.g.cell(o);
+                        (0..MOVES)
+                            .map(|x| next[(t - lo) * MOVES + x] + self.turn(self.angle(m), x, k))
+                            .fold(f64::INFINITY, f64::min)
+                    };
+                    row[(q - lo) * MOVES + m] = self.fatigue(p, o) + then;
+                }
+            }
+            if s == i {
+                out.copy_from_slice(&row[(j - lo) * MOVES..][..MOVES]);
+            }
+            next = row;
+        }
+        if slices == 0 {
+            let row = &self.rest[(i * self.wide() + j) * MOVES..][..MOVES];
+            out = std::array::from_fn(|m| f64::from(row[m]));
+        }
+        out
     }
 }
 
@@ -587,298 +783,69 @@ fn rough(k: usize) -> f64 {
     f64::from(h ^ (h >> 13)) / f64::from(u32::MAX)
 }
 
-impl Search<'_> {
-    fn inside(&self, k: usize) -> bool {
-        let p = self.g.middle(k);
-        let far = |q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
-        if far(self.here) <= 1.6 {
-            return true;
-        }
-        let (dx, dy) = (self.b[0] - self.a[0], self.b[1] - self.a[1]);
-        let t = ((p[0] - self.a[0]) * dx + (p[1] - self.a[1]) * dy) / (self.long * self.long);
-        if !(0.0..=1.0).contains(&t) {
-            return far(self.a).min(far(self.b)) <= 1.6;
-        }
-        let half = self.g.r.often.corridor / 2.0 * self.long * (4.0 * t * (1.0 - t)).sqrt();
-        far([self.a[0] + t * dx, self.a[1] + t * dy]) <= half.max(1.6)
-    }
-
-    /// The cells a move passes between its two ends.
-    fn between(&self, k: usize, d: usize) -> [Option<usize>; 2] {
-        let (a, b) = DIRS[d];
-        let at =
-            |x: i32, y: i32| (k as i64 + i64::from(y) * self.g.n as i64 + i64::from(x)) as usize;
-        match (a.abs(), b.abs()) {
-            (2, _) => [Some(at(a / 2, 0)), Some(at(a / 2, b))],
-            (_, 2) => [Some(at(0, b / 2)), Some(at(a, b / 2))],
-            (1, 1) => [Some(at(a, 0)), Some(at(0, b))],
-            _ => [None, None],
-        }
-    }
-
-    /// The cost of a move in cells of easy ground, or none when it is not allowed; `from`: the
-    /// heading one comes with.
-    fn step(&self, k: usize, from: Option<usize>, d: usize) -> Option<(usize, f64)> {
-        let g = self.g;
-        let n = g.n as i64;
-        let (x, y) = (
-            (k % g.n) as i64 + i64::from(DIRS[d].0),
-            (k / g.n) as i64 + i64::from(DIRS[d].1),
-        );
-        if x < 0 || y < 0 || x >= n || y >= n {
-            return None;
-        }
-        let q = (y * n + x) as usize;
-        if q != self.goal && !self.inside(q) {
-            return None;
-        }
-        // (from a cliff one is already on, one may climb off it)
-        let stuck = g.stops(k).is_some();
-        if g.stops(q).is_some() && !stuck {
-            return None;
-        }
-        let far = f64::from(DIRS[d].0).hypot(f64::from(DIRS[d].1));
-        let mid = self
-            .between(k, d)
-            .map(|m| m.is_some_and(|m| g.stops(m).is_some()));
-        if !stuck && (mid[0] && mid[1] || far > 1.5 && (mid[0] || mid[1])) {
-            return None;
-        }
-        let r = g.r;
-        let mut cost = if g.knows(k) && g.knows(q) {
-            let up = f64::from(g.cv.e[q] - g.cv.e[k]) * 1000.0;
-            let s = up / (far * CELL);
-            let gully = g.gully[k] && g.gully[q];
-            let most = if gully { r.often.steep } else { r.often.walk };
-            if self.strict && s.abs() > most {
-                return None;
-            }
-            let own = if self.strict {
-                1.0 + 2.0 * s * s
-            } else {
-                g.slope_effort(s)
-            };
-            let climb = if up > 0.0 { r.often.up } else { r.often.down };
-            let mut c = far * own + climb * up.abs() / CELL;
-            // very hard ground is avoided like steep ground; forest and scrub are not
-            let w = g.weight(q);
-            if w < r.often.avoid {
-                c /= w;
-            }
-            c
-        } else {
-            far * g.mean[0]
-        };
-        // over ground they know, the walker keeps to a bank rather than wade (user, 24 Dec)
-        let wet = |m: usize| g.wade[m] && g.knows(m);
-        let mid = self.between(k, d).map(|m| m.is_some_and(wet));
-        if !wet(k) && (wet(q) || mid[0] && mid[1] || far > 1.5 && (mid[0] || mid[1])) {
-            cost += r.often.cross;
-        }
-        if self.walked.contains(&q) {
-            cost *= r.often.walked;
-        }
-        // no two cells are quite alike, so a way over even ground still wanders a little
-        cost *= 0.88 + 0.24 * rough(q);
-        // turning least: a sharp turn costs far more than two gentle ones
-        if let Some(f) = from {
-            let t = f.abs_diff(d);
-            let t = t.min(16 - t) as f64;
-            let gully = g.gully[k] && g.gully[q];
-            cost += 0.3 * t * t * if gully { 4.0 } else { 1.0 };
-        }
-        Some((q, cost))
-    }
-
-    fn least(&self, k: usize) -> f64 {
-        let (p, q) = (self.g.middle(k), self.g.middle(self.goal));
-        0.88 * (p[0] - q[0]).hypot(p[1] - q[1])
-    }
-
-    /// The cheapest way to the goal and its cost.
-    fn find(&self, start: usize) -> Option<(Vec<usize>, f64)> {
-        let size = self.g.n * self.g.n * 16;
-        let mut cost = vec![f64::INFINITY; size];
-        let mut from = vec![u32::MAX; size];
-        let mut done = vec![false; size];
-        let mut open = BinaryHeap::new();
-        let mut reach = |cost: &mut Vec<f64>, open: &mut BinaryHeap<Open>, q, c, by: u32| {
-            if c < cost[q] {
-                cost[q] = c;
-                from[q] = by;
-                open.push(Open(c + self.least(q / 16), q));
-            }
-        };
-        for d in 0..16 {
-            if let Some((q, c)) = self.step(start, self.dir, d) {
-                reach(&mut cost, &mut open, q * 16 + d, c, u32::MAX);
-            }
-        }
-        let mut found = None;
-        while let Some(Open(_, k)) = open.pop() {
-            if std::mem::replace(&mut done[k], true) {
-                continue;
-            }
-            if k / 16 == self.goal {
-                found = Some(k);
-                break;
-            }
-            for d in 0..16 {
-                if let Some((q, c)) = self.step(k / 16, Some(k % 16), d) {
-                    let c = cost[k] + c;
-                    reach(&mut cost, &mut open, q * 16 + d, c, k as u32);
+/// A line in steps of a cell at most, up to what stops the walk on it.
+fn until_stopped(g: &Ground, line: &[[f64; 2]]) -> (Vec<[f64; 2]>, Option<Stop>) {
+    let mut out = vec![line[0]];
+    // (from a cliff one is already on, one may climb off it)
+    let mut free = g.stops(g.cell(line[0])).is_none();
+    for w in line.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        let on = |t: f64| [0, 1].map(|c| p[c] + (q[c] - p[c]) * t);
+        let parts = ((q[0] - p[0]).hypot(q[1] - p[1]) - 1e-9).ceil().max(1.0) as usize;
+        for s in 0..parts {
+            let (a, b) = (s as f64 / parts as f64, (s + 1) as f64 / parts as f64);
+            let mut last = a;
+            for e in 1..=8 {
+                let t = a + (b - a) * f64::from(e) / 8.0;
+                let stop = g.met(on(last), on(t));
+                if free && stop.is_some() {
+                    if last > a {
+                        out.push(on(last));
+                    }
+                    return (out, stop);
                 }
+                free |= g.stops(g.cell(on(t))).is_none();
+                last = t;
             }
+            out.push(on(b));
         }
-        let end = found?;
-        let mut cells = vec![end / 16];
-        let mut k = end;
-        while from[k] != u32::MAX {
-            k = from[k] as usize;
-            cells.push(k / 16);
-        }
-        cells.push(start);
-        cells.reverse();
-        Some((cells, cost[end]))
     }
-
-    /// The rest of a plan from the cell one stands on, and its cost as things are known now; none
-    /// when it can no longer be walked.
-    fn keep(&self, start: usize, plan: &[usize]) -> Option<(Vec<usize>, f64)> {
-        let n = self.g.n;
-        let off = |a: usize, b: usize| {
-            (
-                (b % n) as i32 - (a % n) as i32,
-                (b / n) as i32 - (a / n) as i32,
-            )
-        };
-        if plan.last() != Some(&self.goal) {
-            return None;
-        }
-        let near = (0..plan.len()).min_by_key(|&i| {
-            let (x, y) = off(start, plan[i]);
-            x * x + y * y
-        })?;
-        (near..(near + 4).min(plan.len())).find_map(|i| {
-            let mut cells = vec![start];
-            cells.extend(plan[i..].iter().filter(|&&c| c != start));
-            let (mut dir, mut cost) = (self.dir, 0.0);
-            for w in cells.windows(2) {
-                let d = DIRS.iter().position(|&d| d == off(w[0], w[1]))?;
-                cost += self.step(w[0], dir, d)?.1;
-                dir = Some(d);
-            }
-            Some((cells, cost))
-        })
-    }
+    (out, None)
 }
 
-/// Straight on until something stops the walk.
-fn straight(g: &Ground, a: [f64; 2], b: [f64; 2]) -> Leg {
-    let steps = ((b[0] - a[0]).hypot(b[1] - a[1]) * 4.0).ceil().max(1.0) as usize;
-    let mut cells = vec![g.cell(a)];
-    let mut free = g.stops(cells[0]).is_none();
-    for i in 1..=steps {
-        let t = i as f64 / steps as f64;
-        let k = g.cell([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-        let last = cells[cells.len() - 1];
-        if k == last {
-            continue;
-        }
-        let stop = g.stops(k);
-        if free && stop.is_some() {
-            return Leg { cells, stop };
-        }
-        free |= stop.is_none();
-        cells.push(k);
+/// The way of one leg from where the walker stands, and what stops it.
+fn leg(
+    g: &Ground,
+    ask: &Ask,
+    from: [f64; 2],
+    here: [f64; 2],
+    to: [f64; 2],
+    first: bool,
+) -> (Vec<[f64; 2]>, Option<Stop>) {
+    let long = (to[0] - from[0]).hypot(to[1] - from[1]);
+    if ask.straight || long < 1.0 {
+        return until_stopped(g, &[here, to]);
     }
-    Leg { cells, stop: None }
+    let z = Zone::new(g, from, to);
+    let heading = ask.heading.filter(|_| first).map(|h| {
+        let (u, v) = (
+            h[0] * z.along[0] + h[1] * z.along[1],
+            h[1] * z.along[0] - h[0] * z.along[1],
+        );
+        v.atan2(u.max(1e-9))
+    });
+    let (line, stop) = until_stopped(g, &z.walk(here, heading));
+    (ease(g, line), stop)
 }
 
-/// The way of one leg from where the walker stands.
-fn leg(g: &Ground, ask: &Ask, from: [f64; 2], here: [f64; 2], to: [f64; 2], first: bool) -> Leg {
-    if ask.straight {
-        return straight(g, here, to);
-    }
-    // a point on a cliff or in a lake is walked to as far as one can: to its edge
-    let (mut goal, mut stop) = (g.cell(to), None);
-    if let Some(s) = g.stops(goal) {
-        let line = straight(g, to, here);
-        let Some(&k) = line.cells.iter().find(|&&k| g.stops(k).is_none()) else {
-            return straight(g, here, to);
-        };
-        (goal, stop) = (k, Some(s));
-    }
-    let start = g.cell(here);
-    if start == goal {
-        return Leg {
-            cells: vec![start],
-            stop,
-        };
-    }
-    let end = if stop.is_some() { g.middle(goal) } else { to };
-    let long = (end[0] - from[0]).hypot(end[1] - from[1]).max(1.0);
-    let mut s = Search {
-        g,
-        a: from,
-        b: end,
-        long,
-        here,
-        goal,
-        walked: ask.walked.iter().copied().filter(|_| first).collect(),
-        dir: ask.heading.filter(|_| first).map(|h| {
-            let turn = |d: &(i32, i32)| {
-                let (x, y) = (f64::from(d.0), f64::from(d.1));
-                (x * h[0] + y * h[1]) / x.hypot(y)
-            };
-            let best = (0..16).max_by(|&a, &b| turn(&DIRS[a]).total_cmp(&turn(&DIRS[b])));
-            best.unwrap_or(0)
-        }),
-        strict: true,
-    };
-    let length = |c: &[usize]| {
-        c.windows(2)
-            .map(|w| {
-                let (p, q) = (g.middle(w[0]), g.middle(w[1]));
-                (p[0] - q[0]).hypot(p[1] - q[1])
-            })
-            .sum::<f64>()
-    };
-    for strict in [true, false] {
-        s.strict = strict;
-        if let Some((cells, cost)) = s.find(start) {
-            // the plan being walked stays unless another is clearly better
-            let kept = if first {
-                s.keep(start, &ask.plan)
-            } else {
-                None
-            };
-            let cells = match kept {
-                Some((old, c)) if cost > (1.0 - g.r.get("better_by")) * c => old,
-                _ => cells,
-            };
-            if length(&cells) <= g.r.get("too_long") * long + 10.0 {
-                return Leg { cells, stop };
-            }
-        }
-    }
-    straight(g, here, to)
-}
-
-/// The line walked through the cells: their middles, eased so that it does not follow the grid,
-/// never onto ground that stops a walker.
-fn ease(g: &Ground, cells: &[usize], a: [f64; 2], b: [f64; 2]) -> Vec<[f64; 2]> {
-    let mut p: Vec<[f64; 2]> = cells.iter().map(|&k| g.middle(k)).collect();
-    let last = p.len() - 1;
-    if last == 0 {
-        return vec![a, b];
-    }
-    (p[0], p[last]) = (a, b);
+/// The line walked, eased so that it does not follow the slices, never onto ground that stops a
+/// walker.
+fn ease(g: &Ground, mut p: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
     for _ in 0..3 {
         let q = p.clone();
-        for i in 1..last {
+        for i in 1..p.len().saturating_sub(1) {
             let m = [0, 1].map(|c| (q[i - 1][c] + 2.0 * q[i][c] + q[i + 1][c]) / 4.0);
-            if g.stops(g.cell(m)).is_none() {
+            if !g.shut(p[i - 1], m) && !g.shut(m, p[i + 1]) {
                 p[i] = m;
             }
         }
@@ -939,7 +906,6 @@ pub fn way(
         up: 0.0,
         down: 0.0,
         fords: 0,
-        plan: Vec::new(),
         sure: 0.0,
     };
     // the stream one is in, and the point where its crossing is counted (none for one stepped
@@ -950,20 +916,7 @@ pub fn way(
     }
     for (i, &to) in ask.to.iter().enumerate() {
         let to = cells(to);
-        let l = leg(&g, ask, from, here, to, i == 0);
-        let end = match (l.stop, l.cells.last()) {
-            (Some(_), Some(&k)) if l.cells.len() > 1 => g.middle(k),
-            (Some(_), _) => here,
-            _ => to,
-        };
-        let line = if ask.straight {
-            let parts = ((end[0] - here[0]).hypot(end[1] - here[1])).ceil().max(1.0);
-            (0..=parts as usize)
-                .map(|q| [0, 1].map(|c| here[c] + (end[c] - here[c]) * q as f64 / parts))
-                .collect()
-        } else {
-            ease(&g, &l.cells, here, end)
-        };
+        let (line, stop) = leg(&g, ask, from, here, to, i == 0);
         for w in line.windows(2) {
             let (p, q) = (w[0], w[1]);
             let m = (q[0] - p[0]).hypot(q[1] - p[1]) * CELL;
@@ -1054,10 +1007,9 @@ pub fn way(
                 .find(|p| !p.known)
                 .or(out.points.last())
                 .map_or(0.0, |p| p.m);
-            out.plan = l.cells;
         }
-        if l.stop.is_some() {
-            out.stop = l.stop;
+        if stop.is_some() {
+            out.stop = stop;
             break;
         }
         out.ends.push(out.points.len() - 1);
@@ -1097,8 +1049,6 @@ mod tests {
             to: to.to_vec(),
             rig: true,
             straight: false,
-            plan: Vec::new(),
-            walked: Vec::new(),
             heading: None,
         }
     }
@@ -1172,7 +1122,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lake_is_walked_round_or_stops_the_walk() {
+    fn a_pond_is_stepped_round_and_a_lake_stops_the_walk() {
         let (mut cv, r) = (land(|_, _| 500.0), rules());
         let lake = |cv: &mut Cover, half: usize| {
             for j in 100 - half..=100 + half {
@@ -1181,18 +1131,27 @@ mod tests {
                 }
             }
         };
-        lake(&mut cv, 5);
+        lake(&mut cv, 1);
         let to = [[3.41, 2.01]];
         let w = way(&cv, &r, None, &ask(&to)).unwrap();
         assert!(w.stop.is_none() && end(&w).m < 3300.0);
-        let dry = |w: &Way| {
+        let dry = |w: &Way, cv: &Cover| {
             w.points.iter().all(|p| {
                 let k = (p.y / 0.02) as usize * N + (p.x / 0.02) as usize;
                 cv.w[k] == 0
             })
         };
-        assert!(dry(&w));
-        // unknown, it is not walked round yet; and the way says how far it is sure
+        assert!(dry(&w, &cv));
+        // a lake is the player's to walk round, even with room for it: the walk ends at its shore
+        lake(&mut cv, 5);
+        let s = way(&cv, &r, None, &ask(&[to[0], [3.41, 3.0]])).unwrap();
+        assert_eq!(s.stop, Some(Stop::Water));
+        assert!(s.ends.is_empty() && dry(&s, &cv));
+        assert!((end(&s).x - 1.79).abs() < 0.03, "{}", end(&s).x);
+        let round = [[1.7, 2.25], [2.1, 2.25], to[0]];
+        let p = way(&cv, &r, None, &ask(&round)).unwrap();
+        assert!(p.stop.is_none() && p.ends.len() == 3 && dry(&p, &cv));
+        // unknown, it does not stop the way yet; and the way says how far it is sure
         let known: Vec<u8> = (0..N * N).map(|k| u8::from(k % N < 40)).collect();
         let u = way(&cv, &r, Some(&known), &ask(&to)).unwrap();
         assert!(
@@ -1204,16 +1163,44 @@ mod tests {
         // a point in the lake: to its shore
         let s = way(&cv, &r, None, &ask(&[[1.9, 2.01]])).unwrap();
         assert_eq!(s.stop, Some(Stop::Water));
-        assert!(
-            (end(&s).x - 1.79).abs() < 0.03 && s.ends.is_empty(),
-            "{}",
-            end(&s).x
-        );
-        // too wide for the corridor
-        lake(&mut cv, 60);
-        let s = way(&cv, &r, None, &ask(&[to[0], [3.41, 3.0]])).unwrap();
-        assert_eq!(s.stop, Some(Stop::Water));
         assert!((end(&s).x - 1.79).abs() < 0.03, "{}", end(&s).x);
+    }
+
+    /// A long cliff across the way with one gap in it, inside the wandering zone: one long move
+    /// does not find the gap, short ones by way of it do (user, 24 Dec).
+    #[test]
+    fn a_long_move_finds_no_way_through_a_cliff() {
+        let r = rules();
+        // a step of 60 m, a slope one can walk in the gap
+        let gap = |j: usize| (108..=112).contains(&j);
+        let mut cv = land(|i, j| {
+            let (i, foot) = (i as f64, if gap(j) { 88.0 } else { 100.0 });
+            60.0 * ((i - foot) / if gap(j) { 14.0 } else { 1.0 }).clamp(0.0, 1.0)
+        });
+        for j in (0..N).filter(|&j| !gap(j)) {
+            (98..103).for_each(|i| cv.g[j * N + i] = 1);
+        }
+        let to = [3.61, 2.01];
+        let long = way(&cv, &r, None, &ask(&[to])).unwrap();
+        assert_eq!(long.stop, Some(Stop::Cliff));
+        let short = way(&cv, &r, None, &ask(&[[1.7, 2.21], [2.15, 2.21], to])).unwrap();
+        assert!(short.stop.is_none(), "{:?}", end(&short));
+    }
+
+    /// The wandering zone is used for what tires least: a wood across the way is walked round
+    /// where there is room, and the walk never leaves the zone nor turns back.
+    #[test]
+    fn the_least_tiring_ground_of_the_zone_is_walked() {
+        let (mut cv, r) = (land(|_, _| 500.0), rules());
+        for j in 60..=104 {
+            for i in 60..130 {
+                (cv.v[j * N + i], cv.vd[j * N + i]) = (5, 255);
+            }
+        }
+        let w = way(&cv, &r, None, &ask(&[[3.41, 2.01]])).unwrap();
+        let aside = w.points.iter().map(|p| p.y - 2.01).fold(0.0, f64::max);
+        assert!(aside > 0.08 && aside < 0.3, "{aside}");
+        assert!(w.points.windows(2).all(|p| p[1].x > p[0].x));
     }
 
     #[test]
@@ -1325,43 +1312,40 @@ mod tests {
         assert!(frozen.stop.is_none() && frozen.fords == 0);
     }
 
-    /// Asking again on the way: the plan stays the same while nothing new is known, and changes
-    /// once a lake shows across it.
+    /// Asking again on the way: it stays the same while nothing new is known, and ends at a lake
+    /// once one shows across it.
     #[test]
-    fn the_plan_is_kept_until_something_better_is_known() {
+    fn the_way_stays_until_something_new_is_known() {
         let (mut cv, r) = (
             land(|i, j| 20.0 * (i as f64 / 9.0).sin() + j as f64),
             rules(),
         );
         let a = ask(&[[3.41, 2.41]]);
         let w = way(&cv, &r, None, &a).unwrap();
-        let p = &w.points[20];
+        let (o, p) = (&w.points[19], &w.points[20]);
         let again = Ask {
             at: [p.x, p.y],
-            plan: w.plan.clone(),
-            walked: w.plan[..18].to_vec(),
+            heading: Some([p.x - o.x, p.y - o.y]),
             ..a
         };
         let q = way(&cv, &r, None, &again).unwrap();
-        assert_eq!(q.plan[4..], w.plan[w.plan.len() - q.plan.len() + 4..]);
+        for p in &q.points {
+            let near = w.points.iter().map(|o| (o.x - p.x).hypot(o.y - p.y));
+            let near = near.fold(f64::INFINITY, f64::min);
+            assert!(near < 0.03, "{near} {p:?}");
+        }
         for j in 0..N {
-            for i in 100..104 {
-                let k = j * N + i;
-                if w.plan.contains(&k) {
-                    (0..3).for_each(|b| cv.w[(j + b - 1) * N + i] = 3);
-                }
-            }
+            (100..104).for_each(|i| cv.w[j * N + i] = 3);
         }
         let n = way(&cv, &r, None, &again).unwrap();
-        assert!(n.stop.is_none() && n.plan != q.plan);
+        assert_eq!(n.stop, Some(Stop::Water));
     }
 
-    /// A river that bends across the way: along the bank over known ground, waded where nobody
-    /// knows of it, and where the player's point is on the other side.
+    /// Rivers play no part in the choice of the way: one that bends across it is waded in and
+    /// out; along its bank, it is the player who puts the points (user, 24 Dec).
     #[test]
-    fn a_known_river_is_followed_on_its_bank_when_there_is_room() {
+    fn a_river_is_not_followed_on_its_bank() {
         let (mut cv, r) = (land(|_, _| 500.0), rules());
-        // straight down the map, and one bend over the way
         for j in 0..N {
             let bend = (12.0 - (j as f64 - 100.0).abs()).max(0.0) as usize;
             let last = (12.0 - (j as f64 - 99.0).abs()).max(0.0) as usize;
@@ -1369,22 +1353,17 @@ mod tests {
                 cv.w[j * N + i] = 1;
             }
         }
-        let go = |to: [f64; 2], known: Option<&[u8]>| {
+        let go = |to: &[[f64; 2]]| {
             let a = Ask {
                 at: [2.01, 0.41],
                 from: [2.01, 0.41],
-                ..ask(&[to])
+                ..ask(to)
             };
-            let w = way(&cv, &r, known, &a).unwrap();
-            assert!(w.stop.is_none());
-            let aside = w.points.iter().map(|p| 2.01 - p.x).fold(0.0, f64::max);
-            (w.fords, aside > 0.12)
+            way(&cv, &r, None, &a).unwrap()
         };
-        let seen: Vec<u8> = (0..N * N).map(|k| u8::from(k / N < 60)).collect();
-        assert_eq!(go([2.01, 3.61], None), (0, true));
-        assert_eq!(go([2.41, 3.61], None).0, 1);
-        // (what nobody has seen is not announced: the way goes through the bend)
-        assert_eq!(go([2.01, 3.61], Some(&seen)), (0, false));
+        let (w, bank) = (go(&[[2.01, 3.61]]), go(&[[1.77, 2.01], [2.01, 3.61]]));
+        assert!(w.stop.is_none() && w.fords == 2, "{}", w.fords);
+        assert!(bank.stop.is_none() && bank.fords == 0, "{}", bank.fords);
     }
 
     /// Hills never seen are told about as they turn out to be, not as if they were flat.

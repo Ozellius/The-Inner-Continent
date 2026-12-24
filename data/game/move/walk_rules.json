@@ -17,12 +17,17 @@
  {
   "id": "corridor",
   "value": 0.2,
-  "meaning": "Width of the ground the walker looks at for a better way, against the length of the leg; it narrows to a point at both ends (decided)."
+  "meaning": "Width of the ground the walker looks at for a better way, against the length of the leg: the wandering zone; it narrows to a point at both ends (decided)."
  },
  {
-  "id": "too_long",
-  "value": 3,
-  "meaning": "A way round longer than this many times the leg is refused (decided)."
+  "id": "foresee",
+  "value": 40,
+  "meaning": "How far ahead the walker sees what would stop them (a cliff, a lake, a strong river) and steps aside, m; they look for no other way round."
+ },
+ {
+  "id": "turn_cost",
+  "value": 6,
+  "meaning": "Metres of easy walking that turning by 22.5 degrees costs when the way is chosen; twice the turn costs four times."
  },
  {
   "id": "slope_walk",
@@ -93,11 +98,6 @@
   "id": "ford_cost",
   "value": 80,
   "meaning": "Metres of easy walking that a crossing costs at the limit, besides its width; a quarter of it when easy."
- },
- {
-  "id": "cross_cost",
-  "value": 1000,
-  "meaning": "Metres of easy walking a crossing counts for when the walker looks for a way over ground they know: they keep to the bank where the corridor leaves room (decided)."
  },
  {
   "id": "ford_effort",
@@ -205,24 +205,9 @@
   "meaning": "No ground is walked slower than this, km/h."
  },
  {
-  "id": "avoid_weight",
-  "value": 0.45,
-  "meaning": "Ground with a mobility weight under this is avoided like steep ground."
- },
- {
   "id": "look_again",
   "value": 100,
   "meaning": "The walker plans again every so many metres."
- },
- {
-  "id": "better_by",
-  "value": 0.15,
-  "meaning": "A new plan must be this share cheaper to replace the one being walked."
- },
- {
-  "id": "walked_cost",
-  "value": 2,
-  "meaning": "Ground already walked on this leg costs this many times more."
  },
  {
   "id": "trail_hours",

@@ -223,8 +223,7 @@ export interface Way {
   up: number;
   down: number;
   fords: number;
-  /** The cells of the first leg, given back with the next question; metres of it on known ground. */
-  plan: number[];
+  /** Metres of the first leg on known ground. */
   sure: number;
 }
 export interface WayAsk {
@@ -233,8 +232,6 @@ export interface WayAsk {
   to: [number, number][];
   rig: boolean;
   straight: boolean;
-  plan: number[];
-  walked: number[];
   /** Where the explorer is heading, when they are on their way. */
   heading?: [number, number];
   /** The moment: the snow, the ice, the rivers and the light of the way. */

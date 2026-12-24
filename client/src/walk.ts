@@ -52,8 +52,6 @@ const SPEEDS = [1, 10, 60];
 const FINE = 4;
 /** While the core answers, the explorer goes on this far at most, m: ground always in sight. */
 const AHEAD = 40;
-/** Cells a km, and a point of the trail every so many km. */
-const PER_KM = 50;
 const TRAIL_KM = 0.006;
 
 /** "1 h 05" or "12 min". */
@@ -106,7 +104,6 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
   line.addEventListener("click", () => {
     straight = !straight;
     line.setAttribute("aria-pressed", String(straight));
-    leg.plan = [];
     plan();
   });
   line.setAttribute("aria-pressed", "false");
@@ -155,8 +152,8 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
   let straight = false;
   let points: [number, number][] = [];
   let way: Way | null = null;
-  /** The leg being walked: where it began, the plan's cells, the cells walked. */
-  let leg = { from: null as [number, number] | null, plan: [] as number[], walked: [] as number[] };
+  /** Where the leg being walked began. */
+  let origin: [number, number] | null = null;
   let said = "";
   let disposed = false;
   let trail: ([number, number, number] | null)[] = [];
@@ -168,8 +165,6 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
   let next = 0;
   /** While the core is asked: the place on the way where its answer begins. */
   let join: number | null = null;
-  /** The plan's cells of the leg to come. */
-  let nextPlan: number[] = [];
   /** The points, the rig or the straight line changed during the walk. */
   let dirty = false;
 
@@ -192,18 +187,18 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
   let busy = false;
   let moment = 0;
   let again = false;
-  const question = async (at: [number, number], from: [number, number], to: [number, number][], plan: number[], walked: number[], heading?: [number, number], later = 0): Promise<Way> => {
+  const question = async (at: [number, number], from: [number, number], to: [number, number][], heading?: [number, number], later = 0): Promise<Way> => {
     const g = api();
     const s = host.state();
     if (!g || !s) throw new Error("the way needs the game window");
-    return fine(await g.testWay({ at, from, to, rig, straight, plan, walked, heading, day: s.day, hour: (s.hour + later) % 24, weather: s.weather, lamp }, host.known()));
+    return fine(await g.testWay({ at, from, to, rig, straight, heading, day: s.day, hour: (s.hour + later) % 24, weather: s.weather, lamp }, host.known()));
   };
   const ask = async (): Promise<Way | null> => {
     const s = host.state();
     if (!s || !points.length) return null;
     const at: [number, number] = [s.x, s.y];
-    leg.from ??= at;
-    return question(at, leg.from, points, leg.plan, leg.walked);
+    origin ??= at;
+    return question(at, origin, points);
   };
   const plan = () => {
     if (on) {
@@ -327,15 +322,12 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     const mid = (c: "x" | "y" | "z" | "m" | "hours" | "effort") => a[c] + (b[c] - a[c]) * t;
     return { x: mid("x"), y: mid("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: null, known: b.known };
   };
-  const cell = (s: TestState) => Math.floor((s.y - s.y0) * PER_KM) * Math.round(s.km * PER_KM) + Math.floor((s.x - s.x0) * PER_KM);
   const mark = (s: TestState) => {
     const e = trail[trail.length - 1];
     if (!e || Math.hypot(s.x - e[0], s.y - e[1]) >= TRAIL_KM) trail.push([s.x, s.y, absolute(s)]);
     const old = absolute(s) - rules.trail_hours;
     const keep = trail.findIndex((q) => q && q[2] >= old);
     if (keep > 200) trail = trail.slice(keep);
-    const c = cell(s);
-    if (leg.walked[leg.walked.length - 1] !== c) leg.walked.push(c);
   };
   /** Looks round, then goes on with the way as it is known now. The new way begins a few steps
    * ahead on the one being walked, so the explorer never turns on their heels. */
@@ -353,7 +345,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       if (on && to.length && (host.known() || dirty) && !(join >= legEnd && !after)) {
         dirty = false;
         const at: [number, number] = [there.x, there.y];
-        const w = await question(at, after ? at : (leg.from ?? at), to, after ? [] : leg.plan, after ? [] : leg.walked, [there.x - before.x, there.y - before.y], there.hours - spot(gone).hours);
+        const w = await question(at, after ? at : (origin ?? at), to, [there.x - before.x, there.y - before.y], there.hours - spot(gone).hours);
         if (!on || disposed || way !== old) return;
         const here = spot(gone);
         const kept = [here, ...old.points.filter((q) => q.m > here.m + 0.01 && q.m < there.m - 0.01), there];
@@ -364,8 +356,6 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
         const tail = first[first.length - 1];
         way = { ...w, points: [...first, ...w.points.slice(1).map((q) => less(q, w.points[0], tail))], ends: [...(after ? [first.length - 1] : []), ...w.ends.map((e) => e + first.length - 1)], sure: tail.m + w.sure };
         gone = 0;
-        if (after) nextPlan = w.plan;
-        else leg.plan = w.plan;
       }
       next = dirty ? gone : gone + Math.min(rules.look_again, Math.max(AHEAD, way.sure - gone));
     } catch (e) {
@@ -395,8 +385,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     // a point reached: the next leg begins there
     while (join === null && way.ends.length && gone >= p[way.ends[0]].m - 0.01) {
       way.ends.shift();
-      leg = { from: points.shift() as [number, number], plan: nextPlan, walked: [] };
-      nextPlan = [];
+      origin = points.shift() as [number, number];
     }
     host.move(at);
     mark(at);
@@ -418,9 +407,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     gone = 0;
     next = 0;
     join = null;
-    nextPlan = [];
     dirty = false;
-    leg.plan = way.plan;
     const s = host.state() as TestState;
     trail.push(null, [s.x, s.y, absolute(s)]);
     last = performance.now();
@@ -434,7 +421,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     cancelAnimationFrame(frame);
     host.walking(false);
     // what is left of the way starts from here
-    leg = { from: null, plan: [], walked: [] };
+    origin = null;
     way = null;
     void host.look().finally(() => {
       if (points.length) plan();
@@ -469,7 +456,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
         points.pop();
         way = null;
         if (points.length) plan();
-        else leg.from = null;
+        else origin = null;
         show();
         host.redraw();
       } else if (said) {
@@ -484,7 +471,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       const moved = !before || before.x !== s.x || before.y !== s.y;
       if (moved) {
         if (on) stop();
-        leg = { from: null, plan: [], walked: [] };
+        origin = null;
         trail.push(null);
       }
       if (moved || before === s) plan();
