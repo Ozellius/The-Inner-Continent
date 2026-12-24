@@ -6,6 +6,9 @@
 use crate::mapdraw::Cover;
 use crate::mapdraw::js::fbm;
 use crate::sites::par::par_map;
+use crate::sky::Sky;
+use crate::worldgen::climate::tree_line;
+use crate::worldgen::cover::V_KRUMMHOLZ;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
@@ -26,20 +29,15 @@ pub struct Seen {
 /// Mean height of the trees of each stand, m, by its row in `forest_stands.csv`: the middle of
 /// each species' usual heights (`tree_heights.csv`), weighed by its share of the stand.
 pub fn stand_heights(root: &Path) -> Result<Vec<f64>, String> {
-    let read = |f: &str| -> Result<Vec<Value>, String> {
-        let p = root.join("data/game").join(f);
-        let s = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-        serde_json::from_str(&s).map_err(|e| format!("{f}: {e}"))
-    };
     let mut tall = HashMap::new();
-    for t in read("sky/tree_heights.json")? {
+    for t in table(root, "sky/tree_heights.json")? {
         let (id, a, b) = (t["id"].as_str(), t["from"].as_f64(), t["to"].as_f64());
         let (Some(id), Some(a), Some(b)) = (id, a, b) else {
             return Err(format!("tree_heights.json: {t}"));
         };
         tall.insert(id.to_string(), (a + b) / 2.0);
     }
-    read("world/forest_stands.json")?
+    table(root, "world/forest_stands.json")?
         .iter()
         .map(|s| {
             let (mut sum, mut all) = (0.0, 0.0);
@@ -59,33 +57,77 @@ pub fn stand_heights(root: &Path) -> Result<Vec<f64>, String> {
         .collect()
 }
 
+/// The stand of the cold bogs (`forest_stands.csv`): its trees are stunted wherever it grows.
+const BOG_STAND: &str = "bogspruce";
+
+/// Mean height of the trees on each cell, m (0 without trees): their stand's, lower where they
+/// are sparse, on a bog, and near the tree line (`warm`: the world's warmth at sea level, °C).
+pub fn tree_heights(root: &Path, cv: &Cover, sky: &Sky, warm: f64) -> Result<Vec<f64>, String> {
+    let (stands, grounds) = (
+        stand_heights(root)?,
+        table(root, "world/ground_types.json")?,
+    );
+    let row = |t: &[Value], id: &str| t.iter().position(|v| v["id"] == id);
+    let bog = row(&grounds, "bog").ok_or("ground_types.csv has no bog")?;
+    let names = table(root, "world/forest_stands.json")?;
+    let bog_stand = row(&names, BOG_STAND).ok_or("forest_stands.csv has no bog stand")?;
+    let line = tree_line(warm);
+    let (low, full, wet) = (
+        sky.rule("trees_at_line"),
+        sky.rule("trees_full"),
+        sky.rule("trees_on_bog"),
+    );
+    Ok((0..cv.n * cv.n)
+        .map(|k| {
+            if !crate::testmap::trees(cv.v[k]) {
+                return 0.0;
+            }
+            let stand = cv.stand.as_ref().map_or(0, |s| s[k] as usize);
+            let h = stands.get(stand).copied().unwrap_or(0.0);
+            let sparse = (f64::from(cv.vd[k]) / 255.0 / 0.25).min(1.0);
+            // (the crawling pines are the trees of the line itself)
+            if cv.v[k] == V_KRUMMHOLZ {
+                return h * sparse;
+            }
+            let cold = cv.temp.as_ref().map_or(1.0, |t| {
+                let above = f64::from(t[k]) / 4.0 - 30.0 - line;
+                low + (1.0 - low) * (above / full).clamp(0.0, 1.0)
+            });
+            let boggy = cv.g[k] as usize == bog || stand == bog_stand;
+            h * sparse * if boggy { cold.min(wet) } else { cold }
+        })
+        .collect())
+}
+
+fn table(root: &Path, f: &str) -> Result<Vec<Value>, String> {
+    let p = root.join("data/game").join(f);
+    let s = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+    serde_json::from_str(&s).map_err(|e| format!("{f}: {e}"))
+}
+
 /// Height (m) and dimming (a metre) of what stands on each cell, smoothed over about 60 m: a
 /// forest is a zone, not single trees.
-fn screens(root: &Path, cv: &Cover) -> Result<(Vec<f64>, Vec<f64>), String> {
-    let table = |f: &str, h: &str| -> Result<Vec<(f64, f64)>, String> {
-        let p = root.join("data/game/world").join(f);
-        let s = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-        let v: Vec<Value> = serde_json::from_str(&s).map_err(|e| format!("{f}: {e}"))?;
+fn screens(root: &Path, cv: &Cover, trees: &[f64]) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let rows = |f: &str, h: &str| -> Result<Vec<(f64, f64)>, String> {
         let num = |t: &Value, k: &str| t[k].as_f64().unwrap_or(0.0);
-        Ok(v.iter()
+        Ok(table(root, f)?
+            .iter()
             .map(|t| (num(t, h), num(t, "sight_dimming")))
             .collect())
     };
-    let plants = table("vegetation_types.json", "canopy")?;
-    let grounds = table("ground_types.json", "obstacle_height")?;
+    let plants = rows("world/vegetation_types.json", "canopy")?;
+    let grounds = rows("world/ground_types.json", "obstacle_height")?;
     let of = |t: &[(f64, f64)], k: u8| t.get(k as usize).copied().unwrap_or((0.0, 0.0));
-    let stands = stand_heights(root)?;
     let (mut h, mut dim) = (Vec::new(), Vec::new());
     for k in 0..cv.n * cv.n {
         let d = f64::from(cv.vd[k]) / 255.0;
         let ((ch, cd), (gh, gd)) = (of(&plants, cv.v[k]), of(&grounds, cv.g[k]));
-        // trees are as tall as their stand
-        let stand = cv.stand.as_ref().map_or(0, |s| s[k] as usize);
-        let ch = match stands.get(stand) {
-            Some(&s) if s > 0.0 && crate::testmap::trees(cv.v[k]) => s,
-            _ => ch,
+        let plants = if trees[k] > 0.0 {
+            trees[k]
+        } else {
+            ch * (d / 0.25).min(1.0)
         };
-        h.push((ch * (d / 0.25).min(1.0)).max(gh));
+        h.push(plants.max(gh));
         dim.push(cd * d + gd);
     }
     Ok((blur(&h, cv.n, 3), blur(&dim, cv.n, 3)))
@@ -111,18 +153,19 @@ fn blur(v: &[f64], n: usize, times: usize) -> Vec<f64> {
     a
 }
 
-/// What shows from the point (`x`, `y`), km from the square's corner, up to `far` m away.
+/// What shows from the point `at`, km from the square's corner, up to `far` m away, over trees
+/// of the heights `trees` (`tree_heights`).
 pub fn from(
     root: &Path,
     cv: &Cover,
-    x: f64,
-    y: f64,
+    trees: &[f64],
+    at: (f64, f64),
     far: f64,
     eye: f64,
     most: f64,
 ) -> Result<Seen, String> {
-    let (tall, dim) = screens(root, cv)?;
-    Ok(look((cv.n, &cv.e, &tall, &dim), (x, y), far, eye, most))
+    let (tall, dim) = screens(root, cv, trees)?;
+    Ok(look((cv.n, &cv.e, &tall, &dim), at, far, eye, most))
 }
 
 /// `from`, over a square of cells: its side, their heights (km), the height (m) of what stands
@@ -271,6 +314,33 @@ mod tests {
                 "{knoll}: {m}"
             );
         }
+    }
+
+    /// The same wood grows shorter towards the tree line and on a bog.
+    #[test]
+    fn trees_are_stunted_by_cold_and_bog() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let sky = Sky::load(&root).unwrap();
+        let mut cv = Cover::read(&root.join("data/sandbox/testmap"), None).unwrap();
+        let at = |cv: &Cover| tree_heights(&root, cv, &sky, 8.0).unwrap();
+        let line = tree_line(8.0);
+        let k = (0..cv.n * cv.n)
+            .find(|&k| cv.v[k] == 5 && cv.vd[k] > 100 && cv.g[k] == 0)
+            .unwrap();
+        cv.stand.as_mut().unwrap()[k] = 6;
+        let mut on = |t: f64, g: u8| {
+            cv.temp.as_mut().unwrap()[k] = ((t + 30.0) * 4.0) as u8;
+            cv.g[k] = g;
+            at(&cv)[k]
+        };
+        let (warm, half, cold, bog) = (
+            on(line + 6.0, 0),
+            on(line + 1.5, 0),
+            on(line, 0),
+            on(line + 6.0, 20),
+        );
+        assert!(warm > 1.3 * half && half > 1.3 * cold && cold > 8.0);
+        assert!(bog < 0.5 * warm, "{warm} {bog}");
     }
 
     #[test]

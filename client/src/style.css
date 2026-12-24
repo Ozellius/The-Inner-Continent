@@ -1682,6 +1682,7 @@ button {
   margin: 0;
 }
 .gui-scale {
+  white-space: nowrap;
   grid-column: 1 / -1;
   display: flex;
   gap: 8px;
@@ -1689,6 +1690,8 @@ button {
   margin-top: 3px;
 }
 .gui-scale i {
+  flex: 0 1 auto;
+  min-width: 0;
   height: 6px;
   border: solid;
   border-width: 0 1.5px 1.5px;

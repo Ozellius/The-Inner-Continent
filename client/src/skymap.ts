@@ -104,7 +104,7 @@ precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
 uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uBig, uWoods, uShare; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the ground at map detail, its big shapes
-uniform vec2 uFreeze; uniform float uPlants, uCast;
+uniform vec2 uFreeze; uniform float uPlants, uCast; uniform vec3 uMassAt; // corner of the picture at map detail, 1 / its side, km
 uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
 ${HEIGHT}
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -117,18 +117,23 @@ vec2 fray(vec2 km) { vec2 w = vec2(0.); float a = .042, f = 8.5;
   for (int i = 0; i < 5; i++) { float k = 1. - smoothstep(.25, .8, f * uPx); if (k <= 0.) break;
     w += a * k * (vec2(soft(km * f), soft(km * f + 37.)) * 2. - 1.); a *= .60; f *= 2.05; km += 13.7; }
   return w; }
-// Hachures of close tones, 5 to 10 pixels apart: fixed on the ground, each second line fading in
-// as the map comes closer, so they never slide nor jump when it zooms.
-vec3 hachures() { float dpr = uCanvas.x, px = uPx * dpr; float oct = log2(px * 10.), s = exp2(floor(oct)), f = fract(oct);
+// Hachures barely darker than the paper, 3 to 6 pixels apart: fixed on the ground, each second
+// line fading in as the map comes closer, so they never slide nor jump when it zooms.
+vec3 hachures() { float dpr = uCanvas.x, px = uPx * dpr; float oct = log2(px * 6.), s = exp2(floor(oct)), f = fract(oct);
   // (both noises pass from one doubling of the spacing to the next without a step)
-  float sway = mix(s * (soft(vKm / s * .045) - .5), 2. * s * (soft(vKm / s * .0225) - .5), f);
-  float swell = mix(soft(vKm / s * .11 + 5.), soft(vKm / s * .055 + 5.), f);
+  float sway = mix(s * (soft(vKm / s * .027) - .5), 2. * s * (soft(vKm / s * .0135) - .5), f);
+  float swell = mix(soft(vKm / s * .066 + 5.), soft(vKm / s * .033 + 5.), f);
   float v = (vKm.x + vKm.y) * .70711 + sway * .7; float i = floor(v / s + .5), d = abs(v / s - i) * s / px;
-  // a line keeps its colour when every second one goes: from the odd part of its number
-  float odd = mod(i, 2.), k = i; for (int q = 0; q < 12; q++) { if (k < 1. || mod(k, 2.) > .5) break; k *= .5; }
-  float r = hash(vec2(mod(k, 61.) * .37, 7.)); vec3 ink = mix(mix(vec3(.776, .694, .557), vec3(.678, .706, .608), smoothstep(.2, .5, r)), vec3(.639, .682, .729), smoothstep(.55, .85, r));
-  float a = clamp(mix(.35, .75, swell) + .5 / dpr - d, 0., 1.) * mix(1., 1. - f, odd) * mix(.55, .9, swell);
-  return mix(vec3(.937, .902, .824), ink, a); }
+  float a = clamp(mix(.3, .6, swell) + .5 / dpr - d, 0., 1.) * mix(1., 1. - f, mod(i, 2.)) * mix(.6, 1., swell);
+  return mix(vec3(.937, .902, .824), vec3(.843, .796, .698), a); }
+// A picture looked at from closer than its own pixels: read through a smooth curve (B-spline),
+// so its edges show no steps.
+vec4 close(sampler2D t, vec2 at) { vec2 n = vec2(textureSize(t, 0)), p = at * n - .5, w = fwidth(at * n); vec4 plain = texture(t, at);
+  float near = 1. - smoothstep(.45, .8, max(w.x, w.y)); if (near <= 0.) return plain;
+  vec2 i = floor(p), f = p - i, f2 = f * f, f3 = f2 * f; vec2 w0 = (1. - 3. * f + 3. * f2 - f3) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6., w3 = f3 / 6., w2 = 1. - w0 - w1 - w3;
+  vec2 g0 = w0 + w1, g1 = w2 + w3, a = (i - .5 + w1 / g0) / n, b = (i + 1.5 + w3 / g1) / n;
+  vec4 c = (textureLod(t, a, 0.) * g0.x + textureLod(t, vec2(b.x, a.y), 0.) * g1.x) * g0.y + (textureLod(t, vec2(a.x, b.y), 0.) * g0.x + textureLod(t, b, 0.) * g1.x) * g1.y;
+  return mix(plain, c, near); }
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 // a line w pixels wide where v crosses a multiple of s; under one pixel it gets fainter instead
 float line(float v, float s, float d, float w) { float t = abs(fract(v / s - .5) - .5) * s / max(d, 1e-9); return clamp(max(w, 1.) * .5 + .5 - t, 0., 1.) * min(w, 1.); }
@@ -153,7 +158,7 @@ void main() {
   // (three drawings, each a clean map of its own, with a sharp edge between them: user, 24 Dec)
   if (uOnly > .5) { vec2 e = st.ba, w = max(fwidth(e), vec2(1e-3)), in2 = smoothstep(.42 - w, .42 + w, e);
     float two = in2.x, three = min(in2.x, in2.y); known = 1. + two + three;
-    vec4 mass4 = texture(uMass, uv), big4 = texture(uBig, uv); vec3 mass = mass4.rgb, big = big4.rgb;
+    vec4 mass4 = close(uMass, (vKm - uMassAt.xy) * uMassAt.z), big4 = close(uBig, uv); vec3 mass = mass4.rgb, big = big4.rgb;
     pic.a = mix(mix(big4.a, mass4.a, two), pic.a, three);
     base = mix(mix(mix(big, vec3(.955, .945, .90), .30), mass, two), base, three); far = mix(mix(big, mass, two), far, three); }
   // trees, stones, cliff marks and streams stand before the contours: how much they hide here,
@@ -426,16 +431,19 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform1f(mapP.u("uOnly"), only && mass && big ? 1 : 0);
     g.uniform2f(mapP.u("uCanvas"), dpr, 0);
     bind(mapP, "uSight", 9, sightT);
-    bind(mapP, "uMass", 10, mass?.t ?? sightT);
     bind(mapP, "uBig", 12, big?.t ?? sightT);
     bind(mapP, "uWoods", 13, pics.get("woods")?.t ?? maskT);
     g.uniform1f(mapP.u("uCast"), now.style === "cast" ? 1 : 0);
     g.uniform2f(mapP.u("uFreeze"), now.riverIce, now.walkIce);
     // the whole map under its sheets, whichever came first
     for (const [name, p] of [...pics].sort(([a], [b]) => Number(b === "whole") - Number(a === "whole"))) {
-      if (name === "masses" || name === "far" || name === "woods" || (name !== "whole" && !at.detail)) continue;
+      if (name === "masses" || name === "far" || name === "woods" || name.startsWith("ground_") || (name !== "whole" && !at.detail)) continue;
       if (p.x > at.ox + w / at.zoom || p.y > at.oy + h / at.zoom || p.x + p.km < at.ox || p.y + p.km < at.oy) continue;
       bind(mapP, "uBase", 0, p.t);
+      // the ground at map detail: the sheet's own where it is there, else the whole square's
+      const near = pics.get(`ground_${name}`) ?? mass;
+      bind(mapP, "uMass", 10, near?.t ?? sightT);
+      g.uniform3f(mapP.u("uMassAt"), near?.x ?? 0, near?.y ?? 0, 1 / (near?.km ?? km));
       g.uniform4f(mapP.u("uBox"), p.x, p.y, p.km, p.km);
       const [a, b] = [tints.get(p.day), tints.get(shown)];
       g.uniform1f(mapP.u("uPlants"), planted && a && b && a !== b ? 1 : 0);

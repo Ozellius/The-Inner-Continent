@@ -191,6 +191,13 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The world's warmth at sea level, °C: field T of its code.
+fn world_warmth(code: &str) -> Result<f64, String> {
+    code.split('_')
+        .find_map(|f| f.strip_prefix('T')?.parse().ok())
+        .ok_or_else(|| format!("{code}: no field T"))
+}
+
 /// Plants whose height is their trees': the forests and the crawling pines.
 pub(crate) fn trees(v: u8) -> bool {
     wooded(v) || v == cover::V_KRUMMHOLZ
@@ -229,8 +236,9 @@ fn shaded(cv: &Cover, k: usize, sun: Body) -> bool {
 }
 
 /// Whether the ground upwind shelters a cell (design, Wind): anything that rises above a line of
-/// `line` degrees, a forest counting as `trees` m more; or the forest one stands in.
-fn sheltered(cv: &Cover, k: usize, wind_from: f64, line: f64, trees: f64) -> bool {
+/// `line` degrees, a forest counting with its trees (`tall`: their height on each cell, m); or
+/// the forest one stands in.
+fn sheltered(cv: &Cover, tall: &[f64], k: usize, wind_from: f64, line: f64) -> bool {
     if wooded(cv.v[k]) {
         return true;
     }
@@ -245,7 +253,7 @@ fn sheltered(cv: &Cover, k: usize, wind_from: f64, line: f64, trees: f64) -> boo
             return false;
         }
         let q = y as usize * cv.n + x as usize;
-        let top = f64::from(cv.e[q]) + if wooded(cv.v[q]) { trees / 1000.0 } else { 0.0 };
+        let top = f64::from(cv.e[q]) + tall[q] / 1000.0;
         if top > h0 + s * rise {
             return true;
         }
@@ -261,7 +269,9 @@ pub fn see(root: &Path, dir: &Path, st: &State, out: &Path) -> Result<(), String
     cell_of(&cv, st.x, st.y).ok_or("the explorer is outside the test map")?;
     let far = sky.sights[0].ranges[0];
     let (eye, most) = (sky.rule("eye_height"), sky.rule("dim_most"));
-    let s = crate::see::from(root, &cv, st.x - st.x0, st.y - st.y0, far, eye, most)?;
+    let tall = crate::see::tree_heights(root, &cv, &sky, world_warmth(&st.code)?)?;
+    let at = (st.x - st.x0, st.y - st.y0);
+    let s = crate::see::from(root, &cv, &tall, at, far, eye, most)?;
     std::fs::write(out, [s.clear, s.stretch].concat())
         .map_err(|e| format!("{}: {e}", out.display()))
 }
@@ -313,13 +323,8 @@ pub fn day(root: &Path, dir: &Path, st: &State, year_dir: &Path) -> Result<Value
         .collect();
     let long = sky.day_length(c.lat, st.day);
     let wind = Sky::wind_from(&st.code, st.day)?;
-    let lee = sheltered(
-        &cv,
-        k,
-        wind,
-        sky.rule("shelter_line"),
-        sky.rule("shelter_forest"),
-    );
+    let tall = crate::see::tree_heights(root, &cv, &sky, world_warmth(&st.code)?)?;
+    let lee = sheltered(&cv, &tall, k, wind, sky.rule("shelter_line"));
     Ok(serde_json::json!({
         "latitude": r2(c.lat),
         "day_length": r2(long),
@@ -346,7 +351,7 @@ fn r2(v: f64) -> f64 {
 
 /// Draws the map on a day of the year into `out`: `whole.webp`, the ground as seen from some way
 /// (`masses.webp`) and from afar (`far.webp`), then its sheets
-/// `<column>_<row>.webp` at 1 m a pixel, each appearing only once it is complete; the sheets
+/// `<column>_<row>.webp` at 1 m a pixel (and `ground_…`, the same without the symbols), each appearing only once it is complete; the sheets
 /// nearest to `first` (km from the square's corner) come first.
 pub fn draw(
     root: &Path,
@@ -381,30 +386,21 @@ pub fn draw(
     };
     let n = cv.n;
     let side = n as f64 / PER_KM as f64;
-    if !out.join("whole.webp").exists() {
-        let mut c = cv.crop(0, 0, n);
-        let o = opts(WHOLE_MPP, false, false);
-        let (rgb, over, px) = mapdraw::draw_over(&mut c, side, &o, Some(&ssn));
-        save("whole", px, &rgb, &over)?;
-    }
-    if !out.join("masses.webp").exists() {
-        let mut c = cv.crop(0, 0, n);
-        let o = Opts {
-            masses: true,
-            ..opts(MASSES_MPP, false, false)
-        };
-        let (rgb, over, px) = mapdraw::draw_over(&mut c, side, &o, Some(&ssn));
-        save("masses", px, &rgb, &over)?;
-    }
+    let whole = |name: &str, cv: &Cover, o: &Opts| -> Result<(), String> {
+        if out.join(format!("{name}.webp")).exists() {
+            return Ok(());
+        }
+        let d = mapdraw::draw_over(&mut cv.crop(0, 0, n), side, o, Some(&ssn), false);
+        save(name, d.px, &d.rgb, &d.over)
+    };
+    whole("whole", &cv, &opts(WHOLE_MPP, false, false))?;
+    let masses = Opts {
+        masses: true,
+        ..opts(MASSES_MPP, false, false)
+    };
+    whole("masses", &cv, &masses)?;
     let shapes = cv.shapes();
-    if !out.join("far.webp").exists() {
-        let o = Opts {
-            masses: true,
-            ..opts(MASSES_MPP, false, false)
-        };
-        let (rgb, over, px) = mapdraw::draw_over(&mut shapes.crop(0, 0, n), side, &o, Some(&ssn));
-        save("far", px, &rgb, &over)?;
-    }
+    whole("far", &shapes, &masses)?;
     // where the forests are on each of the two (red, green), for the snow on the ground
     if !out.join("woods.webp").exists() {
         let o = Opts {
@@ -436,16 +432,23 @@ pub fn draw(
         let (i0, j0) = (from(ti), from(tj));
         let mut c = cv.crop(i0, j0, m);
         let km = m as f64 / PER_KM as f64;
-        let (rgb, over, cpx) = mapdraw::draw_over(&mut c, km, &opts(1.0, true, true), Some(&ssn));
-        let ppc = cpx / m;
+        let d = mapdraw::draw_over(&mut c, km, &opts(1.0, true, true), Some(&ssn), true);
+        let ppc = d.px / m;
         let (ox, oy, tp) = ((ti * tc - i0) * ppc, (tj * tc - j0) * ppc, tc * ppc);
-        let (mut buf, mut hid) = (Vec::with_capacity(tp * tp * 3), Vec::new());
-        for y in 0..tp {
-            let s = (oy + y) * cpx + ox;
-            buf.extend_from_slice(&rgb[s * 3..(s + tp) * 3]);
-            hid.extend_from_slice(&over[s..s + tp]);
+        let cut = |name: &str, rgb: &[u8], over: &[u8]| {
+            let (mut buf, mut hid) = (Vec::with_capacity(tp * tp * 3), Vec::new());
+            for y in 0..tp {
+                let s = (oy + y) * d.px + ox;
+                buf.extend_from_slice(&rgb[s * 3..(s + tp) * 3]);
+                hid.extend_from_slice(&over[s..s + tp]);
+            }
+            save(name, tp, &buf, &hid)
+        };
+        // the ground without its symbols first: a sheet there is one with both
+        if let Some((rgb, over)) = &d.bare {
+            cut(&format!("ground_{ti}_{tj}"), rgb, over)?;
         }
-        save(&format!("{ti}_{tj}"), tp, &buf, &hid)
+        cut(&format!("{ti}_{tj}"), &d.rgb, &d.over)
     });
     done.into_iter().collect()
 }
@@ -652,7 +655,10 @@ mod tests {
     fn relief_and_woods_shelter_from_the_wind() {
         let cv = Cover::read(&dir(), None).unwrap();
         let n = cv.n;
-        let lee = |k: usize, from: f64| sheltered(&cv, k, from, 7.0, 15.0);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let sky = Sky::load(&root).unwrap();
+        let tall = crate::see::tree_heights(&root, &cv, &sky, 8.0).unwrap();
+        let lee = |k: usize, from: f64| sheltered(&cv, &tall, k, from, 7.0);
         let top = (0..n * n)
             .max_by(|&a, &b| cv.e[a].total_cmp(&cv.e[b]))
             .unwrap();
@@ -675,11 +681,13 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let cv = Cover::read(&dir(), None).unwrap();
         let n = cv.n;
+        let sky = Sky::load(&root).unwrap();
+        let tall = crate::see::tree_heights(&root, &cv, &sky, 8.0).unwrap();
         // the cells seen, and the share of the ground seen between two distances (m)
         let sees = |k: usize, near: f64, far: f64| {
             let at = |c: usize| (c as f64 + 0.5) / PER_KM as f64;
             let (x, y) = (at(k % n), at(k / n));
-            let s = crate::see::from(&root, &cv, x, y, 20000.0, 2.0, 2.3).unwrap();
+            let s = crate::see::from(&root, &cv, &tall, (x, y), 20000.0, 2.0, 2.3).unwrap();
             assert_eq!(s.clear[k], 255);
             let d = |q: usize| (at(q % n) - x).hypot(at(q / n) - y) * 1000.0;
             let ring: Vec<usize> = (0..n * n)

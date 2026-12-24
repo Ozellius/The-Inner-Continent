@@ -26,6 +26,9 @@ const FULL = 1000;
 const EVERY = 4;
 /** The sheets are shown once a km is this wide on screen, px. */
 const SHEETS_FROM = 380;
+/** On the explorer's map, the sheets without symbols are shown from this width on: the ground
+ * known at map detail keeps clean edges from close too. */
+const GROUND_FROM = 600;
 /** Sheets kept in memory. */
 const KEEP = 14;
 /** The pictures of the whole square: the map, its ground at map detail, its big shapes as seen
@@ -194,13 +197,14 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     const at = (v: number) => Math.min(last, Math.max(0, Math.floor(v / SHEET_KM)));
     for (let j = at(oy); j <= at(oy + height / zoom); j++) {
       for (let i = at(ox); i <= at(ox + width / zoom); i++) {
-        const name = `${i}_${j}`;
-        const day = sheets.get(name);
-        if (day === drawnDay) {
-          // seen again: the last to go
-          sheets.delete(name);
-          sheets.set(name, day);
-        } else if (there.has(name)) void bring(name, i * SHEET_KM, j * SHEET_KM, SHEET_KM);
+        for (const name of only && zoom >= GROUND_FROM ? [`${i}_${j}`, `ground_${i}_${j}`] : [`${i}_${j}`]) {
+          const day = sheets.get(name);
+          if (day === drawnDay) {
+            // seen again: the last to go
+            sheets.delete(name);
+            sheets.set(name, day);
+          } else if (there.has(name)) void bring(name, i * SHEET_KM, j * SHEET_KM, SHEET_KM);
+        }
       }
     }
   };

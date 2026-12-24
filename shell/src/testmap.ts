@@ -126,7 +126,7 @@ export function registerTestMap(d: TestDeps): void {
   // what the explorer sees from where they stand: relief and plants only, cell by cell
   let looks = 0;
   ipcMain.handle("test:see", async (_e, st: unknown) => {
-    const f = path.join(await year(), `see${looks++}.bin`);
+    const f = path.join(await year(), `see${process.pid}_${looks++}.bin`);
     await d.run(d.exe(), ["testmap", "see", dir, stateText(st), f], {});
     const b = new Uint8Array(fs.readFileSync(f));
     fs.rmSync(f, { force: true });
@@ -199,7 +199,7 @@ export function registerTestMap(d: TestDeps): void {
     return { names, ended: dr.ended };
   });
   ipcMain.handle("test:picture", (_e, v: unknown, name: unknown) => {
-    if (typeof name !== "string" || !/^(whole|masses|far|woods|\d_\d)$/.test(name)) throw new Error("bad picture name");
+    if (typeof name !== "string" || !/^(whole|masses|far|woods|(ground_)?\d_\d)$/.test(name)) throw new Error("bad picture name");
     return new Uint8Array(fs.readFileSync(path.join(folder(dayOf(v)), `${name}.webp`)));
   });
   ipcMain.handle("test:cell", async (_e, x: unknown, y: unknown) => {

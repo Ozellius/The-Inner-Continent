@@ -790,19 +790,29 @@ pub(super) fn bs_w(t: f64) -> [f64; 4] {
 
 /// Draws a square of `count` km whose cover is `cv`: the picture (RGB) and its side in pixels.
 pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (Vec<u8>, usize) {
-    let (rgb, _, px) = picture(cv, count, opts, ssn, false);
-    (rgb, px)
+    let d = picture(cv, count, opts, ssn, false, false);
+    (d.rgb, d.px)
 }
 
-/// The same, with how much of each pixel its symbols hide (0 to 255: trees, stones, cliff marks,
-/// streams), so lines drawn later pass behind them.
+/// A square drawn: the picture (RGB), how much of each pixel its symbols hide (0 to 255: trees,
+/// stones, cliff marks, streams), so lines drawn later pass behind them, and its side in pixels.
+pub struct Drawn {
+    pub rgb: Vec<u8>,
+    pub over: Vec<u8>,
+    pub px: usize,
+    /// the same ground as `Opts::masses` draws it (picture and hidden share), when asked for
+    pub bare: Option<(Vec<u8>, Vec<u8>)>,
+}
+
+/// `draw`, with what its symbols hide; `bare`: the ground without its symbols too.
 pub fn draw_over(
     cv: &mut Cover,
     count: f64,
     opts: &Opts,
     ssn: Option<&Season>,
-) -> (Vec<u8>, Vec<u8>, usize) {
-    picture(cv, count, opts, ssn, true)
+    bare: bool,
+) -> Drawn {
+    picture(cv, count, opts, ssn, true, bare)
 }
 
 fn picture(
@@ -811,7 +821,8 @@ fn picture(
     opts: &Opts,
     ssn: Option<&Season>,
     symbols: bool,
-) -> (Vec<u8>, Vec<u8>, usize) {
+    bare: bool,
+) -> Drawn {
     let n = cv.n;
     let mpx = opts.mpp;
     let px = js::round(count * 1000.0 / mpx) as usize;
@@ -1432,11 +1443,25 @@ fn picture(
     });
     let over = symbols.then(|| vec![0; px * px]);
     let mut pic = Pic { px, rgb, over };
+    let mut under = bare.then(|| Pic {
+        px,
+        rgb: pic.rgb.clone(),
+        over: pic.over.clone(),
+    });
     tk.at("ground pixels");
     if !opts.woods {
         d.marks(&mut pic);
+        if let Some(u) = &mut under {
+            d.opts.masses = true;
+            d.marks(u);
+        }
     }
-    (pic.rgb, pic.over.unwrap_or_default(), px)
+    Drawn {
+        rgb: pic.rgb,
+        over: pic.over.unwrap_or_default(),
+        px,
+        bare: under.map(|u| (u.rgb, u.over.unwrap_or_default())),
+    }
 }
 
 impl D<'_> {

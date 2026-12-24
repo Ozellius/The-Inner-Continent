@@ -165,8 +165,18 @@
   "meaning": "Ground that rises upwind above a line this steep gives shelter from the wind (degrees)."
  },
  {
-  "id": "shelter_forest",
-  "value": 15,
-  "meaning": "Height a forest adds to the ground when it shelters from the wind, m."
+  "id": "trees_at_line",
+  "value": 0.4,
+  "meaning": "Height of the trees at the tree line, against the usual height of their kind."
+ },
+ {
+  "id": "trees_full",
+  "value": 3,
+  "meaning": "Trees reach their full height from this many degrees above the tree line up (°C)."
+ },
+ {
+  "id": "trees_on_bog",
+  "value": 0.35,
+  "meaning": "Height of the trees on a bog, against the usual height of their kind."
  }
 ]
