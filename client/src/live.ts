@@ -1,6 +1,6 @@
 // The live panel of the test map (GM6): the date, the hour and the weather, what they do to the
 // light where the explorer stands, the sun and moon dial (NL9), and the saved test states.
-import { api, type TestDay, type TestState } from "./api";
+import { api, type Paths, type TestDay, type TestState } from "./api";
 import { el } from "./places";
 
 const MONTHS = [["January", 31], ["February", 28], ["March", 31], ["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31], ["September", 30], ["October", 31], ["November", 30], ["December", 31]] as const;
@@ -57,7 +57,7 @@ export interface Live {
 }
 
 /** `change` is called with the parts of the state the user moved; `load` with a whole one. */
-export function livePanel(weathers: { id: string; name: string }[], change: (part: Partial<TestState>) => void, load: (s: TestState | null, note: string) => void, view: { only(on: boolean): void; forget(): void }): Live {
+export function livePanel(weathers: { id: string; name: string }[], change: (part: Partial<TestState>) => void, load: (s: TestState | null, paths: Paths) => void, view: { only(on: boolean): void; forget(): void; paths(): Paths }): Live {
   const box = el("div", "live");
   const slider = (label: string, min: number, max: number, step: number, set: (v: number) => void) => {
     const row = el("label", "live-row");
@@ -114,7 +114,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
   mid.append(dial, facts);
   const reset = el("button", "small", "Back to the start");
   reset.type = "button";
-  reset.addEventListener("click", () => load(null, ""));
+  reset.addEventListener("click", () => load(null, []));
   const acts = el("div", "live-acts");
   acts.append(playBtn, reset);
   // the saved states
@@ -150,7 +150,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
           ?.testLoad(n)
           .then((r) => {
             note.textContent = r.same ? "" : "This state was saved on another version of the test map.";
-            load(r.state, n);
+            load(r.state, r.paths);
           })
           .catch(say);
       });
@@ -175,7 +175,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
     if (!state) return;
     const n = name.value.trim();
     void api()
-      ?.testSave(n, state)
+      ?.testSave(n, state, view.paths())
       .then(() => {
         name.value = "";
         note.textContent = `Saved: ${n}`;

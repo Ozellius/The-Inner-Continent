@@ -19,7 +19,7 @@ use std::path::Path;
 /// Side of a cell, m.
 pub(crate) const CELL: f64 = 20.0;
 
-fn table(root: &Path, name: &str) -> Result<Vec<Value>, String> {
+pub(crate) fn table(root: &Path, name: &str) -> Result<Vec<Value>, String> {
     let p = root.join("data/game").join(name);
     let s = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
     serde_json::from_str(&s).map_err(|e| format!("{}: {e}", p.display()))
@@ -38,6 +38,7 @@ pub struct Rules {
     beds: Vec<(String, f64)>,
     /// The numbers the search reads at every step.
     often: Often,
+    pub paths: crate::paths::Rules,
 }
 
 struct Often {
@@ -107,8 +108,10 @@ impl Rules {
                 Ok((id, v["factor"].as_f64().ok_or("river_beds: no factor")?))
             })
             .collect::<Result<_, String>>()?;
+        let paths = crate::paths::Rules::load(root, &n)?;
         Ok(Rules {
             often,
+            paths,
             grounds,
             beds,
             walk,
@@ -165,6 +168,8 @@ pub struct Now {
     /// Ice that carries a walker, and lake ice from which the rivers are frozen too, cm.
     pub ice_walk: f64,
     pub river_ice: f64,
+    /// The paths worn into the ground, as they are that day.
+    pub paths: crate::paths::Trod,
 }
 
 impl Now {
@@ -248,6 +253,7 @@ struct Ground<'a> {
     /// A gully between rock walls: climbed straight, without switchbacks.
     gully: Vec<bool>,
     known: Option<&'a [u8]>,
+    paths: &'a crate::paths::Trod,
     /// The ground nobody has seen: planner's cost, effort and hours of a metre.
     mean: [f64; 3],
 }
@@ -255,7 +261,7 @@ struct Ground<'a> {
 impl<'a> Ground<'a> {
     fn new(
         cv: &'a Cover,
-        now: &Now,
+        now: &'a Now,
         r: &'a Rules,
         known: Option<&'a [u8]>,
         base: f64,
@@ -367,6 +373,7 @@ impl<'a> Ground<'a> {
             ford,
             gully,
             known,
+            paths: &now.paths,
             mean: [1.25, 1.5, 1.5 / base / 1000.0],
         };
         g.mean = g.average(base);
@@ -424,7 +431,8 @@ impl<'a> Ground<'a> {
         let v = self.plants(k);
         let effort = self.effort(k, s);
         // Tobler's hiking function, fastest on a gentle way down, brought to `base` on the flat
-        let kmh = base * (-3.5 * ((s + 0.05).abs() - 0.05)).exp() / v * w;
+        let fast = self.path(k).map_or(1.0, |l| l.speed);
+        let kmh = base * (-3.5 * ((s + 0.05).abs() - 0.05)).exp() / v * w * fast;
         (effort, 1.0 / 1000.0 / kmh.max(r.often.slowest))
     }
 
@@ -432,17 +440,32 @@ impl<'a> Ground<'a> {
     fn effort(&self, k: usize, s: f64) -> f64 {
         let o = &self.r.often;
         let climb = if s > 0.0 { o.up } else { o.down };
-        self.slope_effort(s) * self.plants(k) / self.weight(k) + climb * s.abs()
+        let fast = self.path(k).map_or(1.0, |l| l.speed);
+        self.slope_effort(s) * self.plants(k) / self.weight(k) / fast + climb * s.abs()
     }
 
-    /// How much the plants of a cell slow the walker.
+    /// The path of a cell, where there is one and it is known.
+    fn path(&self, k: usize) -> Option<&'a crate::paths::Level> {
+        let l = self.paths.at(k);
+        (l > 0 && self.knows(k)).then(|| &self.r.paths.levels[l - 1])
+    }
+
+    /// How much the plants of a cell slow the walker: a path takes most of it away.
     fn plants(&self, k: usize) -> f64 {
-        1.0 + self.r.plants[usize::from(self.cv.v[k])] * f64::from(self.cv.vd[k]) / 255.0
+        let full = self.r.plants[usize::from(self.cv.v[k])] * f64::from(self.cv.vd[k]) / 255.0;
+        1.0 + full * self.path(k).map_or(1.0, |l| 1.0 - l.eased)
     }
 
     /// What stops a walker on a short straight stretch, if anything known does.
     fn met(&self, p: [f64; 2], q: [f64; 2]) -> Option<Stop> {
-        self.passed(p, q).into_iter().find_map(|k| self.stops(k))
+        let stop = self.passed(p, q).into_iter().find_map(|k| self.stops(k))?;
+        // along a path one walks on the path itself (`onto_paths`), so close by a wall it is
+        // the path that counts
+        let dir = [0, 1].map(|c| q[c] - p[c]);
+        if let (Some(a), Some(b)) = (self.paths.onto(p, dir), self.paths.onto(q, dir)) {
+            return self.passed(a, b).into_iter().find_map(|k| self.stops(k));
+        }
+        Some(stop)
     }
 
     fn shut(&self, p: [f64; 2], q: [f64; 2]) -> bool {
@@ -458,7 +481,10 @@ impl<'a> Ground<'a> {
             self.cv.g[k]
         };
         let w = self.r.weight[usize::from(g)];
-        (if w > 0.0 { w } else { 1.0 }) * self.snow[k]
+        let w = if w > 0.0 { w } else { 1.0 };
+        // (a path is firm and clear; the snow lies on it as beside it)
+        let w = w + (1.0 - w).max(0.0) * self.path(k).map_or(0.0, |l| l.eased);
+        w * self.snow[k]
     }
 
     fn slope_effort(&self, s: f64) -> f64 {
@@ -535,6 +561,8 @@ struct Zone<'a> {
     ds: f64,
     dl: f64,
     half: usize,
+    /// Half the width of the wandering zone in the middle of the leg, cells.
+    widest: f64,
     /// The mean fatigue of a cell of the zone that can be walked: what the ground that stops a
     /// walker counts for, so that it neither draws the way nor pushes it off.
     even: f64,
@@ -549,7 +577,10 @@ impl<'a> Zone<'a> {
         let n = long.round().max(1.0) as usize;
         let ds = long / n as f64;
         let dl = 2.0 * ds / SIDE as f64;
-        let widest = g.r.often.corridor / 2.0 * long;
+        // (a path close by is within reach of a short leg too)
+        let reach = g.r.paths.merge;
+        let near = long > 2.0 * reach && g.paths.near(a, b, reach);
+        let widest = (g.r.often.corridor / 2.0 * long).max(if near { reach } else { 0.0 });
         let half = (widest / dl) as usize + 1;
         let mut z = Zone {
             g,
@@ -560,6 +591,7 @@ impl<'a> Zone<'a> {
             ds,
             dl,
             half,
+            widest,
             even: 1.0,
             rest: Vec::new(),
         };
@@ -618,8 +650,7 @@ impl<'a> Zone<'a> {
     /// The wandering zone: a share of the length, narrowing to a point at both ends.
     fn inside(&self, i: usize, j: usize) -> bool {
         let t = i as f64 / self.n as f64;
-        let widest = self.g.r.often.corridor / 2.0 * self.n as f64 * self.ds;
-        self.across(j).abs() <= widest * (4.0 * t * (1.0 - t)).sqrt() + 1e-9
+        self.across(j).abs() <= self.widest * (4.0 * t * (1.0 - t)).sqrt() + 1e-9
     }
 
     /// The place a move leads to on the next slice, if it stays in the zone.
@@ -668,7 +699,9 @@ impl<'a> Zone<'a> {
             }
             let e = g.effort(k, (g.height(q) - g.height(p)) / (far * CELL));
             // no two places are quite alike, so a way over even ground still wanders a little
-            far * e * (0.94 + 0.12 * rough(k))
+            // (and a path draws the walker who goes about its way: user, November)
+            let draw = g.path(k).map_or(1.0, |l| l.choice);
+            far * e * draw * (0.94 + 0.12 * rough(k))
         };
         part(p, mid) + part(mid, q)
     }
@@ -835,7 +868,23 @@ fn leg(
         v.atan2(u.max(1e-9))
     });
     let (line, stop) = until_stopped(g, &z.walk(here, heading));
-    (ease(g, line), stop)
+    (onto_paths(g, ease(g, line)), stop)
+}
+
+/// The line walked, brought onto the paths it runs along, so that it follows the very line drawn
+/// on the map; its ends stay.
+fn onto_paths(g: &Ground, mut p: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    for i in 1..p.len().saturating_sub(1) {
+        let dir = [0, 1].map(|c| p[i + 1][c] - p[i - 1][c]);
+        if let Some(q) = g.paths.onto(p[i], dir)
+            && g.knows(g.cell(q))
+            && !g.shut(p[i - 1], q)
+            && !g.shut(q, p[i + 1])
+        {
+            p[i] = q;
+        }
+    }
+    p
 }
 
 /// The line walked, eased so that it does not follow the slices, never onto ground that stops a
@@ -938,7 +987,8 @@ pub fn way(
                 out.down += (last.z - z).max(0.0);
             }
             // the dark slows every step, known or not
-            h /= now.pace(now.hour + last.hours, wood);
+            let trodden = g.path(k).map_or(0.0, |l| l.night);
+            h /= now.pace(now.hour + last.hours, wood).max(trodden);
             if known {
                 // into the water: the whole crossing is counted here; where a brook runs into a
                 // river, the hardest of the two counts
@@ -1019,17 +1069,17 @@ pub fn way(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::mapdraw::cliffs;
 
-    const N: usize = 200;
+    pub(crate) const N: usize = 200;
 
-    fn rules() -> Rules {
+    pub(crate) fn rules() -> Rules {
         Rules::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap()
     }
     /// Bare firm soil, its height (m) given by cell.
-    fn land(h: impl Fn(usize, usize) -> f64) -> Cover {
+    pub(crate) fn land(h: impl Fn(usize, usize) -> f64) -> Cover {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sandbox/testmap");
         let mut cv = Cover::read(&dir, None).unwrap().crop(0, 0, N);
         (cv.x0, cv.y0, cv.cl) = (0.0, 0.0, None);
@@ -1053,7 +1103,7 @@ mod tests {
         }
     }
     /// A summer day at noon, the rivers at their mean flow.
-    fn plain(cv: &Cover, r: &Rules) -> Now {
+    pub(crate) fn plain(cv: &Cover, r: &Rules) -> Now {
         let size = cv.n * cv.n;
         let mean = crate::ford::Flow {
             season: 1.0,
@@ -1071,6 +1121,7 @@ mod tests {
             hour: 12.0,
             ice_walk: 10.0,
             river_ice: 18.0,
+            paths: Default::default(),
         }
     }
     fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way, String> {

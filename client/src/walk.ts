@@ -4,8 +4,8 @@
 // ground is looked at again every so many metres and the way is worked out again with what was
 // learnt. Here: the line on the map, the Route box with its profile, the walk itself and the
 // line that fades behind.
-import { api, type Ford, type TestState, type Way, type WayPoint } from "./api";
-import { clock, metres } from "./live";
+import { api, type Ford, type PathLine, type Paths, type TestState, type Way, type WayPoint, type Worn } from "./api";
+import { clock, dateOf, metres } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
 
@@ -17,6 +17,8 @@ export interface WalkHost {
   move(s: TestState): void;
   /** Looks round from where the explorer stands; done once the map shows it. */
   look(): Promise<void>;
+  /** Another day, or another place, at once. */
+  pass(s: TestState): void;
   redraw(): void;
   /** Called when a walk starts and when it ends. */
   walking(on: boolean): void;
@@ -36,6 +38,10 @@ export interface Walker {
   changed(before: TestState | null): void;
   /** `lit`: how much the page brightens these marks (at night), taken off the colours here. */
   draw(g: CanvasRenderingContext2D, at: At, lit: number): void;
+  /** The paths worn so far; others in their place; what the ground of a point remembers. */
+  paths(): Paths;
+  wear(paths: Paths): void;
+  crossings(x: number, y: number): string;
   dispose(): void;
 }
 
@@ -48,6 +54,17 @@ const BANDS = [
 ] as const;
 const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way", river: "A river too strong to wade is in the way", ice: "Ice too thin to walk on is in the way" };
 const SPEEDS = [1, 10, 60];
+/** Paths as topographic maps draw them: width and dashes by level, px, the best one unbroken. */
+const PATHS: [number, number[]][] = [
+  [1, [1.5, 4]],
+  [1.2, [5, 4]],
+  [1.5, [11, 3.5]],
+  [1.6, []],
+];
+const PATH_INK = "#3a2f29";
+/** Days the walk is done again at a time (sandbox). */
+const TIMES = 10;
+const NO_WEAR = { short: (r: Record<string, number>) => `too short to wear a path (at least ${r.trip_least} m in one go)`, winding: () => "too winding to wear a path", ground: () => "no path forms there (rock, stones, snow, water, or walked already today)" };
 /** Points drawn between two of the core's, so the line bends smoothly. */
 const FINE = 4;
 /** While the core answers, the explorer goes on this far at most, m: ground always in sight. */
@@ -77,7 +94,7 @@ function fine(w: Way): Way {
   return { ...w, points: out, ends: w.ends.map((e) => e * FINE) };
 }
 
-export function walker(rules: Record<string, number>, host: WalkHost): Walker {
+export function walker(rules: Record<string, number>, names: string[], square: TestState, host: WalkHost): Walker {
   // ---- the parts of the page ----
   const box = el("section", "box gui-route");
   box.hidden = true;
@@ -143,7 +160,12 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     pressed();
     plan();
   });
-  tools.append(rigBtn, lampBtn);
+  const againBtn = el("button", "small", `Again ×${TIMES}`);
+  againBtn.type = "button";
+  againBtn.dataset.again = "";
+  againBtn.title = `Walks the last walk again on each of the next ${TIMES} days, to watch a path form`;
+  againBtn.addEventListener("click", () => void again10());
+  tools.append(rigBtn, lampBtn, againBtn);
 
   // ---- the state ----
   let speed = 1;
@@ -157,6 +179,12 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
   let said = "";
   let disposed = false;
   let trail: ([number, number, number] | null)[] = [];
+  // the paths worn, their lines on the day shown; the trip being walked, then the last one
+  let worn: Paths = [];
+  let lines: PathLine[] = [];
+  let shownDay = 0;
+  let course: [number, number][] = [];
+  let trip: { at: [number, number]; to: [number, number][]; hour: number } | null = null;
   // the walk: metres along the way, where to look round next
   let on = false;
   let frame = 0;
@@ -172,6 +200,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     for (const [b, v] of speeds) b.setAttribute("aria-pressed", String(v === speed));
     rigBtn.setAttribute("aria-pressed", String(rig));
     lampBtn.setAttribute("aria-pressed", String(lamp));
+    againBtn.disabled = on || !trip;
   };
   pressed();
 
@@ -191,7 +220,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     const g = api();
     const s = host.state();
     if (!g || !s) throw new Error("the way needs the game window");
-    return fine(await g.testWay({ at, from, to, rig, straight, heading, day: s.day, hour: (s.hour + later) % 24, weather: s.weather, lamp }, host.known()));
+    return fine(await g.testWay({ at, from, to, rig, straight, heading, day: s.day, hour: (s.hour + later) % 24, weather: s.weather, lamp, paths: worn }, host.known()));
   };
   const ask = async (): Promise<Way | null> => {
     const s = host.state();
@@ -200,6 +229,73 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     origin ??= at;
     return question(at, origin, points);
   };
+  // ---- the paths ----
+  /** Questions about the paths go one after the other: each starts from the answer before. */
+  let queue: Promise<unknown> = Promise.resolve();
+  let waiting = 0;
+  /** Counts the times other paths were put in place: an answer about the old ones is dropped. */
+  let epoch = 0;
+  const learn = (question: () => Promise<Worn> | null | undefined): Promise<Worn | null> => {
+    waiting++;
+    box.ariaBusy = "true";
+    const turn = epoch;
+    const run = async (): Promise<Worn | null> => {
+      try {
+        const w = turn === epoch && !disposed ? await question() : null;
+        if (!w || disposed || turn !== epoch) return null;
+        [worn, lines, shownDay] = [w.paths, w.lines, w.day];
+        host.redraw();
+        return w;
+      } catch (e) {
+        said = e instanceof Error ? e.message : String(e);
+        return null;
+      } finally {
+        waiting--;
+        if (!waiting && !busy) box.ariaBusy = "false";
+        show();
+      }
+    };
+    const answer = queue.then(run);
+    queue = answer;
+    return answer;
+  };
+  /** The same paths on another day (the day the hand rests on, while it moves). */
+  const age = () => {
+    if (!worn.length && !waiting) return;
+    void learn(() => {
+      const day = host.state()?.day;
+      return worn.length && day !== undefined && day !== shownDay ? api()?.testTrip({ paths: worn, day, line: [] }) : null;
+    });
+  };
+  /** Where the walk ended: here, unless the explorer was put elsewhere. */
+  const feet = (s: TestState): [number, number] => {
+    const e = course[course.length - 1];
+    return e && Math.hypot(e[0] - s.x, e[1] - s.y) > 0.1 ? e : [s.x, s.y];
+  };
+  /** The trip just walked leaves its mark. */
+  const leave = async () => {
+    const s = host.state();
+    const line = course;
+    if (!s || line.length < 2) return;
+    line.push(feet(s));
+    course = [];
+    await learn(() => api()?.testTrip({ paths: worn, day: s.day, line }));
+  };
+  const again10 = async () => {
+    const s = host.state();
+    if (!s || !trip || on || busy || waiting) return;
+    said = `Walking it ${TIMES} more times…`;
+    show();
+    const t = trip;
+    const w = await learn(() => api()?.testAgain({ at: t.at, from: t.at, to: t.to, rig, straight, day: s.day, hour: t.hour, weather: s.weather, lamp, paths: worn, times: TIMES }, host.known()));
+    if (!w) return;
+    // the best level along the line walked
+    const best = Math.max(0, ...lines.map((l) => l.level));
+    said = `Walked ${w.counted} more times, to ${dateOf(w.day)}: ${w.counted === 0 && w.why ? NO_WEAR[w.why](rules) : best ? `a ${names[best - 1]} shows` : "nothing shows yet"}`;
+    host.pass({ ...s, day: w.day });
+    show();
+  };
+
   const plan = () => {
     if (on) {
       dirty = true;
@@ -224,7 +320,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
         said = e instanceof Error ? e.message : String(e);
       } finally {
         busy = false;
-        box.ariaBusy = "false";
+        if (!waiting) box.ariaBusy = "false";
         show();
         host.redraw();
       }
@@ -324,7 +420,10 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
   };
   const mark = (s: TestState) => {
     const e = trail[trail.length - 1];
-    if (!e || Math.hypot(s.x - e[0], s.y - e[1]) >= TRAIL_KM) trail.push([s.x, s.y, absolute(s)]);
+    if (!e || Math.hypot(s.x - e[0], s.y - e[1]) >= TRAIL_KM) {
+      trail.push([s.x, s.y, absolute(s)]);
+      course.push([s.x, s.y]);
+    }
     const old = absolute(s) - rules.trail_hours;
     const keep = trail.findIndex((q) => q && q[2] >= old);
     if (keep > 200) trail = trail.slice(keep);
@@ -386,6 +485,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     while (join === null && way.ends.length && gone >= p[way.ends[0]].m - 0.01) {
       way.ends.shift();
       origin = points.shift() as [number, number];
+      trip?.to.push(origin);
     }
     host.move(at);
     mark(at);
@@ -410,6 +510,9 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     dirty = false;
     const s = host.state() as TestState;
     trail.push(null, [s.x, s.y, absolute(s)]);
+    course = [[s.x, s.y]];
+    trip = { at: [s.x, s.y], to: [], hour: s.hour };
+    pressed();
     last = performance.now();
     frame = requestAnimationFrame(tick);
     host.walking(true);
@@ -423,7 +526,14 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     // what is left of the way starts from here
     origin = null;
     way = null;
-    void host.look().finally(() => {
+    const s = host.state();
+    const end = trip?.to[trip.to.length - 1];
+    if (s && trip) {
+      const at = feet(s);
+      if (!end || Math.hypot(end[0] - at[0], end[1] - at[1]) > 0.005) trip.to.push(at);
+    }
+    pressed();
+    void Promise.all([host.look(), leave()]).finally(() => {
       if (points.length) plan();
       else show();
       host.redraw();
@@ -468,6 +578,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
     changed(before) {
       const s = host.state();
       if (!s) return;
+      if (s.day !== shownDay) age();
       const moved = !before || before.x !== s.x || before.y !== s.y;
       if (moved) {
         if (on) stop();
@@ -488,6 +599,21 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       if (!s) return;
       g.save();
       g.lineCap = g.lineJoin = "round";
+      // the paths, paler as they grow over
+      const [near, km] = [at(0, 0), at(1, 0)];
+      const size = Math.min(1.5, Math.max(0.55, (km[0] - near[0]) / 800));
+      g.strokeStyle = ink(PATH_INK);
+      for (const l of lines) {
+        const [wide, dash] = PATHS[l.level - 1] ?? PATHS[0];
+        g.globalAlpha = 1 - 0.6 * l.pale;
+        g.lineWidth = wide * size;
+        g.setLineDash(dash.map((d) => d * size));
+        g.beginPath();
+        l.points.forEach((q, i) => (i ? g.lineTo(...at(...q)) : g.moveTo(...at(...q))));
+        g.stroke();
+      }
+      g.setLineDash([]);
+      g.globalAlpha = 1;
       // the line behind the explorer: dots that fade with the hours
       const now = absolute(s);
       let run = 0;
@@ -593,6 +719,21 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
         g.fillText(text, l + 6, y - 11.5);
       }
       g.restore();
+    },
+    paths: () => worn,
+    wear(paths) {
+      epoch++;
+      [worn, lines, shownDay] = [paths, [], 0];
+      trip = null;
+      pressed();
+      // (their lines come with the day of the state)
+      if (points.length) plan();
+    },
+    crossings(x, y) {
+      const n = Math.round(square.km * 50);
+      const k = Math.floor((y - square.y0) * 50) * n + Math.floor((x - square.x0) * 50);
+      const c = worn.find((q) => q[0] === k);
+      return c ? `path: ${c[3]} crossing${c[3] === 1 ? "" : "s"}, last on ${dateOf(c[4])}` : "";
     },
     dispose() {
       disposed = true;

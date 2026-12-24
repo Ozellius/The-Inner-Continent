@@ -1,0 +1,26 @@
+[
+ {
+  "id": "lush",
+  "name": "wet forest and reeds",
+  "seasons": 0.7,
+  "plants": "rainforest; swampforest; mangrove; reeds"
+ },
+ {
+  "id": "green",
+  "name": "forest, meadow and scrub",
+  "seasons": 1,
+  "plants": "forest; grass; scrub; heath"
+ },
+ {
+  "id": "dry",
+  "name": "dry grass",
+  "seasons": 1.2,
+  "plants": "steppe"
+ },
+ {
+  "id": "sparse",
+  "name": "tundra, treeline and bare ground",
+  "seasons": 1.4,
+  "plants": "tundra; krummholz; none"
+ }
+]

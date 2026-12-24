@@ -1,0 +1,20 @@
+[
+ {
+  "id": "soil",
+  "name": "soil, grass, forest floor, marsh",
+  "highest": 4,
+  "grounds": "soil; marsh; bog; polygons; badlands; ash; crust; fan; water"
+ },
+ {
+  "id": "loose",
+  "name": "loose sand, gravel and mud, moved by wind, floods or tides",
+  "highest": 2,
+  "grounds": "sand; beach; gravel; salt; clayflat; mud"
+ },
+ {
+  "id": "bare",
+  "name": "rock, stones, snow and ice",
+  "highest": 0,
+  "grounds": "rock; scree; boulders; lava; pavement; moraine; lapiaz; snow; ice; icefall"
+ }
+]

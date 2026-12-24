@@ -533,6 +533,47 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   const dark = await at(196, 23, "clear");
   check("the night slows the walk, more without the lamp", lit.min > 1.2 * summer.min && dark.min > 1.2 * lit.min, `${lit.min} min, then ${dark.min}`);
   await key("Escape");
+  // paths: the same walk 10 more times leaves a track, which makes it faster; it is saved with
+  // the state, and the start has none
+  const button = (text: string) => js(`(() => { const b = [...document.querySelectorAll('.live button')].find((e) => e.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return !!b; })()`);
+  await button("Lamp");
+  const same = async () => {
+    await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('put', { detail: [77.19, 84.71] }))");
+    await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [77.6, 83.9] }))");
+    await pause(300);
+    await settled();
+    const m = /(?:(\d+) h )?(\d+)/.exec(await fact("time"));
+    return 60 * Number(m?.[1] ?? 0) + Number(m?.[2] ?? 0);
+  };
+  await button("Back to the start");
+  const wild = await same();
+  check("nothing to walk again yet", (await js("document.querySelector('[data-again]').disabled")) === true);
+  await key("Enter");
+  await until(`!(${walking}) && !(${box})`, 25);
+  await settled();
+  await press("[data-again]");
+  await pause(300);
+  await settled();
+  check("walked again 10 times, a track shows", /10 more times.*a track shows/.test(await note()), await note());
+  await key("Escape");
+  const worn = await same();
+  check("the way is faster on it", worn < 0.85 * wild, `${wild} min, then ${worn}`);
+  await key("Escape");
+  await js("document.querySelector('#test-state-name').value = 'Path check'");
+  await button("Save");
+  await until("[...document.querySelectorAll('.live button')].some((b) => b.textContent === 'Path check')", 10);
+  await button("Back to the start");
+  const none = await same();
+  await key("Escape");
+  await button("Path check");
+  await pause(1500);
+  await settled();
+  const kept = await same();
+  await key("Escape");
+  check("the start has no path, the saved state keeps it", none === wild && kept === worn, `${none} and ${kept} min`);
+  await button("Delete");
+  await button("Really?");
+  await pause(300);
   console.log(bad ? `movement check: FAILED, ${bad}` : "movement check: all passed");
   return bad ? 1 : 0;
 }
@@ -733,6 +774,24 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           if (!seconds && (await js("document.querySelector('[data-button=Move]').getAttribute('aria-pressed')")) === "false") break;
         }
         await new Promise((r) => setTimeout(r, seconds ? 0 : 1500));
+      }
+      // --shot-test-again=<n>: the walk done again on 10 days, n times; --shot-test-last=<keys>
+      // after it
+      for (let i = 0; i < Number(argValue("shot-test-again") ?? 0); i++) {
+        await js("document.querySelector('[data-again]').click()");
+        await new Promise((r) => setTimeout(r, 500));
+        await wait("document.querySelector('.gui-route').ariaBusy !== 'true'");
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      // --shot-test-next=<x,y>;<x,y>: from the first point, the way to the second is drawn
+      const nextWay = argValue("shot-test-next")?.split(";") ?? [];
+      for (const [i, at] of nextWay.entries()) {
+        await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('${i ? "route" : "put"}', { detail: [${at.split(",").map(Number).join(", ")}] }))`);
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      for (const key of argValue("shot-test-last") ?? "") {
+        await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
+        await new Promise((r) => setTimeout(r, 500));
       }
       // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
       // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too

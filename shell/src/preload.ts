@@ -34,10 +34,13 @@ contextBridge.exposeInMainWorld("game", {
   testSee: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:see", state),
   /** The way between points, over the ground known (null: all of it). */
   testWay: (ask: unknown, known: unknown): Promise<unknown> => ipcRenderer.invoke("test:way", ask, known),
+  /** The paths once a way was walked so many times more; after a trip, or on another day. */
+  testAgain: (ask: unknown, known: unknown): Promise<unknown> => ipcRenderer.invoke("test:again", ask, known),
+  testTrip: (trip: unknown): Promise<unknown> => ipcRenderer.invoke("test:trip", trip),
   testHash: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:hash", state),
   /** The saved test states. */
   testStates: (): Promise<unknown> => ipcRenderer.invoke("test:states"),
-  testSave: (name: string, state: unknown): Promise<unknown> => ipcRenderer.invoke("test:save", name, state),
+  testSave: (name: string, state: unknown, paths: unknown): Promise<unknown> => ipcRenderer.invoke("test:save", name, state, paths),
   testLoad: (name: string): Promise<unknown> => ipcRenderer.invoke("test:load", name),
   testForget: (name: string): Promise<unknown> => ipcRenderer.invoke("test:forget", name),
   testCell: (x: number, y: number): Promise<unknown> => ipcRenderer.invoke("test:cell", x, y),

@@ -3,6 +3,7 @@
 //! both, so two launches can be shown to hold the same world.
 
 use crate::mapdraw::{self, Cover, Opts, Season};
+use crate::paths::{Paths, Why};
 use crate::sky::{self, Body, Sky};
 use crate::worldgen::cover;
 use serde::{Deserialize, Serialize};
@@ -407,7 +408,7 @@ pub fn way(
 }
 
 /// A question about the way, and when it is asked.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Question {
     #[serde(flatten)]
     ask: crate::walk::Ask,
@@ -415,6 +416,133 @@ struct Question {
     hour: f64,
     weather: String,
     lamp: bool,
+    #[serde(default)]
+    paths: Paths,
+    /// How many times to walk it, a day after the other (`again`).
+    #[serde(default)]
+    times: usize,
+}
+
+/// Something that happens to the paths: a trip walked (km from the world's corner), or only
+/// another day.
+#[derive(Deserialize)]
+struct Trip {
+    paths: Paths,
+    day: f64,
+    #[serde(default)]
+    line: Vec<[f64; 2]>,
+}
+
+/// The paths after a trip, with the lines to draw and why it left no wear, if it did not.
+/// `counted`: how many of the trips left their wear.
+fn after_trip(
+    r: &crate::walk::Rules,
+    cv: &Cover,
+    paths: Paths,
+    day: f64,
+    counted: usize,
+    why: Option<Why>,
+) -> Value {
+    serde_json::json!({
+        "lines": paths.lines(&r.paths, cv, day),
+        "paths": paths,
+        "day": day,
+        "counted": counted,
+        "why": why,
+    })
+}
+
+/// What the ground is to the feet on a day: the cells nobody walks on, and the snow, cm.
+fn underfoot(
+    cv: &Cover,
+    r: &crate::walk::Rules,
+    day: f64,
+    year_dir: &Path,
+) -> Result<(Vec<bool>, Vec<f32>), String> {
+    let cliffs =
+        std::fs::read(year_dir.join("cliffs.u8")).map_err(|e| format!("cliffs.u8: {e}"))?;
+    let share = r.get("cliff_share") * 255.0;
+    let snow = of_day(year_dir, "snow.u8", day, cv.n / 2)?;
+    Ok((
+        cliffs.iter().map(|&c| f64::from(c) >= share).collect(),
+        fine(cv.n, &snow, &sky::snow_cm),
+    ))
+}
+
+fn wear(
+    r: &crate::walk::Rules,
+    cv: &Cover,
+    paths: &mut Paths,
+    line: &[[f64; 2]],
+    day: f64,
+    year_dir: &Path,
+) -> Result<Option<Why>, String> {
+    let (rock, snow) = underfoot(cv, r, day, year_dir)?;
+    let shut = |k: usize| rock[k] || matches!(cv.w[k], 3 | 4 | 6 | 7);
+    let line: Vec<[f64; 2]> = (line.iter())
+        .map(|p| {
+            [
+                (p[0] - cv.x0) * PER_KM as f64,
+                (p[1] - cv.y0) * PER_KM as f64,
+            ]
+        })
+        .collect();
+    let size = cv.n as f64;
+    if line.iter().flatten().any(|v| !(0.0..=size).contains(v)) {
+        return Err("a trip left the map".into());
+    }
+    Ok(paths.walked(&r.paths, cv, &shut, &snow, &line, day).err())
+}
+
+/// The paths once the trip of `file` (`Trip`, as JSON) was walked.
+pub fn trip(root: &Path, dir: &Path, file: &Path, year_dir: &Path) -> Result<Value, String> {
+    let b = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut t: Trip = serde_json::from_slice(&b).map_err(|e| format!("trip: {e}"))?;
+    let r = crate::walk::Rules::load(root)?;
+    let cv = Cover::read(dir, None)?;
+    let (mut why, mut counted) = (None, 0);
+    if !t.line.is_empty() {
+        why = wear(&r, &cv, &mut t.paths, &t.line, t.day, year_dir)?;
+        counted = usize::from(why.is_none());
+    }
+    Ok(after_trip(&r, &cv, t.paths, t.day, counted, why))
+}
+
+/// The paths once a walk (`Question`, in `ask`) was done `times` more, once a day from the next
+/// day on, each time over the paths as they are by then.
+pub fn again(
+    root: &Path,
+    dir: &Path,
+    ask: &Path,
+    known: &str,
+    year_dir: &Path,
+) -> Result<Value, String> {
+    let b = std::fs::read(ask).map_err(|e| format!("{}: {e}", ask.display()))?;
+    let mut q: Question = serde_json::from_slice(&b).map_err(|e| format!("again: {e}"))?;
+    let known = match known {
+        "-" => None,
+        f => Some(std::fs::read(f).map_err(|e| format!("{f}: {e}"))?),
+    };
+    let r = crate::walk::Rules::load(root)?;
+    let cv = Cover::read(dir, None)?;
+    let (mut why, mut counted) = (None, 0);
+    for _ in 0..q.times.min(100) {
+        q.day = q.day.round().rem_euclid(sky::DAYS as f64) + 1.0;
+        let now = moment(root, dir, &cv, &r, &q, year_dir)?;
+        let w = crate::walk::way(&cv, &now, &r, known.as_deref(), &q.ask)?;
+        let line: Vec<[f64; 2]> = w.points.iter().map(|p| [p.x, p.y]).collect();
+        let no = wear(&r, &cv, &mut q.paths, &line, q.day, year_dir)?;
+        counted += usize::from(no.is_none());
+        why = why.or(no);
+    }
+    Ok(after_trip(&r, &cv, q.paths, q.day, counted, why))
+}
+
+/// A field of 40 m cells read for each 20 m cell.
+fn fine(n: usize, b: &[u8], f: &dyn Fn(u8) -> f64) -> Vec<f32> {
+    (0..n * n)
+        .map(|k| f(b[(k / n / 2) * (n / 2) + (k % n) / 2]) as f32)
+        .collect()
 }
 
 /// A day of one of the files of `year`, 40 m cells row by row.
@@ -452,13 +580,8 @@ fn moment(
     let code = state(dir)?.code;
     let (c, w) = (sky.climate(&code)?, sky.weather(&q.weather)?);
     let (n, half) = (cv.n, cv.n / 2);
-    let fine = |b: Vec<u8>, f: &dyn Fn(u8) -> f64| -> Vec<f32> {
-        (0..n * n)
-            .map(|k| f(b[(k / n / 2) * half + (k % n) / 2]) as f32)
-            .collect()
-    };
-    let snow = fine(of_day(year_dir, "snow.u8", q.day, half)?, &sky::snow_cm);
-    let ice = fine(of_day(year_dir, "ice.u8", q.day, half)?, &f64::from);
+    let snow = fine(n, &of_day(year_dir, "snow.u8", q.day, half)?, &sky::snow_cm);
+    let ice = fine(n, &of_day(year_dir, "ice.u8", q.day, half)?, &f64::from);
     let cliffs =
         std::fs::read(year_dir.join("cliffs.u8")).map_err(|e| format!("cliffs.u8: {e}"))?;
     let season = flow(year_dir, q.day, w)?;
@@ -497,6 +620,7 @@ fn moment(
         hour: q.hour,
         ice_walk: sky.rule("ice_walk"),
         river_ice: sky.rule("river_ice"),
+        paths: q.paths.trod(&r.paths, cv, q.day),
     })
 }
 

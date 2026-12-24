@@ -5,6 +5,7 @@
 pub mod ford;
 pub mod make;
 pub mod mapdraw;
+pub mod paths;
 pub mod see;
 pub mod sites;
 pub mod sky;

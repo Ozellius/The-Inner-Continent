@@ -208,6 +208,23 @@
       "columns": ["ID", "Name", "Factor", "Grounds"],
       "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
     },
+    "path_levels": {
+      "source": "data/source/move/path_levels.csv", "out": "move/path_levels.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Crossings", "Speed", "Eased", "Choice", "Night"]
+    },
+    "path_grounds": {
+      "source": "data/source/move/path_grounds.csv", "out": "move/path_grounds.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Highest", "Grounds"],
+      "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
+    },
+    "path_regrowth": {
+      "source": "data/source/move/path_regrowth.csv", "out": "move/path_regrowth.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Seasons", "Plants"],
+      "refs": [{"column": "Plants", "to": ["vegetation_types"], "split": ";\\s*"}]
+    },
     "tree_heights": {
       "source": "data/source/sky/tree_heights.csv", "out": "sky/tree_heights.json",
       "id": "ID", "id_pattern": "^T[0-9]{2}$",

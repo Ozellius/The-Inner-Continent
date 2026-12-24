@@ -205,6 +205,26 @@
   "meaning": "No ground is walked slower than this, km/h."
  },
  {
+  "id": "trip_least",
+  "value": 400,
+  "meaning": "A walk wears the ground only when it goes somewhere: from start to end at least this far, m (decided)."
+ },
+ {
+  "id": "trip_straight",
+  "value": 0.5,
+  "meaning": "And not wandering: that distance at least this share of the length walked."
+ },
+ {
+  "id": "path_merge",
+  "value": 40,
+  "meaning": "A trip this near a path counts for that path, m (decided)."
+ },
+ {
+  "id": "path_season",
+  "value": 91.25,
+  "meaning": "Days without a crossing before a path starts to fade, then days for each level lost, times Seasons of path_regrowth.csv (one season: decided)."
+ },
+ {
   "id": "look_again",
   "value": 100,
   "meaning": "The walker plans again every so many metres."

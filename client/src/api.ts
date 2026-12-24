@@ -159,8 +159,9 @@ export interface TestMap {
   expected: string;
   rules: Record<string, Record<string, unknown>>;
   weathers: { id: string; name: string }[];
-  /** The numbers of walk_rules.csv. */
+  /** The numbers of walk_rules.csv, and the levels of the paths (path_levels.csv). */
   walk: Record<string, number>;
+  paths: { id: string; name: string; crossings: number }[];
   /** The tables its cells point into, and the Look texts (the debug layer). */
   debug: DebugData;
 }
@@ -239,6 +240,25 @@ export interface WayAsk {
   hour: number;
   weather: string;
   lamp: boolean;
+  paths: Paths;
+}
+
+/** The paths worn on a map (core/src/paths.rs): for each cell its number, where the path runs in
+ * it, the crossings, the day of the last one, and the neighbours it goes on to. */
+export type Paths = [number, number, number, number, number, number][];
+export interface PathLine {
+  /** 1 to 4 (path_levels.csv); how much of the season before the next level is lost has gone. */
+  level: number;
+  pale: number;
+  points: [number, number][];
+}
+export interface Worn {
+  paths: Paths;
+  lines: PathLine[];
+  day: number;
+  /** How many of the trips left their wear, and why one did not. */
+  counted: number;
+  why: "short" | "winding" | "ground" | null;
 }
 
 /** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */
@@ -268,10 +288,12 @@ interface GameApi {
   testDay(state: TestState): Promise<TestDay>;
   testSee(state: TestState): Promise<{ clear: Uint8Array; stretch: Uint8Array }>;
   testWay(ask: WayAsk, known: Uint8Array | null): Promise<Way>;
+  testAgain(ask: WayAsk & { times: number }, known: Uint8Array | null): Promise<Worn>;
+  testTrip(trip: { paths: Paths; day: number; line: [number, number][] }): Promise<Worn>;
   testHash(state: TestState): Promise<string>;
   testStates(): Promise<string[]>;
-  testSave(name: string, state: TestState): Promise<void>;
-  testLoad(name: string): Promise<{ state: TestState; same: boolean }>;
+  testSave(name: string, state: TestState, paths: Paths): Promise<void>;
+  testLoad(name: string): Promise<{ state: TestState; same: boolean; paths: Paths }>;
   testForget(name: string): Promise<void>;
   testCell(x: number, y: number): Promise<Record<string, unknown>>;
   genVersion(): Promise<number>;

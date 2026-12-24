@@ -1232,6 +1232,14 @@ fn main() -> ExitCode {
                             testmap::way(&root, d, Path::new(ask), known, Path::new(year))?
                         );
                     }
+                    ("trip", [file, year]) => {
+                        let t = testmap::trip(&root, d, Path::new(file), Path::new(year))?;
+                        println!("{t}");
+                    }
+                    ("again", [ask, known, year]) => {
+                        let (ask, year) = (Path::new(ask), Path::new(year));
+                        println!("{}", testmap::again(&root, d, ask, known, year)?);
+                    }
                     ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
                     // a square of a world opened live: its cells (from the bake named by BAKE,
                     // or by the detail pass), its places and its start
@@ -1259,7 +1267,7 @@ fn main() -> ExitCode {
                     }
                     _ => {
                         return Err(
-                            "testmap hash|cell|square|draw|year|day|see|way: see the usage".into(),
+                            "testmap hash|cell|square|draw|year|day|see|way|trip|again: see the usage".into(),
                         );
                     }
                 }
@@ -1415,7 +1423,7 @@ fn main() -> ExitCode {
        worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> [<x> <y>] |
                         year <dir> <out dir> | day <dir> <state json> <year dir> |
                         square <dir> <world settings> <index.json> <x> <y>   (a square of a world, opened live) |
-                        see <dir> <state json> <out file> | way <dir> <ask file> <known file or ->   (the sandbox's fixed test map)
+                        see <dir> <state json> <out file> | way|again <dir> <ask file> <known file or -> <year dir> | trip <dir> <file> <year dir>   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );
             ExitCode::FAILURE

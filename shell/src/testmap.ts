@@ -156,7 +156,7 @@ export function registerTestMap(d: TestDeps): void {
     const table = (p: string): unknown => JSON.parse(fs.readFileSync(path.join(d.root, "data", "game", `${p}.json`), "utf-8"));
     const debug = { ...Object.fromEntries(["ground_types", "vegetation_types", "forest_stands", "shrub_stands"].map((t) => [t, table(`world/${t}`)])), texts: table("text/look") };
     const walk = Object.fromEntries((table("move/walk_rules") as { id: string; value: number }[]).map((v) => [v.id, v.value]));
-    return { state, walk, index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
+    return { state, walk, paths: table("move/path_levels"), index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
   });
   // the heights, plant covers and waters of the cells, for the light and the snow
   ipcMain.handle("test:ground", () => {
@@ -216,19 +216,35 @@ export function registerTestMap(d: TestDeps): void {
     fs.rmSync(f, { force: true });
     return { clear: b.slice(0, b.length / 2), stretch: b.slice(b.length / 2) };
   });
-  // the way between points (core/src/walk.rs): the question and the ground known go in two files
-  ipcMain.handle("test:way", async (_e, ask: unknown, known: unknown) => {
+  // the way between points (core/src/walk.rs), or the paths once it was walked so many times
+  // more (core/src/paths.rs): the question and the ground known go in two files
+  const question = async (what: "way" | "again", ask: unknown, known: unknown): Promise<unknown> => {
     const files = await year();
     const text = JSON.stringify(ask);
-    if (typeof text !== "string" || text.length > 1_000_000) throw new Error("bad way");
+    if (typeof text !== "string" || text.length > 5_000_000) throw new Error("bad way");
     if (known !== null && !(known instanceof Uint8Array && known.length <= 1_000_000)) throw new Error("bad known ground");
     const f = path.join(files, `way${process.pid}_${looks++}`);
     try {
       fs.writeFileSync(`${f}.json`, text);
       if (known) fs.writeFileSync(`${f}.bin`, known);
-      return JSON.parse(await d.run(d.exe(), ["testmap", "way", dir, `${f}.json`, known ? `${f}.bin` : "-", files], {})) as unknown;
+      return JSON.parse(await d.run(d.exe(), ["testmap", what, dir, `${f}.json`, known ? `${f}.bin` : "-", files], {})) as unknown;
     } finally {
       for (const x of [".json", ".bin"]) fs.rmSync(f + x, { force: true });
+    }
+  };
+  ipcMain.handle("test:way", (_e, ask: unknown, known: unknown) => question("way", ask, known));
+  ipcMain.handle("test:again", (_e, ask: unknown, known: unknown) => question("again", ask, known));
+  // the paths after a trip walked, or as they are on another day
+  ipcMain.handle("test:trip", async (_e, trip: unknown) => {
+    const files = await year();
+    const text = JSON.stringify(trip);
+    if (typeof text !== "string" || text.length > 5_000_000) throw new Error("bad trip");
+    const f = path.join(files, `trip${process.pid}_${looks++}.json`);
+    try {
+      fs.writeFileSync(f, text);
+      return JSON.parse(await d.run(d.exe(), ["testmap", "trip", dir, f, files], {})) as unknown;
+    } finally {
+      fs.rmSync(f, { force: true });
     }
   });
   ipcMain.handle("test:hash", async (_e, st: unknown) => (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim());
@@ -244,16 +260,16 @@ export function registerTestMap(d: TestDeps): void {
     return path.join(states(), `${name.trim()}.json`);
   };
   ipcMain.handle("test:states", () => (fs.existsSync(states()) ? fs.readdirSync(states()).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort((a, b) => a.localeCompare(b)) : []));
-  ipcMain.handle("test:save", async (_e, name: unknown, st: unknown) => {
+  ipcMain.handle("test:save", async (_e, name: unknown, st: unknown, paths: unknown) => {
     const f = file(name);
     const hash = (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim();
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, `${JSON.stringify({ state: st, hash }, null, 1)}\n`);
+    fs.writeFileSync(f, `${JSON.stringify({ state: st, hash, paths })}\n`);
   });
   ipcMain.handle("test:load", async (_e, name: unknown) => {
-    const v = JSON.parse(fs.readFileSync(file(name), "utf-8")) as { state: unknown; hash: string };
+    const v = JSON.parse(fs.readFileSync(file(name), "utf-8")) as { state: unknown; hash: string; paths?: unknown };
     const hash = (await d.run(d.exe(), ["testmap", "hash", dir, stateText(v.state)], {})).trim();
-    return { state: v.state, same: hash === v.hash };
+    return { state: v.state, same: hash === v.hash, paths: v.paths ?? [] };
   });
   ipcMain.handle("test:forget", (_e, name: unknown) => fs.rmSync(file(name), { force: true }));
 

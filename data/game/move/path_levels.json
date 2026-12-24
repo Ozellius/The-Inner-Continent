@@ -1,0 +1,38 @@
+[
+ {
+  "id": "trace",
+  "name": "trace",
+  "crossings": 4,
+  "speed": 1.05,
+  "eased": 0.6,
+  "choice": 0.75,
+  "night": 0
+ },
+ {
+  "id": "track",
+  "name": "track",
+  "crossings": 10,
+  "speed": 1.1,
+  "eased": 0.75,
+  "choice": 0.7,
+  "night": 0
+ },
+ {
+  "id": "footpath",
+  "name": "footpath",
+  "crossings": 25,
+  "speed": 1.2,
+  "eased": 0.9,
+  "choice": 0.65,
+  "night": 0.85
+ },
+ {
+  "id": "trail",
+  "name": "trail",
+  "crossings": 60,
+  "speed": 1.3,
+  "eased": 1,
+  "choice": 0.6,
+  "night": 0.85
+ }
+]

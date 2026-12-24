@@ -515,6 +515,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       lines.unshift(`${p.kind} ${p.id}`);
       lines.push([`seed ${p.seed}`, ...Object.entries(p.m).map(([k, v]) => `${k.replace(/_/g, " ")} ${fmt(v)}`)].join(" · "));
     }
+    const worn = walk?.crossings(q.x, q.y);
+    if (worn) lines.push(worn);
     if (sight) {
       const c = sight.of(q.x - x0, q.y - y0);
       lines.push(`clarity now ${c.now.toFixed(1)}, best ${c.best.toFixed(1)} (of 3)`);
@@ -780,7 +782,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     live = livePanel(
       m.weathers,
       (part) => now && setState({ ...now, ...part }),
-      (st) => {
+      (st, paths) => {
+        walk?.wear(paths);
         setState({ ...(st ?? m.state) });
         live?.play(false);
       },
@@ -791,6 +794,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
           light();
           walk?.changed(now);
         },
+        paths: () => walk?.paths() ?? [],
         forget() {
           sight?.forget();
           looked = "";
@@ -799,11 +803,12 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       },
     );
     liveWell.append(live.box);
-    walk = walker(m.walk, {
+    walk = walker(m.walk, m.paths.map((p) => p.name), m.state, {
       state: () => now,
       known: () => (only && sight ? sight.best : null),
       move: step,
       look: work,
+      pass: (s) => setState(s),
       redraw: drawMarks,
       walking(on) {
         gui.walking(on);
