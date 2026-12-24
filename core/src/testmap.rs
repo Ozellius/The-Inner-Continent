@@ -191,6 +191,11 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Plants whose height is their trees': the forests and the crawling pines.
+pub(crate) fn trees(v: u8) -> bool {
+    wooded(v) || v == cover::V_KRUMMHOLZ
+}
+
 fn wooded(v: u8) -> bool {
     [
         cover::V_FOREST,
@@ -353,9 +358,13 @@ pub fn draw(
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let cv = Cover::read(dir, Some(&dir.join("index.json")))?;
     let ssn = Season::load(root, day)?;
-    let save = |name: &str, px: usize, rgb: &[u8]| -> Result<(), String> {
+    let save = |name: &str, px: usize, rgb: &[u8], over: &[u8]| -> Result<(), String> {
         let tmp = out.join(format!("{name}.part"));
-        mapdraw::write_webp(&tmp, px, px, rgb)?;
+        if over.is_empty() {
+            mapdraw::write_webp(&tmp, px, px, rgb)?;
+        } else {
+            mapdraw::write_webp_over(&tmp, px, px, rgb, over)?;
+        }
         std::fs::rename(&tmp, out.join(format!("{name}.webp"))).map_err(|e| format!("{name}: {e}"))
     };
     let opts = |mpp: f64, ground_symbols: bool, serial: bool| Opts {
@@ -374,8 +383,9 @@ pub fn draw(
     let side = n as f64 / PER_KM as f64;
     if !out.join("whole.webp").exists() {
         let mut c = cv.crop(0, 0, n);
-        let (rgb, px) = mapdraw::draw(&mut c, side, &opts(WHOLE_MPP, false, false), Some(&ssn));
-        save("whole", px, &rgb)?;
+        let o = opts(WHOLE_MPP, false, false);
+        let (rgb, over, px) = mapdraw::draw_over(&mut c, side, &o, Some(&ssn));
+        save("whole", px, &rgb, &over)?;
     }
     if !out.join("masses.webp").exists() {
         let mut c = cv.crop(0, 0, n);
@@ -383,8 +393,8 @@ pub fn draw(
             masses: true,
             ..opts(MASSES_MPP, false, false)
         };
-        let (rgb, px) = mapdraw::draw(&mut c, side, &o, Some(&ssn));
-        save("masses", px, &rgb)?;
+        let (rgb, over, px) = mapdraw::draw_over(&mut c, side, &o, Some(&ssn));
+        save("masses", px, &rgb, &over)?;
     }
     let shapes = cv.shapes();
     if !out.join("far.webp").exists() {
@@ -392,8 +402,8 @@ pub fn draw(
             masses: true,
             ..opts(MASSES_MPP, false, false)
         };
-        let (rgb, px) = mapdraw::draw(&mut shapes.crop(0, 0, n), side, &o, Some(&ssn));
-        save("far", px, &rgb)?;
+        let (rgb, over, px) = mapdraw::draw_over(&mut shapes.crop(0, 0, n), side, &o, Some(&ssn));
+        save("far", px, &rgb, &over)?;
     }
     // where the forests are on each of the two (red, green), for the snow on the ground
     if !out.join("woods.webp").exists() {
@@ -411,7 +421,7 @@ pub fn draw(
         {
             (p[1], p[2]) = (f[1], 0);
         }
-        save("woods", px, &rgb)?;
+        save("woods", px, &rgb, &[])?;
     }
     let tc = SHEET_KM * PER_KM;
     let nt = n / tc;
@@ -426,15 +436,16 @@ pub fn draw(
         let (i0, j0) = (from(ti), from(tj));
         let mut c = cv.crop(i0, j0, m);
         let km = m as f64 / PER_KM as f64;
-        let (rgb, cpx) = mapdraw::draw(&mut c, km, &opts(1.0, true, true), Some(&ssn));
+        let (rgb, over, cpx) = mapdraw::draw_over(&mut c, km, &opts(1.0, true, true), Some(&ssn));
         let ppc = cpx / m;
         let (ox, oy, tp) = ((ti * tc - i0) * ppc, (tj * tc - j0) * ppc, tc * ppc);
-        let mut buf = Vec::with_capacity(tp * tp * 3);
+        let (mut buf, mut hid) = (Vec::with_capacity(tp * tp * 3), Vec::new());
         for y in 0..tp {
-            let s = ((oy + y) * cpx + ox) * 3;
-            buf.extend_from_slice(&rgb[s..s + tp * 3]);
+            let s = (oy + y) * cpx + ox;
+            buf.extend_from_slice(&rgb[s * 3..(s + tp) * 3]);
+            hid.extend_from_slice(&over[s..s + tp]);
         }
-        save(&format!("{ti}_{tj}"), tp, &buf)
+        save(&format!("{ti}_{tj}"), tp, &buf, &hid)
     });
     done.into_iter().collect()
 }

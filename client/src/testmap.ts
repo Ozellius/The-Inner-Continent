@@ -166,7 +166,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     const before = sheets.get(name);
     sheets.set(name, 0);
     try {
-      const im = await createImageBitmap(new Blob([await g.testPicture(day, name)], { type: "image/webp" }));
+      const im = await createImageBitmap(new Blob([await g.testPicture(day, name)], { type: "image/webp" }), { premultiplyAlpha: "none" });
       if (disposed) return;
       await tint(day);
       sky.picture(name, im, x, y, km, day);

@@ -197,6 +197,12 @@
       "id": "ID", "id_pattern": "^[a-z_]+$",
       "columns": ["ID", "Value", "Meaning"]
     },
+    "tree_heights": {
+      "source": "data/source/sky/tree_heights.csv", "out": "sky/tree_heights.json",
+      "id": "ID", "id_pattern": "^T[0-9]{2}$",
+      "columns": ["ID", "Name", "From (m)", "To (m)"],
+      "refs": [{"column": "ID", "to": ["plants_fungi"]}]
+    },
     "latitudes": {
       "source": "data/source/sky/latitudes.csv", "out": "sky/latitudes.json",
       "id": "ID", "id_pattern": "^[a-z]+$",

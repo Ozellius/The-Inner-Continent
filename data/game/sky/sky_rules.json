@@ -100,6 +100,11 @@
   "meaning": "Share slower melting on steep shaded slopes."
  },
  {
+  "id": "melt_cast",
+  "value": 0.4,
+  "meaning": "Share slower melting where the mountains around keep all the sun away."
+ },
+ {
   "id": "melt_forest",
   "value": 0.75,
   "meaning": "Melting under a forest, against open ground."

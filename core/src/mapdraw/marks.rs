@@ -1416,6 +1416,7 @@ impl D<'_> {
                     let v = f64::from(pic.rgb[o + t]);
                     pic.rgb[o + t] = js::u8of(v + (ink[t] - v) * f64::from(cov_r[q]) * 0.75);
                 }
+                pic.hide(q, f64::from(cov_r[q]) * 0.75);
             }
         }
         // the routed streams, rounded and wandering a few metres
@@ -1573,6 +1574,7 @@ impl D<'_> {
                     let v = f64::from(pic.rgb[o + t]);
                     pic.rgb[o + t] = js::u8of(v + (col[t] - v) * f64::from(cov[q]));
                 }
+                pic.hide(q, f64::from(cov[q]));
             }
         };
         paint(pic, &cov_p, c::WATER_LINE, false);

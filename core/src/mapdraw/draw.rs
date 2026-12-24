@@ -135,9 +135,19 @@ pub struct Opts {
 pub(super) struct Pic {
     pub px: usize,
     pub rgb: Vec<u8>,
+    /// how much of each pixel the symbols hide (0 to 255), when asked for
+    pub over: Option<Vec<u8>>,
 }
 
 impl Pic {
+    /// A symbol lies over the ground of pixel `q`, `a` thick (0 to 1).
+    #[inline]
+    pub fn hide(&mut self, q: usize, a: f64) {
+        if let Some(o) = &mut self.over {
+            let left = (255.0 - f64::from(o[q])) * (1.0 - a.clamp(0.0, 1.0));
+            o[q] = u8of(255.0 - left);
+        }
+    }
     #[inline]
     pub fn put(&mut self, x: f64, y: f64, col: Rgb, a: f64) {
         let (xr, yr) = (js::round(x), js::round(y));
@@ -150,6 +160,7 @@ impl Pic {
             let v = f64::from(self.rgb[q + t]);
             self.rgb[q + t] = u8of(v + (col[t] - v) * a);
         }
+        self.hide(q / 3, a);
     }
     pub fn line(&mut self, ax: f64, ay: f64, bx: f64, by: f64, col: Rgb, a: f64) {
         let n = 1f64.max((js::hypot(bx - ax, by - ay) * 1.5).ceil());
@@ -779,6 +790,28 @@ pub(super) fn bs_w(t: f64) -> [f64; 4] {
 
 /// Draws a square of `count` km whose cover is `cv`: the picture (RGB) and its side in pixels.
 pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (Vec<u8>, usize) {
+    let (rgb, _, px) = picture(cv, count, opts, ssn, false);
+    (rgb, px)
+}
+
+/// The same, with how much of each pixel its symbols hide (0 to 255: trees, stones, cliff marks,
+/// streams), so lines drawn later pass behind them.
+pub fn draw_over(
+    cv: &mut Cover,
+    count: f64,
+    opts: &Opts,
+    ssn: Option<&Season>,
+) -> (Vec<u8>, Vec<u8>, usize) {
+    picture(cv, count, opts, ssn, true)
+}
+
+fn picture(
+    cv: &mut Cover,
+    count: f64,
+    opts: &Opts,
+    ssn: Option<&Season>,
+    symbols: bool,
+) -> (Vec<u8>, Vec<u8>, usize) {
     let n = cv.n;
     let mpx = opts.mpp;
     let px = js::round(count * 1000.0 / mpx) as usize;
@@ -1397,12 +1430,13 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         }
         row
     });
-    let mut pic = Pic { px, rgb };
+    let over = symbols.then(|| vec![0; px * px]);
+    let mut pic = Pic { px, rgb, over };
     tk.at("ground pixels");
     if !opts.woods {
         d.marks(&mut pic);
     }
-    (pic.rgb, px)
+    (pic.rgb, pic.over.unwrap_or_default(), px)
 }
 
 impl D<'_> {

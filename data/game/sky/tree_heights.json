@@ -1,0 +1,290 @@
+[
+ {
+  "id": "T01",
+  "name": "Silver beech",
+  "from": 25,
+  "to": 35
+ },
+ {
+  "id": "T02",
+  "name": "Dusk spruce",
+  "from": 30,
+  "to": 45
+ },
+ {
+  "id": "T03",
+  "name": "Candle fir",
+  "from": 30,
+  "to": 45
+ },
+ {
+  "id": "T04",
+  "name": "Gold larch",
+  "from": 25,
+  "to": 40
+ },
+ {
+  "id": "T05",
+  "name": "Nut pine",
+  "from": 12,
+  "to": 22
+ },
+ {
+  "id": "T06",
+  "name": "Crawling pine",
+  "from": 1,
+  "to": 3
+ },
+ {
+  "id": "T07",
+  "name": "Sap maple",
+  "from": 20,
+  "to": 32
+ },
+ {
+  "id": "T08",
+  "name": "Tinder birch",
+  "from": 15,
+  "to": 25
+ },
+ {
+  "id": "T09",
+  "name": "Ember rowan",
+  "from": 5,
+  "to": 12
+ },
+ {
+  "id": "T10",
+  "name": "Fat hazel",
+  "from": 3,
+  "to": 6
+ },
+ {
+  "id": "T11",
+  "name": "Brook alder",
+  "from": 8,
+  "to": 18
+ },
+ {
+  "id": "T12",
+  "name": "Thunder oak",
+  "from": 22,
+  "to": 35
+ },
+ {
+  "id": "T13",
+  "name": "Husk chestnut",
+  "from": 20,
+  "to": 30
+ },
+ {
+  "id": "T14",
+  "name": "Honey lime",
+  "from": 20,
+  "to": 32
+ },
+ {
+  "id": "T15",
+  "name": "Bark willow",
+  "from": 10,
+  "to": 25
+ },
+ {
+  "id": "T16",
+  "name": "Gum cherry",
+  "from": 15,
+  "to": 25
+ },
+ {
+  "id": "T17",
+  "name": "Grave yew",
+  "from": 8,
+  "to": 18
+ },
+ {
+  "id": "T18",
+  "name": "Sand pine",
+  "from": 18,
+  "to": 32
+ },
+ {
+  "id": "T19",
+  "name": "Shiver aspen",
+  "from": 15,
+  "to": 25
+ },
+ {
+  "id": "T20",
+  "name": "Holly oak",
+  "from": 8,
+  "to": 20
+ },
+ {
+  "id": "T21",
+  "name": "Umbrella pine",
+  "from": 12,
+  "to": 22
+ },
+ {
+  "id": "T22",
+  "name": "Locust bean",
+  "from": 6,
+  "to": 12
+ },
+ {
+  "id": "T23",
+  "name": "Wild olive",
+  "from": 4,
+  "to": 10
+ },
+ {
+  "id": "T24",
+  "name": "Oasis palm",
+  "from": 15,
+  "to": 23
+ },
+ {
+  "id": "T25",
+  "name": "Umbrella thorn",
+  "from": 5,
+  "to": 15
+ },
+ {
+  "id": "T26",
+  "name": "Salt cedar",
+  "from": 3,
+  "to": 6
+ },
+ {
+  "id": "T27",
+  "name": "Paper tree",
+  "from": 2,
+  "to": 5
+ },
+ {
+  "id": "T28",
+  "name": "Bottle baobab",
+  "from": 10,
+  "to": 25
+ },
+ {
+  "id": "T29",
+  "name": "Marula plum",
+  "from": 9,
+  "to": 17
+ },
+ {
+  "id": "T30",
+  "name": "Butterfly tree",
+  "from": 6,
+  "to": 18
+ },
+ {
+  "id": "T31",
+  "name": "Hanging gourd tree",
+  "from": 8,
+  "to": 18
+ },
+ {
+  "id": "T32",
+  "name": "Giant kapok",
+  "from": 40,
+  "to": 65
+ },
+ {
+  "id": "T33",
+  "name": "Cannonball nut",
+  "from": 30,
+  "to": 50
+ },
+ {
+  "id": "T34",
+  "name": "Strangler fig",
+  "from": 20,
+  "to": 40
+ },
+ {
+  "id": "T35",
+  "name": "Peach palm",
+  "from": 12,
+  "to": 20
+ },
+ {
+  "id": "T36",
+  "name": "Thorn fruit",
+  "from": 25,
+  "to": 45
+ },
+ {
+  "id": "T37",
+  "name": "Wild cacao",
+  "from": 4,
+  "to": 8
+ },
+ {
+  "id": "T38",
+  "name": "Giant tree fern",
+  "from": 5,
+  "to": 15
+ },
+ {
+  "id": "T39",
+  "name": "Wax palm",
+  "from": 30,
+  "to": 55
+ },
+ {
+  "id": "T40",
+  "name": "Fever bark",
+  "from": 6,
+  "to": 15
+ },
+ {
+  "id": "T41",
+  "name": "Cloud oak",
+  "from": 15,
+  "to": 28
+ },
+ {
+  "id": "T42",
+  "name": "Coconut palm",
+  "from": 15,
+  "to": 28
+ },
+ {
+  "id": "T43",
+  "name": "Stilt mangrove",
+  "from": 5,
+  "to": 15
+ },
+ {
+  "id": "T44",
+  "name": "Breathing mangrove",
+  "from": 5,
+  "to": 15
+ },
+ {
+  "id": "T45",
+  "name": "Sea almond",
+  "from": 12,
+  "to": 25
+ },
+ {
+  "id": "T46",
+  "name": "Death apple",
+  "from": 6,
+  "to": 14
+ },
+ {
+  "id": "T47",
+  "name": "Pumice pine",
+  "from": 12,
+  "to": 28
+ },
+ {
+  "id": "T48",
+  "name": "Lava myrtle",
+  "from": 5,
+  "to": 20
+ }
+]

@@ -117,6 +117,18 @@ vec2 fray(vec2 km) { vec2 w = vec2(0.); float a = .042, f = 8.5;
   for (int i = 0; i < 5; i++) { float k = 1. - smoothstep(.25, .8, f * uPx); if (k <= 0.) break;
     w += a * k * (vec2(soft(km * f), soft(km * f + 37.)) * 2. - 1.); a *= .60; f *= 2.05; km += 13.7; }
   return w; }
+// Hachures of close tones, 5 to 10 pixels apart: fixed on the ground, each second line fading in
+// as the map comes closer, so they never slide nor jump when it zooms.
+vec3 hachures() { float dpr = uCanvas.x, px = uPx * dpr; float oct = log2(px * 10.), s = exp2(floor(oct)), f = fract(oct);
+  // (both noises pass from one doubling of the spacing to the next without a step)
+  float sway = mix(s * (soft(vKm / s * .045) - .5), 2. * s * (soft(vKm / s * .0225) - .5), f);
+  float swell = mix(soft(vKm / s * .11 + 5.), soft(vKm / s * .055 + 5.), f);
+  float v = (vKm.x + vKm.y) * .70711 + sway * .7; float i = floor(v / s + .5), d = abs(v / s - i) * s / px;
+  // a line keeps its colour when every second one goes: from the odd part of its number
+  float odd = mod(i, 2.), k = i; for (int q = 0; q < 12; q++) { if (k < 1. || mod(k, 2.) > .5) break; k *= .5; }
+  float r = hash(vec2(mod(k, 61.) * .37, 7.)); vec3 ink = mix(mix(vec3(.776, .694, .557), vec3(.678, .706, .608), smoothstep(.2, .5, r)), vec3(.639, .682, .729), smoothstep(.55, .85, r));
+  float a = clamp(mix(.35, .75, swell) + .5 / dpr - d, 0., 1.) * mix(1., 1. - f, odd) * mix(.55, .9, swell);
+  return mix(vec3(.937, .902, .824), ink, a); }
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 // a line w pixels wide where v crosses a multiple of s; under one pixel it gets fainter instead
 float line(float v, float s, float d, float w) { float t = abs(fract(v / s - .5) - .5) * s / max(d, 1e-9); return clamp(max(w, 1.) * .5 + .5 - t, 0., 1.) * min(w, 1.); }
@@ -132,7 +144,7 @@ vec4 change(vec2 c) { // the colour added (rgb) and the share kept (a) at a cell
 vec4 season() { vec2 c = vKm / uKm * uCells - .5; vec2 b = floor(c), f = c - b;
   return mix(mix(change(b), change(b + vec2(1., 0.)), f.x), mix(change(b + vec2(0., 1.)), change(b + 1.), f.x), f.y); }
 void main() {
-  vec2 uv = vKm / uKm; vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
+  vec2 uv = vKm / uKm; vec4 pic = texture(uBase, vUv); vec3 base = pic.rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
   // clarity: 1 big shapes, 2 map detail, 3 every symbol
   vec4 st = texture(uSight, uOnly > .5 ? uv + fray(vKm) / uKm : uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g;
   // (what is in view now fades out softly, never along the 20 m cells)
@@ -141,8 +153,12 @@ void main() {
   // (three drawings, each a clean map of its own, with a sharp edge between them: user, 24 Dec)
   if (uOnly > .5) { vec2 e = st.ba, w = max(fwidth(e), vec2(1e-3)), in2 = smoothstep(.42 - w, .42 + w, e);
     float two = in2.x, three = min(in2.x, in2.y); known = 1. + two + three;
-    vec3 mass = texture(uMass, uv).rgb, big = texture(uBig, uv).rgb;
+    vec4 mass4 = texture(uMass, uv), big4 = texture(uBig, uv); vec3 mass = mass4.rgb, big = big4.rgb;
+    pic.a = mix(mix(big4.a, mass4.a, two), pic.a, three);
     base = mix(mix(mix(big, vec3(.955, .945, .90), .30), mass, two), base, three); far = mix(mix(big, mass, two), far, three); }
+  // trees, stones, cliff marks and streams stand before the contours: how much they hide here,
+  // whole even where they are painted thin (the pictures' transparency: write_webp_over in core/src/mapdraw/mod.rs)
+  float clear_ = 1. - smoothstep(.08, .4, (1. - pic.a) * 255. / 200.);
   vec4 mask = texture(uMask, uv); { vec2 w = texture(uWoods, uv).rg; mask.r = mix(w.g, w.r, step(1.5, known)); } // forests along their drawn edge
   vec3 hg = heightAt(vKm); vec3 col = base;
   // still and running water keep their own colour on the map: read there, near water only
@@ -172,14 +188,14 @@ void main() {
   }
   // the ground in view now is very lightly more vivid, not the contours drawn over it (user, 24 Dec)
   if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .14 * smoothstep(.2, 1., eye)), 0., 1.); }
-  // the contours carry the relief: lines over all the map draws
+  // the contours carry the relief: lines over the ground, behind the symbols (user, 24 Dec)
   // (brown, grey on rock, blue on ice and snow); not on cliffs nor water
   { float dpr = uCanvas.x, gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
     float g20 = gs * dpr;
     float l20 = line(hg.x, .02, gs, pen()) * (1. - smoothstep(.0032, .0062, g20)), l100 = line(hg.x, .1, gs, pen() * 1.5) * (1. - smoothstep(.017, .034, g20));
     float sat = max(far.r, max(far.g, far.b)) - min(far.r, min(far.g, far.b));
     float icy = max(smoothstep(.02, .08, far.b - far.r) * (1. - wat), snow), rocky = (1. - smoothstep(.05, .12, sat)) * (1. - icy);
-    open_ *= smoothstep(1.25, 1.85, known);
+    open_ *= smoothstep(1.25, 1.85, known) * clear_;
     // (the colours and strengths of the 20 m map: core/src/mapdraw/draw.rs)
     vec3 thin = mix(mix(vec3(.769, .604, .439), vec3(.604, .580, .549), rocky), vec3(.498, .690, .824), icy), thick = mix(mix(vec3(.647, .463, .290), vec3(.467, .443, .416), rocky), vec3(.498, .690, .824), icy);
     col = mix(col, thin, l20 * mix(.6, .5, icy) * open_); col = mix(col, thick, l100 * mix(.9, .8, icy) * open_); }
@@ -206,14 +222,12 @@ void main() {
     float glow = max(c20 * .09, c100 * .2) * smoothstep(1.25, 1.85, known); vec3 dark = mix(vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
     dark = mix(dark, vec3(.118, .204, .306), wat * (1. - .5 * frozen));
     float b = max(.27, .42 * uSun.y * uSun.w + .2); // never black: the ground close by stays readable (NL5)
-    vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * vec3(.06, .11, .16);
+    vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * clear_ * vec3(.06, .11, .16);
     col = mix(col, mix(dark, near, in_), night);
   }
   if (uVeil > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uVeil * (1. - in_)); }
-  // never seen: blank paper (user, 23 Dec), with a faint grain that moves with the map; the
-  // ground ends there without a line (user, 24 Dec)
-  if (uOnly > .5) { float w = max(fwidth(edge), 1e-3); vec2 p = vKm / uPx / uCanvas.x;
-    vec3 paper = vec3(.937, .902, .824) * (1. + .030 * (soft(p * .9) - .5) + .022 * (soft(p * .07) - .5));
+  // never seen: fine hachures on blank paper (user, 24 Dec); the ground ends there without a line
+  if (uOnly > .5) { float w = max(fwidth(edge), 1e-3); vec3 paper = hachures();
     paper *= mix(vec3(1.), vec3(.94, .97, 1.1), night) * mix(1., .20, night);
     col = mix(paper, col, smoothstep(.42 - w, .42 + w, edge)); }
   o = vec4(col, 1.);

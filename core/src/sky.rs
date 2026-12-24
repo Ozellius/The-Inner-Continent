@@ -120,6 +120,8 @@ pub struct Year {
 pub const CELL_M: f64 = 40.0;
 /// Days in the year.
 pub const DAYS: usize = 365;
+/// Days over which the sun's path is taken as the same, for the shadows on the snow.
+const SUN_DAYS: usize = 10;
 
 /// The ground a year of snow falls on.
 pub struct Ground<'a> {
@@ -345,6 +347,56 @@ impl Sky {
         })
     }
 
+    /// The share of the day's direct sun each cell gets, against open flat ground, by period of
+    /// `SUN_DAYS` days: the mountains around keep the rest away. `h`: heights in m, `side` cells
+    /// a row, `cell` m wide.
+    fn sunshine(&self, lat: f64, h: &[f64], side: usize, cell: f64) -> Vec<Vec<f32>> {
+        const WAYS: usize = 32;
+        // the sun of each period: direction, tangent of its height, weight
+        let suns: Vec<Vec<(usize, f64, f64)>> = (0..DAYS.div_ceil(SUN_DAYS))
+            .map(|p| {
+                let day = ((p as f64 + 0.5) * SUN_DAYS as f64).min(DAYS as f64);
+                (0..48)
+                    .map(|i| self.sun(lat, day, (f64::from(i) + 0.5) / 2.0))
+                    .filter(|b| b.height > 0.0)
+                    .map(|b| {
+                        let way = (b.bearing / 360.0 * WAYS as f64).round() as usize % WAYS;
+                        let el = b.height * D2R;
+                        (way, el.tan(), el.sin())
+                    })
+                    .collect()
+            })
+            .collect();
+        // steps that lengthen with the distance
+        let mut steps = vec![1.5f64];
+        while let Some(&s) = steps.last().filter(|&&s| s < side as f64) {
+            steps.push((s * 1.12).max(s + 1.0));
+        }
+        let cells: Vec<usize> = (0..side * side).collect();
+        crate::sites::par::par_map(&cells, |&q| {
+            let (x, y) = ((q % side) as f64, (q / side) as f64);
+            let horizon: [f64; WAYS] = std::array::from_fn(|w| {
+                let (sin, cos) = (w as f64 / WAYS as f64 * 2.0 * PI).sin_cos();
+                let mut most = 0.0f64;
+                for s in &steps {
+                    let (a, b) = ((x + s * sin).round(), (y - s * cos).round());
+                    if a < 0.0 || b < 0.0 || a >= side as f64 || b >= side as f64 {
+                        break;
+                    }
+                    most = most.max((h[b as usize * side + a as usize] - h[q]) / (s * cell));
+                }
+                most
+            });
+            suns.iter()
+                .map(|sun| {
+                    let all: f64 = sun.iter().map(|s| s.2).sum();
+                    let lit: f64 = sun.iter().filter(|s| s.1 > horizon[s.0]).map(|s| s.2).sum();
+                    if all > 0.0 { (lit / all) as f32 } else { 1.0 }
+                })
+                .collect()
+        })
+    }
+
     /// The snowpack and the lake ice of every day of the year (SE4, SE5).
     pub fn year(&self, c: &Climate, g: &Ground) -> Year {
         let r = |id: &str| self.rule(id);
@@ -367,6 +419,8 @@ impl Sky {
                 (self.air(c, 0.0, d as f64 + 1.0), mm)
             })
             .collect();
+        let heights: Vec<f64> = cells.iter().map(|&q| h(2 * (q % n), 2 * (q / n))).collect();
+        let sunshine = self.sunshine(c.lat, &heights, n, 40.0);
         let series = crate::sites::par::par_map(&cells, |&q| {
             let (i, j) = (2 * (q % n), 2 * (q / n));
             let k = j * g.n + i;
@@ -391,9 +445,19 @@ impl Sky {
             let gain = (1.0 + r("snow_height_gain") * (h(i, j) / 1000.0 - f64::from(low)))
                 * (1.0 + r("snow_lee") * lee)
                 * hold;
-            let melt = r("snow_melt")
-                * (1.0 + r("melt_sun") * south.max(0.0) - r("melt_shade") * (-south).max(0.0))
-                * if wood { r("melt_forest") } else { 1.0 };
+            // sunny slopes melt faster while the sun reaches them; slopes facing away, and
+            // ground in the shadow of the mountains, slower (the stronger of the two)
+            let away = r("melt_shade") * (-south).max(0.0);
+            let melts: Vec<f64> = sunshine[q]
+                .iter()
+                .map(|&l| {
+                    let l = f64::from(l);
+                    r("snow_melt")
+                        * (1.0 + r("melt_sun") * south.max(0.0) * l
+                            - away.max(r("melt_cast") * (1.0 - l)))
+                        * if wood { r("melt_forest") } else { 1.0 }
+                })
+                .collect();
             let (mut water, mut frost, mut ice) = (0.0f64, 0.0f64, 0.0f64);
             let mut out = vec![0u8; 2 * DAYS];
             // from the bare day, twice round for the ice (the high lakes keep theirs); the snow
@@ -409,7 +473,7 @@ impl Sky {
                     water += days[d].1 * gain;
                 }
                 if t > 0.0 {
-                    water = (water - melt * t).max(0.0);
+                    water = (water - melts[d / SUN_DAYS] * t).max(0.0);
                     ice = (ice - r("ice_melt") * t).max(0.0);
                     frost = (ice / r("ice_growth")).powi(2);
                 } else {
@@ -564,6 +628,39 @@ mod tests {
         let fog = s.weather("fog").unwrap();
         assert_eq!(s.ranges(1.0, fog), fog.ranges);
         assert_eq!(s.ranges(0.0, fog), s.ranges(0.0, clear));
+    }
+
+    /// Flat ground at the foot of a high wall to its south keeps its snow longer than the same
+    /// ground with the wall to its north.
+    #[test]
+    fn mountain_shadows_keep_the_snow() {
+        let s = sky();
+        let c = s.climate(&code(8)).unwrap();
+        let n = 80;
+        let days = |wall: std::ops::Range<usize>| {
+            let e: Vec<f32> = (0..n * n)
+                .map(|k| if wall.contains(&(k / n)) { 1.6 } else { 1.0 })
+                .collect();
+            let (mean, forest) = (vec![1.0; n * n], vec![false; n * n]);
+            let y = s.year(
+                &c,
+                &Ground {
+                    n,
+                    e: &e,
+                    mean: &mean,
+                    forest: &forest,
+                },
+            );
+            (0..DAYS)
+                .filter(|d| snow_cm(y.snow[d * y.n * y.n + 20 * y.n + 20]) > 2.0)
+                .count()
+        };
+        let (south, open, north) = (days(50..60), days(0..0), days(20..30));
+        assert!(
+            south > open + 5,
+            "{south} days in the shadow, {open} in the open"
+        );
+        assert_eq!(north, open);
     }
 
     #[test]

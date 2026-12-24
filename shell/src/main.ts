@@ -511,6 +511,11 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('put', { detail: [${x}, ${y}] }))`);
         await new Promise((r) => setTimeout(r, 2500));
       }
+      // --shot-test-then=<keys>: keys pressed after the walk (e.g. C+ to centre there)
+      for (const key of argValue("shot-test-then") ?? "") {
+        await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
+        await new Promise((r) => setTimeout(r, 1200));
+      }
       // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
       // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too
       const states = argValue("shot-test-states")?.split(";") ?? [];

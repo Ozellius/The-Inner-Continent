@@ -23,7 +23,7 @@ pub mod season;
 mod shapes;
 pub mod tint;
 
-pub use draw::{Opts, draw};
+pub use draw::{Opts, draw, draw_over};
 
 /// Rows `0..n` computed by `f`, on all cores when `par` (the rows must not depend on each
 /// other), joined in order.
@@ -103,6 +103,46 @@ pub fn encode_webp(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
         Ok(v)
     }
 }
+
+/// Writes a picture and how much of each pixel its symbols hide (`draw_over`) as one lossless
+/// WebP: the cover is the transparency, never a full one (WebP drops the colour under it).
+pub fn write_webp_over(
+    path: &std::path::Path,
+    w: usize,
+    h: usize,
+    rgb: &[u8],
+    over: &[u8],
+) -> Result<(), String> {
+    assert_eq!((rgb.len(), over.len()), (w * h * 3, w * h));
+    let px: Vec<u8> = rgb
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(over)
+        .flat_map(|(c, &o)| [c[0], c[1], c[2], 255 - (u16::from(o) * OVER / 255) as u8])
+        .collect();
+    let mut out: *mut u8 = std::ptr::null_mut();
+    // SAFETY: as in `encode_webp`, with 4 bytes a pixel.
+    let bytes = unsafe {
+        let n = libwebp_sys::WebPEncodeLosslessRGBA(
+            px.as_ptr(),
+            w as i32,
+            h as i32,
+            (w * 4) as i32,
+            &mut out,
+        );
+        if n == 0 || out.is_null() {
+            return Err("libwebp could not encode the picture".into());
+        }
+        let v = std::slice::from_raw_parts(out, n).to_vec();
+        libwebp_sys::WebPFree(out.cast());
+        v
+    };
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The transparency of a pixel its symbols hide whole (client/src/skymap.ts reads it back).
+const OVER: u16 = 200;
 
 /// Writes a square px × px picture as cnt × cnt WebP sheets of at most `most` px a side,
 /// `<stem>_<column>_<row>.webp` (the paper map of a world over 327 km); returns (cnt, side).

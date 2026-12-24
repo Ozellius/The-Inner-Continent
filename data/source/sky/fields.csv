@@ -13,3 +13,6 @@ weather.csv,"What the sandbox's five weathers do to the light until weather is s
 Light left,"Share of the light that comes through the clouds."
 Veil beyond it,"How much the map is veiled beyond the sight range (0 not at all, 1 hidden)."
 Veil over known ground,"The same on the explorer's own map: ground already seen stays readable, paler (user, 23 Dec, TRANSMISSION 522)."
+tree_heights.csv,"Usual heights of each grown tree in a forest, for how far one sees over it (user, 24 Dec, TRANSMISSION 538). The average of a stand is the middle of each species, weighed by its share. Values Proposed (Claude, 24 Dec)."
+From (m),"The lowest usual height of a grown tree, m."
+To (m),"The highest usual height, m."

@@ -19,6 +19,7 @@ snow_lee,0.35,"Share more snow on slopes facing away from the wind, and less on 
 snow_melt,3.5,"Millimetres of water a day that melt for each degree above 0."
 melt_sun,0.5,"Share faster melting on steep sunny slopes."
 melt_shade,0.4,"Share slower melting on steep shaded slopes."
+melt_cast,0.4,"Share slower melting where the mountains around keep all the sun away."
 melt_forest,0.75,"Melting under a forest, against open ground."
 snow_slope_full,38,"Slopes up to this many degrees hold all their snow."
 snow_slope_none,52,"Slopes from this many degrees up hold none (cliffs)."
