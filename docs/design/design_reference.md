@@ -1455,7 +1455,7 @@ The player's map is knowledge, not truth: it shows only what the character saw, 
 | Tile (1 km) | unknown · glimpsed (seen from afar, large features only) · visited |
 | Cell (20 m) | unknown · remembered (as last seen) · visible now |
 
-- **Viewshed**: real line of sight on the terrain from eye height. Relief hides valleys, summits reveal far; cover blocks sight; night, fog, rain and snow shorten range; perception, fatigue and injuries matter.
+- **Viewshed**: real line of sight on the terrain from eye height: 2 m, a scanning device worn on the head (user, 24 Dec, TRANSMISSION 532). Relief hides valleys, summits reveal far; cover blocks sight; night, fog, rain and snow shorten range; perception, fatigue and injuries matter.
 - Computed on stops and at intervals while travelling: long range on the 100 m grid, near range on the 20 m grid. A tile becomes glimpsed when enough of it is seen from a distance.
 - **Underground**: mapped area = line of sight ∩ light range (see Detail sites).
 - **Knowledge contains**: seen cells and last-seen time (compact bitsets), observed features with their state when seen, annotations, markers, drawn plan lines, the trail history, weather observations, and later knowledge from found maps at lower precision.
@@ -4028,7 +4028,7 @@ The review of all terrain generation fixed two artifacts: a straight water-fille
   - Forest density is the same value that places the tree symbols on the map. Scrub now shows shrub dots spaced by its density.
   - The weights follow load-carriage terrain coefficients (brush 1.2–1.5, swamp 1.8, loose sand 2.1).
 - **Routing** still avoids only impassable or very difficult ground: cliffs, water, steps over the walkable slope, and now boulder chaos and rough lava. Forest, scrub and fords stay the player's choice. A path cancels most of the ground and vegetation penalty.
-- **Real vision:** a viewshed from eye height (1.7 m). Relief hides what lies behind it. Below the canopy, vegetation dims the line of sight, giving about 50 m of view in dense forest and 130 m in open forest. Seen from above, the treetops of a forest are visible.
+- **Real vision:** a viewshed from eye height (1.7 m; 2 m since 24 Dec, TRANSMISSION 532). Relief hides what lies behind it. Below the canopy, vegetation dims the line of sight, giving about 50 m of view in dense forest and 130 m in open forest. Seen from above, the treetops of a forest are visible.
 - **The walker plans with what it knows.** Unknown ground counts as average ground (the mean cost of the known ground), so it is neither a shortcut nor a wall. The walker looks again every 100 m. It keeps its plan unless the plan becomes unwalkable or a new one is more than 15% cheaper, and walking back over its own track costs double.
 - **Couloir fix:** a couloir now needs rock walls standing **above** its floor on both sides. Gorge walls and uneven cliff bands no longer count.
 - **Test terrain 2** (rounded hills, chaotic relief, a river gorge, a crooked scarp, three boulder chaoses, forest of varying density with steppe and scrub patches), effort in easy-metres:
@@ -4100,7 +4100,7 @@ The review of all terrain generation fixed two artifacts: a straight water-fille
 **v66 (14 Nov): knowledge never fades; blended view zones; view state changes.**
 
 - **Decided: no fading with time and no change notices.** What the character has seen stays on the map as it was best seen, for the cartographic and exploration feel.
-- **Decided: zones blend** (on the map, replaced on 24 Dec by the user, TRANSMISSION 527: three clean drawings, big shapes, map detail and every symbol, with a sharp edge between them, and only the unknown has a line; night, fog and the livelier colours of the ground in view still fade softly). Clarity is a continuous value, falling off smoothly with distance (10–20% and 35–55% of the sight range) along a noise-stretched distance, so the zones never form circles. Vegetation lowers it by up to one level. The map adds detail in layers faded in by clarity, and the veil of memory fades in and out with visibility.
+- **Decided: zones blend** (on the map, replaced on 24 Dec by the user, TRANSMISSION 527: three clean drawings, big shapes, map detail and every symbol, with a sharp edge between them; since TRANSMISSION 531 the unknown has no line and all these edges fray like the glaciers'; night, fog and the livelier colours of the ground in view still fade softly). Clarity is a continuous value, falling off smoothly with distance (10–20% and 35–55% of the sight range) along a noise-stretched distance, so the zones never form circles. Vegetation lowers it by up to one level. The map adds detail in layers faded in by clarity, and the veil of memory fades in and out with visibility.
 - **View state changes** of a cell (states: unknown; known at clarity far, rough or well; each either live or remembered):
   1. **Discovered:** unknown → known, at the clarity of that first sight (distance, light, vegetation, Observation skill).
   2. **Refined:** seen again with better clarity (closer, better light, a gap in the trees) → more detail. Never the other way: detail is the best clarity ever reached.

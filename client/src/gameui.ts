@@ -71,8 +71,10 @@ export interface GameUi {
   readonly box: HTMLElement;
   /** The moment and the place, with the day table where the explorer stands. */
   show(s: TestState, d: TestDay, weather: string): void;
-  /** The scale bar. */
+  /** The scale bar, `px` wide on the screen. */
   scale(px: number, text: string): void;
+  /** The part of the map between the boxes, in pixels from the map's corner. */
+  free(): { left: number; top: number; width: number; height: number };
 }
 
 export function gameUi(act: { settings(): void; centre(): void; zoom(closer: boolean): void }): GameUi {
@@ -224,8 +226,14 @@ export function gameUi(act: { settings(): void; centre(): void; zoom(closer: boo
       showStatuses([["Environment", [at]]]);
     },
     scale(px, text) {
-      bar.style.width = `${px}px`;
+      bar.style.width = `calc(${px}px / var(--fit, 1))`;
       barText.textContent = text;
+    },
+    free() {
+      const at = (e: Element) => e.getBoundingClientRect();
+      const [all, l, r, t, b] = [box, env, cond, statuses, box.querySelector(".gui-act") as Element].map(at);
+      const top = statuses.hidden ? all.top : t.bottom;
+      return { left: l.right - all.left, top: top - all.top, width: r.left - l.right, height: b.top - top };
     },
   };
 }

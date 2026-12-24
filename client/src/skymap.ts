@@ -111,6 +111,12 @@ float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32)
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+// The edges of the known ground are frayed like the glaciers' (user, 24 Dec): the place where they
+// are read is pushed about by a fractal noise, 130 m down to 8 m, so fingers and islands interlock.
+vec2 fray(vec2 km) { vec2 w = vec2(0.); float a = .042, f = 8.5;
+  for (int i = 0; i < 5; i++) { float k = 1. - smoothstep(.25, .8, f * uPx); if (k <= 0.) break;
+    w += a * k * (vec2(soft(km * f), soft(km * f + 37.)) * 2. - 1.); a *= .60; f *= 2.05; km += 13.7; }
+  return w; }
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 // a line of w pixels where v crosses a multiple of s
 float line(float v, float s, float d, float w) { float t = abs(fract(v / s - .5) - .5) * s; return 1. - smoothstep(w * .5, w * .5 + 1., t / max(d, 1e-9)); }
@@ -125,7 +131,7 @@ vec4 season() { vec2 c = vKm / uKm * uCells - .5; vec2 b = floor(c), f = c - b;
 void main() {
   vec2 uv = vKm / uKm; vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
   // clarity: 1 big shapes, 2 map detail, 3 every symbol
-  vec4 st = texture(uSight, uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g;
+  vec4 st = texture(uSight, uOnly > .5 ? uv + fray(vKm) / uKm : uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g;
   // (what is in view now fades out softly, never along the 20 m cells)
   vec2 wuv = uv + cell * 1.1 * (vec2(soft(vKm * 31.), soft(vKm * 31. + 57.)) + .6 * vec2(soft(vKm * 83. + 11.), soft(vKm * 83. + 91.)) - .8); float eye = 0.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) eye += (i == 0 ? .5 : .25) * (j == 0 ? .5 : .25) * texture(uSight, wuv + cell * .9 * vec2(i, j)).r * 255. / 84.;
@@ -161,15 +167,19 @@ void main() {
     col = mix(col, white * ink, snow * under * deep);
     col = mix(col, vec3(.66, .755, .83), rim * .55);
   }
-  // the contours carry the relief: drawn again over the snow (blue, as on the glaciers), and over
-  // the ground where the map is seen from too far for its own lines; not on cliffs nor water
-  { float gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
-    float l20 = line(hg.x, .02, gs, .7) * (1. - smoothstep(.0028, .006, gs)), l100 = line(hg.x, .1, gs, 1.1) * (1. - smoothstep(.02, .04, gs));
-    float icy = smoothstep(.02, .08, base.b - base.r); float off = max(smoothstep(.0022, .0045, uPx), 1. - smoothstep(2.15, 2.85, known)); open_ *= smoothstep(1.25, 1.85, known);
-    col = mix(col, vec3(.42, .60, .78), max(l20 * .42, l100 * .75) * open_ * snow);
-    col = mix(col, mix(vec3(.60, .40, .26), vec3(.42, .60, .78), icy), max(l20 * .34, l100 * .62) * open_ * off * (1. - snow)); }
-  // the ground in view now is a little more vivid
-  if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .38 * smoothstep(.2, 1., eye)), 0., 1.); }
+  // the ground in view now is very lightly more vivid, not the contours drawn over it (user, 24 Dec)
+  if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .14 * smoothstep(.2, 1., eye)), 0., 1.); }
+  // the contours carry the relief: lines of one width at every zoom, over all the map draws
+  // (brown, grey on rock, blue on ice and snow); not on cliffs nor water
+  { float dpr = uCanvas.x, near = 1. - smoothstep(.0008, .0045, uPx * dpr); float gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
+    float g20 = gs * dpr;
+    float l20 = line(hg.x, .02, gs, mix(.3, .7, near) * dpr) * (1. - smoothstep(.0032, .0062, g20)), l100 = line(hg.x, .1, gs, mix(.5, 1.1, near) * dpr) * (1. - smoothstep(.017, .034, g20));
+    float sat = max(far.r, max(far.g, far.b)) - min(far.r, min(far.g, far.b));
+    float icy = max(smoothstep(.02, .08, far.b - far.r) * (1. - wat), snow), rocky = (1. - smoothstep(.05, .12, sat)) * (1. - icy);
+    open_ *= smoothstep(1.25, 1.85, known);
+    // (the colours and strengths of the 20 m map: core/src/mapdraw/draw.rs)
+    vec3 thin = mix(mix(vec3(.769, .604, .439), vec3(.604, .580, .549), rocky), vec3(.498, .690, .824), icy), thick = mix(mix(vec3(.647, .463, .290), vec3(.467, .443, .416), rocky), vec3(.498, .690, .824), icy);
+    col = mix(col, thin, l20 * mix(.6, .5, icy) * open_); col = mix(col, thick, l100 * mix(.9, .8, icy) * open_); }
   // the sun
   float el = uSun.x; float day = clamp((el + 6.) / 7., 0., 1.); vec3 lit = vec3(1.);
   if (uSun.z > .5) {
@@ -198,11 +208,11 @@ void main() {
   }
   if (uVeil > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uVeil * (1. - in_)); }
   // never seen: blank paper (user, 23 Dec), with a faint grain that moves with the map; the
-  // ground ends on a thin edge
+  // ground ends there without a line (user, 24 Dec)
   if (uOnly > .5) { float w = max(fwidth(edge), 1e-3); vec2 p = vKm / uPx / uCanvas.x;
     vec3 paper = vec3(.937, .902, .824) * (1. + .030 * (soft(p * .9) - .5) + .022 * (soft(p * .07) - .5));
-    vec3 line_ = vec3(.66, .585, .455); float dusk = mix(1., .20, night); paper *= mix(vec3(1.), vec3(.94, .97, 1.1), night) * dusk; line_ *= dusk * mix(1., 1.5, night);
-    col = mix(paper, col, smoothstep(.42 - w, .42 + w, edge)); col = mix(col, line_, (1. - smoothstep(.4, 1.5, abs(edge - .42) / w)) * .7); }
+    paper *= mix(vec3(1.), vec3(.94, .97, 1.1), night) * mix(1., .20, night);
+    col = mix(paper, col, smoothstep(.42 - w, .42 + w, edge)); }
   o = vec4(col, 1.);
 }`;
 

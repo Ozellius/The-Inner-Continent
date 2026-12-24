@@ -307,19 +307,29 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     layer.style.transform = `scale(${zoom / FULL}) translate(${-ox * FULL}px, ${-oy * FULL}px)`;
     sky?.view(ox, oy, zoom, zoom >= SHEETS_FROM);
     let L = 0.05;
-    for (const c of [0.05, 0.1, 0.2, 0.5, 1, 2, 5]) if (c * zoom <= 150) L = c;
+    for (const c of [0.05, 0.1, 0.2, 0.5, 1, 2, 5]) if (c * zoom <= 150 * Number(host.style.getPropertyValue("--fit"))) L = c;
     gui.scale(L * zoom, L >= 1 ? `${L} km` : `${Math.round(L * 1000)} m`);
     if (!grid.hidden) drawGrid(grid, map.state.world_km, map.state.x0 + ox, map.state.y0 + oy, zoom);
     drawMarks();
     showSheets();
   };
+  /** The interface was laid out for 1600 by 900: on a smaller page it all gets smaller, so that
+   * everything fits (user, 24 Dec); the size chosen in Settings still counts. */
+  const fitUi = () => {
+    const size = settings().size / 100;
+    host.style.setProperty("--fit", Math.max(0.6, Math.min(1, (window.innerWidth * size) / 1600, (window.innerHeight * size) / 900)).toFixed(3));
+  };
+  /** The whole map, between the boxes when they leave it enough room. */
   const fit = () => {
     if (!map) return;
     const { width, height } = area();
     const { km } = map.state;
-    zoom = (0.97 * Math.min(width, height)) / km;
-    ox = -(width / zoom - km) / 2;
-    oy = -(height / zoom - km) / 2;
+    const f = gui.free();
+    const [all, free] = [Math.min(width, height), Math.min(f.width, f.height)];
+    const clear = free > 0.6 * all;
+    zoom = (0.97 * (clear ? free : all)) / km;
+    ox = -((clear ? 2 * f.left + f.width : width) / zoom - km) / 2;
+    oy = -((clear ? 2 * f.top + f.height : height) / zoom - km) / 2;
     apply();
   };
   /** Puts a point in the middle, close enough to see the full detail. */
@@ -493,7 +503,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
   };
   port.addEventListener("pointermove", (ev) => {
     const q = under(ev);
-    where.textContent = map && inside(q) ? `${q.x.toFixed(2)} km east, ${q.y.toFixed(2)} km south · ${gridRef(q.x, q.y, map.state.world_km, true)}` : "";
+    where.textContent = map && inside(q) ? `${q.x.toFixed(2)} km E, ${q.y.toFixed(2)} km S · ${gridRef(q.x, q.y, map.state.world_km, true)}` : "";
     read(ev, q);
     if (!drag) {
       ridge?.move(q.x, q.y, 1 / zoom);
@@ -523,13 +533,18 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     ridge?.clear();
     probe.hide();
   });
+  fitUi();
   setFold(false);
   const onResize = () => {
+    fitUi();
     if (!host.hidden) apply();
   };
   window.addEventListener("resize", onResize);
   // (the shadows are chosen in Settings)
-  const onSettings = () => light();
+  const onSettings = () => {
+    fitUi();
+    light();
+  };
   window.addEventListener("settings", onSettings);
 
   const fillLayers = () => {
@@ -538,6 +553,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       const n = places.filter((p) => p.kind === k.kind).length;
       if (!n) continue;
       const lab = el("label", "layer");
+      lab.title = k.name;
       const check = el("input");
       check.type = "checkbox";
       check.checked = on.has(k.kind);
@@ -729,16 +745,14 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
     const code = el("code", "code-small", s.code);
     const part = (c: string) => s.code.split("_").find((f) => f.startsWith(c))?.slice(1) ?? "";
     const facts = factsTable([
-      ["generator", part("G")],
-      ["seed", part("W")],
+      ["generator", `${part("G")}, seed ${part("W")}`],
       ["frame", "…"],
-      ["side", `${s.km} km`],
-      ["corner", `${s.x0}, ${s.y0} km`],
+      ["square", `${s.km} km at ${s.x0}, ${s.y0}`],
       ["hash", m.hash],
     ]);
     facts.querySelector("tr:last-child td")?.setAttribute("data-hash", "");
     about.replaceChildren(facts, el("p"), code);
-    stopFrames = frameTimes(facts.querySelector("tr:nth-child(3) td") as HTMLElement);
+    stopFrames = frameTimes(facts.querySelector("tr:nth-child(2) td") as HTMLElement);
     showHash(m.hash);
     fillLayers();
     fit();

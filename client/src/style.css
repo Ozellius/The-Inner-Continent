@@ -1291,9 +1291,94 @@ button {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: 18.5rem 1fr;
+  grid-template-columns: calc(18.5rem * var(--fit, 1)) 1fr;
   gap: 5px;
   padding: 0 5px 5px;
+}
+/* (--fit: testmap.ts) */
+.test-box > .side,
+.test-map > .gui {
+  zoom: var(--fit, 1);
+}
+/* the column kept short, so that it fits without scrolling */
+.test-box > .side {
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.test-box > .side .well {
+  padding: 3px 7px;
+}
+.test-box .small {
+  font-size: 11px;
+  line-height: 1.2;
+}
+.test-box .about p {
+  margin: 2px 0;
+}
+.test-box .side td,
+.test-box .side th {
+  padding-block: 0;
+}
+.test-box .layers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 10px;
+}
+.test-box .layer {
+  min-width: 0;
+  padding: 0;
+  gap: 2px;
+  white-space: nowrap;
+  font-size: 10px;
+}
+.test-box .layer-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.test-box .layer .swatch {
+  width: 9px;
+  height: 9px;
+  margin: 0 2px 0 0;
+}
+.test-box .about table {
+  white-space: nowrap;
+  font-size: 10.5px;
+}
+.test-box .layer input {
+  width: 11px;
+  height: 11px;
+  margin: 0;
+}
+.test-box .live-mid {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 6px;
+  align-items: center;
+}
+.test-box .live-dial {
+  width: 64px;
+  margin: 0;
+}
+.test-box .live-row,
+.test-box .live-weather,
+.test-box .live-acts,
+.test-box .live-mid {
+  margin-bottom: 3px;
+}
+.test-box .live-mid th,
+.test-box .live-mid td {
+  padding-right: 0;
+  font-size: 10.5px;
+}
+.test-box .live-mid th {
+  white-space: nowrap;
+}
+.test-box .live-row input {
+  height: 15px;
+}
+.test-box .side .small {
+  border-width: 4px;
 }
 .test-box[hidden] {
   display: none;
@@ -1311,11 +1396,13 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 0.4rem;
+  margin-top: 2px;
 }
 .test-where {
-  min-height: 2.9em;
-  margin-top: 0.4rem;
+  min-height: 1.25em;
+  margin-top: 1px;
+  white-space: nowrap;
+  font-size: 10px;
   color: var(--dim);
 }
 /* the sandbox's column and tabs folded away: the game's screen alone */

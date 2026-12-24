@@ -131,7 +131,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
   const saved = el("div", "live-saved");
   const note = el("p", "count");
   note.setAttribute("role", "status");
-  box.append(sky, views, mid, acts, el("h4", undefined, "Saved states"), saveRow, saved, note);
+  box.append(sky, views, mid, acts, saveRow, saved, note);
 
   let state: TestState | null = null;
   let table: TestDay | null = null;
@@ -169,7 +169,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
       row.append(open, del);
       saved.append(row);
     }
-    if (!names.length) saved.append(el("span", "count", "none yet"));
+    if (!names.length) saved.append(el("span", "count", "no saved state"));
   };
   const saveNow = () => {
     if (!state) return;
@@ -243,7 +243,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
     const rows: [string, string][] = [
       ["sun up", t.day_length >= 24 ? "all day" : t.day_length <= 0 ? "never" : `${clock(12 - t.day_length / 2)} to ${clock(12 + t.day_length / 2)}`],
       ["moon", MOONS[Math.round(t.moon_phase * 8) % 8]],
-      ["light", `${r[3].toFixed(2)}, ${r[7].split(/[,:]/)[0].toLowerCase()}${r[8] ? ", in the shade" : ""}`],
+      ["light", `${r[3].toFixed(2)}, ${r[7].split(/[,:]/)[0].toLowerCase()}${r[8] ? ", shade" : ""}`],
       ["sees shapes to", metres(r[4])],
       ["map detail to", metres(r[5])],
       ["symbols to", metres(r[6])],

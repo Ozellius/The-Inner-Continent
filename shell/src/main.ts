@@ -388,10 +388,12 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
         if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(e.className + ' covers ' + o.className);
       }
     }
+    const side = document.querySelector('.test-box > .side');
+    if (side.scrollHeight > side.clientHeight + 2) out.push('the column scrolls by ' + (side.scrollHeight - side.clientHeight));
     for (const e of document.querySelectorAll('.gui .key-btn, .gui .gui-rows dd')) if (e.scrollWidth > e.clientWidth + 1) out.push(e.textContent + ' is cut');
     return out.join('; ');
   })()`;
-  for (const [w, h, size] of [[1920, 1080, 1], [1600, 900, 1], [1366, 768, 1], [1280, 800, 1], [1920, 1080, 1.3], [1280, 800, 1.3]] as const) {
+  for (const [w, h, size] of [[1920, 1080, 1], [1600, 900, 1], [1536, 864, 1], [1366, 768, 1], [1280, 800, 1], [1280, 720, 1], [1920, 1080, 1.3], [1280, 800, 1.3]] as const) {
     win.setContentSize(w, h);
     win.webContents.setZoomFactor(size);
     for (const folded of [false, true]) {

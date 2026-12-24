@@ -780,6 +780,7 @@ fn main() -> ExitCode {
                     // screen map's symbols)
                     paper: opt("style").as_deref() != Some("screen"),
                     unlit: false,
+                    contours: true,
                     masses: false,
                     woods: false,
                 };
@@ -881,6 +882,7 @@ fn main() -> ExitCode {
                     js: false,
                     paper: false,
                     unlit: false,
+                    contours: true,
                     masses: false,
                     woods: false,
                 };
@@ -1016,6 +1018,7 @@ fn main() -> ExitCode {
                     js: flag("exact"),
                     paper: flag("paper"),
                     unlit: false,
+                    contours: true,
                     masses: false,
                     woods: false,
                 };

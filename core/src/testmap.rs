@@ -366,6 +366,7 @@ pub fn draw(
         js: false,
         paper: false,
         unlit: true,
+        contours: false,
         masses: false,
         woods: false,
     };
@@ -556,6 +557,7 @@ mod tests {
             js: false,
             paper: false,
             unlit: true,
+            contours: false,
             masses: true,
             woods: false,
         };
@@ -586,7 +588,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let cv = Cover::read(&dir(), None).unwrap().crop(200, 330, 100);
         let t = mapdraw::tint::tints(&cv, &mut Season::load(&root, 1.0).unwrap(), 264).unwrap();
-        let on = |day: f64| {
+        let on = |day: f64, contours: bool| {
             let o = Opts {
                 mpp: 10.0,
                 ground_symbols: false,
@@ -595,35 +597,42 @@ mod tests {
                 js: false,
                 paper: false,
                 unlit: true,
+                contours,
                 masses: false,
                 woods: false,
             };
             let ssn = Season::load(&root, day).unwrap();
             mapdraw::draw(&mut cv.crop(0, 0, 100), 2.0, &o, Some(&ssn))
         };
-        let ((a, px), (b, _)) = (on(196.0), on(264.0));
         let cell = |k: usize, day: usize, q: usize| {
             let at = ((day - 1) * t.kinds + t.kind[k] as usize) * mapdraw::tint::LATES;
             f64::from(t.table[(at + t.late[k] as usize) * 4 + q])
         };
-        // sums over each square of 5 cells: how far from the drawing before and after
-        let mut off = vec![[0.0f64; 2]; 20 * 20 * 3];
-        for p in 0..px * px {
-            let (i, j) = (p % px * 100 / px, p / px * 100 / px);
-            let k = j * 100 + i;
-            let s = cell(k, 264, 3) / cell(k, 196, 3).max(0.3 * 8192.0);
-            for q in 0..3 {
-                let (x, y) = (f64::from(a[p * 3 + q]), f64::from(b[p * 3 + q]));
-                let z = x * s + (cell(k, 264, q) - cell(k, 196, q) * s) / 32.0;
-                let o = &mut off[(j / 5 * 20 + i / 5) * 3 + q];
-                o[0] += x - y;
-                o[1] += z.clamp(0.0, 255.0) - y;
+        // with the contours, which are the same on both days, then on the bare ground of the game
+        for (contours, most) in [(true, 1.5), (false, 1.6)] {
+            let ((a, px), (b, _)) = (on(196.0, contours), on(264.0, contours));
+            // sums over each square of 5 cells: how far from the drawing before and after
+            let mut off = vec![[0.0f64; 2]; 20 * 20 * 3];
+            for p in 0..px * px {
+                let (i, j) = (p % px * 100 / px, p / px * 100 / px);
+                let k = j * 100 + i;
+                let s = cell(k, 264, 3) / cell(k, 196, 3).max(0.3 * 8192.0);
+                for q in 0..3 {
+                    let (x, y) = (f64::from(a[p * 3 + q]), f64::from(b[p * 3 + q]));
+                    let z = x * s + (cell(k, 264, q) - cell(k, 196, q) * s) / 32.0;
+                    let o = &mut off[(j / 5 * 20 + i / 5) * 3 + q];
+                    o[0] += x - y;
+                    o[1] += z.clamp(0.0, 255.0) - y;
+                }
             }
+            let each = (px * px) as f64 / 400.0 * off.len() as f64;
+            let mean = |w: usize| off.iter().map(|o| o[w].abs()).sum::<f64>() / each;
+            let (before, after) = (mean(0), mean(1));
+            assert!(
+                after < most && after < 0.5 * before,
+                "{after} of {before}, contours: {contours}"
+            );
         }
-        let each = (px * px) as f64 / 400.0 * off.len() as f64;
-        let mean = |w: usize| off.iter().map(|o| o[w].abs()).sum::<f64>() / each;
-        let (before, after) = (mean(0), mean(1));
-        assert!(after < 1.5 && after < 0.5 * before, "{after} of {before}");
     }
 
     /// The highest ground of the map stands in the wind whatever side it comes from; the ground
@@ -659,7 +668,7 @@ mod tests {
         let sees = |k: usize, near: f64, far: f64| {
             let at = |c: usize| (c as f64 + 0.5) / PER_KM as f64;
             let (x, y) = (at(k % n), at(k / n));
-            let s = crate::see::from(&root, &cv, x, y, 20000.0, 1.7, 2.3).unwrap();
+            let s = crate::see::from(&root, &cv, x, y, 20000.0, 2.0, 2.3).unwrap();
             assert_eq!(s.clear[k], 255);
             let d = |q: usize| (at(q % n) - x).hypot(at(q / n) - y) * 1000.0;
             let ring: Vec<usize> = (0..n * n)
