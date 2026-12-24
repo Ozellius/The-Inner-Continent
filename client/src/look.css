@@ -170,6 +170,9 @@ input[type="range"]:disabled {
   align-items: center;
   min-height: 3.2rem;
 }
+.set-row[inert] {
+  opacity: 0.35;
+}
 .set-row + .set-row {
   border-top: 1px solid var(--faint);
 }
@@ -184,6 +187,10 @@ input[type="range"]:disabled {
   border: 2px solid;
   border-color: var(--edge-light) #050605 #050605 var(--edge-light);
   cursor: pointer;
+}
+.swatches > button.key-btn {
+  width: auto;
+  padding: 0 0.5rem;
 }
 .swatches > button[aria-pressed="true"],
 .swatches > label.on {

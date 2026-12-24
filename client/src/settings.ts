@@ -4,21 +4,50 @@
 // with the game screen.
 import { api } from "./api";
 import { applyLook, BORDER_COLOURS, borderSwatch, DEFAULT_LOOK, tape, TAPE_COLOURS, TEXT_COLOURS, type Look } from "./look";
-import type { ShadowStyle } from "./skymap";
+import type { FogPattern, ShadowStyle } from "./skymap";
 
 export interface Settings extends Look {
   /** Interface size, percent. */
   size: number;
   /** How the sun's shadows are drawn on the map: even tones, or as the sun casts them. */
   shadows: ShadowStyle;
+  /** The ground never seen, on the explorer's map: its colour, its pattern, the pattern's colour. */
+  fog: string;
+  fogPattern: FogPattern;
+  fogInk: string;
 }
+type Colour = keyof Look | "fog" | "fogInk";
 
 const SHADOWS: [string, ShadowStyle][] = [
   ["Flat", "flat"],
   ["Cast", "cast"],
 ];
+const FOGS: [string, string][] = [
+  ["Paper", "#efe6d2"],
+  ["White", "#f8f6f0"],
+  ["Sand", "#dccba6"],
+  ["Grey", "#c4c3bd"],
+  ["Blue-grey", "#a7b4bf"],
+  ["Slate", "#3c444c"],
+];
+const FOG_PATTERNS: [string, FogPattern][] = [
+  ["None", "none"],
+  ["Hachures", "hachures"],
+  ["Crossed", "crossed"],
+  ["Dots", "dots"],
+  ["Grain", "grain"],
+];
+const FOG_INKS: [string, string][] = [
+  ["Dark paper", "#d7cbb2"],
+  ["White", "#f8f6f0"],
+  ["Brown", "#a8845c"],
+  ["Grey", "#8f8d86"],
+  ["Blue", "#6f9ab8"],
+  ["Orange", "#e8762c"],
+  ["Graphite", "#2b2f33"],
+];
 const SIZE = { min: 70, max: 130, step: 5 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat" };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat", fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2" };
 const STORE = "settings";
 
 /** The settings of a stored text; anything missing or broken takes its default. */
@@ -31,12 +60,13 @@ function read(text: string | null): Settings {
   } catch {
     // broken: the defaults
   }
-  for (const k of ["text", "border", "tape"] as const) {
+  for (const k of ["text", "border", "tape", "fog", "fogInk"] as const) {
     const c = raw[k];
     if (typeof c === "string" && (/^#[0-9a-f]{6}$/i.test(c) || (k === "border" && c === ""))) out[k] = c;
   }
   if (typeof raw.size === "number" && raw.size >= SIZE.min && raw.size <= SIZE.max) out.size = raw.size;
   if (SHADOWS.some(([, id]) => id === raw.shadows)) out.shadows = raw.shadows as ShadowStyle;
+  if (FOG_PATTERNS.some(([, id]) => id === raw.fogPattern)) out.fogPattern = raw.fogPattern as FogPattern;
   return out;
 }
 
@@ -100,7 +130,7 @@ export function openSettings(root: HTMLElement): void {
   };
 
   // a colour: the proposed ones, or any other
-  const swatches = (key: keyof Look, name: string, list: [string, string][], shown: (c: string) => string) => {
+  const swatches = (key: Colour, name: string, list: [string, string][], shown: (c: string) => string) => {
     const wrap = el("div", "swatches");
     wrap.dataset.set = key;
     const buttons = list.map(([label, c]) => {
@@ -152,16 +182,32 @@ export function openSettings(root: HTMLElement): void {
   sizeBox.append(size, shownSize);
   if (api()) row("Interface size", sizeBox);
 
-  const styles = el("div", "swatches");
-  styles.dataset.set = "shadows";
-  const sBtns = SHADOWS.map(([name, id]) => {
-    const b = el("button", "key-btn", name);
-    b.type = "button";
-    b.addEventListener("click", () => update({ shadows: id }));
-    styles.append(b);
-    return [b, id] as const;
-  });
-  row("Map shadows", styles);
+  // a choice between a few named keys
+  const choice = <K extends "shadows" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
+    const wrap = el("div", "swatches");
+    wrap.dataset.set = key;
+    const buttons = list.map(([label, id]) => {
+      const b = el("button", "key-btn", label);
+      b.type = "button";
+      b.addEventListener("click", () => update({ [key]: id }));
+      wrap.append(b);
+      return [b, id] as const;
+    });
+    row(name, wrap);
+    return () => {
+      for (const [b, id] of buttons) {
+        b.classList.toggle("on", id === current[key]);
+        b.setAttribute("aria-pressed", String(id === current[key]));
+      }
+    };
+  };
+  refresh.push(
+    choice("shadows", "Map shadows", SHADOWS),
+    swatches("fog", "Fog of war", FOGS, (c) => c),
+    choice("fogPattern", "Fog pattern", FOG_PATTERNS),
+    swatches("fogInk", "Pattern colour", FOG_INKS, (c) => c),
+  );
+  const inkRow = rows.lastElementChild as HTMLElement;
 
   const foot = el("div", "set-foot");
   const button = (label: string, key: string, run: () => void) => {
@@ -182,10 +228,8 @@ export function openSettings(root: HTMLElement): void {
     if (part) change(part);
     for (const f of refresh) f();
     size.value = String(current.size);
-    for (const [b, id] of sBtns) {
-      b.classList.toggle("on", id === current.shadows);
-      b.setAttribute("aria-pressed", String(id === current.shadows));
-    }
+    // without a pattern its colour changes nothing
+    inkRow.inert = current.fogPattern === "none";
     shownSize.textContent = `${current.size} %`;
   }
   // the keys of the screen behind must not run while this window is open

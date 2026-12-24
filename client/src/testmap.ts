@@ -594,12 +594,14 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       drawMarks();
     }
     marks.classList.toggle("night", r[0] < -4);
+    const s = settings();
+    sky.fog({ colour: s.fog, pattern: s.fogPattern, ink: s.fogInk });
     sky.light({
       sun: r[0],
       bearing: r[1],
       moon: table.moon_lit * Math.max(0, Math.sin((r[2] * Math.PI) / 180)),
       shadows: table.shadows,
-      style: settings().shadows,
+      style: s.shadows,
       through: table.light_left,
       veil: table.veil,
       veilKnown: table.veil_known,

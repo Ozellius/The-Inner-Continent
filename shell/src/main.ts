@@ -331,6 +331,15 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await click("[data-set=shadows] button:nth-child(2)");
   const cast = async () => (await js("JSON.parse(localStorage.getItem('settings')).shadows")) === "cast";
   check("the map shadows can be cast", await cast());
+  const kept = async (k: string) => js(`JSON.parse(localStorage.getItem('settings')).${k}`);
+  const inkOff = () => js("document.querySelector('[data-set=fogInk]').parentElement.inert");
+  check("without a pattern its colour waits", (await inkOff()) === true);
+  await click("[data-set=fog] button:nth-child(6)");
+  await click("[data-set=fogPattern] button:nth-child(4)");
+  check("a pattern lets its colour be chosen", (await inkOff()) === false);
+  await click("[data-set=fogInk] button:nth-child(6)");
+  const fog = async () => `${await kept("fog")} ${await kept("fogPattern")} ${await kept("fogInk")}`;
+  check("the fog of war takes a colour, a pattern and its colour", (await fog()) === "#3c444c dots #e8762c");
   await js("(() => { const i = document.querySelector('[data-set=text] input'); i.value = '#202020'; i.dispatchEvent(new Event('change')); })()");
   check("a text colour too dark is made lighter", (await css("text")) !== "#202020");
   await js("document.querySelector('input.size').focus()");
@@ -347,10 +356,10 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await js("window.beforeReload = true");
   await reloadPage(win);
   check("the page is loaded again", (await js("window.beforeReload === undefined && window.gameStatus === 'ready'")) === true);
-  check("the choices are kept", (await cast()) && (await css("tape-ink")) === "#f7f4ea" && Math.abs(win.webContents.getZoomFactor() - 1.3) < 0.001);
+  check("the choices are kept", (await cast()) && (await fog()) === "#3c444c dots #e8762c" && (await css("tape-ink")) === "#f7f4ea" && Math.abs(win.webContents.getZoomFactor() - 1.3) < 0.001);
   await key("s");
   await click(".set-foot button");
-  check("Default values brings the first look back", (await css("text")) === gold && (await css("box")) === casing && !(await cast()) && Math.abs(win.webContents.getZoomFactor() - 1) < 0.001);
+  check("Default values brings the first look back", (await css("text")) === gold && (await css("box")) === casing && !(await cast()) && (await fog()) === "#efe6d2 none #d7cbb2" && Math.abs(win.webContents.getZoomFactor() - 1) < 0.001);
   await key("Escape");
   await js("localStorage.setItem('settings', '{broken')");
   await reloadPage(win);

@@ -7,7 +7,12 @@
 // Neither has a border nor hides what the map shows. Fog is opaque: nothing shows beyond the sight range. Style of the night (NL9): glowing contours on graphite, the ground inside the
 // sight range drawn dimly.
 
+import { rgb } from "./look";
+
 export type ShadowStyle = "flat" | "cast";
+/** What is drawn on the ground never seen, over its plain colour (Settings). */
+export type FogPattern = "none" | "hachures" | "crossed" | "dots" | "grain";
+const PATTERNS: FogPattern[] = ["none", "hachures", "crossed", "dots", "grain"];
 
 /** The light over the map at one moment. */
 export interface Light {
@@ -26,6 +31,13 @@ export interface Light {
   /** Ice that freezes a slow river, cm; ice that can be walked on, cm. */
   riverIce: number;
   walkIce: number;
+}
+
+/** How the ground never seen looks: its colour, its pattern and the pattern's colour. */
+export interface FogLook {
+  colour: string;
+  pattern: FogPattern;
+  ink: string;
 }
 
 export interface SkyMap {
@@ -50,6 +62,7 @@ export interface SkyMap {
    * was seen and no more. */
   sight(n: number, now: Uint8Array, cover: Uint8Array, detail: Uint8Array, symbols: Uint8Array, only: boolean): void;
   light(l: Light): void;
+  fog(f: FogLook): void;
   /** The view: the corner of the screen in km, pixels a km. */
   view(ox: number, oy: number, zoom: number, detail: boolean): void;
   dispose(): void;
@@ -104,6 +117,7 @@ precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
 uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uBig, uWoods, uShare; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the ground at map detail, its big shapes
+uniform vec3 uFog, uInk; uniform float uPattern; // the ground never seen: its colour, its pattern (PATTERNS) and the pattern's colour
 uniform vec2 uFreeze; uniform float uPlants, uCast; uniform vec3 uMassAt; // corner of the picture at map detail, 1 / its side, km
 uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
 ${HEIGHT}
@@ -117,15 +131,27 @@ vec2 fray(vec2 km) { vec2 w = vec2(0.); float a = .042, f = 8.5;
   for (int i = 0; i < 5; i++) { float k = 1. - smoothstep(.25, .8, f * uPx); if (k <= 0.) break;
     w += a * k * (vec2(soft(km * f), soft(km * f + 37.)) * 2. - 1.); a *= .60; f *= 2.05; km += 13.7; }
   return w; }
-// Hachures barely darker than the paper, 3 to 6 pixels apart: fixed on the ground, each second
-// line fading in as the map comes closer, so they never slide nor jump when it zooms.
-vec3 hachures() { float dpr = uCanvas.x, px = uPx * dpr; float oct = log2(px * 6.), s = exp2(floor(oct)), f = fract(oct);
+// The patterns of the ground never seen are fixed on the ground, each second mark fading in as the
+// map comes closer, so they never slide nor jump when it zooms.
+// Hachures, 3 to 6 pixels apart, across the direction given:
+float hachures(vec2 across) { float dpr = uCanvas.x, px = uPx * dpr; float oct = log2(px * 6.), s = exp2(floor(oct)), f = fract(oct);
   // (both noises pass from one doubling of the spacing to the next without a step)
   float sway = mix(s * (soft(vKm / s * .027) - .5), 2. * s * (soft(vKm / s * .0135) - .5), f);
   float swell = mix(soft(vKm / s * .066 + 5.), soft(vKm / s * .033 + 5.), f);
-  float v = (vKm.x + vKm.y) * .70711 + sway * .7; float i = floor(v / s + .5), d = abs(v / s - i) * s / px;
+  float v = dot(vKm, across) + sway * .7; float i = floor(v / s + .5), d = abs(v / s - i) * s / px;
   float a = clamp(mix(.3, .6, swell) + .5 / dpr - d, 0., 1.) * mix(1., 1. - f, mod(i, 2.)) * mix(.6, 1., swell);
-  return mix(vec3(.937, .902, .824), vec3(.843, .796, .698), a); }
+  return a; }
+// Dots, 6 to 12 pixels apart, in slanted rows:
+float dots() { float dpr = uCanvas.x, px = uPx * dpr; float oct = log2(px * 12.), s = exp2(floor(oct)), f = fract(oct);
+  vec2 q = vec2(vKm.x + vKm.y, vKm.y - vKm.x) * .70711 / s, i = floor(q + .5); float d = length(q - i) * s / px;
+  float kept = max(mod(i.x, 2.), mod(i.y, 2.)) > .5 ? 1. - f : 1.; return clamp(1.25 + .5 / dpr - d, 0., 1.) * kept; }
+// Grain, like the fibres and specks of a rough paper:
+float grain() { float px = uPx * uCanvas.x, oct = log2(px * 2.), s = exp2(floor(oct)), f = fract(oct);
+  return smoothstep(.45, .95, mix(soft(vKm / s), soft(vKm / s * .5), f) * .7 + mix(soft(vKm / s * .5 + 9.), soft(vKm / s * .25 + 9.), f) * .3); }
+vec3 unknown() { float a = 0.;
+  if (uPattern > 3.5) a = grain(); else if (uPattern > 2.5) a = dots(); else if (uPattern > .5) a = hachures(vec2(.70711));
+  if (uPattern > 1.5 && uPattern < 2.5) a = max(a, hachures(vec2(.70711, -.70711)));
+  return mix(uFog, uInk, a); }
 // A picture looked at from closer than its own pixels: read through a smooth curve (B-spline),
 // so its edges show no steps.
 vec4 close(sampler2D t, vec2 at) { vec2 n = vec2(textureSize(t, 0)), p = at * n - .5, w = fwidth(at * n); vec4 plain = texture(t, at);
@@ -224,16 +250,19 @@ void main() {
   float night = clamp(-el / 8., 0., 1.);
   if (night > 0.) {
     float gd = length(hg.yz) * uPx; float c20 = line(hg.x, .02, gd, pen()) * (1. - smoothstep(.0035, .007, gd)); float c100 = line(hg.x, .1, gd, pen() * 1.5) * (1. - smoothstep(.022, .045, gd));
-    float glow = max(c20 * .09, c100 * .2) * smoothstep(1.25, 1.85, known); vec3 dark = mix(vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
-    dark = mix(dark, vec3(.118, .204, .306), wat * (1. - .5 * frozen));
+    float glow = max(c20 * .09, c100 * .2) * smoothstep(1.25, 1.85, known); // (known ground hidden now is a dark blue-grey on the explorer's map, not a hole: user, 24 Dec)
+    vec3 dark = mix(uOnly > .5 ? vec3(.180, .222, .275) : vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
+    dark = mix(dark, uOnly > .5 ? vec3(.150, .262, .392) : vec3(.118, .204, .306), wat * (1. - .5 * frozen));
     float b = max(.27, .42 * uSun.y * uSun.w + .2); // never black: the ground close by stays readable (NL5)
     vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * clear_ * vec3(.06, .11, .16);
     col = mix(col, mix(dark, near, in_), night);
   }
   if (uVeil > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uVeil * (1. - in_)); }
-  // never seen: fine hachures on blank paper (user, 24 Dec); the ground ends there without a line
-  if (uOnly > .5) { float w = max(fwidth(edge), 1e-3); vec3 paper = hachures();
-    paper *= mix(vec3(1.), vec3(.94, .97, 1.1), night) * mix(1., .20, night);
+  // never seen: plain paper, or the colour and pattern of Settings (user, 24 Dec); the ground ends there without a line
+  if (uOnly > .5) { float w = max(fwidth(edge), 1e-3); vec3 paper = unknown();
+    
+    // (at night a grey never darker than the known ground; a dark colour of Settings dims less)
+    paper *= mix(vec3(1.), vec3(.94, .97, 1.1), night) * mix(1., mix(.6, .28, smoothstep(.25, .85, lum(uFog))), night);
     col = mix(paper, col, smoothstep(.42 - w, .42 + w, edge)); }
   o = vec4(col, 1.);
 }`;
@@ -341,6 +370,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
   let km = 1;
   let top = 0;
   let now: Light | null = null;
+  let fog: FogLook | null = null;
   let traced = "";
   let at = { ox: 0, oy: 0, zoom: 1, detail: false };
   let asked = 0;
@@ -430,6 +460,13 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     bind(mapP, "uShare", 11, shade[3].t);
     g.uniform1f(mapP.u("uOnly"), only && mass && big ? 1 : 0);
     g.uniform2f(mapP.u("uCanvas"), dpr, 0);
+    if (fog) {
+      for (const [name, c] of [["uFog", fog.colour], ["uInk", fog.ink]] as const) {
+        const [r, v, b] = rgb(c);
+        g.uniform3f(mapP.u(name), r / 255, v / 255, b / 255);
+      }
+      g.uniform1f(mapP.u("uPattern"), PATTERNS.indexOf(fog.pattern));
+    }
     bind(mapP, "uSight", 9, sightT);
     bind(mapP, "uBig", 12, big?.t ?? sightT);
     bind(mapP, "uWoods", 13, pics.get("woods")?.t ?? maskT);
@@ -568,6 +605,10 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     },
     light(l) {
       now = l;
+      ask();
+    },
+    fog(f) {
+      fog = f;
       ask();
     },
     view(ox, oy, zoom, detail) {

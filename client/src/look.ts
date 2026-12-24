@@ -45,7 +45,8 @@ const KEYS: Ramp = ["#090a09", "#161916", "#232824", "#303631", "#525a53", "#7f8
 
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
 const mod = (a: number, n: number) => ((a % n) + n) % n;
-const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+/** The red, green and blue of a colour, 0 to 255. */
+export const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const toHex = (c: number[]) => `#${c.map((v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, "0")).join("")}`;
 const mix = (a: string, b: string, t: number) => {
   const [p, q] = [rgb(a), rgb(b)];
