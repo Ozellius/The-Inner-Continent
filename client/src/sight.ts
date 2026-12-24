@@ -19,6 +19,10 @@ const SPECK = 25;
 const ROUND = 2;
 /** The known ground ends at this cover (skymap.ts draws the line at .42). */
 const EDGE = 107;
+/** The map detail and the symbols are drawn from these clarities on (user, 24 Dec: sharp edges,
+ * no blur between the levels). */
+const DETAIL = 1.55 * UNIT;
+const SYMBOLS = 2.5 * UNIT;
 
 export class Sight {
   readonly now: Uint8Array;
@@ -26,10 +30,11 @@ export class Sight {
   readonly best: Uint8Array;
   /** The same without the pockets: only what was truly seen. */
   private readonly seen: Uint8Array;
-  /** To draw: how clear the ground is, a little beyond its edge too; and the known ground with a
+  /** To draw: the ground known, known at map detail and known at every symbol, each with a
    * smooth edge (0 to 255, the edge at 107). */
-  readonly drawn: Uint8Array;
   readonly cover: Uint8Array;
+  readonly detail: Uint8Array;
+  readonly symbols: Uint8Array;
   private at = 0;
   private stale = true;
   /** The cells in view: their number, how far each seems (m; 0 by one's feet) and the share of
@@ -44,8 +49,9 @@ export class Sight {
     this.now = new Uint8Array(n * n);
     this.best = new Uint8Array(n * n);
     this.seen = new Uint8Array(n * n);
-    this.drawn = new Uint8Array(n * n);
     this.cover = new Uint8Array(n * n);
+    this.detail = new Uint8Array(n * n);
+    this.symbols = new Uint8Array(n * n);
   }
 
   /** The ground in view from a point, km from the square's corner. */
@@ -100,31 +106,23 @@ export class Sight {
     const k = c(y) * this.n + c(x);
     return { now: this.now[k] / UNIT, best: this.best[k] / UNIT };
   }
-  /** Clears the small pockets of unknown, then draws the known ground with a smooth edge. */
+  /** Clears the small pockets of unknown, then draws the edges of the three levels. */
   private tidy(): void {
-    const { n, best, seen, drawn, cover } = this;
+    const { n, best, seen, cover } = this;
     // (the pockets cleared before again too: the ground around them may show more clearly now)
     const pockets = new Set(this.small((q) => seen[q] === 0, POCKET));
     for (let k = 0; k < n * n; k++) if (best[k] && !seen[k]) pockets.add(k);
     this.fill([...pockets]);
     // (rounding the edge shrinks some pockets under the limit: those are cleared as well)
     for (let turn = 0; turn < 3; turn++) {
-      this.round();
+      this.round(1, cover);
       const left = this.small((q) => cover[q] < EDGE, POCKET);
       if (!left.length) break;
       this.fill(left.filter((k) => !best[k]));
       if (turn === 2) for (const k of left) cover[k] = Math.max(cover[k], EDGE + 10);
     }
-    drawn.set(best);
-    // the smooth edge runs a little outside the known cells: drawn there as next to them
-    for (let pass = 0; pass <= ROUND; pass++) {
-      const from = drawn.slice();
-      for (let k = 0; k < n * n; k++) {
-        if (from[k] || !cover[k]) continue;
-        const i = k % n;
-        drawn[k] = Math.max(i > 0 ? from[k - 1] : 0, i < n - 1 ? from[k + 1] : 0, k >= n ? from[k - n] : 0, k < n * (n - 1) ? from[k + n] : 0);
-      }
-    }
+    this.round(DETAIL, this.detail);
+    this.round(SYMBOLS, this.symbols);
   }
   /** Fills cells from the known ground around them inward: each as clear as the mean of its
    * known neighbours, never less than it was. */
@@ -153,11 +151,13 @@ export class Sight {
       }
     }
   }
-  /** The known ground without its specks, its edge smoothed. */
-  private round(): void {
-    const { n, best, cover } = this;
-    let v: Float32Array = Float32Array.from(best, (b) => (b ? 255 : 0));
-    for (const k of this.small((q) => best[q] > 0, SPECK)) v[k] = 0;
+  /** The ground known at least this clearly, without its specks, its edge smoothed. */
+  private round(least: number, cover: Uint8Array): void {
+    const { n, best } = this;
+    let v: Float32Array = Float32Array.from(best, (b) => (b >= least ? 255 : 0));
+    for (const k of this.small((q) => best[q] >= least, SPECK)) v[k] = 0;
+    // (inside the known ground, small dimmer pockets are drawn as clearly as around them)
+    if (least > 1) for (const k of this.small((q) => v[q] === 0, POCKET)) v[k] = 255;
     let to: Float32Array = new Float32Array(n * n);
     const wide = 2 * ROUND + 1;
     for (const step of [1, n, 1, n]) {

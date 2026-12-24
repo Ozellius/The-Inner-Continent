@@ -27,6 +27,9 @@ const EVERY = 4;
 const SHEETS_FROM = 380;
 /** Sheets kept in memory. */
 const KEEP = 14;
+/** The pictures of the whole square: the map, its ground at map detail, its big shapes as seen
+ * from afar, and where the forests are (core/src/testmap.rs). */
+const GROUND = ["whole", "masses", "far", "woods"];
 const NEAR_KM = 0.5;
 const css = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
@@ -160,8 +163,8 @@ export function showTestMap(host: HTMLElement): TestView {
       else sheets.set(name, before);
     }
     for (const k of sheets.keys()) {
-      if (sheets.size <= KEEP + 1) break;
-      if (k === name || k === "whole" || k === "masses" || !sheets.get(k)) continue;
+      if (sheets.size <= KEEP + GROUND.length) break;
+      if (k === name || GROUND.includes(k) || !sheets.get(k)) continue;
       sky.drop(k);
       sheets.delete(k);
     }
@@ -169,8 +172,7 @@ export function showTestMap(host: HTMLElement): TestView {
   /** Asks for the sheets in view that are missing or of another day. */
   const showSheets = () => {
     if (!map) return;
-    // (the masses: what ground seen from afar looks like)
-    for (const name of ["whole", "masses"]) if (there.has(name) && sheets.get(name) !== drawnDay) void bring(name, 0, 0, map.state.km);
+    for (const name of GROUND) if (there.has(name) && sheets.get(name) !== drawnDay) void bring(name, 0, 0, map.state.km);
     if (zoom < SHEETS_FROM) return;
     const { width, height } = area();
     const last = Math.round(map.state.km / SHEET_KM) - 1;
@@ -548,7 +550,7 @@ export function showTestMap(host: HTMLElement): TestView {
       lookedAt = performance.now();
       looked = ranges;
       sight.look(r[4], r[5], r[6]);
-      sky.sight(500, sight.now, sight.drawn, sight.cover, only);
+      sky.sight(500, sight.now, sight.cover, sight.detail, sight.symbols, only);
       drawMarks();
     }
     marks.classList.toggle("night", r[0] < -4);

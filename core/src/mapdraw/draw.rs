@@ -125,6 +125,8 @@ pub struct Opts {
     pub unlit: bool,
     /// the masses only, for ground seen from afar: no single trees, stones or marks, no contours
     pub masses: bool,
+    /// only where the forests are, white on black, along the edges the map draws
+    pub woods: bool,
 }
 
 /// The picture being drawn.
@@ -225,6 +227,9 @@ pub(super) struct D<'a> {
     /// (cell numbers as u32: up to 4.29 billion cells, a 1,310 km world; i32 overflowed
     /// past 925 km)
     pub k: Vec<u32>,
+    /// the density of the plants at each pixel, read smoothly between the cells of its kind
+    /// (empty in the parity check and on the paper map: the cell's own)
+    pub dens: Vec<u8>,
     pub h: Vec<f32>,
     pub land_of: Vec<u32>,
     pub medial: Vec<u8>,
@@ -442,6 +447,10 @@ impl<'a> D<'a> {
     }
     /// The ground colour of a cell at a world point.
     pub fn base(&self, k0: usize, wx: f64, wy: f64) -> Rgb {
+        self.base_of(k0, wx, wy, self.cv.vd[self.lo(k0)])
+    }
+    /// The same with the density of the plants there.
+    fn base_of(&self, k0: usize, wx: f64, wy: f64, dens: u8) -> Rgb {
         const GEOC: [Rgb; 6] = [
             [0.0; 3],
             [222.0, 205.0, 160.0],
@@ -456,7 +465,7 @@ impl<'a> D<'a> {
         }
         let cv = self.cv;
         let k = self.lo(k0);
-        let (g, v, d) = (cv.g[k], cv.v[k], f64::from(cv.vd[k]) / 255.0);
+        let (g, v, d) = (cv.g[k], cv.v[k], f64::from(dens) / 255.0);
         let (wp, wk) = (self.wet_part(k0), self.wet_kind(k0));
         if wp == 3 {
             return if wk == 2 {
@@ -713,6 +722,7 @@ impl<'a> D<'a> {
     }
     #[inline]
     fn kind(&self, k: usize) -> i32 {
+        // (a kind may still hold differences the ground colour shows: see `part`)
         if self.is_water(k) {
             -1
         } else if self.is_ice(k) {
@@ -721,6 +731,24 @@ impl<'a> D<'a> {
             let l = self.lo(k);
             i32::from(self.cv.g[l]) * 64 + i32::from(self.cv.v[l])
         }
+    }
+    /// What the ground colour tells apart inside a kind (`base`): the part of a wetland, thorn
+    /// country, high rock, coarse rubble.
+    #[inline]
+    fn part(&self, k: usize) -> u32 {
+        let cv = self.cv;
+        let l = self.lo(k);
+        let (g, v) = (cv.g[l], cv.v[l]);
+        let wet = cv.wet.as_ref().map_or(0, |w| u32::from(w[l]));
+        let thorn =
+            cv.f[l] == F_THORN && cv.t[l] > 38 && (v == V_STEPPE || v == V_GRASS || v == V_SCRUB);
+        let high = (g == G_ROCK || g == G_SCREE) && cv.a[l] > 64;
+        let rubble = g == G_SCREE && cv.rub.as_ref().is_some_and(|r| r[l] != 0);
+        let tropical = v == V_SWAMP && cv.f[l] == F_TROPICAL;
+        wet | u32::from(thorn) << 8
+            | u32::from(high) << 9
+            | u32::from(rubble) << 10
+            | u32::from(tropical) << 11
     }
 }
 
@@ -950,6 +978,7 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         opts: opts.clone(),
         gm,
         k: Vec::new(),
+        dens: Vec::new(),
         h,
         land_of,
         medial,
@@ -1030,57 +1059,91 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         let fray = |x: f64, y: f64, s: f64| {
             (vnoise((x + ox) / (scale * 0.8), (y + oy) / (scale * 0.8), s) - 0.5) * scale * 0.6
         };
+        // a slower bend, about 60 m long, for the edges between two kinds of land
+        let bend = |x: f64, y: f64, s: f64| {
+            (vnoise((x + ox) / (scale * 3.0), (y + oy) / (scale * 3.0), s) - 0.5) * scale * 1.3
+        };
         let n1 = (n - 1) as i64;
         let d0 = &d;
+        // (the parity check keeps the JavaScript's way; at 20 m a pixel nothing would show)
+        let even = !opts.js && !opts.paper;
         let both = super::rows(px, par, |py| {
             let d = d0;
+            // the 16 cells around: number, kind, smooth weight
+            let mut near = [(0u32, 0i32, 0f64); 16];
             let (mut ks, mut kw, mut kc, mut kb) = ([0i32; 16], [0f64; 16], [0u32; 16], [0f64; 16]);
             let mut row = Vec::with_capacity(px);
             for pxx in 0..px {
                 let (fpx, fpy) = (pxx as f64, py as f64);
                 let (sx, sy) = (fpx + fray(fpx, fpy, 3.0), fpy + fray(fpx, fpy, 4.0));
-                let (fx, fy) = (sx / scale - 0.5, sy / scale - 0.5);
-                let (i, j) = (fx.floor(), fy.floor());
-                let (wx4, wy4) = (cr_w(fx - i), cr_w(fy - j));
-                let (i, j) = (i as i64, j as i64);
-                let (mut nk, mut wat, mut bw, mut bk) = (0usize, 0.0, -1e9, -1i64);
-                for b in 0..4 {
-                    for a in 0..4 {
-                        let c0r = (j - 1 + b as i64).clamp(0, n1) as usize * n
-                            + (i - 1 + a as i64).clamp(0, n1) as usize;
-                        let c0 = if cv.w[c0r] == 2 {
-                            d.land_of[c0r] as usize
-                        } else {
-                            c0r
-                        };
-                        let w = wy4[b] * wx4[a];
-                        let kd = d.kind(c0);
-                        if kd == -1 {
-                            wat += w;
-                            if w > bw {
-                                bw = w;
-                                bk = c0 as i64;
+                let (mut nk, mut wat, mut bw, mut bk) = (0usize, 0f64, -1e9, -1i64);
+                // the shores first, then the land, read at a bent place away from the water
+                for land in [false, true] {
+                    if land && !even {
+                        break;
+                    }
+                    let (mut x, mut y) = (sx, sy);
+                    if land {
+                        let away = (1.0 - 2.0 * wat).clamp(0.0, 1.0);
+                        x += away * bend(fpx, fpy, 5.0);
+                        y += away * bend(fpx, fpy, 6.0);
+                    }
+                    let (fx, fy) = (x / scale - 0.5, y / scale - 0.5);
+                    let (i, j) = (fx.floor(), fy.floor());
+                    let (wx4, wy4) = (cr_w(fx - i), cr_w(fy - j));
+                    let (bx4, by4) = (bs_w(fx - i), bs_w(fy - j));
+                    let (i, j) = (i as i64, j as i64);
+                    for b in 0..4 {
+                        for a in 0..4 {
+                            let c0r = (j - 1 + b as i64).clamp(0, n1) as usize * n
+                                + (i - 1 + a as i64).clamp(0, n1) as usize;
+                            let c0 = if cv.w[c0r] == 2 {
+                                d.land_of[c0r] as usize
+                            } else {
+                                c0r
+                            };
+                            let mut w = wy4[b] * wx4[a];
+                            let kd = d.kind(c0);
+                            if kd == -1 && !land {
+                                wat += w;
+                                if w > bw {
+                                    bw = w;
+                                    bk = c0 as i64;
+                                }
+                            }
+                            if even {
+                                if !land {
+                                    continue;
+                                }
+                                let soft = by4[b] * bx4[a];
+                                near[b * 4 + a] = (c0 as u32, kd, soft);
+                                // half the rounder weights: corners turn, a patch of one cell
+                                // stays
+                                w = (w + soft) / 2.0;
+                            }
+                            let mut t = 0;
+                            while t < nk && ks[t] != kd {
+                                t += 1;
+                            }
+                            if t == nk {
+                                ks[t] = kd;
+                                kw[t] = 0.0;
+                                kb[t] = -1e9;
+                                nk += 1;
+                            }
+                            kw[t] += w;
+                            if w > kb[t] {
+                                kb[t] = w;
+                                kc[t] = c0 as u32;
                             }
                         }
-                        let mut t = 0;
-                        while t < nk && ks[t] != kd {
-                            t += 1;
-                        }
-                        if t == nk {
-                            ks[t] = kd;
-                            kw[t] = 0.0;
-                            kb[t] = -1e9;
-                            nk += 1;
-                        }
-                        kw[t] += w;
-                        if w > kb[t] {
-                            kb[t] = w;
-                            kc[t] = c0 as u32;
-                        }
+                    }
+                    if wat >= 0.5 && bk >= 0 {
+                        break;
                     }
                 }
                 if wat >= 0.5 && bk >= 0 {
-                    row.push((bk as u32, wat as f32));
+                    row.push(((bk as u32, 0), wat as f32));
                     continue;
                 }
                 let mut isv = if let Some(is) = &d.is {
@@ -1104,18 +1167,56 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
                         best = t as i64;
                     }
                 }
-                row.push((
-                    if best >= 0 {
-                        kc[best as usize]
-                    } else {
-                        d.cell0(fpx, fpy) as u32
-                    },
-                    wat as f32,
-                ));
+                let mut k = if best >= 0 {
+                    kc[best as usize]
+                } else {
+                    d.cell0(fpx, fpy) as u32
+                };
+                let mut dens = cv.vd[d.lo(k as usize)];
+                if even && best >= 0 && ks[best as usize] >= 0 {
+                    // inside the kind: its strongest part, and the density between its cells,
+                    // so neither follows the 20 m cells (user, 24 Dec)
+                    let kd = ks[best as usize];
+                    let (mut np, mut sum, mut all) = (0usize, 0.0, 0.0);
+                    let mut parts = [(0u32, 0f64, 0f64, 0u32); 16];
+                    for &(c0, kd0, w) in &near {
+                        if kd0 != kd {
+                            continue;
+                        }
+                        sum += w * f64::from(cv.vd[d.lo(c0 as usize)]);
+                        all += w;
+                        let p = d.part(c0 as usize);
+                        let t = parts[..np].iter().position(|q| q.0 == p).unwrap_or(np);
+                        if t == np {
+                            parts[t] = (p, 0.0, -1.0, c0);
+                            np += 1;
+                        }
+                        parts[t].1 += w;
+                        if w > parts[t].2 {
+                            (parts[t].2, parts[t].3) = (w, c0);
+                        }
+                    }
+                    let mut top = parts[0];
+                    for q in &parts[1..np] {
+                        if q.1 > top.1 {
+                            top = *q;
+                        }
+                    }
+                    k = top.3;
+                    if all > 0.0 {
+                        dens = u8of(sum / all);
+                    }
+                }
+                row.push(((k, dens), wat as f32));
             }
             row
         });
-        (d.k, d.wv) = both.into_iter().unzip();
+        let (cells, wv): (Vec<(u32, u8)>, Vec<f32>) = both.into_iter().unzip();
+        d.wv = wv;
+        if even {
+            d.dens = cells.iter().map(|c| c.1).collect();
+        }
+        d.k = cells.into_iter().map(|c| c.0).collect();
     }
     tk.at("cell choice");
     // badland edges blended: the share of bare clay around each cell, its mean clay colour and
@@ -1296,7 +1397,9 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
     });
     let mut pic = Pic { px, rgb };
     tk.at("ground pixels");
-    d.marks(&mut pic);
+    if !opts.woods {
+        d.marks(&mut pic);
+    }
     (pic.rgb, px)
 }
 
@@ -1307,6 +1410,13 @@ impl D<'_> {
         let pn = self.px;
         let q0 = py as usize * pn + px as usize;
         let k = self.k[q0] as usize;
+        if self.opts.woods {
+            return if !self.is_water(k) && self.is_forest(k) {
+                [255.0; 3]
+            } else {
+                [0.0; 3]
+            };
+        }
         let kk = k;
         let h = self.hp(px, py);
         let (wx, wy) = (self.wxp(px), self.wyp(py));
@@ -1320,7 +1430,11 @@ impl D<'_> {
                 mix(c::WATER, c::WATER_LINE, (1.6 - dd).clamp(0.0, 1.0) * 0.95)
             };
         }
-        let mut col = self.base(k, wx, wy);
+        let dens = match self.dens.get(q0) {
+            Some(&v) => v,
+            None => cv.vd[self.lo(k)],
+        };
+        let mut col = self.base_of(k, wx, wy, dens);
         col = self.seasonal(col, k, px, py, wx, wy);
         let gk = cv.g[self.lo(k)];
         if !self.is_forest(k) && gk != G_SNOW {

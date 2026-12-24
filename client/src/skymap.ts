@@ -45,9 +45,10 @@ export interface SkyMap {
    * replaces it. */
   picture(name: string, im: ImageBitmap, x: number, y: number, km: number, day: number): void;
   drop(name: string): void;
-  /** How clearly each cell shows now and was ever seen (84 a level), and the known ground with
-   * its smooth edge (sight.ts); with `only`, the map shows what was seen and no more. */
-  sight(n: number, now: Uint8Array, best: Uint8Array, cover: Uint8Array, only: boolean): void;
+  /** How clearly each cell shows now (84 a level), and the ground known, known at map detail and
+   * known at every symbol, each with its smooth edge (sight.ts); with `only`, the map shows what
+   * was seen and no more. */
+  sight(n: number, now: Uint8Array, cover: Uint8Array, detail: Uint8Array, symbols: Uint8Array, only: boolean): void;
   light(l: Light): void;
   /** The view: the corner of the screen in km, pixels a km. */
   view(ox: number, oy: number, zoom: number, detail: boolean): void;
@@ -102,7 +103,7 @@ const MAP_FS = `#version 300 es
 precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
-uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uShare; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the masses
+uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uBig, uWoods, uShare; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the ground at map detail, its big shapes
 uniform vec2 uFreeze; uniform float uPlants, uCast;
 uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
 ${HEIGHT}
@@ -124,15 +125,17 @@ vec4 season() { vec2 c = vKm / uKm * uCells - .5; vec2 b = floor(c), f = c - b;
 void main() {
   vec2 uv = vKm / uKm; vec3 base = texture(uBase, vUv).rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
   // clarity: 1 big shapes, 2 map detail, 3 every symbol
-  vec3 st = texture(uSight, uv).rgb; vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.b;
+  vec4 st = texture(uSight, uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g;
   // (what is in view now fades out softly, never along the 20 m cells)
   vec2 wuv = uv + cell * 1.1 * (vec2(soft(vKm * 31.), soft(vKm * 31. + 57.)) + .6 * vec2(soft(vKm * 83. + 11.), soft(vKm * 83. + 91.)) - .8); float eye = 0.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) eye += (i == 0 ? .5 : .25) * (j == 0 ? .5 : .25) * texture(uSight, wuv + cell * .9 * vec2(i, j)).r * 255. / 84.;
-  if (uOnly > .5) { known = st.g * 255. / 84.;
-    vec3 mass = texture(uMass, uv).rgb, dim = textureLod(uMass, uv, max(3.2, log2(uPx / .004) + 1.5)).rgb;
-    float two = smoothstep(1.25, 1.85, known), three = smoothstep(2.15, 2.85, known);
-    base = mix(mix(mix(dim, vec3(.955, .945, .90), .30), mass, two), base, three); far = mix(dim, far, three); }
-  vec4 mask = texture(uMask, uv); vec3 hg = heightAt(vKm); vec3 col = base;
+  // (three drawings, each a clean map of its own, with a sharp edge between them: user, 24 Dec)
+  if (uOnly > .5) { vec2 e = st.ba, w = max(fwidth(e), vec2(1e-3)), in2 = smoothstep(.42 - w, .42 + w, e);
+    float two = in2.x, three = min(in2.x, in2.y); known = 1. + two + three;
+    vec3 mass = texture(uMass, uv).rgb, big = texture(uBig, uv).rgb;
+    base = mix(mix(mix(big, vec3(.955, .945, .90), .30), mass, two), base, three); far = mix(mix(big, mass, two), far, three); }
+  vec4 mask = texture(uMask, uv); { vec2 w = texture(uWoods, uv).rg; mask.r = mix(w.g, w.r, step(1.5, known)); } // forests along their drawn edge
+  vec3 hg = heightAt(vKm); vec3 col = base;
   // still and running water keep their own colour on the map: read there, near water only
   float wat = (1. - smoothstep(.035, .09, distance(base, vec3(.663, .816, .878)))) * step(.02, mask.g);
   if (uPlants > .5) { vec4 t = season(); 
@@ -390,17 +393,20 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform1f(mapP.u("uPx"), 1 / (at.zoom * dpr));
     g.uniform4f(mapP.u("uSun"), now.sun, now.moon, now.shadows ? 1 : 0, now.through);
     const mass = pics.get("masses");
-    g.uniform1f(mapP.u("uVeil"), only && mass ? now.veilKnown : now.veil);
+    const big = pics.get("far");
+    g.uniform1f(mapP.u("uVeil"), only && mass && big ? now.veilKnown : now.veil);
     bind(mapP, "uShare", 11, shade[3].t);
-    g.uniform1f(mapP.u("uOnly"), only && mass ? 1 : 0);
+    g.uniform1f(mapP.u("uOnly"), only && mass && big ? 1 : 0);
     g.uniform2f(mapP.u("uCanvas"), dpr, 0);
     bind(mapP, "uSight", 9, sightT);
-    bind(mapP, "uMass", 10, (mass ?? pics.values().next().value)?.t ?? sightT);
+    bind(mapP, "uMass", 10, mass?.t ?? sightT);
+    bind(mapP, "uBig", 12, big?.t ?? sightT);
+    bind(mapP, "uWoods", 13, pics.get("woods")?.t ?? maskT);
     g.uniform1f(mapP.u("uCast"), now.style === "cast" ? 1 : 0);
     g.uniform2f(mapP.u("uFreeze"), now.riverIce, now.walkIce);
     // the whole map under its sheets, whichever came first
     for (const [name, p] of [...pics].sort(([a], [b]) => Number(b === "whole") - Number(a === "whole"))) {
-      if (name === "masses" || (name !== "whole" && !at.detail)) continue;
+      if (name === "masses" || name === "far" || name === "woods" || (name !== "whole" && !at.detail)) continue;
       if (p.x > at.ox + w / at.zoom || p.y > at.oy + h / at.zoom || p.x + p.km < at.ox || p.y + p.km < at.oy) continue;
       bind(mapP, "uBase", 0, p.t);
       g.uniform4f(mapP.u("uBox"), p.x, p.y, p.km, p.km);
@@ -511,13 +517,14 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       pics.delete(name);
       ask();
     },
-    sight(n, seen, best, cover, just) {
+    sight(n, seen, cover, detail, symbols, just) {
       only = just;
       const v = new Uint8Array(4 * n * n);
       for (let k = 0; k < n * n; k++) {
         v[4 * k] = seen[k];
-        v[4 * k + 1] = best[k];
-        v[4 * k + 2] = cover[k];
+        v[4 * k + 1] = cover[k];
+        v[4 * k + 2] = detail[k];
+        v[4 * k + 3] = symbols[k];
       }
       g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, sightT);

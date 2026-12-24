@@ -36,6 +36,8 @@ const PER_KM: usize = 50;
 const WHOLE_MPP: f64 = 4.0;
 /// Metres of a pixel of the masses, looked at from close too.
 const MASSES_MPP: f64 = 2.5;
+/// Metres of a pixel of the forests' outline.
+const WOODS_MPP: f64 = 5.0;
 
 const FNV: u64 = 0xcbf2_9ce4_8422_2325;
 
@@ -337,7 +339,8 @@ fn r2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
-/// Draws the map on a day of the year into `out`: `whole.webp`, then its sheets
+/// Draws the map on a day of the year into `out`: `whole.webp`, the ground as seen from some way
+/// (`masses.webp`) and from afar (`far.webp`), then its sheets
 /// `<column>_<row>.webp` at 1 m a pixel, each appearing only once it is complete; the sheets
 /// nearest to `first` (km from the square's corner) come first.
 pub fn draw(
@@ -364,6 +367,7 @@ pub fn draw(
         paper: false,
         unlit: true,
         masses: false,
+        woods: false,
     };
     let n = cv.n;
     let side = n as f64 / PER_KM as f64;
@@ -380,6 +384,33 @@ pub fn draw(
         };
         let (rgb, px) = mapdraw::draw(&mut c, side, &o, Some(&ssn));
         save("masses", px, &rgb)?;
+    }
+    let shapes = cv.shapes();
+    if !out.join("far.webp").exists() {
+        let o = Opts {
+            masses: true,
+            ..opts(MASSES_MPP, false, false)
+        };
+        let (rgb, px) = mapdraw::draw(&mut shapes.crop(0, 0, n), side, &o, Some(&ssn));
+        save("far", px, &rgb)?;
+    }
+    // where the forests are on each of the two (red, green), for the snow on the ground
+    if !out.join("woods.webp").exists() {
+        let o = Opts {
+            woods: true,
+            ..opts(WOODS_MPP, false, false)
+        };
+        let (mut rgb, px) = mapdraw::draw(&mut cv.crop(0, 0, n), side, &o, Some(&ssn));
+        let (far, _) = mapdraw::draw(&mut shapes.crop(0, 0, n), side, &o, Some(&ssn));
+        for (p, f) in rgb
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .zip(far.as_chunks::<3>().0)
+        {
+            (p[1], p[2]) = (f[1], 0);
+        }
+        save("woods", px, &rgb)?;
     }
     let tc = SHEET_KM * PER_KM;
     let nt = n / tc;
@@ -489,6 +520,65 @@ mod tests {
         assert!(rows[0][5].as_f64().unwrap() < 600.0);
     }
 
+    /// The ground seen from afar keeps the true shore of its lakes and loses its ponds, its
+    /// streams and its small patches.
+    #[test]
+    fn big_shapes_only_from_afar() {
+        let cv = Cover::read(&dir(), None).unwrap();
+        let far = cv.shapes();
+        let n = cv.n;
+        let lake = |c: &Cover, k: usize| matches!(c.w[k], 3 | 4 | 7);
+        assert!((0..n * n).all(|k| !lake(&far, k) || lake(&cv, k)));
+        assert!((0..n * n).any(|k| lake(&far, k)));
+        assert!((0..n * n).all(|k| far.w[k] == 0 || lake(&far, k)));
+        assert!(far.rivers.is_empty() && !cv.rivers.is_empty());
+        // the edges of the forests, counted along the rows: the small patches are gone
+        let wood = |c: &Cover, k: usize| matches!(c.v[k], 5 | 6 | 9 | 10 | 11);
+        let edges = |c: &Cover| {
+            (1..n * n)
+                .filter(|&k| k % n != 0 && wood(c, k) != wood(c, k - 1))
+                .count()
+        };
+        let (near, left) = (edges(&cv), edges(&far));
+        assert!(2 * left < near, "{near} edges, {left} from afar");
+    }
+
+    /// Two sheets drawn apart show the same ground where they overlap, and the edge between
+    /// two densities of a forest does not follow the 20 m cells.
+    #[test]
+    fn soft_edges_join_and_leave_the_cells() {
+        let cv = Cover::read(&dir(), None).unwrap();
+        let o = Opts {
+            mpp: 2.0,
+            ground_symbols: true,
+            labels: false,
+            serial: false,
+            js: false,
+            paper: false,
+            unlit: true,
+            masses: true,
+            woods: false,
+        };
+        let on = |i: usize, j: usize| mapdraw::draw(&mut cv.crop(i, j, 60), 1.2, &o, None);
+        let ((a, px), (b, _)) = (on(230, 420), on(250, 420));
+        assert_eq!(px, 600);
+        // 20 cells apart: 200 px; 10 cells from the borders of each
+        for y in 100..500 {
+            let (p, q) = ((y * px + 300) * 3, (y * px + 100) * 3);
+            assert_eq!(a[p..p + 600], b[q..q + 600], "row {y}");
+        }
+        // changes of colour along the rows: spread, not gathered on the sides of the cells
+        let mut at = [0usize; 10];
+        for y in 100..500 {
+            for x in 100..500 {
+                let p = (y * px + x) * 3;
+                at[x % 10] += usize::from(a[p..p + 3] != a[p - 3..p]);
+            }
+        }
+        let (all, most) = (at.iter().sum::<usize>(), at.iter().max().unwrap());
+        assert!(all > 200 && 5 * most < 2 * all, "{at:?}");
+    }
+
     /// A map recoloured by the plants' table has the colours of the map drawn on that day, over
     /// squares of 100 m (each tree's symbol and the wobble of the edges wait for the drawing).
     #[test]
@@ -506,6 +596,7 @@ mod tests {
                 paper: false,
                 unlit: true,
                 masses: false,
+                woods: false,
             };
             let ssn = Season::load(&root, day).unwrap();
             mapdraw::draw(&mut cv.crop(0, 0, 100), 2.0, &o, Some(&ssn))

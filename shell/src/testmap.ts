@@ -199,7 +199,7 @@ export function registerTestMap(d: TestDeps): void {
     return { names, ended: dr.ended };
   });
   ipcMain.handle("test:picture", (_e, v: unknown, name: unknown) => {
-    if (typeof name !== "string" || !/^(whole|masses|\d_\d)$/.test(name)) throw new Error("bad picture name");
+    if (typeof name !== "string" || !/^(whole|masses|far|woods|\d_\d)$/.test(name)) throw new Error("bad picture name");
     return new Uint8Array(fs.readFileSync(path.join(folder(dayOf(v)), `${name}.webp`)));
   });
   ipcMain.handle("test:cell", async (_e, x: unknown, y: unknown) => {

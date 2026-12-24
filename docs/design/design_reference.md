@@ -4100,7 +4100,7 @@ The review of all terrain generation fixed two artifacts: a straight water-fille
 **v66 (14 Nov): knowledge never fades; blended view zones; view state changes.**
 
 - **Decided: no fading with time and no change notices.** What the character has seen stays on the map as it was best seen, for the cartographic and exploration feel.
-- **Decided: zones blend.** Clarity is a continuous value, falling off smoothly with distance (10–20% and 35–55% of the sight range) along a noise-stretched distance, so the zones never form circles. Vegetation lowers it by up to one level. The map adds detail in layers faded in by clarity, and the veil of memory fades in and out with visibility.
+- **Decided: zones blend** (on the map, replaced on 24 Dec by the user, TRANSMISSION 527: three clean drawings, big shapes, map detail and every symbol, with a sharp edge between them, and only the unknown has a line; night, fog and the livelier colours of the ground in view still fade softly). Clarity is a continuous value, falling off smoothly with distance (10–20% and 35–55% of the sight range) along a noise-stretched distance, so the zones never form circles. Vegetation lowers it by up to one level. The map adds detail in layers faded in by clarity, and the veil of memory fades in and out with visibility.
 - **View state changes** of a cell (states: unknown; known at clarity far, rough or well; each either live or remembered):
   1. **Discovered:** unknown → known, at the clarity of that first sight (distance, light, vegetation, Observation skill).
   2. **Refined:** seen again with better clarity (closer, better light, a gap in the trees) → more detail. Never the other way: detail is the best clarity ever reached.
