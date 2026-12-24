@@ -77,6 +77,7 @@ struct Often {
     snow_free: f64,
     snow_deep: f64,
     snow_slowest: f64,
+    cross: f64,
 }
 
 impl Rules {
@@ -112,6 +113,7 @@ impl Rules {
             snow_free: n("snow_free")?,
             snow_deep: n("snow_deep")?,
             snow_slowest: n("snow_slowest")?,
+            cross: n("cross_cost")? / CELL,
         };
         let rows = table(root, "move/river_beds.json")?;
         let listed = |v: &Value| v["grounds"].as_str().unwrap_or("").to_string();
@@ -283,6 +285,8 @@ struct Ground<'a> {
     /// What stops a walker at each cell, once known.
     wall: Vec<Option<Stop>>,
     ford: Vec<bool>,
+    /// Water that has to be waded.
+    wade: Vec<bool>,
     /// A gully between rock walls: climbed straight, without switchbacks.
     gully: Vec<bool>,
     known: Option<&'a [u8]>,
@@ -314,6 +318,9 @@ impl<'a> Ground<'a> {
         // (a frozen stream is walked over like ground)
         let ford: Vec<bool> = (0..n * n)
             .map(|k| is_stream(cv.w[k]) && f64::from(now.ice[k]) < now.river_ice)
+            .collect();
+        let wade = (0..n * n)
+            .map(|k| ford[k] && now.fords[k].is_some_and(|f| f.state == State::Wade))
             .collect();
         let o = &r.often;
         let snow = now
@@ -403,6 +410,7 @@ impl<'a> Ground<'a> {
             n,
             wall,
             ford,
+            wade,
             gully,
             known,
             mean: [1.25, 1.5, 1.5 / base / 1000.0],
@@ -652,7 +660,7 @@ impl Search<'_> {
             };
             let climb = if up > 0.0 { r.often.up } else { r.often.down };
             let mut c = far * own + climb * up.abs() / CELL;
-            // very hard ground is avoided like steep ground; forest, scrub and fords are not
+            // very hard ground is avoided like steep ground; forest and scrub are not
             let w = g.weight(q);
             if w < r.often.avoid {
                 c /= w;
@@ -661,6 +669,12 @@ impl Search<'_> {
         } else {
             far * g.mean[0]
         };
+        // over ground they know, the walker keeps to a bank rather than wade (user, 24 Dec)
+        let wet = |m: usize| g.wade[m] && g.knows(m);
+        let mid = self.between(k, d).map(|m| m.is_some_and(wet));
+        if !wet(k) && (wet(q) || mid[0] && mid[1] || far > 1.5 && (mid[0] || mid[1])) {
+            cost += r.often.cross;
+        }
         if self.walked.contains(&q) {
             cost *= r.often.walked;
         }
@@ -1340,6 +1354,37 @@ mod tests {
         }
         let n = way(&cv, &r, None, &again).unwrap();
         assert!(n.stop.is_none() && n.plan != q.plan);
+    }
+
+    /// A river that bends across the way: along the bank over known ground, waded where nobody
+    /// knows of it, and where the player's point is on the other side.
+    #[test]
+    fn a_known_river_is_followed_on_its_bank_when_there_is_room() {
+        let (mut cv, r) = (land(|_, _| 500.0), rules());
+        // straight down the map, and one bend over the way
+        for j in 0..N {
+            let bend = (12.0 - (j as f64 - 100.0).abs()).max(0.0) as usize;
+            let last = (12.0 - (j as f64 - 99.0).abs()).max(0.0) as usize;
+            for i in 105 - bend.max(last)..=105 - bend.min(last) {
+                cv.w[j * N + i] = 1;
+            }
+        }
+        let go = |to: [f64; 2], known: Option<&[u8]>| {
+            let a = Ask {
+                at: [2.01, 0.41],
+                from: [2.01, 0.41],
+                ..ask(&[to])
+            };
+            let w = way(&cv, &r, known, &a).unwrap();
+            assert!(w.stop.is_none());
+            let aside = w.points.iter().map(|p| 2.01 - p.x).fold(0.0, f64::max);
+            (w.fords, aside > 0.12)
+        };
+        let seen: Vec<u8> = (0..N * N).map(|k| u8::from(k / N < 60)).collect();
+        assert_eq!(go([2.01, 3.61], None), (0, true));
+        assert_eq!(go([2.41, 3.61], None).0, 1);
+        // (what nobody has seen is not announced: the way goes through the bend)
+        assert_eq!(go([2.01, 3.61], Some(&seen)), (0, false));
     }
 
     /// Hills never seen are told about as they turn out to be, not as if they were flat.

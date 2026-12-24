@@ -679,6 +679,52 @@ mod tests {
         assert!(2 * left < near, "{near} edges, {left} from afar");
     }
 
+    /// The rivers reach the lakes and rivers they belong to (user, 24 Dec), and squares drawn
+    /// apart still join there.
+    #[test]
+    fn rivers_connect_and_their_sheets_join() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sandbox/testmap");
+        let cv = Cover::read(&dir, None).unwrap();
+        let o = Opts {
+            mpp: 1.0,
+            ground_symbols: true,
+            labels: false,
+            serial: false,
+            js: false,
+            paper: false,
+            unlit: true,
+            contours: false,
+            masses: false,
+            woods: false,
+            cliffs: false,
+        };
+        let (i0, j0) = (300, 400);
+        let on = |i: usize, j: usize| mapdraw::draw(&mut cv.crop(i, j, 50), 1.0, &o, None);
+        let ((a, px), (b, _)) = (on(i0, j0), on(i0 + 20, j0));
+        assert_eq!(px, 1000);
+        for y in 200..800 {
+            let (p, q) = ((y * px + 600) * 3, (y * px + 200) * 3);
+            assert_eq!(a[p..p + 600], b[q..q + 600], "row {y}");
+        }
+        // from the lake north-east of the start, all in blue, into the river that leaves it
+        let at = |x: f64, y: f64| {
+            let c = |v: f64, o: usize| ((v - o as f64) * 20.0) as usize;
+            c(y, j0) * px + c(x, i0)
+        };
+        let blue = |p: usize| i32::from(a[p * 3 + 2]) - i32::from(a[p * 3]) > 45;
+        let (mut seen, mut next) = (vec![false; px * px], vec![at(320.0, 424.0)]);
+        while let Some(p) = next.pop() {
+            if blue(p) && !std::mem::replace(&mut seen[p], true) {
+                next.extend([p - 1, p + 1, p - px, p + px].into_iter().filter(|&q| {
+                    let (x, y) = (q % px, q / px);
+                    x > 0 && y > 0 && x < px - 1 && y < px - 1
+                }));
+            }
+        }
+        let river = at(327.0, 426.0);
+        assert!((0..40).any(|d| seen[river - 20 * px + d * px]));
+    }
+
     /// Two sheets drawn apart show the same ground where they overlap, and the edge between
     /// two densities of a forest does not follow the 20 m cells.
     #[test]

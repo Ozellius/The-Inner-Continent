@@ -87,17 +87,20 @@ const num = (v: unknown, lo: number, hi: number) => {
 
 let detailRuns = 0;
 
-type PaperMeta = { stamp: string; px: number; sheets: { file: string; x: number; y: number }[] };
+type PaperMeta = { stamp: string; drawing?: string; px: number; sheets: { file: string; x: number; y: number }[] };
 const paperRuns = new Map<string, Promise<void>>();
 const bakeStamp = (bake: string): string => String((JSON.parse(fs.readFileSync(path.join(bake, "meta.json"), "utf-8")) as { stamp?: unknown }).stamp ?? "");
 
-/** The kept paper map of a world, if it was drawn from this bake. */
-function paperMeta(code: string, bake: string): PaperMeta | undefined {
+/** The version of the core's map drawing. */
+const drawStamp = async (): Promise<string> => (await run(worldgenExe(), ["draw-stamp"], {})).trim();
+
+/** The kept paper map of a world, if it was drawn from this bake by this version of the drawing. */
+async function paperMeta(code: string, bake: string): Promise<PaperMeta | undefined> {
   const f = path.join(SANDBOX, code, "paper.json");
   if (!fs.existsSync(f)) return undefined;
   try {
     const m = JSON.parse(fs.readFileSync(f, "utf-8")) as PaperMeta;
-    if (m.stamp !== bakeStamp(bake)) return undefined;
+    if (m.stamp !== bakeStamp(bake) || m.drawing !== (await drawStamp())) return undefined;
     return m.sheets.every((s) => fs.existsSync(path.join(SANDBOX, code, s.file))) ? m : undefined;
   } catch {
     return undefined;
@@ -119,7 +122,7 @@ async function drawPaper(code: string, km: number, bake: string): Promise<void> 
     sheets = [];
     for (let j = 0; j < cnt; j++) for (let i = 0; i < cnt; i++) sheets.push({ file: `paper_${i}_${j}.webp`, x: i * side, y: j * side });
   }
-  const meta: PaperMeta = { stamp: bakeStamp(bake), px, sheets };
+  const meta: PaperMeta = { stamp: bakeStamp(bake), drawing: await drawStamp(), px, sheets };
   fs.writeFileSync(path.join(dir, "paper.json"), JSON.stringify(meta));
 }
 
@@ -183,18 +186,18 @@ function registerSandbox(): void {
   });
   // the big paper map: the whole world at 20 m a pixel with the paper symbols, drawn by
   // `worldgen paper` the first time it is asked for (about 3 min for 100 km) and kept in the
-  // world's folder with the bake's stamp (a new bake draws it again); one drawing a world at a time
-  ipcMain.handle("sandbox:paperState", (_e, code: unknown) => {
+  // world's folder with the bake's stamp (a new bake or a new version of the drawing draws it again); one drawing a world at a time
+  ipcMain.handle("sandbox:paperState", async (_e, code: unknown) => {
     const w = knownWorld(code);
     const bake = bakeDir(w.code);
     if (!bake) return { ready: false, baked: false, km: w.km };
-    return { ready: paperMeta(w.code, bake) !== undefined, baked: true, km: w.km, drawing: paperRuns.has(w.code) };
+    return { ready: (await paperMeta(w.code, bake)) !== undefined, baked: true, km: w.km, drawing: paperRuns.has(w.code) };
   });
   ipcMain.handle("sandbox:paper", async (_e, code: unknown) => {
     const w = knownWorld(code);
     const bake = bakeDir(w.code);
     if (!bake) throw new Error("this world has no bake yet");
-    let meta = paperMeta(w.code, bake);
+    let meta = await paperMeta(w.code, bake);
     if (!meta) {
       let p = paperRuns.get(w.code);
       if (!p) {
@@ -202,7 +205,7 @@ function registerSandbox(): void {
         paperRuns.set(w.code, p);
       }
       await p;
-      meta = paperMeta(w.code, bake);
+      meta = await paperMeta(w.code, bake);
       if (!meta) throw new Error("the paper map was not written");
     }
     const dir = path.join(SANDBOX, w.code);
@@ -385,6 +388,8 @@ async function checkMove(win: BrowserWindow): Promise<number> {
     }
     return false;
   };
+  // the game has worked out the way it was last asked for (a busy computer takes longer)
+  const settled = () => until("document.querySelector('.gui-route').ariaBusy !== 'true'", 20);
   const key = async (keyCode: string) => {
     win.webContents.sendInputEvent({ type: "keyDown", keyCode });
     if (keyCode.length === 1) win.webContents.sendInputEvent({ type: "char", keyCode });
@@ -398,6 +403,7 @@ async function checkMove(win: BrowserWindow): Promise<number> {
     win.webContents.sendInputEvent({ type: "mouseDown", ...p });
     win.webContents.sendInputEvent({ type: "mouseUp", ...p });
     await pause(700);
+    await settled();
   };
   const press = (sel: string) => js(`document.querySelector(${JSON.stringify(sel)}).click()`);
   const fact = async (name: string) => String(await js(`[...document.querySelectorAll('.route-facts > div')].find((d) => d.firstChild.textContent === '${name}')?.lastChild.textContent ?? ''`));
@@ -422,6 +428,7 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   check("a second click goes on from it", two !== "" && two !== one, `${one}, then ${two}`);
   await key("Escape");
   await pause(500);
+  await settled();
   check("Esc takes the last point back", (await fact("time")) === one);
   await click(40, 60, true);
   check("Shift and a click say what is there, and add no point", (await js(card)) === true && (await fact("time")) === one);
@@ -453,6 +460,7 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   await pause(500);
   await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [77.13, 85.85] }))");
   await pause(700);
+  await settled();
   check("a cliff in the way is told before the walk", /cliff/.test(await note()), await note());
   await key("Enter");
   check("the walk ends at the cliff", (await until(`!(${walking})`, 25)) && /cliff/.test(await note()));
@@ -466,6 +474,7 @@ async function checkMove(win: BrowserWindow): Promise<number> {
       for (const [e, v] of [[d, ${day}], [h, ${h}]]) { e.value = v; e.dispatchEvent(new Event('input')); }
       document.querySelector('[data-weather=${weather}]').click(); })()`);
     await pause(1500);
+    await settled();
     const m = /(?:(\d+) h )?(\d+)/.exec(await fact("time"));
     return { min: 60 * Number(m?.[1] ?? 0) + Number(m?.[2] ?? 0), fords: await fact("fords"), note: await note() };
   };

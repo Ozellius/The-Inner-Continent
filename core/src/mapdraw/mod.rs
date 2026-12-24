@@ -14,9 +14,13 @@
     clippy::needless_range_loop
 )]
 
+/// Stamp of the code that draws (core/build.rs): a map kept on disk is drawn again when it changes.
+pub const STAMP: &str = env!("DRAW_STAMP");
+
 pub mod cells;
 mod draw;
 pub mod input;
+mod join;
 pub mod js;
 mod marks;
 pub mod season;

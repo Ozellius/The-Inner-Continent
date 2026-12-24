@@ -216,6 +216,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
       return;
     }
     busy = true;
+    box.ariaBusy = "true";
     void (async () => {
       try {
         do {
@@ -228,6 +229,7 @@ export function walker(rules: Record<string, number>, host: WalkHost): Walker {
         said = e instanceof Error ? e.message : String(e);
       } finally {
         busy = false;
+        box.ariaBusy = "false";
         show();
         host.redraw();
       }

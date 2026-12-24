@@ -95,6 +95,11 @@
   "meaning": "Metres of easy walking that a crossing costs at the limit, besides its width; a quarter of it when easy."
  },
  {
+  "id": "cross_cost",
+  "value": 1000,
+  "meaning": "Metres of easy walking a crossing counts for when the walker looks for a way over ground they know: they keep to the bank where the corridor leaves room (decided)."
+ },
+ {
   "id": "ford_effort",
   "value": 1.5,
   "meaning": "Effort of a metre in the water, against dry ground (decided)."

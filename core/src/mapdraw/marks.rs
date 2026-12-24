@@ -1504,11 +1504,7 @@ impl D<'_> {
             vec![0f32; pn * pn],
             vec![0f32; pn * pn],
         );
-        for rv0 in &cv.rivers {
-            if rv0.is_empty() {
-                continue;
-            }
-            let rv = smooth_line(rv0);
+        for rv in self.river_lines(smooth_line) {
             let mut run = 0.0;
             for s in 1..rv.len() {
                 let [ax, ay, aw, dry] = rv[s - 1];

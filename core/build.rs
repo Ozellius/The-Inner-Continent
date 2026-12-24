@@ -1,5 +1,6 @@
 //! Build script: a stamp of the world generator's code and world data (`TERRAIN_STAMP`), so a
-//! world kept on disk by `worldgen::cache` is used only by the code that made it.
+//! world kept on disk by `worldgen::cache` is used only by the code that made it; and one of the
+//! map drawing (`DRAW_STAMP`), so a kept paper map is drawn again when the drawing changes.
 
 use std::path::{Path, PathBuf};
 
@@ -19,13 +20,19 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dirs = [
+    let terrain = [
         root.join("src/worldgen"),
         root.join("../data/game/world"),
         root.join("../data/source/world"),
     ];
+    println!("cargo:rustc-env=TERRAIN_STAMP={:016x}", stamp(&terrain));
+    let drawing = [root.join("src/mapdraw")];
+    println!("cargo:rustc-env=DRAW_STAMP={:016x}", stamp(&drawing));
+}
+
+fn stamp(dirs: &[PathBuf]) -> u64 {
     let mut all = Vec::new();
-    for d in &dirs {
+    for d in dirs {
         println!("cargo:rerun-if-changed={}", d.display());
         files(d, &mut all);
     }
@@ -40,5 +47,5 @@ fn main() {
             h = h.wrapping_mul(0x0100_0000_01b3);
         }
     }
-    println!("cargo:rustc-env=TERRAIN_STAMP={h:016x}");
+    h
 }

@@ -974,6 +974,11 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd] if cmd == "draw-stamp" => {
+            // the version of the map drawing (the shell draws a kept paper map again when it changes)
+            println!("{}", game_core::mapdraw::STAMP);
+            ExitCode::SUCCESS
+        }
         [cmd, dir, out, rest @ ..] if cmd == "draw" => {
             // the 1 m/px map of a square written by `tiles` or `tiles-batch` (core/src/mapdraw):
             // --index=<land index json> --mpp=<m per px, 1> --day=<day, 196, or none> --labels
