@@ -19,7 +19,7 @@ export function dateOf(day: number): string {
 }
 
 /** Early, mid or late in its season (SE1). */
-function seasonOf(day: number): string {
+export function seasonOf(day: number): string {
   const from = [["spring", 60], ["summer", 152], ["autumn", 244], ["winter", 335]] as const;
   const s = from.filter(([, d]) => day >= d).pop() ?? from[3];
   const into = (day - s[1] + 365) % 365;
@@ -31,7 +31,7 @@ export const clock = (h: number) => {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
 
-const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(m < 9950 ? 1 : 0).replace(/\.0$/, "")} km` : `${m >= 100 ? Math.round(m / 10) * 10 : Math.round(m)} m`);
+export const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(m < 9950 ? 1 : 0).replace(/\.0$/, "")} km` : `${m >= 100 ? Math.round(m / 10) * 10 : Math.round(m)} m`);
 
 /** The row of a day table at an hour, its numbers read between two steps. */
 export function rowAt(d: TestDay, hour: number): TestDay["rows"][number] {

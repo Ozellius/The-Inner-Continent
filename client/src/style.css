@@ -455,6 +455,7 @@ button {
   font-size: 12px;
 }
 .sb-body {
+  grid-row: 2;
   position: relative;
   min-height: 0;
 }
@@ -1307,69 +1308,66 @@ button {
   margin: 0;
 }
 .test-btns {
-  position: absolute;
-  right: 0.8rem;
-  top: 0.8rem;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+  margin-top: 0.4rem;
 }
-.gridded .test-btns {
-  top: 1.9rem;
+.test-where {
+  min-height: 2.9em;
+  margin-top: 0.4rem;
+  color: var(--dim);
+}
+/* the sandbox's column and tabs folded away: the game's screen alone */
+.test-fold {
+  position: absolute;
+  left: 242px;
+  top: 0;
+  pointer-events: auto;
+}
+.test-box.folded {
+  grid-template-columns: 1fr;
+  padding: 5px;
+}
+.test-box.folded > .side,
+.sb-shell:has(.test-box.folded:not([hidden])) > .sb-tabs {
+  display: none;
 }
 /* the compass, the sun and the wind around it */
-.test-compass {
-  position: absolute;
-  left: 0.8rem;
-  top: 0.8rem;
-  min-width: 9.4rem;
-  padding: 0.3rem 0.5rem;
-  font-size: 12px;
-  text-align: center;
-  pointer-events: none;
-}
-.gridded .test-compass {
-  left: 2.7rem;
-  top: 1.9rem;
-}
-.test-compass svg {
-  display: block;
-  width: 7.5rem;
-  margin: 0 auto;
-}
-.test-compass circle,
-.test-compass path {
+.compass circle,
+.compass path {
   fill: none;
   stroke: var(--dim);
-  stroke-width: 1.5;
+  stroke-width: 2;
 }
-.test-compass .needle {
+.compass .needle {
   fill: var(--harm);
   stroke: none;
 }
-.test-compass .sun circle {
+.compass .sun circle {
   fill: var(--text);
   stroke: none;
 }
-.test-compass .sun path {
+.compass .sun path {
   stroke: var(--text);
-  stroke-width: 2;
+  stroke-width: 2.5;
 }
-.test-compass .sun > path {
-  stroke-width: 3;
+.compass .sun > path {
+  stroke-width: 3.5;
 }
-.test-compass .hidden-sun circle {
+.compass .hidden-sun circle {
   fill: none;
   stroke: var(--dim);
-  stroke-width: 1.5;
+  stroke-width: 2;
 }
-.test-compass .hidden-sun path {
+.compass .hidden-sun path {
   stroke: var(--dim);
 }
-.test-compass .wind path {
+.compass .wind path {
   stroke: var(--harm);
-  stroke-width: 3;
+  stroke-width: 3.5;
 }
-.test-compass .wind.sheltered path {
+.compass .wind.sheltered path {
   stroke: var(--help);
 }
 /* the debug layer: what is under the pointer */
@@ -1388,11 +1386,10 @@ button {
   margin-bottom: 0.4rem;
 }
 .paper-wait.corner {
-  left: 11rem;
-  top: 0.8rem;
+  top: 4.6rem;
   width: auto;
   padding: 0.25rem 0.5rem;
-  transform: none;
+  transform: translateX(-50%);
   font-size: 12px;
 }
 .test-box .code-small {
@@ -1517,4 +1514,290 @@ button {
 /* the marks stand out of the night's dark ground */
 .test-port .night {
   filter: brightness(2.1) saturate(0.85);
+}
+
+/* the game's interface over a map (gameui.ts): the boxes keep to the edges, the map between them
+   stays free and takes the pointer */
+.gui {
+  --keys: 84px; /* the height of the boxes along the bottom */
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 1.32;
+  user-select: none;
+}
+.gridded .gui {
+  inset: 24px 0 0 28px;
+}
+.gui .box {
+  position: absolute;
+  pointer-events: auto;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 35%);
+}
+.gui .well {
+  padding: 4px 8px;
+}
+.gui-title {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin-bottom: 3px;
+}
+.gui-title .tape {
+  margin: -8px auto 0 -3px;
+}
+.gui-left {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 238px;
+}
+.gui-left > .box {
+  position: relative;
+}
+.gui-legend {
+  width: max-content;
+  margin-top: 4px;
+  padding: 2px;
+}
+.gui-env .well {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  gap: 2px 10px;
+  align-items: center;
+}
+.gui-env .compass {
+  display: block;
+  width: 108px;
+  height: 108px;
+  margin: -4px 0;
+}
+.gui-hour {
+  font-size: 19px;
+  line-height: 1.15;
+}
+.gui-now .count {
+  margin: 0;
+}
+.gui-rows {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 1px 10px;
+  margin: 0;
+}
+.gui-rows dt {
+  color: var(--dim);
+}
+.gui-rows dd {
+  margin: 0;
+}
+.gui-scale {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 3px;
+}
+.gui-scale i {
+  height: 6px;
+  border: solid;
+  border-width: 0 1.5px 1.5px;
+}
+.gui .gui-status {
+  left: 50%;
+  top: 0;
+  display: flex;
+  gap: 4px;
+  padding: 0 3px 3px;
+  transform: translateX(-50%);
+}
+.gui-type {
+  display: block;
+  padding-left: 5px;
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 0.07em;
+  color: #a9b09c;
+}
+.gui .gui-group .well {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 26px;
+  padding: 2px 5px;
+  background: #0b0e0d;
+  white-space: nowrap;
+}
+/* (the colours of the statuses never change with the interface's) */
+.gui-badge {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 0 4px;
+  color: var(--level);
+}
+.gui-badge small {
+  font-size: 9px;
+  letter-spacing: -1px;
+}
+.lv-strong { --level: #3fe3b0; }
+.lv-help { --level: #9ad455; }
+.lv-info { --level: #a9c6d6; }
+.lv-watch { --level: #fff36b; }
+.lv-hinder { --level: #ffab2e; }
+.lv-harm { --level: #ff6a3a; }
+.lv-crit { --level: #ff2f55; }
+.gui-badge.lv-crit {
+  color: #16040a;
+  background: var(--level);
+  border-radius: 2px;
+}
+.gui .gui-cond {
+  right: 0;
+  top: 0;
+  width: 238px;
+}
+.gui-need {
+  display: grid;
+  grid-template-columns: 73px 1fr 18px;
+  gap: 8px;
+  align-items: center;
+  height: 20px;
+}
+.gui-value {
+  text-align: right;
+  color: var(--dim);
+}
+.gui-rule {
+  height: 13px;
+  border: solid var(--dim);
+  border-width: 0 1px 1px 0;
+  background:
+    repeating-linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 10%) 0 100% / 100% 4px no-repeat,
+    linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 50%, var(--dim) 50% calc(50% + 1px), transparent calc(50% + 1px)) 0 100% / 100% 7px no-repeat;
+}
+.gui svg {
+  flex: none;
+}
+.gui-btn svg,
+.gui-badge svg,
+.gui-fold svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gui-btn {
+  position: relative;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 2px 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.gui-btn[aria-disabled="true"] {
+  cursor: default;
+}
+.gui-btn[aria-disabled="true"] > * {
+  opacity: 0.45;
+}
+.gui-btn[aria-disabled="true"]:hover {
+  filter: none;
+}
+.gui-btn[aria-disabled="true"]:active {
+  border-image-source: var(--key-up);
+  color: var(--key-ink);
+}
+.gui .gui-act {
+  left: 50%;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 82px);
+  gap: 4px;
+  height: var(--keys);
+  transform: translateX(-50%);
+}
+.gui-act .gui-btn {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.gui-act .gui-btn svg {
+  width: 23px;
+  height: 23px;
+}
+.gui .gui-btns {
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 4px;
+  width: 494px;
+  height: var(--keys);
+}
+.gui .gui-seen {
+  left: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: 494px;
+  height: 138px;
+}
+.gui .gui-seen.folded {
+  height: var(--keys);
+}
+.gui-seen .well {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.gui-fold {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  color: var(--key-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.gui-seen.folded .gui-fold svg {
+  transform: rotate(180deg);
+}
+/* less room: the ten keys lose their icons, then both side boxes go over the actions, then
+   Observations goes over the ten keys and Legend beside Surroundings */
+@container (max-width: 1440px) {
+  .gui .gui-seen,
+  .gui .gui-btns {
+    width: 384px;
+  }
+  .gui-btns .gui-btn {
+    justify-content: center;
+  }
+  .gui-btns .gui-btn svg {
+    display: none;
+  }
+}
+@container (max-width: 1215px) {
+  .gui .gui-seen,
+  .gui .gui-btns {
+    bottom: calc(var(--keys) + 5px);
+  }
+}
+@container (max-width: 780px) {
+  .gui .gui-seen {
+    bottom: calc(2 * var(--keys) + 10px);
+    height: var(--keys);
+  }
+  .gui .gui-legend {
+    position: absolute;
+    left: 242px;
+    top: 54px;
+  }
 }

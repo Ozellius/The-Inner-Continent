@@ -766,7 +766,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
 
   // the tabs
   let tab: "lib" | "test" | "gen" = "lib";
-  const test = showTestMap(testBox);
+  const test = showTestMap(testBox, () => openSettings(root));
   const gen = showGenerate(
     genBox,
     {

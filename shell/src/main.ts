@@ -359,12 +359,88 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   return bad ? 1 : 0;
 }
 
+// --shot-test-ui (with --shot-test): the game's interface over the test map at several window
+// sizes: no box may cover another nor leave the map, and its keys must do what they say.
+async function checkGameUi(win: BrowserWindow): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${ok ? "" : ` ${more}`}`);
+  };
+  const key = async (k: string) => {
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}' }))`);
+    await pause();
+  };
+  const press = async (label: string) => {
+    await js(`document.querySelector('[data-button="${label}"]').click()`);
+    await pause();
+  };
+  const faults = `(() => {
+    const r = (e) => e.getBoundingClientRect(), m = r(document.querySelector('.test-map')), out = [];
+    const all = [...document.querySelectorAll('.gui .box, .test-fold')].filter((e) => !e.hidden);
+    for (const [i, e] of all.entries()) {
+      const a = r(e);
+      if (a.left < m.left - 1 || a.top < m.top - 1 || a.right > m.right + 1 || a.bottom > m.bottom + 1) out.push(e.className + ' leaves the map');
+      for (const o of all.slice(i + 1)) {
+        const b = r(o);
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(e.className + ' covers ' + o.className);
+      }
+    }
+    for (const e of document.querySelectorAll('.gui .key-btn, .gui .gui-rows dd')) if (e.scrollWidth > e.clientWidth + 1) out.push(e.textContent + ' is cut');
+    return out.join('; ');
+  })()`;
+  for (const [w, h, size] of [[1920, 1080, 1], [1600, 900, 1], [1366, 768, 1], [1280, 800, 1], [1920, 1080, 1.3], [1280, 800, 1.3]] as const) {
+    win.setContentSize(w, h);
+    win.webContents.setZoomFactor(size);
+    for (const folded of [false, true]) {
+      await pause(500);
+      const f = String(await js(faults));
+      check(`${w} x ${h}, size ${Math.round(size * 100)} %, column ${folded ? "folded" : "open"}`, f === "", f);
+      await key("x");
+    }
+  }
+  win.webContents.setZoomFactor(1);
+  await pause();
+  const place = () => js("document.querySelector('.test-port .paper-layer').style.transform");
+  const bar = () => js("document.querySelector('.gui-scale').textContent + document.querySelector('.gui-scale i').style.width");
+  const folded = () => js("document.querySelector('.test-box').classList.contains('folded')");
+  await key("f");
+  const [p0, b0] = [await place(), await bar()];
+  await press("Centre");
+  check("Centre moves the map to the explorer", (await place()) !== p0);
+  const b1 = await bar();
+  await press("Zoom");
+  const b2 = await bar();
+  check("Zoom comes closer", b2 !== b1 && b1 !== b0);
+  await js("document.querySelector('[data-button=Zoom]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
+  await pause();
+  check("a right click on Zoom goes back", (await bar()) === b1);
+  const p1 = await place();
+  const later = Number(await js("(() => { const l = [...document.querySelectorAll('.gui [aria-disabled=true]')]; l.forEach((b) => b.click()); return l.filter((b) => /^Comes with M/.test(b.title)).length; })()"));
+  await pause();
+  check("the greyed buttons do nothing and say when they come", later === 13 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
+  await key("x");
+  check("X folds the column and the tabs", (await folded()) === true && (await js("document.querySelector('.sb-tabs').offsetHeight + document.querySelector('.test-box > .side').offsetHeight")) === 0);
+  await key("Escape");
+  check("Escape brings them back", (await folded()) === false && Number(await js("document.querySelector('.sb-tabs').offsetHeight")) > 0);
+  await press("Settings");
+  check("Settings opens the settings", (await js("document.querySelector('.settings') !== null")) === true);
+  await key("Escape");
+  console.log(bad ? `game interface check: FAILED, ${bad}` : "game interface check: all passed");
+  return bad ? 1 : 0;
+}
+
 async function takeShot(win: BrowserWindow, file: string): Promise<void> {
   const js = (s: string) => win.webContents.executeJavaScript(s).catch(() => undefined);
   const wait = async (test: string) => {
     for (let i = 0; i < 240 && !(await js(test)); i++) await new Promise((r) => setTimeout(r, 250));
   };
   await wait("window.gameStatus === 'ready'");
+  // --shot-size=1600x900: the size of the page
+  const size = argValue("shot-size")?.split("x").map(Number);
+  if (size) win.setContentSize(size[0], size[1]);
   if (process.argv.includes("--shot-settings-check")) {
     app.exit(await checkSettings(win));
     return;
@@ -409,6 +485,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         }
       };
       await drawn("!== ''");
+      if (process.argv.includes("--shot-test-ui")) {
+        app.exit(await checkGameUi(win));
+        return;
+      }
       for (const key of argValue("shot-test") ?? "") {
         await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
         await new Promise((r) => setTimeout(r, 400));

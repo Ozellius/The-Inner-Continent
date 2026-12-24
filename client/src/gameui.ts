@@ -1,0 +1,231 @@
+// The game's own interface over a map (look and placement of 23 Dec, TRANSMISSION 496 to 499):
+// Surroundings with Legend under it, the statuses, Condition, Observations, the actions and the
+// ten buttons. First shown in the sandbox's Test map tab, with the values the core already gives;
+// a button with nothing behind it yet is greyed and says which milestone brings it, a gauge
+// without a value stays empty.
+import type { TestDay, TestState } from "./api";
+import { compass, pointOf } from "./compass";
+import { clock, dateOf, metres, rowAt, seasonOf } from "./live";
+import { tape } from "./look";
+import { el } from "./places";
+
+/** The line icons of the buttons and statuses (24 by 24). */
+const ICONS: Record<string, string> = {
+  Move: "M4 20L20 4M11 4h9v9",
+  Observe: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9v6M9 12h6",
+  Actions: "M4 6h16M4 12h16M4 18h10",
+  Note: "M4 20l4-1 11-11-3-3L5 16zM14 6l3 3",
+  Map: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14",
+  Stats: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6",
+  Rig: "M2 6h14l5 5v5H2zM6 20a2 2 0 1 0 0-4M16 20a2 2 0 1 0 0-4",
+  Wear: "M8 3l4 3 4-3 5 4-2 5h-2v9H7v-9H5L3 7z",
+  Hands: "M14 3l7 7-3 3-7-7zM11 6L3 21",
+  Bags: "M6 8h12l-1 12H7zM9 8V5h6v3",
+  Book: "M4 5h7v15H4zM13 5h7v15h-7z",
+  Log: "M5 5h14M5 10h14M5 15h9M5 20h6",
+  Settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
+  Centre: "M12 2v6M12 16v6M2 12h6M16 12h6",
+  Zoom: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5M8 11h6M11 8v6",
+  Legend: "M4 5h4v4H4zM11 7h9M4 15h4v4H4zM11 17h9",
+  Sheltered: "M3 20L12 4l9 16zM12 4v16",
+  Exposed: "M3 8h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 18h7",
+  fold: "M5 9l7 7 7-7",
+};
+const icon = (name: string): SVGSVGElement => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  s.innerHTML = `<path d="${ICONS[name]}"/>`;
+  return s;
+};
+
+/** The scale shared by statuses and needs (design, 23 Dec): a class for the colour, and marks so
+ * that the colour is never the only sign. */
+const LEVELS = {
+  strong: { marks: "▲▲", means: "helps a lot" },
+  help: { marks: "▲", means: "helps" },
+  info: { marks: "■", means: "neutral" },
+  watch: { marks: "▼", means: "to watch" },
+  hinder: { marks: "▼▼", means: "hinders" },
+  harm: { marks: "▼▼▼", means: "harms" },
+  crit: { marks: "▼▼▼▼", means: "critical" },
+} as const;
+interface Status {
+  name: string;
+  level: keyof typeof LEVELS;
+}
+
+/** The needs (GS1); their values come with the body. */
+const NEEDS = ["Energy", "Water", "Warmth", "Exertion", "Exhaustion", "Mind"];
+
+interface Button {
+  label: string;
+  /** What it does and its key, shown on hover. */
+  title?: string;
+  run?: () => void;
+  /** The milestone that brings it. */
+  later?: string;
+}
+
+export interface GameUi {
+  readonly box: HTMLElement;
+  /** The moment and the place, with the day table where the explorer stands. */
+  show(s: TestState, d: TestDay, weather: string): void;
+  /** The scale bar. */
+  scale(px: number, text: string): void;
+}
+
+export function gameUi(act: { settings(): void; centre(): void; zoom(closer: boolean): void }): GameUi {
+  const box = el("div", "gui");
+  const button = (b: Button): HTMLButtonElement => {
+    const e = el("button", "key-btn gui-btn");
+    e.type = "button";
+    e.dataset.button = b.label;
+    e.append(icon(b.label), el("span", undefined, b.label));
+    if (b.later) {
+      e.setAttribute("aria-disabled", "true");
+      e.title = `Comes with ${b.later}`;
+    } else {
+      if (b.title) e.title = b.title;
+      e.addEventListener("click", () => b.run?.());
+    }
+    return e;
+  };
+  const panel = (cls: string, title?: string): HTMLElement => {
+    const p = el("section", `box gui-${cls}`);
+    if (title) {
+      const head = el("div", "gui-title");
+      head.append(tape(title));
+      p.append(head);
+    }
+    box.append(p);
+    return p;
+  };
+
+  // Surroundings, with Legend under it
+  const left = el("div", "gui-left");
+  box.append(left);
+  const env = panel("env", "Surroundings");
+  const envWell = el("div", "well");
+  const rose = compass();
+  const now = el("div", "gui-now");
+  const hour = el("div", "gui-hour");
+  const date = el("div");
+  const season = el("div");
+  const air = el("div");
+  air.title = "The mean of the day; the temperature of the hour comes with the weather (M5)";
+  now.append(hour, date, season, air);
+  const rows = el("dl", "gui-rows");
+  const line = (name: string): HTMLElement => {
+    const v = el("dd");
+    rows.append(el("dt", undefined, name), v);
+    return v;
+  };
+  const [weather, wind, sun, sight, sounds] = ["Weather", "Wind", "Sun", "Sight", "Sounds"].map(line);
+  wind.title = "The world's prevailing wind; its force and its changes come with the weather (M5)";
+  sight.title = "How far the detail of the map is made out";
+  sounds.textContent = "–";
+  sounds.title = "Comes with M5";
+  const scale = el("div", "gui-scale");
+  const bar = el("i");
+  const barText = el("span");
+  scale.append(bar, barText);
+  envWell.append(rose.dial, now, rows, scale);
+  env.append(envWell);
+  const legend = el("section", "box gui-legend");
+  legend.append(button({ label: "Legend", later: "M3" }));
+  left.append(env, legend);
+
+  // the statuses by type; a type with none is not shown
+  const statuses = panel("status");
+  const showStatuses = (groups: [string, Status[]][]) => {
+    const shown = groups.filter(([, list]) => list.length);
+    statuses.hidden = !shown.length;
+    statuses.replaceChildren(
+      ...shown.map(([name, list]) => {
+        const g = el("div", "gui-group");
+        const well = el("div", "well");
+        for (const s of list) {
+          const l = LEVELS[s.level];
+          const b = el("span", `gui-badge lv-${s.level}`);
+          b.title = `${s.name}: ${l.means}`;
+          b.append(icon(s.name), el("span", undefined, s.name), el("small", undefined, l.marks));
+          well.append(b);
+        }
+        g.append(el("span", "gui-type", name), well);
+        return g;
+      }),
+    );
+  };
+  showStatuses([]);
+
+  const cond = panel("cond", "Condition");
+  const needs = el("div", "well");
+  needs.title = "The body comes with M4";
+  for (const n of NEEDS) {
+    const q = el("div", "gui-need");
+    q.append(el("span", undefined, n), el("div", "gui-rule"), el("span", "gui-value", "–"));
+    needs.append(q);
+  }
+  cond.append(needs);
+
+  // what Look and Observe said, the newest first: nothing speaks yet
+  const seen = panel("seen", "Observations");
+  const fold = el("button", "gui-fold");
+  fold.type = "button";
+  fold.append(icon("fold"));
+  const setFold = (on: boolean) => {
+    seen.classList.toggle("folded", on);
+    fold.setAttribute("aria-expanded", String(!on));
+    fold.setAttribute("aria-label", on ? "Unfold the observations" : "Fold the observations");
+  };
+  fold.addEventListener("click", () => setFold(!seen.classList.contains("folded")));
+  setFold(false);
+  seen.querySelector(".gui-title")?.append(fold);
+  const lines = el("div", "well");
+  lines.append(el("span", "count", "none yet"));
+  lines.title = "Look and Observe come with M3";
+  seen.append(lines);
+
+  const keys = (cls: string, list: Button[]) => panel(cls).append(...list.map(button));
+  keys(
+    "act",
+    ["Move", "Observe", "Actions", "Note", "Map"].map((label) => ({ label, later: "M3" })),
+  );
+  keys("btns", [
+    ...["Stats", "Rig", "Wear", "Hands", "Bags"].map((label) => ({ label, later: "M4" })),
+    { label: "Book", later: "M7" },
+    { label: "Log", later: "M3" },
+    { label: "Settings", title: "Settings (S)", run: act.settings },
+    { label: "Centre", title: "The explorer in the middle of the map (C)", run: act.centre },
+    { label: "Zoom", title: "Closer (+); with a right click, farther (-)", run: () => act.zoom(true) },
+  ]);
+  box.querySelector("[data-button='Zoom']")?.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    act.zoom(false);
+  });
+
+  return {
+    box,
+    show(s, d, name) {
+      const r = rowAt(d, s.hour);
+      rose.show(d, s.hour);
+      hour.textContent = clock(s.hour);
+      date.textContent = dateOf(s.day);
+      season.textContent = seasonOf(s.day);
+      air.replaceChildren(`${Math.round(d.air_c)} °C `, el("span", "count", "mean"));
+      weather.textContent = name;
+      wind.textContent = `${pointOf(d.wind_from)}, ${d.sheltered ? "sheltered" : "exposed"}`;
+      const up = r[0] > 0;
+      sun.textContent = up ? `${pointOf(r[1])}, ${Math.round(r[0])}° up` : "down";
+      sun.title = up && !d.shadows ? "Behind the clouds: no shadows" : "";
+      sight.textContent = `${r[7].split(/[,:]/)[0]}, ${metres(r[5])}`;
+      const at: Status = d.sheltered ? { name: "Sheltered", level: "help" } : { name: "Exposed", level: "harm" };
+      showStatuses([["Environment", [at]]]);
+    },
+    scale(px, text) {
+      bar.style.width = `${px}px`;
+      barText.textContent = text;
+    },
+  };
+}

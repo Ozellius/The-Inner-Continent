@@ -4,10 +4,11 @@
 // year); the graphics card lays snow, ice and light over it (skymap.ts), moved by the live panel
 // (live.ts); the marks, the grid and the explorer's cross are drawn here. Drag to pan, the wheel
 // or + and - to zoom, F for the whole map, C to centre on the explorer, R for the grid, N to
-// play the day, V for what the explorer has seen, D for the debug layer.
+// play the day, V for what the explorer has seen, D for the debug layer. Over the map lies the
+// game's own interface (gameui.ts); X folds the sandbox's column and tabs away to see it alone.
 import { api, type Place, type TestDay, type TestMap, type TestState } from "./api";
-import { compass } from "./compass";
 import { cellAt, type DebugData, frameTimes, hover, rowsBox, rowsOf, textsBox, textsOf } from "./debug";
+import { gameUi } from "./gameui";
 import { drawGrid, gridRef } from "./grid";
 import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
@@ -43,7 +44,7 @@ export interface TestView {
 /** The look round follows a moving light at most once in so many ms. */
 const LOOK_MS = 140;
 
-export function showTestMap(host: HTMLElement): TestView {
+export function showTestMap(host: HTMLElement, openSettings: () => void): TestView {
   const side = el("aside", "side");
   const about = el("div", "about");
   const card = el("div", "card");
@@ -56,7 +57,10 @@ export function showTestMap(host: HTMLElement): TestView {
     side.append(b);
     return b;
   };
-  boxed("Test map", about);
+  const tools = el("div", "test-btns");
+  const where = el("div", "test-where");
+  const aboutBox = boxed("Test map", about);
+  aboutBox.querySelector(".well")?.append(where, tools);
   const liveWell = el("div");
   boxed("Live", liveWell);
   const cardBox = boxed("Place", card);
@@ -69,11 +73,6 @@ export function showTestMap(host: HTMLElement): TestView {
   const grid = el("canvas", "paper-grid");
   grid.hidden = true;
   port.append(layer, marks, grid);
-  const scale = el("div", "well paper-scale");
-  const bar = el("div", "paper-bar");
-  const barText = el("span");
-  scale.append(bar, barText);
-  const where = el("div", "well paper-where");
   const wait = el("div", "well paper-wait");
   const btn = (key: string, text: string, run: () => void) => {
     const b = el("button", "small");
@@ -83,13 +82,28 @@ export function showTestMap(host: HTMLElement): TestView {
     return b;
   };
   const gridBtn = btn("R", "Grid", () => setGrid(grid.hidden !== false));
-  const btns = el("div", "test-btns");
   const debugBtn = btn("D", "Debug", () => setDebug(!probe.on));
   debugBtn.setAttribute("aria-pressed", "false");
-  btns.append(btn("C", "Explorer", () => centre()), gridBtn, btn("F", "Whole map", () => fit()), debugBtn);
+  tools.append(gridBtn, btn("F", "Whole map", () => fit()), debugBtn);
   const box = el("div", "test-map");
-  const rose = compass();
-  rose.box.hidden = true;
+  const gui = gameUi({ settings: openSettings, centre: () => centre(), zoom: (closer) => zoomMiddle(closer) });
+  // the sandbox's own parts fold away, by X or by the small key beside Surroundings
+  const foldBtn = el("button", "small test-fold");
+  foldBtn.type = "button";
+  const setFold = (yes: boolean) => {
+    const before = area();
+    host.classList.toggle("folded", yes);
+    foldBtn.replaceChildren(el("span", "key", "X"), yes ? " ▸" : " ◂");
+    foldBtn.title = yes ? "Show the sandbox's column" : "Fold the sandbox's column away";
+    foldBtn.setAttribute("aria-label", foldBtn.title);
+    if (!map) return;
+    // what was in the middle stays there
+    const after = area();
+    ox += (before.width - after.width) / 2 / zoom;
+    oy += (before.height - after.height) / 2 / zoom;
+    apply();
+  };
+  foldBtn.addEventListener("click", () => setFold(!host.classList.contains("folded")));
   let debugData: DebugData | null = null;
   const probe = hover(() => debugData);
   port.append(probe.box);
@@ -98,7 +112,8 @@ export function showTestMap(host: HTMLElement): TestView {
     debugBtn.setAttribute("aria-pressed", String(yes));
     if (!yes) probe.hide();
   };
-  box.append(port, scale, where, rose.box, wait, btns);
+  gui.box.append(foldBtn);
+  box.append(port, gui.box, wait);
   host.append(side, box);
 
   let map: TestMap | null = null;
@@ -292,9 +307,8 @@ export function showTestMap(host: HTMLElement): TestView {
     layer.style.transform = `scale(${zoom / FULL}) translate(${-ox * FULL}px, ${-oy * FULL}px)`;
     sky?.view(ox, oy, zoom, zoom >= SHEETS_FROM);
     let L = 0.05;
-    for (const c of [0.05, 0.1, 0.2, 0.5, 1, 2, 5]) if (c * zoom <= 160) L = c;
-    bar.style.width = `${L * zoom}px`;
-    barText.textContent = L >= 1 ? `${L} km` : `${Math.round(L * 1000)} m`;
+    for (const c of [0.05, 0.1, 0.2, 0.5, 1, 2, 5]) if (c * zoom <= 150) L = c;
+    gui.scale(L * zoom, L >= 1 ? `${L} km` : `${Math.round(L * 1000)} m`);
     if (!grid.hidden) drawGrid(grid, map.state.world_km, map.state.x0 + ox, map.state.y0 + oy, zoom);
     drawMarks();
     showSheets();
@@ -333,6 +347,11 @@ export function showTestMap(host: HTMLElement): TestView {
     zoom = nz;
     ridge?.clear();
     apply();
+  };
+
+  const zoomMiddle = (closer: boolean) => {
+    const { width, height } = area();
+    zoomAt(closer ? 1.25 : 0.8, width / 2, height / 2);
   };
 
   const nearList = (x: number, y: number) => {
@@ -504,6 +523,7 @@ export function showTestMap(host: HTMLElement): TestView {
     ridge?.clear();
     probe.hide();
   });
+  setFold(false);
   const onResize = () => {
     if (!host.hidden) apply();
   };
@@ -537,8 +557,8 @@ export function showTestMap(host: HTMLElement): TestView {
   const light = () => {
     if (!sky || !now || !table || !map) return;
     const r = rowAt(table, now.hour);
-    rose.show(table, now.hour);
-    rose.box.hidden = false;
+    const id = now.weather;
+    gui.show(now, table, map.weathers.find((w) => w.id === id)?.name ?? id);
     // the look round follows the light
     const ranges = `${r[4]} ${r[5]} ${r[6]} ${stood}`;
     const since = performance.now() - lookedAt;
@@ -745,16 +765,16 @@ export function showTestMap(host: HTMLElement): TestView {
     },
     onKey(ev) {
       const k = ev.key.toUpperCase();
-      const { width, height } = area();
       if (k === "ESCAPE" && (chosen || point)) show(null);
+      else if (k === "X" || (k === "ESCAPE" && host.classList.contains("folded"))) setFold(!host.classList.contains("folded"));
       else if (k === "F") fit();
       else if (k === "C") centre();
       else if (k === "N") live?.play();
       else if (k === "V") live?.toggleView();
       else if (k === "D") setDebug(!probe.on);
       else if (k === "R") setGrid(grid.hidden !== false);
-      else if (k === "+" || k === "=") zoomAt(1.25, width / 2, height / 2);
-      else if (k === "-") zoomAt(0.8, width / 2, height / 2);
+      else if (k === "+" || k === "=") zoomMiddle(true);
+      else if (k === "-") zoomMiddle(false);
       else if (k.startsWith("ARROW")) {
         const d = 120 / zoom;
         ox += k === "ARROWLEFT" ? -d : k === "ARROWRIGHT" ? d : 0;
