@@ -1170,6 +1170,11 @@ button {
   right: 0.8rem;
   top: 3.2rem;
 }
+.live-btn {
+  position: absolute;
+  right: 0.8rem;
+  top: 5.6rem;
+}
 .paper {
   position: absolute;
   inset: 0;

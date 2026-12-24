@@ -1,5 +1,6 @@
 // The sandbox's Test map tab (GM6a, GM6d): one fixed square of a world, the same at every
-// launch, with its places, the start of the explorer and the hash of the world state. The core
+// launch, or the square of 10 km around a point of any generated world (opened from the Map
+// library), with its places, the start of the explorer and the hash of the world state. The core
 // draws the map (whole at 4 m a pixel, then 2 km sheets at 1 m a pixel, once for a day of the
 // year); the graphics card lays snow, ice and light over it (skymap.ts), moved by the live panel
 // (live.ts); the marks, the grid and the explorer's cross are drawn here. Drag to pan, the wheel
@@ -50,7 +51,16 @@ export interface TestView {
 /** The look round follows a moving light at most once in so many ms. */
 const LOOK_MS = 140;
 
-export function showTestMap(host: HTMLElement, openSettings: () => void): TestView {
+/** A point of a generated world, opened live with the 10 km around it. */
+export interface LiveAt {
+  code: string;
+  label: string;
+  x: number;
+  y: number;
+}
+
+/** The test map, or with `at` the square of a generated world; `leave` goes back to the test map. */
+export function showTestMap(host: HTMLElement, openSettings: () => void, at: LiveAt | null = null, leave: () => void = () => {}): TestView {
   const side = el("aside", "side");
   const about = el("div", "about");
   const card = el("div", "card");
@@ -65,7 +75,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
   };
   const tools = el("div", "test-btns");
   const where = el("div", "test-where");
-  const aboutBox = boxed("Test map", about);
+  const aboutBox = boxed(at ? "Live view" : "Test map", about);
   aboutBox.querySelector(".well")?.append(where, tools);
   const liveWell = el("div");
   boxed("Live", liveWell);
@@ -91,6 +101,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
   const debugBtn = btn("D", "Debug", () => setDebug(!probe.on));
   debugBtn.setAttribute("aria-pressed", "false");
   tools.append(gridBtn, btn("F", "Whole map", () => fit()), debugBtn);
+  if (at) tools.append(btn("B", "Back to the test map", leave));
   const box = el("div", "test-map");
   const gui = gameUi({ move: () => walk?.go(), settings: openSettings, centre: () => centre(), zoom: (closer) => zoomMiddle(closer) });
   // the sandbox's own parts fold away, by X or by the small key beside Surroundings
@@ -626,6 +637,10 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
   /** The state's hash under the map's name: the start's is the one approved. */
   const showHash = (hash: string) => {
     if (!map) return;
+    if (at) {
+      about.querySelector("[data-hash]")?.replaceChildren(hash);
+      return;
+    }
     const start = hash === map.expected;
     const cell = about.querySelector("[data-hash]");
     if (cell) cell.textContent = hash;
@@ -741,7 +756,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
   };
   const fail = (e: unknown) => {
     wait.hidden = false;
-    wait.textContent = `The test map could not be opened: ${e instanceof Error ? e.message : String(e)}`;
+    wait.textContent = `The ${at ? "live view" : "test map"} could not be opened: ${e instanceof Error ? e.message : String(e)}`;
   };
 
   let stopFrames = () => {};
@@ -752,8 +767,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       wait.textContent = "The test map needs the game window (npm start).";
       return;
     }
-    wait.textContent = "Opening the test map…";
-    const m = await g.testOpen();
+    wait.textContent = at ? `Cutting the 10 km around this point out of ${at.label} (about 10 s)…` : "Opening the test map…";
+    const m = await g.testOpen(at && { code: at.code, x: at.x, y: at.y });
     if (disposed) return;
     map = m;
     places = m.index.places;
@@ -810,7 +825,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       ["hash", m.hash],
     ]);
     facts.querySelector("tr:last-child td")?.setAttribute("data-hash", "");
-    about.replaceChildren(facts, el("p"), code);
+    about.replaceChildren(facts, el("p", "count", at ? `Part of ${at.label}.` : undefined), code);
     stopFrames = frameTimes(facts.querySelector("tr:nth-child(2) td") as HTMLElement);
     showHash(m.hash);
     fillLayers();
@@ -848,6 +863,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void): TestVi
       else if (k === "V") live?.toggleView();
       else if (k === "D") setDebug(!probe.on);
       else if (k === "R") setGrid(grid.hidden !== false);
+      else if (k === "B" && at) leave();
       else if (k === "+" || k === "=") zoomMiddle(true);
       else if (k === "-") zoomMiddle(false);
       else if (k.startsWith("ARROW")) {

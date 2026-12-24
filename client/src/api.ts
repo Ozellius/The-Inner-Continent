@@ -257,7 +257,8 @@ interface GameApi {
   probe(code: string, x: number, y: number): Promise<string>;
   paperState(code: string): Promise<PaperState>;
   paper(code: string): Promise<Paper>;
-  testOpen(): Promise<TestMap>;
+  /** The fixed test map, or the square around a point of a generated world. */
+  testOpen(at: { code: string; x: number; y: number } | null): Promise<TestMap>;
   testPictures(day: number, x: number, y: number): Promise<TestPictures>;
   testPlants(): Promise<{ kind: Uint8Array; late: Uint8Array }>;
   testTint(day: number): Promise<Uint8Array<ArrayBuffer>>;

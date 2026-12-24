@@ -371,6 +371,52 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   return bad ? 1 : 0;
 }
 
+// --shot-test-live (with --shot-test and --shot-live): the live view of a square of a world, its
+// own saved states, back to the test map, which must be the same as ever, and the square again.
+async function checkLive(win: BrowserWindow): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${more ? ` (${more})` : ""}`);
+  };
+  const until = async (test: string, s = 30) => {
+    for (let i = 0; i < 10 * s; i++) {
+      if ((await js(test)) === true) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
+  };
+  const key = (k: string) => js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}' }))`);
+  const title = "(document.querySelector('.test-box .side h2, .test-box .side .tape')?.textContent ?? '')";
+  const hash = () => js("document.querySelector('[data-hash]')?.textContent") as Promise<string>;
+  const press = (text: string) => js(`(() => { const b = [...document.querySelectorAll('.live button')].find((e) => e.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return !!b; })()`);
+  const has = (text: string) => `[...document.querySelectorAll('.live button')].some((e) => e.textContent.trim() === ${JSON.stringify(text)})`;
+  const open = `/^[0-9a-f]{16}$/.test(document.querySelector('[data-hash]')?.textContent ?? '') && document.querySelector('.live tr') !== null`;
+  check("the square is open and named", (await js(`${title}.includes('Live view') && document.querySelector('.test-box .about p').textContent.startsWith('Part of ')`)) === true);
+  const first = await hash();
+  await js("document.querySelector('#test-state-name').value = 'Square check'");
+  await press("Save");
+  check("it keeps states of its own", await until(has("Square check")));
+  await key("b");
+  check("B opens the test map again", await until(`${title}.includes('Test map') && ${open} && document.querySelector('.test-box .about p').textContent === 'The same world as at every launch.'`));
+  check("without the states of the square", (await js(has("Square check"))) === false);
+  await key("l");
+  await key("v");
+  // (left at once, then asked again: only the last map asked for may open)
+  await key("b");
+  await key("l");
+  await key("v");
+  check("the square opens again, the same", (await until(`${title}.includes('Live view') && ${open}`)) && (await hash()) === first, first);
+  check("with its states", await until(has("Square check")));
+  await press("Delete");
+  await press("Really?");
+  check("which can be deleted", await until(`!${has("Square check")}`));
+  check("no message is left over the map", await until("document.querySelector('.test-box .paper-wait').hidden === true", 60));
+  console.log(bad ? `live view check: FAILED, ${bad}` : "live view check: all passed");
+  return bad ? 1 : 0;
+}
+
 // --shot-test-move (with --shot-test): draws ways with real clicks and walks them (about 40 s):
 // points and Esc, the clock, the ground learnt, stopping, a cliff in the way, smooth frames.
 async function checkMove(win: BrowserWindow): Promise<number> {
@@ -616,7 +662,17 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
     // --shot-test[=<keys>]: the Test map tab, once its map is drawn (up to 3 min), then those
     // keys (e.g. c++ to centre on the explorer and zoom in); it prints the hash
     if (process.argv.some((a) => a.startsWith("--shot-test"))) {
-      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 't' }))");
+      // --shot-live=x,y: a click on that point (km) of the world shown, then its live view
+      // instead of the test map
+      const liveAt = argValue("shot-live")?.split(",").map(Number);
+      if (liveAt) {
+        const code = String(await js("document.querySelector('select.pick').value"));
+        const km = knownWorld(code).km;
+        await js(`(() => { const c = document.querySelector('.map canvas'), r = c.getBoundingClientRect(), z = Math.min(r.width, r.height) / ${km};
+          c.setPointerCapture = () => {};
+          for (const t of ['pointerdown', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: r.left + r.width / 2 + (${liveAt[0]} - ${km / 2}) * z, clientY: r.top + r.height / 2 + (${liveAt[1]} - ${km / 2}) * z })); })()`);
+      }
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${liveAt ? "v" : "t"}' }))`);
       const drawn = async (day: string) => {
         for (let i = 0; i < 720; i++) {
           if ((await js(`(document.querySelector('.test-port')?.dataset.drawn ?? '') ${day}`)) === true) break;
@@ -626,6 +682,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       await drawn("!== ''");
       if (process.argv.includes("--shot-test-ui")) {
         app.exit(await checkGameUi(win));
+        return;
+      }
+      if (process.argv.includes("--shot-test-live")) {
+        app.exit(await checkLive(win));
         return;
       }
       if (process.argv.includes("--shot-test-move")) {
@@ -892,6 +952,10 @@ app.whenReady().then(() => {
     states: HIDDEN ? path.join(SANDBOX, "_states") : path.join(app.getPath("userData"), "test-states"),
     exe: worldgenExe,
     run,
+    world: (code) => {
+      const w = knownWorld(code);
+      return { code: w.code, label: w.label, dir: path.join(SANDBOX, w.code), bake: bakeDir(w.code) };
+    },
   });
   // closing while a world is being made asks first; the world is then cancelled
   win.on("close", (ev) => {

@@ -1,4 +1,5 @@
-// The sandbox's Test map tab (GM6d): the fixed square kept in data/sandbox/testmap, its hash,
+// The sandbox's Test map tab (GM6d): the fixed square kept in data/sandbox/testmap, or a square
+// of a generated world opened live (cut out of it by the core and kept a while), its hash,
 // its map drawn by the core (once for a day of the year, then kept), what a cell holds, the
 // snow, the ice and the light of a day, and the test states the user saves.
 import { app, ipcMain } from "electron";
@@ -15,6 +16,8 @@ export interface TestDeps {
   states: string;
   exe: () => string;
   run: (file: string, args: string[], env: NodeJS.ProcessEnv) => Promise<string>;
+  /** A generated world the sandbox knows: its folder, and its bake if there is one. */
+  world: (code: unknown) => { code: string; label: string; dir: string; bake?: string };
 }
 
 interface Drawing {
@@ -25,6 +28,8 @@ interface Drawing {
 
 /** Days of the year whose pictures are kept (about 46 MB each). */
 const DAYS_KEPT = 6;
+/** Squares of generated worlds kept beside the test map: cells and pictures. */
+const SQUARES_KEPT = 3;
 /** A land index file. Its places' seeds are longer than a JavaScript number holds exactly: they
  * are kept as text. */
 export const readIndex = (file: string): unknown => JSON.parse(fs.readFileSync(file, "utf-8").replace(/"seed":\s*(\d+)/g, '"seed":"$1"'));
@@ -44,26 +49,100 @@ function slice(file: string, from: number, size: number): Uint8Array {
 const SNOW_N = 250;
 
 export function registerTestMap(d: TestDeps): void {
-  const dir = path.join(d.root, "data", "sandbox", "testmap");
+  const fixed = path.join(d.root, "data", "sandbox", "testmap");
+  // the square shown: the test map's folder, or that of a square of a world
+  let dir = fixed;
+  let opened = 0;
   const kept = path.join(d.sandbox, "_test");
+  const squares = path.join(d.sandbox, "_live");
   const read = (f: string): unknown => JSON.parse(fs.readFileSync(path.join(dir, f), "utf-8"));
   const drawings = new Map<string, Drawing>();
 
-  /** The folder of the pictures of a day: another map, another program or other colours give
-   * another folder, so an old picture is never shown. */
-  const folder = (day: number | "year"): string => {
+  const short = (...parts: string[]): string => {
     const h = createHash("sha256");
-    h.update(fs.readFileSync(path.join(dir, "hash.txt")));
+    for (const p of parts) h.update(`${p}\n`);
+    return h.digest("hex").slice(0, 12);
+  };
+  /** The program the pictures and the squares were made by. */
+  const program = (): string => {
     const st = fs.statSync(d.exe());
-    h.update(`${st.size} ${st.mtimeMs}`);
-    return path.join(kept, h.digest("hex").slice(0, 12), String(day));
+    return short(`${st.size} ${st.mtimeMs}`);
+  };
+  const name = (square: string): string => short(fs.readFileSync(path.join(square, "hash.txt"), "utf-8"));
+  /** The folder of the pictures of a day, by program, then by map: another map or program gives
+   * another folder, so an old picture is never shown. */
+  const folder = (day: number | "year"): string => path.join(kept, program(), name(dir), String(day));
+  /** Clears what is of no more use in `where`: what another program made, then the squares
+   * opened longest ago. */
+  const tidy = (where: string, keep: string[]): void => {
+    const own = path.join(where, program());
+    if (!fs.existsSync(where)) return;
+    // (a file still in use goes the next time)
+    const drop = (f: string) => {
+      try {
+        fs.rmSync(f, { recursive: true, force: true, maxRetries: 3 });
+      } catch (e) {
+        console.warn(`not cleared yet: ${String(e)}`);
+      }
+    };
+    for (const f of fs.readdirSync(where)) if (path.join(where, f) !== own) drop(path.join(where, f));
+    if (!fs.existsSync(own)) return;
+    const old = fs.readdirSync(own).filter((f) => !keep.includes(f)).map((f) => ({ f: path.join(own, f), at: fs.statSync(path.join(own, f)).mtimeMs }));
+    for (const o of old.sort((a, b) => b.at - a.at).slice(SQUARES_KEPT - 1)) drop(o.f);
+  };
+  /** The square of a world around a point, cut out of it unless it is kept (about 7 s from a
+   * bake; without one the ground is worked out first, which takes minutes). */
+  const cuts = new Map<string, Promise<string>>();
+  const cut = async (code: unknown, x: unknown, y: unknown): Promise<string> => {
+    const w = d.world(code);
+    const at = [x, y].map((v) => {
+      if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("bad point");
+      return v.toFixed(3);
+    });
+    const index = path.join(w.dir, "index.json");
+    const made = [index, ...(w.bake ? [path.join(w.bake, "meta.json")] : [])].map((f) => String(fs.statSync(f).mtimeMs));
+    const out = path.join(squares, program(), short(w.code, ...at, ...made));
+    if (!fs.existsSync(path.join(out, "hash.txt"))) {
+      let p = cuts.get(out);
+      if (!p) {
+        p = (async () => {
+          const cutWith = async (env: NodeJS.ProcessEnv) => {
+            fs.rmSync(out, { recursive: true, force: true });
+            fs.mkdirSync(out, { recursive: true });
+            return (await d.run(d.exe(), ["testmap", "square", out, w.code, index, ...at], env)).trim();
+          };
+          let hash: string;
+          try {
+            if (!w.bake) throw new Error("no bake");
+            hash = await cutWith({ BAKE: w.bake });
+          } catch (e) {
+            if (/no ground to stand on|less than/.test(String(e))) throw e;
+            // (no bake, or one made by another version: the detail pass of the square)
+            hash = await cutWith({ DETAIL: "1" });
+          }
+          fs.writeFileSync(path.join(out, "hash.txt"), `${hash}\n`);
+          return out;
+        })().finally(() => cuts.delete(out));
+        cuts.set(out, p);
+      }
+      await p;
+    }
+    // (opened now: the last to go)
+    fs.utimesSync(out, new Date(), new Date());
+    tidy(squares, [path.basename(out)]);
+    return out;
   };
   const dayOf = (v: unknown): number => {
     if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("bad day");
     return Math.min(365, Math.max(1, Math.round(v)));
   };
 
-  ipcMain.handle("test:open", async () => {
+  ipcMain.handle("test:open", async (_e, at: unknown) => {
+    const { code, x, y } = (at ?? {}) as Record<string, unknown>;
+    const turn = ++opened;
+    const next = at ? await cut(code, x, y) : fixed;
+    if (turn !== opened) throw new Error("another map was opened meanwhile");
+    dir = next;
     const state = read("state.json");
     const hash = (await d.run(d.exe(), ["testmap", "hash", dir], {})).trim();
     const expected = fs.readFileSync(path.join(dir, "hash.txt"), "utf-8").trim();
@@ -86,18 +165,22 @@ export function registerTestMap(d: TestDeps): void {
   });
 
   // the snow and ice of every day of the year, worked out once (about a second)
-  let years: Promise<string> | undefined;
+  const years = new Map<string, Promise<string>>();
   const year = (): Promise<string> => {
     const out = folder("year");
     if (fs.existsSync(path.join(out, "done"))) return Promise.resolve(out);
-    years ??= d
-      .run(d.exe(), ["testmap", "year", dir, out], {})
-      .then(() => {
-        fs.writeFileSync(path.join(out, "done"), "");
-        return out;
-      })
-      .finally(() => (years = undefined));
-    return years;
+    let p = years.get(out);
+    if (!p) {
+      p = d
+        .run(d.exe(), ["testmap", "year", dir, out], {})
+        .then(() => {
+          fs.writeFileSync(path.join(out, "done"), "");
+          return out;
+        })
+        .finally(() => years.delete(out));
+      years.set(out, p);
+    }
+    return p;
   };
   ipcMain.handle("test:snow", async (_e, v: unknown) => {
     const day = dayOf(v);
@@ -150,16 +233,21 @@ export function registerTestMap(d: TestDeps): void {
   });
   ipcMain.handle("test:hash", async (_e, st: unknown) => (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim());
 
-  // the saved test states: one small file each, named by the user
+  // the saved test states: one small file each, named by the user; each square has its own
+  const states = (): string => {
+    if (dir === fixed) return d.states;
+    const s = read("state.json") as { code: string; x0: number; y0: number };
+    return path.join(d.states, `${s.code}_${s.x0}_${s.y0}`);
+  };
   const file = (name: unknown): string => {
     if (typeof name !== "string" || !/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$/u.test(name)) throw new Error("a name takes letters, digits, spaces, - and _, up to 40");
-    return path.join(d.states, `${name.trim()}.json`);
+    return path.join(states(), `${name.trim()}.json`);
   };
-  ipcMain.handle("test:states", () => (fs.existsSync(d.states) ? fs.readdirSync(d.states).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort((a, b) => a.localeCompare(b)) : []));
+  ipcMain.handle("test:states", () => (fs.existsSync(states()) ? fs.readdirSync(states()).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort((a, b) => a.localeCompare(b)) : []));
   ipcMain.handle("test:save", async (_e, name: unknown, st: unknown) => {
     const f = file(name);
     const hash = (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim();
-    fs.mkdirSync(d.states, { recursive: true });
+    fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, `${JSON.stringify({ state: st, hash }, null, 1)}\n`);
   });
   ipcMain.handle("test:load", async (_e, name: unknown) => {
@@ -175,10 +263,10 @@ export function registerTestMap(d: TestDeps): void {
     // the point looked at: its sheets are drawn first
     const at = [x, y].map((c) => (typeof c === "number" && Number.isFinite(c) ? Math.max(0, c) : 0).toFixed(2));
     const out = folder(day);
-    if (!drawings.has(out)) {
-      // the pictures of another map or program are of no more use
-      const now = path.basename(path.dirname(out));
-      if (fs.existsSync(kept)) for (const f of fs.readdirSync(kept)) if (f !== now) fs.rmSync(path.join(kept, f), { recursive: true, force: true });
+    if (!drawings.has(out) || !fs.existsSync(out)) {
+      const map = path.dirname(out);
+      if (fs.existsSync(map)) fs.utimesSync(map, new Date(), new Date());
+      tidy(kept, [name(fixed), name(dir)]);
       // one day is drawn at a time: the one looked at (another goes on later where it stopped)
       for (const [k, o] of drawings) {
         if (o.ended === undefined) o.stop?.();

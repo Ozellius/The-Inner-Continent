@@ -86,6 +86,105 @@ pub fn hash(dir: &Path, st: &State) -> Result<String, String> {
     Ok(format!("{:016x}", fnv(h, s.as_bytes())))
 }
 
+/// Side of the square of a world opened live, km: the test map's own.
+pub const SQUARE_KM: usize = 10;
+
+/// Corner of the square of `SQUARE_KM` around a point, in whole km, inside a world this wide.
+pub fn square_at(world_km: f64, x: f64, y: f64) -> Result<(usize, usize), String> {
+    let side = SQUARE_KM as f64;
+    if world_km < side {
+        return Err(format!("this world is less than {SQUARE_KM} km wide"));
+    }
+    let c = |v: f64| {
+        (v - side / 2.0)
+            .round()
+            .clamp(0.0, (world_km - side).floor()) as usize
+    };
+    Ok((c(x), c(y)))
+}
+
+/// Makes a square of a world whose cells are already in `dir` one the sandbox opens like the
+/// test map: its places out of the world's `index` (numbered again from 0, `world_id` their
+/// number in the world), and its state, the explorer on the nearest ground to stand on from
+/// (`x`, `y`), at the date, hour and weather of the test map's start (`start`: its folder).
+pub fn square(
+    dir: &Path,
+    code: &str,
+    world_km: f64,
+    index: &Path,
+    start: &Path,
+    (x, y): (f64, f64),
+) -> Result<State, String> {
+    let (x0, y0) = square_at(world_km, x, y)?;
+    let (x0, y0, km) = (x0 as f64, y0 as f64, SQUARE_KM as f64);
+    let s = std::fs::read_to_string(index).map_err(|e| format!("{}: {e}", index.display()))?;
+    let ix: Value = serde_json::from_str(&s).map_err(|e| format!("{}: {e}", index.display()))?;
+    let all = ix["places"].as_array().ok_or("the index has no places")?;
+    let on = |p: &&Value| {
+        let c = |f: &str| p[f].as_f64().unwrap_or(-1.0);
+        c("x") >= x0 && c("x") < x0 + km && c("y") >= y0 && c("y") < y0 + km
+    };
+    let inside: Vec<&Value> = all.iter().filter(on).collect();
+    let number: std::collections::HashMap<u64, usize> = (inside.iter().enumerate())
+        .filter_map(|(i, p)| Some((p["id"].as_u64()?, i)))
+        .collect();
+    let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+    let mut places = Vec::with_capacity(inside.len());
+    for (i, p) in inside.iter().enumerate() {
+        *counts.entry(p["kind"].as_str().unwrap_or("")).or_default() += 1;
+        let mut q = (*p).clone();
+        q["world_id"] = p["id"].clone();
+        q["id"] = i.into();
+        if let Some(l) = p["links"].as_array() {
+            q["links"] = (l.iter())
+                .filter_map(|k| number.get(&k.as_u64()?))
+                .copied()
+                .collect();
+        }
+        places.push(q);
+    }
+    let own = serde_json::json!({
+        "code": code, "stamp": ix["stamp"], "counts": counts, "records": [], "places": places,
+    });
+    let write =
+        |f: &str, s: String| std::fs::write(dir.join(f), s).map_err(|e| format!("{f}: {e}"));
+    write("index.json", own.to_string())?;
+
+    let cv = Cover::read(dir, None)?;
+    if (cv.x0, cv.y0) != (x0, y0) {
+        return Err("the cells are of another square".into());
+    }
+    let cliffs = mapdraw::cliffs(&cv);
+    let at = |k: usize| {
+        let c = |o: f64, i: usize| o + (i as f64 + 0.5) / PER_KM as f64;
+        (c(x0, k % cv.n), c(y0, k / cv.n))
+    };
+    let far = |k: &usize| {
+        let (a, b) = at(*k);
+        (a - x).hypot(b - y)
+    };
+    let k = (0..cv.n * cv.n)
+        .filter(|&k| cv.w[k] == 0 && cliffs[k] == 0)
+        .min_by(|a, b| far(a).total_cmp(&far(b)))
+        .ok_or("no ground to stand on in this square")?;
+    let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
+    let st = State {
+        code: code.into(),
+        x0,
+        y0,
+        km,
+        world_km,
+        x: r3(at(k).0),
+        y: r3(at(k).1),
+        ..state(start)?
+    };
+    write(
+        "state.json",
+        serde_json::to_string(&st).map_err(|e| e.to_string())?,
+    )?;
+    Ok(st)
+}
+
 /// The code of the cell of a point (km from the world's corner), if it is on the map.
 fn cell_of(cv: &Cover, x: f64, y: f64) -> Option<usize> {
     let c = |v: f64, o: f64| ((v - o) * PER_KM as f64).floor();
@@ -584,6 +683,51 @@ mod tests {
     }
 
     /// Two launches hold the same world, the one that was approved.
+    #[test]
+    fn a_square_of_a_world_opens_like_the_test_map() {
+        // its own cells and places, as if cut out of its world around a cliff or a water
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sandbox/testmap");
+        let out = std::env::temp_dir().join(format!("testmap_square_{}", std::process::id()));
+        std::fs::create_dir_all(&out).unwrap();
+        for f in std::fs::read_dir(&from).unwrap().flatten() {
+            let name = f.file_name().into_string().unwrap();
+            if !["index.json", "state.json", "hash.txt"].contains(&name.as_str()) {
+                std::fs::copy(f.path(), out.join(name)).unwrap();
+            }
+        }
+        let start = state(&from).unwrap();
+        let cv = Cover::read(&from, None).unwrap();
+        let (near, cliffs) = (|i: usize| (226..275).contains(&i), mapdraw::cliffs(&cv));
+        let shut = (0..cv.n * cv.n)
+            .filter(|&k| near(k / cv.n) && near(k % cv.n))
+            .find(|&k| cv.w[k] != 0 || cliffs[k] != 0)
+            .unwrap();
+        let at = |i: usize, o: f64| o + (i as f64 + 0.5) / PER_KM as f64;
+        let p = (at(shut % cv.n, cv.x0), at(shut / cv.n, cv.y0));
+        assert_eq!(square_at(start.world_km, p.0, p.1), Ok((72, 76)));
+        let ix = from.join("index.json");
+        let st = square(&out, &start.code, start.world_km, &ix, &from, p).unwrap();
+        let k = cell_of(&cv, st.x, st.y).unwrap();
+        assert!(
+            cv.w[k] == 0 && (st.x - p.0).hypot(st.y - p.1) < 1.0,
+            "{st:?}"
+        );
+        assert_eq!((st.day, &st.weather), (start.day, &start.weather));
+        assert_eq!(state(&out).unwrap(), st);
+        let (a, b) = (places(&from).unwrap(), places(&out).unwrap());
+        assert_eq!(a.len(), b.len());
+        for (a, b) in a.iter().zip(&b) {
+            assert_eq!(
+                (&a["id"], &a["seed"], &a["links"]),
+                (&b["id"], &b["seed"], &b["links"])
+            );
+        }
+        std::fs::remove_dir_all(&out).unwrap();
+        // near an edge the square stays inside the world; a small world has none
+        assert_eq!(square_at(100.0, 0.5, 99.8), Ok((0, 90)));
+        assert!(square_at(8.0, 4.0, 4.0).is_err());
+    }
+
     #[test]
     fn the_test_map_is_always_the_same() {
         let (a, b) = (state(&dir()).unwrap(), state(&dir()).unwrap());

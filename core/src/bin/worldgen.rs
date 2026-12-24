@@ -1233,6 +1233,23 @@ fn main() -> ExitCode {
                         );
                     }
                     ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
+                    // a square of a world opened live: its cells (from the bake named by BAKE,
+                    // or by the detail pass), its places and its start
+                    ("square", [code, index, x, y]) => {
+                        let km = world::WorldSettings::parse(code)?.size_km;
+                        let at = (num(x)?, num(y)?);
+                        let (x0, y0) = testmap::square_at(km, at.0, at.1)?;
+                        let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
+                            game_core::worldgen::cache::terrain(code)?;
+                        let n = testmap::SQUARE_KM;
+                        game_core::mapdraw::cells::write_tiles(
+                            &g, &net, &lf, x0, y0, n, sd, d, code,
+                        )
+                        .map_err(|e| e.to_string())?;
+                        let start = root.join("data/sandbox/testmap");
+                        let st = testmap::square(d, code, km, Path::new(index), &start, at)?;
+                        println!("{}", testmap::hash(d, &st)?);
+                    }
                     ("draw", [out, day]) => {
                         testmap::draw(&root, d, Path::new(out), num(day)?, None)?;
                     }
@@ -1241,7 +1258,9 @@ fn main() -> ExitCode {
                         testmap::draw(&root, d, Path::new(out), num(day)?, first)?;
                     }
                     _ => {
-                        return Err("testmap hash|cell|draw|year|day|see|way: see the usage".into());
+                        return Err(
+                            "testmap hash|cell|square|draw|year|day|see|way: see the usage".into(),
+                        );
                     }
                 }
                 Ok(())
@@ -1395,6 +1414,7 @@ fn main() -> ExitCode {
        worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
        worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> [<x> <y>] |
                         year <dir> <out dir> | day <dir> <state json> <year dir> |
+                        square <dir> <world settings> <index.json> <x> <y>   (a square of a world, opened live) |
                         see <dir> <state json> <out file> | way <dir> <ask file> <known file or ->   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );

@@ -5,7 +5,8 @@
 // square around a place or point, drawn on request by the review tools; a click on that map
 // probes the 20 m cell there (debug).
 // Three tabs: Map library (the above, plus copy code, delete a made world, disk space, how a
-// made world was made), Test map (testmap.ts) and Map generation (generate.ts).
+// made world was made), Test map (testmap.ts: the fixed square, or the 10 km around a point of
+// the world shown, opened live from the library) and Map generation (generate.ts).
 // Still to come in M2: the test map's live panel, debug layer and scenarios.
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { api, type Place, type World, type WorldInfo } from "./api";
@@ -16,7 +17,7 @@ import { openPaper, type PaperView } from "./paper";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
 import { openSettings } from "./settings";
-import { showTestMap } from "./testmap";
+import { type LiveAt, showTestMap } from "./testmap";
 
 /** Tints of the rain season layer, in the order of `Seasons.names`. */
 const SEASON_COLOURS = [0x86b36b, 0xe3a72f, 0xb5563c, 0x5b9bd5];
@@ -103,10 +104,22 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     paperView = openPaper(bodyBox, world.code, world.label, world.km, world.index.places, () => (paperView = null));
   };
   paperBtn.addEventListener("click", showPaper);
+  // the 10 km around the point chosen (else the middle of the view), live in the Test map tab (V)
+  const liveBtn = el("button", "small live-btn");
+  liveBtn.type = "button";
+  liveBtn.title = "Sun, snow, sight and walking on the 10 km around the point chosen, or the middle of the view";
+  liveBtn.append(el("span", "key", "V"), " Live view");
+  const showLive = () => {
+    if (!world) return;
+    const at = point ?? chosen ?? { x: ox + mapBox.clientWidth / 2 / zoom, y: oy + mapBox.clientHeight / 2 / zoom };
+    const c = (v: number) => Math.min(Math.max(v, 0), world?.km ?? 0);
+    openTest({ code: world.code, label: world.label, x: c(at.x), y: c(at.y) });
+  };
+  liveBtn.addEventListener("click", showLive);
   const status = el("div", "well status");
   const detail = el("div", "detail");
   detail.hidden = true;
-  mapBox.append(scale, where, status, whole, paperBtn, detail);
+  mapBox.append(scale, where, status, whole, paperBtn, liveBtn, detail);
 
   const view = new Container();
   const ground = new Sprite();
@@ -651,6 +664,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       detail.hidden = true;
       fit();
     } else if (ev.key.toUpperCase() === "P") showPaper();
+    else if (ev.key.toUpperCase() === "V") showLive();
   };
   window.addEventListener("keydown", onKey);
   whole.addEventListener("click", () => {
@@ -766,7 +780,14 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
 
   // the tabs
   let tab: "lib" | "test" | "gen" = "lib";
-  const test = showTestMap(testBox, () => openSettings(root));
+  let test = showTestMap(testBox, () => openSettings(root));
+  /** Shows a square of a world in the Test map tab, or the fixed test map again. */
+  const openTest = (at: LiveAt | null) => {
+    test.dispose();
+    testBox.replaceChildren();
+    test = showTestMap(testBox, () => openSettings(root), at, () => openTest(null));
+    setTab("test");
+  };
   const gen = showGenerate(
     genBox,
     {
