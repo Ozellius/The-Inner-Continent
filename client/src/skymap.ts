@@ -118,8 +118,11 @@ vec2 fray(vec2 km) { vec2 w = vec2(0.); float a = .042, f = 8.5;
     w += a * k * (vec2(soft(km * f), soft(km * f + 37.)) * 2. - 1.); a *= .60; f *= 2.05; km += 13.7; }
   return w; }
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
-// a line of w pixels where v crosses a multiple of s
-float line(float v, float s, float d, float w) { float t = abs(fract(v / s - .5) - .5) * s; return 1. - smoothstep(w * .5, w * .5 + 1., t / max(d, 1e-9)); }
+// a line w pixels wide where v crosses a multiple of s; under one pixel it gets fainter instead
+float line(float v, float s, float d, float w) { float t = abs(fract(v / s - .5) - .5) * s / max(d, 1e-9); return clamp(max(w, 1.) * .5 + .5 - t, 0., 1.) * min(w, 1.); }
+// the width of the 20 m contours, in pixels: it follows the zoom, more slowly than the ground
+// (0.4 with 10 km on the screen, 1.2 at 1 m a pixel, 2.1 at the closest; user, 24 Dec)
+float pen() { float dpr = uCanvas.x; return .4 * pow(.0137 / (uPx * dpr), .42) * dpr; }
 // The plants' colours of the day: a picture drawn for another day is recoloured, each kind of
 // ground by its own table, smoothly between neighbouring cells.
 vec4 change(vec2 c) { // the colour added (rgb) and the share kept (a) at a cell
@@ -169,11 +172,11 @@ void main() {
   }
   // the ground in view now is very lightly more vivid, not the contours drawn over it (user, 24 Dec)
   if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .14 * smoothstep(.2, 1., eye)), 0., 1.); }
-  // the contours carry the relief: lines of one width at every zoom, over all the map draws
+  // the contours carry the relief: lines over all the map draws
   // (brown, grey on rock, blue on ice and snow); not on cliffs nor water
-  { float dpr = uCanvas.x, near = 1. - smoothstep(.0008, .0045, uPx * dpr); float gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
+  { float dpr = uCanvas.x, gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
     float g20 = gs * dpr;
-    float l20 = line(hg.x, .02, gs, mix(.3, .7, near) * dpr) * (1. - smoothstep(.0032, .0062, g20)), l100 = line(hg.x, .1, gs, mix(.5, 1.1, near) * dpr) * (1. - smoothstep(.017, .034, g20));
+    float l20 = line(hg.x, .02, gs, pen()) * (1. - smoothstep(.0032, .0062, g20)), l100 = line(hg.x, .1, gs, pen() * 1.5) * (1. - smoothstep(.017, .034, g20));
     float sat = max(far.r, max(far.g, far.b)) - min(far.r, min(far.g, far.b));
     float icy = max(smoothstep(.02, .08, far.b - far.r) * (1. - wat), snow), rocky = (1. - smoothstep(.05, .12, sat)) * (1. - icy);
     open_ *= smoothstep(1.25, 1.85, known);
@@ -199,7 +202,7 @@ void main() {
   // the night: graphite and glowing contours; inside the sight range the ground, dimly
   float night = clamp(-el / 8., 0., 1.);
   if (night > 0.) {
-    float gd = length(hg.yz) * uPx; float c20 = line(hg.x, .02, gd, .6) * (1. - smoothstep(.0035, .007, gd)); float c100 = line(hg.x, .1, gd, .9) * (1. - smoothstep(.022, .045, gd));
+    float gd = length(hg.yz) * uPx; float c20 = line(hg.x, .02, gd, pen()) * (1. - smoothstep(.0035, .007, gd)); float c100 = line(hg.x, .1, gd, pen() * 1.5) * (1. - smoothstep(.022, .045, gd));
     float glow = max(c20 * .09, c100 * .2) * smoothstep(1.25, 1.85, known); vec3 dark = mix(vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
     dark = mix(dark, vec3(.118, .204, .306), wat * (1. - .5 * frozen));
     float b = max(.27, .42 * uSun.y * uSun.w + .2); // never black: the ground close by stays readable (NL5)
