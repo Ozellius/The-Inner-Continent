@@ -261,8 +261,8 @@ fn warmth(cv: &Cover) -> Result<Vec<f64>, String> {
 
 /// Writes the snow and the lake ice of every day of the year (`sky::Year`) into `out`, and the
 /// plants' colours of every day (`mapdraw::tint`): `kind.u8` and `late.u8` a cell, `tint.i16`;
-/// the share of each cell drawn as a cliff (`mapdraw::cliffs`), where the walk stops; and the
-/// flow of the rivers each day (`flow.f32`).
+/// the share of each cell drawn as a cliff (`mapdraw::cliffs`), where the walk stops; the flow of
+/// the rivers each day (`flow.f32`); and the altitude numbers of the contours (`numbers.json`).
 pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let (sky, st) = (Sky::load(root)?, state(dir)?);
@@ -285,6 +285,7 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     }
     let t = mapdraw::tint::tints(&cv, &mut Season::load(root, 1.0)?, sky::DAYS)
         .ok_or("no plants in the test map")?;
+    let cliffs = mapdraw::cliffs(&cv);
     let table: Vec<u8> = t.table.iter().flat_map(|v| v.to_le_bytes()).collect();
     let flow: Vec<u8> = y.flow.iter().flat_map(|v| v.to_le_bytes()).collect();
     for (name, b) in [
@@ -292,11 +293,34 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
         ("late.u8", &t.late),
         ("tint.i16", &table),
         ("flow.f32", &flow),
-        ("cliffs.u8", &mapdraw::cliffs(&cv)),
+        ("cliffs.u8", &cliffs),
+        ("numbers.json", &numbers(&cv, &cliffs, &forest)),
     ] {
         std::fs::write(out.join(name), b).map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
+}
+
+/// The altitude numbers of the map's contours, as rows: east and south of the map's corner (km),
+/// turn (degrees), altitude (m), pixels a km from which it shows; the farthest scales first.
+fn numbers(cv: &Cover, cliffs: &[u8], forest: &[bool]) -> Vec<u8> {
+    let bare: Vec<bool> = (cv.w.iter().zip(cliffs))
+        .map(|(&w, &c)| w != 0 || c > 64)
+        .collect();
+    let per_km = PER_KM as f64;
+    let r = |v: f64, k: f64| (v * k).round() / k;
+    let rows: Vec<Value> = (crate::numbers::place_live(&cv.e, cv.n, &bare, forest).iter())
+        .map(|o| {
+            serde_json::json!([
+                r(o.x / per_km, 1e4),
+                r(o.y / per_km, 1e4),
+                r(o.turn, 10.0),
+                o.alt,
+                o.zoom * per_km
+            ])
+        })
+        .collect();
+    Value::from(rows).to_string().into_bytes()
 }
 
 /// The world's warmth at sea level, °C: field T of its code.

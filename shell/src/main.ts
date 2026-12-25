@@ -349,8 +349,10 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await click("[data-set=shadows] button:nth-child(2)");
   const cast = async () => (await js("JSON.parse(localStorage.getItem('settings')).shadows")) === "cast";
   check("the map shadows can be cast", await cast());
-  await click("[data-set=depth] button:nth-child(2)");
-  check("the depth shading can be chosen", (await js("JSON.parse(localStorage.getItem('settings')).depth")) === "soft");
+  const shading = () => js("JSON.parse(localStorage.getItem('settings')).hollows");
+  const first = await shading();
+  await click("[data-set=hollows] button:nth-child(2)");
+  check("the depth shading is soft at first and can be chosen", first === "soft" && (await shading()) === "half");
   const kept = async (k: string) => js(`JSON.parse(localStorage.getItem('settings')).${k}`);
   const inkOff = () => js("document.querySelector('[data-set=fogInk]').parentElement.inert");
   check("without a pattern its colour waits", (await inkOff()) === true);

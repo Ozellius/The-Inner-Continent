@@ -12,6 +12,8 @@ export interface PaperState {
 
 /** The big paper map: the whole world at 20 m a pixel, in one sheet or several side by side
  * (sheet positions in pixels). */
+export type Altitude = [x: number, y: number, turn: number, alt: number, from: number];
+
 export interface Paper {
   km: number;
   px: number;
@@ -286,6 +288,9 @@ interface GameApi {
   testPlants(): Promise<{ kind: Uint8Array; late: Uint8Array }>;
   testTint(day: number): Promise<Uint8Array<ArrayBuffer>>;
   testPicture(day: number, name: string): Promise<Uint8Array<ArrayBuffer>>;
+  /** The altitudes along the contours: km east and south of the map's corner, turn (degrees),
+   * altitude (m), pixels a km from which it shows; the farthest scales first. */
+  testNumbers(): Promise<Altitude[]>;
   testGround(): Promise<{ n: number; heights: Uint8Array<ArrayBuffer>; veg: Uint8Array; water: Uint8Array }>;
   testSnow(day: number): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
   testDay(state: TestState): Promise<TestDay>;

@@ -629,7 +629,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       moon: table.moon_lit * Math.max(0, Math.sin((r[2] * Math.PI) / 180)),
       shadows: table.shadows,
       style: s.shadows,
-      depth: s.depth,
+      depth: s.hollows,
       through: table.light_left,
       veil: table.veil,
       veilKnown: table.veil_known,
@@ -841,6 +841,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const plants = await g.testPlants();
     if (disposed) return;
     sky.plants(plants.kind, plants.late);
+    sky.numbers(await g.testNumbers());
+    if (disposed) return;
     sky.ground(ground.n, s.km, new Float32Array(ground.heights.slice().buffer), ground.veg, ground.water);
     live.show(now, null);
     await work();

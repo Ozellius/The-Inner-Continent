@@ -195,6 +195,8 @@ export function registerTestMap(d: TestDeps): void {
     const f = (name: string) => new Uint8Array(fs.readFileSync(path.join(out, name)));
     return { kind: f("kind.u8"), late: f("late.u8") };
   });
+  // the altitudes along the contours (core/src/numbers), the farthest scales first
+  ipcMain.handle("test:numbers", async () => JSON.parse(fs.readFileSync(path.join(await year(), "numbers.json"), "utf-8")) as unknown);
   ipcMain.handle("test:tint", async (_e, v: unknown) => {
     const f = path.join(await year(), "tint.i16");
     const size = fs.statSync(f).size / 365;

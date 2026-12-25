@@ -11,8 +11,9 @@ export interface Settings extends Look {
   size: number;
   /** How the sun's shadows are drawn on the map: even tones, or as the sun casts them. */
   shadows: ShadowStyle;
-  /** Hollows drawn darker than open ground, whatever the light. */
-  depth: DepthStyle;
+  /** Hollows drawn darker than open ground, whatever the light. (Not "depth", the name while it
+   * was on trial: its old default, off, is kept in the players' settings.) */
+  hollows: DepthStyle;
   /** The ground never seen, on the explorer's map: its colour, its pattern, the pattern's colour. */
   fog: string;
   fogPattern: FogPattern;
@@ -26,8 +27,8 @@ const SHADOWS: [string, ShadowStyle][] = [
 ];
 const DEPTHS: [string, DepthStyle][] = [
   ["Off", "off"],
+  ["Half-soft", "half"],
   ["Soft", "soft"],
-  ["Strong", "strong"],
 ];
 const FOGS: [string, string][] = [
   ["Paper", "#efe6d2"],
@@ -54,7 +55,7 @@ const FOG_INKS: [string, string][] = [
   ["Graphite", "#2b2f33"],
 ];
 const SIZE = { min: 70, max: 130, step: 5 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat", depth: "off", fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2" };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat", hollows: "soft", fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2" };
 const STORE = "settings";
 
 /** The settings of a stored text; anything missing or broken takes its default. */
@@ -73,7 +74,7 @@ function read(text: string | null): Settings {
   }
   if (typeof raw.size === "number" && raw.size >= SIZE.min && raw.size <= SIZE.max) out.size = raw.size;
   if (SHADOWS.some(([, id]) => id === raw.shadows)) out.shadows = raw.shadows as ShadowStyle;
-  if (DEPTHS.some(([, id]) => id === raw.depth)) out.depth = raw.depth as DepthStyle;
+  if (DEPTHS.some(([, id]) => id === raw.hollows)) out.hollows = raw.hollows as DepthStyle;
   if (FOG_PATTERNS.some(([, id]) => id === raw.fogPattern)) out.fogPattern = raw.fogPattern as FogPattern;
   return out;
 }
@@ -191,7 +192,7 @@ export function openSettings(root: HTMLElement): void {
   if (api()) row("Interface size", sizeBox);
 
   // a choice between a few named keys
-  const choice = <K extends "shadows" | "depth" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
+  const choice = <K extends "shadows" | "hollows" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
     const wrap = el("div", "swatches");
     wrap.dataset.set = key;
     const buttons = list.map(([label, id]) => {
@@ -211,7 +212,7 @@ export function openSettings(root: HTMLElement): void {
   };
   refresh.push(
     choice("shadows", "Map shadows", SHADOWS),
-    choice("depth", "Depth shading", DEPTHS),
+    choice("hollows", "Depth shading", DEPTHS),
     swatches("fog", "Fog of war", FOGS, (c) => c),
     choice("fogPattern", "Fog pattern", FOG_PATTERNS),
     swatches("fogInk", "Pattern colour", FOG_INKS, (c) => c),

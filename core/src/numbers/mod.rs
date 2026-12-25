@@ -1,10 +1,11 @@
-//! The altitude numbers of the big paper map (user, 25 Dec; the style is that of the v70 entry of
-//! the design reference): written along the contours, sparse, the top of the figures uphill.
+//! The altitude numbers of the big paper map (`place`) and of the 20 m map, the test map and the
+//! live view (`place_live`) (user, 25 Dec; the style is that of the v70 entry of the design
+//! reference): written along the contours, sparse, the top of the figures uphill.
 //!
-//! The kept picture is not touched: this module only says where the numbers go, and the viewer
-//! (client/src/paper.ts) writes them as text, sharp at any zoom. Each number has the zoom it
-//! appears from; closer views keep the numbers of the farther ones and add more between them.
-//! A number goes only where the picture shows its contour, on a fairly straight stretch, where
+//! The pictures are not touched: this module only says where the numbers go, and the viewers
+//! (client/src/paper.ts, client/src/skymap.ts) write them, sharp at any zoom. Each number has the
+//! zoom it appears from; closer views keep the numbers of the farther ones and add more between
+//! them. A number goes only where the map shows its contour, on a fairly straight stretch, where
 //! the lines are far enough apart to leave it readable.
 
 use crate::sites::par::par_map;
@@ -16,10 +17,26 @@ pub const STAMP: &str = env!("NUMBERS_STAMP");
 const CELL: f64 = 0.02;
 /// Zooms (screen pixels a map pixel) at which more numbers appear.
 const ZOOMS: [f64; 8] = [0.6, 0.85, 1.2, 1.7, 2.4, 3.4, 4.8, 6.8];
+/// The same on the 20 m map (screen pixels a cell), from the whole 10 km to the closest view.
+const ZOOMS_LIVE: [f64; 12] = [
+    0.9, 1.3, 1.8, 2.6, 3.6, 5.0, 7.0, 10.0, 15.0, 22.0, 33.0, 50.0,
+];
 /// Least distance between two numbers on screen, pixels; and for a number on an ordinary
 /// contour, which only fills the country without index contours.
 const APART: f64 = 150.0;
 const APART_THIN: f64 = 200.0;
+/// Metres between the contours of the 20 m map, and between its index ones
+/// (client/src/skymap.ts).
+const LIVE: (i32, i32) = (20, 100);
+/// Least distance between index contours at a number of the 20 m map, screen pixels: it hides
+/// the ordinary ones it covers.
+const ROOM_INDEX: f64 = 16.0;
+/// Least distance on each side of an ordinary contour with a number, on the 20 m map.
+const ROOM_THIN: f64 = 8.0;
+/// Rise over run from which the 20 m map draws no contours (client/src/skymap.ts), less a margin.
+const STEEP: f64 = 1.1;
+/// Half the height of the figures with a little air, screen pixels.
+const TALL: f64 = 6.0;
 /// Width of a figure and of the gap at both ends of a number, screen pixels (the text of
 /// client/src/paper.ts).
 const FIGURE: f64 = 6.6;
@@ -108,8 +125,9 @@ impl Land<'_> {
 
     /// The contour followed from a point, `half` map pixels each way, a point every half pixel.
     fn follow(&self, x: f64, y: f64, level: f64, half: f64) -> Option<Vec<(f64, f64)>> {
-        const STEP: f64 = 0.5;
-        let steps = (half / STEP).ceil() as usize;
+        // (at least four points each way, in the closest views)
+        let step = if half < 1.0 { half / 4.0 } else { 0.5 };
+        let steps = (half / step).ceil() as usize;
         let side = self.n as f64;
         let go = |sign: f64| {
             let (mut p, mut out) = ((x, y), Vec::with_capacity(steps));
@@ -120,8 +138,8 @@ impl Land<'_> {
                     return None;
                 }
                 p = self.onto(
-                    p.0 - gy / g * sign * STEP,
-                    p.1 + gx / g * sign * STEP,
+                    p.0 - gy / g * sign * step,
+                    p.1 + gx / g * sign * step,
                     level,
                 )?;
                 if p.0 < 2.0 || p.1 < 2.0 || p.0 > side - 2.0 || p.1 > side - 2.0 {
@@ -197,6 +215,8 @@ struct Spot {
     index: bool,
     /// metres between contours here
     every: u8,
+    /// a poor place: only where no other is near (trees over the contours)
+    poor: bool,
     order: u32,
 }
 
@@ -208,7 +228,6 @@ pub fn place(
     fine: impl Fn(f64, f64) -> bool + Sync,
     pic: impl Fn(i64, i64) -> [u8; 3],
 ) -> Vec<Number> {
-    let land = Land { e, n };
     // the 100 m blocks where the contours are finer, as the map drawing reads them
     let nb = n.div_ceil(5);
     let blocks: Vec<usize> = (0..nb).collect();
@@ -217,15 +236,65 @@ pub fn place(
         (0..nb).map(|bi| fine(at(bi), at(bj))).collect::<Vec<_>>()
     })
     .concat();
+    let steps = |i: usize, j: usize| {
+        if finer[j / 5 * nb + i / 5] {
+            (10, 50)
+        } else {
+            (50, 250)
+        }
+    };
+    // (where contours are fine, the index ones are enough)
+    let spots = spots(e, n, steps, |s| s.every != 10 || s.index);
+    let room = |_: &Spot, gap: f64| gap >= ROOM;
+    spread(&Land { e, n }, spots, &ZOOMS, room, |line, _| {
+        shown(line, &pic)
+    })
+}
+
+/// The numbers of a 20 m map of `n` x `n` cells of heights `e` (km), whose contours the graphics
+/// card draws (client/src/skymap.ts): zooms in screen pixels a cell; the page chooses the colours.
+/// `bare` tells the cells without contours (water, cliffs), `poor` those with trees over them.
+pub fn place_live(e: &[f32], n: usize, bare: &[bool], poor: &[bool]) -> Vec<Number> {
+    let mut spots = spots(e, n, |_, _| LIVE, |_| true);
+    for s in &mut spots {
+        s.poor = poor[s.y as usize * n + s.x as usize];
+    }
+    spots.sort_by_key(|s| (!s.index, s.poor, s.order));
+    let land = Land { e, n };
+    let room = |s: &Spot, gap: f64| {
+        if s.index {
+            gap * f64::from(LIVE.1 / LIVE.0) >= ROOM_INDEX
+        } else {
+            gap >= ROOM_THIN
+        }
+    };
+    spread(&land, spots, &ZOOMS_LIVE, room, |line, zoom| {
+        // (nothing without contours under the figures, nor right beside them)
+        let r = (TALL / zoom).max(0.5);
+        let clear = line.iter().all(|&(x, y)| {
+            let (_, gx, gy) = land.at(x, y);
+            let c = |v: f64| (v.max(0.0) as usize).min(n - 1);
+            gx.hypot(gy) < STEEP
+                && (c(y - r)..=c(y + r)).all(|j| (c(x - r)..=c(x + r)).all(|i| !bare[j * n + i]))
+        });
+        clear.then_some(([0; 3], 0))
+    })
+}
+
+/// The places a number could go: every cell a contour crosses, the index contours first, each in
+/// an order that has nothing to do with the place. `steps` gives the metres between contours and
+/// between index contours at a cell.
+fn spots(
+    e: &[f32],
+    n: usize,
+    steps: impl Fn(usize, usize) -> (i32, i32) + Sync,
+    kept: impl Fn(&Spot) -> bool + Sync,
+) -> Vec<Spot> {
     let rows: Vec<usize> = (2..n.saturating_sub(3)).collect();
     let mut spots: Vec<Spot> = par_map(&rows, |&j| {
         let mut out = Vec::new();
         for i in 2..n - 3 {
-            let (every, index) = if finer[j / 5 * nb + i / 5] {
-                (10i32, 50i32)
-            } else {
-                (50, 250)
-            };
+            let (every, index) = steps(i, j);
             let m = |k: usize| f64::from(e[k]) * 1000.0;
             let (a, r, b) = (m(j * n + i), m(j * n + i + 1), m((j + 1) * n + i));
             let band = |v: f64| (v / f64::from(every)).floor() as i32;
@@ -234,27 +303,40 @@ pub fn place(
                 continue;
             }
             let alt = band(a).max(other) * every;
-            // (never the sea's own line; where contours are fine, the index ones are enough)
-            if alt <= 0 || (every == 10 && alt % index != 0) {
-                continue;
-            }
-            out.push(Spot {
+            let s = Spot {
                 x: i as f32 + 0.75,
                 y: j as f32 + 0.75,
                 alt: alt as i16,
                 index: alt % index == 0,
                 every: every as u8,
+                poor: false,
                 order: mixed(i as u32, j as u32),
-            });
+            };
+            // (never the sea's own line)
+            if alt > 0 && kept(&s) {
+                out.push(s);
+            }
         }
         out
     })
     .concat();
-    // the index contours first, each in an order that has nothing to do with the place
     spots.sort_by_key(|s| (!s.index, s.order));
+    spots
+}
 
+/// Numbers on the spots, in their order, zoom after zoom. `room` tells whether the contours,
+/// `gap` screen pixels apart, leave room for a number; `look` gives the ground's colour and the
+/// kind of contour under a line at a zoom, or nothing where the map does not show it.
+fn spread(
+    land: &Land,
+    spots: Vec<Spot>,
+    zooms: &[f64],
+    room: impl Fn(&Spot, f64) -> bool,
+    look: impl Fn(&[(f64, f64)], f64) -> Option<([u8; 3], u8)>,
+) -> Vec<Number> {
+    let n = land.n;
     let mut out: Vec<Number> = Vec::new();
-    for zoom in ZOOMS {
+    for &zoom in zooms {
         // (in map pixels at this zoom)
         let apart = APART / zoom;
         let side = (n as f64 / apart).ceil() as usize + 1;
@@ -279,7 +361,10 @@ pub fn place(
             }
             let (_, gx, gy) = land.at(x, y);
             let rise = gx.hypot(gy);
-            if f64::from(s.every) / 1000.0 / rise.max(1e-6) / CELL * zoom < ROOM {
+            if !room(
+                s,
+                f64::from(s.every) / 1000.0 / rise.max(1e-6) / CELL * zoom,
+            ) {
                 continue;
             }
             let level = f64::from(s.alt) / 1000.0;
@@ -302,7 +387,7 @@ pub fn place(
             if (hi - lo) * zoom > BEND {
                 continue;
             }
-            let Some((ground, ink)) = shown(&line, &pic) else {
+            let Some((ground, ink)) = look(&line, zoom) else {
                 continue;
             };
             // on the middle of the stretch; the figures' top uphill
@@ -403,6 +488,40 @@ mod tests {
         let n = 300;
         let e = hill(n);
         assert!(place(&e, n, |_, _| false, |_, _| [169, 208, 224]).is_empty());
+    }
+
+    #[test]
+    fn the_20_m_map_numbers_every_100_m_first() {
+        let n = 500;
+        let e = hill(n);
+        let none = vec![false; n * n];
+        let all = place_live(&e, n, &none, &none);
+        assert!(all.iter().all(|o| o.alt % 20 == 0 && o.alt > 0));
+        let far: Vec<_> = all.iter().filter(|o| o.zoom < 2.0).collect();
+        let index = far.iter().filter(|o| o.alt % 100 == 0).count();
+        assert!(far.len() > 5 && 2 * index > far.len(), "{far:?}");
+        assert!(all.iter().any(|o| o.zoom > 20.0));
+        let land = Land { e: &e, n };
+        for o in &all {
+            let (h, gx, gy) = land.at(o.x, o.y);
+            assert!((h * 1000.0 - f64::from(o.alt)).abs() < 6.0, "{o:?} at {h}");
+            let (s, c) = o.turn.to_radians().sin_cos();
+            assert!((s * gx - c * gy) / gx.hypot(gy) > 0.95, "{o:?}");
+        }
+    }
+
+    #[test]
+    fn no_number_on_water_and_few_under_trees() {
+        let n = 500;
+        let e = hill(n);
+        let west: Vec<bool> = (0..n * n).map(|k| k % n < n / 2).collect();
+        let none = vec![false; n * n];
+        let half = |v: &[Number]| v.iter().filter(|o| o.x < n as f64 / 2.0).count();
+        let dry = place_live(&e, n, &west, &none);
+        assert!(half(&dry) == 0 && dry.len() > 20);
+        // trees do not empty their side: the numbers there only come last
+        let wooded = place_live(&e, n, &none, &west);
+        assert!(half(&wooded) > 20);
     }
 
     #[test]

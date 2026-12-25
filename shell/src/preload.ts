@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld("game", {
   testTint: (day: number): Promise<unknown> => ipcRenderer.invoke("test:tint", day),
   testPicture: (day: number, name: string): Promise<unknown> => ipcRenderer.invoke("test:picture", day, name),
   /** The cells of its ground; the snow and ice of a day; the sky and light of a state's day. */
+  testNumbers: (): Promise<unknown> => ipcRenderer.invoke("test:numbers"),
   testGround: (): Promise<unknown> => ipcRenderer.invoke("test:ground"),
   testSnow: (day: number): Promise<unknown> => ipcRenderer.invoke("test:snow", day),
   testDay: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:day", state),

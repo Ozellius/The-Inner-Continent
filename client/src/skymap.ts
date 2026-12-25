@@ -1,18 +1,20 @@
 // Draws the test map with the snow, the ice, the sun's shadows and the night laid over it by the
 // graphics card, so that a change of date or hour shows at once. The map's pictures come from
 // the core; so do the numbers (snow and ice a cell, the sun, the light). The relief is
-// told by the contours and by the sun's shadows alone, no shading of its own (user, 23 Dec).
+// told by the contours, by the sun's shadows, and by hollows a little darker than open ground
+// whatever the sun (user, 23 and 25 Dec); the contours carry their altitudes.
 // Two ways to draw the shadows, chosen in Settings: "flat" (the default), smoothed, one even tone with a clean edge;
 // "cast", as the sun throws them, crisp by the ridge and softer the farther they fall.
 // Neither has a border nor hides what the map shows. Fog is opaque: nothing shows beyond the sight range. Style of the night (NL9): glowing contours on graphite, the ground inside the
 // sight range drawn dimly.
 
+import type { Altitude } from "./api";
 import { rgb } from "./look";
 
 export type ShadowStyle = "flat" | "cast";
-/** Hollows darker than open ground, whatever the light (a trial, user 25 Dec): not at all, in a
- * soft tone, or in a strong one. */
-export type DepthStyle = "off" | "soft" | "strong";
+/** Hollows darker than open ground, whatever the light (user, 25 Dec): not at all, in a soft tone
+ * (the default), or half as much. */
+export type DepthStyle = "off" | "half" | "soft";
 /** What is drawn on the ground never seen, over its plain colour (Settings). */
 export type FogPattern = "none" | "hachures" | "crossed" | "dots" | "grain";
 const PATTERNS: FogPattern[] = ["none", "hachures", "crossed", "dots", "grain"];
@@ -65,6 +67,8 @@ export interface SkyMap {
    * known at every symbol, each with its smooth edge (sight.ts); with `only`, the map shows what
    * was seen and no more. */
   sight(n: number, now: Uint8Array, cover: Uint8Array, detail: Uint8Array, symbols: Uint8Array, only: boolean): void;
+  /** The altitudes written along the contours. */
+  numbers(all: Altitude[]): void;
   light(l: Light): void;
   fog(f: FogLook): void;
   /** The view: the corner of the screen in km, pixels a km. */
@@ -108,18 +112,18 @@ void main() { vec2 p = vec2(vUv.x, vUv.y) * uKm; float h0 = h(p), s = .03, v = -
   o = vec4(clamp(v, -1., 1.) * .5 + .5, 0., 0., 1.); }`;
 
 /** How much of the sky the ground round a point hides, 0 to 1: the height of the horizon in 16
- * directions, up to 1.2 km away. It does not depend on the sun: done once for a map. */
+ * directions, up to 1.2 km away; and how far the ground falls away below it, the same way. It does not depend on the sun: done once for a map. */
 const DEPTH_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform highp sampler2D uHeight; uniform float uKm; uniform float uCells;
 float h(vec2 km) { vec2 c = km / uKm * uCells - .5; vec2 b = floor(c), f = c - b; ivec2 m = ivec2(uCells) - 1;
   float a = texelFetch(uHeight, clamp(ivec2(b), ivec2(0), m), 0).g, q = texelFetch(uHeight, clamp(ivec2(b) + ivec2(1, 0), ivec2(0), m), 0).g;
   float r = texelFetch(uHeight, clamp(ivec2(b) + ivec2(0, 1), ivec2(0), m), 0).g, t = texelFetch(uHeight, clamp(ivec2(b) + 1, ivec2(0), m), 0).g;
   return mix(mix(a, q, f.x), mix(r, t, f.x), f.y); }
-void main() { vec2 p = vUv * uKm; float h0 = h(p), sum = 0.;
-  for (int d = 0; d < 16; d++) { float a = (float(d) + .5) * .3926991; vec2 dir = vec2(cos(a), sin(a)); float up = 0., s = .03;
+void main() { vec2 p = vUv * uKm; float h0 = h(p), sum = 0., fall = 0.;
+  for (int d = 0; d < 16; d++) { float a = (float(d) + .5) * .3926991; vec2 dir = vec2(cos(a), sin(a)); float up = -9., s = .03;
     for (int i = 0; i < 16; i++) { up = max(up, (h(p + dir * s) - h0) / s); s *= 1.28; }
-    sum += up / sqrt(1. + up * up); }
-  o = vec4(sum / 16., 0., 0., 1.); }`;
+    up /= sqrt(1. + up * up); sum += max(up, 0.); fall += max(-up, 0.); }
+  o = vec4(sum / 16., fall / 16., 0., 1.); }`;
 
 const BLUR_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uStep;
@@ -134,7 +138,7 @@ const MAP_FS = `#version 300 es
 precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
-uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uBig, uWoods, uShare, uDepth; uniform float uDeep; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the ground at map detail, its big shapes
+uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uBig, uWoods, uShare, uDepth, uText; uniform float uDeep; uniform vec2 uCanvas; // (pixels a css pixel, height); the veil; only what was seen; how clearly; the ground at map detail, its big shapes
 uniform vec3 uFog, uInk; uniform float uPattern; // the ground never seen: its colour, its pattern (PATTERNS) and the pattern's colour
 uniform vec2 uFreeze; uniform float uPlants, uCast; uniform vec3 uMassAt; // corner of the picture at map detail, 1 / its side, km
 uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
@@ -207,6 +211,8 @@ void main() {
     base = mix(mix(mix(big, vec3(.955, .945, .90), .30), mass, two), base, three); far = mix(mix(big, mass, two), far, three); }
   // trees, stones, cliff marks and streams stand before the contours: how much they hide here,
   // whole even where they are painted thin (the pictures' transparency: write_webp_over in core/src/mapdraw/mod.rs)
+  // the altitudes along the contours: the ground round the figures, and the figures (user, 25 Dec)
+  vec2 text = texelFetch(uText, ivec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y), 0).rg;
   float clear_ = 1. - smoothstep(.08, .4, (1. - pic.a) * 255. / 200.);
   vec4 mask = texture(uMask, uv); { vec2 w = texture(uWoods, uv).rg; mask.r = mix(w.g, w.r, step(1.5, known)); } // forests along their drawn edge
   vec3 hg = heightAt(vKm); vec3 col = base;
@@ -237,14 +243,15 @@ void main() {
   }
   // the ground in view now is very lightly more vivid, not the contours drawn over it (user, 24 Dec)
   if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .14 * smoothstep(.2, 1., eye)), 0., 1.); }
-  // the depth: hollows, gullies and the feet of slopes darker than open ground (a trial, user
-  // 25 Dec). They lack the light of the sky: whole under clouds, weaker where the sun shines,
+  // the depth: hollows, gullies and the feet of slopes darker than open ground, summits and
+  // ridges a little lighter, low open ground barely touched (user, 25 Dec). They lack the light of the sky: whole under clouds, weaker where the sun shines,
   // and weakest in its shadows, so the two never add up to a dark that hides the map.
   // (only where the explorer knows the relief, as the contours)
-  if (uDeep > .5) { float hid = texture(uDepth, uv).r, k = clamp((hid - .06) / .34, 0., 1.);
+  if (uDeep > .1) { vec2 sky = texture(uDepth, uv).rg; float k = smoothstep(.10, .52, sky.r), high = smoothstep(.02, .22, sky.g - sky.r);
     float shaded = uSun.z > .5 && uSun.x > 0. ? smoothstep(-.05, .05, texture(uShade, uv).r - .5) : 0.;
-    k *= (uSun.z > .5 && uSun.x > 0. ? mix(.75, .5, shaded) : 1.) * smoothstep(1.25, 1.85, known) * (1. - wat);
-    col *= 1. - min(k * uDeep, 1.) * mix(vec3(.40, .38, .33), vec3(.34, .32, .28), snow); }
+    float part = uDeep * smoothstep(1.25, 1.85, known) * (1. - wat);
+    col *= 1. - k * part * (uSun.z > .5 && uSun.x > 0. ? mix(.75, .5, shaded) : 1.) * mix(vec3(.38, .36, .31), vec3(.32, .30, .26), snow);
+    col = min(col * (1. + .09 * high * part), max(col, vec3(.985))); }
   // the contours carry the relief: lines over the ground, behind the symbols (user, 24 Dec)
   // (brown, grey on rock, blue on ice and snow); not on cliffs nor water
   { float dpr = uCanvas.x, gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
@@ -253,9 +260,14 @@ void main() {
     float sat = max(far.r, max(far.g, far.b)) - min(far.r, min(far.g, far.b));
     float icy = max(smoothstep(.02, .08, far.b - far.r) * (1. - wat), snow), rocky = (1. - smoothstep(.05, .12, sat)) * (1. - icy);
     open_ *= smoothstep(1.25, 1.85, known) * clear_;
+    text *= smoothstep(1.5, 1.85, known); open_ *= 1. - text.r;
     // (the colours and strengths of the 20 m map: core/src/mapdraw/draw.rs)
     vec3 thin = mix(mix(vec3(.769, .604, .439), vec3(.604, .580, .549), rocky), vec3(.498, .690, .824), icy), thick = mix(mix(vec3(.647, .463, .290), vec3(.467, .443, .416), rocky), vec3(.498, .690, .824), icy);
-    col = mix(col, thin, l20 * mix(.6, .5, icy) * open_); col = mix(col, thick, l100 * mix(.9, .8, icy) * open_); }
+    col = mix(col, thin, l20 * mix(.6, .5, icy) * open_); col = mix(col, thick, l100 * mix(.9, .8, icy) * open_);
+    // the figures stand on the plain ground, before trees and stones, in the ink of their contour, darker
+    vec3 plain = mix(far, vec3(.965, .975, .985), snow * (.86 + .14 * smoothstep(10., 60., cm)));
+    col = mix(col, plain, .8 * text.r);
+    col = mix(col, mix(mix(vec3(.435, .271, .141), vec3(.29, .27, .25), rocky), vec3(.184, .424, .592), icy), text.g); }
   // the sun
   float el = uSun.x; float day = clamp((el + 6.) / 7., 0., 1.); vec3 lit = vec3(1.);
   if (uSun.z > .5) {
@@ -276,11 +288,11 @@ void main() {
   float night = clamp(-el / 8., 0., 1.);
   if (night > 0.) {
     float gd = length(hg.yz) * uPx; float c20 = line(hg.x, .02, gd, pen()) * (1. - smoothstep(.0035, .007, gd)); float c100 = line(hg.x, .1, gd, pen() * 1.5) * (1. - smoothstep(.022, .045, gd));
-    float glow = max(c20 * .09, c100 * .2) * smoothstep(1.25, 1.85, known); // (known ground hidden now is a dark blue-grey on the explorer's map, not a hole: user, 24 Dec)
+    float glow = max(max(c20 * .09, c100 * .2) * (1. - text.r), text.g * .5) * smoothstep(1.25, 1.85, known); // (known ground hidden now is a dark blue-grey on the explorer's map, not a hole: user, 24 Dec)
     vec3 dark = mix(uOnly > .5 ? vec3(.180, .222, .275) : vec3(.102, .126, .149), vec3(.373, .62, .85), glow);
     dark = mix(dark, uOnly > .5 ? vec3(.150, .262, .392) : vec3(.118, .204, .306), wat * (1. - .5 * frozen));
     float b = max(.27, .42 * uSun.y * uSun.w + .2); // never black: the ground close by stays readable (NL5)
-    vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * clear_ * vec3(.06, .11, .16);
+    vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * max(clear_, text.g) * vec3(.06, .11, .16) * (1. + 4. * text.g);
     col = mix(col, mix(dark, near, in_), night);
   }
   if (uVeil > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uVeil * (1. - in_)); }
@@ -364,7 +376,14 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     return t;
   };
   const [height, snowT, iceT, maskT, kindT, sightT] = [texture(false), texture(true), texture(true), texture(true), texture(false), texture(true)];
+  const textT = texture(false);
+  /** The altitudes in view, painted on a sheet the size of the screen: red round the figures,
+   * yellow the figures. */
+  const sheet = document.createElement("canvas");
+  let altitudes: Altitude[] = [];
+  let written = "";
   let only = false;
+  let mapped: { n: number; cover: Uint8Array; detail: Uint8Array } | null = null;
   // the plants' colours of the days in use: the one shown and those the pictures were drawn for
   const tints = new Map<number, WebGLTexture>();
   let shown = 0;
@@ -373,9 +392,10 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
   const SHADE_N = 1000;
   const SHARE_N = 500;
   // (the last one: how much of the sky the ground hides)
-  const shade = [SHADE_N, SHADE_N, SHARE_N, SHARE_N, SHADE_N].map((side) => {
+  const shade = [SHADE_N, SHADE_N, SHARE_N, SHARE_N, SHADE_N].map((side, i) => {
     const t = texture(true);
-    if (fine) g.texImage2D(g.TEXTURE_2D, 0, g.R16F, side, side, 0, g.RED, g.HALF_FLOAT, null);
+    if (fine && i === 4) g.texImage2D(g.TEXTURE_2D, 0, g.RG16F, side, side, 0, g.RG, g.HALF_FLOAT, null);
+    else if (fine) g.texImage2D(g.TEXTURE_2D, 0, g.R16F, side, side, 0, g.RED, g.HALF_FLOAT, null);
     else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, side, side, 0, g.RGBA, g.UNSIGNED_BYTE, null);
     const fb = g.createFramebuffer() as WebGLFramebuffer;
     g.bindFramebuffer(g.FRAMEBUFFER, fb);
@@ -426,6 +446,47 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.bindFramebuffer(g.FRAMEBUFFER, shade[4].fb);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
+  };
+  /** Writes the altitudes of the view, always the same size; on the explorer's map only those on
+   * ground they know at map detail, whole. */
+  const write = (w: number, h: number, dpr: number) => {
+    const key = [w, h, dpr, at.ox, at.oy, at.zoom].join(" ");
+    if (key === written) return;
+    written = key;
+    if (sheet.width !== canvas.width || sheet.height !== canvas.height) [sheet.width, sheet.height] = [canvas.width, canvas.height];
+    const c = sheet.getContext("2d");
+    if (!c) return;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, sheet.width, sheet.height);
+    c.font = '600 11px "IBM Plex Mono", monospace';
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.lineWidth = 4;
+    c.lineJoin = "round";
+    c.strokeStyle = "#f00";
+    c.fillStyle = "#ff0";
+    const knows = (x: number, y: number) => {
+      if (!only || !mapped) return true;
+      const cell = (v: number) => Math.min(mapped!.n - 1, Math.max(0, Math.floor((v / km) * mapped!.n)));
+      const k = cell(y) * mapped.n + cell(x);
+      return mapped.cover[k] > 150 && mapped.detail[k] > 150;
+    };
+    for (const [x, y, turn, alt, from] of altitudes) {
+      if (from > at.zoom * 1.01) break;
+      const [sx, sy] = [(x - at.ox) * at.zoom, (y - at.oy) * at.zoom];
+      if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
+      const a = (turn * Math.PI) / 180;
+      const [ex, ey] = [(Math.cos(a) * 16) / at.zoom, (Math.sin(a) * 16) / at.zoom];
+      if (![-1, 0, 1].every((e) => knows(x + e * ex, y + e * ey))) continue;
+      const [cos, sin] = [Math.cos(a) * dpr, Math.sin(a) * dpr];
+      c.setTransform(cos, sin, -sin, cos, sx * dpr, sy * dpr);
+      c.strokeText(String(alt), 0, 0.5);
+      c.fillText(String(alt), 0, 0.5);
+    }
+    g.activeTexture(g.TEXTURE0 + 15);
+    g.bindTexture(g.TEXTURE_2D, textT);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, sheet);
   };
   const trace = (l: Light) => {
     const key = l.shadows && l.sun > 0 ? `${l.sun.toFixed(2)} ${l.bearing.toFixed(2)} ${l.style}` : "none";
@@ -486,7 +547,9 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.clearColor(css[0] / 255, css[1] / 255, css[2] / 255, 1);
     g.clear(g.COLOR_BUFFER_BIT);
     if (!now || !cells || !w) return;
+    write(w, h, dpr);
     mapP.use();
+    bind(mapP, "uText", 15, textT);
     bind(mapP, "uHeight", 1, height);
     bind(mapP, "uSnow", 2, snowT);
     bind(mapP, "uIce", 3, iceT);
@@ -502,9 +565,9 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     g.uniform1f(mapP.u("uVeil"), only && mass && big ? now.veilKnown : now.veil);
     bind(mapP, "uShare", 11, shade[3].t);
     bind(mapP, "uDepth", 14, shade[4].t);
-    g.uniform1f(mapP.u("uDeep"), { off: 0, soft: 1, strong: 1.7 }[now.depth]);
+    g.uniform1f(mapP.u("uDeep"), { off: 0, half: 0.5, soft: 1 }[now.depth]);
     g.uniform1f(mapP.u("uOnly"), only && mass && big ? 1 : 0);
-    g.uniform2f(mapP.u("uCanvas"), dpr, 0);
+    g.uniform2f(mapP.u("uCanvas"), dpr, canvas.height);
     if (fog) {
       for (const [name, c] of [["uFog", fog.colour], ["uInk", fog.ink]] as const) {
         const [r, v, b] = rgb(c);
@@ -637,6 +700,8 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     },
     sight(n, seen, cover, detail, symbols, just) {
       only = just;
+      mapped = { n, cover, detail };
+      written = "";
       const v = new Uint8Array(4 * n * n);
       for (let k = 0; k < n * n; k++) {
         v[4 * k] = seen[k];
@@ -647,6 +712,11 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, sightT);
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, n, n, 0, g.RGBA, g.UNSIGNED_BYTE, v);
+      ask();
+    },
+    numbers(all) {
+      altitudes = all;
+      written = "";
       ask();
     },
     light(l) {
