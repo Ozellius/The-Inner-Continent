@@ -974,6 +974,105 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, dir] if cmd == "numbers" => {
+            // the altitude numbers of a kept paper map: <dir>/paper.json and its pictures give
+            // <dir>/paper_numbers.json, made once for this map and this version of
+            // core/src/numbers. BAKE=<bake folder>
+            let run = || -> Result<(), String> {
+                use game_core::{mapdraw, numbers, worldgen};
+                let dir = Path::new(dir);
+                let text = |p: &Path| {
+                    std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))
+                };
+                let json = |s: &str| {
+                    serde_json::from_str::<serde_json::Value>(s).map_err(|e| e.to_string())
+                };
+                let paper = json(&text(&dir.join("paper.json"))?)?;
+                let stamp = format!(
+                    "{} {} {}",
+                    numbers::STAMP,
+                    paper["stamp"].as_str().unwrap_or(""),
+                    paper["drawing"].as_str().unwrap_or("")
+                );
+                let out = dir.join("paper_numbers.json");
+                if text(&out)
+                    .and_then(|s| json(&s))
+                    .is_ok_and(|v| v["stamp"] == stamp)
+                {
+                    return Ok(());
+                }
+                let bake = std::env::var("BAKE").map_err(|_| "BAKE=<bake folder> is missing")?;
+                let bake = Path::new(&bake);
+                let n = paper["px"].as_u64().ok_or("paper.json: no px")? as usize;
+                let meta = json(&text(&bake.join("meta.json"))?)?;
+                if meta["code"] != *code || meta["nx"] != n || meta["ny"] != n {
+                    return Err("the bake is not the one of this paper map".into());
+                }
+                let raw = std::fs::read(bake.join("e.f32")).map_err(|e| format!("e.f32: {e}"))?;
+                let e: Vec<f32> = (raw.as_chunks::<4>().0.iter())
+                    .map(|c| f32::from_le_bytes(*c))
+                    .collect();
+                drop(raw);
+                if e.len() != n * n {
+                    return Err("e.f32 has another size".into());
+                }
+                let mut pics = Vec::new();
+                for s in paper["sheets"].as_array().ok_or("paper.json: no sheets")? {
+                    let f = dir.join(s["file"].as_str().unwrap_or(""));
+                    let b = std::fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+                    let (w, h, rgb) = mapdraw::read_webp(&b)?;
+                    let c = |k: &str| s[k].as_i64().unwrap_or(0);
+                    pics.push((c("x"), c("y"), w as i64, h as i64, rgb));
+                }
+                let pic = |x: i64, y: i64| {
+                    (pics.iter())
+                        .find(|p| x >= p.0 && y >= p.1 && x < p.0 + p.2 && y < p.1 + p.3)
+                        .map_or([255; 3], |p| {
+                            let q = (((y - p.1) * p.2 + x - p.0) * 3) as usize;
+                            [p.4[q], p.4[q + 1], p.4[q + 2]]
+                        })
+                };
+                let worldgen::cache::Terrain { sd, g, lf, .. } = worldgen::cache::terrain(code)?;
+                let all = numbers::place(
+                    &e,
+                    n,
+                    |x, y| {
+                        worldgen::tropical::fine_contours(&g, x, y, sd)
+                            || worldgen::cold::tundra(&lf.cold, &g, x, y).1
+                    },
+                    pic,
+                );
+                let r = |v: f64, k: f64| (v * k).round() / k;
+                let rows: Vec<serde_json::Value> = (all.iter())
+                    .map(|o| {
+                        let [a, b, c] = o.ground;
+                        serde_json::json!([
+                            r(o.x, 100.0),
+                            r(o.y, 100.0),
+                            r(o.turn, 10.0),
+                            o.alt,
+                            o.zoom,
+                            o.ink,
+                            format!("#{a:02x}{b:02x}{c:02x}")
+                        ])
+                    })
+                    .collect();
+                eprintln!("{} numbers", rows.len());
+                let v = serde_json::json!({ "stamp": stamp, "numbers": rows });
+                // (under another name first: a half-written file is never read)
+                let part = dir.join(format!("paper_numbers.{}.part", std::process::id()));
+                std::fs::write(&part, v.to_string())
+                    .and_then(|()| std::fs::rename(&part, &out))
+                    .map_err(|e| format!("{}: {e}", out.display()))
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd] if cmd == "draw-stamp" => {
             // the version of the map drawing (the shell draws a kept paper map again when it changes)
             println!("{}", game_core::mapdraw::STAMP);

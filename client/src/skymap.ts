@@ -10,6 +10,9 @@
 import { rgb } from "./look";
 
 export type ShadowStyle = "flat" | "cast";
+/** Hollows darker than open ground, whatever the light (a trial, user 25 Dec): not at all, in a
+ * soft tone, or in a strong one. */
+export type DepthStyle = "off" | "soft" | "strong";
 /** What is drawn on the ground never seen, over its plain colour (Settings). */
 export type FogPattern = "none" | "hachures" | "crossed" | "dots" | "grain";
 const PATTERNS: FogPattern[] = ["none", "hachures", "crossed", "dots", "grain"];
@@ -24,6 +27,7 @@ export interface Light {
   /** Whether the sun casts shadows (not under clouds), and the light the clouds let through. */
   shadows: boolean;
   style: ShadowStyle;
+  depth: DepthStyle;
   through: number;
   /** How much the weather veils what the explorer does not see now; and on their own map. */
   veil: number;
@@ -103,6 +107,20 @@ void main() { vec2 p = vec2(vUv.x, vUv.y) * uKm; float h0 = h(p), s = .03, v = -
     v = max(v, (h(q) - ray) / (uSoft > 0. ? s * uSoft : .006)); if (v > 1.) break; s += .012 + s * .0055; }
   o = vec4(clamp(v, -1., 1.) * .5 + .5, 0., 0., 1.); }`;
 
+/** How much of the sky the ground round a point hides, 0 to 1: the height of the horizon in 16
+ * directions, up to 1.2 km away. It does not depend on the sun: done once for a map. */
+const DEPTH_FS = `#version 300 es
+precision highp float; in vec2 vUv; out vec4 o; uniform highp sampler2D uHeight; uniform float uKm; uniform float uCells;
+float h(vec2 km) { vec2 c = km / uKm * uCells - .5; vec2 b = floor(c), f = c - b; ivec2 m = ivec2(uCells) - 1;
+  float a = texelFetch(uHeight, clamp(ivec2(b), ivec2(0), m), 0).g, q = texelFetch(uHeight, clamp(ivec2(b) + ivec2(1, 0), ivec2(0), m), 0).g;
+  float r = texelFetch(uHeight, clamp(ivec2(b) + ivec2(0, 1), ivec2(0), m), 0).g, t = texelFetch(uHeight, clamp(ivec2(b) + 1, ivec2(0), m), 0).g;
+  return mix(mix(a, q, f.x), mix(r, t, f.x), f.y); }
+void main() { vec2 p = vUv * uKm; float h0 = h(p), sum = 0.;
+  for (int d = 0; d < 16; d++) { float a = (float(d) + .5) * .3926991; vec2 dir = vec2(cos(a), sin(a)); float up = 0., s = .03;
+    for (int i = 0; i < 16; i++) { up = max(up, (h(p + dir * s) - h0) / s); s *= 1.28; }
+    sum += up / sqrt(1. + up * up); }
+  o = vec4(sum / 16., 0., 0., 1.); }`;
+
 const BLUR_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uStep;
 void main() { float s = 0., w = 0.; for (int i = -2; i <= 2; i++) { float k = exp(-float(i * i) / 1.3); s += k * texture(uSrc, vUv + float(i) * uStep).r; w += k; } o = vec4(s / w, 0., 0., 1.); }`;
@@ -116,7 +134,7 @@ const MAP_FS = `#version 300 es
 precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
 uniform sampler2D uBase, uSnow, uIce, uShade, uMask; uniform float uLod; uniform float uPx; // km a screen pixel
 uniform vec4 uSun; // height, moon, shadows on, light through the clouds
-uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uBig, uWoods, uShare; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the ground at map detail, its big shapes
+uniform float uVeil, uOnly; uniform sampler2D uSight, uMass, uBig, uWoods, uShare, uDepth; uniform float uDeep; uniform vec2 uCanvas; // the veil; only what was seen; how clearly; the ground at map detail, its big shapes
 uniform vec3 uFog, uInk; uniform float uPattern; // the ground never seen: its colour, its pattern (PATTERNS) and the pattern's colour
 uniform vec2 uFreeze; uniform float uPlants, uCast; uniform vec3 uMassAt; // corner of the picture at map detail, 1 / its side, km
 uniform highp isampler2D uTintNow, uTintPic; uniform highp usampler2D uKind;
@@ -219,6 +237,14 @@ void main() {
   }
   // the ground in view now is very lightly more vivid, not the contours drawn over it (user, 24 Dec)
   if (uOnly > .5) { float g = lum(col); col = clamp(mix(vec3(g), col, 1. + .14 * smoothstep(.2, 1., eye)), 0., 1.); }
+  // the depth: hollows, gullies and the feet of slopes darker than open ground (a trial, user
+  // 25 Dec). They lack the light of the sky: whole under clouds, weaker where the sun shines,
+  // and weakest in its shadows, so the two never add up to a dark that hides the map.
+  // (only where the explorer knows the relief, as the contours)
+  if (uDeep > .5) { float hid = texture(uDepth, uv).r, k = clamp((hid - .06) / .34, 0., 1.);
+    float shaded = uSun.z > .5 && uSun.x > 0. ? smoothstep(-.05, .05, texture(uShade, uv).r - .5) : 0.;
+    k *= (uSun.z > .5 && uSun.x > 0. ? mix(.75, .5, shaded) : 1.) * smoothstep(1.25, 1.85, known) * (1. - wat);
+    col *= 1. - min(k * uDeep, 1.) * mix(vec3(.40, .38, .33), vec3(.34, .32, .28), snow); }
   // the contours carry the relief: lines over the ground, behind the symbols (user, 24 Dec)
   // (brown, grey on rock, blue on ice and snow); not on cliffs nor water
   { float dpr = uCanvas.x, gs = length(hg.yz) * uPx; float open_ = (1. - step(1.2, length(hg.yz))) * (1. - wat);
@@ -319,7 +345,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       },
     };
   };
-  const [mapP, shadeP, blurP, shareP] = [program(MAP_FS), program(SHADE_FS), program(BLUR_FS), program(SHARE_FS)];
+  const [mapP, shadeP, blurP, shareP, depthP] = [program(MAP_FS), program(SHADE_FS), program(BLUR_FS), program(SHARE_FS), program(DEPTH_FS)];
   // (each sampler keeps its own unit: two kinds of texture may not share one)
   mapP.use();
   for (const [name, unit] of [["uTintPic", 6], ["uTintNow", 7], ["uKind", 8]] as const) g.uniform1i(mapP.u(name), unit);
@@ -346,7 +372,8 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
   // the shade, at 10 m: traced, then smoothed across and down
   const SHADE_N = 1000;
   const SHARE_N = 500;
-  const shade = [SHADE_N, SHADE_N, SHARE_N, SHARE_N].map((side) => {
+  // (the last one: how much of the sky the ground hides)
+  const shade = [SHADE_N, SHADE_N, SHARE_N, SHARE_N, SHADE_N].map((side) => {
     const t = texture(true);
     if (fine) g.texImage2D(g.TEXTURE_2D, 0, g.R16F, side, side, 0, g.RED, g.HALF_FLOAT, null);
     else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, side, side, 0, g.RGBA, g.UNSIGNED_BYTE, null);
@@ -372,6 +399,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
   let now: Light | null = null;
   let fog: FogLook | null = null;
   let traced = "";
+  let deep = false;
   let at = { ox: 0, oy: 0, zoom: 1, detail: false };
   let asked = 0;
 
@@ -384,6 +412,20 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     // the square upside down: row 0 of the texture is the north
     g.uniform4f(p.u("uBox"), 0, 0, 1, 1);
     g.uniform4f(p.u("uView"), 0, 1, 1, -1);
+  };
+  /** The hollows of the ground, once for a map. */
+  const hollows = () => {
+    if (deep) return;
+    deep = true;
+    depthP.use();
+    whole(depthP);
+    bind(depthP, "uHeight", 0, height);
+    g.uniform1f(depthP.u("uKm"), km);
+    g.uniform1f(depthP.u("uCells"), cells);
+    g.viewport(0, 0, SHADE_N, SHADE_N);
+    g.bindFramebuffer(g.FRAMEBUFFER, shade[4].fb);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
   };
   const trace = (l: Light) => {
     const key = l.shadows && l.sun > 0 ? `${l.sun.toFixed(2)} ${l.bearing.toFixed(2)} ${l.style}` : "none";
@@ -439,6 +481,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     }
     const css = getComputedStyle(canvas).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [20, 20, 20];
     if (now && cells) trace(now);
+    if (now && cells && now.depth !== "off") hollows();
     g.viewport(0, 0, canvas.width, canvas.height);
     g.clearColor(css[0] / 255, css[1] / 255, css[2] / 255, 1);
     g.clear(g.COLOR_BUFFER_BIT);
@@ -458,6 +501,8 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     const big = pics.get("far");
     g.uniform1f(mapP.u("uVeil"), only && mass && big ? now.veilKnown : now.veil);
     bind(mapP, "uShare", 11, shade[3].t);
+    bind(mapP, "uDepth", 14, shade[4].t);
+    g.uniform1f(mapP.u("uDeep"), { off: 0, soft: 1, strong: 1.7 }[now.depth]);
     g.uniform1f(mapP.u("uOnly"), only && mass && big ? 1 : 0);
     g.uniform2f(mapP.u("uCanvas"), dpr, 0);
     if (fog) {
@@ -510,6 +555,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       km = side;
       top = heights.reduce((a, b) => Math.max(a, b), 0);
       traced = "";
+      deep = false;
       g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, height);
       // the ground, and the ground without its smallest ribs, for the shadows

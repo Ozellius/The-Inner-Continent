@@ -1,6 +1,7 @@
 //! Build script: a stamp of the world generator's code and world data (`TERRAIN_STAMP`), so a
 //! world kept on disk by `worldgen::cache` is used only by the code that made it; and one of the
-//! map drawing (`DRAW_STAMP`), so a kept paper map is drawn again when the drawing changes.
+//! map drawing (`DRAW_STAMP`), so a kept paper map is drawn again when the drawing changes;
+//! and one of its altitude numbers (`NUMBERS_STAMP`).
 
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,8 @@ fn main() {
     println!("cargo:rustc-env=TERRAIN_STAMP={:016x}", stamp(&terrain));
     let drawing = [root.join("src/mapdraw")];
     println!("cargo:rustc-env=DRAW_STAMP={:016x}", stamp(&drawing));
+    let numbers = [root.join("src/numbers")];
+    println!("cargo:rustc-env=NUMBERS_STAMP={:016x}", stamp(&numbers));
 }
 
 fn stamp(dirs: &[PathBuf]) -> u64 {

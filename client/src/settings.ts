@@ -4,13 +4,15 @@
 // with the game screen.
 import { api } from "./api";
 import { applyLook, BORDER_COLOURS, borderSwatch, DEFAULT_LOOK, tape, TAPE_COLOURS, TEXT_COLOURS, type Look } from "./look";
-import type { FogPattern, ShadowStyle } from "./skymap";
+import type { DepthStyle, FogPattern, ShadowStyle } from "./skymap";
 
 export interface Settings extends Look {
   /** Interface size, percent. */
   size: number;
   /** How the sun's shadows are drawn on the map: even tones, or as the sun casts them. */
   shadows: ShadowStyle;
+  /** Hollows drawn darker than open ground, whatever the light. */
+  depth: DepthStyle;
   /** The ground never seen, on the explorer's map: its colour, its pattern, the pattern's colour. */
   fog: string;
   fogPattern: FogPattern;
@@ -21,6 +23,11 @@ type Colour = keyof Look | "fog" | "fogInk";
 const SHADOWS: [string, ShadowStyle][] = [
   ["Flat", "flat"],
   ["Cast", "cast"],
+];
+const DEPTHS: [string, DepthStyle][] = [
+  ["Off", "off"],
+  ["Soft", "soft"],
+  ["Strong", "strong"],
 ];
 const FOGS: [string, string][] = [
   ["Paper", "#efe6d2"],
@@ -47,7 +54,7 @@ const FOG_INKS: [string, string][] = [
   ["Graphite", "#2b2f33"],
 ];
 const SIZE = { min: 70, max: 130, step: 5 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat", fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2" };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat", depth: "off", fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2" };
 const STORE = "settings";
 
 /** The settings of a stored text; anything missing or broken takes its default. */
@@ -66,6 +73,7 @@ function read(text: string | null): Settings {
   }
   if (typeof raw.size === "number" && raw.size >= SIZE.min && raw.size <= SIZE.max) out.size = raw.size;
   if (SHADOWS.some(([, id]) => id === raw.shadows)) out.shadows = raw.shadows as ShadowStyle;
+  if (DEPTHS.some(([, id]) => id === raw.depth)) out.depth = raw.depth as DepthStyle;
   if (FOG_PATTERNS.some(([, id]) => id === raw.fogPattern)) out.fogPattern = raw.fogPattern as FogPattern;
   return out;
 }
@@ -183,7 +191,7 @@ export function openSettings(root: HTMLElement): void {
   if (api()) row("Interface size", sizeBox);
 
   // a choice between a few named keys
-  const choice = <K extends "shadows" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
+  const choice = <K extends "shadows" | "depth" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
     const wrap = el("div", "swatches");
     wrap.dataset.set = key;
     const buttons = list.map(([label, id]) => {
@@ -203,6 +211,7 @@ export function openSettings(root: HTMLElement): void {
   };
   refresh.push(
     choice("shadows", "Map shadows", SHADOWS),
+    choice("depth", "Depth shading", DEPTHS),
     swatches("fog", "Fog of war", FOGS, (c) => c),
     choice("fogPattern", "Fog pattern", FOG_PATTERNS),
     swatches("fogInk", "Pattern colour", FOG_INKS, (c) => c),

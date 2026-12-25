@@ -126,6 +126,20 @@ async function drawPaper(code: string, km: number, bake: string): Promise<void> 
   fs.writeFileSync(path.join(dir, "paper.json"), JSON.stringify(meta));
 }
 
+/** The altitude numbers of a world's kept paper map (`worldgen numbers`: made once, about 5 s for
+ * 100 km). The map opens without them if they cannot be made. */
+async function paperNumbers(code: string, bake: string): Promise<unknown[]> {
+  const dir = path.join(SANDBOX, code);
+  try {
+    await run(worldgenExe(), ["numbers", code, dir], { BAKE: bake });
+    const v = JSON.parse(fs.readFileSync(path.join(dir, "paper_numbers.json"), "utf-8")) as { numbers?: unknown };
+    return Array.isArray(v.numbers) ? v.numbers : [];
+  } catch (e) {
+    console.error("paper map numbers:", e);
+    return [];
+  }
+}
+
 function registerSandbox(): void {
   ipcMain.handle("sandbox:worlds", () => sandboxWorlds());
   ipcMain.handle("sandbox:world", (_e, code: unknown) => {
@@ -212,6 +226,7 @@ function registerSandbox(): void {
     return {
       km: w.km,
       px: meta.px,
+      numbers: await paperNumbers(w.code, bake),
       sheets: meta.sheets.map((s) => ({ x: s.x, y: s.y, image: `data:image/webp;base64,${fs.readFileSync(path.join(dir, s.file)).toString("base64")}` })),
     };
   });
@@ -334,6 +349,8 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await click("[data-set=shadows] button:nth-child(2)");
   const cast = async () => (await js("JSON.parse(localStorage.getItem('settings')).shadows")) === "cast";
   check("the map shadows can be cast", await cast());
+  await click("[data-set=depth] button:nth-child(2)");
+  check("the depth shading can be chosen", (await js("JSON.parse(localStorage.getItem('settings')).depth")) === "soft");
   const kept = async (k: string) => js(`JSON.parse(localStorage.getItem('settings')).${k}`);
   const inkOff = () => js("document.querySelector('[data-set=fogInk]').parentElement.inert");
   check("without a pattern its colour waits", (await inkOff()) === true);
@@ -887,7 +904,16 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         if (done === true) break;
         await new Promise((r) => setTimeout(r, 250));
       }
+      // (--shot-paper-at=<x,y>: about this point, km, with the wheel, instead of the middle)
+      const about = argValue("shot-paper-at")?.split(",").map(Number);
       for (let i = 0; i < Number(argValue("shot-paper") ?? 0); i++) {
+        if (about) {
+          await js(`(() => { const port = document.querySelector('.paper .paper-port'), r = port.getBoundingClientRect();
+            window.paperAt ??= (() => { const l = document.querySelector('.paper .paper-layer').getBoundingClientRect(), k = l.width / (parseFloat(document.querySelector('.paper .paper-layer').style.width) / 50);
+              return [l.left + ${about[0]} * k, l.top + ${about[1]} * k]; })();
+            port.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, clientX: window.paperAt[0], clientY: window.paperAt[1], bubbles: true, cancelable: true })); })()`);
+          continue;
+        }
         await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))");
         await new Promise((r) => setTimeout(r, 100));
       }

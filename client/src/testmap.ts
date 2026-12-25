@@ -629,6 +629,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       moon: table.moon_lit * Math.max(0, Math.sin((r[2] * Math.PI) / 180)),
       shadows: table.shadows,
       style: s.shadows,
+      depth: s.depth,
       through: table.light_left,
       veil: table.veil,
       veilKnown: table.veil_known,

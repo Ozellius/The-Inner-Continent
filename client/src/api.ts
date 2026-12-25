@@ -16,6 +16,9 @@ export interface Paper {
   km: number;
   px: number;
   sheets: { x: number; y: number; image: string }[];
+  /** The altitudes written on the contours: middle (map pixels), turn (degrees), metres, zoom it
+   * appears from, contour (0 brown, 1 grey, 2 blue), colour of the ground; the farthest zooms first. */
+  numbers: [number, number, number, number, number, number, string][];
 }
 
 export interface WorldInfo {

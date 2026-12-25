@@ -17,6 +17,10 @@ const MPP = 20;
 /** Whether the grid is shown: off at first, then as last left until the game closes. */
 let gridOn = false;
 
+/** The ink of the numbers on brown, grey and blue contours: those of the index lines
+ * (core/src/mapdraw/draw.rs), darker to be read. */
+const INKS = ["#6f4524", "#4a4540", "#2f6c97"];
+
 export interface PaperView {
   /** true when the key was used */
   onKey(ev: KeyboardEvent): boolean;
@@ -41,7 +45,8 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   const port = el("div", "paper-port");
   const layer = el("div", "paper-layer");
   const grid = el("canvas", "paper-grid");
-  port.append(layer, grid);
+  const numbers = el("canvas", "paper-grid paper-numbers");
+  port.append(layer, numbers, grid);
   const scale = el("div", "well paper-scale");
   const bar = el("div", "paper-bar");
   const barText = el("span");
@@ -59,9 +64,41 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   let ox = 0;
   let oy = 0;
   let closed = false;
+  /** Writes the altitudes on the contours (user, 25 Dec), always the same size on screen; the
+   * ground's colour round the figures hides the line behind them. */
+  const write = () => {
+    const [w, h, dpr] = [numbers.clientWidth, numbers.clientHeight, window.devicePixelRatio];
+    if (numbers.width !== Math.round(w * dpr) || numbers.height !== Math.round(h * dpr)) {
+      numbers.width = Math.round(w * dpr);
+      numbers.height = Math.round(h * dpr);
+    }
+    const c = numbers.getContext("2d");
+    if (!c) return;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, numbers.width, numbers.height);
+    if (!paper) return;
+    c.font = '600 11px "IBM Plex Mono", monospace';
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.lineWidth = 4;
+    c.lineJoin = "round";
+    for (const [x, y, turn, alt, from, ink, ground] of paper.numbers) {
+      if (from > zoom * 1.01) break;
+      const [sx, sy] = [(x - ox) * zoom, (y - oy) * zoom];
+      if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
+      const a = (turn * Math.PI) / 180;
+      const [cos, sin] = [Math.cos(a) * dpr, Math.sin(a) * dpr];
+      c.setTransform(cos, sin, -sin, cos, sx * dpr, sy * dpr);
+      c.strokeStyle = ground;
+      c.strokeText(String(alt), 0, 0.5);
+      c.fillStyle = INKS[ink] ?? INKS[0];
+      c.fillText(String(alt), 0, 0.5);
+    }
+  };
   const apply = () => {
     layer.style.transform = `scale(${zoom}) translate(${-ox}px, ${-oy}px)`;
     layer.classList.toggle("sharp", zoom >= 1.5);
+    write();
     if (gridOn && paper) drawGrid(grid, km, (ox * MPP) / 1000, (oy * MPP) / 1000, (zoom * 1000) / MPP);
     // a round length near 120 px on screen
     const kmPx = MPP / 1000 / zoom;
