@@ -43,6 +43,8 @@ export interface Walker {
   paths(): Paths;
   wear(paths: Paths): void;
   crossings(x: number, y: number): string;
+  /** The skill and the gear of a scenario; nothing walked nor drawn before it. */
+  equip(skill: number, rig: boolean, lamp: boolean): void;
   dispose(): void;
 }
 
@@ -634,6 +636,14 @@ export function walker(rules: Record<string, number>, names: string[], square: T
         said = "Click on the map to draw a way";
         show();
       }
+    },
+    equip(level, withRig, withLamp) {
+      if (on) stop();
+      [skill, rig, lamp] = [level, withRig, withLamp];
+      hikeIn.value = hikeAt.textContent = String(level);
+      [points, trail, way, aimed, said, trip] = [[], [], null, null, "", null];
+      pressed();
+      show();
     },
     back() {
       if (on) stop();

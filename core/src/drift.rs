@@ -128,7 +128,7 @@ pub struct Scene<'a> {
     pub snow: &'a [f32],
     pub paths: &'a crate::paths::Trod,
     /// Height (m) and dimming (a metre) of what stands on each cell (`see::screens`).
-    pub screens: (Vec<f64>, Vec<f64>),
+    pub screens: &'a (Vec<f64>, Vec<f64>),
     /// What can be known from afar: the summits, and the sea's cells.
     pub marks: Vec<At>,
 }
@@ -535,7 +535,7 @@ mod tests {
             day: 196.0,
             snow: &snow,
             paths: &t.paths,
-            screens: (wood(18.0), wood(1.0)),
+            screens: &(wood(18.0), wood(1.0)),
             marks: t.marks.clone(),
         };
         let ask = Ask {

@@ -1,0 +1,118 @@
+ID,Scenario,Do,X,Y,Value,Weather,Measure,Least,Most,Text
+full_day-01,full_day,check,,,,,sun_height,-20,-8,Midnight: the sun is well below the horizon
+full_day-02,full_day,check,,,,,sight_detail,30,150,Only the ground close by shows
+full_day-03,full_day,check,,,,,day_length,16,18,A long summer day is coming
+full_day-04,full_day,hour,,,4.5,,,,,"04:30, the sun is up"
+full_day-05,full_day,check,,,,,sun_height,2,10,It stands low
+full_day-06,full_day,check,,,,,in_shade,1,1,The relief still hides it from the lake
+full_day-07,full_day,check,,,,,sight_detail,3000,,The land shows in full already
+full_day-08,full_day,hour,,,12,,,,,Noon
+full_day-09,full_day,check,,,,,sun_height,50,65,The sun is high
+full_day-10,full_day,check,,,,,in_shade,0,0,No relief hides it
+full_day-11,full_day,check,,,,,in_view,3,6,The valley around the lake is in view
+full_day-12,full_day,check,,,,,snow,,0,No snow by the lake
+full_day-13,full_day,weather,,,,rain,,,,Rain
+full_day-14,full_day,check,,,,,sight_detail,1200,1800,Rain halves the sight
+full_day-15,full_day,weather,,,,storm,,,,Storm
+full_day-16,full_day,check,,,,,sight_detail,300,600,A storm leaves a few hundred metres
+full_day-17,full_day,weather,,,,fog,,,,Fog
+full_day-18,full_day,check,,,,,sight_detail,100,200,Fog leaves the ground close by
+full_day-19,full_day,check,,,,,in_view,,0.2,The valley is gone from view
+full_day-20,full_day,weather,,,,clear,,,,The sky clears
+full_day-21,full_day,hour,,,21,,,,,"21:00, after sunset"
+full_day-22,full_day,check,,,,,sun_height,-6,0,The sun has just set
+full_day-23,full_day,check,,,,,sight_detail,1000,2600,Dusk shortens the sight
+full_day-24,full_day,hour,,,0,,,,,Midnight again
+full_day-25,full_day,check,,,,,day,197,197,The date moved to the next day
+full_day-26,full_day,check,,,,,sight_detail,30,150,Night again
+lake_summit-01,lake_summit,check,,,,,in_view,3,6,By the lake only the valley is in view
+lake_summit-02,lake_summit,walk,79.19,85.87,,,,,,Straight to the nearest summit
+lake_summit-03,lake_summit,check,,,,,stopped_cliff,1,1,Its cliffs stop the walk
+lake_summit-04,lake_summit,place,77.19,84.71,,,,,,Back to the lake
+lake_summit-05,lake_summit,hour,,,8,,,,,"The next morning, 08:00"
+lake_summit-06,lake_summit,walk,77.7,84.24,,,,,,To the other summit: up into the forest
+lake_summit-07,lake_summit,check,,,,,arrived,1,1,First stop reached
+lake_summit-08,lake_summit,walk,78.37,83.61,,,,,,Along the slope
+lake_summit-09,lake_summit,check,,,,,arrived,1,1,Second stop reached
+lake_summit-10,lake_summit,walk,79.05,83.4,,,,,,On through the forest
+lake_summit-11,lake_summit,check,,,,,arrived,1,1,Third stop reached
+lake_summit-12,lake_summit,walk,79.8,82.95,,,,,,On to the foot of the ridge
+lake_summit-13,lake_summit,check,,,,,arrived,1,1,Fourth stop reached
+lake_summit-14,lake_summit,walk,80.33,82.41,,,,,,The climb begins
+lake_summit-15,lake_summit,check,,,,,arrived,1,1,Fifth stop reached
+lake_summit-16,lake_summit,walk,80.45,81.85,,,,,,The steep part
+lake_summit-17,lake_summit,check,,,,,arrived,1,1,Sixth stop reached
+lake_summit-18,lake_summit,check,,,,,effort,15,60,The hardest ground of the day
+lake_summit-19,lake_summit,walk,80.23,81.57,,,,,,To the summit
+lake_summit-20,lake_summit,check,,,,,arrived,1,1,The summit is reached
+lake_summit-21,lake_summit,check,,,,,off,,20,"In sight all along, it is not missed"
+lake_summit-22,lake_summit,check,,,,,hour,11,14,Early in the afternoon
+winter_lake-01,winter_lake,walk,76.8,84.71,,,,,,Summer: straight across the lake
+winter_lake-02,winter_lake,check,,,,,stopped_water,1,1,Deep water stops the walk at the shore
+winter_lake-03,winter_lake,place,77.19,84.71,,,,,,Back to the start
+winter_lake-04,winter_lake,walk,77.6,83.9,,,,,,"A walk through the forest, without snow"
+winter_lake-05,winter_lake,check,,,,,arrived,1,1,It arrives
+winter_lake-06,winter_lake,check,,,,,walk_time,0.35,0.7,About half an hour
+winter_lake-07,winter_lake,place,77.19,84.71,,,,,,Back to the start
+winter_lake-08,winter_lake,hour,,,11,,,,,11:00
+winter_lake-09,winter_lake,day,,,322,,,,,18 November
+winter_lake-10,winter_lake,check,,,,,snow,15,60,Snow lies on the ground
+winter_lake-11,winter_lake,check,,,,,lake_ice,5,9.9,The ice is too thin to carry anyone
+winter_lake-12,winter_lake,walk,76.8,84.71,,,,,,Across the lake
+winter_lake-13,winter_lake,check,,,,,stopped_ice,1,1,Thin ice stops the walk
+winter_lake-14,winter_lake,place,77.19,84.71,,,,,,Back to the start
+winter_lake-15,winter_lake,hour,,,11,,,,,11:00
+winter_lake-16,winter_lake,day,,,20,,,,,20 January
+winter_lake-17,winter_lake,check,,,,,snow,80,170,Deep snow
+winter_lake-18,winter_lake,check,,,,,lake_ice,30,70,Thick ice
+winter_lake-19,winter_lake,walk,76.8,84.71,,,,,,Across the lake
+winter_lake-20,winter_lake,check,,,,,arrived,1,1,The ice carries the explorer to the far shore
+winter_lake-21,winter_lake,place,77.19,84.71,,,,,,Back to the start
+winter_lake-22,winter_lake,walk,77.6,83.9,,,,,,"The same walk through the forest, in deep snow"
+winter_lake-23,winter_lake,check,,,,,arrived,1,1,It arrives
+winter_lake-24,winter_lake,check,,,,,walk_time,1,1.9,More than twice as long as in summer
+fog_known-01,fog_known,check,,,,,sight_detail,100,200,Fog leaves the ground close by
+fog_known-02,fog_known,walk,77.03,83.83,,,,,,"2 km through the forest, Hiking 0"
+fog_known-03,fog_known,check,,,,,arrived,1,1,Nothing tells the explorer they are off
+fog_known-04,fog_known,check,,,,,off,200,500,Far beside the point
+fog_known-05,fog_known,place,78.53,85.15,,,,,,Back to the start
+fog_known-06,fog_known,hour,,,8,,,,,"The next day, 08:00"
+fog_known-07,fog_known,hiking,,,50,,,,,Hiking 50
+fog_known-08,fog_known,walk,77.03,83.83,,,,,,The same walk
+fog_known-09,fog_known,check,,,,,off,100,300,Closer
+fog_known-10,fog_known,place,78.53,85.15,,,,,,Back to the start
+fog_known-11,fog_known,hour,,,8,,,,,"The next day, 08:00"
+fog_known-12,fog_known,hiking,,,100,,,,,Hiking 100
+fog_known-13,fog_known,walk,77.03,83.83,,,,,,The same walk
+fog_known-14,fog_known,check,,,,,off,20,130,Closer still
+fog_known-15,fog_known,place,78.53,85.15,,,,,,Back to the start
+fog_known-16,fog_known,hour,,,8,,,,,"The next day, 08:00"
+fog_known-17,fog_known,hiking,,,0,,,,,Hiking 0
+fog_known-18,fog_known,walk,78.15,84.82,,,,,,The same walk in four short moves
+fog_known-19,fog_known,walk,77.78,84.49,,,,,,Second move
+fog_known-20,fog_known,walk,77.4,84.16,,,,,,Third move
+fog_known-21,fog_known,walk,77.03,83.83,,,,,,Last move
+fog_known-22,fog_known,check,,,,,off,,130,"Short moves miss by far less, even at Hiking 0"
+fog_known-23,fog_known,place,78.53,85.15,,,,,,Back to the start
+fog_known-24,fog_known,hour,,,8,,,,,"The next day, 08:00"
+fog_known-25,fog_known,weather,,,,clear,,,,A clear day
+fog_known-26,fog_known,walk,77.03,83.83,,,,,,One long move again
+fog_known-27,fog_known,check,,,,,off,30,200,Still a little off on a clear day
+lost_night-01,lost_night,check,,,,,light,,0.03,Darkness under the trees
+lost_night-02,lost_night,check,,,,,sight_detail,30,150,Only the ground close by shows
+lost_night-03,lost_night,walk,77.03,83.83,,,,,,"2 km through the forest, Hiking 0"
+lost_night-04,lost_night,check,,,,,noticed,0,0,Nothing tells the explorer they are off
+lost_night-05,lost_night,check,,,,,off,280,600,Lost: far beside the point
+lost_night-06,lost_night,check,,,,,walk_time,1.8,3.5,Slow going without a lamp
+lost_night-07,lost_night,place,78.53,85.15,,,,,,Back to the start
+lost_night-08,lost_night,hour,,,23,,,,,"The next night, 23:00"
+lost_night-09,lost_night,hiking,,,50,,,,,Hiking 50
+lost_night-10,lost_night,walk,77.03,83.83,,,,,,The same walk
+lost_night-11,lost_night,check,,,,,noticed,1,1,The explorer notices on the way and stops
+lost_night-12,lost_night,check,,,,,off,150,250,A tenth of the way off by then
+lost_night-13,lost_night,place,78.53,85.15,,,,,,Back to the start
+lost_night-14,lost_night,hour,,,23,,,,,"The next night, 23:00"
+lost_night-15,lost_night,hiking,,,100,,,,,Hiking 100
+lost_night-16,lost_night,walk,77.03,83.83,,,,,,The same walk
+lost_night-17,lost_night,check,,,,,noticed,1,1,Noticed sooner
+lost_night-18,lost_night,check,,,,,off,70,130,A twentieth of the way off

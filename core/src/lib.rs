@@ -8,6 +8,7 @@ pub mod make;
 pub mod mapdraw;
 pub mod numbers;
 pub mod paths;
+pub mod scenario;
 pub mod see;
 pub mod sites;
 pub mod sky;

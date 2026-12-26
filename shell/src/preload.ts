@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld("game", {
   /** The paths once a way was walked so many times more; after a trip, or on another day. */
   testAgain: (ask: unknown, known: unknown): Promise<unknown> => ipcRenderer.invoke("test:again", ask, known),
   testTrip: (trip: unknown): Promise<unknown> => ipcRenderer.invoke("test:trip", trip),
+  testReplay: (id: unknown): Promise<unknown> => ipcRenderer.invoke("test:replay", id),
   testHash: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:hash", state),
   /** The saved test states. */
   testStates: (): Promise<unknown> => ipcRenderer.invoke("test:states"),

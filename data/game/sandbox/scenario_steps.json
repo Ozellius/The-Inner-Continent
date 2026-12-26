@@ -1,0 +1,964 @@
+[
+ {
+  "id": "full_day-01",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sun_height",
+  "least": -20,
+  "most": -8,
+  "text": "Midnight: the sun is well below the horizon"
+ },
+ {
+  "id": "full_day-02",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 30,
+  "most": 150,
+  "text": "Only the ground close by shows"
+ },
+ {
+  "id": "full_day-03",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "day_length",
+  "least": 16,
+  "most": 18,
+  "text": "A long summer day is coming"
+ },
+ {
+  "id": "full_day-04",
+  "scenario": "full_day",
+  "do": "hour",
+  "value": 4.5,
+  "text": "04:30, the sun is up"
+ },
+ {
+  "id": "full_day-05",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sun_height",
+  "least": 2,
+  "most": 10,
+  "text": "It stands low"
+ },
+ {
+  "id": "full_day-06",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "in_shade",
+  "least": 1,
+  "most": 1,
+  "text": "The relief still hides it from the lake"
+ },
+ {
+  "id": "full_day-07",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 3000,
+  "text": "The land shows in full already"
+ },
+ {
+  "id": "full_day-08",
+  "scenario": "full_day",
+  "do": "hour",
+  "value": 12,
+  "text": "Noon"
+ },
+ {
+  "id": "full_day-09",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sun_height",
+  "least": 50,
+  "most": 65,
+  "text": "The sun is high"
+ },
+ {
+  "id": "full_day-10",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "in_shade",
+  "least": 0,
+  "most": 0,
+  "text": "No relief hides it"
+ },
+ {
+  "id": "full_day-11",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "in_view",
+  "least": 3,
+  "most": 6,
+  "text": "The valley around the lake is in view"
+ },
+ {
+  "id": "full_day-12",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "snow",
+  "most": 0,
+  "text": "No snow by the lake"
+ },
+ {
+  "id": "full_day-13",
+  "scenario": "full_day",
+  "do": "weather",
+  "weather": "rain",
+  "text": "Rain"
+ },
+ {
+  "id": "full_day-14",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 1200,
+  "most": 1800,
+  "text": "Rain halves the sight"
+ },
+ {
+  "id": "full_day-15",
+  "scenario": "full_day",
+  "do": "weather",
+  "weather": "storm",
+  "text": "Storm"
+ },
+ {
+  "id": "full_day-16",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 300,
+  "most": 600,
+  "text": "A storm leaves a few hundred metres"
+ },
+ {
+  "id": "full_day-17",
+  "scenario": "full_day",
+  "do": "weather",
+  "weather": "fog",
+  "text": "Fog"
+ },
+ {
+  "id": "full_day-18",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 100,
+  "most": 200,
+  "text": "Fog leaves the ground close by"
+ },
+ {
+  "id": "full_day-19",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "in_view",
+  "most": 0.2,
+  "text": "The valley is gone from view"
+ },
+ {
+  "id": "full_day-20",
+  "scenario": "full_day",
+  "do": "weather",
+  "weather": "clear",
+  "text": "The sky clears"
+ },
+ {
+  "id": "full_day-21",
+  "scenario": "full_day",
+  "do": "hour",
+  "value": 21,
+  "text": "21:00, after sunset"
+ },
+ {
+  "id": "full_day-22",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sun_height",
+  "least": -6,
+  "most": 0,
+  "text": "The sun has just set"
+ },
+ {
+  "id": "full_day-23",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 1000,
+  "most": 2600,
+  "text": "Dusk shortens the sight"
+ },
+ {
+  "id": "full_day-24",
+  "scenario": "full_day",
+  "do": "hour",
+  "value": 0,
+  "text": "Midnight again"
+ },
+ {
+  "id": "full_day-25",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "day",
+  "least": 197,
+  "most": 197,
+  "text": "The date moved to the next day"
+ },
+ {
+  "id": "full_day-26",
+  "scenario": "full_day",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 30,
+  "most": 150,
+  "text": "Night again"
+ },
+ {
+  "id": "lake_summit-01",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "in_view",
+  "least": 3,
+  "most": 6,
+  "text": "By the lake only the valley is in view"
+ },
+ {
+  "id": "lake_summit-02",
+  "scenario": "lake_summit",
+  "do": "walk",
+  "x": 79.19,
+  "y": 85.87,
+  "text": "Straight to the nearest summit"
+ },
+ {
+  "id": "lake_summit-03",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "stopped_cliff",
+  "least": 1,
+  "most": 1,
+  "text": "Its cliffs stop the walk"
+ },
+ {
+  "id": "lake_summit-04",
+  "scenario": "lake_summit",
+  "do": "place",
+  "x": 77.19,
+  "y": 84.71,
+  "text": "Back to the lake"
+ },
+ {
+  "id": "lake_summit-05",
+  "scenario": "lake_summit",
+  "do": "hour",
+  "value": 8,
+  "text": "The next morning, 08:00"
+ },
+ {
+  "id": "lake_summit-06",
+  "scenario": "lake_summit",
+  "do": "walk",
+  "x": 77.7,
+  "y": 84.24,
+  "text": "To the other summit: up into the forest"
+ },
+ {
+  "id": "lake_summit-07",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "First stop reached"
+ },
+ {
+  "id": "lake_summit-08",
+  "scenario": "lake_summit",
+  "do": "walk",
+  "x": 78.37,
+  "y": 83.61,
+  "text": "Along the slope"
+ },
+ {
+  "id": "lake_summit-09",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "Second stop reached"
+ },
+ {
+  "id": "lake_summit-10",
+  "scenario": "lake_summit",
+  "do": "walk",
+  "x": 79.05,
+  "y": 83.4,
+  "text": "On through the forest"
+ },
+ {
+  "id": "lake_summit-11",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "Third stop reached"
+ },
+ {
+  "id": "lake_summit-12",
+  "scenario": "lake_summit",
+  "do": "walk",
+  "x": 79.8,
+  "y": 82.95,
+  "text": "On to the foot of the ridge"
+ },
+ {
+  "id": "lake_summit-13",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "Fourth stop reached"
+ },
+ {
+  "id": "lake_summit-14",
+  "scenario": "lake_summit",
+  "do": "walk",
+  "x": 80.33,
+  "y": 82.41,
+  "text": "The climb begins"
+ },
+ {
+  "id": "lake_summit-15",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "Fifth stop reached"
+ },
+ {
+  "id": "lake_summit-16",
+  "scenario": "lake_summit",
+  "do": "walk",
+  "x": 80.45,
+  "y": 81.85,
+  "text": "The steep part"
+ },
+ {
+  "id": "lake_summit-17",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "Sixth stop reached"
+ },
+ {
+  "id": "lake_summit-18",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "effort",
+  "least": 15,
+  "most": 60,
+  "text": "The hardest ground of the day"
+ },
+ {
+  "id": "lake_summit-19",
+  "scenario": "lake_summit",
+  "do": "walk",
+  "x": 80.23,
+  "y": 81.57,
+  "text": "To the summit"
+ },
+ {
+  "id": "lake_summit-20",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "The summit is reached"
+ },
+ {
+  "id": "lake_summit-21",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "off",
+  "most": 20,
+  "text": "In sight all along, it is not missed"
+ },
+ {
+  "id": "lake_summit-22",
+  "scenario": "lake_summit",
+  "do": "check",
+  "measure": "hour",
+  "least": 11,
+  "most": 14,
+  "text": "Early in the afternoon"
+ },
+ {
+  "id": "winter_lake-01",
+  "scenario": "winter_lake",
+  "do": "walk",
+  "x": 76.8,
+  "y": 84.71,
+  "text": "Summer: straight across the lake"
+ },
+ {
+  "id": "winter_lake-02",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "stopped_water",
+  "least": 1,
+  "most": 1,
+  "text": "Deep water stops the walk at the shore"
+ },
+ {
+  "id": "winter_lake-03",
+  "scenario": "winter_lake",
+  "do": "place",
+  "x": 77.19,
+  "y": 84.71,
+  "text": "Back to the start"
+ },
+ {
+  "id": "winter_lake-04",
+  "scenario": "winter_lake",
+  "do": "walk",
+  "x": 77.6,
+  "y": 83.9,
+  "text": "A walk through the forest, without snow"
+ },
+ {
+  "id": "winter_lake-05",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "It arrives"
+ },
+ {
+  "id": "winter_lake-06",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "walk_time",
+  "least": 0.35,
+  "most": 0.7,
+  "text": "About half an hour"
+ },
+ {
+  "id": "winter_lake-07",
+  "scenario": "winter_lake",
+  "do": "place",
+  "x": 77.19,
+  "y": 84.71,
+  "text": "Back to the start"
+ },
+ {
+  "id": "winter_lake-08",
+  "scenario": "winter_lake",
+  "do": "hour",
+  "value": 11,
+  "text": "11:00"
+ },
+ {
+  "id": "winter_lake-09",
+  "scenario": "winter_lake",
+  "do": "day",
+  "value": 322,
+  "text": "18 November"
+ },
+ {
+  "id": "winter_lake-10",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "snow",
+  "least": 15,
+  "most": 60,
+  "text": "Snow lies on the ground"
+ },
+ {
+  "id": "winter_lake-11",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "lake_ice",
+  "least": 5,
+  "most": 9.9,
+  "text": "The ice is too thin to carry anyone"
+ },
+ {
+  "id": "winter_lake-12",
+  "scenario": "winter_lake",
+  "do": "walk",
+  "x": 76.8,
+  "y": 84.71,
+  "text": "Across the lake"
+ },
+ {
+  "id": "winter_lake-13",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "stopped_ice",
+  "least": 1,
+  "most": 1,
+  "text": "Thin ice stops the walk"
+ },
+ {
+  "id": "winter_lake-14",
+  "scenario": "winter_lake",
+  "do": "place",
+  "x": 77.19,
+  "y": 84.71,
+  "text": "Back to the start"
+ },
+ {
+  "id": "winter_lake-15",
+  "scenario": "winter_lake",
+  "do": "hour",
+  "value": 11,
+  "text": "11:00"
+ },
+ {
+  "id": "winter_lake-16",
+  "scenario": "winter_lake",
+  "do": "day",
+  "value": 20,
+  "text": "20 January"
+ },
+ {
+  "id": "winter_lake-17",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "snow",
+  "least": 80,
+  "most": 170,
+  "text": "Deep snow"
+ },
+ {
+  "id": "winter_lake-18",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "lake_ice",
+  "least": 30,
+  "most": 70,
+  "text": "Thick ice"
+ },
+ {
+  "id": "winter_lake-19",
+  "scenario": "winter_lake",
+  "do": "walk",
+  "x": 76.8,
+  "y": 84.71,
+  "text": "Across the lake"
+ },
+ {
+  "id": "winter_lake-20",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "The ice carries the explorer to the far shore"
+ },
+ {
+  "id": "winter_lake-21",
+  "scenario": "winter_lake",
+  "do": "place",
+  "x": 77.19,
+  "y": 84.71,
+  "text": "Back to the start"
+ },
+ {
+  "id": "winter_lake-22",
+  "scenario": "winter_lake",
+  "do": "walk",
+  "x": 77.6,
+  "y": 83.9,
+  "text": "The same walk through the forest, in deep snow"
+ },
+ {
+  "id": "winter_lake-23",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "It arrives"
+ },
+ {
+  "id": "winter_lake-24",
+  "scenario": "winter_lake",
+  "do": "check",
+  "measure": "walk_time",
+  "least": 1,
+  "most": 1.9,
+  "text": "More than twice as long as in summer"
+ },
+ {
+  "id": "fog_known-01",
+  "scenario": "fog_known",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 100,
+  "most": 200,
+  "text": "Fog leaves the ground close by"
+ },
+ {
+  "id": "fog_known-02",
+  "scenario": "fog_known",
+  "do": "walk",
+  "x": 77.03,
+  "y": 83.83,
+  "text": "2 km through the forest, Hiking 0"
+ },
+ {
+  "id": "fog_known-03",
+  "scenario": "fog_known",
+  "do": "check",
+  "measure": "arrived",
+  "least": 1,
+  "most": 1,
+  "text": "Nothing tells the explorer they are off"
+ },
+ {
+  "id": "fog_known-04",
+  "scenario": "fog_known",
+  "do": "check",
+  "measure": "off",
+  "least": 200,
+  "most": 500,
+  "text": "Far beside the point"
+ },
+ {
+  "id": "fog_known-05",
+  "scenario": "fog_known",
+  "do": "place",
+  "x": 78.53,
+  "y": 85.15,
+  "text": "Back to the start"
+ },
+ {
+  "id": "fog_known-06",
+  "scenario": "fog_known",
+  "do": "hour",
+  "value": 8,
+  "text": "The next day, 08:00"
+ },
+ {
+  "id": "fog_known-07",
+  "scenario": "fog_known",
+  "do": "hiking",
+  "value": 50,
+  "text": "Hiking 50"
+ },
+ {
+  "id": "fog_known-08",
+  "scenario": "fog_known",
+  "do": "walk",
+  "x": 77.03,
+  "y": 83.83,
+  "text": "The same walk"
+ },
+ {
+  "id": "fog_known-09",
+  "scenario": "fog_known",
+  "do": "check",
+  "measure": "off",
+  "least": 100,
+  "most": 300,
+  "text": "Closer"
+ },
+ {
+  "id": "fog_known-10",
+  "scenario": "fog_known",
+  "do": "place",
+  "x": 78.53,
+  "y": 85.15,
+  "text": "Back to the start"
+ },
+ {
+  "id": "fog_known-11",
+  "scenario": "fog_known",
+  "do": "hour",
+  "value": 8,
+  "text": "The next day, 08:00"
+ },
+ {
+  "id": "fog_known-12",
+  "scenario": "fog_known",
+  "do": "hiking",
+  "value": 100,
+  "text": "Hiking 100"
+ },
+ {
+  "id": "fog_known-13",
+  "scenario": "fog_known",
+  "do": "walk",
+  "x": 77.03,
+  "y": 83.83,
+  "text": "The same walk"
+ },
+ {
+  "id": "fog_known-14",
+  "scenario": "fog_known",
+  "do": "check",
+  "measure": "off",
+  "least": 20,
+  "most": 130,
+  "text": "Closer still"
+ },
+ {
+  "id": "fog_known-15",
+  "scenario": "fog_known",
+  "do": "place",
+  "x": 78.53,
+  "y": 85.15,
+  "text": "Back to the start"
+ },
+ {
+  "id": "fog_known-16",
+  "scenario": "fog_known",
+  "do": "hour",
+  "value": 8,
+  "text": "The next day, 08:00"
+ },
+ {
+  "id": "fog_known-17",
+  "scenario": "fog_known",
+  "do": "hiking",
+  "value": 0,
+  "text": "Hiking 0"
+ },
+ {
+  "id": "fog_known-18",
+  "scenario": "fog_known",
+  "do": "walk",
+  "x": 78.15,
+  "y": 84.82,
+  "text": "The same walk in four short moves"
+ },
+ {
+  "id": "fog_known-19",
+  "scenario": "fog_known",
+  "do": "walk",
+  "x": 77.78,
+  "y": 84.49,
+  "text": "Second move"
+ },
+ {
+  "id": "fog_known-20",
+  "scenario": "fog_known",
+  "do": "walk",
+  "x": 77.4,
+  "y": 84.16,
+  "text": "Third move"
+ },
+ {
+  "id": "fog_known-21",
+  "scenario": "fog_known",
+  "do": "walk",
+  "x": 77.03,
+  "y": 83.83,
+  "text": "Last move"
+ },
+ {
+  "id": "fog_known-22",
+  "scenario": "fog_known",
+  "do": "check",
+  "measure": "off",
+  "most": 130,
+  "text": "Short moves miss by far less, even at Hiking 0"
+ },
+ {
+  "id": "fog_known-23",
+  "scenario": "fog_known",
+  "do": "place",
+  "x": 78.53,
+  "y": 85.15,
+  "text": "Back to the start"
+ },
+ {
+  "id": "fog_known-24",
+  "scenario": "fog_known",
+  "do": "hour",
+  "value": 8,
+  "text": "The next day, 08:00"
+ },
+ {
+  "id": "fog_known-25",
+  "scenario": "fog_known",
+  "do": "weather",
+  "weather": "clear",
+  "text": "A clear day"
+ },
+ {
+  "id": "fog_known-26",
+  "scenario": "fog_known",
+  "do": "walk",
+  "x": 77.03,
+  "y": 83.83,
+  "text": "One long move again"
+ },
+ {
+  "id": "fog_known-27",
+  "scenario": "fog_known",
+  "do": "check",
+  "measure": "off",
+  "least": 30,
+  "most": 200,
+  "text": "Still a little off on a clear day"
+ },
+ {
+  "id": "lost_night-01",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "light",
+  "most": 0.03,
+  "text": "Darkness under the trees"
+ },
+ {
+  "id": "lost_night-02",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "sight_detail",
+  "least": 30,
+  "most": 150,
+  "text": "Only the ground close by shows"
+ },
+ {
+  "id": "lost_night-03",
+  "scenario": "lost_night",
+  "do": "walk",
+  "x": 77.03,
+  "y": 83.83,
+  "text": "2 km through the forest, Hiking 0"
+ },
+ {
+  "id": "lost_night-04",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "noticed",
+  "least": 0,
+  "most": 0,
+  "text": "Nothing tells the explorer they are off"
+ },
+ {
+  "id": "lost_night-05",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "off",
+  "least": 280,
+  "most": 600,
+  "text": "Lost: far beside the point"
+ },
+ {
+  "id": "lost_night-06",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "walk_time",
+  "least": 1.8,
+  "most": 3.5,
+  "text": "Slow going without a lamp"
+ },
+ {
+  "id": "lost_night-07",
+  "scenario": "lost_night",
+  "do": "place",
+  "x": 78.53,
+  "y": 85.15,
+  "text": "Back to the start"
+ },
+ {
+  "id": "lost_night-08",
+  "scenario": "lost_night",
+  "do": "hour",
+  "value": 23,
+  "text": "The next night, 23:00"
+ },
+ {
+  "id": "lost_night-09",
+  "scenario": "lost_night",
+  "do": "hiking",
+  "value": 50,
+  "text": "Hiking 50"
+ },
+ {
+  "id": "lost_night-10",
+  "scenario": "lost_night",
+  "do": "walk",
+  "x": 77.03,
+  "y": 83.83,
+  "text": "The same walk"
+ },
+ {
+  "id": "lost_night-11",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "noticed",
+  "least": 1,
+  "most": 1,
+  "text": "The explorer notices on the way and stops"
+ },
+ {
+  "id": "lost_night-12",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "off",
+  "least": 150,
+  "most": 250,
+  "text": "A tenth of the way off by then"
+ },
+ {
+  "id": "lost_night-13",
+  "scenario": "lost_night",
+  "do": "place",
+  "x": 78.53,
+  "y": 85.15,
+  "text": "Back to the start"
+ },
+ {
+  "id": "lost_night-14",
+  "scenario": "lost_night",
+  "do": "hour",
+  "value": 23,
+  "text": "The next night, 23:00"
+ },
+ {
+  "id": "lost_night-15",
+  "scenario": "lost_night",
+  "do": "hiking",
+  "value": 100,
+  "text": "Hiking 100"
+ },
+ {
+  "id": "lost_night-16",
+  "scenario": "lost_night",
+  "do": "walk",
+  "x": 77.03,
+  "y": 83.83,
+  "text": "The same walk"
+ },
+ {
+  "id": "lost_night-17",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "noticed",
+  "least": 1,
+  "most": 1,
+  "text": "Noticed sooner"
+ },
+ {
+  "id": "lost_night-18",
+  "scenario": "lost_night",
+  "do": "check",
+  "measure": "off",
+  "least": 70,
+  "most": 130,
+  "text": "A twentieth of the way off"
+ }
+]

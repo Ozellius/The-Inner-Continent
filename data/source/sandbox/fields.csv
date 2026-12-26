@@ -1,0 +1,11 @@
+Field,Meaning
+scenarios.csv,"The scenarios of the sandbox: ready-made situations on the fixed test map, opened by a click and replayed by the automatic checks (user, 26 Dec, TRANSMISSION 565). X and Y in km from the world's corner."
+Shows,"What the scenario is about, in a line or two."
+scenario_steps.csv,"What a replay does, step by step, and the results expected; it stops at the first wrong one (decided)."
+Do,"day, hour (an hour already past is the next day's), weather, walk (to X, Y), place (puts the explorer at X, Y), hiking (sets the skill), check."
+Value,"The day of the year, the hour or the skill."
+Measure,"What a check looks at (scenario_measures.csv)."
+Least,"The least and the most a check accepts, both included; one may be empty. For yes or no: 1 is yes, 0 is no. Proposed (Claude): wide enough for a change of tuning, too narrow for a fault."
+Most,"See Least."
+Text,"What the step does, or what is expected there."
+scenario_measures.csv,"What a check can look at; worked out by core/src/scenario.rs."

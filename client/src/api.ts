@@ -169,6 +169,31 @@ export interface TestMap {
   paths: { id: string; name: string; crossings: number }[];
   /** The tables its cells point into, and the Look texts (the debug layer). */
   debug: DebugData;
+  /** The scenarios (data/source/sandbox); none in the live view. */
+  scenarios: Scenario[];
+}
+/** A row of scenarios.csv. */
+export interface Scenario {
+  id: string;
+  name: string;
+  shows: string;
+  x: number;
+  y: number;
+  day: number;
+  hour: number;
+  weather: string;
+  hiking: number;
+  rig: boolean;
+  lamp: boolean;
+}
+/** What the replay of a scenario gave (core/src/scenario.rs): its steps up to the first wrong
+ * result, each with the state after it, and how many it has in all. */
+export interface Replay {
+  id: string;
+  name: string;
+  ok: boolean;
+  steps: number;
+  done: { id: string; text: string; ok: boolean; state: TestState; found?: string; wanted?: string; line?: [number, number][] }[];
 }
 
 /** The sky and the light through one day where the explorer stands (core/src/testmap.rs, day). */
@@ -326,6 +351,7 @@ interface GameApi {
   testAgain(ask: WayAsk & { times: number }, known: Uint8Array | null): Promise<Worn>;
   testTrip(trip: { paths: Paths; day: number; line: [number, number][] }): Promise<Worn>;
   testHash(state: TestState): Promise<string>;
+  testReplay(id: string): Promise<Replay>;
   testStates(): Promise<string[]>;
   testSave(name: string, state: TestState, paths: Paths): Promise<void>;
   testLoad(name: string): Promise<{ state: TestState; same: boolean; paths: Paths }>;

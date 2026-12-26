@@ -104,5 +104,17 @@
       "coast",
       "terrain"
     ]
+  },
+  "scenario_actions": {
+    "source": "What a step of a sandbox scenario does (TRANSMISSION 565)",
+    "values": [
+      "day",
+      "hour",
+      "weather",
+      "walk",
+      "place",
+      "hiking",
+      "check"
+    ]
   }
 }

@@ -1604,6 +1604,92 @@ button {
   margin: 0;
 }
 
+/* the scenarios of the test map (scenarios.ts) */
+.scene {
+  flex-wrap: nowrap;
+}
+.scene .link {
+  flex: 1;
+  text-align: left;
+}
+.scene-mark {
+  flex: none;
+  width: 1.1em;
+  text-align: center;
+}
+.scene-mark.wrong,
+.scene-step.wrong,
+.scene-stop {
+  color: var(--harm);
+}
+.scenes .count {
+  margin: 0.3rem 0;
+}
+/* its key, on the title line of the Test map box */
+.box:has(> .scene-open) {
+  position: relative;
+}
+.scene-open {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+}
+/* (the box takes the room left in the column, and a long list scrolls in itself) */
+.side > .box.scene-box {
+  flex: 0 1 auto;
+}
+.scene-box,
+.scene-box .well,
+.scene-box .well > div,
+.scenes,
+.scene-steps {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.scenes > :not(.scene-steps),
+.scene-steps > :not(.scene-list) {
+  flex: none;
+}
+.scenes > .small,
+.scene-steps > .small {
+  align-self: flex-start;
+}
+.scene-list {
+  min-height: 4rem;
+  overflow-y: auto;
+}
+.scene-steps h4 {
+  margin: 0.5rem 0 0.2rem;
+}
+.scene-step {
+  display: grid;
+  grid-template-columns: 1.3em 1fr;
+  width: 100%;
+  padding: 0.12rem 0.2rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.scene-step.wrong {
+  color: var(--harm);
+}
+.scene-step small {
+  grid-column: 2;
+  opacity: 0.75;
+}
+.scene-step:hover,
+.scene-step[aria-current="true"] {
+  background: rgb(255 255 255 / 9%);
+}
+.scene-stop {
+  margin: 0.2rem 0 0.4rem;
+}
+
 /* the game's interface over a map (gameui.ts): the boxes keep to the edges, the map between them
    stays free and takes the pointer */
 .gui {

@@ -156,7 +156,9 @@ export function registerTestMap(d: TestDeps): void {
     const table = (p: string): unknown => JSON.parse(fs.readFileSync(path.join(d.root, "data", "game", `${p}.json`), "utf-8"));
     const debug = { ...Object.fromEntries(["ground_types", "vegetation_types", "forest_stands", "shrub_stands"].map((t) => [t, table(`world/${t}`)])), texts: table("text/look") };
     const walk = Object.fromEntries((table("move/walk_rules") as { id: string; value: number }[]).map((v) => [v.id, v.value]));
-    return { state, walk, paths: table("move/path_levels"), index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
+    // (the scenarios are of the fixed map only)
+    const scenarios = at ? [] : table("sandbox/scenarios");
+    return { state, scenarios, walk, paths: table("move/path_levels"), index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
   });
   // the heights, plant covers and waters of the cells, for the light and the snow
   ipcMain.handle("test:ground", () => {
@@ -248,6 +250,12 @@ export function registerTestMap(d: TestDeps): void {
     } finally {
       fs.rmSync(f, { force: true });
     }
+  });
+  // a scenario replayed by the core, as the automatic checks do (core/src/scenario.rs)
+  ipcMain.handle("test:replay", async (_e, id: unknown) => {
+    if (dir !== fixed) throw new Error("the scenarios are of the test map");
+    if (typeof id !== "string" || !/^[a-z_]+$/.test(id)) throw new Error("bad scenario");
+    return JSON.parse(await d.run(d.exe(), ["testmap", "scenario", dir, id, await year()], {})) as unknown;
   });
   ipcMain.handle("test:hash", async (_e, st: unknown) => (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim());
 

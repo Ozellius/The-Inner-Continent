@@ -7,7 +7,6 @@
 // Three tabs: Map library (the above, plus copy code, delete a made world, disk space, how a
 // made world was made), Test map (testmap.ts: the fixed square, or the 10 km around a point of
 // the world shown, opened live from the library) and Map generation (generate.ts).
-// Still to come in M2: the test map's live panel, debug layer and scenarios.
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { api, type Place, type World, type WorldInfo } from "./api";
 import { showGenerate } from "./generate";

@@ -225,6 +225,23 @@
       "columns": ["ID", "Name", "Drift", "Gentle only", "Grounds", "Plants"],
       "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}, {"column": "Plants", "to": ["vegetation_types"], "split": ";\\s*"}]
     },
+    "scenarios": {
+      "source": "data/source/sandbox/scenarios.csv", "out": "sandbox/scenarios.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Name", "Shows", "X", "Y", "Day", "Hour", "Weather", "Hiking", "Rig", "Lamp"],
+      "refs": [{"column": "Weather", "to": ["weather"]}]
+    },
+    "scenario_steps": {
+      "source": "data/source/sandbox/scenario_steps.csv", "out": "sandbox/scenario_steps.json",
+      "id": "ID", "id_pattern": "^[a-z_]+-[0-9]{2}$",
+      "columns": ["ID", "Scenario", "Do", "X", "Y", "Value", "Weather", "Measure", "Least", "Most", "Text"],
+      "refs": [{"column": "Scenario", "to": ["scenarios"]}, {"column": "Do", "vocab": "scenario_actions"}, {"column": "Weather", "to": ["weather"]}, {"column": "Measure", "to": ["scenario_measures"]}]
+    },
+    "scenario_measures": {
+      "source": "data/source/sandbox/scenario_measures.csv", "out": "sandbox/scenario_measures.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Name", "Unit", "Meaning"]
+    },
     "path_regrowth": {
       "source": "data/source/move/path_regrowth.csv", "out": "move/path_regrowth.json",
       "id": "ID", "id_pattern": "^[a-z]+$",

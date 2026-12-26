@@ -56,6 +56,10 @@ jobs:
           cargo build --release --bin worldgen
           node tools/parity/world.mjs
 
+      # The sandbox's scenarios, replayed without a window: every result must be the one expected.
+      - name: Sandbox scenarios
+        run: cargo run --release --bin worldgen -- testmap scenarios data/sandbox/testmap
+
       # The window must really open: the shell quits with 0 once the client is drawn.
       - name: Window smoke test (Linux, virtual display)
         if: runner.os == 'Linux'

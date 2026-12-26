@@ -424,59 +424,108 @@ pub fn way(
         "-" => None,
         f => Some(read(Path::new(f))?),
     };
-    let r = crate::walk::Rules::load(root)?;
-    let cv = Cover::read(dir, None)?;
-    let now = moment(root, dir, &cv, &r, &ask, year_dir)?;
-    let find = |q: &crate::walk::Ask| crate::walk::way(&cv, &now, &r, known.as_deref(), q);
-    let Some(a) = &ask.astray else {
-        return serde_json::to_value(find(&ask.ask)?).map_err(|e| e.to_string());
-    };
-    // on their way, the explorer may slide off their line (`drift`)
-    let sky = Sky::load(root)?;
-    let code = state(dir)?.code;
-    let tall = crate::see::tree_heights(root, &cv, &sky, world_warmth(&code)?)?;
-    let mut marks: Vec<[f64; 2]> = (places(dir)?.iter())
-        .filter(|p| p["kind"] == "summit")
-        .filter_map(|p| Some([p["x"].as_f64()? - cv.x0, p["y"].as_f64()? - cv.y0]))
-        .map(|p| p.map(|v| v * PER_KM as f64))
-        .filter(|p| p.iter().all(|v| (0.0..cv.n as f64).contains(v)))
-        .collect();
-    marks.extend(crate::drift::sea(&cv));
-    let scene = crate::drift::Scene {
-        cv: &cv,
-        sky: &sky,
-        climate: sky.climate(&code)?,
-        weather: sky.weather(&ask.weather)?,
-        day: ask.day,
-        snow: &now.snow,
-        paths: &now.paths,
-        screens: crate::see::screens(root, &cv, &tall)?,
-        marks,
-    };
-    let d = crate::drift::Rules::load(root)?;
-    let (w, slide) = crate::drift::astray(&scene, &r, &d, a, &ask.ask, ask.hour, find)?;
+    if ask.astray.is_none() {
+        let r = crate::walk::Rules::load(root)?;
+        let cv = Cover::read(dir, None)?;
+        let now = moment(root, dir, &cv, &r, &ask, year_dir)?;
+        let w = crate::walk::way(&cv, &now, &r, known.as_deref(), &ask.ask)?;
+        return serde_json::to_value(w).map_err(|e| e.to_string());
+    }
+    let (w, slide) = Land::load(root, dir, year_dir)?.astray(&ask, known.as_deref())?;
     let mut v = serde_json::to_value(w).map_err(|e| e.to_string())?;
     v["slide"] = serde_json::to_value(slide).map_err(|e| e.to_string())?;
     Ok(v)
 }
 
+/// The test map with all that a walk on it needs, read once.
+pub(crate) struct Land<'a> {
+    pub root: &'a Path,
+    pub dir: &'a Path,
+    pub year_dir: &'a Path,
+    pub cv: Cover,
+    pub sky: Sky,
+    pub walk: crate::walk::Rules,
+    pub start: State,
+    pub tall: Vec<f64>,
+    drift: crate::drift::Rules,
+    screens: (Vec<f64>, Vec<f64>),
+    marks: Vec<[f64; 2]>,
+}
+
+impl<'a> Land<'a> {
+    pub fn load(root: &'a Path, dir: &'a Path, year_dir: &'a Path) -> Result<Land<'a>, String> {
+        let (cv, sky, start) = (Cover::read(dir, None)?, Sky::load(root)?, state(dir)?);
+        let tall = crate::see::tree_heights(root, &cv, &sky, world_warmth(&start.code)?)?;
+        let mut marks: Vec<[f64; 2]> = (places(dir)?.iter())
+            .filter(|p| p["kind"] == "summit")
+            .filter_map(|p| Some([p["x"].as_f64()? - cv.x0, p["y"].as_f64()? - cv.y0]))
+            .map(|p| p.map(|v| v * PER_KM as f64))
+            .filter(|p| p.iter().all(|v| (0.0..cv.n as f64).contains(v)))
+            .collect();
+        marks.extend(crate::drift::sea(&cv));
+        Ok(Land {
+            root,
+            dir,
+            year_dir,
+            walk: crate::walk::Rules::load(root)?,
+            drift: crate::drift::Rules::load(root)?,
+            screens: crate::see::screens(root, &cv, &tall)?,
+            marks,
+            tall,
+            cv,
+            sky,
+            start,
+        })
+    }
+
+    /// The way of a walk under way, where the explorer may slide off their line (`drift`).
+    pub fn astray(
+        &self,
+        ask: &Question,
+        known: Option<&[u8]>,
+    ) -> Result<(crate::walk::Way, crate::drift::Slide), String> {
+        let a = ask.astray.as_ref().ok_or("no walk under way")?;
+        let now = moment(
+            self.root,
+            self.dir,
+            &self.cv,
+            &self.walk,
+            ask,
+            self.year_dir,
+        )?;
+        let scene = crate::drift::Scene {
+            cv: &self.cv,
+            sky: &self.sky,
+            climate: self.sky.climate(&self.start.code)?,
+            weather: self.sky.weather(&ask.weather)?,
+            day: ask.day,
+            snow: &now.snow,
+            paths: &now.paths,
+            screens: &self.screens,
+            marks: self.marks.clone(),
+        };
+        let find = |q: &crate::walk::Ask| crate::walk::way(&self.cv, &now, &self.walk, known, q);
+        crate::drift::astray(&scene, &self.walk, &self.drift, a, &ask.ask, ask.hour, find)
+    }
+}
+
 /// A question about the way, and when it is asked.
 #[derive(Clone, Deserialize)]
-struct Question {
+pub(crate) struct Question {
     #[serde(flatten)]
-    ask: crate::walk::Ask,
-    day: f64,
-    hour: f64,
-    weather: String,
-    lamp: bool,
+    pub ask: crate::walk::Ask,
+    pub day: f64,
+    pub hour: f64,
+    pub weather: String,
+    pub lamp: bool,
     /// A walk under way, which may slide off its line.
     #[serde(default)]
-    astray: Option<crate::drift::Astray>,
+    pub astray: Option<crate::drift::Astray>,
     #[serde(default)]
-    paths: Paths,
+    pub paths: Paths,
     /// How many times to walk it, a day after the other (`again`).
     #[serde(default)]
-    times: usize,
+    pub times: usize,
 }
 
 /// Something that happens to the paths: a trip walked (km from the world's corner), or only
@@ -681,7 +730,7 @@ fn moment(
 }
 
 /// Steps of the day table: one every 10 minutes, midnight to midnight.
-const STEPS: usize = 144;
+pub(crate) const STEPS: usize = 144;
 
 /// The sky and the explorer's light through one day, in the weather given: what the live panel
 /// shows and the map is lit by. `snow_cm` and `ice_cm`: at the explorer's cell on that day.

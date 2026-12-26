@@ -625,6 +625,50 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   return bad ? 1 : 0;
 }
 
+// --shot-test-scenes (with --shot-test): the scenarios in the sandbox's column: a click opens the
+// situation, all of them replay as expected, and a click on a step goes to its moment.
+async function checkScenes(win: BrowserWindow): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${more ? ` (${more})` : ""}`);
+  };
+  const text = async (s: string) => String(await js(`document.querySelector('${s}')?.textContent ?? ''`));
+  const date = () => text(".live .live-value");
+  const free = async () => {
+    for (let i = 0; i < 300 && (await js("document.querySelector('.scenes').ariaBusy")) === "true"; i++) await pause(100);
+  };
+  const all = Number(await js("document.querySelectorAll('[data-scene]').length"));
+  check("the scenarios are listed", all >= 5, String(all));
+  await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))");
+  const over = () => js("(() => { const s = document.querySelector('.test-map').parentElement.querySelector('.side'); return s.scrollHeight - s.clientHeight; })()");
+  check("a key shows them, and the column fits", (await js("document.querySelector('.scenes').offsetHeight > 50")) === true && Number(await over()) <= 0, String(await over()));
+  await js("document.querySelector('[data-scene=lost_night]').click()");
+  await pause(500);
+  const night = String(await js("document.querySelectorAll('.live .live-value')[1].textContent"));
+  check("a click opens the situation", night === "23:00" && (await js("document.querySelector('#hiking').value")) === "0", night);
+  await js("document.querySelector('[data-replay=\"\"]').click()");
+  await pause(300);
+  await free();
+  const right = Number(await js("document.querySelectorAll('.scene .scene-mark.right').length"));
+  check("all of them replay as expected", right === all, await text(".scenes > .count"));
+  await js("document.querySelector('[data-replay=winter_lake]').click()");
+  await pause(300);
+  await free();
+  const steps = Number(await js("document.querySelectorAll('.scene-step').length"));
+  const last = await date();
+  await js("document.querySelector('.scene-step').click()");
+  await pause(500);
+  check("a click on a step goes to its moment", steps > 5 && last.startsWith("20 January") && (await date()).startsWith("15 July"), `${steps} steps, ${last}, ${await date()}`);
+  check("a long list scrolls in itself", Number(await over()) <= 0, String(await over()));
+  await js("[...document.querySelectorAll('.scene-steps button')].at(-1).click()");
+  check("the list closes", (await js("document.querySelector('.scene-steps').hidden")) === true);
+  console.log(bad ? `scenarios check: FAILED, ${bad}` : "scenarios check: all passed");
+  return bad ? 1 : 0;
+}
+
 // --shot-test-ui (with --shot-test): the game's interface over the test map at several window
 // sizes: no box may cover another nor leave the map, and its keys must do what they say.
 async function checkGameUi(win: BrowserWindow): Promise<number> {
@@ -772,6 +816,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         app.exit(await checkGameUi(win));
         return;
       }
+      if (process.argv.includes("--shot-test-scenes")) {
+        app.exit(await checkScenes(win));
+        return;
+      }
       if (process.argv.includes("--shot-test-live")) {
         app.exit(await checkLive(win));
         return;
@@ -783,6 +831,15 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       for (const key of argValue("shot-test") ?? "") {
         await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
         await new Promise((r) => setTimeout(r, 400));
+      }
+      // --shot-test-replay=<id>[,<step>]: replays that scenario, then opens that step of it
+      const scene = argValue("shot-test-replay")?.split(",");
+      if (scene) {
+        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))");
+        await js(`document.querySelector('[data-replay="${scene[0]}"]').click()`);
+        await wait("document.querySelector('.scene-step') !== null");
+        if (scene[1]) await js(`document.querySelectorAll('.scene-step')[${Number(scene[1]) - 1}].click()`);
+        await new Promise((r) => setTimeout(r, 4000));
       }
       // --shot-test-click=0.5,0.5: a click on that point of the map
       const at = argValue("shot-test-click")?.split(",").map(Number);

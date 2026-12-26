@@ -1,0 +1,161 @@
+[
+ {
+  "id": "hour",
+  "name": "hour",
+  "unit": "h",
+  "meaning": "Hour of the day."
+ },
+ {
+  "id": "day",
+  "name": "day",
+  "meaning": "Day of the year, 1 to 365."
+ },
+ {
+  "id": "day_length",
+  "name": "day length",
+  "unit": "h",
+  "meaning": "From sunrise to sunset, on flat ground."
+ },
+ {
+  "id": "sun_height",
+  "name": "sun height",
+  "unit": "°",
+  "meaning": "Height of the sun; below 0 it has set."
+ },
+ {
+  "id": "light",
+  "name": "light",
+  "meaning": "Light where the explorer stands: 1 in full sun."
+ },
+ {
+  "id": "in_shade",
+  "name": "in the shade of the relief",
+  "unit": "yes or no",
+  "meaning": "The relief hides the sun."
+ },
+ {
+  "id": "sheltered",
+  "name": "sheltered from the wind",
+  "unit": "yes or no",
+  "meaning": "By the ground upwind or by the forest."
+ },
+ {
+  "id": "sight_shapes",
+  "name": "big shapes seen to",
+  "unit": "m",
+  "meaning": "Sight range of the moment for big shapes."
+ },
+ {
+  "id": "sight_detail",
+  "name": "map detail seen to",
+  "unit": "m",
+  "meaning": "Sight range of the moment for map detail."
+ },
+ {
+  "id": "sight_symbols",
+  "name": "symbols seen to",
+  "unit": "m",
+  "meaning": "Sight range of the moment for every symbol."
+ },
+ {
+  "id": "in_view",
+  "name": "ground in view",
+  "unit": "km²",
+  "meaning": "Ground in view within the range of map detail, relief and plants counted."
+ },
+ {
+  "id": "snow",
+  "name": "snow",
+  "unit": "cm",
+  "meaning": "Snow where the explorer stands."
+ },
+ {
+  "id": "lake_ice",
+  "name": "lake ice",
+  "unit": "cm",
+  "meaning": "Ice of a lake where the explorer stands."
+ },
+ {
+  "id": "air",
+  "name": "mean air of the day",
+  "unit": "°C",
+  "meaning": "Mean temperature of the day where the explorer stands."
+ },
+ {
+  "id": "rivers",
+  "name": "flow of the rivers",
+  "unit": "×",
+  "meaning": "Against the mean of the year."
+ },
+ {
+  "id": "walked",
+  "name": "walked",
+  "unit": "m",
+  "meaning": "Length of the last walk."
+ },
+ {
+  "id": "walk_time",
+  "name": "time walked",
+  "unit": "h",
+  "meaning": "Time of the last walk."
+ },
+ {
+  "id": "effort",
+  "name": "effort",
+  "unit": "×",
+  "meaning": "Of a metre of the last walk, against easy flat ground."
+ },
+ {
+  "id": "fords",
+  "name": "streams waded",
+  "meaning": "During the last walk."
+ },
+ {
+  "id": "off",
+  "name": "off the line",
+  "unit": "m",
+  "meaning": "How far the last walk ended from where the explorer believes they are."
+ },
+ {
+  "id": "arrived",
+  "name": "walked to the end",
+  "unit": "yes or no",
+  "meaning": "Nothing stopped the last walk (it may still end off its point)."
+ },
+ {
+  "id": "noticed",
+  "name": "noticed the drift",
+  "unit": "yes or no",
+  "meaning": "The explorer stopped, knowing they were off their line."
+ },
+ {
+  "id": "stopped_cliff",
+  "name": "stopped by a cliff",
+  "unit": "yes or no",
+  "meaning": "The last walk."
+ },
+ {
+  "id": "stopped_water",
+  "name": "stopped by deep water",
+  "unit": "yes or no",
+  "meaning": "The last walk."
+ },
+ {
+  "id": "stopped_gorge",
+  "name": "stopped by a gorge",
+  "unit": "yes or no",
+  "meaning": "The last walk."
+ },
+ {
+  "id": "stopped_river",
+  "name": "stopped by a strong river",
+  "unit": "yes or no",
+  "meaning": "The last walk."
+ },
+ {
+  "id": "stopped_ice",
+  "name": "stopped by thin ice",
+  "unit": "yes or no",
+  "meaning": "The last walk."
+ }
+]

@@ -15,6 +15,7 @@ import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
+import { scenarios } from "./scenarios";
 import { settings } from "./settings";
 import { Sight } from "./sight";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
@@ -78,10 +79,14 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   const aboutBox = boxed(at ? "Live view" : "Test map", about);
   aboutBox.querySelector(".well")?.append(where, tools);
   const liveWell = el("div");
-  boxed("Live", liveWell);
+  const liveBox = boxed("Live", liveWell);
+  const sceneWell = el("div");
+  const sceneBox = boxed("Scenarios", sceneWell);
+  sceneBox.classList.add("scene-box");
+  sceneBox.hidden = true;
   const cardBox = boxed("Place", card);
   cardBox.hidden = true;
-  boxed("Layers", layers);
+  const layersBox = boxed("Layers", layers);
 
   const port = el("div", "paper-port test-port");
   const layer = el("div", "paper-layer");
@@ -100,7 +105,21 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   const gridBtn = btn("R", "Grid", () => setGrid(grid.hidden !== false));
   const debugBtn = btn("D", "Debug", () => setDebug(!probe.on));
   debugBtn.setAttribute("aria-pressed", "false");
+  // the scenarios take the place of the live panel and the layers, so the column still fits
+  const sceneBtn = btn("A", "Scenarios", () => setScenes(sceneBox.hidden !== false));
+  sceneBtn.setAttribute("aria-pressed", "false");
+  sceneBtn.hidden = true;
+  const setScenes = (yes: boolean) => {
+    if (sceneBtn.hidden) return;
+    sceneBox.hidden = !yes;
+    liveBox.hidden = layersBox.hidden = yes;
+    sceneBtn.setAttribute("aria-pressed", String(yes));
+    if (yes) side.scrollTop = 0;
+  };
   tools.append(gridBtn, btn("F", "Whole map", () => fit()), debugBtn);
+  // (on the title's line: the column has no height to spare)
+  sceneBtn.classList.add("scene-open");
+  aboutBox.append(sceneBtn);
   if (at) tools.append(btn("B", "Back to the test map", leave));
   const box = el("div", "test-map");
   const gui = gameUi({ move: () => walk?.go(), settings: openSettings, centre: () => centre(), zoom: (closer) => zoomMiddle(closer) });
@@ -150,6 +169,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   let sky: SkyMap | null = null;
   let live: Live | null = null;
   let walk: Walker | null = null;
+  /** The lines a scenario walked, km. */
+  let sceneLines: [number, number][][] = [];
   // the explorer's state as the panel leaves it, and the light of its day
   let now: TestState | null = null;
   let table: TestDay | null = null;
@@ -297,6 +318,16 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         }
       }
     }
+    // the lines of a scenario replayed, dotted like the way come: the last one full, those before paler
+    for (const [i, line] of sceneLines.entries()) {
+      g.globalAlpha = i === sceneLines.length - 1 ? 1 : 0.75;
+      for (const [width, colour] of [[5.4, "#f7f4ea"], [3.4, "#a3172a"]] as const) {
+        g.setLineDash([0, 7]);
+        trace([line], width, colour);
+      }
+      g.setLineDash([]);
+      g.globalAlpha = 1;
+    }
     // the way drawn and the way come, under the explorer's cross
     walk?.draw(g, at, lit);
     const who = now ?? map.state;
@@ -351,6 +382,19 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     zoom = (0.97 * (clear ? free : all)) / km;
     ox = -((clear ? 2 * f.left + f.width : width) / zoom - km) / 2;
     oy = -((clear ? 2 * f.top + f.height : height) / zoom - km) / 2;
+    apply();
+  };
+  /** Shows these points whole, between the boxes. */
+  const frame = (points: [number, number][]) => {
+    if (!map || !points.length) return;
+    const { x0, y0 } = map.state;
+    const span = (k: 0 | 1) => points.reduce(([a, b], p) => [Math.min(a, p[k]), Math.max(b, p[k])], [Infinity, -Infinity]);
+    const [[a, b], [c, d]] = [span(0), span(1)];
+    const f = gui.free();
+    // (at least a km is shown)
+    zoom = Math.min((0.8 * f.width) / Math.max(1, b - a), (0.8 * f.height) / Math.max(1, d - c));
+    ox = (a + b) / 2 - x0 - (f.left + f.width / 2) / zoom;
+    oy = (c + d) / 2 - y0 - (f.top + f.height / 2) / zoom;
     apply();
   };
   /** Puts a point in the middle, close enough to see the full detail. */
@@ -819,6 +863,27 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     gui.box.append(walk.box);
     live.box.querySelectorAll(".live-weather")[1]?.after(walk.tools);
     void live.refresh();
+    sceneBtn.hidden = !m.scenarios.length;
+    sceneWell.replaceChildren(
+      scenarios(m.scenarios, {
+        open(c) {
+          live?.play(false);
+          walk?.wear([]);
+          walk?.equip(c.hiking, c.rig, c.lamp);
+          setState({ ...m.state, x: c.x, y: c.y, day: c.day, hour: c.hour, weather: c.weather });
+          centre();
+        },
+        moment(st) {
+          live?.play(false);
+          setState({ ...st });
+        },
+        lines(all, whole) {
+          sceneLines = all;
+          if (whole && all.length) frame(all.flat());
+          else drawMarks();
+        },
+      }),
+    );
     ridge = ridgeHover(places, s.x0, s.y0, s.km);
     layer.style.width = layer.style.height = `${s.km * FULL}px`;
     layer.append(ridge.layer);
@@ -870,6 +935,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       else if (k === "N") live?.play();
       else if (k === "V") live?.toggleView();
       else if (k === "D") setDebug(!probe.on);
+      else if (k === "A") setScenes(sceneBox.hidden !== false);
       else if (k === "R") setGrid(grid.hidden !== false);
       else if (k === "B" && at) leave();
       else if (k === "+" || k === "=") zoomMiddle(true);
