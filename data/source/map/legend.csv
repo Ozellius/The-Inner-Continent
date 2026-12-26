@@ -1,0 +1,14 @@
+ID,Name,Section,Finds,Value,Colour,Width
+river,stream or river,Water,water,1,,
+seasonal,stream that dries up in the dry season,Water,water,2,,
+lake,lake or pond,Water,water,3; 6; 7,,
+sea,sea,Water,water,4,,
+contour,"contour, every 20 m",Relief,line,20,#c49a70,1.2
+index,"contour, every 100 m",Relief,line,100,#a5764a,1.9
+cliff,cliff,Relief,cliff,,,
+broadleaf,broadleaf tree,Plants,plant,0; 4,,
+conifer,conifer,Plants,plant,1,,
+tropical,tropical tree,Plants,plant,2,,
+thorn,thorn tree,Plants,plant,3,,
+shrub,shrub,Plants,plant,5,,
+tussock,tussock,Plants,plant,6,,

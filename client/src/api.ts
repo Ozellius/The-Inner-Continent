@@ -167,10 +167,31 @@ export interface TestMap {
   /** The numbers of walk_rules.csv, and the levels of the paths (path_levels.csv). */
   walk: Record<string, number>;
   paths: { id: string; name: string; crossings: number }[];
+  legend: LegendRow[];
   /** The tables its cells point into, and the Look texts (the debug layer). */
   debug: DebugData;
   /** The scenarios (data/source/sandbox); none in the live view. */
   scenarios: Scenario[];
+}
+/** A row of data/source/map/legend.csv. */
+export interface LegendRow {
+  id: string;
+  name: string;
+  section: string;
+  finds: "water" | "cliff" | "plant" | "line";
+  value?: string;
+  colour?: string;
+  width?: number;
+}
+/** The cells of the map, `n` a side, 20 m each: heights (km, floats), codes, shares of 255. */
+export interface GroundCells {
+  n: number;
+  heights: Uint8Array<ArrayBuffer>;
+  ground: Uint8Array;
+  veg: Uint8Array;
+  cover: Uint8Array;
+  water: Uint8Array;
+  cliffs: Uint8Array;
 }
 /** A row of scenarios.csv. */
 export interface Scenario {
@@ -237,6 +258,8 @@ export interface WayPoint {
   /** The stream waded on the step to here. */
   ford: Ford | null;
   known: boolean;
+  /** Why the step to here is tiring: numbers in the way's `causes`, the main one first. */
+  why?: number[];
 }
 /** A crossing on foot: metres, metres a second, difficulty from 0 (easy) to 1 (the limit). */
 export interface Ford {
@@ -256,6 +279,7 @@ export interface Way {
   fords: number;
   /** Metres of the first leg on known ground. */
   sure: number;
+  causes: string[];
   slide?: Slide;
 }
 /** How a walk under way slides off its line from here on (core/src/drift.rs). */
@@ -336,14 +360,14 @@ interface GameApi {
   paper(code: string): Promise<Paper>;
   /** The fixed test map, or the square around a point of a generated world. */
   testOpen(at: { code: string; x: number; y: number } | null): Promise<TestMap>;
-  testPictures(day: number, x: number, y: number): Promise<TestPictures>;
-  testPlants(): Promise<{ kind: Uint8Array; late: Uint8Array }>;
-  testTint(day: number): Promise<Uint8Array<ArrayBuffer>>;
-  testPicture(day: number, name: string): Promise<Uint8Array<ArrayBuffer>>;
+  testPictures(x: number, y: number): Promise<TestPictures>;
+  testPlants(): Promise<Uint8Array>;
+  testColours(day: number): Promise<{ tint: Uint8Array<ArrayBuffer>; leaves: Uint8Array }>;
+  testPicture(name: string): Promise<Uint8Array<ArrayBuffer>>;
   /** The altitudes along the contours: km east and south of the map's corner, turn (degrees),
    * altitude (m), pixels a km from which it shows; the farthest scales first. */
   testNumbers(): Promise<Altitude[]>;
-  testGround(): Promise<{ n: number; heights: Uint8Array<ArrayBuffer>; veg: Uint8Array; water: Uint8Array }>;
+  testGround(): Promise<GroundCells>;
   testSnow(day: number): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
   testDay(state: TestState): Promise<TestDay>;
   testSee(state: TestState): Promise<{ clear: Uint8Array; stretch: Uint8Array }>;

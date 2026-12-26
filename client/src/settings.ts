@@ -11,9 +11,13 @@ export interface Settings extends Look {
   size: number;
   /** How the sun's shadows are drawn on the map: even tones, or as the sun casts them. */
   shadows: ShadowStyle;
-  /** Hollows drawn darker than open ground, whatever the light. (Not "depth", the name while it
-   * was on trial: its old default, off, is kept in the players' settings.) */
-  hollows: DepthStyle;
+  /** The slopes most turned to the sun drawn brighter, the twin of the shadows. */
+  sunlit: "on" | "off";
+  /** Hollows drawn darker than open ground, whatever the light. (Not "hollows", its name while it
+   * was on by default: that default is kept in the players' settings.) */
+  skyShade: DepthStyle;
+  /** How vivid the ground's colours are, percent of the map as drawn. */
+  saturation: number;
   /** The ground never seen, on the explorer's map: its colour, its pattern, the pattern's colour. */
   fog: string;
   fogPattern: FogPattern;
@@ -24,6 +28,10 @@ type Colour = keyof Look | "fog" | "fogInk";
 const SHADOWS: [string, ShadowStyle][] = [
   ["Flat", "flat"],
   ["Cast", "cast"],
+];
+const SUNLIT: [string, Settings["sunlit"]][] = [
+  ["On", "on"],
+  ["Off", "off"],
 ];
 const DEPTHS: [string, DepthStyle][] = [
   ["Off", "off"],
@@ -55,7 +63,8 @@ const FOG_INKS: [string, string][] = [
   ["Graphite", "#2b2f33"],
 ];
 const SIZE = { min: 70, max: 130, step: 5 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat", hollows: "soft", fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2" };
+const VIVID = { min: 0, max: 200, step: 10 };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2" };
 const STORE = "settings";
 
 /** The settings of a stored text; anything missing or broken takes its default. */
@@ -74,7 +83,9 @@ function read(text: string | null): Settings {
   }
   if (typeof raw.size === "number" && raw.size >= SIZE.min && raw.size <= SIZE.max) out.size = raw.size;
   if (SHADOWS.some(([, id]) => id === raw.shadows)) out.shadows = raw.shadows as ShadowStyle;
-  if (DEPTHS.some(([, id]) => id === raw.hollows)) out.hollows = raw.hollows as DepthStyle;
+  if (SUNLIT.some(([, id]) => id === raw.sunlit)) out.sunlit = raw.sunlit as Settings["sunlit"];
+  if (DEPTHS.some(([, id]) => id === raw.skyShade)) out.skyShade = raw.skyShade as DepthStyle;
+  if (typeof raw.saturation === "number" && raw.saturation >= VIVID.min && raw.saturation <= VIVID.max) out.saturation = raw.saturation;
   if (FOG_PATTERNS.some(([, id]) => id === raw.fogPattern)) out.fogPattern = raw.fogPattern as FogPattern;
   return out;
 }
@@ -87,6 +98,8 @@ export const settings = (): Readonly<Settings> => current;
 function apply(): void {
   applyLook(current);
   api()?.zoom(current.size / 100);
+  // (the big paper map: style.css)
+  document.documentElement.style.setProperty("--vivid", String(current.saturation / 100));
   window.dispatchEvent(new Event("settings"));
 }
 
@@ -189,10 +202,19 @@ export function openSettings(root: HTMLElement): void {
   size.addEventListener("change", () => update({ size: Number(size.value) }));
   const sizeBox = el("div", "size-row");
   sizeBox.append(size, shownSize);
+  // how vivid the ground is: seen at once on the map behind
+  const vivid = el("input", "size");
+  vivid.type = "range";
+  [vivid.min, vivid.max, vivid.step] = [VIVID.min, VIVID.max, VIVID.step].map(String);
+  vivid.setAttribute("aria-label", "Ground colour saturation, percent");
+  const shownVivid = el("span", "size-val");
+  vivid.addEventListener("input", () => update({ saturation: Number(vivid.value) }));
+  const vividBox = el("div", "size-row");
+  vividBox.append(vivid, shownVivid);
   if (api()) row("Interface size", sizeBox);
 
   // a choice between a few named keys
-  const choice = <K extends "shadows" | "hollows" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
+  const choice = <K extends "shadows" | "sunlit" | "skyShade" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
     const wrap = el("div", "swatches");
     wrap.dataset.set = key;
     const buttons = list.map(([label, id]) => {
@@ -212,7 +234,11 @@ export function openSettings(root: HTMLElement): void {
   };
   refresh.push(
     choice("shadows", "Map shadows", SHADOWS),
-    choice("hollows", "Depth shading", DEPTHS),
+    choice("sunlit", "Sunlit slopes", SUNLIT),
+    choice("skyShade", "Depth shading", DEPTHS),
+  );
+  row("Ground colours", vividBox);
+  refresh.push(
     swatches("fog", "Fog of war", FOGS, (c) => c),
     choice("fogPattern", "Fog pattern", FOG_PATTERNS),
     swatches("fogInk", "Pattern colour", FOG_INKS, (c) => c),
@@ -241,6 +267,8 @@ export function openSettings(root: HTMLElement): void {
     // without a pattern its colour changes nothing
     inkRow.inert = current.fogPattern === "none";
     shownSize.textContent = `${current.size} %`;
+    vivid.value = String(current.saturation);
+    shownVivid.textContent = `${current.saturation} %`;
   }
   // the keys of the screen behind must not run while this window is open
   const onKey = (ev: KeyboardEvent) => {

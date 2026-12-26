@@ -43,6 +43,9 @@ pub struct Summit {
     pub jungle_karst_cluster: f64,
     pub low_relief_biomes: Vec<String>,
     pub low_relief: f64,
+    pub level_radius: f64,
+    pub level_drop: f64,
+    pub level_share: f64,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -97,6 +100,9 @@ pub struct Wall {
     pub long_from: f64,
     pub face_route_reach: f64,
     pub rock_weight: BTreeMap<String, f64>,
+    pub round_easy: f64,
+    pub round_long: f64,
+    pub round_easy_weight: f64,
 }
 
 #[derive(Deserialize, Clone, Debug)]

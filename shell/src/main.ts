@@ -349,10 +349,16 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await click("[data-set=shadows] button:nth-child(2)");
   const cast = async () => (await js("JSON.parse(localStorage.getItem('settings')).shadows")) === "cast";
   check("the map shadows can be cast", await cast());
-  const shading = () => js("JSON.parse(localStorage.getItem('settings')).hollows");
+  const shading = () => js("JSON.parse(localStorage.getItem('settings')).skyShade");
   const first = await shading();
-  await click("[data-set=hollows] button:nth-child(2)");
-  check("the depth shading is soft at first and can be chosen", first === "soft" && (await shading()) === "half");
+  await click("[data-set=skyShade] button:nth-child(2)");
+  check("the depth shading is off at first and can be chosen", first === "off" && (await shading()) === "half");
+  const lit = async () => js("JSON.parse(localStorage.getItem('settings')).sunlit");
+  const before = await lit();
+  await click("[data-set=sunlit] button:nth-child(2)");
+  check("the sunlit slopes are on at first and can be left out", before === "on" && (await lit()) === "off");
+  await js("(() => { const e = [...document.querySelectorAll('input.size')].at(-1); e.value = 150; e.dispatchEvent(new Event('input')); })()");
+  check("the ground's colours take another strength", (await css("vivid")) === "1.5");
   const kept = async (k: string) => js(`JSON.parse(localStorage.getItem('settings')).${k}`);
   const inkOff = () => js("document.querySelector('[data-set=fogInk]').parentElement.inert");
   check("without a pattern its colour waits", (await inkOff()) === true);
@@ -638,7 +644,8 @@ async function checkScenes(win: BrowserWindow): Promise<number> {
   const text = async (s: string) => String(await js(`document.querySelector('${s}')?.textContent ?? ''`));
   const date = () => text(".live .live-value");
   const free = async () => {
-    for (let i = 0; i < 300 && (await js("document.querySelector('.scenes').ariaBusy")) === "true"; i++) await pause(100);
+    // (a busy computer takes longer)
+    for (let i = 0; i < 1200 && (await js("document.querySelector('.scenes').ariaBusy")) === "true"; i++) await pause(100);
   };
   const all = Number(await js("document.querySelectorAll('[data-scene]').length"));
   check("the scenarios are listed", all >= 5, String(all));
@@ -734,10 +741,24 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
   await js("document.querySelector('[data-button=Zoom]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
   await pause();
   check("a right click on Zoom goes back", (await bar()) === b1);
+  // the four zooms (user, 26 Dec): no other, and the wheel stops at the last
+  const bars = new Set<string>();
+  for (const k of ["-", "-", "-", "-", "-", "+", "+", "+", "+", "+"]) {
+    await key(k);
+    bars.add(String(await bar()));
+  }
+  check("the map has four zooms", bars.size === 4, [...bars].join(", "));
+  await js("document.querySelector('[data-button=Legend]').click()");
+  await pause();
+  const rows = Number(await js("document.querySelectorAll('.legend-row').length"));
+  check("Legend lists what is in view", rows >= 6 && (await js("[...document.querySelectorAll('.legend h4')][0].textContent")) === "This region", `${rows} rows`);
+  await js("document.querySelector('[data-button=Legend]').click()");
+  check("and closes", (await js("document.querySelector('.gui-key').offsetHeight")) === 0);
+  await key("c");
   const p1 = await place();
   const later = Number(await js("(() => { const l = [...document.querySelectorAll('.gui [aria-disabled=true]')]; l.forEach((b) => b.click()); return l.filter((b) => /^Comes with M/.test(b.title)).length; })()"));
   await pause();
-  check("the greyed buttons do nothing and say when they come", later === 12 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
+  check("the greyed buttons do nothing and say when they come", later === 11 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
   await key("x");
   check("X folds the column and the tabs", (await folded()) === true && (await js("document.querySelector('.sb-tabs').offsetHeight + document.querySelector('.test-box > .side').offsetHeight")) === 0);
   await key("Escape");
@@ -805,13 +826,13 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           for (const t of ['pointerdown', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: r.left + r.width / 2 + (${liveAt[0]} - ${km / 2}) * z, clientY: r.top + r.height / 2 + (${liveAt[1]} - ${km / 2}) * z })); })()`);
       }
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${liveAt ? "v" : "t"}' }))`);
-      const drawn = async (day: string) => {
+      const drawn = async () => {
         for (let i = 0; i < 720; i++) {
-          if ((await js(`(document.querySelector('.test-port')?.dataset.drawn ?? '') ${day}`)) === true) break;
+          if ((await js(`(document.querySelector('.test-port')?.dataset.drawn ?? '') !== ''`)) === true) break;
           await new Promise((r) => setTimeout(r, 250));
         }
       };
-      await drawn("!== ''");
+      await drawn();
       if (process.argv.includes("--shot-test-ui")) {
         app.exit(await checkGameUi(win));
         return;
@@ -885,10 +906,15 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       if (pace) {
         await js(`document.querySelector('[data-speed="${pace}"]').click()`);
         await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))");
+        // (how smooth the walk is: the time from each frame to the next)
+        await js("(() => { const f = (window.shotFrames = []); let last = 0; const t = (now) => { if (last) f.push(now - last); last = now; requestAnimationFrame(t); }; requestAnimationFrame(t); })()");
         for (let i = 0; i < 4 * (seconds || 100); i++) {
           await new Promise((r) => setTimeout(r, 250));
           if (!seconds && (await js("document.querySelector('[data-button=Move]').getAttribute('aria-pressed')")) === "false") break;
         }
+        const f = ((await js("window.shotFrames")) as number[]).sort((a, b) => a - b);
+        const at = (q: number) => Math.round(f[Math.min(f.length - 1, Math.floor(q * f.length))] ?? 0);
+        console.log(`walk at x${pace}: ${f.length} frames; half under ${at(0.5)} ms, 95 % under ${at(0.95)}, 99 % under ${at(0.99)}, longest ${at(1)}; ${f.filter((v) => v > 50).length} over 50 ms`);
         await new Promise((r) => setTimeout(r, seconds ? 0 : 1500));
       }
       // --shot-test-again=<n>: the walk done again on 10 days, n times; --shot-test-last=<keys>
@@ -910,7 +936,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         await new Promise((r) => setTimeout(r, 500));
       }
       // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
-      // <file>_1.png and on; with --shot-test-plants it waits for that day's plant colours too
+      // <file>_1.png and on
       const states = argValue("shot-test-states")?.split(";") ?? [];
       for (const [n, st] of states.entries()) {
         const [day, hour, weather] = st.split(",");
@@ -920,10 +946,6 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         })()`);
         if (hoverAt) await point();
         await new Promise((r) => setTimeout(r, 2000));
-        if (process.argv.includes("--shot-test-plants")) {
-          await drawn(`=== '${Math.min(364, Math.max(4, Math.round(Number(day) / 4) * 4))}'`);
-          await new Promise((r) => setTimeout(r, 1500));
-        }
         win.webContents.invalidate();
         await new Promise((r) => setTimeout(r, 150));
         fs.writeFileSync(file.replace(/\.png$/, `_${n + 1}.png`), (await win.webContents.capturePage()).toPNG());

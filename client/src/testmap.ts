@@ -1,9 +1,9 @@
 // The sandbox's Test map tab (GM6a, GM6d): one fixed square of a world, the same at every
 // launch, or the square of 10 km around a point of any generated world (opened from the Map
 // library), with its places, the start of the explorer and the hash of the world state. The core
-// draws the map (whole at 4 m a pixel, then 2 km sheets at 1 m a pixel, once for a day of the
-// year); the graphics card lays snow, ice and light over it (skymap.ts), moved by the live panel
-// (live.ts); the marks, the grid and the explorer's cross are drawn here. Drag to pan, the wheel
+// draws the map (whole at 4 m a pixel, then 2 km sheets at 1 m a pixel, once); the graphics
+// card lays the season, the plants, snow, ice and light over it (skymap.ts), moved by the live
+// panel (live.ts); the marks, the grid and the explorer's cross are drawn here. Drag to pan, the wheel
 // or + and - to zoom, F for the whole map, C to centre on the explorer, R for the grid, N to
 // play the day, V for what the explorer has seen, D for the debug layer. Over the map lies the
 // game's own interface (gameui.ts); X folds the sandbox's column and tabs away to see it alone.
@@ -11,6 +11,7 @@ import { api, type Place, type TestDay, type TestMap, type TestState } from "./a
 import { cellAt, type DebugData, frameTimes, hover, rowsBox, rowsOf, textsBox, textsOf } from "./debug";
 import { gameUi } from "./gameui";
 import { drawGrid, gridRef } from "./grid";
+import { legend } from "./legend";
 import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
@@ -23,12 +24,14 @@ import { type Walker, walker } from "./walk";
 
 /** Side of a sheet, km (core/src/testmap.rs). */
 const SHEET_KM = 2;
+/** The zooms of the map, metres a pixel, and the first one (user, 14 and 26 Dec, TRANSMISSION
+ * 384); the game knows no other. */
+const STEPS = [4, 2, 1, 0.5];
+const DEFAULT_STEP = 1;
 /** Pixels a km of the sheets. */
 const FULL = 1000;
 /** The marks stand out of the night's dark ground: brightened this much. */
 const NIGHT_LIT = 2.1;
-/** The plants' colours are drawn for one day in so many, the snow and the light for each. */
-const EVERY = 4;
 /** The sheets are shown once a km is this wide on screen, px. */
 const SHEETS_FROM = 380;
 /** On the explorer's map, the sheets without symbols are shown from this width on: the ground
@@ -122,7 +125,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   aboutBox.append(sceneBtn);
   if (at) tools.append(btn("B", "Back to the test map", leave));
   const box = el("div", "test-map");
-  const gui = gameUi({ move: () => walk?.go(), settings: openSettings, centre: () => centre(), zoom: (closer) => zoomMiddle(closer) });
+  const gui = gameUi({ move: () => walk?.go(), settings: openSettings, centre: () => centre(), zoom: (closer) => zoomMiddle(closer), legend: () => keyed?.refresh() });
   // the sandbox's own parts fold away, by X or by the small key beside Surroundings
   const foldBtn = el("button", "small test-fold");
   foldBtn.type = "button";
@@ -160,14 +163,25 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   let point: { x: number; y: number } | null = null;
   // view: screen px = (km from the square's corner - origin) * zoom
   let zoom = 1;
+  /** Metres a pixel, one of `STEPS`; null: the whole map. */
+  let step_: number | null = null;
+  let seen = { width: 0, height: 0 };
   let ox = 0;
   let oy = 0;
-  // the pictures there for the day drawn, and the day of each picture shown (0: on its way)
+  // the pictures drawn so far, and those shown (false: on their way)
   let there = new Set<string>();
-  let drawnDay = 0;
-  const sheets = new Map<string, number>();
+  const sheets = new Map<string, boolean>();
+  /** The day whose plant colours are shown. */
+  let dyed = 0;
   let sky: SkyMap | null = null;
   let live: Live | null = null;
+  let keyed: ReturnType<typeof legend> | null = null;
+  let keyLater = 0;
+  /** The Legend follows the view, once it rests. */
+  const relist = () => {
+    window.clearTimeout(keyLater);
+    if (gui.key.isOpen()) keyLater = window.setTimeout(() => keyed?.refresh(), 250);
+  };
   let walk: Walker | null = null;
   /** The lines a scenario walked, km. */
   let sceneLines: [number, number][][] = [];
@@ -190,31 +204,32 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     return { left: r.left + port.clientLeft, top: r.top + port.clientTop, width: port.clientWidth, height: port.clientHeight };
   };
 
-  /** Makes sure the plants' colours of a day are there. */
-  const tint = async (day: number) => {
+  /** Colours the plants and the ground for a day. */
+  const dye = async (day: number) => {
     const g = api();
-    if (!g || !sky || sky.has(day)) return;
-    const b = await g.testTint(day);
-    if (!disposed) sky.tint(day, new Int16Array(b.slice().buffer));
+    if (!g || !sky || dyed === day) return;
+    const c = await g.testColours(day);
+    if (disposed) return;
+    dyed = day;
+    sky.colours(new Int16Array(c.tint.slice().buffer), c.leaves);
+    relist();
   };
-  /** Puts a picture of the day drawn on the map; an older day's stays until then. */
+  /** Puts a picture on the map, with what grows on its pixels. */
   const bring = async (name: string, x: number, y: number, km: number) => {
     const g = api();
-    const day = drawnDay;
-    if (!g || !sky || sheets.get(name) === 0) return;
-    const before = sheets.get(name);
-    sheets.set(name, 0);
+    if (!g || !sky || sheets.has(name)) return;
+    sheets.set(name, false);
     try {
-      const im = await createImageBitmap(new Blob([await g.testPicture(day, name)], { type: "image/webp" }), { premultiplyAlpha: "none" });
+      const read = async (f: string) => createImageBitmap(new Blob([await g.testPicture(f)], { type: "image/webp" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+      const [im, season] = await Promise.all([read(name), name === "woods" || name.startsWith("ground_") ? null : read(`season_${name}`)]);
       if (disposed) return;
-      await tint(day);
-      sky.picture(name, im, x, y, km, day);
-      sheets.set(name, day);
+      sky.picture(name, im, season, x, y, km);
+      relist();
+      sheets.set(name, true);
     } catch (e) {
-      // (kept as it was: a picture may have gone with its day; asked again at the next move)
-      console.warn(`picture ${name} of day ${day}:`, e);
-      if (before === undefined) sheets.delete(name);
-      else sheets.set(name, before);
+      // (asked again at the next move)
+      console.warn(`picture ${name}:`, e);
+      sheets.delete(name);
     }
     for (const k of sheets.keys()) {
       if (sheets.size <= KEEP + GROUND.length) break;
@@ -223,10 +238,10 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       sheets.delete(k);
     }
   };
-  /** Asks for the sheets in view that are missing or of another day. */
+  /** Asks for the sheets in view that are missing. */
   const showSheets = () => {
     if (!map) return;
-    for (const name of GROUND) if (there.has(name) && sheets.get(name) !== drawnDay) void bring(name, 0, 0, map.state.km);
+    for (const name of GROUND) if (there.has(name) && !sheets.has(name)) void bring(name, 0, 0, map.state.km);
     if (zoom < SHEETS_FROM) return;
     const { width, height } = area();
     const last = Math.round(map.state.km / SHEET_KM) - 1;
@@ -234,11 +249,11 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     for (let j = at(oy); j <= at(oy + height / zoom); j++) {
       for (let i = at(ox); i <= at(ox + width / zoom); i++) {
         for (const name of only && zoom >= GROUND_FROM ? [`${i}_${j}`, `ground_${i}_${j}`] : [`${i}_${j}`]) {
-          const day = sheets.get(name);
-          if (day === drawnDay) {
+          const shown = sheets.get(name);
+          if (shown !== undefined) {
             // seen again: the last to go
             sheets.delete(name);
-            sheets.set(name, day);
+            sheets.set(name, shown);
           } else if (there.has(name)) void bring(name, i * SHEET_KM, j * SHEET_KM, SHEET_KM);
         }
       }
@@ -357,6 +372,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   const apply = () => {
     if (!map) return;
     layer.style.transform = `scale(${zoom / FULL}) translate(${-ox * FULL}px, ${-oy * FULL}px)`;
+    seen = { width: area().width, height: area().height };
     sky?.view(ox, oy, zoom, zoom >= SHEETS_FROM);
     let L = 0.05;
     for (const c of [0.05, 0.1, 0.2, 0.5, 1, 2, 5]) if (c * zoom <= 150 * Number(host.style.getPropertyValue("--fit"))) L = c;
@@ -364,6 +380,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (!grid.hidden) drawGrid(grid, map.state.world_km, map.state.x0 + ox, map.state.y0 + oy, zoom);
     drawMarks();
     showSheets();
+    relist();
   };
   /** The interface was laid out for 1600 by 900: on a smaller page it all gets smaller, so that
    * everything fits (user, 24 Dec); the size chosen in Settings still counts. */
@@ -371,7 +388,11 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const size = settings().size / 100;
     host.style.setProperty("--fit", Math.max(0.6, Math.min(1, (window.innerWidth * size) / 1600, (window.innerHeight * size) / 900)).toFixed(3));
   };
-  /** The whole map, between the boxes when they leave it enough room. */
+  /** The zoom of a step, px a km: on a screen 1920 wide one pixel is `m` metres, and any other
+   * screen shows as much ground (user, 14 and 26 Dec). */
+  const zoomOf = (m: number) => window.innerWidth / 1.92 / m;
+  /** The whole map, between the boxes when they leave it enough room (sandbox only: the game
+   * keeps to its steps). */
   const fit = () => {
     if (!map) return;
     const { width, height } = area();
@@ -379,20 +400,23 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const f = gui.free();
     const [all, free] = [Math.min(width, height), Math.min(f.width, f.height)];
     const clear = free > 0.6 * all;
+    step_ = null;
     zoom = (0.97 * (clear ? free : all)) / km;
     ox = -((clear ? 2 * f.left + f.width : width) / zoom - km) / 2;
     oy = -((clear ? 2 * f.top + f.height : height) / zoom - km) / 2;
     apply();
   };
-  /** Shows these points whole, between the boxes. */
+  /** Shows these points between the boxes, from as near as the steps allow; else the whole map. */
   const frame = (points: [number, number][]) => {
     if (!map || !points.length) return;
     const { x0, y0 } = map.state;
     const span = (k: 0 | 1) => points.reduce(([a, b], p) => [Math.min(a, p[k]), Math.max(b, p[k])], [Infinity, -Infinity]);
     const [[a, b], [c, d]] = [span(0), span(1)];
     const f = gui.free();
-    // (at least a km is shown)
-    zoom = Math.min((0.8 * f.width) / Math.max(1, b - a), (0.8 * f.height) / Math.max(1, d - c));
+    const near = STEPS.filter((m) => (b - a) * zoomOf(m) <= 0.9 * f.width && (d - c) * zoomOf(m) <= 0.9 * f.height && m >= DEFAULT_STEP).pop();
+    if (near === undefined) return fit();
+    step_ = near;
+    zoom = zoomOf(near);
     ox = (a + b) / 2 - x0 - (f.left + f.width / 2) / zoom;
     oy = (c + d) / 2 - y0 - (f.top + f.height / 2) / zoom;
     apply();
@@ -401,7 +425,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   const centreOn = (x: number, y: number) => {
     if (!map) return;
     const { width, height } = area();
-    zoom = Math.max(zoom, 600);
+    step_ = Math.min(step_ ?? DEFAULT_STEP, DEFAULT_STEP);
+    zoom = zoomOf(step_);
     ox = x - map.state.x0 - width / 2 / zoom;
     oy = y - map.state.y0 - height / 2 / zoom;
     apply();
@@ -413,10 +438,14 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     gridBtn.setAttribute("aria-pressed", String(yes));
     apply();
   };
-  const zoomAt = (f: number, sx: number, sy: number) => {
+  /** One step closer or farther, about a point of the screen. */
+  const zoomAt = (closer: boolean, sx: number, sy: number) => {
     if (!map) return;
-    const { width, height } = area();
-    const nz = Math.min(4 * FULL, Math.max((0.5 * Math.min(width, height)) / map.state.km, zoom * f));
+    // (from the whole map: the farthest step)
+    const i = step_ === null ? (closer ? 0 : -1) : STEPS.indexOf(step_) + (closer ? 1 : -1);
+    if (i < 0 || i >= STEPS.length) return;
+    step_ = STEPS[i];
+    const nz = zoomOf(step_);
     ox += sx / zoom - sx / nz;
     oy += sy / zoom - sy / nz;
     zoom = nz;
@@ -426,7 +455,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
 
   const zoomMiddle = (closer: boolean) => {
     const { width, height } = area();
-    zoomAt(closer ? 1.25 : 0.8, width / 2, height / 2);
+    zoomAt(closer, width / 2, height / 2);
   };
 
   const nearList = (x: number, y: number) => {
@@ -515,10 +544,18 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     drawMarks();
   };
 
+  // (a notch of the wheel is a step; a trackpad's small moves add up to one)
+  let turned = 0;
+  let turnedAt = 0;
   port.addEventListener("wheel", (ev) => {
     ev.preventDefault();
+    if (ev.timeStamp - turnedAt > 250 || Math.sign(ev.deltaY) !== Math.sign(turned)) turned = 0;
+    turnedAt = ev.timeStamp;
+    turned += ev.deltaMode ? ev.deltaY * 40 : ev.deltaY;
+    if (Math.abs(turned) < 60) return;
     const r = area();
-    zoomAt(ev.deltaY < 0 ? 1.25 : 0.8, ev.clientX - r.left, ev.clientY - r.top);
+    zoomAt(turned < 0, ev.clientX - r.left, ev.clientY - r.top);
+    turned = 0;
   });
   let drag: { x: number; y: number; moved: boolean } | null = null;
   const under = (ev: PointerEvent) => {
@@ -611,7 +648,16 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   setFold(false);
   const onResize = () => {
     fitUi();
-    if (!host.hidden) apply();
+    if (host.hidden || !map) return;
+    // (the middle stays in the middle)
+    if (step_ !== null) {
+      const { width, height } = area();
+      const nz = zoomOf(step_);
+      ox += (seen.width / zoom - width / nz) / 2;
+      oy += (seen.height / zoom - height / nz) / 2;
+      zoom = nz;
+    }
+    apply();
   };
   window.addEventListener("resize", onResize);
   // (the shadows are chosen in Settings)
@@ -673,7 +719,9 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       moon: table.moon_lit * Math.max(0, Math.sin((r[2] * Math.PI) / 180)),
       shadows: table.shadows,
       style: s.shadows,
-      depth: s.hollows,
+      depth: s.skyShade,
+      expose: s.sunlit === "on",
+      saturation: s.saturation / 100,
       through: table.light_left,
       veil: table.veil,
       veilKnown: table.veil_known,
@@ -714,7 +762,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         if (!now) return;
         const s: TestState = { ...now };
         const spot = `${s.x} ${s.y}`;
-        const [d, snow, seen] = await Promise.all([g.testDay(s), g.testSnow(s.day), spot === stood ? null : g.testSee(s), tint(s.day)]);
+        const [d, snow, seen] = await Promise.all([g.testDay(s), g.testSnow(s.day), spot === stood ? null : g.testSee(s), dye(s.day)]);
         if (disposed) return;
         if (seen && map) {
           sight ??= new Sight(500, (map.state.km * 1000) / 500);
@@ -724,7 +772,6 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         }
         table = d;
         sky.day(snow.n, snow.snow, snow.ice);
-        sky.season(s.day);
         live.show(now, d);
         light();
         drawMarks();
@@ -745,13 +792,10 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (s.day !== old.day || s.weather !== old.weather || s.x !== old.x || s.y !== old.y) void work();
     rest(s);
   };
-  /** The hash and the plants' colours follow once the hand, or the explorer, rests. */
+  /** The hash follows once the hand, or the explorer, rests. */
   const rest = (s: TestState) => {
     window.clearTimeout(later);
-    later = window.setTimeout(() => {
-      void api()?.testHash(s).then(showHash).catch(fail);
-      colours();
-    }, 500);
+    later = window.setTimeout(() => void api()?.testHash(s).then(showHash).catch(fail), 500);
   };
   /** The explorer walks: the hour, the light and the cross at once; the look round when asked. */
   const step = (s: TestState) => {
@@ -774,30 +818,18 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     } else drawMarks();
     rest(s);
   };
-  const colours = () => {
-    if (!now) return;
-    const d = Math.min(364, Math.max(EVERY, Math.round(now.day / EVERY) * EVERY));
-    if (d === drawnDay) return;
-    drawnDay = d;
-    there = new Set();
-    window.clearTimeout(timer);
-    void follow().catch(fail);
-  };
-
   /** Follows the drawing: the whole map first, the sheets as they come. */
   const follow = async () => {
     const g = api();
     if (!g || !map || disposed) return;
-    const day = drawnDay;
-    const p = await g.testPictures(day, ox + area().width / zoom / 2, oy + area().height / zoom / 2);
-    if (day !== drawnDay || disposed) return;
+    const p = await g.testPictures(ox + area().width / zoom / 2, oy + area().height / zoom / 2);
+    if (disposed) return;
     there = new Set(p.names);
     const any = sheets.has("whole") || there.has("whole");
-    // (another day shows at once in its colours, and its exact picture replaces it quietly)
     wait.hidden = any && !p.ended;
     wait.classList.toggle("corner", any);
     wait.textContent = p.ended ? `The map could not be drawn: ${p.ended}` : "Drawing the map for the first time (about 20 s)…";
-    port.dataset.drawn = p.ended === "" ? String(day) : "";
+    port.dataset.drawn = p.ended === "" ? "yes" : "";
     showSheets();
     if (p.ended === undefined) timer = window.setTimeout(() => void follow().catch(fail), 700);
   };
@@ -900,18 +932,25 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     stopFrames = frameTimes(facts.querySelector("tr:nth-child(2) td") as HTMLElement);
     showHash(m.hash);
     fillLayers();
-    fit();
+    centre();
     const ground = await g.testGround();
     if (disposed) return;
     const plants = await g.testPlants();
     if (disposed) return;
-    sky.plants(plants.kind, plants.late);
+    sky.plants(plants);
     sky.numbers(await g.testNumbers());
     if (disposed) return;
     sky.ground(ground.n, s.km, new Float32Array(ground.heights.slice().buffer), ground.veg, ground.water);
+    const names = (t: string) => m.debug[t as keyof DebugData].map((r) => String((r as Record<string, unknown>).name));
+    keyed = legend(ground, s.km, plants, m.legend, { grounds: names("ground_types"), covers: names("vegetation_types") }, {
+      sky: () => sky,
+      view: () => ({ x: ox, y: oy, width: area().width / zoom, height: area().height / zoom }),
+      knows: (k) => !only || !sight || sight.best[k] >= 2 * 84,
+    });
+    gui.key.list.append(keyed.box);
     live.show(now, null);
     await work();
-    colours();
+    await follow();
   };
 
   return {
@@ -934,6 +973,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       else if (k === "C") centre();
       else if (k === "N") live?.play();
       else if (k === "V") live?.toggleView();
+      else if (k === "K") gui.key.toggle();
       else if (k === "D") setDebug(!probe.on);
       else if (k === "A") setScenes(sceneBox.hidden !== false);
       else if (k === "R") setGrid(grid.hidden !== false);
@@ -953,6 +993,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       disposed = true;
       window.clearTimeout(timer);
       window.clearTimeout(later);
+      window.clearTimeout(keyLater);
       live?.dispose();
       walk?.dispose();
       stopFrames();

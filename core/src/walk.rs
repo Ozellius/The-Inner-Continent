@@ -33,6 +33,8 @@ pub struct Rules {
     weight: Vec<f64>,
     /// How much a full cover of each kind of plants slows.
     plants: Vec<f64>,
+    /// The names of the grounds and of the plant covers.
+    names: [Vec<String>; 2],
     /// The bed each ground gives a stream (its number in `beds`), and the factor of each bed.
     grounds: Vec<usize>,
     beds: Vec<(String, f64)>,
@@ -109,7 +111,15 @@ impl Rules {
             })
             .collect::<Result<_, String>>()?;
         let paths = crate::paths::Rules::load(root, &n)?;
+        let named = |t: &str| -> Result<Vec<String>, String> {
+            let name = |v: &Value| v["name"].as_str().unwrap_or("").to_string();
+            Ok(table(root, t)?.iter().map(name).collect())
+        };
         Ok(Rules {
+            names: [
+                named("world/ground_types.json")?,
+                named("world/vegetation_types.json")?,
+            ],
             often,
             paths,
             grounds,
@@ -211,6 +221,10 @@ pub struct Point {
     /// The stream waded on the step to here, and whether its ground is known.
     pub ford: Option<Ford>,
     pub known: bool,
+    /// What makes the step to here tiring: the main cause, then another nearly as strong (their
+    /// numbers in `Way::causes`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub why: Vec<usize>,
 }
 
 /// Ground that stops the walk.
@@ -238,6 +252,9 @@ pub struct Way {
     pub fords: usize,
     /// How far the first leg is on known ground, m.
     pub sure: f64,
+    /// The causes the points name: `climb`, `steep climb`, `descent`, `steep descent`, `snow`,
+    /// `ford`, or the name of a ground or a plant cover.
+    pub causes: Vec<String>,
 }
 
 /// The ground as the walker reads it.
@@ -442,6 +459,32 @@ impl<'a> Ground<'a> {
         let climb = if s > 0.0 { o.up } else { o.down };
         let fast = self.path(k).map_or(1.0, |l| l.speed);
         self.slope_effort(s) * self.plants(k) / self.weight(k) / fast + climb * s.abs()
+    }
+
+    /// What a metre onto a cell costs beyond a metre of easy walking, cause by cause.
+    fn causes(&self, k: usize, s: f64) -> [(String, f64); 4] {
+        let r = self.r;
+        let o = &r.often;
+        let steep = if s.abs() >= r.get("slope_told") {
+            "steep "
+        } else {
+            ""
+        };
+        let (way, climb) = if s > 0.0 {
+            ("climb", o.up)
+        } else {
+            ("descent", o.down)
+        };
+        let slope = self.slope_effort(s);
+        let plants = slope * self.plants(k);
+        let ground = plants / (self.weight(k) / self.snow[k]);
+        let named = |t: usize, id: u8| r.names[t][usize::from(id)].clone();
+        [
+            (format!("{steep}{way}"), slope - 1.0 + climb * s.abs()),
+            (named(1, self.cv.v[k]), plants - slope),
+            (named(0, self.cv.g[k]), ground - plants),
+            ("snow".into(), ground / self.snow[k] - ground),
+        ]
     }
 
     /// The path of a cell, where there is one and it is known.
@@ -947,6 +990,7 @@ pub fn way(
         effort: 0.0,
         ford: None,
         known: true,
+        why: Vec::new(),
     };
     let mut out = Way {
         points: vec![start],
@@ -956,6 +1000,7 @@ pub fn way(
         down: 0.0,
         fords: 0,
         sure: 0.0,
+        causes: Vec::new(),
     };
     // the stream one is in, and the point where its crossing is counted (none for one stepped
     // over, or the water one already stands in)
@@ -1039,6 +1084,27 @@ pub fn way(
                     });
                 }
             }
+            // why it is tiring, where it is
+            let mut why = Vec::new();
+            if known && e >= r.get("moderate_from") * m {
+                let mut all = g.causes(k, (z - last.z) / m).to_vec();
+                if let Some(f) = &ford {
+                    let cost = r.get("ford_cost") * (0.25 + 0.75 * f.difficulty);
+                    all.push(("ford".into(), cost / m));
+                }
+                all.sort_by(|a, b| b.1.total_cmp(&a.1));
+                let most = all[0].1;
+                for (name, v) in all.into_iter().take(2) {
+                    if v < 0.5 * most || v <= 0.05 {
+                        continue;
+                    }
+                    let at = out.causes.iter().position(|c| *c == name);
+                    why.push(at.unwrap_or_else(|| {
+                        out.causes.push(name);
+                        out.causes.len() - 1
+                    }));
+                }
+            }
             out.points.push(Point {
                 x: cv.x0 + q[0] * CELL / 1000.0,
                 y: cv.y0 + q[1] * CELL / 1000.0,
@@ -1048,6 +1114,7 @@ pub fn way(
                 effort: last.effort + e,
                 ford,
                 known,
+                why,
             });
         }
         if i == 0 {
@@ -1390,6 +1457,33 @@ pub(crate) mod tests {
         }
         let n = way(&cv, &r, None, &again).unwrap();
         assert_eq!(n.stop, Some(Stop::Water));
+    }
+
+    /// A tiring stretch says why: the slope, the ground, the snow; an easy one says nothing.
+    #[test]
+    fn a_tiring_stretch_says_why() {
+        let r = rules();
+        let causes = |cv: &Cover, snow: f32| {
+            let mut now = plain(cv, &r);
+            now.snow.fill(snow);
+            // (straight up, or the walker would zigzag to a gentler climb)
+            let ask = Ask {
+                straight: true,
+                ..ask(&[[1.2, 2.01]])
+            };
+            let w = super::way(cv, &now, &r, None, &ask).unwrap();
+            let used = w.points.iter().flat_map(|p| &p.why);
+            assert!(used.clone().all(|&i| i < w.causes.len()));
+            w.causes
+        };
+        let flat = land(|_, _| 500.0);
+        assert!(causes(&flat, 0.0).is_empty());
+        assert_eq!(causes(&flat, 80.0), ["snow"]);
+        let up = land(|i, _| 500.0 + 5.0 * i as f64);
+        assert_eq!(causes(&up, 0.0), ["steep climb"]);
+        let mut stones = land(|_, _| 500.0);
+        stones.g.fill(3);
+        assert_eq!(causes(&stones, 0.0), [r.names[0][3].clone()]);
     }
 
     /// Rivers play no part in the choice of the way: one that bends across it is waded in and

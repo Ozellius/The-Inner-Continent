@@ -285,7 +285,7 @@ impl Season {
     }
 
     /// How much of its flowers or berries a plant shows on the day, 0 to 1.
-    fn shows(&self, s: &Plant, shift: f64) -> f64 {
+    pub fn shows(&self, s: &Plant, shift: f64) -> f64 {
         let Some((from, to, _)) = s.show else {
             return 0.0;
         };
@@ -328,17 +328,30 @@ impl Season {
 
     /// The species of one tree (or shrub) of a stand, from a draw u in [0, 1).
     pub fn pick(&self, stand: u8, u: f64, bush: bool) -> Option<&Plant> {
-        let list = if bush { &self.shrubs } else { &self.stands };
         let plants = if bush { &self.bushes } else { &self.trees };
+        self.pick_at(stand, u, bush).map(|t| &plants[t])
+    }
+
+    /// How many stands of trees and of shrubs there are; the species of each.
+    pub fn stands(&self) -> (usize, usize) {
+        (self.stands.len(), self.shrubs.len())
+    }
+    pub fn species(&self) -> (&[Plant], &[Plant]) {
+        (&self.trees, &self.bushes)
+    }
+
+    /// The number of that species.
+    pub fn pick_at(&self, stand: u8, u: f64, bush: bool) -> Option<usize> {
+        let list = if bush { &self.shrubs } else { &self.stands };
         let m = list.get(stand as usize)?;
         let mut u = u;
         for &(t, w) in m {
             if u < w {
-                return Some(&plants[t]);
+                return Some(t);
             }
             u -= w;
         }
-        m.first().map(|&(t, _)| &plants[t])
+        m.first().map(|&(t, _)| t)
     }
 
     /// A tree symbol's colour: the leaf's, lightened to the map's tone.

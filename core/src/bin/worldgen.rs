@@ -784,6 +784,8 @@ fn main() -> ExitCode {
                     masses: false,
                     woods: false,
                     cliffs: false,
+                    live: false,
+                    plants: false,
                 };
                 let (rgb, px) = mapdraw::draw(&mut cv, km as f64, &o, ssn.as_ref());
                 eprintln!("drawn {px} x {px} px: {:.1} s", t.elapsed().as_secs_f64());
@@ -887,6 +889,8 @@ fn main() -> ExitCode {
                     masses: false,
                     woods: false,
                     cliffs: false,
+                    live: false,
+                    plants: false,
                 };
                 let (mut t_wait, mut t_draw, mut t_write, mut n_tiles, mut bytes) =
                     (0.0, 0.0, 0.0, 0usize, 0u64);
@@ -1128,6 +1132,8 @@ fn main() -> ExitCode {
                     masses: false,
                     woods: false,
                     cliffs: false,
+                    live: false,
+                    plants: false,
                 };
                 let (rgb, px) = match opt("tile") {
                     // tiles of `--tile` km, each drawn alone from its cells and `--margin` more
@@ -1363,12 +1369,12 @@ fn main() -> ExitCode {
                         let st = testmap::square(d, code, km, Path::new(index), &start, at)?;
                         println!("{}", testmap::hash(d, &st)?);
                     }
-                    ("draw", [out, day]) => {
-                        testmap::draw(&root, d, Path::new(out), num(day)?, None)?;
+                    ("draw", [out]) => {
+                        testmap::draw(&root, d, Path::new(out), None)?;
                     }
-                    ("draw", [out, day, x, y]) => {
+                    ("draw", [out, x, y]) => {
                         let first = Some((num(x)?, num(y)?));
-                        testmap::draw(&root, d, Path::new(out), num(day)?, first)?;
+                        testmap::draw(&root, d, Path::new(out), first)?;
                     }
                     _ => {
                         return Err(

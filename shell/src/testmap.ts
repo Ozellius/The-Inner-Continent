@@ -1,6 +1,6 @@
 // The sandbox's Test map tab (GM6d): the fixed square kept in data/sandbox/testmap, or a square
 // of a generated world opened live (cut out of it by the core and kept a while), its hash,
-// its map drawn by the core (once for a day of the year, then kept), what a cell holds, the
+// its map drawn by the core (once, then kept; the season is laid over it), what a cell holds, the
 // snow, the ice and the light of a day, and the test states the user saves.
 import { app, ipcMain } from "electron";
 import { spawn } from "node:child_process";
@@ -26,8 +26,6 @@ interface Drawing {
   stop?: () => void;
 }
 
-/** Days of the year whose pictures are kept (about 46 MB each). */
-const DAYS_KEPT = 6;
 /** Squares of generated worlds kept beside the test map: cells and pictures. */
 const SQUARES_KEPT = 3;
 /** A land index file. Its places' seeds are longer than a JavaScript number holds exactly: they
@@ -69,9 +67,9 @@ export function registerTestMap(d: TestDeps): void {
     return short(`${st.size} ${st.mtimeMs}`);
   };
   const name = (square: string): string => short(fs.readFileSync(path.join(square, "hash.txt"), "utf-8"));
-  /** The folder of the pictures of a day, by program, then by map: another map or program gives
-   * another folder, so an old picture is never shown. */
-  const folder = (day: number | "year"): string => path.join(kept, program(), name(dir), String(day));
+  /** The folder of the pictures, or of the tables of the year, by program, then by map: another
+   * map or program gives another folder, so an old picture is never shown. */
+  const folder = (what: "map" | "year"): string => path.join(kept, program(), name(dir), what);
   /** Clears what is of no more use in `where`: what another program made, then the squares
    * opened longest ago. */
   const tidy = (where: string, keep: string[]): void => {
@@ -158,12 +156,14 @@ export function registerTestMap(d: TestDeps): void {
     const walk = Object.fromEntries((table("move/walk_rules") as { id: string; value: number }[]).map((v) => [v.id, v.value]));
     // (the scenarios are of the fixed map only)
     const scenarios = at ? [] : table("sandbox/scenarios");
-    return { state, scenarios, walk, paths: table("move/path_levels"), index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
+    return { state, scenarios, walk, paths: table("move/path_levels"), legend: table("map/legend"), index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
   });
-  // the heights, plant covers and waters of the cells, for the light and the snow
-  ipcMain.handle("test:ground", () => {
-    const f = (name: string) => new Uint8Array(fs.readFileSync(path.join(dir, name)));
-    return { n: (read("meta.json") as { n: number }).n, heights: f("e.f32"), veg: f("veg.u8"), water: f("water.u8") };
+  // the cells: heights, grounds, plant covers and how dense, waters, cliffs as drawn
+  ipcMain.handle("test:ground", async () => {
+    const at = dir;
+    const cliffs = path.join(await year(), "cliffs.u8");
+    const f = (name: string) => new Uint8Array(fs.readFileSync(path.join(at, name)));
+    return { n: (read("meta.json") as { n: number }).n, heights: f("e.f32"), ground: f("ground.u8"), veg: f("veg.u8"), cover: f("vden.u8"), water: f("water.u8"), cliffs: new Uint8Array(fs.readFileSync(cliffs)) };
   });
 
   // the snow and ice of every day of the year, worked out once (about a second)
@@ -191,18 +191,19 @@ export function registerTestMap(d: TestDeps): void {
     const part = (name: string) => slice(path.join(out, name), (day - 1) * size, size);
     return { n: SNOW_N, snow: part("snow.u8"), ice: part("ice.u8") };
   });
-  // the plants' colours: what grows in each cell, and how each kind is coloured on a day
-  ipcMain.handle("test:plants", async () => {
-    const out = await year();
-    const f = (name: string) => new Uint8Array(fs.readFileSync(path.join(out, name)));
-    return { kind: f("kind.u8"), late: f("late.u8") };
-  });
+  // every plant of the map (core/src/mapdraw/draw.rs, plants)
+  ipcMain.handle("test:plants", async () => new Uint8Array(fs.readFileSync(path.join(await year(), "plants.bin"))));
   // the altitudes along the contours (core/src/numbers), the farthest scales first
   ipcMain.handle("test:numbers", async () => JSON.parse(fs.readFileSync(path.join(await year(), "numbers.json"), "utf-8")) as unknown);
-  ipcMain.handle("test:tint", async (_e, v: unknown) => {
-    const f = path.join(await year(), "tint.i16");
-    const size = fs.statSync(f).size / 365;
-    return slice(f, (dayOf(v) - 1) * size, size);
+  // how each kind of ground and each plant is coloured on a day (core/src/mapdraw/tint.rs)
+  ipcMain.handle("test:colours", async (_e, v: unknown) => {
+    const out = await year();
+    const part = (name: string) => {
+      const f = path.join(out, name);
+      const size = fs.statSync(f).size / 365;
+      return slice(f, (dayOf(v) - 1) * size, size);
+    };
+    return { tint: part("tint.i16"), leaves: part("leaves.u8") };
   });
   // the sky and the light of a day where the explorer stands; the core checks the state
   const stateText = (v: unknown): string => {
@@ -283,28 +284,19 @@ export function registerTestMap(d: TestDeps): void {
   });
   ipcMain.handle("test:forget", (_e, name: unknown) => fs.rmSync(file(name), { force: true }));
 
-  // starts the drawing of a day if it is not kept, and says which pictures are there
-  ipcMain.handle("test:pictures", (_e, v: unknown, x: unknown, y: unknown) => {
-    const day = dayOf(v);
+  // starts the drawing of the map if it is not kept, and says which pictures are there
+  ipcMain.handle("test:pictures", (_e, x: unknown, y: unknown) => {
     // the point looked at: its sheets are drawn first
     const at = [x, y].map((c) => (typeof c === "number" && Number.isFinite(c) ? Math.max(0, c) : 0).toFixed(2));
-    const out = folder(day);
+    const out = folder("map");
     if (!drawings.has(out) || !fs.existsSync(out)) {
       const map = path.dirname(out);
       if (fs.existsSync(map)) fs.utimesSync(map, new Date(), new Date());
       tidy(kept, [name(fixed), name(dir)]);
-      // one day is drawn at a time: the one looked at (another goes on later where it stopped)
+      // one map is drawn at a time: the one looked at (another goes on later where it stopped)
       for (const [k, o] of drawings) {
         if (o.ended === undefined) o.stop?.();
         if (k !== out && !fs.existsSync(path.join(k, "done"))) drawings.delete(k);
-      }
-      const days = path.dirname(out);
-      if (fs.existsSync(days)) {
-        const old = fs.readdirSync(days).filter((f) => /^\d+$/.test(f) && f !== String(day)).map((f) => ({ f: path.join(days, f), at: fs.statSync(path.join(days, f)).mtimeMs }));
-        for (const o of old.sort((a, b) => b.at - a.at).slice(DAYS_KEPT - 1)) {
-          fs.rmSync(o.f, { recursive: true, force: true });
-          drawings.delete(o.f);
-        }
       }
       const dr: Drawing = {};
       drawings.set(out, dr);
@@ -312,7 +304,7 @@ export function registerTestMap(d: TestDeps): void {
       else {
         fs.mkdirSync(out, { recursive: true });
         let err = "";
-        const p = spawn(d.exe(), ["testmap", "draw", dir, out, String(day), ...at], { cwd: d.root, stdio: ["ignore", "ignore", "pipe"] });
+        const p = spawn(d.exe(), ["testmap", "draw", dir, out, ...at], { cwd: d.root, stdio: ["ignore", "ignore", "pipe"] });
         p.stderr.on("data", (b: Buffer) => (err += b.toString()));
         p.on("error", (e) => (dr.ended = e.message));
         p.on("close", (code) => {
@@ -328,9 +320,9 @@ export function registerTestMap(d: TestDeps): void {
     const names = fs.existsSync(out) ? fs.readdirSync(out).filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -5)) : [];
     return { names, ended: dr.ended };
   });
-  ipcMain.handle("test:picture", (_e, v: unknown, name: unknown) => {
-    if (typeof name !== "string" || !/^(whole|masses|far|woods|(ground_)?\d_\d)$/.test(name)) throw new Error("bad picture name");
-    return new Uint8Array(fs.readFileSync(path.join(folder(dayOf(v)), `${name}.webp`)));
+  ipcMain.handle("test:picture", (_e, name: unknown) => {
+    if (typeof name !== "string" || !/^(woods|(season_)?(whole|masses|far|\d_\d)|ground_\d_\d)$/.test(name)) throw new Error("bad picture name");
+    return new Uint8Array(fs.readFileSync(path.join(folder("map"), `${name}.webp`)));
   });
   ipcMain.handle("test:cell", async (_e, x: unknown, y: unknown) => {
     const n = (v: unknown) => {

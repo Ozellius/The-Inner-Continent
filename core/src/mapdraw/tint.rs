@@ -1,16 +1,19 @@
-//! The plants' colours of every day of the year, as a table: how the ground of each kind of cell
-//! differs from the undated map on a day. The client recolours a map drawn on another day with
-//! it at once (test map, live panel), while the exact picture of the day is drawn.
-//! The same rules as `Drawer::seasonal`, cell by cell instead of pixel by pixel.
+//! The colours of the plants on every day of the year, as tables: how the ground of each kind of
+//! cell differs from the undated map (`tints`), and the leaves of each species (`leaves`). The
+//! live map is drawn once without a date; the client colours it with these at once for any day,
+//! pixel by pixel (`draw::Drawn::season`), and draws the plants themselves (`draw::plants`).
 
 use super::draw::{V_FOREST, V_GRASS, V_KRUMM, V_RAIN, V_SCRUB, V_SWAMP};
 use super::input::Cover;
-use super::js::{fbm, round};
+use super::js::{fbm, mix, round, u8of};
 use super::season::Season;
 
-/// Delays the table holds, days: from `-LATE_FROM` on.
+/// Delays the tables hold, days: from `-LATE_FROM` on.
 pub const LATES: usize = 112;
 const LATE_FROM: f64 = 52.0;
+/// A patch of the map turns as one: the delays go by steps of so many days, so that the colours
+/// of a season meet along hard edges, never through a gradient (user, 26 Dec; the step Proposed).
+const PATCH_DAYS: f64 = 7.0;
 /// The table's units: the colour added is in 1/32, the share of the undated colour in 1/8192.
 const ADD: f64 = 32.0;
 const SHARE: f64 = 8192.0;
@@ -18,87 +21,183 @@ const SHARE: f64 = 8192.0;
 /// drawing blends the ground around in (measured between pictures of day 196 and day 264).
 const KEPT: [f64; 2] = [0.8, 0.42];
 
+/// What gives a cell its colour through the year: 0 nothing, 1 a forest, 2 grass, 3 shrubs,
+/// 4 shrubs in grass; and its stand.
+pub(super) type What = (u8, u8);
+
+/// The place in a table of a delay, days: `late` by steps for the ground, `own` for one plant.
+pub(super) fn late(delay: f64) -> u8 {
+    own((delay / PATCH_DAYS).round() * PATCH_DAYS)
+}
+pub(super) fn own(delay: f64) -> u8 {
+    (round(delay) + LATE_FROM).clamp(0.0, LATES as f64 - 1.0) as u8
+}
+/// The days of a place in a table.
+pub(super) fn days(late: u8) -> f64 {
+    f64::from(late) - LATE_FROM
+}
+
+pub(super) fn what(cv: &Cover, ssn: &Season, k: usize) -> What {
+    let (Some(stand), Some(temp)) = (cv.stand.as_ref(), cv.temp.as_ref()) else {
+        return (0, 0);
+    };
+    let meadow = f64::from(temp[k]) / 4.0 - 30.0 < ssn.rule.grass_warmth_max;
+    let open_marsh = cv.wet.as_ref().is_some_and(|w| w[k] & 3 == 3);
+    let shrub = cv.shrub.as_ref().map_or(0, |s| s[k]);
+    if [V_FOREST, V_RAIN, V_KRUMM, V_SWAMP].contains(&cv.v[k]) && !open_marsh {
+        if stand[k] == 0 { (0, 0) } else { (1, stand[k]) }
+    } else if cv.v[k] == V_GRASS && meadow {
+        (2, 0)
+    } else if shrub != 0 {
+        (if cv.v[k] != V_SCRUB && meadow { 4 } else { 3 }, shrub)
+    } else {
+        (0, 0)
+    }
+}
+
+/// The number of a kind in the table: nothing, the forests by stand, grass, the shrubs by stand
+/// alone, then in grass.
+pub(super) fn kind(ssn: &Season, (what, st): What) -> u8 {
+    let (f, h) = ssn.stands();
+    let st = usize::from(st);
+    (match what {
+        1 => 1 + st,
+        2 => 1 + f,
+        3 => 2 + f + st,
+        4 => 2 + f + h + st,
+        _ => 0,
+    }) as u8
+}
+fn kinds(ssn: &Season) -> usize {
+    let (f, h) = ssn.stands();
+    2 + f + 2 * h
+}
+
+/// The colour a kind adds to the undated ground, and the share of it that stays.
+pub(super) fn tone(ssn: &Season, (what, st): What, delay: f64) -> ([f64; 3], f64) {
+    match what {
+        1 => (ssn.under(st, delay), 1.0),
+        2 => (ssn.grass(delay).map(|v| v * ssn.rule.share_grass), 1.0),
+        3 | 4 => {
+            let (c, u) = ssn.scrub(st, delay);
+            let g = if what == 4 {
+                ssn.grass(delay)
+            } else {
+                [0.0; 3]
+            };
+            let t = ssn.rule.share_tussock;
+            let add = |q: usize| g[q] * t * (1.0 - u) + c[q] * u;
+            ([add(0), add(1), add(2)], 1.0 - u)
+        }
+        _ => ([0.0; 3], 1.0),
+    }
+}
+
 pub struct Tints {
     /// each cell's kind of ground (0: its colour never changes) and its delay's place in the table
     pub kind: Vec<u8>,
     pub late: Vec<u8>,
     /// how many kinds there are, 0 included
     pub kinds: usize,
-    /// days x kinds x `LATES` x (red, green, blue added; share kept)
+    /// days x kinds x `LATES` x (red, green, blue added; share kept); a kind this map has not
+    /// changes nothing
     pub table: Vec<i16>,
 }
 
 pub fn tints(cv: &Cover, ssn: &mut Season, days: usize) -> Option<Tints> {
-    let (stand, temp) = (cv.stand.as_ref()?, cv.temp.as_ref()?);
+    let temp = cv.temp.as_ref()?;
+    cv.stand.as_ref()?;
     let n = cv.n;
-    let warm = |k: usize| f64::from(temp[k]) / 4.0 - 30.0;
-    let meadow = |k: usize| warm(k) < ssn.rule.grass_warmth_max;
-    // (what it is: 1 forest, 2 grass, 3 shrubs, 4 shrubs in grass; its stand)
-    let mut kinds: Vec<(u8, u8)> = vec![(0, 0)];
-    let mut kind = vec![0u8; n * n];
-    let mut late = vec![0u8; n * n];
-    for k in 0..n * n {
-        let open_marsh = cv.wet.as_ref().is_some_and(|w| w[k] & 3 == 3);
-        let shrub = cv.shrub.as_ref().map_or(0, |s| s[k]);
-        let what = if [V_FOREST, V_RAIN, V_KRUMM, V_SWAMP].contains(&cv.v[k]) && !open_marsh {
-            if stand[k] == 0 {
-                continue;
-            }
-            (1, stand[k])
-        } else if cv.v[k] == V_GRASS && meadow(k) {
-            (2, 0)
-        } else if shrub != 0 {
-            (
-                if cv.v[k] != V_SCRUB && meadow(k) {
-                    4
-                } else {
-                    3
-                },
-                shrub,
-            )
-        } else {
+    let whats: Vec<What> = (0..n * n).map(|k| what(cv, ssn, k)).collect();
+    let mut there: Vec<Option<What>> = vec![None; kinds(ssn)];
+    let (mut kind_of, mut late_of) = (vec![0u8; n * n], vec![0u8; n * n]);
+    for (k, &w) in whats.iter().enumerate() {
+        let q = kind(ssn, w);
+        if q == 0 {
             continue;
-        };
-        let at = kinds.iter().position(|w| *w == what).unwrap_or_else(|| {
-            kinds.push(what);
-            kinds.len() - 1
-        });
-        kind[k] = at as u8;
-        let (i, j) = (k % n, k / n);
+        }
+        there[usize::from(q)] = Some(w);
         let place = |c: usize| (c as f64 + 0.5) * 0.02 / 0.25;
         let d = cv.delay_of(ssn, temp, k)
-            + ssn.rule.days_place * (fbm(place(i), place(j), 171.0, 3) - 0.5);
-        late[k] = (round(d) + LATE_FROM).clamp(0.0, LATES as f64 - 1.0) as u8;
+            + ssn.rule.days_place * (fbm(place(k % n), place(k / n), 171.0, 3) - 0.5);
+        (kind_of[k], late_of[k]) = (q, late(d));
     }
-    let mut table = Vec::with_capacity(days * kinds.len() * LATES * 4);
+    let mut table = Vec::with_capacity(days * there.len() * LATES * 4);
     for day in 1..=days {
         ssn.set_day(day as f64);
-        for &(what, st) in &kinds {
+        for w in &there {
             for l in 0..LATES {
-                let d = l as f64 - LATE_FROM;
-                let (add, share) = match what {
-                    1 => (ssn.under(st, d), 1.0),
-                    2 => (ssn.grass(d).map(|v| v * ssn.rule.share_grass), 1.0),
-                    3 | 4 => {
-                        let (c, u) = ssn.scrub(st, d);
-                        let g = if what == 4 { ssn.grass(d) } else { [0.0; 3] };
-                        let t = ssn.rule.share_tussock;
-                        let add = |q: usize| g[q] * t * (1.0 - u) + c[q] * u;
-                        ([add(0), add(1), add(2)], 1.0 - u)
-                    }
-                    _ => ([0.0; 3], 1.0),
-                };
-                let kept = KEPT[usize::from(what != 1)];
-                let (add, share) = (add.map(|v| v * kept), 1.0 - (1.0 - share) * kept);
-                table.extend(add.map(|v| (v * ADD).round() as i16));
-                table.push((share * SHARE).round() as i16);
+                let (add, share) = w.map_or(([0.0; 3], 1.0), |w| tone(ssn, w, self::days(l as u8)));
+                let kept = KEPT[usize::from(w.is_none_or(|w| w.0 != 1))];
+                table.extend(add.map(|v| (v * kept * ADD).round() as i16));
+                table.push(((1.0 - (1.0 - share) * kept) * SHARE).round() as i16);
             }
         }
     }
     Some(Tints {
-        kind,
-        late,
-        kinds: kinds.len(),
+        kind: kind_of,
+        late: late_of,
+        kinds: there.len(),
         table,
     })
+}
+
+/// Rows of `leaves` that no calendar gives: trees with no stand (broadleaf, tropical, alone in
+/// the open), a thorn tree, a shrub, a tussock, a tree of the marsh islands.
+pub(super) const R_TREE: u8 = 0;
+pub(super) const R_TROPICAL: u8 = 1;
+pub(super) const R_LONE: u8 = 2;
+pub(super) const R_THORN: u8 = 3;
+pub(super) const R_SHRUB: u8 = 4;
+pub(super) const R_TUSSOCK: u8 = 5;
+pub(super) const R_ISLAND: u8 = 6;
+const FIXED: usize = 7;
+
+/// The row of a tree's species, or of a shrub's (its flowers or fruits are the row after).
+pub(super) fn tree_row(i: usize) -> u8 {
+    (FIXED + i) as u8
+}
+pub(super) fn bush_row(ssn: &Season, i: usize) -> u8 {
+    (FIXED + ssn.species().0.len() + 2 * i) as u8
+}
+
+/// The colours of the plants themselves: days x rows x `LATES` x (red, green, blue; how much of
+/// its flowers or fruits a shrub shows, on their own row). Returns the table and its rows.
+pub fn leaves(ssn: &mut Season, days: usize) -> (Vec<u8>, usize) {
+    use super::draw::c;
+    let fixed = [
+        c::TREE,
+        c::TROPIC,
+        c::SAV_TREE,
+        [138.0, 154.0, 85.0],
+        c::SHRUB,
+        c::TUSSOCK,
+        [79.0, 122.0, 64.0],
+    ];
+    let (trees, bushes) = ssn.species();
+    let (trees, bushes) = (trees.to_vec(), bushes.to_vec());
+    let rows = FIXED + trees.len() + 2 * bushes.len();
+    let mut out = Vec::with_capacity(days * rows * LATES * 4);
+    for day in 1..=days {
+        ssn.set_day(day as f64);
+        let mut row = |f: &dyn Fn(f64) -> ([f64; 3], f64)| {
+            for l in 0..LATES {
+                let (col, a) = f(self::days(l as u8));
+                out.extend(col.map(u8of));
+                out.push(u8of(a * 255.0));
+            }
+        };
+        for col in fixed {
+            row(&|_| (col, 0.0));
+        }
+        for t in &trees {
+            row(&|d| (ssn.symbol(t, d), 0.0));
+        }
+        for b in &bushes {
+            let own = |v: [f64; 3]| mix(v, [168.0, 182.0, 148.0], 0.2);
+            row(&|d| (own(ssn.leaf(b, d)), 0.0));
+            row(&|d| (own(b.show.map_or([0.0; 3], |s| s.2)), ssn.shows(b, d)));
+        }
+    }
+    (out, rows)
 }

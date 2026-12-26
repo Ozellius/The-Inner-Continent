@@ -56,7 +56,9 @@ const BANDS = [
   ["very hard", "#c25f68"],
 ] as const;
 const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way", river: "A river too strong to wade is in the way", ice: "Ice too thin to walk on is in the way" };
-const SPEEDS = [1, 10, 60];
+/** Times the game's own pace; the walk starts at the second (user, 26 Dec: the pace alone is slow
+ * to test). */
+const SPEEDS = [1, 3, 10, 60];
 /** Paths as topographic maps draw them: width and dashes by level, px, the best one unbroken. */
 const PATHS: [number, number[]][] = [
   [1, [1.5, 4]],
@@ -70,8 +72,10 @@ const TIMES = 10;
 const NO_WEAR = { short: (r: Record<string, number>) => `too short to wear a path (at least ${r.trip_least} m in one go)`, winding: () => "too winding to wear a path", ground: () => "no path forms there (rock, stones, snow, water, or walked already today)" };
 /** Points drawn between two of the core's, so the line bends smoothly. */
 const FINE = 4;
-/** While the core answers, the explorer goes on this far at most, m: ground always in sight. */
+/** While the core answers, the explorer goes on this far at least, m: ground always in sight. At a
+ * faster pace, as far as they go in `ANSWER` seconds over ground seen, so they never stand waiting. */
 const AHEAD = 40;
+const ANSWER = 1.2;
 const TRAIL_KM = 0.006;
 
 /** "1 h 05" or "12 min". */
@@ -81,17 +85,21 @@ const lasting = (h: number) => {
 };
 const absolute = (s: TestState) => s.day * 24 + s.hour;
 
+/** A point of the way as it is walked: the causes of its effort by name. */
+type Step = Omit<WayPoint, "why"> & { why?: string[] };
+type Route = Omit<Way, "points" | "causes"> & { points: Step[] };
+
 /** The way with points in between, on a smooth curve through the core's own. */
-function fine(w: Way): Way {
+function fine(w: Way): Route {
   const p = w.points;
-  const out: WayPoint[] = [p[0]];
+  const out: Step[] = [{ ...p[0], why: undefined }];
   for (let i = 1; i < p.length; i++) {
     const [a, b, c, d] = [p[Math.max(0, i - 2)], p[i - 1], p[i], p[Math.min(p.length - 1, i + 1)]];
     for (let q = 1; q <= FINE; q++) {
       const t = q / FINE;
       const curve = (k: "x" | "y") => b[k] + 0.5 * t * (c[k] - a[k] + t * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + t * (3 * (b[k] - c[k]) + d[k] - a[k])));
       const mid = (k: "z" | "m" | "hours" | "effort") => b[k] + (c[k] - b[k]) * t;
-      out.push({ x: curve("x"), y: curve("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: q === FINE ? c.ford : null, known: c.known });
+      out.push({ x: curve("x"), y: curve("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: q === FINE ? c.ford : null, known: c.known, why: c.why?.map((v) => w.causes[v]) });
     }
   }
   return { ...w, points: out, ends: w.ends.map((e) => e * FINE) };
@@ -128,7 +136,9 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   });
   line.setAttribute("aria-pressed", "false");
   foot.append(key, line);
-  well.append(facts, chart, note, foot);
+  // why the way is tiring, one line a difficulty
+  const reasons = el("div", "route-why");
+  well.append(facts, chart, reasons, note, foot);
   box.append(head, well);
 
   const tools = el("div", "live-tools");
@@ -189,13 +199,13 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   tools.append(keys, hike, slides);
 
   // ---- the state ----
-  let speed = 1;
+  let speed = SPEEDS[1];
   let rig = true;
   let lamp = true;
   let straight = false;
   let skill = 0;
   let points: [number, number][] = [];
-  let way: Way | null = null;
+  let way: Route | null = null;
   /** Where the leg being walked began. */
   let origin: [number, number] | null = null;
   let said = "";
@@ -223,7 +233,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
    * explorer last knew where they were, the start of the one being walked, the trail before it. */
   let walk: { began: Astray["began"]; metres: number; done: number; leg: [number, number]; own: [number, number][] } | null = null;
   /** The line aimed for, once the feet are not on it any more; `from`: metres walked by then. */
-  let aimed: { points: WayPoint[]; from: number; to: [number, number] } | null = null;
+  let aimed: { points: Step[]; from: number; to: [number, number] } | null = null;
 
   /** How far the feet are from where the explorer believes they are, km, on the way at `m`. */
   const offAt = (m: number): [number, number] => {
@@ -249,7 +259,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   };
   pressed();
 
-  const band = (a: WayPoint, b: WayPoint) => {
+  const band = (a: Step, b: Step) => {
     const e = (b.effort - a.effort) / Math.max(0.01, b.m - a.m);
     return e >= rules.severe_from ? 3 : e >= rules.hard_from ? 2 : e >= rules.moderate_from ? 1 : 0;
   };
@@ -261,13 +271,13 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   let busy = false;
   let moment = 0;
   let again = false;
-  const question = async (at: [number, number], from: [number, number], to: [number, number][], heading?: [number, number], later = 0, astray?: Astray): Promise<Way> => {
+  const question = async (at: [number, number], from: [number, number], to: [number, number][], heading?: [number, number], later = 0, astray?: Astray): Promise<Route> => {
     const g = api();
     const s = host.state();
     if (!g || !s) throw new Error("the way needs the game window");
     return fine(await g.testWay({ at, from, to, rig, straight, heading, day: s.day, hour: (s.hour + later) % 24, weather: s.weather, lamp, paths: worn, astray }, host.known()));
   };
-  const ask = async (): Promise<Way | null> => {
+  const ask = async (): Promise<Route | null> => {
     const s = host.state();
     if (!s || !points.length) return null;
     const at: [number, number] = [s.x, s.y];
@@ -382,6 +392,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     if (!w || !s || w.points.length < 2) {
       facts.replaceChildren(points.length ? (w?.stop ? `${STOPS[w.stop]}: no way from here` : "Looking for a way…") : "");
       facts.hidden = !points.length;
+      reasons.replaceChildren();
       chart.style.display = foot.style.display = "none";
       return;
     }
@@ -419,6 +430,27 @@ export function walker(rules: Record<string, number>, names: string[], square: T
         return c;
       }),
     );
+    // the metres left of each difficulty, and their two main causes
+    const tiring = BANDS.map(() => ({ m: 0, by: new Map<string, number>() }));
+    for (let i = 1; i < p.length; i++) {
+      if (p[i].m <= here.m || !p[i].known) continue;
+      const b = tiring[band(p[i - 1], p[i])];
+      const far = p[i].m - Math.max(here.m, p[i - 1].m);
+      b.m += far;
+      for (const [q, c] of (p[i].why ?? []).entries()) b.by.set(c, (b.by.get(c) ?? 0) + far / (q + 1));
+    }
+    reasons.replaceChildren(
+      ...[3, 2, 1].flatMap((k) => {
+        const { m, by } = tiring[k];
+        const why = [...by].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => ({ ford: "a stream to wade", snow: "deep snow" })[c] ?? c);
+        if (m < 5 || !why.length) return [];
+        const row = el("div");
+        const dot = el("i");
+        dot.style.background = BANDS[k][1];
+        row.append(dot, `${BANDS[k][0]}, ${metres(m)}: ${why.join(", ")}`);
+        return [row];
+      }),
+    );
     const unknown = p.reduce((t, q, i) => t + (i && !q.known ? q.m - p[i - 1].m : 0), 0);
     const lost = on && aimed;
     if (!said && w.stop && !lost) note.textContent = `${STOPS[w.stop]}: the walk ends there`;
@@ -427,8 +459,8 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     // the profile, coloured by difficulty; ground never seen is left open
     const [lo, hi] = p.reduce(([a, b], q) => [Math.min(a, q.z), Math.max(b, q.z)], [Infinity, -Infinity]);
     const tall = Math.max(hi - lo, 60);
-    const X = (v: WayPoint) => ((400 * v.m) / end.m).toFixed(1);
-    const Y = (v: WayPoint) => (50 - (44 * (v.z - lo)) / tall).toFixed(1);
+    const X = (v: Step) => ((400 * v.m) / end.m).toFixed(1);
+    const Y = (v: Step) => (50 - (44 * (v.z - lo)) / tall).toFixed(1);
     let html = "";
     for (let i = 1; i < p.length; ) {
       const [b, k] = [band(p[i - 1], p[i]), p[i].known];
@@ -447,7 +479,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   // ---- the walk ----
   /** The number of the first point at or past a distance (or a time) along the way. */
   const past = (k: "m" | "hours", v: number) => {
-    const p = (way as Way).points;
+    const p = (way as Route).points;
     let [a, b] = [1, p.length - 1];
     while (a < b) {
       const c = (a + b) >> 1;
@@ -456,13 +488,13 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     }
     return a;
   };
-  const spot = (v: number, k: "m" | "hours" = "m"): WayPoint => {
-    const p = (way as Way).points;
+  const spot = (v: number, k: "m" | "hours" = "m"): Step => {
+    const p = (way as Route).points;
     const i = past(k, v);
     const [a, b] = [p[i - 1], p[i]];
     const t = Math.min(1, Math.max(0, (v - a[k]) / Math.max(1e-9, b[k] - a[k])));
     const mid = (c: "x" | "y" | "z" | "m" | "hours" | "effort") => a[c] + (b[c] - a[c]) * t;
-    return { x: mid("x"), y: mid("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: null, known: b.known };
+    return { x: mid("x"), y: mid("y"), z: mid("z"), m: mid("m"), hours: mid("hours"), effort: mid("effort"), ford: null, known: b.known, why: b.why };
   };
   const mark = (s: TestState) => {
     const e = trail[trail.length - 1];
@@ -479,7 +511,8 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   const look = async () => {
     if (!way) return;
     const [old, legEnd] = [way, way.ends.length ? way.points[way.ends[0]].m : way.points[way.points.length - 1].m];
-    join = Math.min(gone + AHEAD, legEnd);
+    const pace = (rules.game_speed * speed * ANSWER * 1000 * (rig ? rules.speed_rig : rules.speed_free)) / 3600;
+    join = Math.min(gone + Math.max(AHEAD, Math.min(pace, way.sure - gone)), legEnd);
     // so near a point, it is the leg after it that is looked for
     const after = way.ends.length > 0 && join >= legEnd;
     const [there, before] = [spot(join), spot(Math.max(0, join - 5))];
@@ -497,7 +530,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
         if (!on || disposed || way !== old) return;
         const here = spot(gone);
         const kept = [here, ...old.points.filter((q) => q.m > here.m + 0.01 && q.m < there.m - 0.01), there];
-        const less = (q: WayPoint, o: WayPoint, more?: WayPoint): WayPoint => ({ ...q, m: q.m - o.m + (more?.m ?? 0), hours: q.hours - o.hours + (more?.hours ?? 0), effort: q.effort - o.effort + (more?.effort ?? 0) });
+        const less = (q: Step, o: Step, more?: Step): Step => ({ ...q, m: q.m - o.m + (more?.m ?? 0), hours: q.hours - o.hours + (more?.hours ?? 0), effort: q.effort - o.effort + (more?.effort ?? 0) });
         // (what was not seen when the way was drawn is at one's feet now: at its true height)
         const z = w.points[0].z;
         const first = kept.map((q) => less(q.known ? q : { ...q, z, known: true }, here));

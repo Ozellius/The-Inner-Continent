@@ -189,6 +189,7 @@ fn spot(p: &[Point], m: f64) -> Point {
         effort: mid(|q| q.effort),
         ford: None,
         known: b.known,
+        why: Vec::new(),
     }
 }
 

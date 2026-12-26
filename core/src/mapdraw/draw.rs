@@ -134,7 +134,26 @@ pub struct Opts {
     pub woods: bool,
     /// only where the cliffs are, white on black (`D::faces`)
     pub cliffs: bool,
+    /// the live map (testmap::draw): the ground without the colours of a day nor its plants, which
+    /// the client adds (`Drawn::season`, `plants`)
+    pub live: bool,
+    /// only the list of the plants to draw (`plants`)
+    pub plants: bool,
 }
+
+/// A plant's symbol for the client: place in the square (0 to 65535 on its side, east then
+/// south), row of its colour (`tint::leaves`), its delay's place in the row, form, and a draw of
+/// its own (size, whether it flowers).
+pub const PLANT_BYTES: usize = 8;
+pub(super) type Grown = Vec<u8>;
+/// Forms of the symbols, as the client draws them (client/src/skymap.ts).
+pub(super) const S_BROADLEAF: u8 = 0;
+pub(super) const S_CONIFER: u8 = 1;
+pub(super) const S_TROPICAL: u8 = 2;
+pub(super) const S_THORN: u8 = 3;
+pub(super) const S_LONE: u8 = 4;
+pub(super) const S_SHRUB: u8 = 5;
+pub(super) const S_TUSSOCK: u8 = 6;
 
 /// The picture being drawn.
 pub(super) struct Pic {
@@ -625,12 +644,55 @@ impl<'a> D<'a> {
             ssn.rule.days_place * (fbm(wx / 0.25, wy / 0.25, 171.0, 3) - 0.5)
         })
     }
+    /// The cell whose plants colour a pixel, and how late they are (`tint::late`). The patches of a
+    /// season have hard edges, frayed by a noise and never blended (user, 26 Dec): the cell is
+    /// read a little beside the pixel, and the delay goes by steps.
+    fn season_cell(&self, k: usize, px: f64, py: f64) -> (usize, u8) {
+        let sc = self.scale;
+        let f = |s: f64| {
+            let at = |d: f64| ((px + self.ox) / (sc * d), (py + self.oy) / (sc * d));
+            let ((ax, ay), (bx, by)) = (at(1.4), at(0.4));
+            ((vnoise(ax, ay, s) - 0.5) * 2.0 + (vnoise(bx, by, s + 7.0) - 0.5) * 0.7) * sc
+        };
+        let k = self.lo(k);
+        let k2 = self.lo(self.cell0(px + f(172.0), py + f(173.0)));
+        let (ssn, cv) = (self.ssn.expect("a season"), self.cv);
+        let of = |c: usize| super::tint::what(cv, ssn, c);
+        // (the edges of the forests and the meadows are the map's own)
+        let k2 = if of(k2).0 == of(k).0 { k2 } else { k };
+        let (wx, wy) = (self.wxp(px), self.wyp(py));
+        (k2, super::tint::late(self.delay_at(k2, wx, wy)))
+    }
+
+    /// What the client colours a pixel by (`Drawn::season`).
+    fn season_of(&self, k: usize, px: f64, py: f64) -> [u8; 2] {
+        let (Some(ssn), false) = (self.ssn, self.is_water(k) || self.is_ice(k)) else {
+            return [0; 2];
+        };
+        if self.cv.stand.is_none() || self.cv.temp.is_none() {
+            return [0; 2];
+        }
+        let (k2, late) = self.season_cell(k, px, py);
+        let kind = super::tint::kind(ssn, super::tint::what(self.cv, ssn, k2));
+        [kind, if kind == 0 { 0 } else { late }]
+    }
+
     fn seasonal(&self, col: Rgb, k: usize, px: f64, py: f64, wx: f64, wy: f64) -> Rgb {
         let Some(ssn) = self.ssn else { return col };
+        if self.opts.live {
+            return col; // (the client's: `season_of`)
+        }
         let cv = self.cv;
         let (Some(stand), Some(temp)) = (cv.stand.as_ref(), cv.temp.as_ref()) else {
             return col;
         };
+        if !self.opts.js {
+            // each patch in one tone, up to a hard edge (user, 26 Dec)
+            let (k2, late) = self.season_cell(k, px, py);
+            let what = super::tint::what(cv, ssn, k2);
+            let (add, kept) = super::tint::tone(ssn, what, super::tint::days(late));
+            return [0, 1, 2].map(|q| (col[q] * kept + add[q]).clamp(0.0, 255.0));
+        }
         let mut d = [0.0; 3];
         let sc = self.scale;
         let f = |s: f64| {
@@ -816,6 +878,8 @@ pub fn cliffs(cv: &Cover) -> Vec<u8> {
         masses: false,
         woods: false,
         cliffs: true,
+        live: false,
+        plants: false,
     };
     let (rgb, px) = draw(&mut cv.crop(0, 0, n), n as f64 * CELL_M / 1000.0, &o, None);
     let mut count = vec![0usize; n * n];
@@ -834,6 +898,31 @@ pub struct Drawn {
     pub px: usize,
     /// the same ground as `Opts::masses` draws it (picture and hidden share), when asked for
     pub bare: Option<(Vec<u8>, Vec<u8>)>,
+    /// with `Opts::live`: for each pixel the kind of its plants (`tint::kind`; 0 where the colour
+    /// never changes) and how late they are (`tint::late`)
+    pub season: Vec<[u8; 2]>,
+    /// with `Opts::plants`: the symbols of the plants, `PLANT_BYTES` each
+    pub plants: Vec<u8>,
+}
+
+/// The symbols of the plants of a square, for the client to draw in the colours of any day.
+pub fn plants(cv: &mut Cover, count: f64, mpp: f64, ssn: &Season) -> Vec<u8> {
+    let o = Opts {
+        mpp,
+        ground_symbols: true,
+        labels: false,
+        serial: false,
+        js: false,
+        paper: false,
+        unlit: true,
+        contours: false,
+        masses: false,
+        woods: false,
+        cliffs: false,
+        live: true,
+        plants: true,
+    };
+    picture(cv, count, &o, Some(ssn), false, false).plants
 }
 
 /// `draw`, with what its symbols hide; `bare`: the ground without its symbols too.
@@ -1468,6 +1557,18 @@ fn picture(
             over: Vec::new(),
             px,
             bare: None,
+            season: Vec::new(),
+            plants: Vec::new(),
+        };
+    }
+    if opts.plants {
+        return Drawn {
+            rgb: Vec::new(),
+            over: Vec::new(),
+            px,
+            bare: None,
+            season: Vec::new(),
+            plants: d.grow(),
         };
     }
     let rgb = super::rows(px, par, |py| {
@@ -1497,9 +1598,28 @@ fn picture(
             d.marks(u);
         }
     }
+    let over = pic.over.unwrap_or_default();
+    // the plants of each pixel, for the client to colour (not under a stream nor a cliff mark)
+    let season = if opts.live && !opts.woods {
+        super::rows(px, par, |py| {
+            (0..px)
+                .map(|x| {
+                    let q = py * px + x;
+                    if over.get(q).is_some_and(|&o| o > 127) {
+                        return [0; 2];
+                    }
+                    d.season_of(d.k[q] as usize, x as f64, py as f64)
+                })
+                .collect()
+        })
+    } else {
+        Vec::new()
+    };
     Drawn {
         rgb: pic.rgb,
-        over: pic.over.unwrap_or_default(),
+        over,
+        season,
+        plants: Vec::new(),
         px,
         bare: under.map(|u| (u.rgb, u.over.unwrap_or_default())),
     }

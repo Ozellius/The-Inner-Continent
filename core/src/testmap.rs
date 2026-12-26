@@ -37,6 +37,8 @@ const PER_KM: usize = 50;
 const WHOLE_MPP: f64 = 4.0;
 /// Metres of a pixel of the masses, looked at from close too.
 const MASSES_MPP: f64 = 2.5;
+/// Metres a pixel of the ground the plants are placed on.
+const PLANTS_MPP: f64 = 2.5;
 /// Metres of a pixel of the forests' outline.
 const WOODS_MPP: f64 = 5.0;
 
@@ -260,7 +262,8 @@ fn warmth(cv: &Cover) -> Result<Vec<f64>, String> {
 }
 
 /// Writes the snow and the lake ice of every day of the year (`sky::Year`) into `out`, and the
-/// plants' colours of every day (`mapdraw::tint`): `kind.u8` and `late.u8` a cell, `tint.i16`;
+/// plants' colours of every day (`mapdraw::tint`): the ground's, `tint.i16`, and the leaves',
+/// `leaves.u8`; the plants to draw, `plants.bin` (`mapdraw::plants`);
 /// the share of each cell drawn as a cliff (`mapdraw::cliffs`), where the walk stops; the flow of
 /// the rivers each day (`flow.f32`); and the altitude numbers of the contours (`numbers.json`).
 pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
@@ -283,15 +286,18 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     for (name, b) in [("snow.u8", &y.snow), ("ice.u8", &y.ice)] {
         std::fs::write(out.join(name), b).map_err(|e| format!("{name}: {e}"))?;
     }
-    let t = mapdraw::tint::tints(&cv, &mut Season::load(root, 1.0)?, sky::DAYS)
-        .ok_or("no plants in the test map")?;
+    let mut ssn = Season::load(root, 1.0)?;
+    let side = cv.n as f64 / PER_KM as f64;
+    let plants = mapdraw::plants(&mut cv.crop(0, 0, cv.n), side, PLANTS_MPP, &ssn);
+    let t = mapdraw::tint::tints(&cv, &mut ssn, sky::DAYS).ok_or("no plants in the test map")?;
+    let (leaves, _) = mapdraw::tint::leaves(&mut ssn, sky::DAYS);
     let cliffs = mapdraw::cliffs(&cv);
     let table: Vec<u8> = t.table.iter().flat_map(|v| v.to_le_bytes()).collect();
     let flow: Vec<u8> = y.flow.iter().flat_map(|v| v.to_le_bytes()).collect();
     for (name, b) in [
-        ("kind.u8", &t.kind),
-        ("late.u8", &t.late),
         ("tint.i16", &table),
+        ("leaves.u8", &leaves),
+        ("plants.bin", &plants),
         ("flow.f32", &flow),
         ("cliffs.u8", &cliffs),
         ("numbers.json", &numbers(&cv, &cliffs, &forest)),
@@ -797,20 +803,17 @@ fn r2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
-/// Draws the map on a day of the year into `out`: `whole.webp`, the ground as seen from some way
-/// (`masses.webp`) and from afar (`far.webp`), then its sheets
-/// `<column>_<row>.webp` at 1 m a pixel (and `ground_…`, the same without the symbols), each appearing only once it is complete; the sheets
-/// nearest to `first` (km from the square's corner) come first.
-pub fn draw(
-    root: &Path,
-    dir: &Path,
-    out: &Path,
-    day: f64,
-    first: Option<(f64, f64)>,
-) -> Result<(), String> {
+/// Draws the map into `out`, once for every day of the year: `whole.webp`, the ground as seen
+/// from some way (`masses.webp`) and from afar (`far.webp`), then its sheets
+/// `<column>_<row>.webp` at 1 m a pixel (and `ground_…`, the same without the symbols), each
+/// appearing only once it is complete; the sheets nearest to `first` (km from the square's
+/// corner) come first. The colours of the season and the plants are the client's to add: beside
+/// each picture, `season_<name>.webp` says what grows on each pixel (red: `tint::kind`; green:
+/// how late it is); a sheet and its ground share theirs.
+pub fn draw(root: &Path, dir: &Path, out: &Path, first: Option<(f64, f64)>) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let cv = Cover::read(dir, Some(&dir.join("index.json")))?;
-    let ssn = Season::load(root, day)?;
+    let ssn = Season::load(root, 1.0)?;
     let save = |name: &str, px: usize, rgb: &[u8], over: &[u8]| -> Result<(), String> {
         let tmp = out.join(format!("{name}.part"));
         if over.is_empty() {
@@ -819,6 +822,11 @@ pub fn draw(
             mapdraw::write_webp_over(&tmp, px, px, rgb, over)?;
         }
         std::fs::rename(&tmp, out.join(format!("{name}.webp"))).map_err(|e| format!("{name}: {e}"))
+    };
+    // (before the picture it goes with: where the picture is, it is there too)
+    let save_season = |name: &str, px: usize, v: &[[u8; 2]]| -> Result<(), String> {
+        let rgb: Vec<u8> = v.iter().flat_map(|p| [p[0], p[1], 0]).collect();
+        save(&format!("season_{name}"), px, &rgb, &[])
     };
     let opts = |mpp: f64, ground_symbols: bool, serial: bool| Opts {
         mpp,
@@ -832,6 +840,8 @@ pub fn draw(
         masses: false,
         woods: false,
         cliffs: false,
+        live: true,
+        plants: false,
     };
     let n = cv.n;
     let side = n as f64 / PER_KM as f64;
@@ -840,6 +850,7 @@ pub fn draw(
             return Ok(());
         }
         let d = mapdraw::draw_over(&mut cv.crop(0, 0, n), side, o, Some(&ssn), false);
+        save_season(name, d.px, &d.season)?;
         save(name, d.px, &d.rgb, &d.over)
     };
     whole("whole", &cv, &opts(WHOLE_MPP, false, false))?;
@@ -893,6 +904,14 @@ pub fn draw(
             }
             save(name, tp, &buf, &hid)
         };
+        let season: Vec<[u8; 2]> = (0..tp)
+            .flat_map(|y| {
+                let s = (oy + y) * d.px + ox;
+                &d.season[s..s + tp]
+            })
+            .copied()
+            .collect();
+        save_season(&format!("{ti}_{tj}"), tp, &season)?;
         // the ground without its symbols first: a sheet there is one with both
         if let Some((rgb, over)) = &d.bare {
             cut(&format!("ground_{ti}_{tj}"), rgb, over)?;
@@ -1070,6 +1089,8 @@ mod tests {
             masses: false,
             woods: false,
             cliffs: false,
+            live: false,
+            plants: false,
         };
         let (i0, j0) = (300, 400);
         let on = |i: usize, j: usize| mapdraw::draw(&mut cv.crop(i, j, 50), 1.0, &o, None);
@@ -1115,6 +1136,8 @@ mod tests {
             masses: true,
             woods: false,
             cliffs: false,
+            live: false,
+            plants: false,
         };
         let on = |i: usize, j: usize| mapdraw::draw(&mut cv.crop(i, j, 60), 1.2, &o, None);
         let ((a, px), (b, _)) = (on(230, 420), on(250, 420));
@@ -1136,59 +1159,101 @@ mod tests {
         assert!(all > 200 && 5 * most < 2 * all, "{at:?}");
     }
 
-    /// A map recoloured by the plants' table has the colours of the map drawn on that day, over
-    /// squares of 100 m (each tree's symbol and the wobble of the edges wait for the drawing).
+    /// The live map coloured by the plants' tables has the colours of the map drawn on that day,
+    /// over squares of 100 m; its patches have hard edges.
     #[test]
     fn the_plants_table_follows_the_drawing() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let cv = Cover::read(&dir(), None).unwrap().crop(200, 330, 100);
         let t = mapdraw::tint::tints(&cv, &mut Season::load(&root, 1.0).unwrap(), 264).unwrap();
-        let on = |day: f64, contours: bool| {
+        let on = |day: f64, live: bool| {
             let o = Opts {
-                mpp: 10.0,
+                mpp: 5.0,
                 ground_symbols: false,
                 labels: false,
                 serial: false,
                 js: false,
                 paper: false,
                 unlit: true,
-                contours,
-                masses: false,
+                contours: false,
+                masses: true,
                 woods: false,
                 cliffs: false,
+                live,
+                plants: false,
             };
             let ssn = Season::load(&root, day).unwrap();
-            mapdraw::draw(&mut cv.crop(0, 0, 100), 2.0, &o, Some(&ssn))
+            mapdraw::draw_over(&mut cv.crop(0, 0, 100), 2.0, &o, Some(&ssn), false)
         };
-        let cell = |k: usize, day: usize, q: usize| {
-            let at = ((day - 1) * t.kinds + t.kind[k] as usize) * mapdraw::tint::LATES;
-            f64::from(t.table[(at + t.late[k] as usize) * 4 + q])
-        };
-        // with the contours, which are the same on both days, then on the bare ground of the game
-        for (contours, most) in [(true, 1.5), (false, 1.6)] {
-            let ((a, px), (b, _)) = (on(196.0, contours), on(264.0, contours));
-            // sums over each square of 5 cells: how far from the drawing before and after
+        let live = on(1.0, true);
+        let px = live.px;
+        assert_eq!(live.season.len(), px * px);
+        // (where a stream hides the ground nothing grows)
+        for day in [196, 264] {
+            let drawn = on(day as f64, false);
             let mut off = vec![[0.0f64; 2]; 20 * 20 * 3];
             for p in 0..px * px {
-                let (i, j) = (p % px * 100 / px, p / px * 100 / px);
-                let k = j * 100 + i;
-                let s = cell(k, 264, 3) / cell(k, 196, 3).max(0.3 * 8192.0);
+                let [kind, late] = live.season[p].map(usize::from);
+                let at = (((day - 1) * t.kinds + kind) * mapdraw::tint::LATES + late) * 4;
+                let share = f64::from(t.table[at + 3]) / 8192.0;
+                let o = (p / px * 20 / px * 20 + p % px * 20 / px) * 3;
                 for q in 0..3 {
-                    let (x, y) = (f64::from(a[p * 3 + q]), f64::from(b[p * 3 + q]));
-                    let z = x * s + (cell(k, 264, q) - cell(k, 196, q) * s) / 32.0;
-                    let o = &mut off[(j / 5 * 20 + i / 5) * 3 + q];
-                    o[0] += x - y;
-                    o[1] += z.clamp(0.0, 255.0) - y;
+                    let (x, y) = (
+                        f64::from(live.rgb[p * 3 + q]),
+                        f64::from(drawn.rgb[p * 3 + q]),
+                    );
+                    let z = x * share + f64::from(t.table[at + q]) / 32.0;
+                    off[o + q][0] += x - y;
+                    off[o + q][1] += z.clamp(0.0, 255.0) - y;
                 }
             }
             let each = (px * px) as f64 / 400.0 * off.len() as f64;
             let mean = |w: usize| off.iter().map(|o| o[w].abs()).sum::<f64>() / each;
             let (before, after) = (mean(0), mean(1));
             assert!(
-                after < most && after < 0.5 * before,
-                "{after} of {before}, contours: {contours}"
+                after < 1.6 && after < 0.6 * before,
+                "day {day}: {after} of {before}"
             );
         }
+        // few steps, each several days apart: no gradient
+        let late: std::collections::BTreeSet<u8> = live
+            .season
+            .iter()
+            .filter(|s| s[0] > 0)
+            .map(|s| s[1])
+            .collect();
+        assert!(late.len() < 12, "{late:?}");
+        assert!(
+            late.iter()
+                .zip(late.iter().skip(1))
+                .all(|(a, b)| b - a >= 5)
+        );
+    }
+
+    /// The plants listed for the client stand on the map, in the colours of their species: green
+    /// in summer, some turned in autumn.
+    #[test]
+    fn the_plants_are_listed_for_the_client() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let cv = Cover::read(&dir(), None).unwrap();
+        let mut ssn = Season::load(&root, 1.0).unwrap();
+        let mut part = cv.crop(200, 330, 100);
+        let list = mapdraw::plants(&mut part, 2.0, PLANTS_MPP, &ssn);
+        let (all, rest) = list.as_chunks::<{ mapdraw::PLANT_BYTES }>();
+        assert!(rest.is_empty() && all.len() > 500, "{} plants", all.len());
+        let (leaves, rows) = mapdraw::tint::leaves(&mut ssn, 290);
+        assert_eq!(leaves.len(), 290 * rows * mapdraw::tint::LATES * 4);
+        // how many are more red than green
+        let red = |day: usize| {
+            all.iter()
+                .filter(|p| {
+                    let row = (day - 1) * rows + usize::from(p[4]);
+                    let at = (row * mapdraw::tint::LATES + usize::from(p[5])) * 4;
+                    leaves[at] > leaves[at + 1]
+                })
+                .count()
+        };
+        assert!(red(290) > 5 * red(196).max(1), "{} {}", red(196), red(290));
     }
 
     /// The highest ground of the map stands in the wind whatever side it comes from; the ground

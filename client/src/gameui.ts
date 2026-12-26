@@ -75,11 +75,13 @@ export interface GameUi {
   scale(px: number, text: string): void;
   /** Whether the explorer walks: Move shows it and stops them. */
   walking(on: boolean): void;
+  /** The Legend: its list; whether it is open; opens or closes it. */
+  readonly key: { list: HTMLElement; isOpen(): boolean; toggle(): void };
   /** The part of the map between the boxes, in pixels from the map's corner. */
   free(): { left: number; top: number; width: number; height: number };
 }
 
-export function gameUi(act: { move(): void; settings(): void; centre(): void; zoom(closer: boolean): void }): GameUi {
+export function gameUi(act: { move(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void }): GameUi {
   const box = el("div", "gui");
   const button = (b: Button): HTMLButtonElement => {
     const e = el("button", "key-btn gui-btn");
@@ -137,7 +139,19 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
   envWell.append(rose.dial, now, rows, scale);
   env.append(envWell);
   const legend = el("section", "box gui-legend");
-  legend.append(button({ label: "Legend", later: "M3" }));
+  // (it opens under its button; what it lists comes with the map)
+  const key = button({ label: "Legend", title: "What the map in view shows (K)", run: () => open(!opened) });
+  const list = el("div", "gui-key");
+  list.hidden = true;
+  let opened = false;
+  const open = (on: boolean) => {
+    opened = on;
+    list.hidden = !on;
+    key.setAttribute("aria-expanded", String(on));
+    if (on) act.legend();
+  };
+  open(false);
+  legend.append(key, list);
   left.append(env, legend);
 
   // the statuses by type; a type with none is not shown
@@ -211,6 +225,7 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
 
   return {
     box,
+    key: { list, isOpen: () => opened, toggle: () => open(!opened) },
     show(s, d, name) {
       const r = rowAt(d, s.hour);
       rose.show(d, s.hour);

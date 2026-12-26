@@ -1,0 +1,96 @@
+[
+ {
+  "id": "river",
+  "name": "stream or river",
+  "section": "Water",
+  "finds": "water",
+  "value": "1"
+ },
+ {
+  "id": "seasonal",
+  "name": "stream that dries up in the dry season",
+  "section": "Water",
+  "finds": "water",
+  "value": "2"
+ },
+ {
+  "id": "lake",
+  "name": "lake or pond",
+  "section": "Water",
+  "finds": "water",
+  "value": "3; 6; 7"
+ },
+ {
+  "id": "sea",
+  "name": "sea",
+  "section": "Water",
+  "finds": "water",
+  "value": "4"
+ },
+ {
+  "id": "contour",
+  "name": "contour, every 20 m",
+  "section": "Relief",
+  "finds": "line",
+  "value": "20",
+  "colour": "#c49a70",
+  "width": 1.2
+ },
+ {
+  "id": "index",
+  "name": "contour, every 100 m",
+  "section": "Relief",
+  "finds": "line",
+  "value": "100",
+  "colour": "#a5764a",
+  "width": 1.9
+ },
+ {
+  "id": "cliff",
+  "name": "cliff",
+  "section": "Relief",
+  "finds": "cliff"
+ },
+ {
+  "id": "broadleaf",
+  "name": "broadleaf tree",
+  "section": "Plants",
+  "finds": "plant",
+  "value": "0; 4"
+ },
+ {
+  "id": "conifer",
+  "name": "conifer",
+  "section": "Plants",
+  "finds": "plant",
+  "value": "1"
+ },
+ {
+  "id": "tropical",
+  "name": "tropical tree",
+  "section": "Plants",
+  "finds": "plant",
+  "value": "2"
+ },
+ {
+  "id": "thorn",
+  "name": "thorn tree",
+  "section": "Plants",
+  "finds": "plant",
+  "value": "3"
+ },
+ {
+  "id": "shrub",
+  "name": "shrub",
+  "section": "Plants",
+  "finds": "plant",
+  "value": "5"
+ },
+ {
+  "id": "tussock",
+  "name": "tussock",
+  "section": "Plants",
+  "finds": "plant",
+  "value": "6"
+ }
+]

@@ -4,6 +4,7 @@
 
 use super::draw::{D, Pic, Rgb, c, *};
 use super::js::{self, fbm, hash, mix};
+use super::tint;
 
 const PI: f64 = std::f64::consts::PI;
 
@@ -155,6 +156,9 @@ impl D<'_> {
                 ));
             }
         }
+        if !self.opts.js && sc > 1.5 && form != F_THORN {
+            return self.big_tree(pic, px, py, form, scattered, col);
+        }
         if form == F_CONIFER {
             pic.tri(
                 px,
@@ -195,6 +199,40 @@ impl D<'_> {
         }
     }
 
+    /// A tree drawn larger than its first size: a whole crown (a triangle for a conifer) with a
+    /// darker edge.
+    fn big_tree(&self, pic: &mut Pic, x: f64, y: f64, form: u8, lone: bool, col: Option<Rgb>) {
+        let conifer = form == F_CONIFER;
+        let fill = col.unwrap_or(match form {
+            F_TROPICAL => c::TROPIC,
+            _ if lone && !conifer => c::SAV_TREE,
+            _ => c::TREE,
+        });
+        let ink = fill.map(|v| v * 0.6);
+        let r = self.sc * if conifer { 1.45 } else { 1.15 };
+        let edge = 0.28 * self.sc;
+        let rc = (r * 1.4).ceil() as i64;
+        let (xr, yr) = (js::round(x), js::round(y));
+        for j in -rc..=rc {
+            for i in -rc..=rc {
+                let (dx, dy) = (xr + i as f64 - x, yr + j as f64 - y);
+                // how far outside its edge the pixel is
+                let d = if conifer {
+                    let (a, b) = (dx.abs(), dy);
+                    (0.894 * a - 0.447 * b - 0.447 * 0.9 * r).max(b - 0.8 * r)
+                } else {
+                    dx.hypot(dy) - r
+                };
+                let a = (0.5 - d).clamp(0.0, 1.0);
+                if a > 0.0 {
+                    let t = (d + edge + 0.5).clamp(0.0, 1.0);
+                    let col = [0, 1, 2].map(|q| fill[q] + (ink[q] - fill[q]) * t);
+                    pic.put(xr + i as f64, yr + j as f64, col, 0.92 * a);
+                }
+            }
+        }
+    }
+
     fn bush_at(&self, k: usize, px: f64, py: f64) -> Option<Rgb> {
         let ssn = self.ssn?;
         let shrub = self.cv.shrub.as_ref()?;
@@ -211,14 +249,33 @@ impl D<'_> {
         ))
     }
 
-    /// Everything drawn over the ground colours.
-    pub(super) fn marks(&self, pic: &mut Pic) {
+    /// A line of a symbol: a pixel thick at the symbols' first size, thicker where they are drawn
+    /// larger, so that it reads as well from close (user, 26 Dec).
+    #[allow(clippy::too_many_arguments)]
+    fn stroke(&self, pic: &mut Pic, ax: f64, ay: f64, bx: f64, by: f64, col: Rgb, a: f64) {
+        let r = 0.19 * self.sc;
+        if self.opts.js || r <= 0.5 {
+            pic.line(ax, ay, bx, by, col, a);
+            return;
+        }
+        let (dx, dy) = (bx - ax, by - ay);
+        let l2 = (dx * dx + dy * dy).max(1e-9);
+        for y in (ay.min(by) - r - 1.0).floor() as i64..=(ay.max(by) + r + 1.0).ceil() as i64 {
+            for x in (ax.min(bx) - r - 1.0).floor() as i64..=(ax.max(bx) + r + 1.0).ceil() as i64 {
+                let (x, y) = (x as f64, y as f64);
+                let t = (((x - ax) * dx + (y - ay) * dy) / l2).clamp(0.0, 1.0);
+                let d = (x - ax - dx * t).hypot(y - ay - dy * t);
+                let v = (r + 0.5 - d).clamp(0.0, 1.0);
+                if v > 0.0 {
+                    pic.put(x, y, col, a * v);
+                }
+            }
+        }
+    }
+
+    // where the plants stand: drawn here, or listed for the client (`grow`)
+    fn forest_trees(&self, mut f: impl FnMut(usize, u8, f64, f64)) {
         let cv = self.cv;
-        let (sc, km_px, scale, n, pn, mpx) =
-            (self.sc, self.km_px, self.scale, self.n, self.px, self.mpx);
-        let pf = pn as f64;
-        let mut tk = super::Tick::new();
-        // forest trees
         self.grid(25.0, 21.0, |k, r, px, py, _, _| {
             if !self.is_forest(k) {
                 return;
@@ -228,19 +285,138 @@ impl D<'_> {
             if r > 0.045 + 0.5 * js::pow(d, 1.6) + 0.125 {
                 return;
             }
-            self.tree_sym(
-                pic,
-                px,
-                py,
-                if cv.v[k] == V_KRUMM {
-                    F_CONIFER
-                } else {
-                    cv.f[k]
-                },
-                false,
-                k,
-            );
+            let form = if cv.v[k] == V_KRUMM {
+                F_CONIFER
+            } else {
+                cv.f[k]
+            };
+            f(k, form, px, py);
         });
+    }
+    fn lone_trees(&self, mut f: impl FnMut(usize, f64, f64)) {
+        self.grid(25.0, 31.0, |k, r, px, py, _, _| {
+            if !(self.is_forest(k) || r > 0.875 * f64::from(self.cv.t[k]) / 255.0) {
+                f(k, px, py);
+            }
+        });
+    }
+    fn shrubs(&self, mut f: impl FnMut(usize, f64, f64)) {
+        self.grid(20.0, 41.0, |k, r, px, py, _, _| {
+            let d = f64::from(self.cv.vd[k]) / 255.0;
+            if self.cv.v[k] == V_SCRUB && r < 0.035 + 0.35 * js::pow(d, 1.5) {
+                f(k, px, py);
+            }
+        });
+    }
+    /// (`f` is also told whether the tuft takes the colour of the shrubs of its cell)
+    fn tussocks(&self, mut f: impl FnMut(usize, bool, f64, f64)) {
+        self.grid(30.0, 51.0, |k, r, px, py, _, _| {
+            let v = self.cv.v[k];
+            if (v == V_STEPPE || v == V_TUNDRA || v == V_HEATH)
+                && r <= 0.125 + 0.475 * f64::from(self.cv.vd[k]) / 255.0
+            {
+                f(k, r * 97.0 % 1.0 < 0.5, px, py);
+            }
+        });
+    }
+    fn island_trees(&self, mut f: impl FnMut(usize, f64, f64)) {
+        if self.cv.wet.is_some() {
+            self.grid(23.0, 167.0, |k, r, px, py, _, _| {
+                if self.wet_part(k) == 3 && r <= 0.7 {
+                    f(k, px, py);
+                }
+            });
+        }
+    }
+
+    /// Every plant's symbol, for the client (`draw::plants`): the same places, species and delays
+    /// as painted here.
+    pub(super) fn grow(&self) -> Grown {
+        let mut out = Grown::new();
+        let Some(ssn) = self.ssn else { return out };
+        let cv = self.cv;
+        // (the numbers of the draws are those of `tree_sym` and `bush_at`)
+        let mut add = |k: usize, px: f64, py: f64, form0: u8, lone: bool, none: u8, bush: bool| {
+            let (wx, wy) = (self.wxp(px), self.wyp(py));
+            let (wi, wj) = (js::round(wx * 1e4), js::round(wy * 1e4));
+            let (s1, s2, s3) = if bush {
+                (178.0, 179.0, 180.0)
+            } else {
+                (174.0, 175.0, 180.0)
+            };
+            let list = if bush { &cv.shrub } else { &cv.stand };
+            let stand = list.as_ref().map_or(0, |s| s[k]);
+            let mut form = form0;
+            let mut row = none;
+            if stand != 0
+                && form0 != S_THORN
+                && none != tint::R_TUSSOCK
+                && let Some(t) = ssn.pick_at(stand, hash(wi, wj, s1), bush)
+            {
+                row = if bush {
+                    tint::bush_row(ssn, t)
+                } else {
+                    form = match ssn.species().0[t].form {
+                        F_CONIFER => S_CONIFER,
+                        F_TROPICAL => S_TROPICAL,
+                        _ if lone => S_LONE,
+                        _ => S_BROADLEAF,
+                    };
+                    tint::tree_row(t)
+                };
+            }
+            let late = tint::days(tint::late(self.delay_at(k, wx, wy)))
+                + ssn.rule.days_plant * (hash(wi, wj, s2) - 0.5);
+            let side = |v: f64| {
+                let v = (v / self.px as f64 * 65535.0).round();
+                (v.clamp(0.0, 65535.0) as u16).to_le_bytes()
+            };
+            out.extend(side(px));
+            out.extend(side(py));
+            let u = hash(wi, wj, s3);
+            out.extend([row, tint::own(late), form, (u * 255.0) as u8]);
+        };
+        let of = |f: u8, lone: bool| match f {
+            F_CONIFER => (S_CONIFER, tint::R_TREE),
+            F_TROPICAL => (S_TROPICAL, tint::R_TROPICAL),
+            F_THORN => (S_THORN, tint::R_THORN),
+            _ if lone => (S_LONE, tint::R_LONE),
+            _ => (S_BROADLEAF, tint::R_TREE),
+        };
+        // (the lowest first: the trees stand over the shrubs)
+        self.tussocks(|k, shrub, px, py| {
+            let none = if shrub && cv.shrub.as_ref().is_some_and(|s| s[k] != 0) {
+                tint::R_SHRUB
+            } else {
+                tint::R_TUSSOCK
+            };
+            add(k, px, py, S_TUSSOCK, false, none, true);
+        });
+        self.shrubs(|k, px, py| add(k, px, py, S_SHRUB, false, tint::R_SHRUB, true));
+        self.lone_trees(|k, px, py| {
+            let (form, none) = of(cv.f[k], true);
+            add(k, px, py, form, true, none, false);
+        });
+        self.island_trees(|k, px, py| add(k, px, py, S_LONE, true, tint::R_ISLAND, false));
+        self.forest_trees(|k, form, px, py| {
+            let (form, none) = of(form, false);
+            add(k, px, py, form, false, none, false);
+        });
+        out
+    }
+
+    /// Everything drawn over the ground colours.
+    pub(super) fn marks(&self, pic: &mut Pic) {
+        let cv = self.cv;
+        let (sc, km_px, scale, n, pn, mpx) =
+            (self.sc, self.km_px, self.scale, self.n, self.px, self.mpx);
+        let pf = pn as f64;
+        let mut tk = super::Tick::new();
+        // forest trees
+        let plants = !self.opts.live;
+        if plants {
+            self.forest_trees(|k, form, px, py| self.tree_sym(pic, px, py, form, false, k));
+        }
         tk.at("forest trees");
         // mangrove: a crown over two arched stilt roots; mudflats dotted; the fringing reef
         {
@@ -303,12 +479,9 @@ impl D<'_> {
         }
         tk.at("mangrove, reef");
         // scattered trees
-        self.grid(25.0, 31.0, |k, r, px, py, _, _| {
-            if self.is_forest(k) || r > 0.875 * f64::from(cv.t[k]) / 255.0 {
-                return;
-            }
-            self.tree_sym(pic, px, py, cv.f[k], true, k);
-        });
+        if plants {
+            self.lone_trees(|k, px, py| self.tree_sym(pic, px, py, cv.f[k], true, k));
+        }
         // termite mounds
         self.grid(65.0, 708.0, |k, r, px, py, _, _| {
             if cv.f[k] != F_THORN || cv.t[k] > 38 || self.is_water(k) || r > 0.12 {
@@ -317,35 +490,22 @@ impl D<'_> {
             pic.disc(px, py, 0.8 * sc, [176.0, 138.0, 90.0], 0.95);
         });
         // shrubs on scrub
-        self.grid(20.0, 41.0, |k, r, px, py, _, _| {
-            if cv.v[k] != V_SCRUB {
-                return;
-            }
-            let d = f64::from(cv.vd[k]) / 255.0;
-            if r < 0.035 + 0.35 * js::pow(d, 1.5) {
+        if plants {
+            self.shrubs(|k, px, py| {
                 let col = self.bush_at(k, px, py).unwrap_or(c::SHRUB);
                 pic.disc(px, py, sc * 0.85, col, 0.9);
-            }
-        });
+            });
+        }
         // tussocks
-        self.grid(30.0, 51.0, |k, r, px, py, _, _| {
-            let v = cv.v[k];
-            if v != V_STEPPE && v != V_TUNDRA && v != V_HEATH {
-                return;
-            }
-            if r > 0.125 + 0.475 * f64::from(cv.vd[k]) / 255.0 {
-                return;
-            }
-            let s = 1.3 * sc;
-            let bush = if r * 97.0 % 1.0 < 0.5 {
-                self.bush_at(k, px, py)
-            } else {
-                None
-            };
-            let col = bush.unwrap_or(c::TUSSOCK);
-            pic.line(px - s, py - s * 0.8, px, py + s * 0.1, col, 1.0);
-            pic.line(px, py + s * 0.1, px + s, py - s * 0.8, col, 1.0);
-        });
+        if plants {
+            self.tussocks(|k, shrub, px, py| {
+                let s = 1.3 * sc;
+                let bush = if shrub { self.bush_at(k, px, py) } else { None };
+                let col = bush.unwrap_or(c::TUSSOCK);
+                self.stroke(pic, px - s, py - s * 0.8, px, py + s * 0.1, col, 1.0);
+                self.stroke(pic, px, py + s * 0.1, px + s, py - s * 0.8, col, 1.0);
+            });
+        }
         // tropical swamp forest: short blue dashes in aligned rows
         {
             // (paper: rows four times apart, dashes 3 px at least)
@@ -383,12 +543,11 @@ impl D<'_> {
         tk.at("tussocks, shrubs, swamp");
         // wetlands: tree dots on the islands, blue dashes over the marsh
         if cv.wet.is_some() {
-            self.grid(23.0, 167.0, |k, r, px, py, _, _| {
-                if self.wet_part(k) != 3 || r > 0.7 {
-                    return;
-                }
-                pic.disc(px, py, 1.2 * sc, [79.0, 122.0, 64.0], 0.9);
-            });
+            if plants {
+                self.island_trees(|_, px, py| {
+                    pic.disc(px, py, 1.2 * sc, [79.0, 122.0, 64.0], 0.9);
+                });
+            }
             let pk = if self.opts.paper { 4.0 } else { 1.0 };
             let (ys, xs) = (0.022 * pk, 0.035 * pk);
             let (rj0, rj1) = (
@@ -432,8 +591,9 @@ impl D<'_> {
                 return;
             }
             let s = sc;
-            pic.line(px - 3.0 * s, py, px + 3.0 * s, py, c::MARSH_SYM, 1.0);
-            pic.line(
+            self.stroke(pic, px - 3.0 * s, py, px + 3.0 * s, py, c::MARSH_SYM, 1.0);
+            self.stroke(
+                pic,
                 px - 1.5 * s,
                 py - 2.4 * s,
                 px - 1.5 * s,
@@ -441,7 +601,8 @@ impl D<'_> {
                 c::MARSH_SYM,
                 1.0,
             );
-            pic.line(
+            self.stroke(
+                pic,
                 px + 1.5 * s,
                 py - 2.4 * s,
                 px + 1.5 * s,
@@ -449,7 +610,7 @@ impl D<'_> {
                 c::MARSH_SYM,
                 1.0,
             );
-            pic.line(px, py - 3.2 * s, px, py, c::MARSH_SYM, 1.0);
+            self.stroke(pic, px, py - 3.2 * s, px, py, c::MARSH_SYM, 1.0);
         });
         // karst pavement joints along the strike
         self.grid(45.0, 91.0, |k, r, px, py, _, _| {
@@ -459,7 +620,8 @@ impl D<'_> {
             let a =
                 cv.strike.as_ref().map_or(PI / 2.0, |s| f64::from(s[k])) + (r / 0.55 - 0.5) * 0.25;
             let h = 2.4 * sc;
-            pic.line(
+            self.stroke(
+                pic,
                 px - js::cos(a) * h,
                 py - js::sin(a) * h,
                 px + js::cos(a) * h,
@@ -1064,7 +1226,9 @@ impl D<'_> {
             0.45,
         );
         tk.at("  hatching");
-        // stones
+        // stones (those rolling down stop at the water: 26 Dec)
+        let afloat =
+            |x: f64, y: f64| !self.opts.js && matches!(cv.w[self.cell_at(x, y)], 3 | 4 | 6 | 7);
         self.grid(18.0, 117.0, |k, r, px, py, wx, wy| {
             if !rock_at(k) || self.is_ice(k) || in_face(px, py) {
                 return;
@@ -1087,13 +1251,11 @@ impl D<'_> {
                 let gap = (1.4 + hh(2.0)) * sc;
                 for t in steps_lt(0.0, nn, 1.0) {
                     let w = (hh(10.0 + t) - 0.5) * 0.8 * sc;
-                    pic.disc(
-                        px + ux * gap * t - uy * w,
-                        py + uy * gap * t + ux * w,
-                        (0.3 + 0.4 * hh(20.0 + t)) * sc,
-                        col,
-                        0.45,
-                    );
+                    let (x, y) = (px + ux * gap * t - uy * w, py + uy * gap * t + ux * w);
+                    if afloat(x, y) {
+                        break;
+                    }
+                    pic.disc(x, y, (0.3 + 0.4 * hh(20.0 + t)) * sc, col, 0.45);
                 }
             } else if sl < S85 {
                 if r > 0.22 {
@@ -1103,13 +1265,11 @@ impl D<'_> {
                 for t in steps_lt(0.0, nn, 1.0) {
                     let a = hh(10.0 + t) * 6.283;
                     let d = hh(20.0 + t) * 2.2 * sc;
-                    pic.disc(
-                        px + js::cos(a) * d,
-                        py + js::sin(a) * d,
-                        (0.3 + 0.45 * hh(30.0 + t)) * sc,
-                        col,
-                        0.4,
-                    );
+                    let (x, y) = (px + js::cos(a) * d, py + js::sin(a) * d);
+                    if afloat(x, y) {
+                        continue;
+                    }
+                    pic.disc(x, y, (0.3 + 0.45 * hh(30.0 + t)) * sc, col, 0.4);
                 }
             }
         });
@@ -1591,9 +1751,16 @@ impl D<'_> {
                 pic.hide(q, f64::from(cov[q]));
             }
         };
-        paint(pic, &cov_p, c::WATER_LINE, false);
-        paint(pic, &cov_f, c::WATER, true);
-        paint(pic, &cov_s, dryc, false);
+        // (a dry bed never lies over a river it runs into or beside: user, 26 Dec)
+        if self.opts.js {
+            paint(pic, &cov_p, c::WATER_LINE, false);
+            paint(pic, &cov_f, c::WATER, true);
+            paint(pic, &cov_s, dryc, false);
+        } else {
+            paint(pic, &cov_s, dryc, false);
+            paint(pic, &cov_p, c::WATER_LINE, false);
+            paint(pic, &cov_f, c::WATER, true);
+        }
         // dolines
         if let Some(dol) = &cv.dol {
             let (dc, swc, swd): (Rgb, Rgb, Rgb) = (

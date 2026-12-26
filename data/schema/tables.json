@@ -208,6 +208,12 @@
       "columns": ["ID", "Name", "Factor", "Grounds"],
       "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
     },
+    "legend": {
+      "source": "data/source/map/legend.csv", "out": "map/legend.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Section", "Finds", "Value", "Colour", "Width"],
+      "as_text": ["Value"]
+    },
     "path_levels": {
       "source": "data/source/move/path_levels.csv", "out": "move/path_levels.json",
       "id": "ID", "id_pattern": "^[a-z]+$",

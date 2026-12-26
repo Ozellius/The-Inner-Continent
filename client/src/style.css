@@ -1217,6 +1217,10 @@ button {
   position: absolute;
   user-select: none;
 }
+/* (how vivid the ground is: Settings) */
+.paper-layer:not(.test-port *) {
+  filter: saturate(var(--vivid, 1));
+}
 .paper-layer.sharp img {
   image-rendering: pixelated;
 }
@@ -1736,6 +1740,36 @@ button {
   margin-top: 4px;
   padding: 2px;
 }
+.gui-key {
+  width: 230px;
+  margin-top: 2px;
+}
+.legend {
+  max-height: min(420px, 100vh - 560px);
+  overflow-y: auto;
+  font-size: 12px;
+}
+.legend h4 {
+  margin: 6px 0 3px;
+}
+.legend h4:first-child {
+  margin-top: 0;
+}
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+  line-height: 1.2;
+}
+.legend-row canvas,
+.legend-row svg {
+  flex: none;
+  width: 46px;
+  height: 26px;
+  border: 1px solid #0006;
+  background: #e4ebcf;
+}
 .gui-env .well {
   display: grid;
   grid-template-columns: 108px 1fr;
@@ -1940,6 +1974,16 @@ button {
   display: block;
   width: 100%;
   height: 48px;
+}
+.route-why {
+  font-size: 11px;
+  line-height: 1.35;
+}
+.route-why i {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.45em;
 }
 .route-foot {
   display: flex;

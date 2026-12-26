@@ -235,6 +235,11 @@
   "meaning": "Game hours for the line behind the explorer to fade away."
  },
  {
+  "id": "slope_told",
+  "value": 0.2,
+  "meaning": "The Route box calls a slope steep from here (rise over run), else a climb or a descent."
+ },
+ {
   "id": "moderate_from",
   "value": 1.6,
   "meaning": "Metres of easy walking a metre costs from which the route is drawn as moderate."
