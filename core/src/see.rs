@@ -107,7 +107,11 @@ fn table(root: &Path, f: &str) -> Result<Vec<Value>, String> {
 
 /// Height (m) and dimming (a metre) of what stands on each cell, smoothed over about 60 m: a
 /// forest is a zone, not single trees.
-fn screens(root: &Path, cv: &Cover, trees: &[f64]) -> Result<(Vec<f64>, Vec<f64>), String> {
+pub(crate) fn screens(
+    root: &Path,
+    cv: &Cover,
+    trees: &[f64],
+) -> Result<(Vec<f64>, Vec<f64>), String> {
     let rows = |f: &str, h: &str| -> Result<Vec<(f64, f64)>, String> {
         let num = |t: &Value, k: &str| t[k].as_f64().unwrap_or(0.0);
         Ok(table(root, f)?

@@ -2,9 +2,10 @@
 // adds a point, the core finds the way between them (core/src/walk.rs), Move or Enter starts the
 // walk, Esc takes the last point back or stops. While the explorer walks, the clock runs, the
 // ground is looked at again every so many metres and the way is worked out again with what was
-// learnt. Here: the line on the map, the Route box with its profile, the walk itself and the
+// learnt. Where the line is hard to hold the feet slide off it (core/src/drift.rs): the line
+// drawn stays the one aimed for, the explorer ends elsewhere. Here: the line on the map, the Route box with its profile, the walk itself and the
 // line that fades behind.
-import { api, type Ford, type PathLine, type Paths, type TestState, type Way, type WayPoint, type Worn } from "./api";
+import { api, type Astray, type Ford, type PathLine, type Paths, type Slide, type TestState, type Way, type WayPoint, type Worn } from "./api";
 import { clock, dateOf, metres } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
@@ -128,10 +129,11 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   well.append(facts, chart, note, foot);
   box.append(head, well);
 
-  const tools = el("div", "live-weather live-walk");
-  tools.setAttribute("role", "group");
-  tools.setAttribute("aria-label", "Walking, sandbox only");
-  tools.append(el("span", "live-name", "Walk"));
+  const tools = el("div", "live-tools");
+  const keys = el("div", "live-weather live-walk");
+  keys.setAttribute("role", "group");
+  keys.setAttribute("aria-label", "Walking, sandbox only");
+  keys.append(el("span", "live-name", "Walk"));
   const speeds = SPEEDS.map((v) => {
     const b = el("button", "small", `×${v}`);
     b.type = "button";
@@ -141,7 +143,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
       speed = v;
       pressed();
     });
-    tools.append(b);
+    keys.append(b);
     return [b, v] as const;
   });
   const rigBtn = el("button", "small", "Rig");
@@ -165,13 +167,31 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   againBtn.dataset.again = "";
   againBtn.title = `Walks the last walk again on each of the next ${TIMES} days, to watch a path form`;
   againBtn.addEventListener("click", () => void again10());
-  tools.append(rigBtn, lampBtn, againBtn);
+  keys.append(rigBtn, lampBtn, againBtn);
+  // the skill, and why the walk slides off its line (sandbox only: the game never says it)
+  const hike = el("label", "live-row");
+  hike.title = "The Hiking skill: how well the explorer holds their line, and how soon they notice they lost it";
+  const hikeAt = el("span", "live-value", "0");
+  const hikeIn = el("input");
+  hikeIn.type = "range";
+  hikeIn.id = "hiking";
+  [hikeIn.min, hikeIn.max, hikeIn.step, hikeIn.value] = ["0", "100", "5", "0"];
+  hikeIn.addEventListener("input", () => {
+    skill = Number(hikeIn.value);
+    hikeAt.textContent = hikeIn.value;
+    if (on) plan();
+  });
+  hike.append(el("span", "live-name", "Hiking"), hikeAt, hikeIn);
+  const slides = el("p", "count live-drift");
+  slides.hidden = true;
+  tools.append(keys, hike, slides);
 
   // ---- the state ----
   let speed = 1;
   let rig = true;
   let lamp = true;
   let straight = false;
+  let skill = 0;
   let points: [number, number][] = [];
   let way: Way | null = null;
   /** Where the leg being walked began. */
@@ -195,6 +215,28 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   let join: number | null = null;
   /** The points, the rig or the straight line changed during the walk. */
   let dirty = false;
+  /** How the walk slides off its line: from `at` on the way, `off` km there. */
+  let slip: { at: number; off: [number, number]; slide: Slide } | null = null;
+  /** The walk so far: when and where it began, its metres, the straight lines behind it since the
+   * explorer last knew where they were, the start of the one being walked, the trail before it. */
+  let walk: { began: Astray["began"]; metres: number; done: number; leg: [number, number]; own: [number, number][] } | null = null;
+  /** The line aimed for, once the feet are not on it any more; `from`: metres walked by then. */
+  let aimed: { points: WayPoint[]; from: number; to: [number, number] } | null = null;
+
+  /** How far the feet are from where the explorer believes they are, km, on the way at `m`. */
+  const offAt = (m: number): [number, number] => {
+    if (!slip) return [0, 0];
+    const t = Math.min(slip.slide.span, Math.max(0, m - slip.at));
+    return [slip.off[0] + slip.slide.per[0] * t, slip.off[1] + slip.slide.per[1] * t];
+  };
+  const wide = ([x, y]: [number, number]) => 1000 * Math.hypot(x, y);
+  const tellSlide = () => {
+    const s = slip?.slide;
+    slides.hidden = !s;
+    if (!s) return;
+    const share = (v: number) => `${Math.round(100 * v)} %`;
+    slides.textContent = s.sure ? "Drift: none, the explorer knows where they are" : s.share > 0 ? `Drift: ${share(s.share)} of the distance (${s.causes.map(([n, v]) => `${n} ${share(v)}`).join(", ")})` : "Drift: none here";
+  };
 
   const pressed = () => {
     for (const [b, v] of speeds) b.setAttribute("aria-pressed", String(v === speed));
@@ -216,11 +258,11 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   let busy = false;
   let moment = 0;
   let again = false;
-  const question = async (at: [number, number], from: [number, number], to: [number, number][], heading?: [number, number], later = 0): Promise<Way> => {
+  const question = async (at: [number, number], from: [number, number], to: [number, number][], heading?: [number, number], later = 0, astray?: Astray): Promise<Way> => {
     const g = api();
     const s = host.state();
     if (!g || !s) throw new Error("the way needs the game window");
-    return fine(await g.testWay({ at, from, to, rig, straight, heading, day: s.day, hour: (s.hour + later) % 24, weather: s.weather, lamp, paths: worn }, host.known()));
+    return fine(await g.testWay({ at, from, to, rig, straight, heading, day: s.day, hour: (s.hour + later) % 24, weather: s.weather, lamp, paths: worn, astray }, host.known()));
   };
   const ask = async (): Promise<Way | null> => {
     const s = host.state();
@@ -375,7 +417,8 @@ export function walker(rules: Record<string, number>, names: string[], square: T
       }),
     );
     const unknown = p.reduce((t, q, i) => t + (i && !q.known ? q.m - p[i - 1].m : 0), 0);
-    if (!said && w.stop) note.textContent = `${STOPS[w.stop]}: the walk ends there`;
+    const lost = on && aimed;
+    if (!said && w.stop && !lost) note.textContent = `${STOPS[w.stop]}: the walk ends there`;
     else if (!said && unknown > 1) note.textContent = `${metres(unknown)} never seen: counted as average ground`;
     note.hidden = !note.textContent;
     // the profile, coloured by difficulty; ground never seen is left open
@@ -440,11 +483,14 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     try {
       await host.look();
       const to = after ? points.slice(1) : [...points];
-      // (the whole map shown: nothing new can be learnt, the way stays)
-      if (on && to.length && (host.known() || dirty) && !(join >= legEnd && !after)) {
+      if (on && walk && to.length && !(join >= legEnd && !after)) {
         dirty = false;
         const at: [number, number] = [there.x, there.y];
-        const w = await question(at, after ? at : (origin ?? at), to, [there.x - before.x, there.y - before.y], there.hours - spot(gone).hours);
+        const off = offAt(there.m);
+        // (so near a point, the leg after it counts already)
+        const [leg, done] = after ? [points[0], walk.done + 1000 * Math.hypot(points[0][0] - walk.leg[0], points[0][1] - walk.leg[1])] : [walk.leg, walk.done];
+        const astray: Astray = { skill, began: walk.began, off, walked: walk.metres + there.m - gone, long: done + 1000 * Math.hypot(to[0][0] - leg[0], to[0][1] - leg[1]), trail: skill >= rules.drift_own_skill ? walk.own : [] };
+        const w = await question(at, after ? at : (origin ?? at), to, [there.x - before.x, there.y - before.y], there.hours - spot(gone).hours, astray);
         if (!on || disposed || way !== old) return;
         const here = spot(gone);
         const kept = [here, ...old.points.filter((q) => q.m > here.m + 0.01 && q.m < there.m - 0.01), there];
@@ -455,8 +501,19 @@ export function walker(rules: Record<string, number>, names: string[], square: T
         const tail = first[first.length - 1];
         way = { ...w, points: [...first, ...w.points.slice(1).map((q) => less(q, w.points[0], tail))], ends: [...(after ? [first.length - 1] : []), ...w.ends.map((e) => e + first.length - 1)], sure: tail.m + w.sure };
         gone = 0;
+        if (w.slide) {
+          slip = { at: tail.m, off, slide: w.slide };
+          const lost = w.slide.share > 0 || wide(off) > 5;
+          // the line drawn stays the one aimed for, until the feet are back on it
+          if (!lost) aimed = null;
+          else aimed ??= { points: old.points, from: here.m - walk.metres, to: points[points.length - 1] };
+          if (w.slide.sure && !lost) [walk.done, walk.leg] = [0, at];
+          tellSlide();
+        }
       }
-      next = dirty ? gone : gone + Math.min(rules.look_again, Math.max(AHEAD, way.sure - gone));
+      // (the whole map shown: nothing new can be learnt, the way stays while the line is easy to hold)
+      const far = host.known() ? Math.min(rules.look_again, Math.max(AHEAD, way.sure - gone)) : Math.max(rules.look_again, slip?.slide.calm ?? 0);
+      next = dirty ? gone : gone + far;
     } catch (e) {
       said = e instanceof Error ? e.message : String(e);
       stop();
@@ -480,20 +537,32 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     if (to.m <= here.m && end.m > here.m) return;
     const hour = s.hour + to.hours - here.hours;
     const at: TestState = { ...s, x: to.x, y: to.y, hour: hour % 24, day: hour >= 24 ? (s.day % 365) + 1 : s.day };
+    if (walk) walk.metres += to.m - here.m;
     gone = to.m;
     // a point reached: the next leg begins there
     while (join === null && way.ends.length && gone >= p[way.ends[0]].m - 0.01) {
-      way.ends.shift();
-      origin = points.shift() as [number, number];
+      const end = p[way.ends.shift() as number];
+      origin = [end.x, end.y];
       trip?.to.push(origin);
+      const goal = points.shift() as [number, number];
+      if (walk) [walk.done, walk.leg] = [walk.done + 1000 * Math.hypot(goal[0] - walk.leg[0], goal[1] - walk.leg[1]), goal];
     }
     host.move(at);
     mark(at);
+    const off = wide(offAt(gone));
     if (join === null && gone >= end.m - 0.01) {
       const why = way.stop;
-      if (why) said = STOPS[why];
+      if (why) said = STOPS[why] + (off >= rules.drift_told ? `, ${metres(off)} off the line` : "");
+      else if (off >= rules.drift_told) said = `${metres(off)} off the point aimed for`;
+      else aimed = null;
       points = [];
       way = null;
+      stop();
+      return;
+    }
+    const { notice = null } = slip?.slide ?? {};
+    if (join === null && notice !== null && slip && gone >= slip.at + notice) {
+      said = `${metres(off)} off the line, noticed on the way`;
       stop();
       return;
     }
@@ -509,6 +578,9 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     join = null;
     dirty = false;
     const s = host.state() as TestState;
+    walk = { began: [s.x, s.y, s.day, s.hour], metres: 0, done: 0, leg: [s.x, s.y], own: trail.flatMap((q): [number, number][] => (q ? [[q[0], q[1]]] : [])) };
+    [slip, aimed] = [null, null];
+    tellSlide();
     trail.push(null, [s.x, s.y, absolute(s)]);
     course = [[s.x, s.y]];
     trip = { at: [s.x, s.y], to: [], hour: s.hour };
@@ -524,6 +596,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     cancelAnimationFrame(frame);
     host.walking(false);
     // what is left of the way starts from here
+    slip = walk = null;
     origin = null;
     way = null;
     const s = host.state();
@@ -547,6 +620,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     tools,
     add(x, y) {
       said = "";
+      if (!on) aimed = null;
       points.push([x, y]);
       plan();
       show();
@@ -569,9 +643,11 @@ export function walker(rules: Record<string, number>, names: string[], square: T
         else origin = null;
         show();
         host.redraw();
-      } else if (said) {
+      } else if (said || aimed) {
         said = "";
+        aimed = null;
         show();
+        host.redraw();
       } else return false;
       return true;
     },
@@ -583,6 +659,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
       if (moved) {
         if (on) stop();
         origin = null;
+        aimed = null;
         trail.push(null);
       }
       if (moved || before === s) plan();
@@ -642,7 +719,31 @@ export function walker(rules: Record<string, number>, names: string[], square: T
         prev = c;
       }
       g.globalAlpha = 1;
-      const w = way;
+      // the line aimed for, when the feet left it: it stays where it was drawn
+      if (aimed) {
+        const p = aimed.points;
+        const from = walk ? walk.metres + aimed.from : p[0].m;
+        const c = aimed.to;
+        g.globalAlpha = lit === 1 ? 0.75 : 0.25;
+        for (const [width, colour, dash] of [[4.6, "#f7f4ea", []], [2, "#5d86ad", [7, 5]]] as const) {
+          g.lineWidth = width;
+          g.strokeStyle = ink(colour);
+          g.setLineDash([...dash]);
+          g.beginPath();
+          let begun = false;
+          for (const q of p) {
+            if (q.m < from) continue;
+            if (begun) g.lineTo(...at(q.x, q.y));
+            else g.moveTo(...at(q.x, q.y));
+            begun = true;
+          }
+          g.stroke();
+          g.globalAlpha = 1;
+        }
+        g.setLineDash([]);
+        if (!on) dot(g, at(...c), 5.5, ink("#8f9689"), ink("#f7f4ea"));
+      }
+      const w = on && aimed ? null : way;
       if (w && w.points.length > 1) {
         const p = w.points;
         const from = on ? past("m", gone) : 1;

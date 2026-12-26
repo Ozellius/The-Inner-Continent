@@ -1,0 +1,12 @@
+ID,Name,Drift,Gentle only,Grounds,Plants
+jungle,dense forest,0.08,FALSE,,rainforest; swampforest; mangrove
+forest,forest,0.06,FALSE,,forest; krummholz
+scrub,scrub,0.05,FALSE,,scrub; reeds
+open,open plain,0.03,TRUE,,steppe; tundra
+dunes,sand,0.06,FALSE,sand,
+snow,snow and ice,0.05,TRUE,snow; ice,
+flats,bare flats,0.05,TRUE,salt; clayflat; beach; mud; pavement,
+bog,bog and marsh,0.04,TRUE,bog; marsh; polygons,
+karst,karst pavement,0.05,TRUE,lapiaz,
+rough,blocks to go round,0.03,FALSE,boulders; lava; moraine; icefall,
+plain,ground that guides,0,FALSE,soil; rock; scree; gravel; badlands; ash; crust; water; fan,none; grass; heath

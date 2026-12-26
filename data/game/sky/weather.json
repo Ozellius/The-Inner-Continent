@@ -9,7 +9,8 @@
   "every_symbol": 480,
   "veil_beyond_it": 0,
   "veil_over_known_ground": 0,
-  "river_flow": 1
+  "river_flow": 1,
+  "drift": 0
  },
  {
   "id": "rain",
@@ -21,7 +22,8 @@
   "every_symbol": 220,
   "veil_beyond_it": 0.35,
   "veil_over_known_ground": 0.35,
-  "river_flow": 1.5
+  "river_flow": 1.5,
+  "drift": 0.03
  },
  {
   "id": "fog",
@@ -33,7 +35,8 @@
   "every_symbol": 40,
   "veil_beyond_it": 1,
   "veil_over_known_ground": 0.72,
-  "river_flow": 1
+  "river_flow": 1,
+  "drift": 0.09
  },
  {
   "id": "storm",
@@ -45,7 +48,8 @@
   "every_symbol": 70,
   "veil_beyond_it": 0.5,
   "veil_over_known_ground": 0.5,
-  "river_flow": 5
+  "river_flow": 5,
+  "drift": 0.07
  },
  {
   "id": "snow",
@@ -57,6 +61,7 @@
   "every_symbol": 90,
   "veil_beyond_it": 0.5,
   "veil_over_known_ground": 0.5,
-  "river_flow": 1
+  "river_flow": 1,
+  "drift": 0.08
  }
 ]

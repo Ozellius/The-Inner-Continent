@@ -1,0 +1,80 @@
+[
+ {
+  "id": "jungle",
+  "name": "dense forest",
+  "drift": 0.08,
+  "gentle_only": false,
+  "plants": "rainforest; swampforest; mangrove"
+ },
+ {
+  "id": "forest",
+  "name": "forest",
+  "drift": 0.06,
+  "gentle_only": false,
+  "plants": "forest; krummholz"
+ },
+ {
+  "id": "scrub",
+  "name": "scrub",
+  "drift": 0.05,
+  "gentle_only": false,
+  "plants": "scrub; reeds"
+ },
+ {
+  "id": "open",
+  "name": "open plain",
+  "drift": 0.03,
+  "gentle_only": true,
+  "plants": "steppe; tundra"
+ },
+ {
+  "id": "dunes",
+  "name": "sand",
+  "drift": 0.06,
+  "gentle_only": false,
+  "grounds": "sand"
+ },
+ {
+  "id": "snow",
+  "name": "snow and ice",
+  "drift": 0.05,
+  "gentle_only": true,
+  "grounds": "snow; ice"
+ },
+ {
+  "id": "flats",
+  "name": "bare flats",
+  "drift": 0.05,
+  "gentle_only": true,
+  "grounds": "salt; clayflat; beach; mud; pavement"
+ },
+ {
+  "id": "bog",
+  "name": "bog and marsh",
+  "drift": 0.04,
+  "gentle_only": true,
+  "grounds": "bog; marsh; polygons"
+ },
+ {
+  "id": "karst",
+  "name": "karst pavement",
+  "drift": 0.05,
+  "gentle_only": true,
+  "grounds": "lapiaz"
+ },
+ {
+  "id": "rough",
+  "name": "blocks to go round",
+  "drift": 0.03,
+  "gentle_only": false,
+  "grounds": "boulders; lava; moraine; icefall"
+ },
+ {
+  "id": "plain",
+  "name": "ground that guides",
+  "drift": 0,
+  "gentle_only": false,
+  "grounds": "soil; rock; scree; gravel; badlands; ash; crust; water; fan",
+  "plants": "none; grass; heath"
+ }
+]

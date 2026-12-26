@@ -248,5 +248,85 @@
   "id": "severe_from",
   "value": 7,
   "meaning": "The same for very hard."
+ },
+ {
+  "id": "drift_most",
+  "value": 0.3,
+  "meaning": "The walk slides off its line by this share of the distance at most: a beginner in the worst conditions (decided)."
+ },
+ {
+  "id": "drift_skill",
+  "value": 0.25,
+  "meaning": "What is left of the drift at Hiking 100 (decided)."
+ },
+ {
+  "id": "drift_dark",
+  "value": 0.12,
+  "meaning": "Share of the distance added in the dark: from nothing at dusk (night_from) to all of it under the stars."
+ },
+ {
+  "id": "drift_sun",
+  "value": 0.03,
+  "meaning": "Share added while walking towards a low sun."
+ },
+ {
+  "id": "drift_sun_height",
+  "value": 12,
+  "meaning": "A sun lower than this blinds, degrees, when it stands within drift_sun_side of the way ahead."
+ },
+ {
+  "id": "drift_sun_side",
+  "value": 35,
+  "meaning": "See drift_sun_height, degrees."
+ },
+ {
+  "id": "drift_gentle",
+  "value": 0.03,
+  "meaning": "Share added on broad gentle ground without a landmark."
+ },
+ {
+  "id": "drift_gentle_slope",
+  "value": 0.06,
+  "meaning": "Ground is gentle below this slope, over 200 m (rise over run)."
+ },
+ {
+  "id": "drift_back",
+  "value": 300,
+  "meaning": "With a landmark in sight the walk comes back to its line over this distance, m."
+ },
+ {
+  "id": "drift_luck",
+  "value": 0.5,
+  "meaning": "How far each 100 m drifts more or less than its share (0.5: from half to one and a half times)."
+ },
+ {
+  "id": "drift_notice_low",
+  "value": 0.3,
+  "meaning": "Hiking 0: the walker notices, and stops, once the drift passes this share of the way (decided)."
+ },
+ {
+  "id": "drift_notice_mid",
+  "value": 0.1,
+  "meaning": "The same at Hiking 50 (decided)."
+ },
+ {
+  "id": "drift_notice_high",
+  "value": 0.05,
+  "meaning": "The same at Hiking 100 (decided)."
+ },
+ {
+  "id": "drift_own_skill",
+  "value": 10,
+  "meaning": "Hiking from which the walk never drifts along one's own line, while it has not faded (decided)."
+ },
+ {
+  "id": "drift_own_near",
+  "value": 40,
+  "meaning": "So near one's own line one is on it, m."
+ },
+ {
+  "id": "drift_told",
+  "value": 20,
+  "meaning": "A walk that ends this far from its point says so, m."
  }
 ]

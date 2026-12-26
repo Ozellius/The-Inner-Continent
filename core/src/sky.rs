@@ -33,6 +33,8 @@ pub struct Weather {
     pub veil_known: f64,
     /// what it does to the flow of the rivers, times that of the season
     pub flow: f64,
+    /// share of the distance a walk slides off its line in it (core/src/drift.rs)
+    pub drift: f64,
 }
 
 pub struct Sky {
@@ -175,6 +177,7 @@ impl Sky {
                 veil: num(&v, "veil_beyond_it")?,
                 veil_known: num(&v, "veil_over_known_ground")?,
                 flow: num(&v, "river_flow")?,
+                drift: num(&v, "drift")?,
             });
         }
         if lats.len() < 2 || sights.is_empty() || weathers.is_empty() {

@@ -231,6 +231,30 @@ export interface Way {
   fords: number;
   /** Metres of the first leg on known ground. */
   sure: number;
+  slide?: Slide;
+}
+/** How a walk under way slides off its line from here on (core/src/drift.rs). */
+export interface Slide {
+  /** Added to how far off the explorer is, km a metre walked, over so many metres. */
+  per: [number, number];
+  span: number;
+  share: number;
+  /** What for, and the share of the distance each adds, before the skill. */
+  causes: [string, number][];
+  /** Something tells the explorer where they are. */
+  sure: boolean;
+  /** Metres from here where they notice they are off. */
+  notice: number | null;
+  /** Metres over which nothing makes the line hard to hold. */
+  calm: number;
+}
+export interface Astray {
+  skill: number;
+  began: [number, number, number, number];
+  off: [number, number];
+  walked: number;
+  long: number;
+  trail: [number, number][];
 }
 export interface WayAsk {
   at: [number, number];
@@ -246,6 +270,7 @@ export interface WayAsk {
   weather: string;
   lamp: boolean;
   paths: Paths;
+  astray?: Astray;
 }
 
 /** The paths worn on a map (core/src/paths.rs): for each cell its number, where the path runs in

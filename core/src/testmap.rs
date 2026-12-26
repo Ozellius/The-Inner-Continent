@@ -427,8 +427,37 @@ pub fn way(
     let r = crate::walk::Rules::load(root)?;
     let cv = Cover::read(dir, None)?;
     let now = moment(root, dir, &cv, &r, &ask, year_dir)?;
-    let w = crate::walk::way(&cv, &now, &r, known.as_deref(), &ask.ask)?;
-    serde_json::to_value(w).map_err(|e| e.to_string())
+    let find = |q: &crate::walk::Ask| crate::walk::way(&cv, &now, &r, known.as_deref(), q);
+    let Some(a) = &ask.astray else {
+        return serde_json::to_value(find(&ask.ask)?).map_err(|e| e.to_string());
+    };
+    // on their way, the explorer may slide off their line (`drift`)
+    let sky = Sky::load(root)?;
+    let code = state(dir)?.code;
+    let tall = crate::see::tree_heights(root, &cv, &sky, world_warmth(&code)?)?;
+    let mut marks: Vec<[f64; 2]> = (places(dir)?.iter())
+        .filter(|p| p["kind"] == "summit")
+        .filter_map(|p| Some([p["x"].as_f64()? - cv.x0, p["y"].as_f64()? - cv.y0]))
+        .map(|p| p.map(|v| v * PER_KM as f64))
+        .filter(|p| p.iter().all(|v| (0.0..cv.n as f64).contains(v)))
+        .collect();
+    marks.extend(crate::drift::sea(&cv));
+    let scene = crate::drift::Scene {
+        cv: &cv,
+        sky: &sky,
+        climate: sky.climate(&code)?,
+        weather: sky.weather(&ask.weather)?,
+        day: ask.day,
+        snow: &now.snow,
+        paths: &now.paths,
+        screens: crate::see::screens(root, &cv, &tall)?,
+        marks,
+    };
+    let d = crate::drift::Rules::load(root)?;
+    let (w, slide) = crate::drift::astray(&scene, &r, &d, a, &ask.ask, ask.hour, find)?;
+    let mut v = serde_json::to_value(w).map_err(|e| e.to_string())?;
+    v["slide"] = serde_json::to_value(slide).map_err(|e| e.to_string())?;
+    Ok(v)
 }
 
 /// A question about the way, and when it is asked.
@@ -440,6 +469,9 @@ struct Question {
     hour: f64,
     weather: String,
     lamp: bool,
+    /// A walk under way, which may slide off its line.
+    #[serde(default)]
+    astray: Option<crate::drift::Astray>,
     #[serde(default)]
     paths: Paths,
     /// How many times to walk it, a day after the other (`again`).

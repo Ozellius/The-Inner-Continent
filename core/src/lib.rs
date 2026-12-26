@@ -2,6 +2,7 @@
 //!
 //! See docs/design/build_roadmap.md for the milestones.
 
+pub mod drift;
 pub mod ford;
 pub mod make;
 pub mod mapdraw;

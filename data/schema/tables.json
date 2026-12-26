@@ -211,13 +211,19 @@
     "path_levels": {
       "source": "data/source/move/path_levels.csv", "out": "move/path_levels.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
-      "columns": ["ID", "Name", "Crossings", "Speed", "Eased", "Choice", "Night"]
+      "columns": ["ID", "Name", "Crossings", "Speed", "Eased", "Choice", "Night", "Drift"]
     },
     "path_grounds": {
       "source": "data/source/move/path_grounds.csv", "out": "move/path_grounds.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
       "columns": ["ID", "Name", "Highest", "Grounds"],
       "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
+    },
+    "drift_grounds": {
+      "source": "data/source/move/drift_grounds.csv", "out": "move/drift_grounds.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Drift", "Gentle only", "Grounds", "Plants"],
+      "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}, {"column": "Plants", "to": ["vegetation_types"], "split": ";\\s*"}]
     },
     "path_regrowth": {
       "source": "data/source/move/path_regrowth.csv", "out": "move/path_regrowth.json",
@@ -244,7 +250,7 @@
     "weather": {
       "source": "data/source/sky/weather.csv", "out": "sky/weather.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
-      "columns": ["ID", "Name", "Light left", "Sun shadows", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Veil beyond it", "Veil over known ground", "River flow"]
+      "columns": ["ID", "Name", "Light left", "Sun shadows", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Veil beyond it", "Veil over known ground", "River flow", "Drift"]
     },
     "ground_calendar": {
       "source": "data/source/world/ground_calendar.csv", "out": "world/ground_calendar.json",

@@ -249,6 +249,8 @@ void main() {
   // (only where the explorer knows the relief, as the contours)
   if (uDeep > .1) { vec2 sky = texture(uDepth, uv).rg; float k = smoothstep(.10, .52, sky.r), high = smoothstep(.02, .22, sky.g - sky.r);
     float shaded = uSun.z > .5 && uSun.x > 0. ? smoothstep(-.05, .05, texture(uShade, uv).r - .5) : 0.;
+    // (white ground darkens less: user, 26 Dec)
+    k *= 1. - .45 * max(snow, smoothstep(.02, .08, far.b - far.r) * smoothstep(.62, .78, lum(far)));
     float part = uDeep * smoothstep(1.25, 1.85, known) * (1. - wat);
     col *= 1. - k * part * (uSun.z > .5 && uSun.x > 0. ? mix(.75, .5, shaded) : 1.) * mix(vec3(.38, .36, .31), vec3(.32, .30, .26), snow);
     col = min(col * (1. + .09 * high * part), max(col, vec3(.985))); }

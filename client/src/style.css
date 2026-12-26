@@ -1945,6 +1945,26 @@ button {
   }
 }
 .live-walk {
-  flex-wrap: nowrap;
   gap: 3px;
+}
+.live-walk .live-name {
+  align-self: center;
+}
+.live-walk button {
+  white-space: nowrap;
+}
+/* (one line: the name, the slider, its value) */
+.live-tools .live-row {
+  grid-template-columns: auto 1fr 1.6rem;
+  align-items: center;
+}
+.live-tools .live-row input {
+  grid-column: 2;
+  grid-row: 1;
+}
+.live-tools .live-value {
+  grid-column: 3;
+}
+.live-tools .live-drift {
+  margin: 0 0 3px;
 }

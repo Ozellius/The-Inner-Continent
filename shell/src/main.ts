@@ -439,7 +439,11 @@ async function checkLive(win: BrowserWindow): Promise<number> {
 // --shot-test-move (with --shot-test): draws ways with real clicks and walks them (about 40 s):
 // points and Esc, the clock, the ground learnt, stopping, a cliff in the way, smooth frames.
 async function checkMove(win: BrowserWindow): Promise<number> {
-  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  // (a script that fails says which one it was)
+  const js = (s: string): Promise<unknown> =>
+    win.webContents.executeJavaScript(s).catch((e: unknown) => {
+      throw new Error(`${String(e)} ${s.slice(0, 200)}`);
+    });
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   let bad = 0;
   const check = (what: string, ok: boolean, more = "") => {
@@ -593,6 +597,30 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   await button("Delete");
   await button("Really?");
   await pause(300);
+  // getting lost: a beginner in the fog ends beside their point and nothing says so before; an
+  // expert ends far nearer; on a clear day in sight of a summit nobody drifts
+  const lost = async (skill: number, weather: string) => {
+    await button("Back to the start");
+    await js(`(() => { const e = document.querySelector('#hiking'); e.value = ${skill}; e.dispatchEvent(new Event('input')); document.querySelector('[data-weather=${weather}]').click(); })()`);
+    await pause(800);
+    await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [78.9, 83.6] }))");
+    await pause(500);
+    await settled();
+    const before = await note();
+    await key("Enter");
+    await until(`!(${walking})`, 40);
+    await settled();
+    const after = await note();
+    // (once more with nothing left to undo would leave the test map)
+    for (let i = 0; i < 4 && (await js(box)) === true; i++) await key("Escape");
+    const m = /([\d.]+) (m|km) off/.exec(after);
+    return { before, after, off: m ? Number(m[1]) * (m[2] === "km" ? 1000 : 1) : 0 };
+  };
+  const [green, expert, clear] = [await lost(0, "fog"), await lost(100, "fog"), await lost(0, "clear")];
+  check("a beginner loses the line in the fog", /off the point aimed for/.test(green.after) && green.off > 150, green.after);
+  check("nothing warns before the walk", !/off|line|drift/i.test(green.before), green.before);
+  check("an expert keeps far nearer to it", expert.off < green.off / 2, expert.after || "on the point");
+  check("on a clear day with a summit in sight nobody does", clear.off === 0, clear.after);
   console.log(bad ? `movement check: FAILED, ${bad}` : "movement check: all passed");
   return bad ? 1 : 0;
 }
@@ -776,6 +804,18 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       for (const key of argValue("shot-test-then") ?? "") {
         await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
         await new Promise((r) => setTimeout(r, 1200));
+      }
+      // --shot-test-hiking=<0 to 100>: this skill for the walk
+      const hiking = argValue("shot-test-hiking");
+      if (hiking) await js(`(() => { const e = document.querySelector('#hiking'); e.value = ${Number(hiking)}; e.dispatchEvent(new Event('input')); })()`);
+      // --shot-test-sky=196,12,fog: this day, hour and weather for the walk
+      const over = argValue("shot-test-sky")?.split(",");
+      if (over) {
+        await js(`(() => { const [d, h] = document.querySelectorAll('.live input[type=range]');
+          for (const [e, v] of [[d, ${Number(over[0])}], [h, ${Number(over[1])}]]) { e.value = v; e.dispatchEvent(new Event('input')); }
+          document.querySelector('[data-weather=${JSON.stringify(over[2])}]').click();
+        })()`);
+        await new Promise((r) => setTimeout(r, 2000));
       }
       // --shot-test-route=76.5,82.4;78.0,79.3: draws the way through these points; with
       // --shot-test-go=<speed>[,<seconds>] the explorer walks it, for so long (else to its end)

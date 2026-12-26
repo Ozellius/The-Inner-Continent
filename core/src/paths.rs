@@ -49,6 +49,8 @@ pub struct Level {
     pub choice: f64,
     /// Share of the speed that is kept at night, at least.
     pub night: f64,
+    /// Share of the drift that is left on it.
+    pub drift: f64,
 }
 
 pub struct Rules {
@@ -79,6 +81,7 @@ impl Rules {
                     eased: n("eased")?,
                     choice: n("choice")?,
                     night: n("night")?,
+                    drift: n("drift")?,
                 })
             })
             .collect::<Result<_, String>>()?;

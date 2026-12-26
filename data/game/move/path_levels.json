@@ -6,7 +6,8 @@
   "speed": 1.05,
   "eased": 0.6,
   "choice": 0.75,
-  "night": 0
+  "night": 0,
+  "drift": 0.5
  },
  {
   "id": "track",
@@ -15,7 +16,8 @@
   "speed": 1.1,
   "eased": 0.75,
   "choice": 0.7,
-  "night": 0
+  "night": 0,
+  "drift": 0
  },
  {
   "id": "footpath",
@@ -24,7 +26,8 @@
   "speed": 1.2,
   "eased": 0.9,
   "choice": 0.65,
-  "night": 0.85
+  "night": 0.85,
+  "drift": 0
  },
  {
   "id": "trail",
@@ -33,6 +36,7 @@
   "speed": 1.3,
   "eased": 1,
   "choice": 0.6,
-  "night": 0.85
+  "night": 0.85,
+  "drift": 0
  }
 ]
