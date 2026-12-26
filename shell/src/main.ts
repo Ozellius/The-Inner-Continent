@@ -1085,7 +1085,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         win.webContents.sendInputEvent({ type: "mouseMove", x: x + 1, y });
         win.webContents.sendInputEvent({ type: "mouseMove", x, y });
         await new Promise((r) => setTimeout(r, 150));
-        const s: unknown = await js("document.querySelector('.paper-where').textContent + ' | ' + document.querySelector('.paper-layer').style.transform");
+        const s: unknown = await js("document.querySelector('.paper-where').textContent + ' | ' + document.querySelector('.paper-layer:not(.test-port *)').style.transform");
         return { text: String(s), x: parseFloat(String(s)), y: parseFloat(String(s).split("east, ")[1] ?? "") };
       };
       let bad = 0;
@@ -1128,7 +1128,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
   // --shot-hover-ridge: the pointer put on the first ridge found on the 20 m map or the paper
   // map, to show its path
   if (process.argv.includes("--shot-hover-ridge")) {
-    await js(`(() => { const t = document.querySelector('.detail-pic img') ?? document.querySelector('.paper-layer')?.parentElement;
+    await js(`(() => { const t = document.querySelector('.detail-pic img') ?? document.querySelector('.paper-layer:not(.test-port *)')?.parentElement;
       if (!t) return;
       const r = t.getBoundingClientRect();
       for (let y = r.top + 4; y < r.bottom; y += 8) for (let x = r.left + 4; x < r.right; x += 8) {
