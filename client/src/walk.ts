@@ -234,8 +234,9 @@ export function walker(rules: Record<string, number>, names: string[], square: T
     const s = slip?.slide;
     slides.hidden = !s;
     if (!s) return;
-    const share = (v: number) => `${Math.round(100 * v)} %`;
-    slides.textContent = s.sure ? "Drift: none, the explorer knows where they are" : s.share > 0 ? `Drift: ${share(s.share)} of the distance (${s.causes.map(([n, v]) => `${n} ${share(v)}`).join(", ")})` : "Drift: none here";
+    const share = (v: number) => `${v < 0.095 ? Number((100 * v).toFixed(1)) : Math.round(100 * v)} %`;
+    const why = [s.causes.map(([n, v]) => `${n} ${share(v)}`), s.cuts.map(([n, v]) => `${n} ×${Number(v.toFixed(2))}`)].filter((l) => l.length).map((l) => l.join(", ")).join("; ");
+    slides.textContent = s.sure ? "Drift: none, on the explorer's own line" : s.share > 0 ? `Drift: ${share(s.share)} of the distance (${why})` : `Drift: none here (${why})`;
   };
 
   const pressed = () => {

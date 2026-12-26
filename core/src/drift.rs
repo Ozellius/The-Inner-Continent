@@ -1,6 +1,8 @@
 //! Getting lost (design, Hiking, HK2): the walk slides off its line where the line is hard to
-//! hold. The causes add up: weather, darkness, a low sun ahead, ground without marks. A landmark
-//! in sight, a path, one's own line and the Hiking skill cut it. The explorer believes they are
+//! hold. Nobody walks quite straight by eye, even on a clear day; the other causes add to that:
+//! weather, darkness, a low sun ahead, ground without marks. The goal itself in sight cuts it
+//! most: near and standing out (a hill without trees) it leaves nothing. A landmark in sight, a
+//! path, one's own line and the Hiking skill cut it too. The explorer believes they are
 //! on their line; `off` is how far their feet are from there. The page asks again every 100 m,
 //! each time from where the feet are, so the walk itself (`walk::way`) stays the same: only its
 //! goal moves aside. Rules: `data/source/move/walk_rules.csv` (`drift_*`), `drift_grounds.csv`.
@@ -44,7 +46,9 @@ pub struct Slide {
     /// The share of the distance the walk slides aside, and what for (at Hiking 0).
     pub share: f64,
     pub causes: Vec<(String, f64)>,
-    /// Whether something tells the explorer where they are.
+    /// What cuts it, and the share of the drift each leaves.
+    pub cuts: Vec<(String, f64)>,
+    /// Whether the explorer knows where they are: on their own line.
     pub sure: bool,
     /// Metres from here where the explorer notices, if they do.
     pub notice: Option<f64>,
@@ -101,6 +105,17 @@ impl Rules {
 
 /// A place in cells from the map's corner.
 type At = [f64; 2];
+
+/// How a walk slides at a place.
+#[derive(Default)]
+struct Now {
+    /// The share of the distance, at the skill of the walker.
+    share: f64,
+    causes: Vec<(String, f64)>,
+    cuts: Vec<(String, f64)>,
+    /// How well the goal shows where to go, 0 to 1: the feet come back towards it by as much.
+    known: f64,
+}
 
 /// What helps and what hinders a walker on a map, on a day, in a weather.
 pub struct Scene<'a> {
@@ -189,6 +204,26 @@ impl Scene<'_> {
         near.iter().take(40).any(|m| self.sees(p, m.1))
     }
 
+    /// Whether the goal shows from a place, and how well it is known there, 0 to 1: near, and
+    /// higher than the ground around it. A plain spot shows without being known for the goal.
+    fn goal(&self, r: &crate::walk::Rules, p: At, to: At, hour: f64) -> Option<f64> {
+        let far = (to[0] - p[0]).hypot(to[1] - p[1]) * CELL;
+        let (near, most) = (r.get("drift_goal_near"), r.get("drift_goal_far"));
+        let clear = self
+            .sky
+            .ranges(self.light(self.cell(p), hour).1, self.weather)[1];
+        if far > most.min(clear) || !self.sees(p, to) {
+            return None;
+        }
+        let ring = 200.0 / CELL;
+        let around: f64 = (0..8)
+            .map(|i| (f64::from(i) * std::f64::consts::FRAC_PI_4).sin_cos())
+            .map(|(s, c)| self.ground([to[0] + c * ring, to[1] + s * ring]) / 8.0)
+            .sum();
+        let rise = (self.ground(to) - around) / r.get("drift_goal_rise");
+        Some(((most - far) / (most - near)).clamp(0.0, 1.0) * rise.clamp(0.0, 1.0))
+    }
+
     /// Whether the ground is gentle for 100 m around.
     fn gentle(&self, p: At, limit: f64) -> bool {
         let r = 100.0 / CELL;
@@ -201,7 +236,7 @@ impl Scene<'_> {
         across.max(bump) < limit
     }
 
-    /// What makes a line hard to hold at a place, walking towards `dir`, without a landmark: the
+    /// What makes a line hard to hold at a place, walking towards `dir`: the
     /// share of the distance each cause adds.
     fn causes(
         &self,
@@ -218,6 +253,7 @@ impl Scene<'_> {
                 out.push((name.to_string(), v));
             }
         };
+        add("by eye", r.get("drift_eye"));
         add(&self.weather.id, self.weather.drift);
         let (sun, light) = self.light(k, hour);
         let (from, stars) = (r.get("night_from"), self.sky.rule("star_light"));
@@ -252,37 +288,44 @@ impl Scene<'_> {
         out
     }
 
-    /// How the walk slides at a place: nothing when something tells where one is, else the share
-    /// of the distance (at the skill of the walker) and its causes.
-    fn slides(
-        &self,
-        r: &crate::walk::Rules,
-        d: &Rules,
-        w: &Walk,
-        p: At,
-        hour: f64,
-    ) -> Option<(f64, Vec<(String, f64)>)> {
+    /// How the walk slides at a place; nothing on one's own line.
+    fn slides(&self, r: &crate::walk::Rules, d: &Rules, w: &Walk, p: At, hour: f64) -> Option<Now> {
         let own = w.own && {
             let near = r.get("drift_own_near") / CELL;
             (w.trail.iter()).any(|q| (q[0] - p[0]).hypot(q[1] - p[1]) <= near)
         };
-        if own || self.landmark(p, hour) {
+        if own {
             return None;
         }
         let causes = self.causes(r, d, p, w.dir, hour);
         let sum: f64 = causes.iter().map(|c| c.1).sum();
-        let left = match self.paths.at(self.cell(p)) {
-            0 => 1.0,
-            l => r.paths.levels[l - 1].drift,
-        };
+        let (mut cuts, mut known) = (Vec::new(), 0.0);
+        if let Some(k) = self.goal(r, p, w.goal, hour) {
+            known = k;
+            let left = r.get("drift_goal_plain") * (1.0 - k);
+            cuts.push(("goal in sight".to_string(), left));
+        }
+        if self.landmark(p, hour) {
+            cuts.push(("landmark in sight".to_string(), r.get("drift_landmark")));
+        }
+        if let l @ 1.. = self.paths.at(self.cell(p)) {
+            cuts.push(("path".to_string(), r.paths.levels[l - 1].drift));
+        }
+        let left: f64 = cuts.iter().map(|c| c.1).product();
         let skill = 1.0 - (1.0 - r.get("drift_skill")) * (w.skill / 100.0).clamp(0.0, 1.0);
-        Some((sum.min(r.get("drift_most")) * left * skill, causes))
+        Some(Now {
+            share: sum.min(r.get("drift_most")) * left * skill,
+            causes,
+            cuts,
+            known,
+        })
     }
 }
 
 /// The walk as `slides` needs it, in cells.
 struct Walk {
     dir: At,
+    goal: At,
     skill: f64,
     /// One's own line, and whether it is of use.
     trail: Vec<At>,
@@ -347,6 +390,7 @@ pub fn astray(
     };
     let w = Walk {
         dir,
+        goal: cells(ask.to[0]),
         skill: a.skill,
         trail: a.trail.iter().map(|&p| cells(p)).collect(),
         own: a.skill >= r.get("drift_own_skill"),
@@ -358,7 +402,7 @@ pub fn astray(
             let back = r.get("drift_back");
             (a.off.map(|v| -v / back), back.min(long))
         }
-        Some((share, _)) => {
+        Some(n) => {
             let luck = r.get("drift_luck");
             let side = if chance(a.began, u64::MAX) < 0.5 {
                 -1.0
@@ -367,8 +411,11 @@ pub fn astray(
             };
             let more =
                 1.0 - luck + 2.0 * luck * chance(a.began, (a.walked / EVERY).max(0.0) as u64);
-            let v = side * (share * more).min(r.get("drift_most")) / 1000.0;
-            ([-dir[1] * v, dir[0] * v], long)
+            let v = side * (n.share * more).min(r.get("drift_most")) / 1000.0;
+            // (the goal known: the feet head for it)
+            let back = n.known / long.max(1.0);
+            let per = [-dir[1] * v - a.off[0] * back, dir[0] * v - a.off[1] * back];
+            (per, long)
         }
     };
     let off = |m: f64| [0, 1].map(|c| a.off[c] + per[c] * m.min(span));
@@ -384,10 +431,10 @@ pub fn astray(
     let far = |m: f64| off(m)[0].hypot(off(m)[1]) * 1000.0;
     let notice = (0..=(span / 5.0) as usize)
         .map(|i| i as f64 * 5.0)
-        .find(|&m| now.is_some() && far(m) > most);
+        .find(|&m| now.as_ref().is_some_and(|n| n.known == 0.0) && far(m) > most);
     // how far nothing hinders
     let mut calm = 0.0;
-    if far(0.0) < 1.0 && now.as_ref().is_none_or(|n| n.0 == 0.0) {
+    if far(0.0) < 1.0 && now.as_ref().is_none_or(|n| n.share == 0.0) {
         for p in &way.points {
             if p.m < calm + EVERY {
                 continue;
@@ -399,21 +446,22 @@ pub fn astray(
                 cells([p.x, p.y]),
                 (hour + p.hours).rem_euclid(24.0),
             );
-            if n.is_some_and(|n| n.0 > 0.0) {
+            if n.is_some_and(|n| n.share > 0.0) {
                 break;
             }
             calm = p.m;
         }
     }
     let sure = now.is_none();
-    let (share, causes) = now.unwrap_or_default();
+    let now = now.unwrap_or_default();
     Ok((
         way,
         Slide {
             per,
             span,
-            share,
-            causes,
+            share: now.share,
+            causes: now.causes,
+            cuts: now.cuts,
             sure,
             notice,
             calm,
@@ -464,9 +512,18 @@ mod tests {
     }
 
     fn go(t: &Test, a: &Astray) -> (Way, Slide) {
+        go_from(t, a, [0.41 + a.off[0], 2.01 + a.off[1]])
+    }
+
+    fn go_from(t: &Test, a: &Astray, at: [f64; 2]) -> (Way, Slide) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let (r, d) = (rules(), Rules::load(&root).unwrap());
         let snow = vec![0.0; N * N];
+        // (woods 18 m high, which nobody sees through)
+        let wood = |v: f64| {
+            let tall = |p: &u8| if *p == 0 { 0.0 } else { v };
+            t.cv.v.iter().map(tall).collect::<Vec<f64>>()
+        };
         let s = Scene {
             cv: &t.cv,
             sky: &t.sky,
@@ -478,10 +535,9 @@ mod tests {
             day: 196.0,
             snow: &snow,
             paths: &t.paths,
-            screens: (vec![0.0; N * N], vec![0.0; N * N]),
+            screens: (wood(18.0), wood(1.0)),
             marks: t.marks.clone(),
         };
-        let at = [0.41 + a.off[0], 2.01 + a.off[1]];
         let ask = Ask {
             at,
             from: at,
@@ -498,18 +554,73 @@ mod tests {
     }
 
     #[test]
-    fn a_clear_day_on_ground_that_guides_holds_the_line() {
-        let (w, s) = go(&test(slope, "clear"), &walk(0.0));
-        assert_eq!((s.share, s.notice), (0.0, None));
-        assert!(s.calm > 2800.0, "{}", s.calm);
+    fn a_clear_day_still_drifts_a_little_even_with_a_landmark() {
+        let mut t = test(slope, "clear");
+        // (a wood at the goal hides it)
+        for j in 0..N {
+            for i in 150..N {
+                t.cv.v[j * N + i] = V_FOREST;
+            }
+        }
+        let alone = go(&t, &walk(0.0)).1;
+        assert!((alone.share - 0.04).abs() < 1e-9, "{:?}", alone.causes);
+        t.marks = vec![[100.0, 20.0]];
+        let (w, s) = go(&t, &walk(0.0));
+        assert!((s.share - 0.024).abs() < 1e-9 && !s.sure, "{:?}", s.cuts);
+        let end = w.points.last().unwrap();
+        let far = (end.x - 3.41).hypot(end.y - 2.01) * 1000.0;
+        assert!((30.0..110.0).contains(&far), "{far}");
+        // the average explorer drifts too
+        assert!((go(&t, &walk(50.0)).1.share - 0.015).abs() < 1e-9);
+    }
+
+    /// A flat plain with a round hill, 40 m high, at the goal.
+    fn hill(i: usize, j: usize) -> f64 {
+        let far = (i as f64 + 0.5 - 170.5).hypot(j as f64 + 0.5 - 100.5);
+        500.0 + (40.0 - 4.0 * far).max(0.0)
+    }
+
+    #[test]
+    fn a_near_goal_on_a_bare_hill_leaves_no_drift() {
+        // from 900 m away, off the line by 100 m: straight to the hill
+        let near = |t: &Test, off: f64| {
+            let a = Astray {
+                began: [2.51, 2.01, 196.0, 12.0],
+                off: [0.0, off],
+                long: 900.0,
+                ..walk(0.0)
+            };
+            go_from(t, &a, [2.51, 2.01 + off])
+        };
+        let mut t = test(hill, "clear");
+        let (w, s) = near(&t, 0.1);
+        assert!(s.share == 0.0 && s.notice.is_none() && !s.sure, "{s:?}");
         let end = w.points.last().unwrap();
         assert!((end.x - 3.41).hypot(end.y - 2.01) < 1e-6);
+        // a plain spot in the open is not known for the goal: half the drift, no way back
+        let flat = near(&test(|_, _| 500.0, "clear"), 0.1).1;
+        let open: f64 = flat.causes.iter().map(|c| c.1).sum();
+        assert!((flat.share - open / 2.0).abs() < 1e-9 && flat.share > 0.0);
+        // the fog or a wood hides the hill
+        t.weather = "fog";
+        assert!(near(&t, 0.0).1.share > 0.1);
+        t.weather = "clear";
+        t.cv.v.fill(V_FOREST);
+        assert!(near(&t, 0.0).1.share > 0.05);
+    }
+
+    #[test]
+    fn a_far_goal_on_a_hill_cuts_the_drift_by_its_distance() {
+        let t = test(hill, "clear");
+        let far = go(&t, &walk(0.0)).1;
+        let near = go_from(&t, &walk(0.0), [1.41, 2.01]).1;
+        assert!(near.share < far.share && near.share > 0.0);
     }
 
     #[test]
     fn the_causes_add_up_and_the_skill_cuts_them() {
         let mut t = test(slope, "fog");
-        assert!((go(&t, &walk(0.0)).1.share - 0.09).abs() < 1e-9);
+        assert!((go(&t, &walk(0.0)).1.share - 0.10).abs() < 1e-9);
         t.cv.v.fill(V_FOREST);
         let (w, s) = go(&t, &walk(0.0));
         assert!((s.share - 0.15).abs() < 1e-9, "{:?}", s.causes);
@@ -525,21 +636,18 @@ mod tests {
     }
 
     #[test]
-    fn a_landmark_in_sight_brings_back_to_the_line() {
-        let mut t = test(slope, "clear");
-        t.cv.v.fill(V_FOREST);
-        let lost = Astray {
-            off: [0.0, 0.2],
-            ..walk(0.0)
+    fn a_landmark_helps_only_while_it_shows() {
+        let helped = |t: &Test| {
+            let s = go(t, &walk(0.0)).1;
+            s.cuts.iter().any(|c| c.0 == "landmark in sight")
         };
-        assert!(go(&t, &lost).1.share > 0.0);
+        let mut t = test(slope, "clear");
+        assert!(!helped(&t));
         t.marks = vec![[180.0, 100.0]];
-        let (w, s) = go(&t, &lost);
-        assert!(s.sure && s.share == 0.0 && s.notice.is_none());
-        assert!((w.points.last().unwrap().y - 2.01).abs() < 1e-6);
+        assert!(helped(&t));
         // too far in the fog, or behind a ridge
         t.weather = "fog";
-        assert!(!go(&t, &lost).1.sure);
+        assert!(!helped(&t));
         let mut t = test(
             |i, _| {
                 if (140..144).contains(&i) {
@@ -551,7 +659,7 @@ mod tests {
             "clear",
         );
         t.marks = vec![[180.0, 100.0]];
-        assert!(!go(&t, &lost).1.sure);
+        assert!(!helped(&t));
     }
 
     #[test]

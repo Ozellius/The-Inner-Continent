@@ -17,4 +17,4 @@ River flow,"What this weather does to the flow of the rivers, times that of the 
 tree_heights.csv,"Usual heights of each grown tree in a forest, for how far one sees over it (user, 24 Dec, TRANSMISSION 538). The average of a stand is the middle of each species, weighed by its share. Values Proposed (Claude, 24 Dec)."
 From (m),"The lowest usual height of a grown tree, m."
 To (m),"The highest usual height, m."
-Drift,"How far this weather makes a walk slide off its line, as a share of the distance (fog, rain, storm, snowfall: decided, HK2a; values Proposed, Claude, 26 Dec, TRANSMISSION 563)."
+Drift,"How far this weather makes a walk slide off its line, as a share of the distance (fog, rain, storm, snowfall: decided, HK2a; values Proposed, Claude, 26 Dec, TRANSMISSION 564)."

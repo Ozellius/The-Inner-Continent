@@ -598,7 +598,7 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   await button("Really?");
   await pause(300);
   // getting lost: a beginner in the fog ends beside their point and nothing says so before; an
-  // expert ends far nearer; on a clear day in sight of a summit nobody drifts
+  // expert ends far nearer; on a clear day the beginner still drifts, far less
   const lost = async (skill: number, weather: string) => {
     await button("Back to the start");
     await js(`(() => { const e = document.querySelector('#hiking'); e.value = ${skill}; e.dispatchEvent(new Event('input')); document.querySelector('[data-weather=${weather}]').click(); })()`);
@@ -620,7 +620,7 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   check("a beginner loses the line in the fog", /off the point aimed for/.test(green.after) && green.off > 150, green.after);
   check("nothing warns before the walk", !/off|line|drift/i.test(green.before), green.before);
   check("an expert keeps far nearer to it", expert.off < green.off / 2, expert.after || "on the point");
-  check("on a clear day with a summit in sight nobody does", clear.off === 0, clear.after);
+  check("on a clear day they still drift, far less", clear.off > 0 && clear.off < green.off / 2, `${clear.after || "on the point"}, ${green.off} m in the fog`);
   console.log(bad ? `movement check: FAILED, ${bad}` : "movement check: all passed");
   return bad ? 1 : 0;
 }

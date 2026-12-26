@@ -241,7 +241,9 @@ export interface Slide {
   share: number;
   /** What for, and the share of the distance each adds, before the skill. */
   causes: [string, number][];
-  /** Something tells the explorer where they are. */
+  /** What cuts it, and the share of the drift each leaves. */
+  cuts: [string, number][];
+  /** The explorer knows where they are: on their own line. */
   sure: boolean;
   /** Metres from here where they notice they are off. */
   notice: number | null;

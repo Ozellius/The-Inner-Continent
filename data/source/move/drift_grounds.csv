@@ -1,7 +1,7 @@
 ID,Name,Drift,Gentle only,Grounds,Plants
-jungle,dense forest,0.08,FALSE,,rainforest; swampforest; mangrove
-forest,forest,0.06,FALSE,,forest; krummholz
-scrub,scrub,0.05,FALSE,,scrub; reeds
+jungle,dense forest,0.07,FALSE,,rainforest; swampforest; mangrove
+forest,forest,0.05,FALSE,,forest; krummholz
+scrub,scrub,0.04,FALSE,,scrub; reeds
 open,open plain,0.03,TRUE,,steppe; tundra
 dunes,sand,0.06,FALSE,sand,
 snow,snow and ice,0.05,TRUE,snow; ice,

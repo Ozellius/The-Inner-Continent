@@ -2,21 +2,21 @@
  {
   "id": "jungle",
   "name": "dense forest",
-  "drift": 0.08,
+  "drift": 0.07,
   "gentle_only": false,
   "plants": "rainforest; swampforest; mangrove"
  },
  {
   "id": "forest",
   "name": "forest",
-  "drift": 0.06,
+  "drift": 0.05,
   "gentle_only": false,
   "plants": "forest; krummholz"
  },
  {
   "id": "scrub",
   "name": "scrub",
-  "drift": 0.05,
+  "drift": 0.04,
   "gentle_only": false,
   "plants": "scrub; reeds"
  },

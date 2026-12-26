@@ -260,6 +260,36 @@
   "meaning": "What is left of the drift at Hiking 100 (decided)."
  },
  {
+  "id": "drift_eye",
+  "value": 0.04,
+  "meaning": "Share of the distance anyone slides off by eye alone, even on a clear day (that there is always some: decided)."
+ },
+ {
+  "id": "drift_landmark",
+  "value": 0.6,
+  "meaning": "What is left of the drift with a landmark in sight (a summit, the sea)."
+ },
+ {
+  "id": "drift_goal_plain",
+  "value": 0.5,
+  "meaning": "What is left with the goal itself in sight, when it looks like the ground around it."
+ },
+ {
+  "id": "drift_goal_rise",
+  "value": 15,
+  "meaning": "A goal so much higher than the ground 200 m around it stands out: near, it leaves no drift, m."
+ },
+ {
+  "id": "drift_goal_near",
+  "value": 1000,
+  "meaning": "Up to here a goal that stands out leaves no drift, m."
+ },
+ {
+  "id": "drift_goal_far",
+  "value": 3000,
+  "meaning": "From here on the goal does not help; in between, the nearer the more, m."
+ },
+ {
   "id": "drift_dark",
   "value": 0.12,
   "meaning": "Share of the distance added in the dark: from nothing at dusk (night_from) to all of it under the stars."
@@ -282,7 +312,7 @@
  {
   "id": "drift_gentle",
   "value": 0.03,
-  "meaning": "Share added on broad gentle ground without a landmark."
+  "meaning": "Share added on broad gentle ground."
  },
  {
   "id": "drift_gentle_slope",
@@ -292,7 +322,7 @@
  {
   "id": "drift_back",
   "value": 300,
-  "meaning": "With a landmark in sight the walk comes back to its line over this distance, m."
+  "meaning": "On one's own line the walk comes back to it over this distance, m."
  },
  {
   "id": "drift_luck",
