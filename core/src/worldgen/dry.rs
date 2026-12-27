@@ -248,12 +248,15 @@ pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     if dry <= 0.0 {
         return 0.0;
     }
-    let rock = allow(Feature::Canyon, &g.geo.at(x, y));
     let base = cubic(&g.e, n, fx, fy);
     let rel = cubic(&g.relief, n, fx, fy);
     // hilly, broken plateau ground only, never flat country or a dune field (user, 6 Dec: no
     // canyons on flat ground by the sea among dunes)
     let hilly = smoothc(0.12, 0.3, rel);
+    let raised = smoothc(0.8, 1.4, base + 0.3 * rel);
+    if hilly <= 0.0 || raised <= 0.0 {
+        return 0.0;
+    }
     // (a sand supply alone does not stop canyons on a rugged plateau, where no dune lies: the
     // dunes keep to gentle ground; 13 Dec, Desert G2 had canyon country with no canyon)
     let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0).max(smoothc(0.18, 0.3, rel));
@@ -261,14 +264,11 @@ pub fn canyon_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     // shatters walls back into talus slopes and the ice scoured the plateaus; canyon walls
     // stand where the climate is mild and the ground was never under ice
     let geo = g.geo.at(x, y);
+    let rock = allow(Feature::Canyon, &geo);
     let mild = smoothc(-1.0, 5.0, cubic(&g.t, n, fx, fy)) * (1.0 - smoothc(0.2, 0.6, geo.till));
     // never where the landscape unit contradicts it (TRANSMISSION 345)
-    dry * rock
-        * hilly
-        * sand
-        * mild
-        * smoothc(0.8, 1.4, base + 0.3 * rel)
-        * g.units.share_soft(super::units::CANYON_IN, x, y)
+    let k = dry * rock * hilly * sand * mild * raised;
+    g.units.times_soft(k, super::units::CANYON_IN, x, y)
 }
 
 /// Badland strength at (x, y) (Atlas badK, ~3198: soft rock × dry × some relief; the full
@@ -285,28 +285,33 @@ pub fn badland_k(d: &Dry, g: &Global, x: f64, y: f64) -> f64 {
     if dry <= 0.0 {
         return 0.0;
     }
+    let rel = 1000.0 * cubic(&g.relief, n, x / gk - 0.5, y / gk - 0.5);
+    let broken = smoothc(40.0, 200.0, rel);
+    // none in frost country (TRANSMISSION 346, as canyons): frost and soil creep smear the
+    // gullies; the warmth at the ground's real height
+    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
+    let t = cubic(&g.t, n, fx, fy) - 6.5 * (cubic(&g.e, n, fx, fy) - cubic(&g.t_at, n, fx, fy));
+    let mild = smoothc(-2.0, 3.0, t);
+    if broken <= 0.0 || mild <= 0.0 {
+        return 0.0;
+    }
     let soft = allow(Feature::Badlands, &g.geo.at(x, y));
     if soft <= 0.0 {
         return 0.0;
     }
-    let rel = 1000.0 * cubic(&g.relief, n, x / gk - 0.5, y / gk - 0.5);
     // (the dune field's edge can run straight for kilometres: the badlands meet it in lobes,
     // E11 review)
     let lobe = 0.25 * (fbm(x / 1.5, y / 1.5, d.sd + 1491.0, 2) - 0.5)
         + 0.1 * (fbm(x / 0.3, y / 0.3, d.sd + 1492.0, 2) - 0.5);
     let sand = smoothc(0.2, 0.1, d.fields(g, x, y).0 + lobe);
+    if sand <= 0.0 {
+        return 0.0;
+    }
     let cany = 1.0 - smoothc(0.15, 0.3, canyon_k(d, g, x, y));
-    // none in frost country (TRANSMISSION 346, as canyons): frost and soil creep smear the
-    // gullies; the warmth at the ground's real height
-    let (fx, fy) = (x / gk - 0.5, y / gk - 0.5);
-    let t = cubic(&g.t, n, fx, fy) - 6.5 * (cubic(&g.e, n, fx, fy) - cubic(&g.t_at, n, fx, fy));
-    let cany = cany * smoothc(-2.0, 3.0, t);
+    let cany = cany * mild;
     // never where the landscape unit contradicts it (TRANSMISSION 345)
-    soft * dry
-        * smoothc(40.0, 200.0, rel)
-        * sand
-        * cany
-        * g.units.share_soft(super::units::BADLAND_IN, x, y)
+    let k = soft * dry * broken * sand * cany;
+    g.units.times_soft(k, super::units::BADLAND_IN, x, y)
         // the piedmont under a hard front stays smooth: the badlands start further down (A10)
         * (1.0 - 0.95 * g.fronts.read(&g.fronts.foot, g, x, y)).max(0.0)
 }
@@ -382,8 +387,10 @@ pub fn mesa(d: &Dry, g: &Global, x: f64, y: f64, e: f64, slope: f64) -> Mesa {
     // (wide soft badland country keeps them all: every hard bed shows as a step down its
     // slopes; user, 17 Dec, liked better than a smooth plain between rare tables. Never near
     // other rocks, canyons or a hard front, which have their own forms)
-    let steps = cubic(&d.steps, g.n, x / gk - 0.5, y / gk - 0.5).clamp(0.0, 1.0)
-        * g.units.share(super::units::BADLAND, x, y);
+    let mut steps = cubic(&d.steps, g.n, x / gk - 0.5, y / gk - 0.5).clamp(0.0, 1.0);
+    if steps > 0.0 {
+        steps *= g.units.share(super::units::BADLAND, x, y);
+    }
     let high = smoothc(0.0, 0.015, at(x, y) - ring).max(steps);
     // sand buries the beds on gentle ground (user, 22 Dec: straight lines carved in the sand):
     // their hidden steps there shed the dunes, and each left a bare groove along the contours

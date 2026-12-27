@@ -23,6 +23,7 @@
 //! are rounded (the 20 m texture's bumps flattened on the upper part of the relief, as the Atlas
 //! pulls its surface towards a blurred copy there), and bare rock needs a steeper face.
 
+use super::detail::par_chunks;
 use super::global::{Global, cubic};
 use super::js::smoothc;
 use super::landforms::Landforms;
@@ -69,25 +70,21 @@ pub fn flat_beds(t: f64, massif: f64) -> f64 {
 /// Separable running min or max over `r` cells each side.
 pub(super) fn sweep(v: &[f32], n: usize, r: usize, f: fn(f32, f32) -> f32) -> Vec<f32> {
     let mut a = vec![0f32; n * n];
-    for j in 0..n {
-        for i in 0..n {
-            let mut m = v[j * n + i];
-            for q in i.saturating_sub(r)..=(i + r).min(n - 1) {
-                m = f(m, v[j * n + q]);
-            }
-            a[j * n + i] = m;
+    par_chunks(&mut a, n, |j, o| {
+        let row = &v[j * n..(j + 1) * n];
+        for (i, o) in o.iter_mut().enumerate() {
+            let around = &row[i.saturating_sub(r)..(i + r + 1).min(n)];
+            *o = around.iter().fold(row[i], |m, &q| f(m, q));
         }
-    }
-    let mut b = vec![0f32; n * n];
-    for j in 0..n {
-        for i in 0..n {
-            let mut m = a[j * n + i];
-            for q in j.saturating_sub(r)..=(j + r).min(n - 1) {
-                m = f(m, a[q * n + i]);
+    });
+    let mut b = a.clone();
+    par_chunks(&mut b, n, |j, o| {
+        for q in j.saturating_sub(r)..=(j + r).min(n - 1) {
+            for (m, &v) in o.iter_mut().zip(&a[q * n..(q + 1) * n]) {
+                *m = f(*m, v);
             }
-            b[j * n + i] = m;
         }
-    }
+    });
     b
 }
 
@@ -271,10 +268,12 @@ pub fn build(
     // distance (cells) to a channel of ANTECEDENT km² or more, up to 7
     let (near_river, level): (Vec<f64>, Vec<f64>) = {
         let fz = super::world::priority_flood(e, sea, n);
-        let mut order: Vec<usize> = (0..nn).filter(|&k| sea[k] == 0).collect();
-        order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
         let mut area = vec![gk * gk; nn];
-        for &k in &order {
+        for k in v2::downwards(&fz) {
+            let k = k as usize;
+            if sea[k] != 0 {
+                continue;
+            }
             let (i, j) = ((k % n) as i64, (k / n) as i64);
             let (mut best, mut drop) = (usize::MAX, 0.0f64);
             for dj in -1i64..=1 {

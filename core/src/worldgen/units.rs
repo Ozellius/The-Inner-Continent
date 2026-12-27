@@ -97,14 +97,19 @@ impl Units {
             .cell(x, y)
             .and_then(|k| self.flat.get(k))
             .map_or(0.0, |&f| f64::from(f));
-        (
-            x + 0.24 * (fbm(x / 0.35, y / 0.35, self.sd + 2101.0, 3) - 0.5)
+        let (mut wx, mut wy) = (
+            x + 0.24 * (fbm(x / 0.35, y / 0.35, self.sd + 2101.0, 3) - 0.5),
+            y + 0.24 * (fbm(x / 0.35, y / 0.35, self.sd + 2102.0, 3) - 0.5),
+        );
+        if wide > 0.0 {
+            wx = wx
                 + wide * 1.4 * (fbm(x / 2.5, y / 2.5, self.sd + 2103.0, 3) - 0.5)
-                + wide * 6.0 * (fbm(x / 6.0, y / 6.0, self.sd + 2105.0, 2) - 0.5),
-            y + 0.24 * (fbm(x / 0.35, y / 0.35, self.sd + 2102.0, 3) - 0.5)
+                + wide * 6.0 * (fbm(x / 6.0, y / 6.0, self.sd + 2105.0, 2) - 0.5);
+            wy = wy
                 + wide * 1.4 * (fbm(x / 2.5, y / 2.5, self.sd + 2104.0, 3) - 0.5)
-                + wide * 6.0 * (fbm(x / 6.0, y / 6.0, self.sd + 2106.0, 2) - 0.5),
-        )
+                + wide * 6.0 * (fbm(x / 6.0, y / 6.0, self.sd + 2106.0, 2) - 0.5);
+        }
+        (wx, wy)
     }
 
     /// How far (x, y) lies in a region of style `kind`, 0 to 1: the style's share of the four
@@ -160,6 +165,18 @@ impl Units {
     /// landform thins out over a few hundred metres at a border (scattered outliers) rather
     /// than along the border line. With no units, 1 everywhere.
     pub fn share_soft(&self, mask: u16, x: f64, y: f64) -> f64 {
+        self.disc(mask, x, y)
+    }
+
+    /// `k` (0 or more) times `share_soft`, which reads some thirty noises: not where `k` is 0.
+    pub fn times_soft(&self, k: f64, mask: u16, x: f64, y: f64) -> f64 {
+        if k == 0.0 {
+            return 0.0;
+        }
+        k * self.disc(mask, x, y)
+    }
+
+    fn disc(&self, mask: u16, x: f64, y: f64) -> f64 {
         if self.n == 0 {
             return 1.0;
         }

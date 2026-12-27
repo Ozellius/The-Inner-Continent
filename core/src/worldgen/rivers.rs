@@ -14,7 +14,7 @@
 //!    rises downstream, and smoothing keeps it so (points are averages of their neighbours).
 
 use super::global::{Global, channel_width};
-use super::js::{atan2, cos, hypot, sin, smoothc};
+use super::js::{atan2, cos, farther, hypot, sin, smoothc};
 use super::noise::{fbm, h2};
 use super::world::priority_flood;
 
@@ -950,7 +950,11 @@ fn room_at(net: &Network, own: &[usize], joins: &[(f64, f64)], at: &RPoint) -> f
             // Proposed; two of a size take 40% each, as before)
             let wo = p.w + (q.w - p.w) * t;
             let share = 0.8 * at.w.max(1.0) / (at.w.max(1.0) + wo.max(1.0));
-            best = best.min(share * hypot(x - (p.x + dx * t), y - (p.y + dy * t)));
+            let to = (x - (p.x + dx * t), y - (p.y + dy * t));
+            if farther(to, best / share) {
+                continue;
+            }
+            best = best.min(share * hypot(to.0, to.1));
         }
     }
     best
@@ -984,42 +988,69 @@ fn index_of(reaches: &[Reach], nt: usize) -> Vec<Vec<u32>> {
 /// Places where two different reaches cross (anywhere but at a shared end): water cannot do
 /// that, so this must be empty. Returns (reach a, reach b, x, y).
 pub fn crossings(net: &Network) -> Vec<(usize, usize, f64, f64)> {
-    let mut out = Vec::new();
     let near_end = |r: &Reach, x: f64, y: f64| {
         let (a, b) = (r.pts[0], r.pts[r.pts.len() - 1]);
         hypot(a.x - x, a.y - y) < 1e-6 || hypot(b.x - x, b.y - y) < 1e-6
     };
-    let mut seen = std::collections::BTreeSet::new();
+    // the pairs of reaches that share a tile, each once
+    let mut pairs = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for list in &net.index {
         for (ia, &ra) in list.iter().enumerate() {
             for &rb in &list[ia + 1..] {
                 let (ra, rb) = (ra.min(rb) as usize, ra.max(rb) as usize);
-                if ra == rb || !seen.insert((ra, rb)) {
-                    continue;
-                }
-                let (a, b) = (&net.reaches[ra], &net.reaches[rb]);
-                for s in a.pts.windows(2) {
-                    for t in b.pts.windows(2) {
-                        let (p, r) = ((s[0].x, s[0].y), (s[1].x - s[0].x, s[1].y - s[0].y));
-                        let (q, u) = ((t[0].x, t[0].y), (t[1].x - t[0].x, t[1].y - t[0].y));
-                        let den = r.0 * u.1 - r.1 * u.0;
-                        if den.abs() < 1e-15 {
-                            continue;
-                        }
-                        let tt = ((q.0 - p.0) * u.1 - (q.1 - p.1) * u.0) / den;
-                        let uu = ((q.0 - p.0) * r.1 - (q.1 - p.1) * r.0) / den;
-                        if (0.0..=1.0).contains(&tt) && (0.0..=1.0).contains(&uu) {
-                            let (x, y) = (p.0 + r.0 * tt, p.1 + r.1 * tt);
-                            if !(near_end(a, x, y) && near_end(b, x, y)) {
-                                out.push((ra, rb, x, y));
-                            }
-                        }
-                    }
+                if ra != rb && seen.insert((ra, rb)) {
+                    pairs.push((ra, rb));
                 }
             }
         }
     }
-    out
+    // a line's box (west, north, east, south), 50 m wider: two lines whose boxes are apart do
+    // not cross
+    let around = |pts: &[RPoint]| {
+        let far = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        let b = pts.iter().fold(far, |b, p| {
+            [b[0].min(p.x), b[1].min(p.y), b[2].max(p.x), b[3].max(p.y)]
+        });
+        [b[0] - 0.05, b[1] - 0.05, b[2] + 0.05, b[3] + 0.05]
+    };
+    let apart =
+        |a: &[f64; 4], b: &[f64; 4]| a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3];
+    let boxes: Vec<[f64; 4]> = super::detail::par_map(&net.reaches, |r| around(&r.pts));
+    let found = super::detail::par_map(&pairs, |&(ra, rb)| {
+        let mut out = Vec::new();
+        if apart(&boxes[ra], &boxes[rb]) {
+            return out;
+        }
+        let (a, b) = (&net.reaches[ra], &net.reaches[rb]);
+        for s in a.pts.windows(2) {
+            let sb = around(s);
+            if apart(&sb, &boxes[rb]) {
+                continue;
+            }
+            for t in b.pts.windows(2) {
+                if apart(&sb, &around(t)) {
+                    continue;
+                }
+                let (p, r) = ((s[0].x, s[0].y), (s[1].x - s[0].x, s[1].y - s[0].y));
+                let (q, u) = ((t[0].x, t[0].y), (t[1].x - t[0].x, t[1].y - t[0].y));
+                let den = r.0 * u.1 - r.1 * u.0;
+                if den.abs() < 1e-15 {
+                    continue;
+                }
+                let tt = ((q.0 - p.0) * u.1 - (q.1 - p.1) * u.0) / den;
+                let uu = ((q.0 - p.0) * r.1 - (q.1 - p.1) * r.0) / den;
+                if (0.0..=1.0).contains(&tt) && (0.0..=1.0).contains(&uu) {
+                    let (x, y) = (p.0 + r.0 * tt, p.1 + r.1 * tt);
+                    if !(near_end(a, x, y) && near_end(b, x, y)) {
+                        out.push((ra, rb, x, y));
+                    }
+                }
+            }
+        }
+        out
+    });
+    found.concat()
 }
 
 #[cfg(test)]
@@ -1027,6 +1058,62 @@ mod tests {
     use super::*;
     use crate::worldgen::global::{self, Fabric};
     use crate::worldgen::{biomes, world};
+
+    #[test]
+    fn every_crossing_is_found() {
+        // wandering lines all over 3 km, looked at stretch against stretch
+        let mut s = super::super::js::Stream::new(31.0);
+        let lines: Vec<Vec<RPoint>> = (0..60)
+            .map(|_| {
+                let (mut x, mut y) = (3.0 * s.next(), 3.0 * s.next());
+                let (dx, dy) = (0.03 * (s.next() - 0.5), 0.03 * (s.next() - 0.5));
+                let pt = |_| {
+                    x = (x + dx + 0.02 * (s.next() - 0.5)).clamp(0.0, 3.0);
+                    y = (y + dy + 0.02 * (s.next() - 0.5)).clamp(0.0, 3.0);
+                    let (z, w, f) = (0.0, 3.0, 1.0);
+                    RPoint { x, y, z, w, f }
+                };
+                (0..80).map(pt).collect()
+            })
+            .collect();
+        let nt = 3;
+        let empty = Network {
+            reaches: Vec::new(),
+            nt,
+            index: vec![Vec::new(); nt * nt],
+            trunk: Vec::new(),
+        };
+        let net = empty.with_routed(&lines);
+        let mut plain = std::collections::BTreeSet::new();
+        for (a, la) in lines.iter().enumerate() {
+            for (b, lb) in lines.iter().enumerate().skip(a + 1) {
+                for s in la.windows(2) {
+                    for t in lb.windows(2) {
+                        // (each line's ends on either side of the other)
+                        let side = |p: &RPoint, q: &RPoint, o: &RPoint| {
+                            (q.x - p.x) * (o.y - p.y) - (q.y - p.y) * (o.x - p.x)
+                        };
+                        let cut = |s: &[RPoint], t: &[RPoint]| {
+                            side(&s[0], &s[1], &t[0]) * side(&s[0], &s[1], &t[1]) < 0.0
+                        };
+                        if cut(s, t) && cut(t, s) {
+                            plain.insert((a, b));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(plain.len() > 50, "only {} crossings to find", plain.len());
+        let found = crossings(&net);
+        let pairs: std::collections::BTreeSet<_> = found.iter().map(|c| (c.0, c.1)).collect();
+        // (a line pressed on the border may touch another without crossing it)
+        assert!(
+            plain.is_subset(&pairs),
+            "missed: {:?}",
+            plain.difference(&pairs)
+        );
+        assert!(pairs.len() < plain.len() + 40, "{} pairs", pairs.len());
+    }
 
     #[test]
     fn rivers_never_cross() {

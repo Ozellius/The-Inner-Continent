@@ -26,6 +26,7 @@ use super::global::{Global, cubic};
 use super::js::smoothc;
 use super::landforms::Landforms;
 use super::noise::{fbm, h2};
+use super::sweep::{blur5, box_mean};
 use super::tile::{CELL_KM, CellOut, DRY, RIVER, STREAM};
 
 /// The full build runs where the strength is over this (Atlas: 0.12).
@@ -50,49 +51,6 @@ pub const PINNACLE: u8 = 7;
 pub struct Out {
     pub zone: Vec<bool>,
     pub rills: Vec<Vec<(f64, f64)>>,
-}
-
-/// Atlas blurF: passes of a 5-point kernel (centre 4, sides 1, over 8), edges kept.
-fn blur5(v: &[f64], nx: usize, ny: usize, passes: usize) -> Vec<f64> {
-    let mut a = v.to_vec();
-    for _ in 0..passes {
-        a = par_fill(a.len(), |k| {
-            let (i, j) = (k % nx, k / nx);
-            if i == 0 || j == 0 || i == nx - 1 || j == ny - 1 {
-                return a[k];
-            }
-            (a[k] * 4.0 + a[k - 1] + a[k + 1] + a[k - nx] + a[k + nx]) / 8.0
-        });
-    }
-    a
-}
-
-/// A box mean of radius r cells, by running sums.
-fn box_mean(v: &[f64], nx: usize, ny: usize, r: usize) -> Vec<f64> {
-    let mut t = vec![0.0; v.len()];
-    for j in 0..ny {
-        let row = &v[j * nx..(j + 1) * nx];
-        let mut pre = vec![0.0; nx + 1];
-        for i in 0..nx {
-            pre[i + 1] = pre[i] + row[i];
-        }
-        for i in 0..nx {
-            let (a, b) = (i.saturating_sub(r), (i + r).min(nx - 1));
-            t[j * nx + i] = (pre[b + 1] - pre[a]) / (b - a + 1) as f64;
-        }
-    }
-    let mut o = vec![0.0; v.len()];
-    let mut pre = vec![0.0; ny + 1];
-    for i in 0..nx {
-        for j in 0..ny {
-            pre[j + 1] = pre[j] + t[j * nx + i];
-        }
-        for j in 0..ny {
-            let (a, b) = (j.saturating_sub(r), (j + r).min(ny - 1));
-            o[j * nx + i] = (pre[b + 1] - pre[a]) / (b - a + 1) as f64;
-        }
-    }
-    o
 }
 
 /// Slope (m per m) at cell k: central differences, one-sided at the edges.

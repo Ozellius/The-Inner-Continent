@@ -26,6 +26,7 @@ use super::climate;
 use super::global::{Global, cubic};
 use super::js::{atan2, cos, hypot, sin, smoothc};
 use super::landforms::stream_distance;
+use super::near::{Near, Reaching};
 use super::noise::{fbm, h2, rid};
 use super::rivers::{self, Network, RPoint};
 use super::world::priority_flood;
@@ -198,6 +199,9 @@ pub struct Cold {
     oindex: Vec<Vec<u32>>,
     cindex: Vec<Vec<u32>>,
     bindex: Vec<Vec<u32>>,
+    /// The stretches of glacier near each place, kept in memory only.
+    #[serde(skip)]
+    near: Near,
 }
 
 /// What the cold features give one cell.
@@ -267,6 +271,11 @@ const NEAR_ICE: f64 = 0.42;
 /// How much faster today's ice melts outside the last cold age's glaciers (world sheet `ice`),
 /// °C: today's glaciers stay inside the old ones.
 const OUTSIDE_OLD: f64 = 3.0;
+
+/// How far a stretch of glacier from point `a` on is looked at, km from its line.
+fn stretch_out(a: &IPoint) -> f64 {
+    a.wt.max(reach(a) + NEAR_ICE).max(a.ow) + 0.02
+}
 
 /// A 100 m field at a point, cubic (equal to the cell's value at its centre, smooth between:
 /// no straight edges along the grid where a threshold is read at 20 m).
@@ -438,6 +447,7 @@ impl Cold {
             oindex: vec![Vec::new(); nt * nt],
             cindex: vec![Vec::new(); nt * nt],
             bindex: vec![Vec::new(); nt * nt],
+            near: Near::default(),
         }
     }
 
@@ -445,6 +455,21 @@ impl Cold {
         let ti = (x.max(0.0) as usize).min(self.nt - 1);
         let tj = (y.max(0.0) as usize).min(self.nt - 1);
         tj * self.nt + ti
+    }
+
+    /// The stretches of glacier of a tile, each with the box it reaches (`Near::at`).
+    fn stretches(&self, t: usize) -> Vec<Reaching> {
+        let mut all = Vec::new();
+        for &li in &self.lindex[t] {
+            for (s, ab) in self.lines[li as usize].pts.windows(2).enumerate() {
+                let (a, b) = (&ab[0], &ab[1]);
+                let ext = stretch_out(a);
+                let from = [a.x.min(b.x) - ext, a.y.min(b.y) - ext];
+                let to = [a.x.max(b.x) + ext, a.y.max(b.y) + ext];
+                all.push(([from[0], from[1], to[0], to[1]], [li, s as u32]));
+            }
+        }
+        all
     }
 
     /// The snow line's lead at a point: positive where snow outlasts the summer (°C).
@@ -2058,96 +2083,102 @@ pub fn at(
     // (inward only: past its reach the ice would spread over the lakes before its snout; a
     // fine, fractal fray, rock and ice fingers interlocking over 20 to 100 m, user 13 Dec with
     // a topo map of an Alpine glacier, Proposed)
-    let edge = (1.1
-        + 0.3 * (fbm(x / 0.1, y / 0.1, c.sd + 2905.0, 3) - 0.5)
-        + 0.25 * (fbm(x / 0.03, y / 0.03, c.sd + 2906.0, 2) - 0.5))
-        .min(1.0);
+    // (read at the first tongue within reach: most cells have none)
+    let mut edge: Option<f64> = None;
+    let mut fray = || {
+        *edge.get_or_insert_with(|| {
+            (1.1 + 0.3 * (fbm(x / 0.1, y / 0.1, c.sd + 2905.0, 3) - 0.5)
+                + 0.25 * (fbm(x / 0.03, y / 0.03, c.sd + 2906.0, 2) - 0.5))
+                .min(1.0)
+        })
+    };
+    let mut broad: Option<f64> = None;
+    let mut bays = || {
+        *broad.get_or_insert_with(|| smoothc(0.35, 0.7, fbm(x / 0.7, y / 0.7, c.sd + 3574.0, 3)))
+    };
     // the nearest tongue point for the moraines: (point, distance, side, line)
     let mut near: Option<(IPoint, f64, f64, usize)> = None;
     // (the old ice's valleys are in the 100 m ground: glacial.rs)
-    for &li in &c.lindex[t] {
+    for [li, s] in c.near.at(c.nt, (x, y), |t| c.stretches(t)) {
         let p = &c.lines[li as usize].pts;
-        for s in 0..p.len() - 1 {
-            let (a, b) = (p[s], p[s + 1]);
-            let ext = a.wt.max(reach(&a) + NEAR_ICE).max(a.ow) + 0.02;
-            if x < a.x.min(b.x) - ext
-                || x > a.x.max(b.x) + ext
-                || y < a.y.min(b.y) - ext
-                || y > a.y.max(b.y) + ext
-            {
-                continue;
+        let (a, b) = (&p[s as usize], &p[s as usize + 1]);
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let l2 = dx * dx + dy * dy;
+        let tt = if l2 > 0.0 {
+            (((x - a.x) * dx + (y - a.y) * dy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let d = hypot(x - a.x - dx * tt, y - a.y - dy * tt);
+        let lerp = |u: f64, v: f64| u + (v - u) * tt;
+        let z = lerp(a.z, b.z);
+        let ow = lerp(a.ow, b.ow);
+        if ow > 0.0 && d < ow {
+            o.outwash = true;
+        }
+        if a.th <= 0.0 || b.th <= 0.0 {
+            continue;
+        }
+        let th = lerp(a.th, b.th);
+        let sf = lerp(a.s, b.s);
+        // (a ragged edge, user 13 Dec: the reach across the flow wavers by about a third, in
+        // lobes of 60 to 250 m, Proposed)
+        // (on open ground the edge also swings broadly, by up to 40 % of the reach in bays
+        // of 300 m to 1.5 km, so a tongue spread over a plain and the banks beside it are
+        // not drawn straight along its line; user, 20 Dec: "borders a bit geometrical")
+        let whole = lerp(reach(a), reach(b));
+        if d >= whole + NEAR_ICE {
+            continue;
+        }
+        let open = smoothc(0.4, 0.9, lerp(a.op, b.op));
+        let swing = if open > 0.0 {
+            1.0 - 0.4 * open * bays()
+        } else {
+            1.0
+        };
+        let rr = whole * fray() * swing;
+        if d < rr {
+            let u = d / rr;
+            // the bigger glacier rules where two meet
+            let w = ((1.0 - u * u).powi(2) + 0.02) * (th + 0.005);
+            // across: nearly flat where the snow builds it, convex where it melts (the
+            // tongue stands above its edges; Atlas "slightly convex", stronger below the
+            // snow line)
+            sw += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
+            ww += w;
+            sdeb += w * covered(a, c.sd);
+            let part =
+                smoothc(0.4, 0.8, lerp(a.de, b.de).min(9.0)) * smoothc(0.5, 3.0, lerp(a.ft, b.ft));
+            big = big.max(part);
+            let w = w * part / (d * d + 0.015).powi(2);
+            so += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
+            wo += w;
+            if u < un {
+                un = u;
+                rn = rr;
+                serac = if g.version >= 8 {
+                    // (an icefall begins, ends and thins to its sides raggedly, never on a
+                    // straight cut across the ice)
+                    let k = lerp(f64::from(a.serac_k), f64::from(b.serac_k));
+                    k > 0.0
+                        && k - 1.4 * (u - 0.35).max(0.0)
+                            + 1.1 * (fbm(x / 0.14, y / 0.14, c.sd + 3807.0, 3) - 0.5)
+                            + 0.7 * (fbm(x / 0.04, y / 0.04, c.sd + 3808.0, 2) - 0.5)
+                            > 0.5
+                } else {
+                    (a.serac || b.serac) && u < 0.6
+                };
             }
-            let (dx, dy) = (b.x - a.x, b.y - a.y);
-            let l2 = dx * dx + dy * dy;
-            let tt = if l2 > 0.0 {
-                (((x - a.x) * dx + (y - a.y) * dy) / l2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let d = hypot(x - a.x - dx * tt, y - a.y - dy * tt);
-            let lerp = |u: f64, v: f64| u + (v - u) * tt;
-            let z = lerp(a.z, b.z);
-            let ow = lerp(a.ow, b.ow);
-            if ow > 0.0 && d < ow {
-                o.outwash = true;
-            }
-            if a.th <= 0.0 || b.th <= 0.0 {
-                continue;
-            }
-            let th = lerp(a.th, b.th);
-            let sf = lerp(a.s, b.s);
-            // (a ragged edge, user 13 Dec: the reach across the flow wavers by about a third, in
-            // lobes of 60 to 250 m, Proposed)
-            // (on open ground the edge also swings broadly, by up to 40 % of the reach in bays
-            // of 300 m to 1.5 km, so a tongue spread over a plain and the banks beside it are
-            // not drawn straight along its line; user, 20 Dec: "borders a bit geometrical")
-            let open = smoothc(0.4, 0.9, lerp(a.op, b.op));
-            let swing =
-                1.0 - 0.4 * open * smoothc(0.35, 0.7, fbm(x / 0.7, y / 0.7, c.sd + 3574.0, 3));
-            let rr = lerp(reach(&a), reach(&b)) * edge * swing;
-            if d < rr {
-                let u = d / rr;
-                // the bigger glacier rules where two meet
-                let w = ((1.0 - u * u).powi(2) + 0.02) * (th + 0.005);
-                // across: nearly flat where the snow builds it, convex where it melts (the
-                // tongue stands above its edges; Atlas "slightly convex", stronger below the
-                // snow line)
-                sw += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
-                ww += w;
-                sdeb += w * covered(&a, c.sd);
-                let part = smoothc(0.4, 0.8, lerp(a.de, b.de).min(9.0))
-                    * smoothc(0.5, 3.0, lerp(a.ft, b.ft));
-                big = big.max(part);
-                let w = w * part / (d * d + 0.015).powi(2);
-                so += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
-                wo += w;
-                if u < un {
-                    un = u;
-                    rn = rr;
-                    serac = if g.version >= 8 {
-                        // (an icefall begins, ends and thins to its sides raggedly, never on a
-                        // straight cut across the ice)
-                        let k = lerp(f64::from(a.serac_k), f64::from(b.serac_k));
-                        k > 0.0
-                            && k - 1.4 * (u - 0.35).max(0.0)
-                                + 1.1 * (fbm(x / 0.14, y / 0.14, c.sd + 3807.0, 3) - 0.5)
-                                + 0.7 * (fbm(x / 0.04, y / 0.04, c.sd + 3808.0, 2) - 0.5)
-                                > 0.5
-                    } else {
-                        (a.serac || b.serac) && u < 0.6
-                    };
-                }
-            }
-            if d < rr + NEAR_ICE && near.is_none_or(|n| d < n.1) {
-                let mut q = a;
-                (q.z, q.wd, q.th, q.s) = (z, rr, th, sf);
-                q.def = lerp(a.def, b.def);
-                q.load = lerp(a.load, b.load);
-                q.turn = lerp(a.turn, b.turn);
-                q.bend = lerp(a.bend, b.bend);
-                let side = dx * (y - a.y) - dy * (x - a.x);
-                near = Some((q, d, side, li as usize));
-            }
+        }
+        if d < rr + NEAR_ICE && near.is_none_or(|n| d < n.1) {
+            let mut q = *a;
+            (q.z, q.wd, q.th, q.s) = (z, rr, th, sf);
+            q.def = lerp(a.def, b.def);
+            q.load = lerp(a.load, b.load);
+            q.turn = lerp(a.turn, b.turn);
+            q.bend = lerp(a.bend, b.bend);
+            let side = dx * (y - a.y) - dy * (x - a.x);
+            near = Some((q, d, side, li as usize));
         }
     }
     let e1 = e.min(o.hi);
@@ -2262,9 +2293,11 @@ pub fn at(
     };
     // (where the ice meets a valley wall its edge frays the same way: the ice laps up to about
     // 8 m higher or lower, in fingers of 20 to 100 m)
-    let rag = 0.012 * (fbm(x / 0.08, y / 0.08, c.sd + 2907.0, 3) - 0.5)
-        + 0.01 * (fbm(x / 0.025, y / 0.025, c.sd + 2908.0, 2) - 0.5);
-    if ww > 0.0 && eb <= top + 0.002 + rag + 0.014 * smoothc(0.8, 0.45, un) {
+    let rag = || {
+        0.012 * (fbm(x / 0.08, y / 0.08, c.sd + 2907.0, 3) - 0.5)
+            + 0.01 * (fbm(x / 0.025, y / 0.025, c.sd + 2908.0, 2) - 0.5)
+    };
+    if ww > 0.0 && eb <= top + 0.002 + rag() + 0.014 * smoothc(0.8, 0.45, un) {
         // where no wall stops it, the ice thins to nothing at the end of its reach
         // ice thins to its margin like a plastic sheet: at most √(2 τ x / ρ g) thick at x from
         // its edge (about 20 m at 20 m, 50 m at 100 m in), so a lobe on open ground ends in a

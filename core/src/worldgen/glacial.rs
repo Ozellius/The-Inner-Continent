@@ -16,6 +16,7 @@
 //! soft beds, whose valleys have worn open since, nor in the folded limestone strips, which
 //! have their own forms. Only cut, never raised. All values Proposed.
 
+use super::detail::{par_each, par_fill};
 use super::js::{exp, smoothc, sqrt};
 use super::noise::{fbm, h2, rid};
 use super::v2;
@@ -83,13 +84,13 @@ pub fn carve(
     let (lo, hi) = sweep(e);
     // an irregular massif (user, 11 Dec): its upper slopes carry rough spurs and knobs, more in
     // some parts than in others (raised only, so no hollow is dug)
-    for k in 0..nn {
+    par_each(e, |k, e| {
         let rel = f64::from(hi[k] - lo[k]);
         if sea[k] != 0 || rel < 0.4 || crys[k] < 0.3 {
-            continue;
+            return;
         }
         let (x, y) = xy(k);
-        let hr = (f64::from(e[k] - lo[k]) / rel).clamp(0.0, 1.0);
+        let hr = (f64::from(*e - lo[k]) / rel).clamp(0.0, 1.0);
         let part = smoothc(0.42, 0.58, fbm(x / 6.0, y / 6.0, s + 22.0, 2));
         let (wx, wy) = (
             x + 0.8 * (fbm(x / 1.5, y / 1.5, s + 23.0, 2) - 0.5),
@@ -103,33 +104,37 @@ pub fn carve(
             * part
             * smoothc(0.35, 0.7, hr)
             * smoothc(0.3, 0.8, crys[k]);
-        e[k] += (up * rid(wx / 2.2, wy / 2.2, s + 25.0, 3) * (1.0 - f64::from(keep[k]).min(1.0)))
+        *e += (up * rid(wx / 2.2, wy / 2.2, s + 25.0, 3) * (1.0 - f64::from(keep[k]).min(1.0)))
             as f32;
-    }
+    });
     // the ice ran thick over the low ridges: it follows a ground bent by a noise, so valleys run
     // aslant into each other and not side by side down the slope
-    let bent: Vec<f32> = (0..nn)
-        .map(|k| {
-            let (x, y) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
-            let high = smoothc(0.2, 0.9, f64::from(e[k]));
-            e[k] + (0.7 * (fbm(x / 4.5, y / 4.5, s + 10.0, 2) - 0.5) * high) as f32
-        })
-        .collect();
+    let bent: Vec<f32> = par_fill(nn, |k| {
+        let (x, y) = xy(k);
+        let high = smoothc(0.2, 0.9, f64::from(e[k]));
+        e[k] + (0.7 * (fbm(x / 4.5, y / 4.5, s + 10.0, 2) - 0.5) * high) as f32
+    });
     let fz = priority_flood(&bent, sea, n);
-    let mut order: Vec<usize> = (0..nn).filter(|&k| sea[k] == 0).collect();
-    order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
+    let to = v2::receivers(&fz, sea, n, gk, s);
+    // (each massif, side and valley had more or less ice, so some glaciers reached far down and
+    // others stopped high)
+    let warm: Vec<f64> = par_fill(nn, |k| {
+        let (x, y) = xy(k);
+        let cool = super::climate::COLD_AGE + 9.0 * (fbm(x / 4.0, y / 4.0, s + 11.0, 2) - 0.5);
+        f64::from(t[k]) - 6.5 * (f64::from(e[k]) - f64::from(t_at[k])) - cool
+    });
     // ice, km² of snowfield, down the valleys
     let mut flux = vec![0f64; nn];
     let mut down = vec![usize::MAX; nn];
-    for &k in &order {
-        // (each massif, side and valley had more or less ice, so some glaciers reached far down
-        // and others stopped high)
-        let (x, y) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
-        let cool = super::climate::COLD_AGE + 9.0 * (fbm(x / 4.0, y / 4.0, s + 11.0, 2) - 0.5);
-        let ta = f64::from(t[k]) - 6.5 * (f64::from(e[k]) - f64::from(t_at[k])) - cool;
+    for k in v2::downwards(&fz) {
+        let k = k as usize;
+        if sea[k] != 0 {
+            continue;
+        }
+        let ta = warm[k];
         flux[k] += super::climate::old_ice(ta, f64::from(p[k])) * cell;
         flux[k] = (flux[k] - 0.05 * ta.max(0.0) * gk).max(0.0);
-        let (d, _) = v2::receiver(&fz, n, k, gk, s);
+        let d = to[k];
         if d >= 0 && sea[d as usize] == 0 {
             down[k] = d as usize;
             flux[d as usize] += flux[k];

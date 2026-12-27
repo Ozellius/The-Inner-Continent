@@ -3,27 +3,69 @@
 //! These are pure functions of position and seed: no random stream is used, so they can be
 //! called anywhere and in any order without changing other values.
 
-use super::js::sin;
+use super::js::{floor, sin};
+use std::cell::Cell;
 
 /// A pseudo-random value in [0, 1) for a grid corner (i, j) and a seed s.
 pub fn h2(i: f64, j: f64, s: f64) -> f64 {
     let x = sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453;
-    x - x.floor()
+    x - floor(x)
+}
+
+/// A grid square of a noise: its corner (i, j) and seed, and what `vn` blends, worked out from
+/// the four corner values.
+#[derive(Clone, Copy)]
+struct Square {
+    i: f64,
+    j: f64,
+    s: f64,
+    /// a, b - a, c - a, a - b - c + d
+    v: [f64; 4],
+}
+
+/// How many squares each thread keeps (2 to this power).
+const KEPT: u32 = 11;
+
+thread_local! {
+    /// The squares read last, each at the place its corner and seed give it: the cells of a map
+    /// ask for the same ones over and over, and a corner value costs a sine.
+    static SQUARES: [Cell<Square>; 1 << KEPT] = const {
+        [const { Cell::new(Square { i: f64::NAN, j: 0.0, s: 0.0, v: [0.0; 4] }) }; 1 << KEPT]
+    };
+}
+
+/// What `vn` blends in the grid square (i, j) of seed s.
+#[inline]
+fn square(i: f64, j: f64, s: f64) -> [f64; 4] {
+    let key = (i as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (j as i64 as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+        ^ s.to_bits().wrapping_mul(0x1656_67B1_9E37_79F9);
+    let place = (key.wrapping_mul(0xFF51_AFD7_ED55_8CCD) >> (64 - KEPT)) as usize;
+    SQUARES.with(|kept| {
+        let q = kept[place].get();
+        if q.i == i && q.j == j && q.s == s {
+            return q.v;
+        }
+        let a = h2(i, j, s);
+        let b = h2(i + 1.0, j, s);
+        let c = h2(i, j + 1.0, s);
+        let d = h2(i + 1.0, j + 1.0, s);
+        let v = [a, b - a, c - a, a - b - c + d];
+        kept[place].set(Square { i, j, s, v });
+        v
+    })
 }
 
 /// Smooth value noise at (x, y): the four corner values blended with an S-curve.
 pub fn vn(x: f64, y: f64, s: f64) -> f64 {
-    let i = x.floor();
-    let j = y.floor();
+    let i = floor(x);
+    let j = floor(y);
     let mut u = x - i;
     let mut v = y - j;
     u = u * u * (3.0 - 2.0 * u);
     v = v * v * (3.0 - 2.0 * v);
-    let a = h2(i, j, s);
-    let b = h2(i + 1.0, j, s);
-    let c = h2(i, j + 1.0, s);
-    let d = h2(i + 1.0, j + 1.0, s);
-    a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+    let q = square(i, j, s);
+    q[0] + q[1] * u + q[2] * v + q[3] * u * v
 }
 
 /// Fractal noise: `o` layers of value noise, each twice as fine and half as strong.
@@ -108,4 +150,27 @@ pub fn steer(ang: f64, mean: f64, f: impl Fn(f64, f64) -> f64) -> f64 {
     let (a0, a1) = ((i0 % N) * step, ((i0 + 1.0) % N) * step);
     let v = f(cos(a0), sin(a0)) * (1.0 - w) + f(cos(a1), sin(a1)) * w;
     mean + (v - mean) / ((1.0 - w) * (1.0 - w) + w * w).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::js::Stream;
+    use super::*;
+
+    #[test]
+    fn a_kept_square_gives_the_same_noise() {
+        // (far more squares than are kept, read again and again in a mixed order)
+        let mut s = Stream::new(23.0);
+        for _ in 0..60000 {
+            let (x, y) = (90.0 * s.next() - 30.0, 70.0 * s.next() - 20.0);
+            let sd = 101.0 + 17.0 * (4.0 * s.next()).floor();
+            let (i, j) = (x.floor(), y.floor());
+            let (u, v) = (x - i, y - j);
+            let (u, v) = (u * u * (3.0 - 2.0 * u), v * v * (3.0 - 2.0 * v));
+            let (a, b) = (h2(i, j, sd), h2(i + 1.0, j, sd));
+            let (c, d) = (h2(i, j + 1.0, sd), h2(i + 1.0, j + 1.0, sd));
+            let plain = a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+            assert_eq!(vn(x, y, sd), plain, "at {x} {y}, seed {sd}");
+        }
+    }
 }

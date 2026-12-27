@@ -54,7 +54,8 @@ pub fn tower_k(g: &Global, x: f64, y: f64) -> f64 {
         return 0.0;
     }
     // only in a tower-karst plain (landscape units, TRANSMISSION 345): never on a high ridge
-    lime_share(g, x, y) * k * g.units.share_soft(super::units::TOWER_IN, x, y)
+    let k = lime_share(g, x, y) * k;
+    g.units.times_soft(k, super::units::TOWER_IN, x, y)
 }
 
 /// Cone karst strength at (x, y) (landscape units, TRANSMISSION 345; Proposed): a karst upland
@@ -71,7 +72,8 @@ pub fn cone_k(g: &Global, x: f64, y: f64) -> f64 {
     if k <= 0.0 {
         return 0.0;
     }
-    lime_share(g, x, y) * k * g.units.share_soft(CONE_IN, x, y)
+    let k = lime_share(g, x, y) * k;
+    g.units.times_soft(k, CONE_IN, x, y)
 }
 
 const CONE_IN: u16 = super::units::set(&[super::units::KARST]);

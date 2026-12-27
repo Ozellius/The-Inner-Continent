@@ -19,8 +19,9 @@
 //!
 //! Above 200 km the cells grow beyond 100 m (at most 2,000 × 2,000 cells).
 
+use super::detail::{par_cells, par_fill};
 use super::ground;
-use super::js::{cos, exp, sin, smoothc};
+use super::js::{cos, exp, floor, sin, smoothc};
 use super::noise::{fbm, fbm_free, rid, rid_free, steer};
 use super::v2;
 use super::world::{World, priority_flood};
@@ -283,13 +284,8 @@ pub(super) fn runoff_m(p_mm: f64, t: f64) -> f64 {
 /// Samples an N × N grid of cell values (cell centres at (i + 0.5) × size) at fractional cell
 /// coordinates with a Catmull-Rom cubic: smooth, and exact at the centres.
 pub fn cubic(g: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
-    let (x0, y0) = (fx.floor(), fy.floor());
+    let (x0, y0) = (floor(fx), floor(fy));
     let (tx, ty) = (fx - x0, fy - y0);
-    let at = |i: i64, j: i64| -> f64 {
-        let i = i.clamp(0, n as i64 - 1) as usize;
-        let j = j.clamp(0, n as i64 - 1) as usize;
-        f64::from(g[j * n + i])
-    };
     let w = |t: f64| -> [f64; 4] {
         let t2 = t * t;
         let t3 = t2 * t;
@@ -301,10 +297,24 @@ pub fn cubic(g: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
         ]
     };
     let (wx, wy) = (w(tx), w(ty));
+    let (i, j) = (x0 as i64 - 1, y0 as i64 - 1);
+    let last = n as i64 - 1;
     let mut v = 0.0;
+    if i >= 0 && j >= 0 && i + 3 <= last && j + 3 <= last {
+        // (away from the border, nearly always: whole rows of four)
+        for (b, wyb) in wy.iter().enumerate() {
+            let from = (j as usize + b) * n + i as usize;
+            for (wxa, &q) in wx.iter().zip(&g[from..from + 4]) {
+                v += wxa * wyb * f64::from(q);
+            }
+        }
+        return v;
+    }
     for (b, wyb) in wy.iter().enumerate() {
         for (a, wxa) in wx.iter().enumerate() {
-            v += wxa * wyb * at(x0 as i64 - 1 + a as i64, y0 as i64 - 1 + b as i64);
+            let c = (i + a as i64).clamp(0, last) as usize;
+            let r = (j + b as i64).clamp(0, last) as usize;
+            v += wxa * wyb * f64::from(g[r * n + c]);
         }
     }
     v
@@ -371,6 +381,58 @@ fn basin_floors(e: &mut [f32], sea: &[u8], lake: &[u8], p: &[f32], n: usize, gk:
                 e[q] = e[q].max(up as f32);
             }
             heap.push(Reverse((key(e[q]), q)));
+        }
+    }
+}
+
+/// What the sheet and the noises give a cell of the 100 m grid, before the erosion (the fields of
+/// `build` with the same names).
+struct Start {
+    hold: f64,
+    vrav_post: f32,
+    vrav: f32,
+    sea: u8,
+    e: f32,
+    lake_hint: f32,
+    lith: u8,
+    fab_c: f32,
+    fab_s: f32,
+    kf: f64,
+    vb: f32,
+    p: f32,
+    t: f32,
+    t_at: f32,
+    relief3: f32,
+    ice: f32,
+    age: f32,
+    tex_none: f32,
+    tex_bal: f32,
+    tex_amp: f32,
+}
+
+impl Default for Start {
+    fn default() -> Start {
+        Start {
+            hold: 1.0,
+            vrav_post: 0.0,
+            vrav: 0.0,
+            sea: 0,
+            e: 0.0,
+            lake_hint: 0.0,
+            lith: 0,
+            fab_c: 0.0,
+            fab_s: 0.0,
+            kf: 1.0,
+            vb: 0.0,
+            p: 0.0,
+            t: 0.0,
+            t_at: 0.0,
+            relief3: 0.0,
+            ice: 0.0,
+            age: 0.0,
+            tex_none: 0.0,
+            tex_bal: 0.0,
+            tex_amp: 0.0,
         }
     }
 }
@@ -539,131 +601,151 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             Some([mz - b * mx - c * my, b, c])
         })
         .collect();
-    for j in 0..n {
-        for i in 0..n {
-            let k = j * n + i;
-            let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
-            let (fx, fy) = (x / w.kmpp - 0.5, y / w.kmpp - 0.5);
-            // shore: the sheet's sea, with a finer ragged edge
-            let sf =
-                linear(&sea_w, nw, fx, fy) + 0.5 * (fbm(x / 1.5, y / 1.5, sd + 400.0, 3) - 0.5);
-            // the sheet's 1 km valleys are straight grooves once upsampled: read the sheet at a
-            // warped point (two scales) so they bend, narrow and widen
-            let base = {
-                let wx = 0.45 * (fbm(x / 3.0, y / 3.0, sd + 430.0, 3) - 0.5)
-                    + 0.25 * (fbm(x / 1.2, y / 1.2, sd + 431.0, 2) - 0.5);
-                let wy = 0.45 * (fbm(x / 3.0 + 5.0, y / 3.0, sd + 432.0, 3) - 0.5)
-                    + 0.25 * (fbm(x / 1.2 + 5.0, y / 1.2, sd + 433.0, 2) - 0.5);
-                let ws = 2.0 / w.kmpp; // fbm - 0.5 spans about ±0.25: ±0.35 km
-                let ground = |ax: f64, ay: f64| cubic(&w.e, nw, ax, ay) - cubic(&w.vh, nw, ax, ay);
-                let b = ground(fx + wx * ws, fy + wy * ws);
-                // the coast stays where the sheet put it
-                let mut b = if b > 0.0 { b } else { ground(fx, fy) };
-                // no pit under a large edifice: at least its foot's plane, fading out at its
-                // foot
-                for (v, pl) in vents.iter().zip(&planes) {
-                    if let Some([a, bx, by]) = *pl {
-                        let u = ((x - v.x).hypot(y - v.y)) / v.r;
-                        if u < 1.15 {
-                            let floor = a + bx * (x - v.x) + by * (y - v.y);
-                            if b < floor {
-                                b += (floor - b) * smoothc(1.15, 0.85, u);
-                            }
+    // (each cell on its own, on all cores)
+    let start = |i: usize, j: usize| -> Start {
+        let mut o = Start::default();
+        let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+        let (fx, fy) = (x / w.kmpp - 0.5, y / w.kmpp - 0.5);
+        // shore: the sheet's sea, with a finer ragged edge
+        let sf = linear(&sea_w, nw, fx, fy) + 0.5 * (fbm(x / 1.5, y / 1.5, sd + 400.0, 3) - 0.5);
+        // the sheet's 1 km valleys are straight grooves once upsampled: read the sheet at a
+        // warped point (two scales) so they bend, narrow and widen
+        let base = {
+            let wx = 0.45 * (fbm(x / 3.0, y / 3.0, sd + 430.0, 3) - 0.5)
+                + 0.25 * (fbm(x / 1.2, y / 1.2, sd + 431.0, 2) - 0.5);
+            let wy = 0.45 * (fbm(x / 3.0 + 5.0, y / 3.0, sd + 432.0, 3) - 0.5)
+                + 0.25 * (fbm(x / 1.2 + 5.0, y / 1.2, sd + 433.0, 2) - 0.5);
+            let ws = 2.0 / w.kmpp; // fbm - 0.5 spans about ±0.25: ±0.35 km
+            let ground = |ax: f64, ay: f64| cubic(&w.e, nw, ax, ay) - cubic(&w.vh, nw, ax, ay);
+            let b = ground(fx + wx * ws, fy + wy * ws);
+            // the coast stays where the sheet put it
+            let mut b = if b > 0.0 { b } else { ground(fx, fy) };
+            // no pit under a large edifice: at least its foot's plane, fading out at its
+            // foot
+            for (v, pl) in vents.iter().zip(&planes) {
+                if let Some([a, bx, by]) = *pl {
+                    let u = ((x - v.x).hypot(y - v.y)) / v.r;
+                    if u < 1.15 {
+                        let floor = a + bx * (x - v.x) + by * (y - v.y);
+                        if b < floor {
+                            b += (floor - b) * smoothc(1.15, 0.85, u);
                         }
                     }
                 }
-                b
-            };
-            // (large edifices before the erosion, small vents and calderas after it)
-            let (mut vbody, mut vbody_pre, mut rav_pre) = (0.0, 0.0, 0.0);
-            let mut near = false;
-            for (v, &rv) in vents.iter().zip(&reach) {
-                if (x - v.x).abs() < rv && (y - v.y).abs() < rv {
-                    let hh = super::volcano::body(v, x, y).0;
-                    vbody += hh;
-                    if super::volcano::is_large(v) {
-                        vbody_pre += hh;
-                        let keep = [0.1, 0.2, 0.45][v.age.min(2)];
-                        // (the upper cone only: lower down, the ground beneath shows through
-                        // and must keep weathering, or it stands up in cliffs)
-                        let up = smoothc(0.3, 0.6, hh / v.h.max(1e-6));
-                        hold[k] = hold[k].min(1.0 - (1.0 - keep) * up);
-                    }
-                    near = true;
+            }
+            b
+        };
+        // (large edifices before the erosion, small vents and calderas after it)
+        let (mut vbody, mut vbody_pre, mut rav_pre) = (0.0, 0.0, 0.0);
+        let mut near = false;
+        for (v, &rv) in vents.iter().zip(&reach) {
+            if (x - v.x).abs() < rv && (y - v.y).abs() < rv {
+                let hh = super::volcano::body(v, x, y).0;
+                vbody += hh;
+                if super::volcano::is_large(v) {
+                    vbody_pre += hh;
+                    let keep = [0.1, 0.2, 0.45][v.age.min(2)];
+                    // (the upper cone only: lower down, the ground beneath shows through
+                    // and must keep weathering, or it stands up in cliffs)
+                    let up = smoothc(0.3, 0.6, hh / v.h.max(1e-6));
+                    o.hold = o.hold.min(1.0 - (1.0 - keep) * up);
                 }
+                near = true;
             }
-            if near {
-                use super::volcano::{is_large, ravine_cell};
-                rav_pre = ravine_cell(&vents, &reach, x, y, gk / 2.0, is_large);
-                let post = ravine_cell(&vents, &reach, x, y, gk / 2.0, |v| !is_large(v));
-                vrav[k] = rav_pre.max(post) as f32;
-                vrav_post[k] = post as f32;
-            }
-            if sf > 0.5 {
-                sea[k] = 1;
-                e[k] = base.min(-0.01) as f32;
-                continue;
-            }
-            let lk = linear(&lake_w, nw, fx, fy);
-            lake_hint[k] = lk as f32;
-            // rock: the sheet's rock, read at a jittered point so borders are ragged
-            let jx = x + 0.8 * (fbm(x / 2.0, y / 2.0, sd + 401.0, 3) - 0.5) * 2.0;
-            let jy = y + 0.8 * (fbm(x / 2.0 + 7.0, y / 2.0, sd + 402.0, 3) - 0.5) * 2.0;
-            let wi = ((jx / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
-            let wj = ((jy / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
-            let rock = if vbody.abs() > 0.01 {
-                v2::VOLCANIC
-            } else {
-                w.lith[wj * nw + wi]
-            };
-            lith[k] = rock;
-            // mid-scale relief, oriented along the grain where it is clear
-            let rel = linear(&rel_w, nw, fx, fy);
-            let ag = linear(&age_w, nw, fx, fy);
-            let (c2, s2) = (linear(&gc, nw, fx, fy), linear(&gs, nw, fx, fy));
-            let clear = (c2 * c2 + s2 * s2).sqrt().min(1.0);
-            fab_c[k] = c2 as f32;
-            fab_s[k] = s2 as f32;
-            let a = 0.5 * s2.atan2(c2);
-            let aniso = steer(a, 0.55, |c, s| {
-                rid((x * c + y * s) / 3.5, (-x * s + y * c) / 1.2, sd + 410.0, 3)
-            });
-            // (v8: free of the noise's square grid, no more straight steps on flat ground)
-            let free = w.version >= 8;
-            let iso = if free { rid_free } else { rid }(x / 1.8, y / 1.8, sd + 411.0, 3);
-            let tex = clear * aniso + (1.0 - clear) * iso;
-            let rock_k = match rock {
-                v2::CRYSTALLINE => 1.0,
-                v2::LIMESTONE => 0.7,
-                v2::SOFT => 0.45,
-                _ => 0.8,
-            };
-            let youth = 0.45 + 0.55 * (1.0 - ag);
-            let amp = (0.3 * rel * youth * rock_k + 0.012) * (1.0 - lk);
-            let hill = if free { fbm_free } else { fbm }(x / 0.5, y / 0.5, sd + 412.0, 3);
-            let hills = 0.02 * (hill - 0.5) * (1.0 - lk);
-            // the inner ground (user, 4 Dec: structured ground kept): hard ground stands up a
-            // little and wears less. Only where there is relief: on plains, bumps and soft
-            // patches would only make closed basins (salt pans in dry lands).
-            let hd = ground::hardness(x, y, sd, a, clear);
-            let relief = smoothc(0.03, 0.15, rel);
-            let bump = 0.18 * rel * youth * relief * (1.0 - lk);
-            let mut h =
-                base + hills + 0.7 * amp * (tex - 0.5) * 2.0 + bump * hd.clamp(-1.2, 1.2) / 1.2;
-            kf[k] = 1.0 + (exp(-hd).clamp(0.25, 4.0) - 1.0) * relief;
-            h -= 0.012 * lk; // a lake keeps a basin so it fills again at 100 m
-            e[k] = (h + vbody_pre - rav_pre).max(0.002) as f32;
-            vb[k] = (vbody - vbody_pre) as f32;
-            p[k] = linear(&p_w, nw, fx, fy) as f32;
-            t[k] = linear(&t_w, nw, fx, fy) as f32;
-            t_at[k] = linear(&e_w, nw, fx, fy) as f32;
-            relief3[k] = linear(&rel3_w, nw, fx, fy) as f32;
-            ice[k] = linear(&ice_w, nw, fx, fy) as f32;
-            age[k] = ag as f32;
-            tex_none[k] = linear(&tn_w, nw, fx, fy) as f32;
-            tex_bal[k] = linear(&tb_w, nw, fx, fy) as f32;
-            tex_amp[k] = linear(&ta_w, nw, fx, fy) as f32;
         }
+        if near {
+            use super::volcano::{is_large, ravine_cell};
+            rav_pre = ravine_cell(&vents, &reach, x, y, gk / 2.0, is_large);
+            let post = ravine_cell(&vents, &reach, x, y, gk / 2.0, |v| !is_large(v));
+            o.vrav = rav_pre.max(post) as f32;
+            o.vrav_post = post as f32;
+        }
+        if sf > 0.5 {
+            o.sea = 1;
+            o.e = base.min(-0.01) as f32;
+            return o;
+        }
+        let lk = linear(&lake_w, nw, fx, fy);
+        o.lake_hint = lk as f32;
+        // rock: the sheet's rock, read at a jittered point so borders are ragged
+        let jx = x + 0.8 * (fbm(x / 2.0, y / 2.0, sd + 401.0, 3) - 0.5) * 2.0;
+        let jy = y + 0.8 * (fbm(x / 2.0 + 7.0, y / 2.0, sd + 402.0, 3) - 0.5) * 2.0;
+        let wi = ((jx / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
+        let wj = ((jy / w.kmpp).floor() as i64).clamp(0, nw as i64 - 1) as usize;
+        let rock = if vbody.abs() > 0.01 {
+            v2::VOLCANIC
+        } else {
+            w.lith[wj * nw + wi]
+        };
+        o.lith = rock;
+        // mid-scale relief, oriented along the grain where it is clear
+        let rel = linear(&rel_w, nw, fx, fy);
+        let ag = linear(&age_w, nw, fx, fy);
+        let (c2, s2) = (linear(&gc, nw, fx, fy), linear(&gs, nw, fx, fy));
+        let clear = (c2 * c2 + s2 * s2).sqrt().min(1.0);
+        o.fab_c = c2 as f32;
+        o.fab_s = s2 as f32;
+        let a = 0.5 * s2.atan2(c2);
+        let aniso = steer(a, 0.55, |c, s| {
+            rid((x * c + y * s) / 3.5, (-x * s + y * c) / 1.2, sd + 410.0, 3)
+        });
+        // (v8: free of the noise's square grid, no more straight steps on flat ground)
+        let free = w.version >= 8;
+        let iso = if free { rid_free } else { rid }(x / 1.8, y / 1.8, sd + 411.0, 3);
+        let tex = clear * aniso + (1.0 - clear) * iso;
+        let rock_k = match rock {
+            v2::CRYSTALLINE => 1.0,
+            v2::LIMESTONE => 0.7,
+            v2::SOFT => 0.45,
+            _ => 0.8,
+        };
+        let youth = 0.45 + 0.55 * (1.0 - ag);
+        let amp = (0.3 * rel * youth * rock_k + 0.012) * (1.0 - lk);
+        let hill = if free { fbm_free } else { fbm }(x / 0.5, y / 0.5, sd + 412.0, 3);
+        let hills = 0.02 * (hill - 0.5) * (1.0 - lk);
+        // the inner ground (user, 4 Dec: structured ground kept): hard ground stands up a
+        // little and wears less. Only where there is relief: on plains, bumps and soft
+        // patches would only make closed basins (salt pans in dry lands).
+        let hd = ground::hardness(x, y, sd, a, clear);
+        let relief = smoothc(0.03, 0.15, rel);
+        let bump = 0.18 * rel * youth * relief * (1.0 - lk);
+        let mut h = base + hills + 0.7 * amp * (tex - 0.5) * 2.0 + bump * hd.clamp(-1.2, 1.2) / 1.2;
+        o.kf = 1.0 + (exp(-hd).clamp(0.25, 4.0) - 1.0) * relief;
+        h -= 0.012 * lk; // a lake keeps a basin so it fills again at 100 m
+        o.e = (h + vbody_pre - rav_pre).max(0.002) as f32;
+        o.vb = (vbody - vbody_pre) as f32;
+        o.p = linear(&p_w, nw, fx, fy) as f32;
+        o.t = linear(&t_w, nw, fx, fy) as f32;
+        o.t_at = linear(&e_w, nw, fx, fy) as f32;
+        o.relief3 = linear(&rel3_w, nw, fx, fy) as f32;
+        o.ice = linear(&ice_w, nw, fx, fy) as f32;
+        o.age = ag as f32;
+        o.tex_none = linear(&tn_w, nw, fx, fy) as f32;
+        o.tex_bal = linear(&tb_w, nw, fx, fy) as f32;
+        o.tex_amp = linear(&ta_w, nw, fx, fy) as f32;
+        o
+    };
+    for (k, o) in par_cells(n, n, start).into_iter().enumerate() {
+        hold[k] = o.hold;
+        vrav_post[k] = o.vrav_post;
+        vrav[k] = o.vrav;
+        sea[k] = o.sea;
+        e[k] = o.e;
+        lake_hint[k] = o.lake_hint;
+        lith[k] = o.lith;
+        fab_c[k] = o.fab_c;
+        fab_s[k] = o.fab_s;
+        kf[k] = o.kf;
+        vb[k] = o.vb;
+        p[k] = o.p;
+        t[k] = o.t;
+        t_at[k] = o.t_at;
+        relief3[k] = o.relief3;
+        ice[k] = o.ice;
+        age[k] = o.age;
+        tex_none[k] = o.tex_none;
+        tex_bal[k] = o.tex_bal;
+        tex_amp[k] = o.tex_amp;
     }
     // land cells next to the sea take the shore climate of their neighbour (sea cells carry no
     // climate in the sheet)
@@ -719,21 +801,19 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
 
     let p_eff: Vec<f32> = if w.version >= 8 {
         let eff = super::climate::effective_rain;
-        (0..nn)
-            .map(|k| {
-                let (pk, tk) = (f64::from(p[k]), f64::from(t[k]));
-                let v = eff(pk, tk);
-                if v <= pk || pk > 600.0 {
-                    return v as f32;
-                }
-                // rare dry pockets in cold, fairly dry land, where the rain runs off or drains
-                // away: they keep badlands and salt pans (user, 22 Dec: as oddities; how many
-                // is Proposed)
-                let (x, y) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
-                let odd = smoothc(0.6, 0.66, fbm(x / 14.0, y / 14.0, sd + 3801.0, 3));
-                (v + (pk - v) * odd) as f32
-            })
-            .collect()
+        par_fill(nn, |k| {
+            let (pk, tk) = (f64::from(p[k]), f64::from(t[k]));
+            let v = eff(pk, tk);
+            if v <= pk || pk > 600.0 {
+                return v as f32;
+            }
+            // rare dry pockets in cold, fairly dry land, where the rain runs off or drains
+            // away: they keep badlands and salt pans (user, 22 Dec: as oddities; how many
+            // is Proposed)
+            let (x, y) = (((k % n) as f64 + 0.5) * gk, ((k / n) as f64 + 0.5) * gk);
+            let odd = smoothc(0.6, 0.66, fbm(x / 14.0, y / 14.0, sd + 3801.0, 3));
+            (v + (pk - v) * odd) as f32
+        })
     } else {
         p.clone()
     };
@@ -741,16 +821,16 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     let (warm, p_snow): (Vec<f32>, Vec<f32>) = match &w.seasons {
         Some(s) => {
             let (wa, sn) = (to_f64(&s.warm), to_f64(&s.snow));
-            (0..nn)
-                .map(|k| {
-                    let at = |i: usize| (i as f64 + 0.5) * gk / w.kmpp - 0.5;
-                    let (fx, fy) = (at(k % n), at(k / n));
-                    (
-                        linear(&wa, nw, fx, fy) as f32,
-                        (f64::from(p[k]) * linear(&sn, nw, fx, fy)) as f32,
-                    )
-                })
-                .unzip()
+            par_fill(nn, |k| {
+                let at = |i: usize| (i as f64 + 0.5) * gk / w.kmpp - 0.5;
+                let (fx, fy) = (at(k % n), at(k / n));
+                (
+                    linear(&wa, nw, fx, fy) as f32,
+                    (f64::from(p[k]) * linear(&sn, nw, fx, fy)) as f32,
+                )
+            })
+            .into_iter()
+            .unzip()
         }
         None => (vec![0.5; nn], p.clone()),
     };
@@ -1067,8 +1147,8 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
     tm.tick("lakes");
     // drainage: receivers on the filled surface, area and discharge summed downhill
     let fz = priority_flood(&e, &sea, n);
-    let mut order: Vec<usize> = (0..nn).collect();
-    order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
+    let order = v2::downwards(&fz);
+    let to = v2::receivers(&fz, &sea, n, gk, sd + 420.0);
     let mut down = vec![-1i32; nn];
     let mut done = vec![false; nn];
     let cell = gk * gk;
@@ -1081,6 +1161,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         }
     }
     for &k in &order {
+        let k = k as usize;
         if sea[k] != 0 {
             continue;
         }
@@ -1091,7 +1172,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
             down[k] = -1;
             continue;
         }
-        let (mut d, _) = v2::receiver(&fz, n, k, gk, sd + 420.0);
+        let mut d = i64::from(to[k]);
         // two diagonal flows must not cross in the middle of a 2 × 2 block (water cannot cross
         // water): if the other diagonal is taken, drain to the best other lower neighbour
         let crosses = |k: usize, d: i64, down: &[i32]| -> bool {
@@ -1207,6 +1288,7 @@ pub fn build(w: &World, size_km: f64, sd: f64, fabric: Fabric) -> Global {
         })
         .collect();
     for &k in &order {
+        let k = k as usize;
         let d = down[k];
         if sea[k] == 0 && d >= 0 {
             let d = d as usize;

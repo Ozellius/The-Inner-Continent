@@ -200,7 +200,7 @@ function registerSandbox(): void {
     }
   });
   // the big paper map: the whole world at 20 m a pixel with the paper symbols, drawn by
-  // `worldgen paper` the first time it is asked for (about 3 min for 100 km) and kept in the
+  // `worldgen paper` the first time it is asked for (about a minute and a half for 100 km) and kept in the
   // world's folder with the bake's stamp (a new bake or a new version of the drawing draws it again); one drawing a world at a time
   ipcMain.handle("sandbox:paperState", async (_e, code: unknown) => {
     const w = knownWorld(code);

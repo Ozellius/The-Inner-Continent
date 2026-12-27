@@ -13,6 +13,7 @@
 //!
 //! Every function here is deterministic: noise only, or the stream it is given.
 
+use super::detail::{par_each, par_fill};
 use super::js::{Stream, atan2, cos, exp, pow, round, sin, smoothc, sqrt};
 use super::noise::{fbm, h2};
 use super::world::{Setting, priority_flood};
@@ -571,6 +572,38 @@ fn march_v5(
     out
 }
 
+/// The cells from the lowest to the highest, those of one height in their own order.
+pub(super) fn upwards(h: &[f32]) -> Vec<u32> {
+    ordered(h, false)
+}
+
+/// The cells from the highest to the lowest, those of one height in their own order.
+pub(super) fn downwards(h: &[f32]) -> Vec<u32> {
+    ordered(h, true)
+}
+
+fn ordered(h: &[f32], down: bool) -> Vec<u32> {
+    // (a height as a number with the same order as `f32::total_cmp`, over its cell's)
+    let mut v: Vec<u64> = par_fill(h.len(), |k| {
+        let b = h[k].to_bits();
+        let b = if b >> 31 == 1 { !b } else { b | (1 << 31) };
+        u64::from(if down { !b } else { b }) << 32 | k as u64
+    });
+    v.sort_unstable();
+    v.into_iter().map(|v| v as u32).collect()
+}
+
+/// `receiver` of every land cell, on all cores (the cell, or below 0 where none lies lower; -1 on
+/// the sea).
+pub(super) fn receivers(fz: &[f32], sea: &[u8], n: usize, kmpp: f64, sd: f64) -> Vec<i32> {
+    par_fill(n * n, |k| {
+        if sea[k] != 0 {
+            return -1;
+        }
+        receiver(fz, n, k, kmpp, sd).0 as i32
+    })
+}
+
 /// Large-scale erosion, v2. Like v1 (fill hollows, route water, cut by stream power, relax
 /// slopes), with four changes: the water is the rain that falls (`rain`, relative, 1 = normal);
 /// the cut is scaled by the rock's erodibility (`soft`); each cell drains to a downhill
@@ -596,22 +629,22 @@ pub fn erode(
     let nn = n * n;
     let iters = opts.iters.unwrap_or(if n > 250 { 10 } else { 16 });
     let kc = 0.16 * (r / 3.0).clamp(0.4, 1.5) / sqrt(kmpp);
-    let mut down = vec![-1i64; nn];
-    let mut dist = vec![kmpp; nn];
     let mut acc = vec![0f64; nn];
+    let inner = |k: usize| {
+        let (i, j) = (k % n, k / n);
+        sea[k] == 0 && i != 0 && j != 0 && i != n - 1 && j != n - 1
+    };
     for _ in 0..iters {
         let fz = priority_flood(e, sea, n);
-        let mut order: Vec<usize> = (0..nn).collect();
-        order.sort_by(|&a, &b| fz[a].total_cmp(&fz[b]).then(a.cmp(&b)));
-        // receivers
-        for k in 0..nn {
-            down[k] = -1;
-            let (i, j) = ((k % n) as i64, (k / n) as i64);
-            if sea[k] != 0 || i == 0 || j == 0 || i == n as i64 - 1 || j == n as i64 - 1 {
-                continue;
+        let order = upwards(&fz);
+        // receivers (each cell on its own, on all cores)
+        let to: Vec<(i64, f64)> = par_fill(nn, |k| {
+            if inner(k) {
+                receiver(&fz, n, k, kmpp, sd)
+            } else {
+                (-1, kmpp)
             }
-            (down[k], dist[k]) = receiver(&fz, n, k, kmpp, sd);
-        }
+        });
         // water: rain over each cell's area, added up from the top down
         for k in 0..nn {
             acc[k] = kmpp * kmpp * rain[k].max(0.05);
@@ -621,39 +654,47 @@ pub fn erode(
             acc[k] += a;
         }
         for &k in order.iter().rev() {
-            if down[k] >= 0 {
-                let d = down[k] as usize;
-                acc[d] += acc[k];
+            let (k, d) = (k as usize, to[k as usize].0);
+            if d >= 0 {
+                acc[d as usize] += acc[k];
             }
         }
-        // cut, from the outlets upstream (only where enough ground drains in for a channel)
-        for &k in &order {
-            if down[k] < 0 || acc[k] < opts.min_area {
-                continue;
+        // the height each channel wears down to (only where enough ground drains in for one)
+        let worn: Vec<f64> = par_fill(nn, |k| {
+            let (d, len) = to[k];
+            if d < 0 || acc[k] < opts.min_area {
+                return f64::NAN;
             }
-            let d = down[k] as usize;
             let h = f64::from(fz[k]);
-            let fall = h - f64::from(fz[d]);
-            let slope = fall / dist[k];
+            let fall = h - f64::from(fz[d as usize]);
+            let slope = fall / len;
             let cut = (0.85 * fall).min(
                 kc * sqrt(acc[k])
                     * slope
                     * soft[k]
                     * (0.6 + 0.8 * h2((k % n) as f64, (k / n) as f64, 77.0)),
             );
+            h - cut
+        });
+        // cut, from the outlets upstream
+        for &k in &order {
+            let k = k as usize;
+            let (d, len) = to[k];
+            if d < 0 || acc[k] < opts.min_area {
+                continue;
+            }
             // a river keeps a gentle slope (at least 0.3 m a km): cutting never planes
             // lowlands flat, where drainage would only find straight 45° lines
-            let floor = f64::from(e[d]) + (0.0003 * dist[k]).max(1e-5);
-            e[k] = floor.max(f64::from(e[k]).min(h - cut)) as f32;
+            let floor = f64::from(e[d as usize]) + (0.0003 * len).max(1e-5);
+            e[k] = floor.max(f64::from(e[k]).min(worn[k])) as f32;
         }
         // slopes relax (more on old ground and soft rock); soft rock wears down a little
         for step in 0..opts.diffuse_steps {
             let wear = if step == 0 { 1.0 } else { 0.0 };
             let e2 = e.to_vec();
-            for k in 0..nn {
-                let (i, j) = (k % n, k / n);
-                if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
-                    continue;
+            par_each(e, |k, e| {
+                if !inner(k) {
+                    return;
                 }
                 let a = f64::from(age[k]);
                 let hold = opts.hold.map_or(1.0, |h| h[k]);
@@ -664,9 +705,9 @@ pub fn erode(
                     + f64::from(e2[k + n])
                     - 4.0 * f64::from(e2[k]);
                 let ek = f64::from(e2[k]);
-                e[k] =
+                *e =
                     (ek + c * lap - wear * hold * 0.003 * soft[k] * (1.0 + a) * ek.max(0.0)) as f32;
-            }
+            });
         }
         // generator v3 (user, 7 Dec): the map's edge is not a rim. Each land edge cell goes
         // no higher than the ground inside it continued outward, so valleys run out of the map
@@ -817,19 +858,18 @@ pub fn glaciate(
     };
     // ice flux down the valleys, km² of snowfield feeding each cell
     let fz = priority_flood(e, sea, n);
-    let mut order: Vec<usize> = (0..nn).collect();
-    order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
+    let down = receivers(&fz, sea, n, kmpp, sd);
     let mut flux = vec![0f64; nn];
-    for &k in &order {
+    for k in downwards(&fz) {
+        let k = k as usize;
         if sea[k] != 0 {
             continue;
         }
         let t = t_ice(k, f64::from(e[k]));
         flux[k] += smoothc(-4.0, -8.0, t) * cell;
         flux[k] = (flux[k] - 0.25 * t.max(0.0) * cell).max(0.0); // melting
-        let (d, _) = receiver(&fz, n, k, kmpp, sd);
-        if d >= 0 {
-            flux[d as usize] += flux[k];
+        if down[k] >= 0 {
+            flux[down[k] as usize] += flux[k];
         }
     }
     // a glacier is wider than its centre line: spread over about 2 km
@@ -1072,6 +1112,20 @@ pub fn blur_axis(g: &[f64], n: usize, rad: usize, along_rows: bool) -> Vec<f64> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cells_in_the_order_of_their_heights() {
+        let mut s = Stream::new(29.0);
+        let mut h: Vec<f32> = (0..5000)
+            .map(|_| (40.0 * (s.next() - 0.5)).round() as f32 / 8.0)
+            .collect();
+        h[..4].copy_from_slice(&[-0.0, 0.0, f32::MIN, f32::MAX]);
+        let mut order: Vec<u32> = (0..h.len() as u32).collect();
+        order.sort_by(|&a, &b| h[a as usize].total_cmp(&h[b as usize]).then(a.cmp(&b)));
+        assert_eq!(upwards(&h), order);
+        order.sort_by(|&a, &b| h[b as usize].total_cmp(&h[a as usize]).then(a.cmp(&b)));
+        assert_eq!(downwards(&h), order);
+    }
 
     /// Distance behind the crest of a single ridge until rain is back to 80 % of normal.
     fn shadow_km(height: f64) -> f64 {

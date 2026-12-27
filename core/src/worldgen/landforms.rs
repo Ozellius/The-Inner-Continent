@@ -19,7 +19,7 @@
 //! Tiles only read the list, so they stay seamless.
 
 use super::global::Global;
-use super::js::{atan2, cos, exp, hypot, pow, sin, smoothc, sqrt};
+use super::js::{atan2, cos, exp, farther, hypot, pow, sin, smoothc, sqrt};
 use super::noise::{fbm, h2};
 use super::rivers::Network;
 
@@ -246,7 +246,11 @@ pub fn stream_distance(net: &Network, x: f64, y: f64, r: f64) -> f64 {
                         0.0
                     };
                     let w = p.w + (q.w - p.w) * t;
-                    let d = hypot(x - (p.x + dx * t), y - (p.y + dy * t)) - w / 2000.0;
+                    let to = (x - (p.x + dx * t), y - (p.y + dy * t));
+                    if farther(to, best + w / 2000.0) {
+                        continue;
+                    }
+                    let d = hypot(to.0, to.1) - w / 2000.0;
                     best = best.min(d.max(0.0));
                 }
             }

@@ -37,9 +37,9 @@ pub fn k(g: &Global, x: f64, y: f64) -> f64 {
         return 0.0;
     }
     let geo = g.geo.at(x, y);
-    wet * smoothc(0.5, 0.85, allow(Feature::Badlands, &geo))
-        * smoothc(0.02, 0.06, geo.hand)
-        * g.units.share_soft(super::units::RAVINE_IN, x, y)
+    let k =
+        wet * smoothc(0.5, 0.85, allow(Feature::Badlands, &geo)) * smoothc(0.02, 0.06, geo.hand);
+    g.units.times_soft(k, super::units::RAVINE_IN, x, y)
 }
 
 /// Cuts the ravines on the sheet (before the hollows and the streams).

@@ -186,7 +186,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   setGrid(gridOn);
   closeBtn.addEventListener("click", close);
 
-  // the map: kept, or drawn now (the core's time, about 0.016 s a km²)
+  // the map: kept, or drawn now (the core's time, about 0.009 s a km²)
   const g = api();
   const load = async () => {
     if (!g) {
@@ -200,7 +200,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
     }
     let timer = 0;
     if (!st.ready) {
-      const expected = 10 + 0.016 * km * km;
+      const expected = 10 + 0.009 * km * km;
       const t0 = Date.now();
       const prog = el("div", "bar");
       const fill = el("div", "bar-in");

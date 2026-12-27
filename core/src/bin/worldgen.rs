@@ -1077,6 +1077,15 @@ fn main() -> ExitCode {
                 }
             }
         }
+        // the generator's stamps: of its sources, and of the worlds it makes (`same_output.txt`)
+        [cmd] if cmd == "terrain-stamp" => {
+            println!(
+                "{} {}",
+                env!("TERRAIN_SOURCES"),
+                game_core::worldgen::cache::STAMP
+            );
+            ExitCode::SUCCESS
+        }
         [cmd] if cmd == "draw-stamp" => {
             // the version of the map drawing (the shell draws a kept paper map again when it changes)
             println!("{}", game_core::mapdraw::STAMP);

@@ -16,7 +16,9 @@
 use std::f64::consts::PI;
 
 use super::biomes::Biome;
-use super::js::{AtlasHeap, Stream, atan2, cos, exp, hypot, log10, pow, round, sin, smoothc, sqrt};
+use super::js::{
+    AtlasHeap, CellHeap, Stream, atan2, cos, exp, hypot, log10, pow, round, sin, smoothc, sqrt,
+};
 use super::noise::{fbm, h2, rid};
 use super::v2::{self, smooth};
 
@@ -2715,17 +2717,16 @@ pub(super) fn priority_flood(e: &[f32], sea: &[u8], n: usize) -> Vec<f32> {
     let nn = n * n;
     let mut fz = vec![0f32; nn];
     let mut done = vec![false; nn];
-    let mut heap = AtlasHeap::default();
+    let mut heap = CellHeap::default();
     for k in 0..nn {
         let (i, j) = (k % n, k / n);
         if sea[k] != 0 || i == 0 || j == 0 || i == n - 1 || j == n - 1 {
             fz[k] = e[k];
             done[k] = true;
-            heap.push(k, f64::from(e[k]));
+            heap.push(k, e[k]);
         }
     }
-    while !heap.is_empty() {
-        let (k7, _) = heap.pop();
+    while let Some((k7, _)) = heap.pop() {
         let (i7, j7) = ((k7 % n) as i64, (k7 / n) as i64);
         for dj in -1..=1i64 {
             for di in -1..=1i64 {
@@ -2739,7 +2740,7 @@ pub(super) fn priority_flood(e: &[f32], sea: &[u8], n: usize) -> Vec<f32> {
                 }
                 done[k8] = true;
                 fz[k8] = f64::from(e[k8]).max(f64::from(fz[k7]) + 1e-5) as f32;
-                heap.push(k8, f64::from(fz[k8]));
+                heap.push(k8, fz[k8]);
             }
         }
     }

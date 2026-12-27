@@ -1,0 +1,6 @@
+# Generators proven to make the same worlds as an earlier one, byte for byte (kept worlds and
+# finished terrain alike): a change of speed only. The kept worlds stay valid for them.
+# One line each: the stamp of the new sources, a space, the stamp of the worlds they make
+# (`worldgen terrain-stamp` prints both). Only after the proof: docs/DEV_GUIDE.md, "A faster
+# generator".
+1c1fed0c6187af0f 5dce12be22aafc60
