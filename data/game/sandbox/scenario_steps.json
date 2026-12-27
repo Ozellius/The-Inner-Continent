@@ -396,9 +396,9 @@
   "scenario": "lake_summit",
   "do": "check",
   "measure": "hour",
-  "least": 11,
-  "most": 14,
-  "text": "Early in the afternoon"
+  "least": 9,
+  "most": 10.5,
+  "text": "Before the middle of the morning"
  },
  {
   "id": "winter_lake-01",
@@ -447,9 +447,9 @@
   "scenario": "winter_lake",
   "do": "check",
   "measure": "walk_time",
-  "least": 0.35,
-  "most": 0.7,
-  "text": "About half an hour"
+  "least": 0.15,
+  "most": 0.35,
+  "text": "About a quarter of an hour"
  },
  {
   "id": "winter_lake-07",
@@ -595,9 +595,9 @@
   "scenario": "winter_lake",
   "do": "check",
   "measure": "walk_time",
-  "least": 1,
-  "most": 1.9,
-  "text": "More than twice as long as in summer"
+  "least": 0.45,
+  "most": 0.9,
+  "text": "About twice as long as in summer"
  },
  {
   "id": "fog_known-01",
@@ -861,8 +861,8 @@
   "scenario": "lost_night",
   "do": "check",
   "measure": "walk_time",
-  "least": 1.8,
-  "most": 3.5,
+  "least": 0.8,
+  "most": 1.6,
   "text": "Slow going without a lamp"
  },
  {

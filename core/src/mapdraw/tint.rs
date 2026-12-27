@@ -142,7 +142,7 @@ pub fn tints(cv: &Cover, ssn: &mut Season, days: usize) -> Option<Tints> {
     })
 }
 
-/// Rows of `leaves` that no calendar gives: trees with no stand (broadleaf, tropical, alone in
+/// Rows of `leaves` that no calendar gives, those of the stones after them: trees with no stand (broadleaf, tropical, alone in
 /// the open), a thorn tree, a shrub, a tussock, a tree of the marsh islands.
 pub(super) const R_TREE: u8 = 0;
 pub(super) const R_TROPICAL: u8 = 1;
@@ -151,7 +151,36 @@ pub(super) const R_THORN: u8 = 3;
 pub(super) const R_SHRUB: u8 = 4;
 pub(super) const R_TUSSOCK: u8 = 5;
 pub(super) const R_ISLAND: u8 = 6;
-const FIXED: usize = 7;
+const FIXED: usize = 7 + STONES.len();
+
+/// A kind of stone: its row in `leaves`; its colour and strength painted on a picture; its flat
+/// colour drawn live (the painted one over its usual ground).
+pub(super) struct Stone {
+    pub row: u8,
+    pub col: [f64; 3],
+    pub a: f64,
+    live: [f64; 3],
+}
+const fn stone(row: u8, col: [f64; 3], a: f64, live: [f64; 3]) -> Stone {
+    Stone { row, col, a, live }
+}
+/// The stones of rock, of rubble, of talus; the dots of scree, gravel, fans and moraines; rough
+/// lava, volcanic sand; termite mounds.
+pub(super) const STONES: [Stone; 10] = {
+    use super::draw::c;
+    [
+        stone(7, [112.0, 104.0, 96.0], 0.45, [174.0, 164.0, 151.0]),
+        stone(8, [140.0, 130.0, 116.0], 0.75, [163.0, 153.0, 139.0]),
+        stone(9, [120.0, 112.0, 102.0], 0.75, [150.0, 141.0, 130.0]),
+        stone(10, c::SCREE, 1.0, c::SCREE),
+        stone(11, c::GRAVEL_DOT, 0.8, [152.0, 151.0, 146.0]),
+        stone(12, c::FAN_DOT, 0.85, [184.0, 172.0, 147.0]),
+        stone(13, c::MORAINE_DOT, 0.85, [152.0, 124.0, 95.0]),
+        stone(14, [90.0, 82.0, 76.0], 0.9, [100.0, 92.0, 86.0]),
+        stone(15, [142.0, 138.0, 128.0], 0.85, [150.0, 146.0, 137.0]),
+        stone(16, [176.0, 138.0, 90.0], 0.95, [178.0, 141.0, 94.0]),
+    ]
+};
 
 /// The row of a tree's species, or of a shrub's (its flowers or fruits are the row after).
 pub(super) fn tree_row(i: usize) -> u8 {
@@ -187,7 +216,7 @@ pub fn leaves(ssn: &mut Season, days: usize) -> (Vec<u8>, usize) {
                 out.push(u8of(a * 255.0));
             }
         };
-        for col in fixed {
+        for col in fixed.into_iter().chain(STONES.iter().map(|s| s.live)) {
             row(&|_| (col, 0.0));
         }
         for t in &trees {

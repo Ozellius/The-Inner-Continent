@@ -1246,6 +1246,7 @@ mod tests {
         // how many are more red than green
         let red = |day: usize| {
             all.iter()
+                .filter(|p| p[6] < 7)
                 .filter(|p| {
                     let row = (day - 1) * rows + usize::from(p[4]);
                     let at = (row * mapdraw::tint::LATES + usize::from(p[5])) * 4;

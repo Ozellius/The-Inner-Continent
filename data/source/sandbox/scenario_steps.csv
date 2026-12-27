@@ -46,13 +46,13 @@ lake_summit-18,lake_summit,check,,,,,effort,15,60,The hardest ground of the day
 lake_summit-19,lake_summit,walk,80.23,81.57,,,,,,To the summit
 lake_summit-20,lake_summit,check,,,,,arrived,1,1,The summit is reached
 lake_summit-21,lake_summit,check,,,,,off,,20,"In sight all along, it is not missed"
-lake_summit-22,lake_summit,check,,,,,hour,11,14,Early in the afternoon
+lake_summit-22,lake_summit,check,,,,,hour,9,10.5,Before the middle of the morning
 winter_lake-01,winter_lake,walk,76.8,84.71,,,,,,Summer: straight across the lake
 winter_lake-02,winter_lake,check,,,,,stopped_water,1,1,Deep water stops the walk at the shore
 winter_lake-03,winter_lake,place,77.19,84.71,,,,,,Back to the start
 winter_lake-04,winter_lake,walk,77.6,83.9,,,,,,"A walk through the forest, without snow"
 winter_lake-05,winter_lake,check,,,,,arrived,1,1,It arrives
-winter_lake-06,winter_lake,check,,,,,walk_time,0.35,0.7,About half an hour
+winter_lake-06,winter_lake,check,,,,,walk_time,0.15,0.35,About a quarter of an hour
 winter_lake-07,winter_lake,place,77.19,84.71,,,,,,Back to the start
 winter_lake-08,winter_lake,hour,,,11,,,,,11:00
 winter_lake-09,winter_lake,day,,,322,,,,,18 November
@@ -70,7 +70,7 @@ winter_lake-20,winter_lake,check,,,,,arrived,1,1,The ice carries the explorer to
 winter_lake-21,winter_lake,place,77.19,84.71,,,,,,Back to the start
 winter_lake-22,winter_lake,walk,77.6,83.9,,,,,,"The same walk through the forest, in deep snow"
 winter_lake-23,winter_lake,check,,,,,arrived,1,1,It arrives
-winter_lake-24,winter_lake,check,,,,,walk_time,1,1.9,More than twice as long as in summer
+winter_lake-24,winter_lake,check,,,,,walk_time,0.45,0.9,About twice as long as in summer
 fog_known-01,fog_known,check,,,,,sight_detail,100,200,Fog leaves the ground close by
 fog_known-02,fog_known,walk,77.03,83.83,,,,,,"2 km through the forest, Hiking 0"
 fog_known-03,fog_known,check,,,,,arrived,1,1,Nothing tells the explorer they are off
@@ -103,7 +103,7 @@ lost_night-02,lost_night,check,,,,,sight_detail,30,150,Only the ground close by 
 lost_night-03,lost_night,walk,77.03,83.83,,,,,,"2 km through the forest, Hiking 0"
 lost_night-04,lost_night,check,,,,,noticed,0,0,Nothing tells the explorer they are off
 lost_night-05,lost_night,check,,,,,off,280,600,Lost: far beside the point
-lost_night-06,lost_night,check,,,,,walk_time,1.8,3.5,Slow going without a lamp
+lost_night-06,lost_night,check,,,,,walk_time,0.8,1.6,Slow going without a lamp
 lost_night-07,lost_night,place,78.53,85.15,,,,,,Back to the start
 lost_night-08,lost_night,hour,,,23,,,,,"The next night, 23:00"
 lost_night-09,lost_night,hiking,,,50,,,,,Hiking 50

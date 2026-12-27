@@ -791,7 +791,7 @@ mod tests {
         // a trail through a dark forest: its own speed, nearly all of it at night
         let w = go(&now, [90.0, 60.5]);
         let end = &w.points[w.points.len() - 1];
-        assert!((end.m / 1000.0 / end.hours / (1.3 * 6.0) - 1.0).abs() < 0.03);
+        assert!((end.m / 1000.0 / end.hours / (1.3 * 9.0) - 1.0).abs() < 0.03);
         now.pace = vec![[0.4; 2]; 25];
         let dark = go(&now, [90.0, 60.5]);
         let night = &dark.points[dark.points.len() - 1];

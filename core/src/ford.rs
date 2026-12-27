@@ -102,7 +102,7 @@ pub fn ford(r: &Rules, reach: &Reach, flow: Flow) -> Ford {
         difficulty,
         minutes: match state {
             State::Over => 0.0,
-            _ => r.get("ford_minutes") + width / 1000.0 / kmh * 60.0,
+            _ => r.action(r.get("ford_minutes")) + width / 1000.0 / kmh * 60.0,
         },
         state,
     }

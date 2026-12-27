@@ -53,6 +53,8 @@ struct Often {
     foresee: f64,
     corridor: f64,
     slowest: f64,
+    slope_slows: f64,
+    ground_slows: f64,
     snow_free: f64,
     snow_deep: f64,
     snow_slowest: f64,
@@ -88,6 +90,8 @@ impl Rules {
             foresee: n("foresee")?,
             corridor: n("corridor")?,
             slowest: n("slowest")?,
+            slope_slows: n("slope_slows")?,
+            ground_slows: n("ground_slows")?,
             snow_free: n("snow_free")?,
             snow_deep: n("snow_deep")?,
             snow_slowest: n("snow_slowest")?,
@@ -135,6 +139,13 @@ impl Rules {
             .walk
             .get(id)
             .unwrap_or_else(|| panic!("walk_rules.csv has no {id}"))
+    }
+    /// Minutes of the world's clock that an action done standing takes, by its length in minutes:
+    /// such actions pass faster than the clock (design, Action time).
+    pub fn action(&self, minutes: f64) -> f64 {
+        let real = minutes * self.get("action_seconds");
+        real.clamp(self.get("action_least"), self.get("action_most")) / 60.0
+            * self.get("game_speed")
     }
     /// How much harder the bed makes a crossing: by the ground of the bank, a steep stream having
     /// at least cobbles, a very steep one boulders.
@@ -447,9 +458,12 @@ impl<'a> Ground<'a> {
         let w = self.weight(k);
         let v = self.plants(k);
         let effort = self.effort(k, s);
-        // Tobler's hiking function, fastest on a gentle way down, brought to `base` on the flat
+        // Tobler's hiking function, fastest on a gentle way down, brought to `base` on the flat;
+        // slopes, grounds and plants slow the walk less than they tire (user, 27 Dec)
         let fast = self.path(k).map_or(1.0, |l| l.speed);
-        let kmh = base * (-3.5 * ((s + 0.05).abs() - 0.05)).exp() / v * w * fast;
+        let slope = (-r.often.slope_slows * ((s + 0.05).abs() - 0.05)).exp();
+        let ground = 1.0 - (1.0 - w / self.snow[k] / v) * r.often.ground_slows;
+        let kmh = base * slope * ground * self.snow[k] * fast;
         (effort, 1.0 / 1000.0 / kmh.max(r.often.slowest))
     }
 
@@ -1034,6 +1048,7 @@ pub fn way(
             // the dark slows every step, known or not
             let trodden = g.path(k).map_or(0.0, |l| l.night);
             h /= now.pace(now.hour + last.hours, wood).max(trodden);
+            h = h.min(m / 1000.0 / r.often.slowest);
             if known {
                 // into the water: the whole crossing is counted here; where a brook runs into a
                 // river, the hardest of the two counts
@@ -1205,13 +1220,13 @@ pub(crate) mod tests {
         let far = 3000f64.hypot(400.0);
         assert!(w.stop.is_none() && w.ends == [w.points.len() - 1]);
         assert!(end(&w).m < 1.05 * far, "{}", end(&w).m);
-        assert!((end(&w).hours - end(&w).m / 6000.0).abs() < 1e-6);
+        assert!((end(&w).hours - end(&w).m / 9000.0).abs() < 1e-6);
         let free = Ask {
             rig: false,
             ..ask(&[[3.41, 2.41]])
         };
         let f = way(&cv, &r, None, &free).unwrap();
-        assert!((end(&f).hours * 1.5 - end(&w).hours).abs() < 1e-6);
+        assert!((end(&f).hours * 12.0 / 9.0 - end(&w).hours).abs() < 1e-6);
         // two legs one after the other
         let two = way(&cv, &r, None, &ask(&[[1.41, 2.01], [1.41, 3.01]])).unwrap();
         assert!(two.ends.len() == 2 && end(&two).m > 1999.0 && end(&two).m < 2100.0);
@@ -1344,6 +1359,39 @@ pub(crate) mod tests {
         assert!(w.stop.is_some());
     }
 
+    /// Hard country slows the walk half as much as it tires, and never below 1.5 km/h (user,
+    /// 27 Dec).
+    #[test]
+    fn hard_ground_tires_more_than_it_slows() {
+        let r = rules();
+        let a = ask(&[[3.41, 2.01]]);
+        let on = |f: &dyn Fn(&mut Cover), night: f64| {
+            let mut cv = land(|_, _| 500.0);
+            f(&mut cv);
+            let mut now = plain(&cv, &r);
+            now.pace.fill([night; 2]);
+            let w = super::way(&cv, &now, &r, None, &a).unwrap();
+            let p = end(&w);
+            (p.m / 1000.0 / p.hours, p.effort / p.m)
+        };
+        let scree = on(&|cv| cv.g.fill(2), 1.0);
+        let w = r.weight[2];
+        assert!((scree.0 - 9.0 * (1.0 + w) / 2.0).abs() < 0.01, "{scree:?}");
+        assert!((scree.1 - 1.0 / w).abs() < 0.01, "{scree:?}");
+        let jungle = |cv: &mut Cover| {
+            cv.g.fill(3);
+            cv.v.fill(6);
+            cv.vd.fill(255);
+        };
+        let (day, dark) = (on(&jungle, 1.0), on(&jungle, 0.1));
+        assert!(day.0 > 4.5 && day.1 > 5.0, "{day:?}");
+        assert!((dark.0 - 1.5).abs() < 0.01, "{dark:?}");
+        // an action done standing: 1.5 real seconds a minute, from 3 to 60 seconds
+        for (minutes, real) in [(1.0, 3.0), (5.0, 7.5), (30.0, 45.0), (90.0, 60.0)] {
+            assert!((r.action(minutes) - real / 60.0 * 4.0).abs() < 1e-9);
+        }
+    }
+
     #[test]
     fn snow_and_night_slow_the_walk() {
         let (cv, r) = (land(|_, _| 500.0), rules());
@@ -1417,7 +1465,9 @@ pub(crate) mod tests {
         across(&mut cv, 2, 90);
         let w = go(&cv, &|_| ());
         let f = w.points.iter().find_map(|p| p.ford).unwrap();
-        assert!(w.stop.is_none() && w.fords == 1 && f.minutes > 5.0);
+        assert!(w.stop.is_none() && w.fords == 1);
+        // (getting ready takes 7.5 real seconds: half a minute of the clock)
+        assert!(f.minutes > 0.5 && f.minutes < 5.0, "{}", f.minutes);
         let flood = |n: &mut Now| {
             let blocked = |f: &mut Ford| f.state = State::Blocked;
             n.fords.iter_mut().flatten().for_each(blocked);

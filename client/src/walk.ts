@@ -56,8 +56,7 @@ const BANDS = [
   ["very hard", "#c25f68"],
 ] as const;
 const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way", river: "A river too strong to wade is in the way", ice: "Ice too thin to walk on is in the way" };
-/** Times the game's own pace; the walk starts at the second (user, 26 Dec: the pace alone is slow
- * to test). */
+/** Times the game's own pace; the walk starts at that pace (user, 27 Dec). */
 const SPEEDS = [1, 3, 10, 60];
 /** Paths as topographic maps draw them: width and dashes by level, px, the best one unbroken. */
 const PATHS: [number, number[]][] = [
@@ -199,7 +198,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
   tools.append(keys, hike, slides);
 
   // ---- the state ----
-  let speed = SPEEDS[1];
+  let speed = SPEEDS[0];
   let rig = true;
   let lamp = true;
   let straight = false;

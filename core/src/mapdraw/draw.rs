@@ -134,16 +134,17 @@ pub struct Opts {
     pub woods: bool,
     /// only where the cliffs are, white on black (`D::faces`)
     pub cliffs: bool,
-    /// the live map (testmap::draw): the ground without the colours of a day nor its plants, which
-    /// the client adds (`Drawn::season`, `plants`)
+    /// the live map (testmap::draw): the ground without the colours of a day, its plants nor its
+    /// stones, which the client adds (`Drawn::season`, `plants`)
     pub live: bool,
-    /// only the list of the plants to draw (`plants`)
+    /// only the list of the plants and stones to draw (`plants`)
     pub plants: bool,
 }
 
 /// A plant's symbol for the client: place in the square (0 to 65535 on its side, east then
 /// south), row of its colour (`tint::leaves`), its delay's place in the row, form, and a draw of
-/// its own (size, whether it flowers).
+/// its own (size, whether it flowers). A stone has its size (a hundredth of a symbol's) in place
+/// of the delay.
 pub const PLANT_BYTES: usize = 8;
 pub(super) type Grown = Vec<u8>;
 /// Forms of the symbols, as the client draws them (client/src/skymap.ts).
@@ -154,6 +155,7 @@ pub(super) const S_THORN: u8 = 3;
 pub(super) const S_LONE: u8 = 4;
 pub(super) const S_SHRUB: u8 = 5;
 pub(super) const S_TUSSOCK: u8 = 6;
+pub(super) const S_STONE: u8 = 7;
 
 /// The picture being drawn.
 pub(super) struct Pic {
@@ -905,7 +907,7 @@ pub struct Drawn {
     pub plants: Vec<u8>,
 }
 
-/// The symbols of the plants of a square, for the client to draw in the colours of any day.
+/// The symbols of the plants and stones of a square, for the client to draw on any day.
 pub fn plants(cv: &mut Cover, count: f64, mpp: f64, ssn: &Season) -> Vec<u8> {
     let o = Opts {
         mpp,

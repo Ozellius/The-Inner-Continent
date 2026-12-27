@@ -160,14 +160,16 @@ vec2 fray(vec2 km) { vec2 w = vec2(0.); float a = .042, f = 8.5;
   return w; }`;
 
 /** The plants, one symbol each: broadleaf, conifer, tropical, thorn tree, tree alone, shrub,
- * tussock (core/src/mapdraw/draw.rs, `S_...`), always the same drawing, larger from closer. */
+ * tussock, stone (core/src/mapdraw/draw.rs, `S_...`), always the same drawing, larger from closer:
+ * one flat colour without a border (user, 27 Dec). */
 const PLANT_VS = `#version 300 es
-in vec2 p; in vec2 aAt; in vec4 aHow; uniform vec4 uView; uniform vec2 uSize; uniform float uKm, uR;
+in vec2 p; in vec2 aAt; in vec4 aHow; uniform vec4 uView; uniform vec2 uSize; uniform float uKm, uR, uStone;
 uniform sampler2D uLeaves, uSnow, uSight; uniform float uOnly, uPx; out vec2 vQ; flat out vec3 vCol; flat out vec3 vR; // (radius, form, strength)
 ${FRAY}
-vec4 leaf(float row) { return texelFetch(uLeaves, ivec2(int(aHow.y + .5), int(row + .5)), 0); }
+vec4 leaf(float row) { return texelFetch(uLeaves, ivec2(aHow.z > 6.5 ? 0 : int(aHow.y + .5), int(row + .5)), 0); }
 void main() { vec2 c = (aAt * uKm - uView.xy) / uView.zw * uSize; float form = aHow.z, u = aHow.w / 255.;
-  float r = uR * (.86 + .28 * fract(u * 7.31)) * (form > 5.5 ? .8 : form > 4.5 ? .62 : form > 3.5 ? .9 : 1.), e = r * 1.45 + 1.5;
+  // (a stone has its own size where the others have their delay)
+  float r = form > 6.5 ? uStone * aHow.y * .01 : uR * (.86 + .28 * fract(u * 7.31)) * (form > 5.5 ? .8 : form > 4.5 ? .62 : form > 3.5 ? .9 : 1.), e = r * 1.45 + 1.5;
   if (c.x < -e || c.y < -e || c.x > uSize.x + e || c.y > uSize.y + e) { gl_Position = vec4(2., 2., 2., 1.); return; }
   // on the explorer's map a plant is there whole or not at all: its foot is on ground seen up close
   if (uOnly > .5) { vec2 km = aAt * uKm, seen = textureLod(uSight, (km + fray(km)) / uKm, 0.).ba; if (min(seen.x, seen.y) < .42) { gl_Position = vec4(2., 2., 2., 1.); return; } }
@@ -175,21 +177,21 @@ void main() { vec2 c = (aAt * uKm - uView.xy) / uView.zw * uSize; float form = a
   vec4 own = leaf(aHow.x), show = leaf(aHow.x + 1.); vCol = show.a > u ? show.rgb : own.rgb;
   // snow whitens the crowns and buries the low plants
   float cm = pow(textureLod(uSnow, aAt, 0.).r * 25.5, 2.); vCol = mix(vCol, vec3(.965, .975, .985), .55 * smoothstep(3., 25., cm));
-  float bury = form > 5.5 ? smoothstep(12., 35., cm) : form > 4.5 ? smoothstep(40., 100., cm) : 0.;
+  float bury = form > 6.5 ? smoothstep(10., 45., cm) : form > 5.5 ? smoothstep(12., 35., cm) : form > 4.5 ? smoothstep(40., 100., cm) : 0.;
   vQ = (p * 2. - 1.) * e; vR = vec3(r, form, 1. - bury); vec2 at = (c + vQ) / uSize; gl_Position = vec4(at.x * 2. - 1., 1. - at.y * 2., 0., 1.); }`;
 const PLANT_FS = `#version 300 es
-precision highp float; in vec2 vQ; flat in vec3 vCol; flat in vec3 vR; out vec4 o; uniform float uEdge;
+precision highp float; in vec2 vQ; flat in vec3 vCol; flat in vec3 vR; out vec4 o;
 float stroke(vec2 a, vec2 b) { vec2 v = b - a; return length(vQ - a - v * clamp(dot(vQ - a, v) / dot(v, v), 0., 1.)); }
 void main() { float r = vR.x, d; vec2 q = vQ;
-  if (vR.y > 5.5) { vec2 foot = vec2(0., .6 * r); d = min(stroke(foot, vec2(0., -.9 * r)), min(stroke(foot, vec2(-.85, -.5) * r), stroke(foot, vec2(.85, -.5) * r))) - max(.5, .14 * r);
+  if (vR.y > 5.5 && vR.y < 6.5) { vec2 foot = vec2(0., .6 * r); d = min(stroke(foot, vec2(0., -.9 * r)), min(stroke(foot, vec2(-.85, -.5) * r), stroke(foot, vec2(.85, -.5) * r))) - max(.5, .14 * r);
     float a = clamp(.5 - d, 0., 1.) * vR.z; o = vec4(vCol * .72 * a, a); return; }
   if (vR.y > .5 && vR.y < 1.5) { float t = 1.2 * r; d = max(.894 * abs(q.x) - .447 * q.y - .447 * .9 * t, q.y - .8 * t); }
   else if (vR.y > 1.5 && vR.y < 2.5) d = length(q) - r * (.95 + .2 * cos(6. * atan(q.y, q.x)));
   else if (vR.y > 2.5 && vR.y < 3.5) d = min((length((q + vec2(0., .3 * r)) * vec2(.72, 1.5)) - .85 * r) / 1.2, max(abs(q.x) - max(.5, .12 * r), abs(q.y - .5 * r) - .5 * r));
   else d = length(q) - r;
-  float a = clamp(.5 - d, 0., 1.) * vR.z, ink = clamp(d + uEdge + .5, 0., 1.);
-  // (one flat colour and its edge: no relief on a symbol; user, 27 Dec)
-  o = vec4(mix(vCol, vCol * .5, ink) * a, a); }`;
+  float a = clamp(.5 - d, 0., 1.) * vR.z;
+  // (a plant a little darker than its leaves, to stand out from the ground of the same colour)
+  o = vec4(vCol * (vR.y > 6.5 ? 1. : .9) * a, a); }`;
 
 const MAP_FS = `#version 300 es
 precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
@@ -694,7 +696,8 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       g.uniform2f(plantP.u("uSize"), w, h);
       g.uniform1f(plantP.u("uKm"), km);
       g.uniform1f(plantP.u("uR"), r);
-      g.uniform1f(plantP.u("uEdge"), Math.max(0.6 * dpr, 0.17 * r));
+      // (stones shrink with the ground from afar, so that they stay as sparse)
+      g.uniform1f(plantP.u("uStone"), Math.min(r, (5 * v.zoom * dpr) / 1000));
       g.enable(g.BLEND);
       g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
       g.bindVertexArray(squares);

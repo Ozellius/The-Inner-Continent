@@ -1,18 +1,48 @@
 [
  {
   "id": "speed_rig",
-  "value": 6,
+  "value": 9,
   "meaning": "Walking speed on flat firm ground with the rig, km/h (decided)."
  },
  {
   "id": "speed_free",
-  "value": 9,
+  "value": 12,
   "meaning": "The same without the rig (decided)."
  },
  {
   "id": "game_speed",
   "value": 4,
   "meaning": "Game hours that pass in one real hour (decided)."
+ },
+ {
+  "id": "slope_slows",
+  "value": 2.5,
+  "meaning": "How much slopes slow the walk: the number of Tobler's walking formula, 3.5 for a real hiker (decided). The effort of a slope does not change with it."
+ },
+ {
+  "id": "ground_slows",
+  "value": 0.5,
+  "meaning": "Share of the slowing by grounds and plants that the walk keeps; the effort keeps all of it (decided)."
+ },
+ {
+  "id": "slowest",
+  "value": 1.5,
+  "meaning": "No ground is walked slower than this, by day or by night, km/h (decided)."
+ },
+ {
+  "id": "action_seconds",
+  "value": 1.5,
+  "meaning": "Real seconds that a minute of an action done standing takes (decided)."
+ },
+ {
+  "id": "action_least",
+  "value": 3,
+  "meaning": "Such an action takes at least this long, real seconds (decided)."
+ },
+ {
+  "id": "action_most",
+  "value": 60,
+  "meaning": "And at most this long, real seconds (decided)."
  },
  {
   "id": "corridor",
@@ -92,7 +122,7 @@
  {
   "id": "ford_minutes",
   "value": 5,
-  "meaning": "Minutes to get ready for a crossing and set off again (boots, load; a few minutes: decided)."
+  "meaning": "Minutes to get ready for a crossing and set off again (boots, load; a few minutes: decided); an action done standing, see action_seconds."
  },
  {
   "id": "ford_cost",
@@ -198,11 +228,6 @@
   "id": "night_lamp",
   "value": 0.6,
   "meaning": "Slowest speed off the paths with a headlamp (decided)."
- },
- {
-  "id": "slowest",
-  "value": 0.1,
-  "meaning": "No ground is walked slower than this, km/h."
  },
  {
   "id": "trip_least",
