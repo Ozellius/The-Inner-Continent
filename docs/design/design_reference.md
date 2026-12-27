@@ -1405,6 +1405,8 @@ Open points: the full catalogue per biome; whether rewards are once per player o
 
 **Crossing time (decided):** the 100 km world takes about **4 real hours** (16 game hours) to cross on flat ground with the rig. Terrain slows both modes: slope, scree, sand, snow, bog, dense scrub, fords. Some ground is closed to the unfolded rig: climbs, crawls, ledges.
 
+**Pace (Proposed, Claude, 27 Dec, TRANSMISSION 572; waiting for the user).** Measured: 1 km of ordinary country takes about 11 real minutes today, against 2.4 on flat ground. Target: 2 to 2.5 real minutes per km on easy ground, 3 to 4 on ordinary ground, 5 to 6 on the hardest. Means: the clock stays at R = 4; 9 km/h with the rig, 12 without; half the malus of ground and plants on the speed, slopes slow less, no ground under 1.5 km/h; getting ready for a crossing follows the blocking action rule; effort, food and fatigue keep the full cost of the terrain.
+
 **The rig is a gameplay aid, not a survival risk (decided).** It cannot wear out, break, be destroyed or be carried off by a current. On climbs it becomes the **belay system**: anchored at each piton stop, and the rest of the gear is hauled up at each stop. This brings the climbing mechanic back.
 
 **Leaving the rig.** The player can go on without the rig, faster but with no camp or gear. A rig left behind stays where it was and nothing harms it. Other players never see it, except after the owner's death, when it becomes part of the remains.

@@ -149,15 +149,28 @@ const SHARE_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uStep; uniform float uCut;
 void main() { vec2 s = vec2(0.); float w = 0.; for (int i = -8; i <= 8; i++) { float k = exp(-float(i * i) / 18.); vec2 v = texture(uSrc, vUv + float(i) * uStep).rb; s += k * (uCut > .5 ? step(vec2(.5, ${FACING}), v) : v); w += k; } o = vec4(s.x / w, 0., s.y / w, 1.); }`;
 
+/** The frayed edge of the known ground, for the map and for the plants on it. */
+const FRAY = `float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
+// The edges of the known ground are frayed like the glaciers' (user, 24 Dec): the place where they
+// are read is pushed about by a fractal noise, 130 m down to 8 m, so fingers and islands interlock.
+vec2 fray(vec2 km) { vec2 w = vec2(0.); float a = .042, f = 8.5;
+  for (int i = 0; i < 5; i++) { float k = 1. - smoothstep(.25, .8, f * uPx); if (k <= 0.) break;
+    w += a * k * (vec2(soft(km * f), soft(km * f + 37.)) * 2. - 1.); a *= .60; f *= 2.05; km += 13.7; }
+  return w; }`;
+
 /** The plants, one symbol each: broadleaf, conifer, tropical, thorn tree, tree alone, shrub,
  * tussock (core/src/mapdraw/draw.rs, `S_...`), always the same drawing, larger from closer. */
 const PLANT_VS = `#version 300 es
 in vec2 p; in vec2 aAt; in vec4 aHow; uniform vec4 uView; uniform vec2 uSize; uniform float uKm, uR;
-uniform sampler2D uLeaves, uSnow; out vec2 vQ; flat out vec3 vCol; flat out vec3 vR; // (radius, form, strength)
+uniform sampler2D uLeaves, uSnow, uSight; uniform float uOnly, uPx; out vec2 vQ; flat out vec3 vCol; flat out vec3 vR; // (radius, form, strength)
+${FRAY}
 vec4 leaf(float row) { return texelFetch(uLeaves, ivec2(int(aHow.y + .5), int(row + .5)), 0); }
 void main() { vec2 c = (aAt * uKm - uView.xy) / uView.zw * uSize; float form = aHow.z, u = aHow.w / 255.;
   float r = uR * (.86 + .28 * fract(u * 7.31)) * (form > 5.5 ? .8 : form > 4.5 ? .62 : form > 3.5 ? .9 : 1.), e = r * 1.45 + 1.5;
   if (c.x < -e || c.y < -e || c.x > uSize.x + e || c.y > uSize.y + e) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  // on the explorer's map a plant is there whole or not at all: its foot is on ground seen up close
+  if (uOnly > .5) { vec2 km = aAt * uKm, seen = textureLod(uSight, (km + fray(km)) / uKm, 0.).ba; if (min(seen.x, seen.y) < .42) { gl_Position = vec4(2., 2., 2., 1.); return; } }
   // (a shrub in flower or fruit: the row after its own says how many are)
   vec4 own = leaf(aHow.x), show = leaf(aHow.x + 1.); vCol = show.a > u ? show.rgb : own.rgb;
   // snow whitens the crowns and buries the low plants
@@ -175,8 +188,8 @@ void main() { float r = vR.x, d; vec2 q = vQ;
   else if (vR.y > 2.5 && vR.y < 3.5) d = min((length((q + vec2(0., .3 * r)) * vec2(.72, 1.5)) - .85 * r) / 1.2, max(abs(q.x) - max(.5, .12 * r), abs(q.y - .5 * r) - .5 * r));
   else d = length(q) - r;
   float a = clamp(.5 - d, 0., 1.) * vR.z, ink = clamp(d + uEdge + .5, 0., 1.);
-  // (a little light on the side of the north-west, as on every map)
-  vec3 col = mix(vCol * (1.05 - .09 * dot(q, vec2(.7, .7)) / r), vCol * .5, ink); o = vec4(min(col, 1.) * a, a); }`;
+  // (one flat colour and its edge: no relief on a symbol; user, 27 Dec)
+  o = vec4(mix(vCol, vCol * .5, ink) * a, a); }`;
 
 const MAP_FS = `#version 300 es
 precision highp float; in vec2 vKm; in vec2 vUv; out vec4 o;
@@ -188,16 +201,9 @@ uniform vec3 uFog, uInk; uniform float uPattern; // the ground never seen: its c
 uniform vec2 uFreeze; uniform float uCast, uFade, uExpose, uSat; uniform vec3 uMassAt; // corner of the picture at map detail, 1 / its side, km
 uniform highp isampler2D uTint;
 ${HEIGHT}
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
+${FRAY}
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
-// The edges of the known ground are frayed like the glaciers' (user, 24 Dec): the place where they
-// are read is pushed about by a fractal noise, 130 m down to 8 m, so fingers and islands interlock.
-vec2 fray(vec2 km) { vec2 w = vec2(0.); float a = .042, f = 8.5;
-  for (int i = 0; i < 5; i++) { float k = 1. - smoothstep(.25, .8, f * uPx); if (k <= 0.) break;
-    w += a * k * (vec2(soft(km * f), soft(km * f + 37.)) * 2. - 1.); a *= .60; f *= 2.05; km += 13.7; }
-  return w; }
 // The patterns of the ground never seen are fixed on the ground, each second mark fading in as the
 // map comes closer, so they never slide nor jump when it zooms.
 // Hachures, 3 to 6 pixels apart, across the direction given:
@@ -247,14 +253,14 @@ void main() {
   vec2 uv = vKm / uKm; vec4 pic = texture(uBase, vUv); vec3 base = pic.rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
   vec4 tone = season(uSeason, vUv); base = dye(base, tone); far = dye(far, tone);
   // clarity: 1 big shapes, 2 map detail, 3 every symbol
-  vec4 st = texture(uSight, uOnly > .5 ? uv + fray(vKm) / uKm : uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g, drawn = 1.;
+  vec4 st = texture(uSight, uOnly > .5 ? uv + fray(vKm) / uKm : uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g;
   // (what is in view now fades out softly, never along the 20 m cells)
   vec2 wuv = uv + cell * 1.1 * (vec2(soft(vKm * 31.), soft(vKm * 31. + 57.)) + .6 * vec2(soft(vKm * 83. + 11.), soft(vKm * 83. + 91.)) - .8); float eye = 0.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) eye += (i == 0 ? .5 : .25) * (j == 0 ? .5 : .25) * texture(uSight, wuv + cell * .9 * vec2(i, j)).r * 255. / 84.;
   // (three drawings, each a clean map of its own, with a sharp edge between them: user, 24 Dec)
   if (uOnly > .5) { vec2 e = st.ba, w = max(fwidth(e), vec2(1e-3)), in2 = smoothstep(.42 - w, .42 + w, e);
     float two = in2.x, three = min(in2.x, in2.y); known = 1. + two + three;
-    vec4 mass4 = close(uMass, (vKm - uMassAt.xy) * uMassAt.z), big4 = close(uBig, uv); vec3 mass = dye(mass4.rgb, tone), big = dye(big4.rgb, season(uSeasonBig, uv)); drawn = three;
+    vec4 mass4 = close(uMass, (vKm - uMassAt.xy) * uMassAt.z), big4 = close(uBig, uv); vec3 mass = dye(mass4.rgb, tone), big = dye(big4.rgb, season(uSeasonBig, uv));
     pic.a = mix(mix(big4.a, mass4.a, two), pic.a, three);
     base = mix(mix(mix(big, vec3(.955, .945, .90), .30), mass, two), base, three); far = mix(mix(big, mass, two), far, three); }
   // trees, stones, cliff marks and streams stand before the contours: how much they hide here,
@@ -315,7 +321,7 @@ void main() {
     col = mix(col, plain, .8 * text.r);
     col = mix(col, mix(mix(vec3(.435, .271, .141), vec3(.29, .27, .25), rocky), vec3(.184, .424, .592), icy), text.g); }
   // the plants, before the contours
-  vec4 plant = texelFetch(uPlants, ivec2(gl_FragCoord.xy), 0) * drawn * (1. - .9 * text.r); plant.rgb = mix(vec3(lum(plant.rgb)), plant.rgb, uSat);
+  vec4 plant = texelFetch(uPlants, ivec2(gl_FragCoord.xy), 0) * (1. - .9 * text.r); plant.rgb = mix(vec3(lum(plant.rgb)), plant.rgb, uSat);
   col = col * (1. - plant.a) + plant.rgb; clear_ *= 1. - plant.a;
   // the sun
   float el = uSun.x; float day = clamp((el + 6.) / 7., 0., 1.); vec3 lit = vec3(1.);
@@ -668,7 +674,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     detail: boolean;
   }
   /** Draws the plants of a view on their own sheet, of the size of the picture made. */
-  const grow = (v: View, w: number, h: number, dpr: number) => {
+  const grow = (v: View, w: number, h: number, dpr: number, just: boolean) => {
     if (grove.w !== w || grove.h !== h) {
       [grove.w, grove.h] = [w, h];
       grove.size(w, h);
@@ -680,6 +686,9 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       plantP.use();
       bind(plantP, "uLeaves", 0, leavesT);
       bind(plantP, "uSnow", 1, snowed ? snowT : blankT);
+      bind(plantP, "uSight", 2, sightT);
+      g.uniform1f(plantP.u("uOnly"), just && pics.has("masses") && pics.has("far") ? 1 : 0);
+      g.uniform1f(plantP.u("uPx"), 1 / v.zoom / dpr);
       const r = crown(v.zoom) * dpr;
       g.uniform4f(plantP.u("uView"), v.ox, v.oy, w / dpr / v.zoom, h / dpr / v.zoom);
       g.uniform2f(plantP.u("uSize"), w, h);
@@ -767,7 +776,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     const css = getComputedStyle(canvas).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [20, 20, 20];
     const more = now && cells ? follow(now) : false;
     if (now && cells && now.depth !== "off") hollows();
-    if (now && cells && w) grow(at, canvas.width, canvas.height, dpr);
+    if (now && cells && w) grow(at, canvas.width, canvas.height, dpr, only);
     g.viewport(0, 0, canvas.width, canvas.height);
     g.clearColor(css[0] / 255, css[1] / 255, css[2] / 255, 1);
     g.clear(g.COLOR_BUFFER_BIT);
@@ -902,7 +911,7 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
       }
       const day: Light = { ...(now as Light), sun: 40, moon: 0, shadows: false, through: 1, veil: 0, veilKnown: 0, depth: "off", expose: false };
       snowed = false;
-      grow(v, width, height, 1);
+      grow(v, width, height, 1, false);
       paint(cut.fb, v, width, height, 1, day, false);
       snowed = true;
       const out = new ImageData(width, height);
