@@ -191,6 +191,8 @@ pub struct Cold {
     ice_d: Vec<f32>,
     /// 100 m field: the highest point of the nearest glacier, km (far above when none is near).
     ice_top: Vec<f32>,
+    /// 100 m field, from v8: 1 on the lakes that stay under ice all year.
+    iced: Vec<u8>,
     sd: f64,
     nt: usize,
     lindex: Vec<Vec<u32>>,
@@ -328,9 +330,18 @@ fn sea_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
 /// How far a tongue point lies inside its glacier's rubble cover, 0 (clean) to 1 (D3 review,
 /// 13 Dec, Proposed): a glacier carrying much rubble melts out of it near its end, longer the
 /// more rubble it carries; the cover starts in scattered patches and closes towards the snout.
-fn covered(p: &IPoint, sd: f64) -> f64 {
+/// From v8 it thickens from the snow line down (it began on a straight cut across the ice where a
+/// tongue shorter than its cover crossed that line, 27 Dec), and one length serves the whole glacier.
+fn covered(p: &IPoint, sd: f64, v8: bool) -> f64 {
     if p.load <= 0.35 || p.def >= 0.0 {
         return 0.0;
+    }
+    if v8 {
+        let long = 0.7 + 0.6 * fbm(p.x / 1.5, p.y / 1.5, sd + 3885.0, 2);
+        let reach = (0.3 + 2.4 * (p.load - 0.35)) * long;
+        let down =
+            smoothc(-0.3, -4.0, p.def).max(smoothc(0.7, 0.15, p.de) * smoothc(0.0, -1.0, p.def));
+        return smoothc(reach * 1.45, reach * 0.55, p.de) * down;
     }
     let reach = (0.3 + 2.4 * (p.load - 0.35)) * (0.7 + 0.6 * h2(p.x * 9.0, p.y * 9.0, sd + 2901.0));
     smoothc(reach * 1.45, reach * 0.55, p.de)
@@ -439,6 +450,7 @@ impl Cold {
             trough_g: Vec::new(),
             ice_d: Vec::new(),
             ice_top: Vec::new(),
+            iced: Vec::new(),
             sd: 0.0,
             nt,
             lindex: vec![Vec::new(); nt * nt],
@@ -669,13 +681,59 @@ pub const SNOWBED: u8 = 2;
 
 /// A lake under firn: the snow outlasts the summer at its level (the ice lies flat at the
 /// basin's rim).
-pub fn frozen(c: &Cold, g: &Global, x: f64, y: f64, level: f64) -> bool {
+/// From v8 a lake is open or frozen as a whole (`k`: a 100 m cell of it): read point by point
+/// the ice lay in blocks of 100 m on open water (27 Dec).
+pub fn frozen(c: &Cold, g: &Global, k: usize, x: f64, y: f64, level: f64) -> bool {
     if c.hol.is_empty() {
         return false;
+    }
+    if g.version >= 8 && g.lake[k] != 0 {
+        return c.iced[k] != 0;
     }
     // a tongue reaching a lake ends in it (a calving front, the meltwater lake open beyond);
     // only where the snow outlasts the summer at its level does the ice cover it
     c.deficit(g, x, y, level) > 0.0
+}
+
+/// The lakes under ice all year (1 on their 100 m cells): those where the snow outlasts the
+/// summer over the lake as a whole, at its level.
+fn iced_lakes(c: &Cold, g: &Global) -> Vec<u8> {
+    let (n, gk) = (g.n, g.m / 1000.0);
+    let mut iced = vec![0u8; n * n];
+    let mut seen = vec![false; n * n];
+    for start in 0..n * n {
+        if g.lake[start] == 0 || seen[start] {
+            continue;
+        }
+        let mut cells = vec![start];
+        seen[start] = true;
+        let (mut at, mut sum) = (0, 0.0);
+        while at < cells.len() {
+            let k = cells[at];
+            at += 1;
+            let (i, j) = (k % n, k / n);
+            let (x, y) = ((i as f64 + 0.5) * gk, (j as f64 + 0.5) * gk);
+            sum += c.deficit(g, x, y, f64::from(g.lake_level[k]));
+            let around = [
+                (i > 0).then(|| k - 1),
+                (i + 1 < n).then(|| k + 1),
+                (j > 0).then(|| k - n),
+                (j + 1 < n).then(|| k + n),
+            ];
+            for k2 in around.into_iter().flatten() {
+                if g.lake[k2] != 0 && !seen[k2] {
+                    seen[k2] = true;
+                    cells.push(k2);
+                }
+            }
+        }
+        if sum / cells.len() as f64 > 0.0 {
+            for k in cells {
+                iced[k] = 1;
+            }
+        }
+    }
+    iced
 }
 
 /// Builds the cold features of a world.
@@ -728,6 +786,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
             c.deficit(g, x, y, e64[k])
         })
         .collect();
+    c.iced = iced_lakes(&c, g);
 
     // ---- the ice fluxes down the drainage, from the highest cell (Atlas `iceFlux`) ----
     // today's, and the last cold age's with a colder snow line; also the highest source each
@@ -1682,7 +1741,10 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     let t = s as f64 / 8.0 * std::f64::consts::TAU;
                     (x + (a + 0.12) * cos(t), y + (a + 0.12) * sin(t))
                 };
-                c.ice_dist(g, u, v) < 0.08 || frozen(&c, g, u, v, height(g, u, v))
+                c.ice_dist(g, u, v) < 0.08 || {
+                    let at = |q: f64| ((q / gk).max(0.0) as usize).min(n - 1);
+                    frozen(&c, g, at(v) * n + at(u), u, v, height(g, u, v))
+                }
             });
             if iced
                 || stream_distance(net, x, y, 1.0) < 0.04 + 1.0 * a
@@ -2092,6 +2154,17 @@ pub fn at(
                 .min(1.0)
         })
     };
+    // (from v8 the edge of a melting tongue also wanders by up to a third of its reach over some
+    // 400 m, and its fray is not cut off at the full reach: a tongue beside gentle ground was a
+    // ribbon with straight sides, 27 Dec)
+    let v8 = g.version >= 8;
+    let mut wander: Option<f64> = None;
+    let mut drift = || {
+        *wander.get_or_insert_with(|| {
+            1.0 - 0.34 * smoothc(0.3, 0.7, fbm(x / 0.42, y / 0.42, c.sd + 3887.0, 3))
+                - 0.16 * smoothc(0.35, 0.65, fbm(x / 0.09, y / 0.09, c.sd + 3888.0, 3))
+        })
+    };
     let mut broad: Option<f64> = None;
     let mut bays = || {
         *broad.get_or_insert_with(|| smoothc(0.35, 0.7, fbm(x / 0.7, y / 0.7, c.sd + 3574.0, 3)))
@@ -2136,7 +2209,16 @@ pub fn at(
         } else {
             1.0
         };
-        let rr = whole * fray() * swing;
+        let mut rr = whole * fray() * swing;
+        if v8 {
+            let melting = smoothc(0.3, -1.0, lerp(a.def, b.def));
+            // (the end is a tongue's tip, not a cut: narrowing over its last stretch)
+            let tip = (lerp(a.de, b.de) / SNOUT_L.min(1.6 * a.wd))
+                .clamp(0.0, 1.0)
+                .sqrt();
+            rr *= 1.0 + melting * (drift() - 1.0);
+            rr *= 1.0 - 0.75 * (1.0 - tip) * (1.0 - open);
+        }
         if d < rr {
             let u = d / rr;
             // the bigger glacier rules where two meet
@@ -2146,7 +2228,7 @@ pub fn at(
             // snow line)
             sw += w * (sf - th * convex(lerp(a.def, b.def)) * u * u);
             ww += w;
-            sdeb += w * covered(a, c.sd);
+            sdeb += w * covered(a, c.sd, v8);
             let part =
                 smoothc(0.4, 0.8, lerp(a.de, b.de).min(9.0)) * smoothc(0.5, 3.0, lerp(a.ft, b.ft));
             big = big.max(part);
@@ -2321,6 +2403,19 @@ pub fn at(
             && cover > 0.0
         {
             let patchy = fbm(x / 0.12, y / 0.12, c.sd + 2902.0, 3);
+            // (the stones come down the glacier in bands along its flow, first along its sides,
+            // and the bands join towards the snout)
+            let (cover, patchy) = if v8 && let Some((p, d, side, _)) = near {
+                let across = d * side.signum() / 0.06;
+                let band = fbm(across, p.de / 0.6, c.sd + 3886.0, 3);
+                let sides = 0.3 * un * un * smoothc(0.0, 0.25, cover);
+                (
+                    cover + sides,
+                    0.5 + 1.9 * (0.35 * patchy + 0.65 * band - 0.5),
+                )
+            } else {
+                (cover, patchy)
+            };
             if cover > 1.0 - patchy {
                 o.debris = true;
                 // (marks the cover for the drawing: ice shows through it in places)
@@ -2515,4 +2610,94 @@ pub fn at(
         }
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::worldgen::detail::{self, Area};
+    use crate::worldgen::tile::{CELLS, DRY, LAKE};
+    use crate::worldgen::{biomes, global, landforms, rivers, world};
+
+    /// A cold volcano land with a frozen lake that both faults cut up.
+    const CODE: &str = "G8_S40_R4_T18_P900_C1_W2_Arift_D0.6_Y0.5";
+
+    /// A high lake is open water or ice as a whole, never ice in blocks on open water (27 Dec:
+    /// the rule was read point by point, and the hollows' ponds flooded the ice).
+    #[test]
+    fn a_lake_is_open_or_frozen_as_a_whole() {
+        let ws = world::WorldSettings::parse(CODE).unwrap();
+        let sd = ws.seed * 101.0;
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let g = global::build(&w, ws.size_km, sd, global::Fabric::Strike);
+        let mut net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &mut net, sd);
+        let (n, per) = (g.n, CELLS / 10);
+        let mut seen = vec![false; n * n];
+        let mut frozen = 0;
+        for start in 0..n * n {
+            if g.lake[start] == 0 || seen[start] {
+                continue;
+            }
+            let mut lake = vec![start];
+            seen[start] = true;
+            let mut at = 0;
+            while at < lake.len() {
+                let k = lake[at];
+                at += 1;
+                for k2 in [k - 1, k + 1, k - n, k + n] {
+                    if g.lake[k2] != 0 && !seen[k2] {
+                        seen[k2] = true;
+                        lake.push(k2);
+                    }
+                }
+            }
+            let snow = |&k: &usize| {
+                let at = |v: usize| (v as f64 + 0.5) * g.m / 1000.0;
+                lf.cold
+                    .deficit(&g, at(k % n), at(k / n), f64::from(g.lake_level[k]))
+                    > 0.0
+            };
+            // (a lake with no snow over it at all is plain open water)
+            if !lake.iter().any(snow) {
+                continue;
+            }
+            let ice = lf.cold.iced[start] != 0;
+            frozen += 1;
+            // the lake's tiles as they are drawn, two tiles more all round
+            let km = |v: usize| v / 10;
+            let (i0, i1) = (
+                lake.iter().map(|k| k % n).min().unwrap(),
+                lake.iter().map(|k| k % n).max().unwrap(),
+            );
+            let (j0, j1) = (
+                lake.iter().map(|k| k / n).min().unwrap(),
+                lake.iter().map(|k| k / n).max().unwrap(),
+            );
+            let (x0, y0) = (km(i0).saturating_sub(2), km(j0).saturating_sub(2));
+            let (x1, y1) = ((km(i1) + 3).min(net.nt), (km(j1) + 3).min(net.nt));
+            let blk = Area {
+                cx0: x0 * CELLS,
+                cy0: y0 * CELLS,
+                nx: (x1 - x0) * CELLS,
+                ny: (y1 - y0) * CELLS,
+            };
+            let sheet = detail::build(&g, &net, &lf, blk, sd);
+            for &k in &lake {
+                // (well inside: the shore wanders by a few cells)
+                let inside = [k - 1, k + 1, k - n, k + n]
+                    .iter()
+                    .all(|&k2| g.lake[k2] != 0);
+                if !inside {
+                    continue;
+                }
+                let (cx, cy) = ((k % n) * per + per / 2, (k / n) * per + per / 2);
+                let c = sheet.at(cx, cy).unwrap();
+                assert!(
+                    (c.ice > 0) == ice && c.water == if ice { DRY } else { LAKE },
+                    "{CODE}: the lake at cell ({cx}, {cy}) is part ice, part water"
+                );
+            }
+        }
+        assert!(frozen > 0, "{CODE}: no frozen lake to check");
+    }
 }

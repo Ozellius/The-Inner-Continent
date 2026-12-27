@@ -801,7 +801,11 @@ pub fn build_from(
                 && cells[s].e > 1.5
                 && g.relief.get(gc).is_some_and(|&r| r > 0.4);
             let in_bad = grp.iter().any(|&k| bad.zone[k as usize]);
+            // (from v8 a hollow mostly under ice holds no open water either)
+            let iced = |k: usize| g.version >= 8 && cells[k].ice != 0;
+            let n_iced = grp.iter().filter(|&&k| iced(k as usize)).count();
             let pond = (dry_k(p) < 0.5 || cold)
+                && 2 * n_iced <= grp.len()
                 && n_deep >= POND_CELLS
                 && cells[s].ice == 0
                 && !karst
@@ -846,7 +850,10 @@ pub fn build_from(
                 });
             for &k in &grp {
                 let k = k as usize;
-                if pond && rt.h[k] - e0[k] > deep_min {
+                // (from v8 ice in a hollow stays ice: a frozen crater was flooded in blocks when
+                // the first cell of its hollow was bare, 27 Dec)
+                let iced = g.version >= 8 && cells[k].ice != 0;
+                if pond && !iced && rt.h[k] - e0[k] > deep_min {
                     cells[k].e = level as f32;
                     cells[k].water = POND;
                 } else if cells[k].water == DRY {

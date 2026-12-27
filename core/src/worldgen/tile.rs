@@ -960,7 +960,7 @@ pub fn cell_stage(
                 let between = levels.len() > 1 && own_d > 0.75;
                 if soft > 0.5 && !between {
                     // under today's ice the glacier's own surface covers the lake (read below)
-                    if !cold::frozen(&lf.cold, g, x, y, f64::from(own)) {
+                    if !cold::frozen(&lf.cold, g, own_k, x, y, f64::from(own)) {
                         // in warm desert the lake has dried out to a salt pan, its flat floor
                         // a little under the old level (user, 14 Dec: no open lakes at 200 mm;
                         // seasonal lakes are for later)
@@ -1222,9 +1222,15 @@ pub fn cell_stage(
     }
     // cold features (2c-4a): cirques and basins cut, moraines, banks and pingos raised, glacier
     // ice on top; no stream is drawn under the ice
-    let ca = cold::at(&lf.cold, g, x, y, e, ra.rock, || {
+    let mut ca = cold::at(&lf.cold, g, x, y, e, ra.rock, || {
         landforms::stream_distance(net, x, y, 0.2)
     });
+    // (from v8 a lake under ice is under flat ice from shore to shore)
+    if frozen_lake && g.version >= 8 {
+        ca.ice = 1;
+        (ca.lo, ca.hi) = (lake_level + 0.001, lake_level + 0.001);
+        ca.pond = None;
+    }
     // a lake the ice does not reach after all stays open, at the glacier's margin
     if frozen_lake && ca.ice == 0 {
         return plain(lake_level, LAKE, rock);
