@@ -47,6 +47,15 @@ let nextId = 1;
 let child: ChildProcess | undefined;
 let running: Job | undefined;
 
+/** A long work of the core on all processor cores lets the window go first. */
+export function behind(p: ChildProcess): void {
+  try {
+    if (p.pid) os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // it has ended already, or the system refuses: it runs as any other
+  }
+}
+
 const send = (d: GenDeps) => d.win()?.webContents.send("gen:jobs", jobs);
 
 /** Seconds a world of this side should take, from the worlds made so far (or 0.06 s per km²). */
@@ -122,6 +131,7 @@ function pump(d: GenDeps) {
     env: { ...process.env, WORLD_TIME: "1", DETAIL_TIME: "1" },
   });
   child = p;
+  behind(p);
   let subs = 0;
   let errText = "";
   // the bar: the step's share, moved by its finished sub-steps and, between them, by the time

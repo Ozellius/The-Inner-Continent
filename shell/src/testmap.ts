@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { behind } from "./generate";
 
 export interface TestDeps {
   root: string;
@@ -305,6 +306,7 @@ export function registerTestMap(d: TestDeps): void {
         fs.mkdirSync(out, { recursive: true });
         let err = "";
         const p = spawn(d.exe(), ["testmap", "draw", dir, out, ...at], { cwd: d.root, stdio: ["ignore", "ignore", "pipe"] });
+        behind(p);
         p.stderr.on("data", (b: Buffer) => (err += b.toString()));
         p.on("error", (e) => (dr.ended = e.message));
         p.on("close", (code) => {

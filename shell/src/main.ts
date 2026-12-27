@@ -7,7 +7,7 @@ import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { generating, registerGenerate, stopAll } from "./generate";
+import { behind, generating, registerGenerate, stopAll } from "./generate";
 import { readIndex, registerTestMap } from "./testmap";
 
 const SMOKE_TEST = process.argv.includes("--smoke-test");
@@ -65,11 +65,12 @@ function worldgenExe(): string {
   throw new Error("no worldgen program: build it with cargo build --release --bin worldgen");
 }
 
-function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+function run(file: string, args: string[], env: NodeJS.ProcessEnv, long = false): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { cwd: ROOT, env: { ...process.env, ...env }, maxBuffer: 64 << 20 }, (err, out, stderr) =>
+    const p = execFile(file, args, { cwd: ROOT, env: { ...process.env, ...env }, maxBuffer: 64 << 20 }, (err, out, stderr) =>
       err ? reject(new Error(`${path.basename(file)}: ${stderr.slice(-400) || err.message}`)) : resolve(out),
     );
+    if (long) behind(p);
   });
 }
 
@@ -112,7 +113,7 @@ async function paperMeta(code: string, bake: string): Promise<PaperMeta | undefi
 async function drawPaper(code: string, km: number, bake: string): Promise<void> {
   const dir = path.join(SANDBOX, code);
   for (const f of fs.readdirSync(dir)) if (/^paper.*\.(webp|json)$/.test(f)) fs.rmSync(path.join(dir, f));
-  await run(worldgenExe(), ["paper", code, path.join(dir, "paper.webp"), `--index=${path.join(dir, "index.json")}`], { BAKE: bake });
+  await run(worldgenExe(), ["paper", code, path.join(dir, "paper.webp"), `--index=${path.join(dir, "index.json")}`], { BAKE: bake }, true);
   const px = Math.round((km * 1000) / 20);
   let sheets: PaperMeta["sheets"];
   if (fs.existsSync(path.join(dir, "paper.webp"))) sheets = [{ file: "paper.webp", x: 0, y: 0 }];
@@ -227,7 +228,7 @@ function registerSandbox(): void {
       km: w.km,
       px: meta.px,
       numbers: await paperNumbers(w.code, bake),
-      sheets: meta.sheets.map((s) => ({ x: s.x, y: s.y, image: `data:image/webp;base64,${fs.readFileSync(path.join(dir, s.file)).toString("base64")}` })),
+      sheets: meta.sheets.map((s) => ({ x: s.x, y: s.y, image: new Uint8Array(fs.readFileSync(path.join(dir, s.file))) })),
     };
   });
   // what the 20 m map holds at a point (debug): the detail pass's cell and the cover, read

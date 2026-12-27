@@ -64,6 +64,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   let ox = 0;
   let oy = 0;
   let closed = false;
+  const urls: string[] = [];
   /** Writes the altitudes on the contours (user, 25 Dec), always the same size on screen; the
    * ground's colour round the figures hides the line behind them. */
   const write = () => {
@@ -175,6 +176,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
     closed = true;
     window.removeEventListener("resize", onResize);
     box.remove();
+    urls.forEach((u) => URL.revokeObjectURL(u));
     onClose();
   };
   const onResize = () => apply();
@@ -220,7 +222,9 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
       layer.style.width = layer.style.height = `${p.px}px`;
       for (const s of p.sheets) {
         const img = el("img");
-        img.src = s.image;
+        const url = URL.createObjectURL(new Blob([s.image], { type: "image/webp" }));
+        urls.push(url);
+        img.src = url;
         img.alt = "";
         img.draggable = false;
         img.style.left = `${s.x}px`;

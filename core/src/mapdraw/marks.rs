@@ -3,7 +3,7 @@
 //! of `drawCover` in tools/parity/cover_draw.mjs, lines 494 to 1268.
 
 use super::draw::{D, Pic, Rgb, c, *};
-use super::js::{self, fbm, hash, mix};
+use super::js::{self, Near, fbm, hash, mix};
 use super::tint;
 
 const PI: f64 = std::f64::consts::PI;
@@ -42,39 +42,45 @@ fn steps_lt(a: f64, b: f64, s: f64) -> impl Iterator<Item = f64> {
 }
 
 /// A box sum (or mean) of radius `r` along rows, then columns, kept in f32 as the
-/// JavaScript's Float32Array. Rows run on all cores when `par`; the column pass slides every
-/// column at once, one row at a time (the same sums in the same order as one column at a time).
-fn box2(src: &[f32], px: usize, r: i64, mean: bool, par: bool) -> Vec<f32> {
-    if src.iter().all(|&v| v == 0.0) {
-        return vec![0f32; px * px];
-    }
-    let p1 = px as i64 - 1;
+/// JavaScript's Float32Array, for the pixels of the window `w` (x0, y0, x1, y1), off which `src`
+/// is 0 (0 too in the result, except within `r` pixels of the window, where it is not finished).
+/// Rows run on all cores when `par`; the column pass slides every column at once, one row at a
+/// time (the same sums in the same order as one column at a time).
+fn box2(
+    src: impl Fn(usize) -> f32 + Sync,
+    px: usize,
+    r: usize,
+    mean: bool,
+    par: bool,
+    w: [usize; 4],
+) -> Vec<f32> {
+    let [x0, y0, x1, y1] = w;
     let dv = (2 * r + 1) as f64;
-    let cl = |v: i64| v.clamp(0, p1) as usize;
-    let t = super::rows(px, par, |y| {
-        let mut row = vec![0f32; px];
+    // (an edge pixel counts again for those off the picture)
+    let cl = |v: usize| v.saturating_sub(r).min(px - 1);
+    let t = super::fill(px, par, w, 0f32, |y, row| {
+        let at = |v: usize| f64::from(src(y * px + cl(v)));
         let mut acc = 0.0f64;
-        for x in -r..=r {
-            acc += f64::from(src[y * px + cl(x)]);
+        for x in x0..=x0 + 2 * r {
+            acc += at(x);
         }
-        for x in 0..px as i64 {
-            row[x as usize] = (if mean { acc / dv } else { acc }) as f32;
-            acc += f64::from(src[y * px + cl(x + r + 1)]) - f64::from(src[y * px + cl(x - r)]);
+        for x in x0..x1 {
+            row[x] = (if mean { acc / dv } else { acc }) as f32;
+            acc += at(x + 2 * r + 1) - at(x);
         }
-        row
     });
     let mut o = vec![0f32; px * px];
     let mut acc = vec![0.0f64; px];
-    for y in -r..=r {
+    for y in y0..=y0 + 2 * r {
         let row = &t[cl(y) * px..cl(y) * px + px];
-        for x in 0..px {
+        for x in x0..x1 {
             acc[x] += f64::from(row[x]);
         }
     }
-    for y in 0..px as i64 {
-        let out = &mut o[y as usize * px..(y as usize + 1) * px];
-        let (add, sub) = (cl(y + r + 1) * px, cl(y - r) * px);
-        for x in 0..px {
+    for y in y0..y1 {
+        let out = &mut o[y * px..(y + 1) * px];
+        let (add, sub) = (cl(y + 2 * r + 1) * px, cl(y) * px);
+        for x in x0..x1 {
             out[x] = (if mean { acc[x] / dv } else { acc[x] }) as f32;
             acc[x] += f64::from(t[add + x]) - f64::from(t[sub + x]);
         }
@@ -99,6 +105,13 @@ fn paper_keep(seed: f64) -> f64 {
         89 => 0.7,
         _ => 1.0,
     }
+}
+
+/// Where the cliffs are (1: a cliff), and the noise whose edges draw their rock, with how many
+/// levels it has there (0 off the cliffs).
+pub(super) struct Rocks {
+    face: Vec<u8>,
+    noise: Vec<(f32, f32)>,
 }
 
 impl D<'_> {
@@ -774,8 +787,8 @@ impl D<'_> {
                 let v = js::sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453;
                 v - v.floor()
             };
-            for py in 0..pn {
-                for px in 0..pn {
+            for py in self.win[1]..self.win[3] {
+                for px in self.win[0]..self.win[2] {
                     let (fpx, fpy) = (px as f64, py as f64);
                     let k = self.cell_at(fpx, fpy);
                     if cv.g[k] != G_POLY {
@@ -967,13 +980,15 @@ impl D<'_> {
             }
             None
         };
-        tk.at("  slope");
-        let raw = super::rows(pn, self.par, |py| {
-            let mut row = vec![0f32; pn];
-            if py == 0 || py + 1 >= pn {
-                return row;
-            }
+        let turns: [(f64, f64); 8] = std::array::from_fn(|t| {
+            let a = t as f64 * PI / 4.0;
+            (js::cos(a), js::sin(a))
+        });
+        let raw = super::fill(pn, self.par, [0, 1, pn, pn - 1], 0f32, |py, row| {
             for px in 1..pn - 1 {
+                if !self.steep(px, py) {
+                    continue;
+                }
                 let (x, y) = (px as f64, py as f64);
                 let k = self.cell_at(x, y);
                 if self.is_water(k) || self.is_ice(k) {
@@ -983,16 +998,14 @@ impl D<'_> {
                 let sl = js::hypot(gx, gy);
                 let g0 = cv.g[self.lo(k)];
                 let rocky = g0 == G_ROCK || g0 == G_SCREE;
-                let cap = cap_near(x, y);
                 let alp = cv.a[k] > 64;
                 let mut fk = 1.0;
                 if rocky && sl >= 0.8 {
                     let r = 60.0 / mpx;
                     let h0 = hs(x, y);
                     let mut m = 0.0;
-                    for t in 0..8 {
-                        let a = f64::from(t) * PI / 4.0;
-                        m += hs(x + js::cos(a) * r, y + js::sin(a) * r);
+                    for (c, s) in turns {
+                        m += hs(x + c * r, y + s * r);
                     }
                     let cvx = (h0 - m / 8.0) * 1000.0;
                     let cf = (cvx / 5.0).clamp(-1.0, 1.0);
@@ -1007,22 +1020,21 @@ impl D<'_> {
                     fk = (1.0 - 0.3 * cf) * (0.7 + 0.7 * rib);
                 }
                 if (rocky && sl >= (if alp { 1.15 } else { 1.2 }) * fk)
-                    || (cap.is_some_and(|c| sl >= 0.55 && hs(x, y) <= c + 0.0015))
+                    || (sl >= 0.55 && cap_near(x, y).is_some_and(|c| hs(x, y) <= c + 0.0015))
                 {
                     row[px] = 1.0;
                 }
             }
-            row
         });
         tk.at("  raw face");
-        let rad = 1i64.max(js::round(5.0 / mpx) as i64);
-        let sm = box2(
-            &box2(&raw, pn, rad, true, self.par),
-            pn,
-            rad,
-            true,
-            self.par,
-        );
+        let rad = 1usize.max(js::round(5.0 / mpx) as usize);
+        let all = [0, 0, pn, pn];
+        let sm = if raw.iter().all(|&v| v == 0.0) {
+            raw
+        } else {
+            let once = box2(|q| raw[q], pn, rad, true, self.par, all);
+            box2(|q| once[q], pn, rad, true, self.par, all)
+        };
         let mut face: Vec<u8> = sm.iter().map(|&v| u8::from(v >= 0.5)).collect();
         tk.at("  face blur");
         // drop specks: faces under ~40 m across
@@ -1066,8 +1078,16 @@ impl D<'_> {
 
     /// Whether a cliff face (`faces`) covers a point of the picture.
     fn on_face(&self, face: &[u8], x: f64, y: f64) -> bool {
-        let (xr, yr, p) = (js::round(x), js::round(y), self.px as f64);
-        xr >= 0.0 && yr >= 0.0 && xr < p && yr < p && face[yr as usize * self.px + xr as usize] == 1
+        // (the pixel `js::round` gives)
+        if !(x >= -0.5 && y >= -0.5) {
+            return false;
+        }
+        let near = |v: f64| {
+            let i = v as u32;
+            i as usize + usize::from(v - f64::from(i) >= 0.5)
+        };
+        let (x, y) = (near(x), near(y));
+        x < self.px && y < self.px && face[y * self.px + x] == 1
     }
 
     /// The fall of the ground round a point: km of height a km, across and down.
@@ -1233,43 +1253,200 @@ impl D<'_> {
         }
     }
 
+    /// The pixels wanted, row by row.
+    fn wanted(&self) -> impl Iterator<Item = usize> {
+        let ([x0, y0, x1, y1], pn) = (self.win, self.px);
+        (y0..y1).flat_map(move |y| y * pn + x0..y * pn + x1)
+    }
+
+    /// The cliffs and the noise of their rock, for the window wanted.
+    fn rocks(&self) -> Rocks {
+        let cv = self.cv;
+        let (pn, mpx) = (self.px, self.mpx);
+        let face = self.faces();
+        let mut tk = super::Tick::new();
+        let in_face = |x: f64, y: f64| self.on_face(&face, x, y);
+        // how far the cliff goes on, pixels
+        let reach = |x: f64, y: f64, vx: f64, vy: f64| {
+            let mut t = 0.0;
+            while t < 200.0 / mpx && in_face(x + vx * (t + 1.0), y + vy * (t + 1.0)) {
+                t += 1.0;
+            }
+            t
+        };
+        let vh = |near: &mut Near, x: f64, y: f64, s3: f64| {
+            let (i, j) = (x.floor(), y.floor());
+            let (u, v) = (x - i, y - j);
+            let (su, sv) = (u * u * (3.0 - 2.0 * u), v * v * (3.0 - 2.0 * v));
+            let [a, b, cc, d] = near.corners(i, j, s3);
+            a + (b - a) * su + (cc - a) * sv + (a - b - cc + d) * su * sv
+        };
+        let fbm2 = |near: &mut [Near; 3], x: f64, y: f64, s3: f64| {
+            0.55 * vh(&mut near[0], x, y, s3)
+                + 0.3 * vh(&mut near[1], 2.03 * x, 2.03 * y, s3 + 7.0)
+                + 0.15 * vh(&mut near[2], 4.1 * x, 4.1 * y, s3 + 13.0)
+        };
+        let anc = 0.04;
+        // the fall direction at each anchor, with its cosine and sine (a table over the anchors of
+        // this square: the same values as the JavaScript's memo, whatever the order)
+        let (ia0, ja0) = ((cv.x0 / anc).floor() - 1.0, (cv.y0 / anc).floor() - 1.0);
+        let na = ((self.count / anc).ceil() + 4.0) as usize;
+        let theta: Vec<(f64, f64, f64)> = (0..na * na)
+            .map(|q| {
+                let (ia, ja) = (ia0 + (q % na) as f64, ja0 + (q / na) as f64);
+                let px = self.pxw(ia * anc);
+                let py = self.pyw(ja * anc);
+                let (gx, gy) = self.fall(
+                    px.max(1.0).min((pn - 2) as f64),
+                    py.max(1.0).min((pn - 2) as f64),
+                );
+                let th = js::atan2(-gy, -gx);
+                (th, js::cos(th), js::sin(th))
+            })
+            .collect();
+        let th_at = |ia: f64, ja: f64| theta[(ja - ja0) as usize * na + (ia - ia0) as usize];
+        // the width and the height of the cliff at each of its pixels, then their means around
+        // (`rr` pixels), for the window and the pixel after it
+        let rr = 1usize.max(js::round(12.0 / mpx) as usize);
+        let off = |w: [usize; 4]| {
+            let e = pn.saturating_sub(1);
+            [w[0].max(1), w[1].max(1), w[2].min(e), w[3].min(e)]
+        };
+        let wide = off(self.around(rr + 2));
+        let sdf = super::fill(pn, self.par, wide, (0f32, 0f32, 0f32), |py, row| {
+            for px in wide[0]..wide[2] {
+                if face[py * pn + px] == 0 {
+                    continue;
+                }
+                let (x, y) = (px as f64, py as f64);
+                let (gx, gy) = self.fall(x, y);
+                let sl = js::hypot(gx, gy);
+                if sl < 1e-6 {
+                    continue;
+                }
+                let (ux, uy) = (-gx / sl, -gy / sl);
+                let (up, dn) = (reach(x, y, -ux, -uy), reach(x, y, ux, uy));
+                let hs = |x: f64, y: f64| self.hp(x, y);
+                row[px] = (
+                    ((up + dn + 1.0) * mpx) as f32,
+                    ((hs(x - ux * up, y - uy * up) - hs(x + ux * dn, y + uy * dn)).max(0.0)
+                        * 1000.0) as f32,
+                    1.0,
+                );
+            }
+        });
+        tk.at("  reach");
+        let edge = self.around(rr + 2);
+        if sdf.iter().all(|t| t.2 == 0.0) {
+            let noise = vec![(0.0, 0.0); pn * pn];
+            return Rocks { face, noise };
+        }
+        let boxed = |f: &(dyn Fn(usize) -> f32 + Sync)| box2(f, pn, rr, false, self.par, edge);
+        let (bm, bs, bd) = (
+            boxed(&|q| sdf[q].2),
+            boxed(&|q| sdf[q].0),
+            boxed(&|q| sdf[q].1),
+        );
+        drop(sdf);
+        tk.at("  reach boxes");
+        let one = self.around(1);
+        let noise = super::fill(pn, self.par, one, (0f32, 0f32), |py, row| {
+            // (each of the four anchors around reads its noises along the row; from one anchor to
+            // the next they start again)
+            let mut near = [([Near::default(); 3], [Near::default(); 3]); 4];
+            for px in one[0]..one[2] {
+                let qq = py * pn + px;
+                if face[qq] == 0 {
+                    continue;
+                }
+                let mut nlq: f32;
+                let (x, y) = (px as f64, py as f64);
+                let b = f64::from(bm[qq]);
+                let span = if b > 0.0 { f64::from(bs[qq]) / b } else { 20.0 };
+                let drop = if b > 0.0 { f64::from(bd[qq]) / b } else { 20.0 };
+                let f = (0.4 + 0.015 * span).clamp(0.7, 2.5);
+                nlq = ((2.0 + drop / 10.0).clamp(3.0, 12.0)) as f32;
+                let (wx, wy) = (self.wxp(x), self.wyp(y));
+                let (fa, fb) = (wx / anc, wy / anc);
+                let (ia, ja) = (fa.floor(), fb.floor());
+                let (ta, tb) = (fa - ia, fb - ja);
+                let kc = self.cell_at(x, y);
+                let lith = cv.r[kc].min(4) as usize;
+                let hik = cv.a[kc] > 64 && lith == 0;
+                if !hik {
+                    nlq = (f64::from(nlq) * [0.5, 1.2, 0.75, 1.0, 0.9][lith]) as f32;
+                }
+                let mut v = 0.0;
+                for (at, (di, dj, w)) in [
+                    (0.0, 0.0, (1.0 - ta) * (1.0 - tb)),
+                    (1.0, 0.0, ta * (1.0 - tb)),
+                    (0.0, 1.0, (1.0 - ta) * tb),
+                    (1.0, 1.0, ta * tb),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let (na, nb) = &mut near[at];
+                    let (th, cos, sin) = th_at(ia + di, ja + dj);
+                    let dx = (wx - (ia + di) * anc) * 1000.0;
+                    let dy = (wy - (ja + dj) * anc) * 1000.0;
+                    let u = dx * cos + dy * sin;
+                    let q = -dx * sin + dy * cos;
+                    let (oa, ob) = ((ia + di) * 3.1, (ja + dj) * 1.7);
+                    let r = if hik {
+                        0.75 * fbm2(na, u / (30.0 * f) + oa, q / (7.0 * f) + ob, 1201.0)
+                            + 0.25 * fbm2(nb, dx / (9.0 * f), dy / (9.0 * f), 1203.0)
+                    } else if lith == 0 {
+                        0.7 * fbm2(na, u / (34.0 * f) + oa, q / (26.0 * f) + ob, 1211.0)
+                            + 0.3 * fbm2(nb, dx / (16.0 * f), dy / (16.0 * f), 1213.0)
+                    } else if lith == 1 {
+                        0.8 * fbm2(na, u / (6.0 * f) + oa, q / (40.0 * f) + ob, 1221.0)
+                            + 0.2 * fbm2(nb, dx / (10.0 * f), dy / (10.0 * f), 1223.0)
+                    } else if lith == 2 {
+                        0.7 * fbm2(na, u / (6.0 * f) + oa, q / (34.0 * f) + ob, 1231.0)
+                            + 0.3 * fbm2(nb, u / (26.0 * f) + oa, q / (6.0 * f) + ob, 1233.0)
+                    } else if lith == 4 {
+                        let st = cv.strike.as_ref().map_or(th, |s| f64::from(s[kc]));
+                        let fu = dx * js::cos(st) + dy * js::sin(st);
+                        let fq = -dx * js::sin(st) + dy * js::cos(st);
+                        0.8 * fbm2(na, fu / (45.0 * f) + oa, fq / (3.5 * f) + ob, 1251.0)
+                            + 0.2 * fbm2(nb, dx / (12.0 * f), dy / (12.0 * f), 1253.0)
+                    } else {
+                        0.85 * fbm2(na, u / (25.0 * f) + oa, q / (3.5 * f) + ob, 1241.0)
+                            + 0.15 * fbm2(nb, dx / (8.0 * f), dy / (8.0 * f), 1243.0)
+                    };
+                    v += w * r;
+                }
+                row[px] = (v as f32, nlq);
+            }
+        });
+        tk.at("  rock noise");
+        Rocks { face, noise }
+    }
+
     /// Rock hatching, stones, cliffs and talus (the survey way and the IGN way).
     fn rock(&self, pic: &mut Pic) {
         let cv = self.cv;
-        let (sc, km_px, pn, mpx) = (self.sc, self.km_px, self.px, self.mpx);
+        let (sc, pn) = (self.sc, self.px);
         let p1 = (pn - 1) as f64;
         let mut tk = super::Tick::new();
-        let s_ = super::rows(pn, self.par, |py| {
-            (0..pn)
-                .map(|px| {
-                    let (x, y) = (px as f64, py as f64);
-                    js::hypot(
-                        (self.hp(x + 1.0, y) - self.hp(x - 1.0, y)) / (2.0 * km_px),
-                        (self.hp(x, y + 1.0) - self.hp(x, y - 1.0)) / (2.0 * km_px),
-                    ) as f32
-                })
-                .collect()
-        });
         let sp0 = |x: f64, y: f64| {
-            f64::from(
-                s_[js::round(y).clamp(0.0, p1) as usize * pn
-                    + js::round(x).clamp(0.0, p1) as usize],
-            )
+            let at = |v: f64| js::round(v).clamp(0.0, p1);
+            let (gx, gy) = self.fall(at(x), at(y));
+            f64::from(js::hypot(gx, gy) as f32)
         };
         let rock_at = |k: usize| {
             let g = cv.g[self.lo(k)];
             g == G_ROCK || g == G_SCREE
         };
-        let hs = |x: f64, y: f64| self.hp(x, y);
-        let grad = |x: f64, y: f64| {
-            (
-                (hs(x + 1.0, y) - hs(x - 1.0, y)) / (2.0 * km_px),
-                (hs(x, y + 1.0) - hs(x, y - 1.0)) / (2.0 * km_px),
-            )
+        // the window wanted, `m` pixels at least off the edges of the picture
+        let inside = |m: usize| {
+            let [x0, y0, x1, y1] = self.win;
+            [x0.max(m), y0.max(m), x1.min(pn - m), y1.min(pn - m)]
         };
-        let face = self.faces();
-        tk.at("  faces");
-        let in_face = |x: f64, y: f64| self.on_face(&face, x, y);
+        let Rocks { face, noise } = self.rocks.get_or_init(|| self.rocks());
+        tk.at("  rocks");
+        let in_face = |x: f64, y: f64| self.on_face(face, x, y);
         // rock hatching down the fall line
         let hatch = |pic: &mut Pic,
                      step: f64,
@@ -1360,7 +1537,7 @@ impl D<'_> {
         );
         tk.at("  hatching");
         if !self.opts.live {
-            self.stones(&face, &mut |s, x, y, r| self.painted(pic, s, x, y, r));
+            self.stones(face, &mut |s, x, y, r| self.painted(pic, s, x, y, r));
         }
         tk.at("  stones");
         // the cliff marks, "rock" style: the edges of a noise stretched down the fall line
@@ -1378,182 +1555,33 @@ impl D<'_> {
             [52.0, 50.0, 60.0],
             [54.0, 58.0, 64.0],
         ];
-        let lith_of = |k: usize| cv.r[k].min(4) as usize;
-        let hi_of = |k: usize| cv.a[k] > 64;
         let ink_of = |k: usize| {
-            if hi_of(k) {
-                HI[lith_of(k)]
-            } else {
-                ROCKS[lith_of(k)]
-            }
-        };
-        let reach = |x: f64, y: f64, vx: f64, vy: f64| {
-            let mut t = 0.0;
-            while t < 200.0 / mpx && in_face(x + vx * (t + 1.0), y + vy * (t + 1.0)) {
-                t += 1.0;
-            }
-            t
+            let lith = cv.r[k].min(4) as usize;
+            if cv.a[k] > 64 { HI[lith] } else { ROCKS[lith] }
         };
         {
-            let vh = |x: f64, y: f64, s3: f64| {
-                let (i, j) = (x.floor(), y.floor());
-                let (u, v) = (x - i, y - j);
-                let (su, sv) = (u * u * (3.0 - 2.0 * u), v * v * (3.0 - 2.0 * v));
-                let (a, b, cc, d) = (
-                    hash(i, j, s3),
-                    hash(i + 1.0, j, s3),
-                    hash(i, j + 1.0, s3),
-                    hash(i + 1.0, j + 1.0, s3),
-                );
-                a + (b - a) * su + (cc - a) * sv + (a - b - cc + d) * su * sv
-            };
-            let fbm2 = |x: f64, y: f64, s3: f64| {
-                0.55 * vh(x, y, s3)
-                    + 0.3 * vh(2.03 * x, 2.03 * y, s3 + 7.0)
-                    + 0.15 * vh(4.1 * x, 4.1 * y, s3 + 13.0)
-            };
-            let anc = 0.04;
-            // the fall direction at each anchor (a table over the anchors of this square: the
-            // same values as the JavaScript's memo, whatever the order)
-            let (ia0, ja0) = ((cv.x0 / anc).floor() - 1.0, (cv.y0 / anc).floor() - 1.0);
-            let na = ((self.count / anc).ceil() + 4.0) as usize;
-            let theta: Vec<f64> = (0..na * na)
-                .map(|q| {
-                    let (ia, ja) = (ia0 + (q % na) as f64, ja0 + (q / na) as f64);
-                    let px = self.pxw(ia * anc);
-                    let py = self.pyw(ja * anc);
-                    let (gx, gy) = grad(
-                        px.max(1.0).min((pn - 2) as f64),
-                        py.max(1.0).min((pn - 2) as f64),
-                    );
-                    js::atan2(-gy, -gx)
-                })
-                .collect();
-            let th_at = |ia: f64, ja: f64| theta[(ja - ja0) as usize * na + (ia - ia0) as usize];
-            let sdf = super::rows(pn, self.par, |py| {
-                let mut row = vec![(0f32, 0f32, 0f32); pn];
-                if py == 0 || py + 1 >= pn {
-                    return row;
-                }
-                for px in 1..pn - 1 {
-                    let q = py * pn + px;
-                    if face[q] == 0 {
-                        continue;
-                    }
-                    let (x, y) = (px as f64, py as f64);
-                    let (gx, gy) = grad(x, y);
-                    let sl = js::hypot(gx, gy);
-                    if sl < 1e-6 {
-                        continue;
-                    }
-                    let (ux, uy) = (-gx / sl, -gy / sl);
-                    let (up, dn) = (reach(x, y, -ux, -uy), reach(x, y, ux, uy));
-                    row[px] = (
-                        ((up + dn + 1.0) * mpx) as f32,
-                        ((hs(x - ux * up, y - uy * up) - hs(x + ux * dn, y + uy * dn)).max(0.0)
-                            * 1000.0) as f32,
-                        1.0,
-                    );
-                }
-                row
-            });
-            let sp: Vec<f32> = sdf.iter().map(|t| t.0).collect();
-            let dh: Vec<f32> = sdf.iter().map(|t| t.1).collect();
-            let fm: Vec<f32> = sdf.iter().map(|t| t.2).collect();
-            drop(sdf);
-            tk.at("  reach");
-            let rr = 1i64.max(js::round(12.0 / mpx) as i64);
-            let (bm, bs, bd) = (
-                box2(&fm, pn, rr, false, self.par),
-                box2(&sp, pn, rr, false, self.par),
-                box2(&dh, pn, rr, false, self.par),
-            );
-            tk.at("  reach boxes");
-            let nzl = super::rows(pn, self.par, |py| {
-                let mut row = vec![(-1f32, 0f32); pn];
-                for px in 0..pn {
-                    let qq = py * pn + px;
-                    if face[qq] == 0 {
-                        continue;
-                    }
-                    let mut nlq: f32;
-                    let (x, y) = (px as f64, py as f64);
-                    let b = f64::from(bm[qq]);
-                    let span = if b > 0.0 { f64::from(bs[qq]) / b } else { 20.0 };
-                    let drop = if b > 0.0 { f64::from(bd[qq]) / b } else { 20.0 };
-                    let f = (0.4 + 0.015 * span).clamp(0.7, 2.5);
-                    nlq = ((2.0 + drop / 10.0).clamp(3.0, 12.0)) as f32;
-                    let (wx, wy) = (self.wxp(x), self.wyp(y));
-                    let (fa, fb) = (wx / anc, wy / anc);
-                    let (ia, ja) = (fa.floor(), fb.floor());
-                    let (ta, tb) = (fa - ia, fb - ja);
-                    let kc = self.cell_at(x, y);
-                    let lith = lith_of(kc);
-                    let hik = hi_of(kc) && lith == 0;
-                    if !hik {
-                        nlq = (f64::from(nlq) * [0.5, 1.2, 0.75, 1.0, 0.9][lith]) as f32;
-                    }
-                    let mut v = 0.0;
-                    for (di, dj, w) in [
-                        (0.0, 0.0, (1.0 - ta) * (1.0 - tb)),
-                        (1.0, 0.0, ta * (1.0 - tb)),
-                        (0.0, 1.0, (1.0 - ta) * tb),
-                        (1.0, 1.0, ta * tb),
-                    ] {
-                        let th = th_at(ia + di, ja + dj);
-                        let dx = (wx - (ia + di) * anc) * 1000.0;
-                        let dy = (wy - (ja + dj) * anc) * 1000.0;
-                        let u = dx * js::cos(th) + dy * js::sin(th);
-                        let q = -dx * js::sin(th) + dy * js::cos(th);
-                        let (oa, ob) = ((ia + di) * 3.1, (ja + dj) * 1.7);
-                        let r = if hik {
-                            0.75 * fbm2(u / (30.0 * f) + oa, q / (7.0 * f) + ob, 1201.0)
-                                + 0.25 * fbm2(dx / (9.0 * f), dy / (9.0 * f), 1203.0)
-                        } else if lith == 0 {
-                            0.7 * fbm2(u / (34.0 * f) + oa, q / (26.0 * f) + ob, 1211.0)
-                                + 0.3 * fbm2(dx / (16.0 * f), dy / (16.0 * f), 1213.0)
-                        } else if lith == 1 {
-                            0.8 * fbm2(u / (6.0 * f) + oa, q / (40.0 * f) + ob, 1221.0)
-                                + 0.2 * fbm2(dx / (10.0 * f), dy / (10.0 * f), 1223.0)
-                        } else if lith == 2 {
-                            0.7 * fbm2(u / (6.0 * f) + oa, q / (34.0 * f) + ob, 1231.0)
-                                + 0.3 * fbm2(u / (26.0 * f) + oa, q / (6.0 * f) + ob, 1233.0)
-                        } else if lith == 4 {
-                            let st = cv.strike.as_ref().map_or(th, |s| f64::from(s[kc]));
-                            let fu = dx * js::cos(st) + dy * js::sin(st);
-                            let fq = -dx * js::sin(st) + dy * js::cos(st);
-                            0.8 * fbm2(fu / (45.0 * f) + oa, fq / (3.5 * f) + ob, 1251.0)
-                                + 0.2 * fbm2(dx / (12.0 * f), dy / (12.0 * f), 1253.0)
-                        } else {
-                            0.85 * fbm2(u / (25.0 * f) + oa, q / (3.5 * f) + ob, 1241.0)
-                                + 0.15 * fbm2(dx / (8.0 * f), dy / (8.0 * f), 1243.0)
-                        };
-                        v += w * r;
-                    }
-                    row[px] = (v as f32, nlq);
-                }
-                row
-            });
-            let nz: Vec<f32> = nzl.iter().map(|t| t.0).collect();
-            let nlv: Vec<f32> = nzl.iter().map(|t| t.1).collect();
-            drop(nzl);
-            tk.at("  rock noise");
             // (paper: a light tint over the face and a third of the edges, lighter: the faces
             // read as rock without dark blobs at 20 m a pixel)
             let paper = self.opts.paper;
-            for py in 1..pn.saturating_sub(1) {
-                for px in 1..pn - 1 {
+            let [x0, y0, x1, y1] = inside(1);
+            for py in y0..y1 {
+                for px in x0..x1 {
                     let q = py * pn + px;
-                    let v = f64::from(nz[q]);
+                    // (-1 off the cliffs)
+                    let at = |q: usize| match noise[q] {
+                        (_, 0.0) => -1.0,
+                        (v, _) => f64::from(v),
+                    };
+                    let v = at(q);
                     if v < 0.0 {
                         continue;
                     }
                     if paper {
                         pic.put(px as f64, py as f64, [150.0, 140.0, 130.0], 0.22);
                     }
-                    let nl = f64::from(nlv[q]) / if paper { 3.0 } else { 1.0 };
+                    let nl = f64::from(noise[q].1) / if paper { 3.0 } else { 1.0 };
                     let lev = |x: f64| (x * nl).floor();
-                    let (r1, d1) = (f64::from(nz[q + 1]), f64::from(nz[q + pn]));
+                    let (r1, d1) = (at(q + 1), at(q + pn));
                     if (r1 >= 0.0 && lev(r1) != lev(v)) || (d1 >= 0.0 && lev(d1) != lev(v)) {
                         let k = self.cell_at(px as f64, py as f64);
                         let gxn = (if r1 >= 0.0 { r1 } else { v }) - v;
@@ -1567,12 +1595,13 @@ impl D<'_> {
         }
         tk.at("  rock edges");
         if !self.opts.live {
-            self.talus(&face, &mut |s, x, y, r| self.painted(pic, s, x, y, r));
+            self.talus(face, &mut |s, x, y, r| self.painted(pic, s, x, y, r));
         }
         tk.at("  talus");
         // the top line
-        for py in 2..pn.saturating_sub(2) {
-            for px in 2..pn - 2 {
+        let [x0, y0, x1, y1] = inside(2);
+        for py in y0..y1 {
+            for px in x0..x1 {
                 let q = py * pn + px;
                 if face[q] == 0 {
                     continue;
@@ -1581,7 +1610,7 @@ impl D<'_> {
                     continue;
                 }
                 let (x, y) = (px as f64, py as f64);
-                let (gx, gy) = grad(x, y);
+                let (gx, gy) = self.fall(x, y);
                 let sl0 = js::hypot(gx, gy);
                 let sl = if sl0 != 0.0 { sl0 } else { 1.0 };
                 if in_face(x + gx / sl * 1.2, y + gy / sl * 1.2) {
@@ -1651,11 +1680,11 @@ impl D<'_> {
                     capsule(&mut cov_r, x1, y1, x2, y2, 0.35 * sc, 0.35 * sc);
                 }
             }
-            for q in 0..pn * pn {
-                if cov_r[q] == 0.0 || self.is_water(self.k[q] as usize) {
+            for q in self.wanted() {
+                if cov_r[q] == 0.0 || self.is_water(self.cell_of(q)) {
                     continue;
                 }
-                let ink = self.bad_pal(self.lo(self.k[q] as usize))[3];
+                let ink = self.bad_pal(self.lo(self.cell_of(q)))[3];
                 let o = q * 3;
                 for t in 0..3 {
                     let v = f64::from(pic.rgb[o + t]);
@@ -1802,11 +1831,9 @@ impl D<'_> {
             }
         }
         let paint = |pic: &mut Pic, cov: &[f32], col: Rgb, in_lakes: bool| {
-            for q in 0..pn * pn {
+            for q in self.wanted() {
                 if cov[q] == 0.0
-                    || (!in_lakes
-                        && self.is_water(self.k[q] as usize)
-                        && f64::from(self.sd[q]) > 1.5)
+                    || (!in_lakes && self.is_water(self.cell_of(q)) && f64::from(self.sd[q]) > 1.5)
                 {
                     continue;
                 }

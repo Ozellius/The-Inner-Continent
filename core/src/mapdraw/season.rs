@@ -354,9 +354,27 @@ impl Season {
         m.first().map(|&(t, _)| t)
     }
 
-    /// A tree symbol's colour: the leaf's, lightened to the map's tone.
+    /// How bare a tree is, 0 (in leaf) to 1: the share of the bare colour in `leaf`.
+    fn leafless(&self, s: &Plant, shift: f64) -> f64 {
+        if s.ever {
+            return 0.0;
+        }
+        let day = self.day;
+        let (peak, fall) = (s.peak - shift, s.fall - shift);
+        let out = 1.0 - (day - s.bud - shift + 6.0) / 14.0;
+        let gone = js::pow(((day - peak) / (fall - peak)).clamp(0.0, 1.0), 1.6);
+        out.clamp(0.0, 1.0).max(gone)
+    }
+
+    /// A tree symbol's colour: the leaf's, lightened to the map's tone; a bare tree is the brown
+    /// of its wood, so that it never looks like a stone (user, 27 Dec).
     pub fn symbol(&self, tree: &Plant, shift: f64) -> [f64; 3] {
-        mix(self.leaf(tree, shift), [168.0, 182.0, 148.0], 0.3)
+        const WOOD: [f64; 3] = [150.0, 98.0, 58.0];
+        let leaf = mix(self.leaf(tree, shift), [168.0, 182.0, 148.0], 0.3);
+        if self.exact || tree.ever {
+            return leaf;
+        }
+        mix(leaf, mix(tree.bare, WOOD, 0.6), self.leafless(tree, shift))
     }
 
     /// The shift a cached colour is computed from: the first asker's (exact) or the key's.
@@ -465,5 +483,35 @@ impl Season {
             [g[0], g[1], g[2], 0.0]
         });
         [v[0], v[1], v[2]]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A leafless tree is wood brown, far from the greys of the stones; in summer its leaves show
+    /// and nothing else (user, 27 Dec).
+    #[test]
+    fn a_bare_tree_is_no_stone() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut ssn = Season::load(&root, 20.0).unwrap();
+        let trees: Vec<Plant> = ssn
+            .species()
+            .0
+            .iter()
+            .filter(|t| !t.ever)
+            .cloned()
+            .collect();
+        assert!(trees.len() > 10);
+        for t in &trees {
+            let [r, g, b] = ssn.symbol(t, 0.0);
+            assert!(r > g + 20.0 && g > b + 15.0, "{r} {g} {b}");
+        }
+        ssn.set_day(196.0);
+        for t in &trees {
+            let leaf = mix(ssn.leaf(t, 0.0), [168.0, 182.0, 148.0], 0.3);
+            assert_eq!(ssn.symbol(t, 0.0), leaf);
+        }
     }
 }

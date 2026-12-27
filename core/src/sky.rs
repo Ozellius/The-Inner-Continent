@@ -415,7 +415,13 @@ impl Sky {
         let low = g.e.iter().copied().fold(f32::MAX, f32::min);
         let h = |i: usize, j: usize| f64::from(g.e[j.min(g.n - 1) * g.n + i.min(g.n - 1)]) * 1000.0;
         let cells: Vec<usize> = (0..n * n).collect();
+        // (read once: a rule asked for by its name at every step took most of the time)
         let (full, none) = (r("snow_slope_full"), r("snow_slope_none"));
+        let (height_gain, lee_gain) = (r("snow_height_gain"), r("snow_lee"));
+        let (melt, melt_sun, melt_cast) = (r("snow_melt"), r("melt_sun"), r("melt_cast"));
+        let (melt_shade, melt_forest) = (r("melt_shade"), r("melt_forest"));
+        let (snow_below, density) = (r("snow_below"), r("snow_density"));
+        let (ice_melt, ice_growth) = (r("ice_melt"), r("ice_growth"));
         let (bare, thaw_from) = (r("bare_day") as usize - 1, r("thaw_from") - 1.0);
         let days: Vec<(f64, f64)> = (0..DAYS)
             .map(|d| {
@@ -452,20 +458,18 @@ impl Sky {
                 (0.0, 0.0)
             };
             let hold = 1.0 - smooth(full, none, s.atan() / D2R);
-            let gain = (1.0 + r("snow_height_gain") * (h(i, j) / 1000.0 - f64::from(low)))
-                * (1.0 + r("snow_lee") * lee)
+            let gain = (1.0 + height_gain * (h(i, j) / 1000.0 - f64::from(low)))
+                * (1.0 + lee_gain * lee)
                 * hold;
             // sunny slopes melt faster while the sun reaches them; slopes facing away, and
             // ground in the shadow of the mountains, slower (the stronger of the two)
-            let away = r("melt_shade") * (-south).max(0.0);
+            let away = melt_shade * (-south).max(0.0);
             let melts: Vec<f64> = sunshine[q]
                 .iter()
                 .map(|&l| {
                     let l = f64::from(l);
-                    r("snow_melt")
-                        * (1.0 + r("melt_sun") * south.max(0.0) * l
-                            - away.max(r("melt_cast") * (1.0 - l)))
-                        * if wood { r("melt_forest") } else { 1.0 }
+                    melt * (1.0 + melt_sun * south.max(0.0) * l - away.max(melt_cast * (1.0 - l)))
+                        * if wood { melt_forest } else { 1.0 }
                 })
                 .collect();
             let (mut water, mut frost, mut ice) = (0.0f64, 0.0f64, 0.0f64);
@@ -483,7 +487,7 @@ impl Sky {
                 }
                 let t = days[d].0 + mean;
                 let mut run = 0.0;
-                if t < r("snow_below") {
+                if t < snow_below {
                     water += days[d].1 * gain;
                 } else {
                     run += days[d].1;
@@ -492,11 +496,11 @@ impl Sky {
                     let melt = melts[d / SUN_DAYS] * t;
                     run += if glacier { melt } else { melt.min(water) };
                     water = (water - melt).max(0.0);
-                    ice = (ice - r("ice_melt") * t).max(0.0);
-                    frost = (ice / r("ice_growth")).powi(2);
+                    ice = (ice - ice_melt * t).max(0.0);
+                    frost = (ice / ice_growth).powi(2);
                 } else {
                     frost -= t;
-                    ice = r("ice_growth") * frost.sqrt();
+                    ice = ice_growth * frost.sqrt();
                 }
                 depth[d] = water;
                 runs[d] = run as f32;
@@ -510,7 +514,7 @@ impl Sky {
                 } else {
                     0.0
                 };
-                let cm = (w - left * thaw).max(0.0) / (10.0 * r("snow_density"));
+                let cm = (w - left * thaw).max(0.0) / (10.0 * density);
                 out[d] = (10.0 * cm.sqrt()).round().min(255.0) as u8;
             }
             // (one cell in four is enough for the mean of the map)

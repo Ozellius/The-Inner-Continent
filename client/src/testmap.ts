@@ -818,11 +818,13 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     } else drawMarks();
     rest(s);
   };
+  /** Asks for the pictures of the map, first those round the middle of the view: starts their
+   * drawing if they are not kept. */
+  const pictures = () => api()?.testPictures(ox + area().width / zoom / 2, oy + area().height / zoom / 2);
   /** Follows the drawing: the whole map first, the sheets as they come. */
   const follow = async () => {
-    const g = api();
-    if (!g || !map || disposed) return;
-    const p = await g.testPictures(ox + area().width / zoom / 2, oy + area().height / zoom / 2);
+    const p = map && !disposed ? await pictures() : undefined;
+    if (!p) return;
     if (disposed) return;
     there = new Set(p.names);
     const any = sheets.has("whole") || there.has("whole");
@@ -831,7 +833,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     wait.textContent = p.ended ? `The map could not be drawn: ${p.ended}` : "Drawing the map for the first time (about 20 s)…";
     port.dataset.drawn = p.ended === "" ? "yes" : "";
     showSheets();
-    if (p.ended === undefined) timer = window.setTimeout(() => void follow().catch(fail), 700);
+    if (p.ended === undefined) timer = window.setTimeout(() => void follow().catch(fail), 300);
   };
   const fail = (e: unknown) => {
     wait.hidden = false;
@@ -933,13 +935,11 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     showHash(m.hash);
     fillLayers();
     centre();
-    const ground = await g.testGround();
-    if (disposed) return;
-    const plants = await g.testPlants();
+    // (the first time, the pictures are drawn while the tables of the year are worked out)
+    const [ground, plants, numbers] = await Promise.all([g.testGround(), g.testPlants(), g.testNumbers(), pictures()]);
     if (disposed) return;
     sky.plants(plants);
-    sky.numbers(await g.testNumbers());
-    if (disposed) return;
+    sky.numbers(numbers);
     sky.ground(ground.n, s.km, new Float32Array(ground.heights.slice().buffer), ground.veg, ground.water);
     const names = (t: string) => m.debug[t as keyof DebugData].map((r) => String((r as Record<string, unknown>).name));
     keyed = legend(ground, s.km, plants, m.legend, { grounds: names("ground_types"), covers: names("vegetation_types") }, {

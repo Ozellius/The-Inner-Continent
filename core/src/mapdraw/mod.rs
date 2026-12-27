@@ -41,6 +41,38 @@ pub(crate) fn rows<T: Send>(n: usize, par: bool, f: impl Fn(usize) -> Vec<T> + S
     parts.into_iter().flatten().collect()
 }
 
+/// A picture of `px` x `px` values whose rows of the window `w` (x0, y0, x1, y1) `f` fills in
+/// place, on all cores when `par`; `blank` elsewhere.
+pub(crate) fn fill<T: Copy + Send + Sync>(
+    px: usize,
+    par: bool,
+    w: [usize; 4],
+    blank: T,
+    f: impl Fn(usize, &mut [T]) + Sync,
+) -> Vec<T> {
+    let mut out = vec![blank; px * px];
+    let rows = out.chunks_mut(px).enumerate().take(w[3]).skip(w[1]);
+    if par {
+        let left = std::sync::Mutex::new(rows);
+        let threads = std::thread::available_parallelism().map_or(4, |v| v.get());
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(|| {
+                    loop {
+                        // (a thread that fell takes the others down with it: `scope`)
+                        let next = left.lock().unwrap_or_else(|e| e.into_inner()).next();
+                        let Some((y, row)) = next else { break };
+                        f(y, row);
+                    }
+                });
+            }
+        });
+    } else {
+        rows.for_each(|(y, row)| f(y, row));
+    }
+    out
+}
+
 /// Phase timings on stderr when MAPDRAW_TIME is set (for the speed work).
 pub(crate) struct Tick(std::time::Instant, bool);
 impl Tick {
