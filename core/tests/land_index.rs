@@ -18,7 +18,19 @@ fn sites_counts_hold() {
     let mut lines = table.lines().filter(|l| !l.starts_with('#'));
     let head: Vec<&str> = lines.next().unwrap().split('\t').collect();
     let mut checked = 0;
-    for line in lines {
+    // LAND_INDEX_PART=1/2 checks the worlds 1, 3, 5... and 2/2 the others, to run side by side;
+    // without it, every world
+    let part = std::env::var("LAND_INDEX_PART").unwrap_or("1/1".into());
+    let (k, of) = part.split_once('/').expect("LAND_INDEX_PART: k/of");
+    let (k, of): (usize, usize) = (k.parse().unwrap(), of.parse().unwrap());
+    assert!(
+        (1..=of).contains(&k),
+        "LAND_INDEX_PART: k/of, k from 1 to of"
+    );
+    for (n, line) in lines.enumerate() {
+        if n % of != k - 1 {
+            continue;
+        }
         let v: Vec<&str> = line.split('\t').collect();
         let code = v[0];
         let bake = root.join("target/bakes").join(code);

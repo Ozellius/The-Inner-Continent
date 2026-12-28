@@ -33,8 +33,12 @@ pub fn at(lf: &Landforms, g: &Global, x: f64, y: f64, rock: u8, sd: f64) -> f64 
     let relief = cubic(&g.relief, n, x / gk - 0.5, y / gk - 0.5);
     // mountains only (not glacial ground, ice or its old troughs), steep and high enough
     // (old volcanic rock in mountain country, not a young volcano's cone)
-    let mtn = g.units.share(units::MOUNTAIN, x, y);
-    let mut k = mtn * smoothc(0.12, 0.3, sl) * smoothc(0.25, 0.55, relief);
+    let (steep, high) = (smoothc(0.12, 0.3, sl), smoothc(0.25, 0.55, relief));
+    let mut k = if steep * high > 0.0 {
+        g.units.share(units::MOUNTAIN, x, y) * steep * high
+    } else {
+        0.0
+    };
     if k <= 0.0 && front <= 0.0 {
         return 0.0;
     }

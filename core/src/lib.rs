@@ -2,9 +2,18 @@
 //!
 //! See docs/design/build_roadmap.md for the milestones.
 
+pub mod drift;
+pub mod ford;
 pub mod make;
 pub mod mapdraw;
+pub mod numbers;
+pub mod paths;
+pub mod scenario;
+pub mod see;
 pub mod sites;
+pub mod sky;
+pub mod testmap;
+pub mod walk;
 pub mod worldgen;
 
 /// Version of the core, taken from Cargo.toml.

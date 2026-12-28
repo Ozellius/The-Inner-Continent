@@ -262,7 +262,28 @@ pub fn index(
             })
             .fold(f32::MAX, f32::min)
     };
+    // the share of the ground round a cell that stands as high as it, or nearly: a piece of a cut
+    // plateau or a bump in a canyon has much of it, a top that stands off hardly any
+    let level = |k: usize| {
+        let r2 = (r.summit.level_radius / 1000.0 / ck).round() as i64;
+        let (cx, cy) = ((k % n) as i64, (k / n) as i64);
+        let from = l.e[k] - (r.summit.level_drop / 1000.0) as f32;
+        let (mut all, mut high) = (0u32, 0u32);
+        for dy in (-r2..=r2).step_by(2) {
+            for dx in (-r2..=r2).step_by(2) {
+                let (x, y) = (cx + dx, cy + dy);
+                if dx * dx + dy * dy > r2 * r2 || x < 0 || y < 0 || x >= n as i64 || y >= n as i64 {
+                    continue;
+                }
+                all += 1;
+                high += u32::from(l.e[y as usize * n + x as usize] > from);
+            }
+        }
+        f64::from(high) / f64::from(all.max(1))
+    };
     let mut summit_of: BTreeMap<usize, usize> = BTreeMap::new();
+    // every top, those that do not stand off too: a ridge may stop there
+    let mut tgrid: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
     let mut sgrid: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
     for p in &peaks {
         let prom = f64::from(p.prom) * 1000.0;
@@ -280,10 +301,9 @@ pub fn index(
         let wide = r.summit.wide_biomes.contains(&biome)
             || karst >= r.summit.wide_karst
             || (r.summit.low_relief_biomes.contains(&biome) && prom < r.summit.low_relief);
-        // a tower or a cone of jungle karst, never a real mountain that stands in it
-        let tower = karst >= r.summit.wide_karst
-            && prom < r.summit.notable_prominence
-            && r.summit.jungle_biomes.contains(&biome);
+        // a tower or a cone of jungle karst (they grow nowhere else, whatever the plant cover),
+        // never a real mountain that stands in it
+        let tower = karst >= r.summit.wide_karst && prom < r.summit.notable_prominence;
         let rad = if tower {
             r.summit.jungle_karst_cluster
         } else if wide {
@@ -291,10 +311,19 @@ pub fn index(
         } else {
             r.summit.cluster
         } / 1000.0;
-        let shadowed = near_in(&sgrid, p.k, rad).into_iter().any(|q| {
+        let shadowed = near_in(&tgrid, p.k, rad).into_iter().any(|q| {
             wide || f64::from(l.e[p.k] - line_min(q, p.k)) * 1000.0 < r.summit.valley_drop
         });
         if shadowed {
+            continue;
+        }
+        tgrid.entry(bucket(p.k)).or_default().push(p.k);
+        let flat = level(p.k);
+        // (the more it stands above its col, the more high ground may surround it)
+        let t = (prom - r.summit.min_prominence)
+            / (r.summit.notable_prominence - r.summit.min_prominence);
+        let most = r.summit.level_share + (1.0 - r.summit.level_share) * t.max(0.0);
+        if flat > most {
             continue;
         }
         let tier = if prom >= r.summit.major_prominence {
@@ -324,6 +353,7 @@ pub fn index(
             },
         );
         b.m(id, "cluster_m", rad * 1000.0);
+        b.m(id, "level_share", flat);
         if b.zones {
             // the top down to its key col, within 3 km
             let floor = p.col.map_or(f32::MIN, |c| l.e[c]);
@@ -592,7 +622,7 @@ pub fn index(
         cells.dedup();
         let mut tops: Vec<usize> = Vec::new();
         for &k in &cells {
-            for q in near_in(&sgrid, k, near) {
+            for q in near_in(&tgrid, k, near) {
                 if !tops.contains(&q) {
                     tops.push(q);
                 }
@@ -675,7 +705,7 @@ pub fn index(
                 if ra && rz {
                     ", reached from both ends"
                 } else {
-                    ", reached from one end, up to its summit"
+                    ", reached from one end, up to its top"
                 }
             ),
         );
@@ -721,7 +751,8 @@ pub fn index(
         }
         b.places[id].line = line;
         ridge_cells.push((id, kept.clone()));
-        if top_summit.is_none() {
+        // (only one that stands off the ground round it: user, 26 Dec)
+        if top_summit.is_none() && level(top) <= r.summit.level_share {
             // the ridge's highest point, as a summit
             let sid = b.add(
                 "summit",
@@ -736,6 +767,7 @@ pub fn index(
             }
             summit_of.insert(top, sid);
             sgrid.entry(bucket(top)).or_default().push(top);
+            tgrid.entry(bucket(top)).or_default().push(top);
         }
         let mut linked = Vec::new();
         for &k in kept.iter().step_by(3) {
@@ -802,6 +834,9 @@ pub fn index(
         );
         b.m(id, "wall_m", pk.length_m);
         b.m(id, "rock", pk.rock);
+        if let Some(m) = pk.round_m {
+            b.m(id, "round_m", m);
+        }
         b.places[id].line = pk
             .ways
             .iter()
@@ -979,7 +1014,12 @@ pub fn index(
         let sd = t.sd;
         let g = &t.g;
         let rock_at = |x: f64, y: f64| crate::worldgen::geology::rock_at(g, x, y, sd);
-        let (cs, gs) = canyons::find(&l, &r.canyon, &cmask, &inside, &rock_at);
+        // the land before its rivers sank into it: the 100 m surface
+        let (gk, gn) = (g.m / 1000.0, g.n);
+        let land = |x: f64, y: f64| {
+            1000.0 * crate::worldgen::global::cubic(&g.e, gn, x / gk - 0.5, y / gk - 0.5)
+        };
+        let (cs, gs) = canyons::find(&l, &r.canyon, &cmask, &inside, &rock_at, &land);
         clock.tick("canyons");
         let rock_name =
             |q: u8| ["crystalline", "limestone", "soft rock", "volcanic"][q.min(3) as usize];
@@ -1001,7 +1041,7 @@ pub fn index(
                 hp,
                 hz,
                 format!(
-                    "gorge in {}: {:.1} km between walls of {:.0} m (up to {:.0} m)",
+                    "gorge in {}: {:.1} km between sides of {:.0} m (up to {:.0} m)",
                     rock_name(go.rock),
                     go.length_m / 1000.0,
                     go.wall_m,

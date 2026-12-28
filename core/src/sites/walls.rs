@@ -34,6 +34,9 @@ pub struct Pick {
     /// Wall length of its segment, m, and the rock's weight.
     pub length_m: f64,
     pub rock: f64,
+    /// How far one walks from the foot to the top without climbing, m (none: farther than
+    /// `round_long`, or no way at all).
+    pub round_m: Option<f64>,
 }
 
 pub struct Walls {
@@ -51,6 +54,59 @@ fn root(p: &mut [u32], mut a: u32) -> u32 {
         a = p[a as usize];
     }
     a
+}
+
+/// How far one walks from cell `a` to cell `b` over walkable ground, m; none when it is more than
+/// `most` m, or when there is no way.
+fn round(n: usize, walk: &[bool], a: usize, b: usize, most: f64) -> Option<f64> {
+    use std::cmp::Reverse;
+    // (within half the longest walk of both ends: farther ground cannot be on it)
+    let cell = CELL_KM * 1000.0;
+    let r = (most / 2.0 / cell).ceil() as usize + 1;
+    let (ax, ay, bx, by) = (a % n, a / n, b % n, b / n);
+    let (x0, x1) = (ax.min(bx).saturating_sub(r), (ax.max(bx) + r).min(n - 1));
+    let (y0, y1) = (ay.min(by).saturating_sub(r), (ay.max(by) + r).min(n - 1));
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    // lengths in tenths of a cell: 10 straight, 14 across a corner
+    let lim = (most / cell * 10.0) as u32;
+    let mut far = vec![u32::MAX; w * h];
+    let mut heap = std::collections::BinaryHeap::new();
+    let at = |x: usize, y: usize| (y - y0) * w + x - x0;
+    far[at(ax, ay)] = 0;
+    heap.push(Reverse((0u32, at(ax, ay))));
+    while let Some(Reverse((d, k))) = heap.pop() {
+        if d > far[k] {
+            continue;
+        }
+        let (x, y) = (k % w + x0, k / w + y0);
+        // (the top itself may be a step off the walkable ground)
+        if x.abs_diff(bx).max(y.abs_diff(by)) <= 1 {
+            return Some(f64::from(d) / 10.0 * cell);
+        }
+        for (dx, dy, c) in [
+            (-1i64, 0i64, 10u32),
+            (1, 0, 10),
+            (0, -1, 10),
+            (0, 1, 10),
+            (-1, -1, 14),
+            (1, -1, 14),
+            (-1, 1, 14),
+            (1, 1, 14),
+        ] {
+            let (i, j) = (x as i64 + dx, y as i64 + dy);
+            if i < x0 as i64 || j < y0 as i64 || i > x1 as i64 || j > y1 as i64 {
+                continue;
+            }
+            let (i, j) = (i as usize, j as usize);
+            let t = d + c;
+            if !walk[j * n + i] || t > lim || t >= far[at(i, j)] {
+                continue;
+            }
+            far[at(i, j)] = t;
+            heap.push(Reverse((t, at(i, j))));
+        }
+    }
+    None
 }
 
 /// `cmask`: the cliff cells; `walk`: walkable cells; `wet`: a water line within 30 m.
@@ -193,6 +249,7 @@ pub fn find(
         rock: f64,
         length_m: f64,
         crag_ok: bool,
+        round_m: Option<f64>,
     }
     let slope = |k: usize| {
         let (gx, gy) = super::cliffs::slope(l, k % n, k / n);
@@ -226,11 +283,28 @@ pub fn find(
         good.push(Seg {
             tier,
             score: rock * compact * lines[best].height.sqrt(),
+            round_m: None,
             rock,
             length_m,
             crag_ok: tier == 1 && idx.len() >= r.crag_min_lines && !l.high_at(lines[best].foot),
             idx,
         });
+    }
+    // the walls that are long to walk round first (user, 26 Dec)
+    let rounds = par_map(&good, |s| {
+        let b = *s
+            .idx
+            .iter()
+            .max_by(|&&a, &&b| lines[a].height.total_cmp(&lines[b].height).then(b.cmp(&a)))
+            .unwrap();
+        round(n, walk, lines[b].foot, lines[b].top, r.round_long)
+    });
+    for (s, m) in good.iter_mut().zip(rounds) {
+        let t = m.map_or(1.0, |m| {
+            ((m - r.round_easy) / (r.round_long - r.round_easy)).clamp(0.0, 1.0)
+        });
+        s.score *= r.round_easy_weight + (1.0 - r.round_easy_weight) * t;
+        s.round_m = m;
     }
     good.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.idx[0].cmp(&b.idx[0])));
     // the cap: cap per 100 km of map side, plus cap_per_km_height for every km of the
@@ -355,6 +429,7 @@ pub fn find(
             ways,
             length_m: s.length_m,
             rock: s.rock,
+            round_m: s.round_m,
         });
     }
     Walls {
@@ -430,6 +505,23 @@ mod tests {
         // walls that cannot be reached get no way
         let none = find(&l, &r, &cmask, &walk, &|_| false, &wlab, &mut [false]);
         assert!(none.picks.is_empty());
+    }
+
+    #[test]
+    fn a_wall_that_is_walked_round_comes_last() {
+        // a wall across the whole land has no way round; one with a gap close by has a short one
+        let (_, _, mut walk, _) = wall_land(120, 0.15, 5.0);
+        let (n, x) = (120, 60);
+        let (foot, top) = (39 * n + x, 46 * n + x);
+        assert_eq!(round(n, &walk, foot, top, 3000.0), None);
+        for y in 39..=46 {
+            for i in 70..73 {
+                walk[y * n + i] = true;
+            }
+        }
+        let m = round(n, &walk, foot, top, 3000.0).unwrap();
+        assert!((300.0..=500.0).contains(&m), "{m} m round");
+        assert_eq!(round(n, &walk, foot, top, 200.0), None, "too far");
     }
 
     #[test]

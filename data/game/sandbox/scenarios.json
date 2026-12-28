@@ -1,0 +1,67 @@
+[
+ {
+  "id": "full_day",
+  "name": "A full day at the start",
+  "shows": "Light and sight through a summer day, and what the weather leaves of them.",
+  "x": 77.19,
+  "y": 84.71,
+  "day": 196,
+  "hour": 0,
+  "weather": "clear",
+  "hiking": 0,
+  "rig": true,
+  "lamp": true
+ },
+ {
+  "id": "lake_summit",
+  "name": "From the lake to a summit",
+  "shows": "The nearest summit is ringed by cliffs; the next one, 875 m above the lake, is reached in seven short moves.",
+  "x": 77.19,
+  "y": 84.71,
+  "day": 196,
+  "hour": 8,
+  "weather": "clear",
+  "hiking": 50,
+  "rig": true,
+  "lamp": true
+ },
+ {
+  "id": "winter_lake",
+  "name": "Winter: snow and lake ice",
+  "shows": "The same lake in summer, on thin ice and on thick ice, and the same walk with and without snow.",
+  "x": 77.19,
+  "y": 84.71,
+  "day": 196,
+  "hour": 11,
+  "weather": "clear",
+  "hiking": 0,
+  "rig": true,
+  "lamp": true
+ },
+ {
+  "id": "fog_known",
+  "name": "Fog on known ground",
+  "shows": "The same 2 km of forest at Hiking 0, 50 and 100, then in short moves, then on a clear day.",
+  "x": 78.53,
+  "y": 85.15,
+  "day": 196,
+  "hour": 8,
+  "weather": "fog",
+  "hiking": 0,
+  "rig": true,
+  "lamp": true
+ },
+ {
+  "id": "lost_night",
+  "name": "Lost at night",
+  "shows": "The same 2 km of forest at night without a lamp, at Hiking 0, 50 and 100.",
+  "x": 78.53,
+  "y": 85.15,
+  "day": 196,
+  "hour": 23,
+  "weather": "clear",
+  "hiking": 0,
+  "rig": true,
+  "lamp": false
+ }
+]

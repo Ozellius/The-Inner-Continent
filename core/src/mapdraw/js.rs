@@ -57,6 +57,91 @@ pub fn fbm(x: f64, y: f64, s: f64, oct: u32) -> f64 {
     t / n
 }
 
+/// Value noise read along a row of pixels: it keeps the corners of the grid square last read, so
+/// the next pixel, most often in the same one, costs no hashing. The values are `vnoise`'s own.
+#[derive(Clone, Copy, Default)]
+pub struct Near {
+    at: Option<(i32, i32, i32)>,
+    c: [f64; 4],
+}
+
+impl Near {
+    /// The hashes of the corners of a grid square: (i, j), (i + 1, j), (i, j + 1), both.
+    #[inline]
+    pub fn corners(&mut self, i: f64, j: f64, s: f64) -> [f64; 4] {
+        let (i, j, s) = (i32of(i), i32of(j), i32of(s));
+        if self.at != Some((i, j, s)) {
+            self.at = Some((i, j, s));
+            self.c = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .map(|(a, b)| hashi(i.wrapping_add(a), j.wrapping_add(b), s));
+        }
+        self.c
+    }
+    /// `vnoise`.
+    #[inline]
+    pub fn vnoise(&mut self, x: f64, y: f64, s: f64) -> f64 {
+        let (i, j) = (x.floor(), y.floor());
+        let (fx, fy) = (x - i, y - j);
+        let u = fx * fx * (3.0 - 2.0 * fx);
+        let v = fy * fy * (3.0 - 2.0 * fy);
+        let [a, b, c, d] = self.corners(i, j, s);
+        (a * (1.0 - u) + b * u) * (1.0 - v) + (c * (1.0 - u) + d * u) * v
+    }
+}
+
+/// `Near` for `N` noises of different seeds read at the same places.
+#[derive(Clone, Copy)]
+pub struct Nears<const N: usize> {
+    at: Option<(i32, i32)>,
+    c: [[f64; N]; 4],
+}
+
+impl<const N: usize> Default for Nears<N> {
+    fn default() -> Self {
+        Nears {
+            at: None,
+            c: [[0.0; N]; 4],
+        }
+    }
+}
+
+impl<const N: usize> Nears<N> {
+    /// `vnoise` of each seed; the seeds must be the same at every call.
+    #[inline]
+    pub fn vnoise(&mut self, x: f64, y: f64, seeds: &[f64; N]) -> [f64; N] {
+        let (i, j) = (x.floor(), y.floor());
+        let (fx, fy) = (x - i, y - j);
+        let u = fx * fx * (3.0 - 2.0 * fx);
+        let v = fy * fy * (3.0 - 2.0 * fy);
+        let at = (i32of(i), i32of(j));
+        if self.at != Some(at) {
+            self.at = Some(at);
+            for (c, (a, b)) in self.c.iter_mut().zip([(0, 0), (1, 0), (0, 1), (1, 1)]) {
+                *c = seeds.map(|s| hashi(at.0.wrapping_add(a), at.1.wrapping_add(b), i32of(s)));
+            }
+        }
+        let [a, b, c, d] = &self.c;
+        let mut out = [0.0; N];
+        for q in 0..N {
+            out[q] = (a[q] * (1.0 - u) + b[q] * u) * (1.0 - v) + (c[q] * (1.0 - u) + d[q] * u) * v;
+        }
+        out
+    }
+}
+
+/// `fbm` of as many octaves, one `Near` each.
+#[inline]
+pub fn fbm_near(near: &mut [Near], x: f64, y: f64, s: f64) -> f64 {
+    let (mut t, mut a, mut f, mut n) = (0.0, 0.5, 1.0, 0.0);
+    for (o, near) in near.iter_mut().enumerate() {
+        t += a * near.vnoise(x * f, y * f, s + o as f64 * 17.0);
+        n += a;
+        a *= 0.5;
+        f *= 2.0;
+    }
+    t / n
+}
+
 /// `Math.round`: the nearest integer, halves up.
 #[inline]
 pub fn round(x: f64) -> f64 {
@@ -152,6 +237,26 @@ pub fn u8of(v: f64) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Noise read along rows is the noise itself, wherever the row goes.
+    #[test]
+    fn noise_along_a_row_is_the_noise() {
+        let (mut one, mut three) = (Near::default(), [Near::default(); 3]);
+        let mut many = Nears::<2>::default();
+        for q in 0..4000 {
+            let (x, y) = (
+                f64::from(q % 400) * 0.037 - 7.0,
+                f64::from(q / 400) * 0.61 - 3.0,
+            );
+            let s = f64::from(q / 1000);
+            assert_eq!(one.vnoise(x, y, s), vnoise(x, y, s));
+            assert_eq!(fbm_near(&mut three, x, y, 31.0), fbm(x, y, 31.0, 3));
+            assert_eq!(
+                many.vnoise(x, y, &[3.0, 48.0]),
+                [vnoise(x, y, 3.0), vnoise(x, y, 48.0)]
+            );
+        }
+    }
 
     #[test]
     fn hash_and_round_match_javascript() {

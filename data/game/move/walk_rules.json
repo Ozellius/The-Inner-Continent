@@ -1,0 +1,392 @@
+[
+ {
+  "id": "speed_rig",
+  "value": 9,
+  "meaning": "Walking speed on flat firm ground with the rig, km/h (decided)."
+ },
+ {
+  "id": "speed_free",
+  "value": 12,
+  "meaning": "The same without the rig (decided)."
+ },
+ {
+  "id": "game_speed",
+  "value": 4,
+  "meaning": "Game hours that pass in one real hour (decided)."
+ },
+ {
+  "id": "slope_slows",
+  "value": 2.5,
+  "meaning": "How much slopes slow the walk: the number of Tobler's walking formula, 3.5 for a real hiker (decided). The effort of a slope does not change with it."
+ },
+ {
+  "id": "ground_slows",
+  "value": 0.5,
+  "meaning": "Share of the slowing by grounds and plants that the walk keeps; the effort keeps all of it (decided)."
+ },
+ {
+  "id": "slowest",
+  "value": 1.5,
+  "meaning": "No ground is walked slower than this, by day or by night, km/h (decided)."
+ },
+ {
+  "id": "action_seconds",
+  "value": 1.5,
+  "meaning": "Real seconds that a minute of an action done standing takes (decided)."
+ },
+ {
+  "id": "action_least",
+  "value": 3,
+  "meaning": "Such an action takes at least this long, real seconds (decided)."
+ },
+ {
+  "id": "action_most",
+  "value": 60,
+  "meaning": "And at most this long, real seconds (decided)."
+ },
+ {
+  "id": "corridor",
+  "value": 0.2,
+  "meaning": "Width of the ground the walker looks at for a better way, against the length of the leg: the wandering zone; it narrows to a point at both ends (decided)."
+ },
+ {
+  "id": "foresee",
+  "value": 40,
+  "meaning": "How far ahead the walker sees what would stop them (a cliff, a lake, a strong river) and steps aside, m; they look for no other way round."
+ },
+ {
+  "id": "turn_cost",
+  "value": 6,
+  "meaning": "Metres of easy walking that turning by 22.5 degrees costs when the way is chosen; twice the turn costs four times."
+ },
+ {
+  "id": "slope_walk",
+  "value": 0.27,
+  "meaning": "Steepest step the walker takes while there is another way (rise over run)."
+ },
+ {
+  "id": "slope_steep",
+  "value": 0.62,
+  "meaning": "Steeper than this a slope costs far more effort; a gully between rock walls is climbed straight up to it."
+ },
+ {
+  "id": "cliff_share",
+  "value": 0.5,
+  "meaning": "A cell of 20 m of which the map draws at least this share as a cliff stops the walk (only the cliffs drawn count: decided)."
+ },
+ {
+  "id": "wall_near",
+  "value": 6,
+  "meaning": "The rock walls of a gully stand at least this much above its floor, m."
+ },
+ {
+  "id": "climb_effort",
+  "value": 8,
+  "meaning": "Metres of easy walking that one metre up costs, besides its slope."
+ },
+ {
+  "id": "descend_effort",
+  "value": 3,
+  "meaning": "The same for one metre down."
+ },
+ {
+  "id": "wade_deep",
+  "value": 1,
+  "meaning": "Water this deep cannot be waded, m (decided)."
+ },
+ {
+  "id": "wade_push",
+  "value": 1,
+  "meaning": "Nor where depth times current reaches this, m2/s (decided)."
+ },
+ {
+  "id": "torrent_slope",
+  "value": 0.05,
+  "meaning": "A stream this steep is a torrent where it is deeper than torrent_deep: it cannot be waded (decided)."
+ },
+ {
+  "id": "torrent_deep",
+  "value": 0.4,
+  "meaning": "See torrent_slope, m (decided)."
+ },
+ {
+  "id": "wade_fast",
+  "value": 1.5,
+  "meaning": "Speed of an easy crossing, km/h (decided)."
+ },
+ {
+  "id": "wade_slow",
+  "value": 0.3,
+  "meaning": "Speed of a crossing at the limit, km/h (decided)."
+ },
+ {
+  "id": "ford_minutes",
+  "value": 5,
+  "meaning": "Minutes to get ready for a crossing and set off again (boots, load; a few minutes: decided); an action done standing, see action_seconds."
+ },
+ {
+  "id": "ford_cost",
+  "value": 80,
+  "meaning": "Metres of easy walking that a crossing costs at the limit, besides its width; a quarter of it when easy."
+ },
+ {
+  "id": "ford_effort",
+  "value": 1.5,
+  "meaning": "Effort of a metre in the water, against dry ground (decided)."
+ },
+ {
+  "id": "wade_push_share",
+  "value": 0.8,
+  "meaning": "Share of the difficulty that comes from depth times current; the rest from the width."
+ },
+ {
+  "id": "wade_wide",
+  "value": 30,
+  "meaning": "A river this wide counts in full for the difficulty, m."
+ },
+ {
+  "id": "step_over",
+  "value": 1.5,
+  "meaning": "A brook up to this wide, m, and not deeper than step_deep is stepped over: nothing to wade."
+ },
+ {
+  "id": "step_deep",
+  "value": 0.3,
+  "meaning": "See step_over, m."
+ },
+ {
+  "id": "brook_width",
+  "value": 3,
+  "meaning": "Width of a stream the map gives none, m."
+ },
+ {
+  "id": "bed_cobbles",
+  "value": 0.02,
+  "meaning": "A stream at least this steep has a bed of cobbles or harder (fall over run)."
+ },
+ {
+  "id": "bed_boulders",
+  "value": 0.06,
+  "meaning": "A stream at least this steep has a bed of boulders or harder."
+ },
+ {
+  "id": "river_deepest",
+  "value": 1.5,
+  "meaning": "Depth of the deep part of a stream, against its mean depth."
+ },
+ {
+  "id": "river_widens",
+  "value": 0.26,
+  "meaning": "How a stream widens with its flow (power)."
+ },
+ {
+  "id": "seasonal_dry",
+  "value": 0.5,
+  "meaning": "Seasonal streams are dry once the flow falls to this share of its yearly mean."
+ },
+ {
+  "id": "glacier_swing",
+  "value": 0.4,
+  "meaning": "How far the flow below a glacier swings each day around its mean, in warm weather."
+ },
+ {
+  "id": "glacier_peak",
+  "value": 17,
+  "meaning": "Hour of the day when it is highest."
+ },
+ {
+  "id": "glacier_warm",
+  "value": 8,
+  "meaning": "Mean air of the day (deg C) from which it swings in full."
+ },
+ {
+  "id": "snow_free",
+  "value": 10,
+  "meaning": "Snow up to this deep does not slow the walk, cm (decided)."
+ },
+ {
+  "id": "snow_deep",
+  "value": 60,
+  "meaning": "Snow this deep slows it the most, cm (decided)."
+ },
+ {
+  "id": "snow_slowest",
+  "value": 0.4,
+  "meaning": "Speed in deep snow, against bare ground (decided)."
+ },
+ {
+  "id": "night_from",
+  "value": 0.2,
+  "meaning": "The walk slows once the light falls below this (0 black, 1 full day): dusk."
+ },
+ {
+  "id": "night_stars",
+  "value": 0.4,
+  "meaning": "Speed off the paths under the stars without a lamp (decided)."
+ },
+ {
+  "id": "night_lamp",
+  "value": 0.6,
+  "meaning": "Slowest speed off the paths with a headlamp (decided)."
+ },
+ {
+  "id": "trip_least",
+  "value": 400,
+  "meaning": "A walk wears the ground only when it goes somewhere: from start to end at least this far, m (decided)."
+ },
+ {
+  "id": "trip_straight",
+  "value": 0.5,
+  "meaning": "And not wandering: that distance at least this share of the length walked."
+ },
+ {
+  "id": "path_merge",
+  "value": 40,
+  "meaning": "A trip this near a path counts for that path, m (decided)."
+ },
+ {
+  "id": "path_season",
+  "value": 91.25,
+  "meaning": "Days without a crossing before a path starts to fade, then days for each level lost, times Seasons of path_regrowth.csv (one season: decided)."
+ },
+ {
+  "id": "look_again",
+  "value": 100,
+  "meaning": "The walker plans again every so many metres."
+ },
+ {
+  "id": "trail_hours",
+  "value": 6,
+  "meaning": "Game hours for the line behind the explorer to fade away."
+ },
+ {
+  "id": "slope_told",
+  "value": 0.2,
+  "meaning": "The Route box calls a slope steep from here (rise over run), else a climb or a descent."
+ },
+ {
+  "id": "moderate_from",
+  "value": 1.6,
+  "meaning": "Metres of easy walking a metre costs from which the route is drawn as moderate."
+ },
+ {
+  "id": "hard_from",
+  "value": 3,
+  "meaning": "The same for hard."
+ },
+ {
+  "id": "severe_from",
+  "value": 7,
+  "meaning": "The same for very hard."
+ },
+ {
+  "id": "drift_most",
+  "value": 0.3,
+  "meaning": "The walk slides off its line by this share of the distance at most: a beginner in the worst conditions (decided)."
+ },
+ {
+  "id": "drift_skill",
+  "value": 0.25,
+  "meaning": "What is left of the drift at Hiking 100 (decided)."
+ },
+ {
+  "id": "drift_eye",
+  "value": 0.04,
+  "meaning": "Share of the distance anyone slides off by eye alone, even on a clear day (that there is always some: decided)."
+ },
+ {
+  "id": "drift_landmark",
+  "value": 0.6,
+  "meaning": "What is left of the drift with a landmark in sight (a summit, the sea)."
+ },
+ {
+  "id": "drift_goal_plain",
+  "value": 0.5,
+  "meaning": "What is left with the goal itself in sight, when it looks like the ground around it."
+ },
+ {
+  "id": "drift_goal_rise",
+  "value": 15,
+  "meaning": "A goal so much higher than the ground 200 m around it stands out: near, it leaves no drift, m."
+ },
+ {
+  "id": "drift_goal_near",
+  "value": 1000,
+  "meaning": "Up to here a goal that stands out leaves no drift, m."
+ },
+ {
+  "id": "drift_goal_far",
+  "value": 3000,
+  "meaning": "From here on the goal does not help; in between, the nearer the more, m."
+ },
+ {
+  "id": "drift_dark",
+  "value": 0.12,
+  "meaning": "Share of the distance added in the dark: from nothing at dusk (night_from) to all of it under the stars."
+ },
+ {
+  "id": "drift_sun",
+  "value": 0.03,
+  "meaning": "Share added while walking towards a low sun."
+ },
+ {
+  "id": "drift_sun_height",
+  "value": 12,
+  "meaning": "A sun lower than this blinds, degrees, when it stands within drift_sun_side of the way ahead."
+ },
+ {
+  "id": "drift_sun_side",
+  "value": 35,
+  "meaning": "See drift_sun_height, degrees."
+ },
+ {
+  "id": "drift_gentle",
+  "value": 0.03,
+  "meaning": "Share added on broad gentle ground."
+ },
+ {
+  "id": "drift_gentle_slope",
+  "value": 0.06,
+  "meaning": "Ground is gentle below this slope, over 200 m (rise over run)."
+ },
+ {
+  "id": "drift_back",
+  "value": 300,
+  "meaning": "On one's own line the walk comes back to it over this distance, m."
+ },
+ {
+  "id": "drift_luck",
+  "value": 0.5,
+  "meaning": "How far each 100 m drifts more or less than its share (0.5: from half to one and a half times)."
+ },
+ {
+  "id": "drift_notice_low",
+  "value": 0.3,
+  "meaning": "Hiking 0: the walker notices, and stops, once the drift passes this share of the way (decided)."
+ },
+ {
+  "id": "drift_notice_mid",
+  "value": 0.1,
+  "meaning": "The same at Hiking 50 (decided)."
+ },
+ {
+  "id": "drift_notice_high",
+  "value": 0.05,
+  "meaning": "The same at Hiking 100 (decided)."
+ },
+ {
+  "id": "drift_own_skill",
+  "value": 10,
+  "meaning": "Hiking from which the walk never drifts along one's own line, while it has not faded (decided)."
+ },
+ {
+  "id": "drift_own_near",
+  "value": 40,
+  "meaning": "So near one's own line one is on it, m."
+ },
+ {
+  "id": "drift_told",
+  "value": 20,
+  "meaning": "A walk that ends this far from its point says so, m."
+ }
+]

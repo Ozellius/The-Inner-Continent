@@ -40,10 +40,12 @@ pub struct Summit {
     pub wide_cluster: f64,
     pub wide_biomes: Vec<String>,
     pub wide_karst: f64,
-    pub jungle_biomes: Vec<String>,
     pub jungle_karst_cluster: f64,
     pub low_relief_biomes: Vec<String>,
     pub low_relief: f64,
+    pub level_radius: f64,
+    pub level_drop: f64,
+    pub level_share: f64,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -98,6 +100,9 @@ pub struct Wall {
     pub long_from: f64,
     pub face_route_reach: f64,
     pub rock_weight: BTreeMap<String, f64>,
+    pub round_easy: f64,
+    pub round_long: f64,
+    pub round_easy_weight: f64,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -198,6 +203,9 @@ pub struct Canyon {
     pub gorge_top_m: f64,
     pub gorge_wall: f64,
     pub gorge_min_length: f64,
+    pub gorge_cut: f64,
+    pub gorge_rise: f64,
+    pub gorge_slope: f64,
 }
 
 /// Glaciers, places of their own (user: they are played).

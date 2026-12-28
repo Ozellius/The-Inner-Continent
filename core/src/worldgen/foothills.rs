@@ -135,16 +135,15 @@ fn drained(e: &[f32], l: &Land) -> Vec<f64> {
     let (n, gk) = (l.n, l.gk);
     let nn = n * n;
     let fz = priority_flood(e, l.sea, n);
-    let mut order: Vec<usize> = (0..nn).filter(|&k| l.sea[k] == 0).collect();
-    order.sort_by(|&a, &b| fz[b].total_cmp(&fz[a]).then(a.cmp(&b)));
+    let down = v2::receivers(&fz, l.sea, n, gk, l.sd + SEED + 14.0);
     let mut acc = vec![gk * gk; nn];
     for &(k, a) in l.inflow {
         acc[k] += a;
     }
-    for &k in &order {
-        let (d, _) = v2::receiver(&fz, n, k, gk, l.sd + SEED + 14.0);
-        if d >= 0 {
-            acc[d as usize] += acc[k];
+    for k in v2::downwards(&fz) {
+        let k = k as usize;
+        if down[k] >= 0 {
+            acc[down[k] as usize] += acc[k];
         }
     }
     acc

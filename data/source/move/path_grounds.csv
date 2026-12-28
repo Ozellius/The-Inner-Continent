@@ -1,0 +1,4 @@
+ID,Name,Highest,Grounds
+soil,"soil, grass, forest floor, marsh",4,soil; marsh; bog; polygons; badlands; ash; crust; fan; water
+loose,"loose sand, gravel and mud, moved by wind, floods or tides",2,sand; beach; gravel; salt; clayflat; mud
+bare,"rock, stones, snow and ice",0,rock; scree; boulders; lava; pavement; moraine; lapiaz; snow; ice; icefall

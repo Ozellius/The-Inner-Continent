@@ -19,7 +19,8 @@
 //! side drainage line, and channels are cut after it (in `tile::cell`), so no water is blocked.
 
 use super::global::{Global, cubic};
-use super::js::{cos, hypot, sin, smoothc};
+use super::js::{cos, farther, hypot, sin, smoothc};
+use super::near::{Near, Reaching};
 use super::noise::{fbm, h2};
 use super::rivers::Network;
 use super::v2;
@@ -158,6 +159,9 @@ pub struct Valleys {
     findex: Vec<Vec<u32>>,
     tindex: Vec<Vec<u32>>,
     iindex: Vec<Vec<u32>>,
+    /// The stretches whose shapes reach each place, kept in memory only.
+    #[serde(skip)]
+    near: Near,
 }
 
 /// What the valleys give one cell.
@@ -205,6 +209,7 @@ impl Valleys {
             findex: vec![Vec::new(); nt * nt],
             tindex: vec![Vec::new(); nt * nt],
             iindex: vec![Vec::new(); nt * nt],
+            near: Near::default(),
         }
     }
 
@@ -261,6 +266,12 @@ pub fn gorge_depth(v: &Valleys, g: &Global, ri: usize, i: usize, q: &super::rive
     let k = f64::from(o.k);
     let rel = 1000.0 * field(g, &g.relief, q.x, q.y);
     k * (0.6 + 0.4 * k) * (0.6 * rel).clamp(180.0, 450.0) / 1000.0
+}
+
+/// Where rivers cut deeper gorges than their size gives, 0 to 1: a few places a world (v8,
+/// Proposed; true gorges are to stay as rare sights).
+pub fn gorge_rare(v: &Valleys, x: f64, y: f64) -> f64 {
+    smoothc(0.52, 0.6, fbm(x / 9.0, y / 9.0, v.sd + 3869.0, 2))
 }
 
 /// Bilinear read of a 100 m field at a point in km.
@@ -342,8 +353,15 @@ pub fn braid_score(g: &Global, x: f64, y: f64, w: f64, grad: f64) -> f64 {
         * smoothc(0.06, 0.02, slope100(g, x, y))
 }
 
-/// Decides the valleys of a world (`sd`: the world's stream base).
-pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Valleys {
+/// Decides the valleys of a world (`sd`: the world's stream base). `open`: where a river that
+/// lies well below its ground opens a valley of its own (v8, on the lowered rivers only).
+pub fn build(
+    g: &Global,
+    net: &Network,
+    cold: &super::cold::Cold,
+    sd: f64,
+    open: Option<&dyn Fn(f64, f64) -> bool>,
+) -> Valleys {
     let nt = net.nt;
     let mut v = Valleys::none(nt);
     v.sd = sd;
@@ -517,7 +535,11 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                     o.fl = gw_at(i) as f32;
                     o.fr = gw_at(i) as f32;
                     // the rim distance where a slot's plateau is restored; none for a cut gorge
-                    o.wv = if slot { wv_at(i) as f32 } else { 0.0 };
+                    o.wv = if slot && g.version < 8 {
+                        wv_at(i) as f32
+                    } else {
+                        0.0
+                    };
                     o.rl = (q.z + rl[i]) as f32;
                     o.rr = (q.z + rr[i]) as f32;
                     // no gorge where the rims stand less than 8 m over the water (user, 12 Dec:
@@ -590,6 +612,38 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                     f *= smoothc(0.0, 40.0, (n - 1 - i) as f64);
                 }
                 o.k *= f as f32;
+            }
+        }
+    }
+
+    // from v8 every river that lies well below its ground, in a gorge or not, runs in one kind of
+    // deep valley, the same all along (shaped in `at`): with the gorges' own strength, floor and
+    // rims, its sides changed from one point of the river to the next, two even bands of cliff
+    // here, blunt round ends and grooves there (user, 23 Dec)
+    if let Some(open) = open.filter(|_| g.version >= 8) {
+        for (ri, r) in net.reaches.iter().enumerate() {
+            for (i, q) in r.pts.iter().enumerate() {
+                let o = v.style(ri, i);
+                let plain = o.style == PLAIN || o.k <= 0.0 || o.style == GORGE;
+                if !plain
+                    || height(g, q.x, q.y) - q.z < OPEN_MIN
+                    || cold.ice_at(g, q.x, q.y).0
+                    || water_near(g, q.x, q.y, 0.04)
+                    || !open(q.x, q.y)
+                {
+                    if o.style == GORGE {
+                        v.at[ri][i] = VPoint::default();
+                    }
+                    continue;
+                }
+                if v.at[ri].is_empty() {
+                    v.at[ri] = vec![VPoint::default(); r.pts.len()];
+                }
+                v.at[ri][i] = VPoint {
+                    style: GORGE,
+                    k: 1.0,
+                    ..VPoint::default()
+                };
             }
         }
     }
@@ -1057,8 +1111,10 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
                 continue;
             }
             let q = net.reaches[ri].pts[i];
-            let ext =
-                q.w / 2000.0 + f64::from(o.fl.max(o.fr)) + reach_out(o.style) + f64::from(o.wv);
+            let ext = q.w / 2000.0
+                + f64::from(o.fl.max(o.fr))
+                + reach_out(o.style, g.version)
+                + f64::from(o.wv);
             Valleys::mark(
                 &mut v.rindex,
                 nt,
@@ -1152,13 +1208,51 @@ pub fn build(g: &Global, net: &Network, cold: &super::cold::Cold, sd: f64) -> Va
     v
 }
 
+/// The least depth below its ground that gives a river a deep valley of its own, km (v8).
+const OPEN_MIN: f64 = 0.012;
+/// How far from its river the side of a deep valley runs at most, km (v8).
+const SIDE_OUT: f64 = 0.5;
+
 /// How far beyond its floor a style's walls can reach, km.
-fn reach_out(style: u8) -> f64 {
+fn reach_out(style: u8, version: u32) -> f64 {
     match style {
+        // (from v8 the sides lean back above the cliffs)
+        GORGE if version >= 8 => SIDE_OUT,
         GORGE => 0.08,
         TROUGH => 0.55,
         _ => 0.2,
     }
+}
+
+/// The side of a deep river valley from v8 (user, 23 Dec: smoother than two even bands of cliff),
+/// at a place whose ground stands `deep` km over the water and `d` km from the river's edge: its
+/// height over the water, km. A flat floor in places, a wooded slope, here and there a cliff part
+/// way up it, a slope again; every measure from noise on the ground, so nothing changes from one
+/// point of the river to the next.
+fn deep_side(v: &Valleys, x: f64, y: f64, deep: f64, d: f64) -> f64 {
+    let nz = |l: f64, o: f64| fbm(x / l, y / l, v.sd + o, 2);
+    // (longer and higher cliffs in the rare deep gorges)
+    let big = gorge_rare(v, x, y) * smoothc(0.09, 0.16, deep);
+    let floor = 0.004 + 0.06 * smoothc(0.52, 0.72, nz(0.9, 3868.0));
+    let lean = 0.55 + 0.5 * nz(0.28, 3866.0);
+    let gap = 0.5 - 0.08 * big;
+    let sheer = smoothc(gap, gap + 0.12, nz(0.35, 3867.0)) * smoothc(0.03, 0.07, deep);
+    let steep = lean + (4.5 - lean) * sheer;
+    // the wooded foot, then the cliff
+    let foot = deep * (0.1 + 0.6 * nz(0.4, 3886.0));
+    let face = deep * (0.2 + 0.2 * big);
+    let u = (d - floor).max(0.0);
+    let a = foot / lean;
+    let b = face / steep;
+    let up = if u < a {
+        lean * u
+    } else if u < a + b {
+        foot + steep * (u - a)
+    } else {
+        foot + face + lean * (u - a - b)
+    };
+    // (nothing is left to cut where the side ends)
+    up + 1.2 * deep * smoothc(0.6 * SIDE_OUT, SIDE_OUT, d)
 }
 
 /// Distance from (x, y) to the nearest side drainage line (100 m cells draining between 1 km²,
@@ -1234,7 +1328,6 @@ fn other_stream(net: &Network, own: u32, x: f64, y: f64) -> f64 {
     best
 }
 
-/// The valleys at a point (x, y) km whose ground (before rivers are cut) is `e` km.
 impl Valleys {
     /// Whether (x, y), km, lies on the land of a river island (C11): side streams stop at its
     /// shore.
@@ -1259,22 +1352,56 @@ impl Valleys {
     }
 }
 
-pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt {
-    let mut out = VAt {
-        e,
-        lo: f64::MIN,
-        hi: f64::MAX,
-        ..VAt::default()
-    };
-    if v.at.is_empty() {
-        return out;
+/// What a reach as a whole gives a point.
+#[derive(Clone, Copy)]
+struct Along {
+    /// How far the point lies beyond either end of the reach, km.
+    ov: f64,
+    /// The water level at the nearest point of the reach, km.
+    zn: f64,
+    /// The distance to the valley's own line, km, less the swing of the bends there.
+    da: f64,
+}
+
+impl Valleys {
+    /// The shape of stretch i of a reach and how far it reaches from the river's line, km; none
+    /// on a plain valley.
+    fn shape(&self, g: &Global, net: &Network, ri: u32, i: usize) -> Option<(VPoint, f64)> {
+        let vp = &self.at[ri as usize];
+        let (o, o2) = (vp[i], vp[i + 1]);
+        let plain = |o: VPoint| o.style == PLAIN || o.k <= 0.0;
+        if plain(o) && plain(o2) {
+            return None;
+        }
+        let o = if plain(o) { o2 } else { o };
+        // a gorge's wall line wanders out to 1.3 times its floor width
+        let jag_out = if o.style == GORGE { 1.3 } else { 1.0 };
+        let ext = net.reaches[ri as usize].pts[i].w / 2000.0
+            + jag_out * f64::from(o.fl.max(o.fr))
+            + reach_out(o.style, g.version)
+            + f64::from(o.wv);
+        Some((o, ext))
     }
-    let tk = v.tile(x, y);
-    // lower bound (raises: gorge rims, fans) and upper bound (cuts: floors and walls)
-    let (mut lo, mut hi) = (f64::MIN, f64::MAX);
-    let mut drain: Option<f64> = None;
-    for &ri in &v.rindex[tk] {
-        let vp = &v.at[ri as usize];
+
+    /// The shaped stretches of a tile, each with the box it reaches (`Near::at`).
+    fn stretches(&self, g: &Global, net: &Network, tk: usize) -> Vec<Reaching> {
+        let mut all = Vec::new();
+        for &ri in &self.rindex[tk] {
+            let p = &net.reaches[ri as usize].pts;
+            for i in 0..p.len() - 1 {
+                if let Some((_, ext)) = self.shape(g, net, ri, i) {
+                    let (a, b) = (p[i], p[i + 1]);
+                    let from = [a.x.min(b.x) - ext, a.y.min(b.y) - ext];
+                    let to = [a.x.max(b.x) + ext, a.y.max(b.y) + ext];
+                    all.push(([from[0], from[1], to[0], to[1]], [ri, i as u32]));
+                }
+            }
+        }
+        all
+    }
+
+    /// Reads a reach whole from the point (x, y), km.
+    fn along(&self, net: &Network, ri: u32, x: f64, y: f64) -> Along {
         let p = &net.reaches[ri as usize].pts;
         // how far the point lies beyond either end of the reach, km
         let beyond = |a: usize, b: usize| {
@@ -1299,7 +1426,11 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
             } else {
                 0.0
             };
-            let d = hypot(x - a.x - dx * t, y - a.y - dy * t);
+            let to = (x - a.x - dx * t, y - a.y - dy * t);
+            if farther(to, zn.0) {
+                continue;
+            }
+            let d = hypot(to.0, to.1);
             if d < zn.0 {
                 zn = (d, a.z + (b.z - a.z) * t);
             }
@@ -1307,7 +1438,7 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
         let (dn, zn) = zn;
         // the distance to the valley's own line, less the swing of the bends there
         let mut da = f64::MAX;
-        if let Some(ax) = v.axis.get(ri as usize) {
+        if let Some(ax) = self.axis.get(ri as usize) {
             for s in ax.windows(2) {
                 let (a, b) = (s[0], s[1]);
                 let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -1317,186 +1448,210 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
                 } else {
                     0.0
                 };
-                let d = hypot(x - a.0 - dx * t, y - a.1 - dy * t);
-                da = da.min((d - (a.2 + (b.2 - a.2) * t)).max(0.0));
+                let to = (x - a.0 - dx * t, y - a.1 - dy * t);
+                let swing = a.2 + (b.2 - a.2) * t;
+                if farther(to, da + swing) {
+                    continue;
+                }
+                da = da.min((hypot(to.0, to.1) - swing).max(0.0));
             }
         }
         // (never further than the river itself)
-        let da = da.min(dn);
-        for i in 0..p.len() - 1 {
-            let (o, o2) = (vp[i], vp[i + 1]);
-            if (o.style == PLAIN || o.k <= 0.0) && (o2.style == PLAIN || o2.k <= 0.0) {
-                continue;
-            }
-            let o = if o.style == PLAIN || o.k <= 0.0 {
-                o2
+        Along {
+            ov,
+            zn,
+            da: da.min(dn),
+        }
+    }
+}
+
+/// The valleys at a point (x, y) km whose ground (before rivers are cut) is `e` km.
+pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt {
+    let mut out = VAt {
+        e,
+        lo: f64::MIN,
+        hi: f64::MAX,
+        ..VAt::default()
+    };
+    if v.at.is_empty() {
+        return out;
+    }
+    let tk = v.tile(x, y);
+    // lower bound (raises: gorge rims, fans) and upper bound (cuts: floors and walls)
+    let (mut lo, mut hi) = (f64::MIN, f64::MAX);
+    let mut drain: Option<f64> = None;
+    let mut along: Option<(u32, Along)> = None;
+    let stretches = v.near.at(v.nt, (x, y), |tk| v.stretches(g, net, tk));
+    for [ri, i] in stretches {
+        let i = i as usize;
+        let p = &net.reaches[ri as usize].pts;
+        let (a, b) = (p[i], p[i + 1]);
+        let Some((o, ext)) = v.shape(g, net, ri, i) else {
+            continue;
+        };
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 {
+            (((x - a.x) * dx + (y - a.y) * dy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let d = hypot(x - a.x - dx * t, y - a.y - dy * t);
+        if d > ext {
+            continue;
+        }
+        // (the reach is read whole only for the few places its shapes come to)
+        let Along { ov, zn, da } = match along {
+            Some((r, al)) if r == ri => al,
+            _ => along.insert((ri, v.along(net, ri, x, y))).1,
+        };
+        let left = dx * (y - a.y) - dy * (x - a.x) > 0.0;
+        // (never below the river at the nearest point, for every kind of floor: user, 11 Dec)
+        let z = (a.z + (b.z - a.z) * t).max(zn);
+        let hw = (a.w + (b.w - a.w) * t) / 2000.0;
+        let k = f64::from(o.k);
+        // past a reach end the floor narrows and rises: a rounded valley head
+        let fw = f64::from(if left { o.fl } else { o.fr }) * (1.0 - smoothc(0.0, 0.25, ov));
+        let soft = 0.4 * ov;
+        // a cut of strength k moves the ground k of the way down to its profile
+        // A river floods the low ground beside it: the floor is levelled only where the
+        // ground is already within a few metres of it (full under 5 m, gone at 35 m), and
+        // the valley sides keep their own V (user, 10 Dec: no flat strip cut into slopes)
+        let low = |prof: f64| smoothc(0.05, 0.0, e - prof);
+        let cut_low = |prof: f64| {
+            if e > prof {
+                e - k * low(prof) * (e - prof)
             } else {
-                o
-            };
-            let (a, b) = (p[i], p[i + 1]);
-            // a gorge's wall line wanders out to 1.3 times its floor width
-            let jag_out = if o.style == GORGE { 1.3 } else { 1.0 };
-            let ext = a.w / 2000.0
-                + jag_out * f64::from(o.fl.max(o.fr))
-                + reach_out(o.style)
-                + f64::from(o.wv);
-            if x < a.x.min(b.x) - ext
-                || x > a.x.max(b.x) + ext
-                || y < a.y.min(b.y) - ext
-                || y > a.y.max(b.y) + ext
-            {
-                continue;
+                prof
             }
-            let (dx, dy) = (b.x - a.x, b.y - a.y);
-            let l2 = dx * dx + dy * dy;
-            let t = if l2 > 0.0 {
-                (((x - a.x) * dx + (y - a.y) * dy) / l2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let d = hypot(x - a.x - dx * t, y - a.y - dy * t);
-            if d > ext {
-                continue;
-            }
-            let left = dx * (y - a.y) - dy * (x - a.x) > 0.0;
-            // (never below the river at the nearest point, for every kind of floor: user, 11 Dec)
-            let z = (a.z + (b.z - a.z) * t).max(zn);
-            let hw = (a.w + (b.w - a.w) * t) / 2000.0;
-            let k = f64::from(o.k);
-            // past a reach end the floor narrows and rises: a rounded valley head
-            let fw = f64::from(if left { o.fl } else { o.fr }) * (1.0 - smoothc(0.0, 0.25, ov));
-            let soft = 0.4 * ov;
-            // a cut of strength k moves the ground k of the way down to its profile
-            // A river floods the low ground beside it: the floor is levelled only where the
-            // ground is already within a few metres of it (full under 5 m, gone at 35 m), and
-            // the valley sides keep their own V (user, 10 Dec: no flat strip cut into slopes)
-            let low = |prof: f64| smoothc(0.05, 0.0, e - prof);
-            let cut_low = |prof: f64| {
-                if e > prof {
-                    e - k * low(prof) * (e - prof)
+        };
+        let cut = |prof: f64| if e > prof { e - k * (e - prof) } else { prof };
+        match o.style {
+            GORGE => {
+                // the wall line is irregular: spurs and bays of 100 to 200 m, and a ragged
+                // edge of a few tens of metres (Atlas: the floor edge from a noisy
+                // distance); the floor narrows where the gorge fades
+                let jag = 0.7 + 0.6 * fbm(x / 0.12, y / 0.12, v.sd + 975.0, 3);
+                let rag = 0.024 * (fbm(x / 0.035, y / 0.035, v.sd + 976.0, 2) - 0.5);
+                let wg = hw + (fw * jag * k + rag * smoothc(0.01, 0.03, fw)).max(0.0);
+                let wv = f64::from(o.wv);
+                let rim = f64::from(if left { o.rl } else { o.rr });
+                // the walls, cut at full strength (a part cut would round them into a U,
+                // which belongs to glacial troughs): a talus foot at about 35 degrees on
+                // gorges with a floor, then a near-vertical cliff to the brink; where the
+                // gorge fades the cliff leans back instead of the cut weakening
+                let xw = (d - wg).max(0.0);
+                let tal = if fw > 0.02 {
+                    (0.25 * fw).min(0.06) * (0.5 + fbm(x / 0.08, y / 0.08, v.sd + 977.0, 2))
                 } else {
-                    prof
+                    0.0
+                };
+                let cliff = 0.8 + 5.2 * k;
+                if g.version >= 8 {
+                    let deep = (e - zn).max(0.0);
+                    let prof = zn + 0.001 + soft + deep_side(v, x, y, deep, (d - hw).max(0.0));
+                    // a rounded brink
+                    let r = (0.4 * deep).min(0.02);
+                    let h = ((r - (e - prof).abs()) / r.max(1e-9)).max(0.0);
+                    hi = hi.min(e.min(prof) - 0.25 * r * h * h);
+                    out.gorge = out.gorge.max(0.3 * smoothc(0.008, 0.03, deep));
+                    continue;
                 }
-            };
-            let cut = |prof: f64| if e > prof { e - k * (e - prof) } else { prof };
-            match o.style {
-                GORGE => {
-                    // the wall line is irregular: spurs and bays of 100 to 200 m, and a ragged
-                    // edge of a few tens of metres (Atlas: the floor edge from a noisy
-                    // distance); the floor narrows where the gorge fades
-                    let jag = 0.7 + 0.6 * fbm(x / 0.12, y / 0.12, v.sd + 975.0, 3);
-                    let rag = 0.024 * (fbm(x / 0.035, y / 0.035, v.sd + 976.0, 2) - 0.5);
-                    let wg = hw + (fw * jag * k + rag * smoothc(0.01, 0.03, fw)).max(0.0);
-                    let wv = f64::from(o.wv);
-                    let rim = f64::from(if left { o.rl } else { o.rr });
-                    // the walls, cut at full strength (a part cut would round them into a U,
-                    // which belongs to glacial troughs): a talus foot at about 35 degrees on
-                    // gorges with a floor, then a near-vertical cliff to the brink; where the
-                    // gorge fades the cliff leans back instead of the cut weakening
-                    let xw = (d - wg).max(0.0);
-                    let tal = if fw > 0.02 {
-                        (0.25 * fw).min(0.06) * (0.5 + fbm(x / 0.08, y / 0.08, v.sd + 977.0, 2))
-                    } else {
-                        0.0
-                    };
-                    let cliff = 0.8 + 5.2 * k;
-                    let wall = if xw < tal {
-                        0.7 * xw
-                    } else {
-                        0.7 * tal + cliff * (xw - tal)
-                    };
-                    hi = hi.min(zn + 0.001 + wall + soft);
-                    // a slot: the sides up to the rim, rounding over towards the brink, faded
-                    // where a side stream comes down, and never above the ground further out
-                    // (the plateau is restored up to the brink, no ridge is built: user, 6 Dec)
-                    let foot = (a.x + dx * t, a.y + dy * t);
-                    let out_e = if d > 1e-6 && wv > d {
-                        let (ux, uy) = ((x - foot.0) / d, (y - foot.1) / d);
-                        height(g, foot.0 + ux * wv, foot.1 + uy * wv)
-                    } else {
-                        f64::MIN
-                    };
-                    let rim = (rim - 0.1 * (wv - d).max(0.0)).min(out_e);
-                    if wv > 0.0 && d < wv && rim > e && ov < 0.05 {
-                        let dr = *drain.get_or_insert_with(|| {
-                            side_drainage(g, x, y, f64::from(g.area[cell_of(g, a.x, a.y)]))
-                                .min(other_stream(net, ri, x, y))
-                        });
-                        let keep = smoothc(0.015, 0.045, dr)
-                            * k
-                            * (1.0 - smoothc(0.7 * wv, wv, d))
-                            * (1.0 - smoothc(0.0, 0.05, ov));
-                        lo = lo.max(e + (rim - e) * keep);
-                    }
-                    if d < wg {
-                        out.flat = out.flat.max(k);
-                    }
-                    out.gorge = out.gorge.max(k);
-                }
-                TROUGH => {
-                    // spurs and bays along the walls, steeper here and gentler there
-                    let bay = 0.16 * (fbm(x / 0.45, y / 0.45, v.sd + 978.0, 3) - 0.5);
-                    let lean2 =
-                        0.3 + 1.4 * smoothc(0.3, 0.7, fbm(x / 0.8, y / 0.8, v.sd + 979.0, 2));
-                    let x2 = lean2 * (da - hw - fw + bay * smoothc(0.0, 0.06, fw)).max(0.0);
-                    // a U: the wall curves up from the floor
-                    // (the floor leans to a steep river, so side streams come down to it)
-                    // (and rises unevenly to the foot of the sides: old banks, slope wash)
-                    let lean = 0.004
-                        + 0.04 * smoothc(0.35, 0.7, fbm(x / 0.5, y / 0.5, v.sd + 982.0, 2))
-                        + 0.6 * ((a.z - b.z) / l2.sqrt().max(1e-6)).clamp(0.0, 0.1);
-                    let in_floor = (d - hw).clamp(0.0, fw);
-                    let u = f64::from(o.rl);
-                    let steep = 0.12 + 0.3 * fbm(x / 0.6, y / 0.6, v.sd + 980.0, 3);
-                    let far = (x2 - 0.25).max(0.0);
-                    let prof = z
-                        + 0.002
-                        + lean * in_floor
-                        + u * (3.0 * x2 * x2 + 0.1 * x2)
-                        + (1.0 - u) * (steep * x2 * x2 / (x2 + 0.1) + 4.0 * far * far);
-                    // its brink rounds into the slope above, no hard edge
-                    let prof = prof + soft;
-                    // (the trough deepens the valley the ground already has, it does not dig a
-                    // new one into a mountainside: at most 30 m in a worn, open valley and 150 m
-                    // between high sides; deeper cuts left walls and flooded floors, E9 review)
-                    let prof = prof.max(e - (0.03 + 0.12 * u));
-                    let w = 0.06 * smoothc(0.01, 0.1, prof - z);
-                    let gap = (e - prof).abs();
-                    hi = hi.min(if gap < w {
-                        let h = 1.0 - gap / w;
-                        e - k * (e - (e.min(prof) - 0.25 * w * h * h))
-                    } else {
-                        cut(prof)
+                let wall = if xw < tal {
+                    0.7 * xw
+                } else {
+                    0.7 * tal + cliff * (xw - tal)
+                };
+                hi = hi.min(zn + 0.001 + wall + soft);
+                // a slot: the sides up to the rim, rounding over towards the brink, faded
+                // where a side stream comes down, and never above the ground further out
+                // (the plateau is restored up to the brink, no ridge is built: user, 6 Dec)
+                let foot = (a.x + dx * t, a.y + dy * t);
+                let out_e = if d > 1e-6 && wv > d {
+                    let (ux, uy) = ((x - foot.0) / d, (y - foot.1) / d);
+                    height(g, foot.0 + ux * wv, foot.1 + uy * wv)
+                } else {
+                    f64::MIN
+                };
+                let rim = (rim - 0.1 * (wv - d).max(0.0)).min(out_e);
+                if wv > 0.0 && d < wv && rim > e && ov < 0.05 {
+                    let dr = *drain.get_or_insert_with(|| {
+                        side_drainage(g, x, y, f64::from(g.area[cell_of(g, a.x, a.y)]))
+                            .min(other_stream(net, ri, x, y))
                     });
-                    out.flat = out
-                        .flat
-                        .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.05, da)));
+                    let keep = smoothc(0.015, 0.045, dr)
+                        * k
+                        * (1.0 - smoothc(0.7 * wv, wv, d))
+                        * (1.0 - smoothc(0.0, 0.05, ov));
+                    lo = lo.max(e + (rim - e) * keep);
                 }
-                BRAIDED => {
-                    let x2 = (d - hw - fw).max(0.0);
-                    let prof = z + 0.0006 + 0.5 * x2 + soft;
-                    hi = hi.min(cut_low(prof));
-                    if d < hw + fw && k > 0.5 && low(prof) > 0.5 {
-                        out.bed = true;
-                    }
-                    out.flat = out
-                        .flat
-                        .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
+                if d < wg {
+                    out.flat = out.flat.max(k);
                 }
-                FLOODPLAIN => {
-                    let bay = 0.1 * (fbm(x / 0.45, y / 0.45, v.sd + 978.0, 3) - 0.5);
-                    let x2 = (da - hw - fw + bay * smoothc(0.02, 0.1, fw)).max(0.0);
-                    let bump = smoothc(0.35, 0.7, fbm(x / 0.5, y / 0.5, v.sd + 982.0, 2));
-                    let rise = (0.002 + 0.006 * bump) * ((d - hw).max(0.0) / fw.max(0.02)).min(1.0);
-                    let steep = 0.15 + 0.4 * fbm(x / 0.3, y / 0.3, v.sd + 981.0, 2);
-                    let prof = z + 0.0015 + rise + steep * x2 * x2 / (x2 + 0.06) + soft;
-                    hi = hi.min(cut_low(prof));
-                    out.flat = out
-                        .flat
-                        .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, da)));
-                }
-                _ => {}
+                out.gorge = out.gorge.max(k);
             }
+            TROUGH => {
+                // spurs and bays along the walls, steeper here and gentler there
+                let bay = 0.16 * (fbm(x / 0.45, y / 0.45, v.sd + 978.0, 3) - 0.5);
+                let lean2 = 0.3 + 1.4 * smoothc(0.3, 0.7, fbm(x / 0.8, y / 0.8, v.sd + 979.0, 2));
+                let x2 = lean2 * (da - hw - fw + bay * smoothc(0.0, 0.06, fw)).max(0.0);
+                // a U: the wall curves up from the floor
+                // (the floor leans to a steep river, so side streams come down to it)
+                // (and rises unevenly to the foot of the sides: old banks, slope wash)
+                let lean = 0.004
+                    + 0.04 * smoothc(0.35, 0.7, fbm(x / 0.5, y / 0.5, v.sd + 982.0, 2))
+                    + 0.6 * ((a.z - b.z) / l2.sqrt().max(1e-6)).clamp(0.0, 0.1);
+                let in_floor = (d - hw).clamp(0.0, fw);
+                let u = f64::from(o.rl);
+                let steep = 0.12 + 0.3 * fbm(x / 0.6, y / 0.6, v.sd + 980.0, 3);
+                let far = (x2 - 0.25).max(0.0);
+                let prof = z
+                    + 0.002
+                    + lean * in_floor
+                    + u * (3.0 * x2 * x2 + 0.1 * x2)
+                    + (1.0 - u) * (steep * x2 * x2 / (x2 + 0.1) + 4.0 * far * far);
+                // its brink rounds into the slope above, no hard edge
+                let prof = prof + soft;
+                // (the trough deepens the valley the ground already has, it does not dig a
+                // new one into a mountainside: at most 30 m in a worn, open valley and 150 m
+                // between high sides; deeper cuts left walls and flooded floors, E9 review)
+                let prof = prof.max(e - (0.03 + 0.12 * u));
+                let w = 0.06 * smoothc(0.01, 0.1, prof - z);
+                let gap = (e - prof).abs();
+                hi = hi.min(if gap < w {
+                    let h = 1.0 - gap / w;
+                    e - k * (e - (e.min(prof) - 0.25 * w * h * h))
+                } else {
+                    cut(prof)
+                });
+                out.flat = out
+                    .flat
+                    .max(k * (1.0 - smoothc(hw + fw, hw + fw + 0.05, da)));
+            }
+            BRAIDED => {
+                let x2 = (d - hw - fw).max(0.0);
+                let prof = z + 0.0006 + 0.5 * x2 + soft;
+                hi = hi.min(cut_low(prof));
+                if d < hw + fw && k > 0.5 && low(prof) > 0.5 {
+                    out.bed = true;
+                }
+                out.flat = out
+                    .flat
+                    .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, d)));
+            }
+            FLOODPLAIN => {
+                let bay = 0.1 * (fbm(x / 0.45, y / 0.45, v.sd + 978.0, 3) - 0.5);
+                let x2 = (da - hw - fw + bay * smoothc(0.02, 0.1, fw)).max(0.0);
+                let bump = smoothc(0.35, 0.7, fbm(x / 0.5, y / 0.5, v.sd + 982.0, 2));
+                let rise = (0.002 + 0.006 * bump) * ((d - hw).max(0.0) / fw.max(0.02)).min(1.0);
+                let steep = 0.15 + 0.4 * fbm(x / 0.3, y / 0.3, v.sd + 981.0, 2);
+                let prof = z + 0.0015 + rise + steep * x2 * x2 / (x2 + 0.06) + soft;
+                hi = hi.min(cut_low(prof));
+                out.flat = out
+                    .flat
+                    .max(k * low(prof) * (1.0 - smoothc(hw + fw, hw + fw + 0.03, da)));
+            }
+            _ => {}
         }
     }
     // fans: a cone over the lower ground in front of the apex

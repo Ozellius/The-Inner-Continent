@@ -1,0 +1,7 @@
+Field,Meaning
+legend.csv,"The lines and marks of the map that the Legend names, beside the grounds and plant covers of world/ground_types.csv and world/vegetation_types.csv. It lists only what is in view (design, Map view). Names Proposed (Claude, 26 Dec, TRANSMISSION 570)."
+Section,Heading the row stands under.
+Finds,"How a sample is found on the map: water (cells of these water codes), cliff (cells drawn as a cliff), plant (symbols of these forms), line (drawn from Colour and Width)."
+Value,"The codes looked for (water codes of the cells, plant forms of core/src/mapdraw/draw.rs), or for a contour its step in m."
+Colour,"Colour of a line, as the map draws it."
+Width,"Width of a line, pixels at 1 m a pixel."

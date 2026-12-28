@@ -4,7 +4,7 @@
 //! Float32Array are kept in f32 here, so the numbers read back are the same.
 
 use super::input::Cover;
-use super::js::{self, fbm, hash, mix, u8of, vnoise};
+use super::js::{self, Near, Nears, fbm, fbm_near, hash, mix, u8of, vnoise};
 use super::season::Season;
 
 pub(super) type Rgb = [f64; 3];
@@ -104,6 +104,9 @@ pub(super) const F_THORN: u8 = 3;
 
 const PI: f64 = std::f64::consts::PI;
 
+/// Side of a cell, m.
+const CELL_M: f64 = 20.0;
+
 /// Drawing options (`drawCover` opts).
 #[derive(Clone, Debug)]
 pub struct Opts {
@@ -121,15 +124,56 @@ pub struct Opts {
     /// the big paper map's simplified symbols (1:100,000 hiking map): contours every 50 m,
     /// no single trees or ground symbols, light cliffs, sparse marsh marks, small fall marks
     pub paper: bool,
+    /// no relief shading: the game lights this map with its own sun (user, 23 Dec)
+    pub unlit: bool,
+    /// the contours; the game draws its own, over everything else (user, 24 Dec)
+    pub contours: bool,
+    /// the masses only, for ground seen from afar: no single trees, stones or marks, no contours
+    pub masses: bool,
+    /// only where the forests are, white on black, along the edges the map draws
+    pub woods: bool,
+    /// only where the cliffs are, white on black (`D::faces`)
+    pub cliffs: bool,
+    /// the live map (testmap::draw): the ground without the colours of a day, its plants nor its
+    /// stones, which the client adds (`Drawn::season`, `plants`)
+    pub live: bool,
+    /// only the list of the plants and stones to draw (`plants`)
+    pub plants: bool,
 }
+
+/// A plant's symbol for the client: place in the square (0 to 65535 on its side, east then
+/// south), row of its colour (`tint::leaves`), its delay's place in the row, form, and a draw of
+/// its own (size, whether it flowers). A stone has its size (a hundredth of a symbol's) in place
+/// of the delay.
+pub const PLANT_BYTES: usize = 8;
+pub(super) type Grown = Vec<u8>;
+/// Forms of the symbols, as the client draws them (client/src/skymap.ts).
+pub(super) const S_BROADLEAF: u8 = 0;
+pub(super) const S_CONIFER: u8 = 1;
+pub(super) const S_TROPICAL: u8 = 2;
+pub(super) const S_THORN: u8 = 3;
+pub(super) const S_LONE: u8 = 4;
+pub(super) const S_SHRUB: u8 = 5;
+pub(super) const S_TUSSOCK: u8 = 6;
+pub(super) const S_STONE: u8 = 7;
 
 /// The picture being drawn.
 pub(super) struct Pic {
     pub px: usize,
     pub rgb: Vec<u8>,
+    /// how much of each pixel the symbols hide (0 to 255), when asked for
+    pub over: Option<Vec<u8>>,
 }
 
 impl Pic {
+    /// A symbol lies over the ground of pixel `q`, `a` thick (0 to 1).
+    #[inline]
+    pub fn hide(&mut self, q: usize, a: f64) {
+        if let Some(o) = &mut self.over {
+            let left = (255.0 - f64::from(o[q])) * (1.0 - a.clamp(0.0, 1.0));
+            o[q] = u8of(255.0 - left);
+        }
+    }
     #[inline]
     pub fn put(&mut self, x: f64, y: f64, col: Rgb, a: f64) {
         let (xr, yr) = (js::round(x), js::round(y));
@@ -142,6 +186,7 @@ impl Pic {
             let v = f64::from(self.rgb[q + t]);
             self.rgb[q + t] = u8of(v + (col[t] - v) * a);
         }
+        self.hide(q / 3, a);
     }
     pub fn line(&mut self, ax: f64, ay: f64, bx: f64, by: f64, col: Rgb, a: f64) {
         let n = 1f64.max((js::hypot(bx - ax, by - ay) * 1.5).ceil());
@@ -204,6 +249,66 @@ pub(super) fn badp(i: usize) -> Option<[Rgb; 4]> {
     }
 }
 
+/// The cell a pixel shows (`D::choice`). All zeros: chosen only if something asks for it.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Chosen {
+    /// the cell's number + 1 (as u32: up to 4.29 billion cells, a 1,310 km world; i32 overflowed
+    /// past 925 km)
+    k1: u32,
+    /// the density of the plants, read smoothly between the cells of its kind
+    dens: u8,
+    /// how much water is around, 0 to 1
+    wat: f32,
+}
+
+/// What the cell choice keeps from a pixel of a row to the next: its noises, and the 16 cells last
+/// read for the shores and for the land.
+#[derive(Default)]
+pub(super) struct Frays {
+    fray: Nears<2>,
+    bend: Nears<2>,
+    around: [Around; 2],
+}
+
+/// The 16 cells around a place, and the kinds of ground they are of.
+#[derive(Clone, Copy, Default)]
+struct Around {
+    at: Option<(i64, i64)>,
+    cells: [u32; 16],
+    /// the kinds, in the order met, how many, and which one each cell is of
+    kinds: [i32; 16],
+    count: usize,
+    of: [u8; 16],
+    /// the density of each cell's plants
+    dens: [f64; 16],
+}
+
+/// The noises of the ground's colour (`D::base`), read along a row.
+#[derive(Default)]
+struct Grounds {
+    rain: [Near; 3],
+    steppe: [[Near; 3]; 2],
+    clay: [([Near; 3], [Near; 2]); 2],
+}
+
+/// The noises of a pixel's colour (`D::pixel`), read along a row.
+#[derive(Default)]
+struct Grains {
+    ground: Grounds,
+    edge: (Nears<10>, Nears<10>),
+    ring: Nears<4>,
+    bed: [[Near; 2]; 8],
+    clay: ([Near; 2], Near),
+    season: Seasons,
+}
+
+/// The noises of the season (`D::season_cell`), read along a row.
+#[derive(Default)]
+struct Seasons {
+    fray: (Nears<2>, Nears<2>),
+    place: [Near; 3],
+}
+
 /// Everything the drawing reads, once built (the JavaScript's closures over `cv`).
 pub(super) struct D<'a> {
     pub cv: &'a Cover,
@@ -218,15 +323,20 @@ pub(super) struct D<'a> {
     pub ssn: Option<&'a Season>,
     pub opts: Opts,
     pub gm: Option<Vec<u8>>,
-    /// (cell numbers as u32: up to 4.29 billion cells, a 1,310 km world; i32 overflowed
-    /// past 925 km)
-    pub k: Vec<u32>,
+    /// what each pixel shows
+    pub cells: Vec<Chosen>,
     pub h: Vec<f32>,
     pub land_of: Vec<u32>,
     pub medial: Vec<u8>,
+    /// each cell's kind, and what the ground colour tells apart inside it (`kind`, `part`)
+    kinds: Vec<i32>,
+    parts: Vec<u32>,
+    /// where the cell choice has little to choose (`calms`)
+    calm: Vec<u8>,
+    /// the blocks of pixels whose colour takes nothing from the grounds around (`plains`)
+    plain: Vec<bool>,
     pub is: Option<Vec<f32>>,
     pub slb: Option<Vec<f32>>,
-    pub wv: Vec<f32>,
     pub sd: Vec<f32>,
     pub bf: Option<Vec<f32>>,
     pub bc: Vec<f32>,
@@ -245,6 +355,10 @@ pub(super) struct D<'a> {
     /// the pixels from the points' corner to this square's corner (`Cover::sh`)
     pub pdx: f64,
     pub pdy: f64,
+    /// the pixels wanted (x0, y0, x1, y1): beyond, the picture is not finished
+    pub win: [usize; 4],
+    /// the cliffs, worked out once for the picture with its symbols and the one without
+    pub rocks: std::sync::OnceLock<super::marks::Rocks>,
 }
 
 impl<'a> D<'a> {
@@ -257,20 +371,59 @@ impl<'a> D<'a> {
     }
     #[inline]
     pub fn cell_at(&self, px: f64, py: f64) -> usize {
-        if self.k.is_empty() {
+        if self.cells.is_empty() {
             return self.cell0(px, py);
         }
-        let p1 = (self.px - 1) as f64;
-        let y = js::round(py).clamp(0.0, p1) as usize;
-        let x = js::round(px).clamp(0.0, p1) as usize;
-        self.k[y * self.px + x] as usize
+        let (x, y) = (self.nearest(px), self.nearest(py));
+        self.cell_of(y * self.px + x)
+    }
+    /// The cell of a pixel (its number in the picture).
+    #[inline]
+    pub fn cell_of(&self, q: usize) -> usize {
+        match self.cells[q].k1 {
+            0 => {
+                let c = self.choice(&mut Frays::default(), q % self.px, q / self.px);
+                c.k1 as usize - 1
+            }
+            k1 => k1 as usize - 1,
+        }
+    }
+    /// The column (row) of the pixel nearest to a place, inside the picture: `js::round`, clamped.
+    #[inline]
+    fn nearest(&self, v: f64) -> usize {
+        if v <= 0.0 {
+            return 0;
+        }
+        let i = v as u32;
+        (i as usize + usize::from(v - f64::from(i) >= 0.5)).min(self.px - 1)
     }
     #[inline]
     pub fn hp(&self, x: f64, y: f64) -> f64 {
-        let p1 = (self.px - 1) as f64;
-        let yy = js::round(y).clamp(0.0, p1) as usize;
-        let xx = js::round(x).clamp(0.0, p1) as usize;
-        f64::from(self.h[yy * self.px + xx])
+        f64::from(self.h[self.nearest(y) * self.px + self.nearest(x)])
+    }
+    /// Whether a pixel is steep enough for a cliff: none under a slope of 0.55, whatever the rock
+    /// (`faces`), which leaves out most of the map. Not on the edges of the picture.
+    #[inline]
+    pub fn steep(&self, x: usize, y: usize) -> bool {
+        let (q, pn) = (y * self.px + x, self.px);
+        if x == 0 || y == 0 || x + 1 >= pn || y + 1 >= pn {
+            return false;
+        }
+        let fall =
+            |a: usize, b: usize| (f64::from(self.h[a]) - f64::from(self.h[b])) / (2.0 * self.km_px);
+        let (gx, gy) = (fall(q + 1, q - 1), fall(q + pn, q - pn));
+        gx * gx + gy * gy >= 0.3
+    }
+    /// The window wanted and `m` pixels round it.
+    pub fn around(&self, m: usize) -> [usize; 4] {
+        let [x0, y0, x1, y1] = self.win;
+        let low = |v: usize| v.saturating_sub(m);
+        [
+            low(x0),
+            low(y0),
+            (x1 + m).min(self.px),
+            (y1 + m).min(self.px),
+        ]
     }
     #[inline]
     pub fn is_water(&self, k: usize) -> bool {
@@ -374,11 +527,12 @@ impl<'a> D<'a> {
             wy / self.km_px - self.oy
         }
     }
-    pub fn bad_pal_at(&self, k: usize, wx: f64, wy: f64) -> [Rgb; 4] {
-        let jx = 0.04 * (fbm(wx / 0.12, wy / 0.12, 186.0, 3) - 0.5) * 2.0
-            + 0.012 * (fbm(wx / 0.03, wy / 0.03, 188.0, 2) - 0.5) * 2.0;
-        let jy = 0.04 * (fbm(wx / 0.12, wy / 0.12, 187.0, 3) - 0.5) * 2.0
-            + 0.012 * (fbm(wx / 0.03, wy / 0.03, 189.0, 2) - 0.5) * 2.0;
+    fn bad_pal_at(&self, gr: &mut Grounds, k: usize, wx: f64, wy: f64) -> [Rgb; 4] {
+        let [x, y] = &mut gr.clay;
+        let jx = 0.04 * (fbm_near(&mut x.0, wx / 0.12, wy / 0.12, 186.0) - 0.5) * 2.0
+            + 0.012 * (fbm_near(&mut x.1, wx / 0.03, wy / 0.03, 188.0) - 0.5) * 2.0;
+        let jy = 0.04 * (fbm_near(&mut y.0, wx / 0.12, wy / 0.12, 187.0) - 0.5) * 2.0
+            + 0.012 * (fbm_near(&mut y.1, wx / 0.03, wy / 0.03, 189.0) - 0.5) * 2.0;
         let n = self.n as f64;
         let (i, j) = if self.opts.js {
             (
@@ -438,6 +592,11 @@ impl<'a> D<'a> {
     }
     /// The ground colour of a cell at a world point.
     pub fn base(&self, k0: usize, wx: f64, wy: f64) -> Rgb {
+        let dens = self.cv.vd[self.lo(k0)];
+        self.base_of(&mut Grounds::default(), k0, wx, wy, dens)
+    }
+    /// The same with the density of the plants there.
+    fn base_of(&self, gr: &mut Grounds, k0: usize, wx: f64, wy: f64, dens: u8) -> Rgb {
         const GEOC: [Rgb; 6] = [
             [0.0; 3],
             [222.0, 205.0, 160.0],
@@ -452,7 +611,7 @@ impl<'a> D<'a> {
         }
         let cv = self.cv;
         let k = self.lo(k0);
-        let (g, v, d) = (cv.g[k], cv.v[k], f64::from(cv.vd[k]) / 255.0);
+        let (g, v, d) = (cv.g[k], cv.v[k], f64::from(dens) / 255.0);
         let (wp, wk) = (self.wet_part(k0), self.wet_kind(k0));
         if wp == 3 {
             return if wk == 2 {
@@ -499,7 +658,7 @@ impl<'a> D<'a> {
             return [220.0, 213.0, 195.0];
         }
         if v == V_RAIN {
-            return if fbm(wx / 0.4, wy / 0.4, 18.0, 3) > 0.55 {
+            return if fbm_near(&mut gr.rain, wx / 0.4, wy / 0.4, 18.0) > 0.55 {
                 c::RAIN_DEEP
             } else {
                 c::RAIN
@@ -509,10 +668,10 @@ impl<'a> D<'a> {
             return [223.0, 226.0, 178.0];
         }
         if v == V_STEPPE {
-            if fbm(wx / 0.45, wy / 0.45, 110.0, 3) > 0.56 {
+            if fbm_near(&mut gr.steppe[0], wx / 0.45, wy / 0.45, 110.0) > 0.56 {
                 return c::STEPPE_DARK;
             }
-            if fbm(wx / 0.35, wy / 0.35, 111.0, 3) < 0.4 {
+            if fbm_near(&mut gr.steppe[1], wx / 0.35, wy / 0.35, 111.0) < 0.4 {
                 return c::STEPPE_LIGHT;
             }
             return c::STEPPE;
@@ -539,7 +698,7 @@ impl<'a> D<'a> {
             return c::SALT;
         }
         if g == G_BAD {
-            return self.bad_pal_at(k, wx, wy)[0];
+            return self.bad_pal_at(gr, k, wx, wy)[0];
         }
         if g == G_SAND || g == G_BEACH {
             return c::SAND;
@@ -590,16 +749,75 @@ impl<'a> D<'a> {
     /// The place part of the season delay.
     #[inline]
     pub fn place(&self, wx: f64, wy: f64) -> f64 {
+        self.place_near(&mut [Near::default(); 3], wx, wy)
+    }
+    #[inline]
+    fn place_near(&self, near: &mut [Near; 3], wx: f64, wy: f64) -> f64 {
         self.ssn.map_or(0.0, |ssn| {
-            ssn.rule.days_place * (fbm(wx / 0.25, wy / 0.25, 171.0, 3) - 0.5)
+            ssn.rule.days_place * (fbm_near(near, wx / 0.25, wy / 0.25, 171.0) - 0.5)
         })
     }
-    fn seasonal(&self, col: Rgb, k: usize, px: f64, py: f64, wx: f64, wy: f64) -> Rgb {
+    /// The cell whose plants colour a pixel, and how late they are (`tint::late`). The patches of a
+    /// season have hard edges, frayed by a noise and never blended (user, 26 Dec): the cell is
+    /// read a little beside the pixel, and the delay goes by steps.
+    fn season_cell(&self, gr: &mut Seasons, k: usize, px: f64, py: f64) -> (usize, u8) {
+        let sc = self.scale;
+        let at = |d: f64| ((px + self.ox) / (sc * d), (py + self.oy) / (sc * d));
+        let ((ax, ay), (bx, by)) = (at(1.4), at(0.4));
+        let a = gr.fray.0.vnoise(ax, ay, &[172.0, 173.0]);
+        let b = gr.fray.1.vnoise(bx, by, &[179.0, 180.0]);
+        let f = |q: usize| ((a[q] - 0.5) * 2.0 + (b[q] - 0.5) * 0.7) * sc;
+        let k = self.lo(k);
+        let k2 = self.lo(self.cell0(px + f(0), py + f(1)));
+        let (ssn, cv) = (self.ssn.expect("a season"), self.cv);
+        let of = |c: usize| super::tint::what(cv, ssn, c);
+        // (the edges of the forests and the meadows are the map's own)
+        let k2 = if of(k2).0 == of(k).0 { k2 } else { k };
+        let (wx, wy) = (self.wxp(px), self.wyp(py));
+        let delay = if self.dcell.is_empty() {
+            0.0
+        } else {
+            self.dcell[k2] + self.place_near(&mut gr.place, wx, wy)
+        };
+        (k2, super::tint::late(delay))
+    }
+
+    /// What the client colours a pixel by (`Drawn::season`).
+    fn season_of(&self, gr: &mut Seasons, k: usize, px: f64, py: f64) -> [u8; 2] {
+        let (Some(ssn), false) = (self.ssn, self.is_water(k) || self.is_ice(k)) else {
+            return [0; 2];
+        };
+        if self.cv.stand.is_none() || self.cv.temp.is_none() {
+            return [0; 2];
+        }
+        let (k2, late) = self.season_cell(gr, k, px, py);
+        let kind = super::tint::kind(ssn, super::tint::what(self.cv, ssn, k2));
+        [kind, if kind == 0 { 0 } else { late }]
+    }
+
+    fn seasonal(
+        &self,
+        gr: &mut Seasons,
+        col: Rgb,
+        k: usize,
+        (px, py): (f64, f64),
+        (wx, wy): (f64, f64),
+    ) -> Rgb {
         let Some(ssn) = self.ssn else { return col };
+        if self.opts.live {
+            return col; // (the client's: `season_of`)
+        }
         let cv = self.cv;
         let (Some(stand), Some(temp)) = (cv.stand.as_ref(), cv.temp.as_ref()) else {
             return col;
         };
+        if !self.opts.js {
+            // each patch in one tone, up to a hard edge (user, 26 Dec)
+            let (k2, late) = self.season_cell(gr, k, px, py);
+            let what = super::tint::what(cv, ssn, k2);
+            let (add, kept) = super::tint::tone(ssn, what, super::tint::days(late));
+            return [0, 1, 2].map(|q| (col[q] * kept + add[q]).clamp(0.0, 255.0));
+        }
         let mut d = [0.0; 3];
         let sc = self.scale;
         let f = |s: f64| {
@@ -709,6 +927,7 @@ impl<'a> D<'a> {
     }
     #[inline]
     fn kind(&self, k: usize) -> i32 {
+        // (a kind may still hold differences the ground colour shows: see `part`)
         if self.is_water(k) {
             -1
         } else if self.is_ice(k) {
@@ -716,6 +935,323 @@ impl<'a> D<'a> {
         } else {
             let l = self.lo(k);
             i32::from(self.cv.g[l]) * 64 + i32::from(self.cv.v[l])
+        }
+    }
+    /// What the ground colour tells apart inside a kind (`base`): the part of a wetland, thorn
+    /// country, high rock, coarse rubble.
+    #[inline]
+    fn part(&self, k: usize) -> u32 {
+        let cv = self.cv;
+        let l = self.lo(k);
+        let (g, v) = (cv.g[l], cv.v[l]);
+        let wet = cv.wet.as_ref().map_or(0, |w| u32::from(w[l]));
+        let thorn =
+            cv.f[l] == F_THORN && cv.t[l] > 38 && (v == V_STEPPE || v == V_GRASS || v == V_SCRUB);
+        let high = (g == G_ROCK || g == G_SCREE) && cv.a[l] > 64;
+        let rubble = g == G_SCREE && cv.rub.as_ref().is_some_and(|r| r[l] != 0);
+        let tropical = v == V_SWAMP && cv.f[l] == F_TROPICAL;
+        wet | u32::from(thorn) << 8
+            | u32::from(high) << 9
+            | u32::from(rubble) << 10
+            | u32::from(tropical) << 11
+    }
+}
+
+/// Side of a block of pixels of `D::plain`.
+const BLOCK: usize = 8;
+
+/// What the 16 cells around a place are (`D::calm`): of several grounds, with water; of several,
+/// all land; land of one ground.
+const ROUGH: u8 = 0;
+const LAND: u8 = 1;
+const ONE: u8 = 2;
+
+impl D<'_> {
+    /// The 16 cells from (i - 1, j - 1) on; a stream's gives the dry ground beside it.
+    fn around_cell(&self, i: i64, j: i64) -> Around {
+        let n1 = (self.n - 1) as i64;
+        let mut near = Around {
+            at: Some((i, j)),
+            ..Around::default()
+        };
+        for q in 0..16 {
+            let (a, b) = (q as i64 % 4, q as i64 / 4);
+            let c = (j - 1 + b).clamp(0, n1) as usize * self.n + (i - 1 + a).clamp(0, n1) as usize;
+            let c = if self.cv.w[c] == 2 { self.lo(c) } else { c };
+            let (kind, known) = (self.kinds[c], near.count);
+            let t = (near.kinds[..known].iter())
+                .position(|&k| k == kind)
+                .unwrap_or(known);
+            if t == known {
+                near.kinds[t] = kind;
+                near.count += 1;
+            }
+            (near.cells[q], near.of[q]) = (c as u32, t as u8);
+            near.dens[q] = f64::from(self.cv.vd[self.lo(c)]);
+        }
+        near
+    }
+    /// `ROUGH`, `LAND` or `ONE` for each 4 x 4 cells, the first of them 2 cells before the map's
+    /// corner (places off the map read its edge cells).
+    fn calms(&self) -> Vec<u8> {
+        let (n, side) = (self.n, self.n + 4);
+        let at = |v: usize| v.saturating_sub(3).min(n - 1);
+        super::rows(side, self.par, |j| {
+            (0..side)
+                .map(|i| {
+                    let mut own = None;
+                    let mut calm = ONE;
+                    for q in 0..16 {
+                        let c = at(j + q / 4) * n + at(i + q % 4);
+                        let kind = self.kinds[c];
+                        if kind == -1 || self.cv.w[c] == 2 {
+                            return ROUGH;
+                        }
+                        let this = (kind, self.parts[c]);
+                        if kind < 0 || *own.get_or_insert(this) != this {
+                            calm = LAND;
+                        }
+                    }
+                    calm
+                })
+                .collect()
+        })
+    }
+    /// The 16 cells from (i - 1, j - 1) on.
+    #[inline]
+    fn calm(&self, i: i64, j: i64) -> u8 {
+        let side = self.n as i64 + 4;
+        let (a, b) = (i + 2, j + 2);
+        if a < 0 || b < 0 || a >= side || b >= side {
+            return ROUGH;
+        }
+        self.calm[(b * side + a) as usize]
+    }
+
+    /// The blocks with one open ground all round, as far as `pixel` looks for others to blend in.
+    /// Only where the colours have no season (they are blended before it, else after).
+    fn plains(&self) -> Vec<bool> {
+        if !self.opts.live && self.ssn.is_some() {
+            return Vec::new();
+        }
+        let side = self.px.div_ceil(BLOCK);
+        let own: Vec<Option<(i32, u32)>> = super::rows(side, self.par, |j| {
+            (0..side)
+                .map(|i| {
+                    let mut one = None;
+                    for y in j * BLOCK..((j + 1) * BLOCK).min(self.px) {
+                        for x in i * BLOCK..((i + 1) * BLOCK).min(self.px) {
+                            let k = self.cells[y * self.px + x].k1.checked_sub(1)? as usize;
+                            let this = (self.kinds[k], self.parts[k]);
+                            if this.0 < 0 || *one.get_or_insert(this) != this || self.is_forest(k) {
+                                return None;
+                            }
+                        }
+                    }
+                    one
+                })
+                .collect()
+        });
+        // (`pixel` looks at most 2.41 cells away: 2 x cos 0.6 for the ring, 0.75 for its edge)
+        let far = (BLOCK + (2.41 * self.scale).ceil() as usize) / BLOCK;
+        // along rows, then columns
+        let along = |of: &(dyn Fn(usize, usize) -> Option<(i32, u32)> + Sync)| {
+            super::rows(side, self.par, |j| {
+                (0..side)
+                    .map(|i| {
+                        let one = of(i, j)?;
+                        let mut near = i.saturating_sub(far)..=(i + far).min(side - 1);
+                        near.all(|a| of(a, j) == Some(one)).then_some(one)
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let rows = along(&|i, j| own[j * side + i]);
+        let turned = along(&|j, i| rows[j * side + i]);
+        (0..side * side)
+            .map(|q| turned[q % side * side + q / side].is_some())
+            .collect()
+    }
+    #[inline]
+    fn is_plain(&self, x: usize, y: usize) -> bool {
+        let side = self.px.div_ceil(BLOCK);
+        !self.plain.is_empty() && self.plain[y / BLOCK * side + x / BLOCK]
+    }
+
+    /// The cell a pixel shows, the density of its plants, and how much water is around.
+    fn choice(&self, fr: &mut Frays, px: usize, py: usize) -> Chosen {
+        let (d, cv, n, scale) = (self, self.cv, self.n, self.scale);
+        let n1 = (n - 1) as i64;
+        // (the parity check keeps the JavaScript's way; at 20 m a pixel nothing would show)
+        let even = !self.opts.js && !self.opts.paper;
+        let (fpx, fpy) = (px as f64, py as f64);
+        // two noises of the edges, across and down, `size` cells wide, `most` cells strong
+        let bent = |near: &mut Nears<2>, seeds: &[f64; 2], size: f64, most: f64| {
+            let at = |v: f64| v / (scale * size);
+            near.vnoise(at(fpx + d.ox), at(fpy + d.oy), seeds)
+                .map(|v| (v - 0.5) * scale * most)
+        };
+        let [ex, ey] = bent(&mut fr.fray, &[3.0, 4.0], 0.8, 0.6);
+        let (sx, sy) = (fpx + ex, fpy + ey);
+        // the 16 smooth weights; the strength of each kind around, its strongest cell and weight
+        let mut softs = [0f64; 16];
+        let (mut kw, mut kc, mut kb) = ([0f64; 16], [0u32; 16], [-1e9f64; 16]);
+        let (mut wat, mut bw, mut bk) = (0f64, -1e9, -1i64);
+        let mut read = Around::default();
+        // the shores first, then the land, read at a bent place away from the water
+        for land in [false, true] {
+            if land && !even {
+                break;
+            }
+            let (mut x, mut y) = (sx, sy);
+            if land {
+                // (a slower bend, about 60 m long, for the edges between two kinds of land)
+                let away = (1.0 - 2.0 * wat).clamp(0.0, 1.0);
+                let [bx, by] = bent(&mut fr.bend, &[5.0, 6.0], 3.0, 1.3);
+                x += away * bx;
+                y += away * by;
+            }
+            let (fx, fy) = (x / scale - 0.5, y / scale - 0.5);
+            let (i, j) = (fx.floor(), fy.floor());
+            let (wx4, wy4) = (cr_w(fx - i), cr_w(fy - j));
+            let (bx4, by4) = (bs_w(fx - i), bs_w(fy - j));
+            let (i, j) = (i as i64, j as i64);
+            // most of the map: the 16 cells are of one ground, so nothing is to be chosen but the
+            // nearest and the density between them (the same sums as below)
+            let calm = if even { d.calm(i, j) } else { ROUGH };
+            if calm != ROUGH && !land {
+                continue; // (no water around)
+            }
+            if calm == ONE {
+                let (mut sum, mut all, mut top) = (0.0, 0.0, (-1.0, 0));
+                for b in 0..4 {
+                    for a in 0..4 {
+                        let c0 = (j - 1 + b as i64).clamp(0, n1) as usize * n
+                            + (i - 1 + a as i64).clamp(0, n1) as usize;
+                        let w = by4[b] * bx4[a];
+                        sum += w * f64::from(cv.vd[d.lo(c0)]);
+                        all += w;
+                        if w > top.0 {
+                            top = (w, c0);
+                        }
+                    }
+                }
+                return Chosen {
+                    k1: top.1 as u32 + 1,
+                    dens: if all > 0.0 {
+                        u8of(sum / all)
+                    } else {
+                        cv.vd[d.lo(top.1)]
+                    },
+                    wat: wat as f32,
+                };
+            }
+            let near = &mut fr.around[usize::from(land)];
+            if near.at != Some((i, j)) {
+                *near = d.around_cell(i, j);
+            }
+            for q in 0..16 {
+                let (a, b) = (q % 4, q / 4);
+                let mut w = wy4[b] * wx4[a];
+                let t = usize::from(near.of[q]);
+                if near.kinds[t] == -1 && !land {
+                    wat += w;
+                    if w > bw {
+                        bw = w;
+                        bk = i64::from(near.cells[q]);
+                    }
+                }
+                if even {
+                    if !land {
+                        continue;
+                    }
+                    softs[q] = by4[b] * bx4[a];
+                    // half the rounder weights: corners turn, a patch of one cell stays
+                    w = (w + softs[q]) / 2.0;
+                }
+                kw[t] += w;
+                if w > kb[t] {
+                    kb[t] = w;
+                    kc[t] = near.cells[q];
+                }
+            }
+            if !even || land {
+                read = *near;
+            }
+            if wat >= 0.5 && bk >= 0 {
+                break;
+            }
+        }
+        if wat >= 0.5 && bk >= 0 {
+            return Chosen {
+                k1: bk as u32 + 1,
+                dens: 0,
+                wat: wat as f32,
+            };
+        }
+        let mut isv = if let Some(is) = &d.is {
+            d.cell_bil(fpx, fpy, |k| f64::from(is[k]))
+        } else {
+            0.0
+        };
+        if isv > 0.02 && isv < 0.98 {
+            let (gx, gy) = (d.wxp(fpx) * 1000.0, d.wyp(fpy) * 1000.0);
+            isv += 1.1 * (fbm(gx / 80.0, gy / 80.0, 2911.0, 4) - 0.5)
+                + 0.5 * (vnoise(gx / 14.0, gy / 14.0, 2912.0) - 0.5);
+        }
+        let (mut best, mut bv) = (-1i64, -1e9);
+        for t in 0..read.count {
+            let kind = read.kinds[t];
+            let bonus = if kind == -2 { 10.0 } else { 0.0 };
+            if kind != -1 && (d.is.is_none() || kind != -2 || isv >= 0.5) && kw[t] + bonus > bv {
+                bv = kw[t] + bonus;
+                best = t as i64;
+            }
+        }
+        let mut k = if best >= 0 {
+            kc[best as usize]
+        } else {
+            d.cell0(fpx, fpy) as u32
+        };
+        let mut dens = cv.vd[d.lo(k as usize)];
+        if even && best >= 0 && read.kinds[best as usize] >= 0 {
+            // inside the kind: its strongest part, and the density between its cells, so neither
+            // follows the 20 m cells (user, 24 Dec)
+            let (mut np, mut sum, mut all) = (0usize, 0.0, 0.0);
+            let mut parts = [(0u32, 0f64, 0f64, 0u32); 16];
+            for q in 0..16 {
+                if i64::from(read.of[q]) != best {
+                    continue;
+                }
+                let (c0, w) = (read.cells[q], softs[q]);
+                sum += w * read.dens[q];
+                all += w;
+                let p = d.parts[c0 as usize];
+                let t = parts[..np].iter().position(|q| q.0 == p).unwrap_or(np);
+                if t == np {
+                    parts[t] = (p, 0.0, -1.0, c0);
+                    np += 1;
+                }
+                parts[t].1 += w;
+                if w > parts[t].2 {
+                    (parts[t].2, parts[t].3) = (w, c0);
+                }
+            }
+            let mut top = parts[0];
+            for q in &parts[1..np] {
+                if q.1 > top.1 {
+                    top = *q;
+                }
+            }
+            k = top.3;
+            if all > 0.0 {
+                dens = u8of(sum / all);
+            }
+        }
+        Chosen {
+            k1: k + 1,
+            dens,
+            wat: wat as f32,
         }
     }
 }
@@ -745,6 +1281,96 @@ pub(super) fn bs_w(t: f64) -> [f64; 4] {
 
 /// Draws a square of `count` km whose cover is `cv`: the picture (RGB) and its side in pixels.
 pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (Vec<u8>, usize) {
+    let d = picture(cv, count, opts, ssn, false, false, None);
+    (d.rgb, d.px)
+}
+
+/// The share of each cell that the map draws as a cliff, 0 to 255.
+pub fn cliffs(cv: &Cover) -> Vec<u8> {
+    /// Pixels of a cell's side.
+    const SIDE: usize = 5;
+    let n = cv.n;
+    let o = Opts {
+        mpp: CELL_M / SIDE as f64,
+        ground_symbols: true,
+        labels: false,
+        serial: false,
+        js: false,
+        paper: false,
+        unlit: true,
+        contours: false,
+        masses: false,
+        woods: false,
+        cliffs: true,
+        live: false,
+        plants: false,
+    };
+    let (rgb, px) = draw(&mut cv.crop(0, 0, n), n as f64 * CELL_M / 1000.0, &o, None);
+    let mut count = vec![0usize; n * n];
+    for (q, p) in rgb.as_chunks::<3>().0.iter().enumerate() {
+        count[q / px / SIDE * n + q % px / SIDE] += usize::from(p[0] > 0);
+    }
+    let all = SIDE * SIDE;
+    count.iter().map(|c| (c * 255 / all) as u8).collect()
+}
+
+/// A square drawn: the picture (RGB), how much of each pixel its symbols hide (0 to 255: trees,
+/// stones, cliff marks, streams), so lines drawn later pass behind them, and its side in pixels.
+pub struct Drawn {
+    pub rgb: Vec<u8>,
+    pub over: Vec<u8>,
+    pub px: usize,
+    /// the same ground as `Opts::masses` draws it (picture and hidden share), when asked for
+    pub bare: Option<(Vec<u8>, Vec<u8>)>,
+    /// with `Opts::live`: for each pixel the kind of its plants (`tint::kind`; 0 where the colour
+    /// never changes) and how late they are (`tint::late`)
+    pub season: Vec<[u8; 2]>,
+    /// with `Opts::plants`: the symbols of the plants, `PLANT_BYTES` each
+    pub plants: Vec<u8>,
+}
+
+/// The symbols of the plants and stones of a square, for the client to draw on any day.
+pub fn plants(cv: &mut Cover, count: f64, mpp: f64, ssn: &Season) -> Vec<u8> {
+    let o = Opts {
+        mpp,
+        ground_symbols: true,
+        labels: false,
+        serial: false,
+        js: false,
+        paper: false,
+        unlit: true,
+        contours: false,
+        masses: false,
+        woods: false,
+        cliffs: false,
+        live: true,
+        plants: true,
+    };
+    picture(cv, count, &o, Some(ssn), false, false, None).plants
+}
+
+/// `draw`, with what its symbols hide; `bare`: the ground without its symbols too; `win`: the only
+/// pixels wanted (x0, y0, x1, y1), the others left unfinished.
+pub fn draw_over(
+    cv: &mut Cover,
+    count: f64,
+    opts: &Opts,
+    ssn: Option<&Season>,
+    bare: bool,
+    win: Option<[usize; 4]>,
+) -> Drawn {
+    picture(cv, count, opts, ssn, true, bare, win)
+}
+
+fn picture(
+    cv: &mut Cover,
+    count: f64,
+    opts: &Opts,
+    ssn: Option<&Season>,
+    symbols: bool,
+    bare: bool,
+    win: Option<[usize; 4]>,
+) -> Drawn {
     let n = cv.n;
     let mpx = opts.mpp;
     let px = js::round(count * 1000.0 / mpx) as usize;
@@ -853,26 +1479,34 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         let n1 = (n - 1) as i64;
         let at =
             |i: i64, j: i64| f64::from(cv.e[j.clamp(0, n1) as usize * n + i.clamp(0, n1) as usize]);
-        super::rows(px, par, |py| {
+        super::fill(px, par, [0, 0, px, px], 0f32, |py, row| {
             let fy = py as f64 / scale - 0.5;
             let j = fy.floor();
             let wy = bs_w(fy - j);
             let j = j as i64;
-            (0..px)
-                .map(|pxx| {
-                    let fx = pxx as f64 / scale - 0.5;
-                    let i = fx.floor();
-                    let wx = bs_w(fx - i);
-                    let i = i as i64;
-                    let mut v = 0.0;
-                    for b in 0..4 {
-                        for a in 0..4 {
-                            v += wy[b] * wx[a] * at(i - 1 + a as i64, j - 1 + b as i64);
+            // (the 16 heights around: the same for all the pixels of a cell)
+            let (mut last, mut around) = (i64::MIN, [[0f64; 4]; 4]);
+            for (pxx, out) in row.iter_mut().enumerate() {
+                let fx = pxx as f64 / scale - 0.5;
+                let i = fx.floor();
+                let wx = bs_w(fx - i);
+                let i = i as i64;
+                if i != last {
+                    last = i;
+                    for (b, r) in around.iter_mut().enumerate() {
+                        for (a, h) in r.iter_mut().enumerate() {
+                            *h = at(i - 1 + a as i64, j - 1 + b as i64);
                         }
                     }
-                    v as f32
-                })
-                .collect()
+                }
+                let mut v = 0.0;
+                for b in 0..4 {
+                    for a in 0..4 {
+                        v += wy[b] * wx[a] * around[b][a];
+                    }
+                }
+                *out = v as f32;
+            }
         })
     };
     tk.at("heights");
@@ -945,14 +1579,19 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         ssn,
         opts: opts.clone(),
         gm,
-        k: Vec::new(),
+        cells: Vec::new(),
         h,
         land_of,
         medial,
         is: None,
         slb: None,
-        wv: vec![0f32; px * px],
-        sd: vec![0f32; px * px],
+        kinds: Vec::new(),
+        parts: Vec::new(),
+        calm: Vec::new(),
+        plain: Vec::new(),
+        win: win.unwrap_or([0, 0, px, px]),
+        rocks: std::sync::OnceLock::new(),
+        sd: Vec::new(),
         bf: None,
         bc: Vec::new(),
         bo: Vec::new(),
@@ -972,19 +1611,11 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         }),
     };
     if let (Some(ssn), Some(temp)) = (ssn, cv.temp.as_ref()) {
-        d.dcell = (0..n * n)
-            .map(|k| {
-                let j = k / n;
-                let (a, b, i) = (j.saturating_sub(1), (j + 1).min(n - 1), k % n);
-                let e = &cv.e;
-                let north = ((f64::from(e[b * n + i]) - f64::from(e[a * n + i]))
-                    / ((b - a) as f64 * 0.02)
-                    / 0.3)
-                    .clamp(-1.0, 1.0);
-                ssn.delay(f64::from(temp[k]) / 4.0 - 30.0, north)
-            })
-            .collect();
+        d.dcell = (0..n * n).map(|k| cv.delay_of(ssn, temp, k)).collect();
     }
+    d.kinds = (0..n * n).map(|k| d.kind(k)).collect();
+    d.parts = (0..n * n).map(|k| d.part(k)).collect();
+    d.calm = d.calms();
     // dunes: the slip mask blurred by one cell
     if let (Some(_), Some(sl)) = (&cv.du, &cv.sl) {
         let mut slb = vec![0f32; n * n];
@@ -1031,98 +1662,32 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
         d.is = Some(is);
     }
     tk.at("dunes, ice share");
-    // the smooth cell choice
+    // the smooth cell choice, a little beyond the window; farther, on the slopes where the cliffs
+    // are looked for (`faces`: the pixel, and those a cell away where ledges may be); the rest
+    // only where it is asked for
     {
-        let (ox, oy) = (d.ox, d.oy);
-        let fray = |x: f64, y: f64, s: f64| {
-            (vnoise((x + ox) / (scale * 0.8), (y + oy) / (scale * 0.8), s) - 0.5) * scale * 0.6
-        };
-        let n1 = (n - 1) as i64;
-        let d0 = &d;
-        let both = super::rows(px, par, |py| {
-            let d = d0;
-            let (mut ks, mut kw, mut kc, mut kb) = ([0i32; 16], [0f64; 16], [0u32; 16], [0f64; 16]);
-            let mut row = Vec::with_capacity(px);
-            for pxx in 0..px {
-                let (fpx, fpy) = (pxx as f64, py as f64);
-                let (sx, sy) = (fpx + fray(fpx, fpy, 3.0), fpy + fray(fpx, fpy, 4.0));
-                let (fx, fy) = (sx / scale - 0.5, sy / scale - 0.5);
-                let (i, j) = (fx.floor(), fy.floor());
-                let (wx4, wy4) = (cr_w(fx - i), cr_w(fy - j));
-                let (i, j) = (i as i64, j as i64);
-                let (mut nk, mut wat, mut bw, mut bk) = (0usize, 0.0, -1e9, -1i64);
-                for b in 0..4 {
-                    for a in 0..4 {
-                        let c0r = (j - 1 + b as i64).clamp(0, n1) as usize * n
-                            + (i - 1 + a as i64).clamp(0, n1) as usize;
-                        let c0 = if cv.w[c0r] == 2 {
-                            d.land_of[c0r] as usize
-                        } else {
-                            c0r
-                        };
-                        let w = wy4[b] * wx4[a];
-                        let kd = d.kind(c0);
-                        if kd == -1 {
-                            wat += w;
-                            if w > bw {
-                                bw = w;
-                                bk = c0 as i64;
-                            }
-                        }
-                        let mut t = 0;
-                        while t < nk && ks[t] != kd {
-                            t += 1;
-                        }
-                        if t == nk {
-                            ks[t] = kd;
-                            kw[t] = 0.0;
-                            kb[t] = -1e9;
-                            nk += 1;
-                        }
-                        kw[t] += w;
-                        if w > kb[t] {
-                            kb[t] = w;
-                            kc[t] = c0 as u32;
-                        }
-                    }
+        let near = d.around((3.0 * scale).ceil() as usize);
+        let ledges = cv.cl.as_ref().is_some_and(|c| c.iter().any(|&c| c != 0));
+        let (d0, step) = (&d, js::round(scale) as usize);
+        let steep = |x: usize, y: usize| x < px && y < px && d0.steep(x, y);
+        let cells = super::fill(px, par, [0, 0, px, px], Chosen::default(), |y, row| {
+            let mut fr = Frays::default();
+            let across = (near[1]..near[3]).contains(&y);
+            for (x, v) in row.iter_mut().enumerate() {
+                if across && (near[0]..near[2]).contains(&x)
+                    || steep(x, y)
+                    || ledges
+                        && (steep(x + step, y)
+                            || steep(x.wrapping_sub(step), y)
+                            || steep(x, y + step)
+                            || steep(x, y.wrapping_sub(step)))
+                {
+                    *v = d0.choice(&mut fr, x, y);
                 }
-                if wat >= 0.5 && bk >= 0 {
-                    row.push((bk as u32, wat as f32));
-                    continue;
-                }
-                let mut isv = if let Some(is) = &d.is {
-                    d.cell_bil(fpx, fpy, |k| f64::from(is[k]))
-                } else {
-                    0.0
-                };
-                if isv > 0.02 && isv < 0.98 {
-                    let (gx, gy) = (d.wxp(fpx) * 1000.0, d.wyp(fpy) * 1000.0);
-                    isv += 1.1 * (fbm(gx / 80.0, gy / 80.0, 2911.0, 4) - 0.5)
-                        + 0.5 * (vnoise(gx / 14.0, gy / 14.0, 2912.0) - 0.5);
-                }
-                let (mut best, mut bv) = (-1i64, -1e9);
-                for t in 0..nk {
-                    let bonus = if ks[t] == -2 { 10.0 } else { 0.0 };
-                    if ks[t] != -1
-                        && (d.is.is_none() || ks[t] != -2 || isv >= 0.5)
-                        && kw[t] + bonus > bv
-                    {
-                        bv = kw[t] + bonus;
-                        best = t as i64;
-                    }
-                }
-                row.push((
-                    if best >= 0 {
-                        kc[best as usize]
-                    } else {
-                        d.cell0(fpx, fpy) as u32
-                    },
-                    wat as f32,
-                ));
             }
-            row
         });
-        (d.k, d.wv) = both.into_iter().unzip();
+        d.cells = cells;
+        d.plain = d.plains();
     }
     tk.at("cell choice");
     // badland edges blended: the share of bare clay around each cell, its mean clay colour and
@@ -1275,45 +1840,102 @@ pub fn draw(cv: &mut Cover, count: f64, opts: &Opts, ssn: Option<&Season>) -> (V
     }
     tk.at("badland blend");
     // signed distance to the shore, px (positive in the water)
-    for py in 0..px {
-        for pxx in 0..px {
-            let q = py * px + pxx;
-            let a = f64::from(d.wv[q]);
-            let gx = (f64::from(d.wv[py * px + (pxx + 1).min(px - 1)])
-                - f64::from(d.wv[py * px + pxx.saturating_sub(1)]))
-                / 2.0;
-            let gy = (f64::from(d.wv[(py + 1).min(px - 1) * px + pxx])
-                - f64::from(d.wv[py.saturating_sub(1) * px + pxx]))
-                / 2.0;
-            d.sd[q] = ((a - 0.5) / js::hypot(gx, gy).max(1e-4)).clamp(-9.0, 9.0) as f32;
+    let win = d.win;
+    d.sd = super::fill(px, par, win, 0f32, |py, row| {
+        for pxx in win[0]..win[2] {
+            let at = |x: usize, y: usize| f64::from(d.cells[y * px + x].wat);
+            let a = at(pxx, py);
+            let gx = (at((pxx + 1).min(px - 1), py) - at(pxx.saturating_sub(1), py)) / 2.0;
+            let gy = (at(pxx, (py + 1).min(px - 1)) - at(pxx, py.saturating_sub(1))) / 2.0;
+            row[pxx] = ((a - 0.5) / js::hypot(gx, gy).max(1e-4)).clamp(-9.0, 9.0) as f32;
+        }
+    });
+    tk.at("shore distance");
+    if opts.cliffs {
+        let rgb = d.faces().iter().flat_map(|&f| [f * 255; 3]).collect();
+        return Drawn {
+            rgb,
+            over: Vec::new(),
+            px,
+            bare: None,
+            season: Vec::new(),
+            plants: Vec::new(),
+        };
+    }
+    if opts.plants {
+        return Drawn {
+            rgb: Vec::new(),
+            over: Vec::new(),
+            px,
+            bare: None,
+            season: Vec::new(),
+            plants: d.grow(),
+        };
+    }
+    let rgb = super::fill(px, par, win, [0u8; 3], |py, row| {
+        let mut gr = Grains::default();
+        for pxx in win[0]..win[2] {
+            let c = d.pixel(&mut gr, pxx as f64, py as f64);
+            row[pxx] = c.map(|v| u8of(v.min(255.0)));
+        }
+    });
+    let rgb = rgb.into_flattened();
+    let over = symbols.then(|| vec![0; px * px]);
+    let mut pic = Pic { px, rgb, over };
+    let mut under = bare.then(|| Pic {
+        px,
+        rgb: pic.rgb.clone(),
+        over: pic.over.clone(),
+    });
+    tk.at("ground pixels");
+    if !opts.woods {
+        d.marks(&mut pic);
+        if let Some(u) = &mut under {
+            d.opts.masses = true;
+            d.marks(u);
         }
     }
-    tk.at("shore distance");
-    let rgb = super::rows(px, par, |py| {
-        let mut row = Vec::with_capacity(px * 3);
-        for pxx in 0..px {
-            let c = d.pixel(pxx as f64, py as f64);
-            row.extend([
-                u8of(c[0].min(255.0)),
-                u8of(c[1].min(255.0)),
-                u8of(c[2].min(255.0)),
-            ]);
-        }
-        row
-    });
-    let mut pic = Pic { px, rgb };
-    tk.at("ground pixels");
-    d.marks(&mut pic);
-    (pic.rgb, px)
+    let mut tk = super::Tick::new();
+    let over = pic.over.unwrap_or_default();
+    // the plants of each pixel, for the client to colour (not under a stream nor a cliff mark)
+    let season = if opts.live && !opts.woods {
+        super::fill(px, par, win, [0u8; 2], |py, row| {
+            let mut gr = Seasons::default();
+            for x in win[0]..win[2] {
+                let q = py * px + x;
+                if over.get(q).is_none_or(|&o| o <= 127) {
+                    row[x] = d.season_of(&mut gr, d.cell_of(q), x as f64, py as f64);
+                }
+            }
+        })
+    } else {
+        Vec::new()
+    };
+    tk.at("season");
+    Drawn {
+        rgb: pic.rgb,
+        over,
+        season,
+        plants: Vec::new(),
+        px,
+        bare: under.map(|u| (u.rgb, u.over.unwrap_or_default())),
+    }
 }
 
 impl D<'_> {
     /// One pixel's colour before the symbols (the JavaScript's main loop body).
-    fn pixel(&self, px: f64, py: f64) -> Rgb {
+    fn pixel(&self, gr: &mut Grains, px: f64, py: f64) -> Rgb {
         let cv = self.cv;
         let pn = self.px;
         let q0 = py as usize * pn + px as usize;
-        let k = self.k[q0] as usize;
+        let k = self.cell_of(q0);
+        if self.opts.woods {
+            return if !self.is_water(k) && self.is_forest(k) {
+                [255.0; 3]
+            } else {
+                [0.0; 3]
+            };
+        }
         let kk = k;
         let h = self.hp(px, py);
         let (wx, wy) = (self.wxp(px), self.wyp(py));
@@ -1327,26 +1949,21 @@ impl D<'_> {
                 mix(c::WATER, c::WATER_LINE, (1.6 - dd).clamp(0.0, 1.0) * 0.95)
             };
         }
-        let mut col = self.base(k, wx, wy);
-        col = self.seasonal(col, k, px, py, wx, wy);
+        // (on the paper map and in the parity check, the cell's own)
+        let dens = self.cells[q0].dens;
+        let mut col = self.base_of(&mut gr.ground, k, wx, wy, dens);
+        col = self.seasonal(&mut gr.season, col, k, (px, py), (wx, wy));
         let gk = cv.g[self.lo(k)];
-        if !self.is_forest(k) && gk != G_SNOW {
-            let f2 = |s3: f64| {
-                ((vnoise(
-                    (px + self.ox) / (scale * 1.6),
-                    (py + self.oy) / (scale * 1.6),
-                    s3,
-                ) - 0.5)
-                    * 2.2
-                    + (vnoise(
-                        (px + self.ox) / (scale * 0.45),
-                        (py + self.oy) / (scale * 0.45),
-                        s3 + 1.0,
-                    ) - 0.5)
-                        * 0.8)
-                    * scale
-            };
-            let k2 = self.cell_at(px + f2(31.0), py + f2(33.0));
+        if !self.is_plain(px as usize, py as usize) && !self.is_forest(k) && gk != G_SNOW {
+            // (across then down: a place beside the pixel, then four around it)
+            const AT: [f64; 10] = [31.0, 33.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0];
+            const FINE: [f64; 10] = [32.0, 34.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0];
+            let at = |d: f64| ((px + self.ox) / (scale * d), (py + self.oy) / (scale * d));
+            let ((ax, ay), (bx, by), (cx, cy)) = (at(1.6), at(0.45), at(0.9));
+            let a = gr.edge.0.vnoise(ax, ay, &AT);
+            let b = gr.edge.1.vnoise(bx, by, &FINE);
+            let f2 = |q: usize| ((a[q] - 0.5) * 2.2 + (b[q] - 0.5) * 0.8) * scale;
+            let k2 = self.cell_at(px + f2(0), py + f2(1));
             let (g1, g2) = (gk, cv.g[self.lo(k2)]);
             let rk = |g: u8| g == G_ROCK || g == G_SCREE;
             if k2 != k
@@ -1355,23 +1972,18 @@ impl D<'_> {
                 && !self.is_ice(k2)
                 && rk(g1) != rk(g2)
             {
-                col = mix(col, self.base(k2, wx, wy), 0.5);
+                let dens2 = cv.vd[self.lo(k2)];
+                col = mix(col, self.base_of(&mut gr.ground, k2, wx, wy, dens2), 0.5);
             } else if gk != G_BAD {
                 let mut acc = col;
                 let mut nw = 1.0;
+                let ring = gr.ring.vnoise(cx, cy, &[40.0, 41.0, 42.0, 43.0]);
                 for t4 in 0..4 {
-                    let (ca, sa) = self.cs4[t4 as usize];
-                    let r4 = scale
-                        * (1.2
-                            + 0.8
-                                * vnoise(
-                                    (px + self.ox) / (scale * 0.9),
-                                    (py + self.oy) / (scale * 0.9),
-                                    40.0 + f64::from(t4),
-                                ));
+                    let (ca, sa) = self.cs4[t4];
+                    let r4 = scale * (1.2 + 0.8 * ring[t4]);
                     let k3 = self.cell_at(
-                        px + ca * r4 + f2(41.0 + f64::from(t4)) * 0.5,
-                        py + sa * r4 + f2(45.0 + f64::from(t4)) * 0.5,
+                        px + ca * r4 + f2(2 + t4) * 0.5,
+                        py + sa * r4 + f2(6 + t4) * 0.5,
                     );
                     let g3 = cv.g[self.lo(k3)];
                     if k3 == k
@@ -1384,7 +1996,8 @@ impl D<'_> {
                     {
                         continue;
                     }
-                    let b3 = self.base(k3, wx, wy);
+                    let dens3 = cv.vd[self.lo(k3)];
+                    let b3 = self.base_of(&mut gr.ground, k3, wx, wy, dens3);
                     acc[0] += b3[0];
                     acc[1] += b3[1];
                     acc[2] += b3[2];
@@ -1397,7 +2010,8 @@ impl D<'_> {
         }
         // badland beds
         if gk == G_BAD {
-            let pal = self.bad_pal_at(self.lo(k), wx, wy);
+            let pal = self.bad_pal_at(&mut gr.ground, self.lo(k), wx, wy);
+            let bed = &mut gr.bed;
             let hm = h * 1000.0;
             let slp = js::hypot(
                 self.hp(px + 1.0, py) - self.hp(px - 1.0, py),
@@ -1417,27 +2031,38 @@ impl D<'_> {
                 };
                 if cl != 0 {
                     let w0 = (0.12 + 0.3 * hash(m + 300.0, 0.0, 153.0))
-                        * (0.4 + 0.9 * fbm(wx / 0.4, wy / 0.4, 154.0 + m, 2));
+                        * (0.4 + 0.9 * fbm_near(&mut bed[0], wx / 0.4, wy / 0.4, 154.0 + m));
                     if (f - 0.03).min(w0 - f) > 0.0
-                        && fbm(wx / 0.45, wy / 0.45, 156.0 + m, 2) > 0.35
+                        && fbm_near(&mut bed[1], wx / 0.45, wy / 0.45, 156.0 + m) > 0.35
                     {
                         cls = cl;
                     }
                 }
             } else {
-                let sk = ((slp - 0.1 - 0.08 * (fbm(wx / 0.3, wy / 0.3, 190.0, 2) - 0.5) * 2.0)
+                let sk = ((slp
+                    - 0.1
+                    - 0.08 * (fbm_near(&mut bed[2], wx / 0.3, wy / 0.3, 190.0) - 0.5) * 2.0)
                     / 0.15)
                     .clamp(0.0, 1.0);
                 if sk > 0.0 {
                     for bi in [1usize, 2] {
-                        let mut v =
-                            (hm + 9.0 * (fbm(wx / 0.225, wy / 0.225, 151.0, 2) - 0.5)) / 13.0;
+                        let mut v = (hm
+                            + 9.0 * (fbm_near(&mut bed[3], wx / 0.225, wy / 0.225, 151.0) - 0.5))
+                            / 13.0;
                         v -= v.floor();
                         let lo = if bi == 1 { 0.1 } else { 0.55 };
                         let hi = lo
-                            + (0.1 + 0.22 * fbm(wx / 0.35, wy / 0.35, 153.0 + bi as f64, 2)) * sk;
+                            + (0.1
+                                + 0.22
+                                    * fbm_near(
+                                        &mut bed[3 + bi],
+                                        wx / 0.35,
+                                        wy / 0.35,
+                                        153.0 + bi as f64,
+                                    ))
+                                * sk;
                         if (v - lo).min(hi - v) > 0.0
-                            && fbm(wx / 0.275, wy / 0.275, 155.0 + bi as f64, 2)
+                            && fbm_near(&mut bed[5 + bi], wx / 0.275, wy / 0.275, 155.0 + bi as f64)
                                 > 0.42 + 0.12 * (1.0 - sk)
                         {
                             cls = bi;
@@ -1454,9 +2079,9 @@ impl D<'_> {
             let fb0 = self.cell_bil(px, py, |q| f64::from(bf[q]));
             if fb0 > 0.01 && fb0 < 0.99 {
                 let fb = (fb0
-                    + 0.22 * (fbm(wx / 0.18, wy / 0.18, 157.0, 2) - 0.5)
+                    + 0.22 * (fbm_near(&mut gr.clay.0, wx / 0.18, wy / 0.18, 157.0) - 0.5)
                     + 0.12
-                        * (vnoise(
+                        * (gr.clay.1.vnoise(
                             (px + self.ox) / (scale * 0.7),
                             (py + self.oy) / (scale * 0.7),
                             158.0,
@@ -1558,7 +2183,9 @@ impl D<'_> {
         let gy = (self.hp(px, py + 1.0) - self.hp(px, py - 1.0)) / (2.0 * km_px);
         let l = [-0.5, -0.5, 0.7071];
         let dot = (-gx * l[0] - gy * l[1] + l[2]) / (gx * gx + gy * gy + 1.0).sqrt();
-        let f = if ice {
+        let f = if self.opts.unlit {
+            1.0
+        } else if ice {
             (1.0 + 0.35 * (dot / l[2] - 1.0)).min(1.08).max(0.8)
         } else {
             (1.0 + 0.45 * (dot / l[2] - 1.0)).min(1.12).max(0.72)
@@ -1576,7 +2203,7 @@ impl D<'_> {
             (true, true) => (0.01, 0.05),
             (false, true) => (0.05, 0.25),
         };
-        if wall_v && !ice {
+        if self.opts.masses || !self.opts.contours || (wall_v && !ice) {
             // no contour
         } else if band(h, ii2) != band(r, ii2) || band(h, ii2) != band(b, ii2) {
             let cc = if ice {
@@ -1616,7 +2243,7 @@ impl D<'_> {
         }
         // the land side of a shore takes part of the shore line
         let dd = f64::from(self.sd[q0]);
-        if dd > -1.0 && f64::from(self.wv[q0]) > 0.05 {
+        if dd > -1.0 && f64::from(self.cells[q0].wat) > 0.05 {
             col = mix(col, c::WATER_LINE, (1.0 + dd).clamp(0.0, 1.0) * 0.9);
         }
         col

@@ -1,10 +1,12 @@
 // The bridge between the game page and the shell: the only calls the page can make. The page
 // has no Node access (context isolation, sandbox); each call goes to a handler in main.ts.
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 contextBridge.exposeInMainWorld("game", {
   /** Leaves the game. */
   quit: (): Promise<void> => ipcRenderer.invoke("app:quit"),
+  /** The interface size (Settings): 1 is 100 %. */
+  zoom: (factor: number): void => webFrame.setZoomFactor(Math.min(2, Math.max(0.5, Number(factor) || 1))),
   /** The sandbox's test worlds (target/sandbox, written by tools/sandbox/build.py). */
   worlds: (): Promise<unknown> => ipcRenderer.invoke("sandbox:worlds"),
   /** One world: its land index and its overview picture (a data URL). */
@@ -17,6 +19,33 @@ contextBridge.exposeInMainWorld("game", {
   /** The big paper map: whether it is drawn, and the map itself (drawn the first time). */
   paperState: (code: string): Promise<unknown> => ipcRenderer.invoke("sandbox:paperState", code),
   paper: (code: string): Promise<unknown> => ipcRenderer.invoke("sandbox:paper", code),
+  /** The fixed test map: its state, places and hash; its pictures; a cell. */
+  /** (with a point of a generated world: the square around it, live) */
+  testOpen: (at: unknown): Promise<unknown> => ipcRenderer.invoke("test:open", at),
+  testPictures: (x: number, y: number): Promise<unknown> => ipcRenderer.invoke("test:pictures", x, y),
+  /** What grows in each cell; how the plants colour the ground on a day. */
+  testPlants: (): Promise<unknown> => ipcRenderer.invoke("test:plants"),
+  testColours: (day: number): Promise<unknown> => ipcRenderer.invoke("test:colours", day),
+  testPicture: (name: string): Promise<unknown> => ipcRenderer.invoke("test:picture", name),
+  /** The cells of its ground; the snow and ice of a day; the sky and light of a state's day. */
+  testNumbers: (): Promise<unknown> => ipcRenderer.invoke("test:numbers"),
+  testGround: (): Promise<unknown> => ipcRenderer.invoke("test:ground"),
+  testSnow: (day: number): Promise<unknown> => ipcRenderer.invoke("test:snow", day),
+  testDay: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:day", state),
+  testSee: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:see", state),
+  /** The way between points, over the ground known (null: all of it). */
+  testWay: (ask: unknown, known: unknown): Promise<unknown> => ipcRenderer.invoke("test:way", ask, known),
+  /** The paths once a way was walked so many times more; after a trip, or on another day. */
+  testAgain: (ask: unknown, known: unknown): Promise<unknown> => ipcRenderer.invoke("test:again", ask, known),
+  testTrip: (trip: unknown): Promise<unknown> => ipcRenderer.invoke("test:trip", trip),
+  testReplay: (id: unknown): Promise<unknown> => ipcRenderer.invoke("test:replay", id),
+  testHash: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:hash", state),
+  /** The saved test states. */
+  testStates: (): Promise<unknown> => ipcRenderer.invoke("test:states"),
+  testSave: (name: string, state: unknown, paths: unknown): Promise<unknown> => ipcRenderer.invoke("test:save", name, state, paths),
+  testLoad: (name: string): Promise<unknown> => ipcRenderer.invoke("test:load", name),
+  testForget: (name: string): Promise<unknown> => ipcRenderer.invoke("test:forget", name),
+  testCell: (x: number, y: number): Promise<unknown> => ipcRenderer.invoke("test:cell", x, y),
   /** Map generation: the generator version, a code checked, a live preview of a code. */
   genVersion: (): Promise<unknown> => ipcRenderer.invoke("gen:version"),
   genCheck: (code: string): Promise<unknown> => ipcRenderer.invoke("gen:check", code),

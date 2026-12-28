@@ -13,11 +13,12 @@
 //! tiles join without seams.
 
 use super::cover::lin;
-use super::detail::par_fill;
+use super::detail::{par_fill, par_map};
 use super::global::{Global, cubic};
 use super::js::smoothc;
 use super::noise::fbm;
 use super::rivers::{Network, RPoint};
+use super::sweep::{self, blur5};
 use super::tile::{CELL_KM, CELLS, CellOut, DRY, LAKE, OXBOW, POND, SEA};
 
 /// The parts of a wetland (`CellOut::wet` = kind × 4 + part).
@@ -46,64 +47,20 @@ const PX: f64 = 200.0;
 /// The window of the sheet-wide measures, in cells either side (2.4 km across).
 const WIN: usize = 60;
 
-/// The Atlas blur (`blurF`): passes of a 4-1-1-1-1 cross.
-fn blur5(v: &[f64], nx: usize, ny: usize, passes: usize) -> Vec<f64> {
-    let mut a = v.to_vec();
-    for _ in 0..passes {
-        a = par_fill(a.len(), |k| {
-            let (i, j) = (k % nx, k / nx);
-            if i == 0 || j == 0 || i == nx - 1 || j == ny - 1 {
-                return a[k];
-            }
-            (4.0 * a[k] + a[k - 1] + a[k + 1] + a[k - nx] + a[k + nx]) / 8.0
-        });
-    }
-    a
-}
-
 /// Distance in cells to the nearest source (8-neighbour chamfer, nearly Euclidean), and the
-/// value the nearest source carries.
-fn chamfer(src: &[Option<f32>], nx: usize, ny: usize) -> (Vec<f32>, Vec<f32>) {
+/// value the nearest source carries: `src(k)`, if cell k is one.
+fn chamfer(src: impl Fn(usize) -> Option<f32>, nx: usize, ny: usize) -> (Vec<f32>, Vec<f32>) {
     let n = nx * ny;
     let mut d = vec![f32::INFINITY; n];
     let mut v = vec![0f32; n];
     for k in 0..n {
-        if let Some(w) = src[k] {
+        if let Some(w) = src(k) {
             d[k] = 0.0;
             v[k] = w;
         }
     }
-    let s2 = std::f32::consts::SQRT_2;
-    let fwd: [(i64, i64, f32); 4] = [(-1, 0, 1.0), (-1, -1, s2), (0, -1, 1.0), (1, -1, s2)];
-    for pass in 0..2 {
-        let rows: Vec<usize> = if pass == 0 {
-            (0..ny).collect()
-        } else {
-            (0..ny).rev().collect()
-        };
-        for &j in &rows {
-            let cols: Vec<usize> = if pass == 0 {
-                (0..nx).collect()
-            } else {
-                (0..nx).rev().collect()
-            };
-            for &i in &cols {
-                let k = j * nx + i;
-                for &(di, dj, c) in &fwd {
-                    let (di, dj) = if pass == 0 { (di, dj) } else { (-di, -dj) };
-                    let (a, b) = (i as i64 + di, j as i64 + dj);
-                    if a < 0 || b < 0 || a >= nx as i64 || b >= ny as i64 {
-                        continue;
-                    }
-                    let q = b as usize * nx + a as usize;
-                    if d[q] + c < d[k] {
-                        d[k] = d[q] + c;
-                        v[k] = v[q];
-                    }
-                }
-            }
-        }
-    }
+    let step = (1.0, std::f32::consts::SQRT_2);
+    sweep::chamfer(&mut d, &mut v, nx, step, sweep::See::Around);
     (d, v)
 }
 
@@ -115,25 +72,9 @@ fn window_sum(v: &[f64], nx: usize, ny: usize) -> Vec<f64> {
     // three boxes of radius r spread as far as one of radius WIN: r (r + 1) = WIN (WIN + 1) / 3
     let w = WIN as f64;
     let r = ((-1.0 + (1.0 + 4.0 * w * (w + 1.0) / 3.0).sqrt()) / 2.0).round() as usize;
-    let pass = |v: &[f64], horiz: bool| -> Vec<f64> {
-        let mut o = vec![0.0; nx * ny];
-        let (len, lines) = if horiz { (nx, ny) } else { (ny, nx) };
-        let idx = |line: usize, t: usize| if horiz { line * nx + t } else { t * nx + line };
-        for line in 0..lines {
-            let mut pre = vec![0.0; len + 1];
-            for t in 0..len {
-                pre[t + 1] = pre[t] + v[idx(line, t)];
-            }
-            for t in 0..len {
-                let (a, b) = (t.saturating_sub(r), (t + r + 1).min(len));
-                o[idx(line, t)] = (pre[b] - pre[a]) / (b - a) as f64;
-            }
-        }
-        o
-    };
-    let mut m = v.to_vec();
-    for _ in 0..3 {
-        m = pass(&pass(&m, true), false);
+    let mut m = sweep::box_mean(v, nx, ny, r);
+    for _ in 1..3 {
+        m = sweep::box_mean(&m, nx, ny, r);
     }
     let area = ((2 * WIN + 1) * (2 * WIN + 1)) as f64;
     m.iter().map(|&a| a * area).collect()
@@ -259,6 +200,53 @@ fn noises(kind: u8, xp: f64, yp: f64, a: f64, sd: f64) -> (f64, f64) {
 
 /// Wetlands on the sheet: sets `wet` on the cells and turns the ponds to open water. Runs after
 /// the streams (drawn only: no stream is rerouted). Returns the tidal creeks, as stream lines.
+/// How far limestone drains the ground here, 0 (wet as its climate says) to 1 (dry): v8, user,
+/// 23 Dec (TRANSMISSION 491, 492; values Proposed). The rain sinks into flat limestone, so its
+/// plains are dry country. Marsh stays where something seals the rock or holds the water up:
+/// - the mud of the larger rivers (10 m and wider), in uneven patches along them;
+/// - low soft coasts, where the sea holds the water table at the surface;
+/// - cold country, on frozen ground, till and peat;
+/// - a rare large limestone marsh, kept as an oddity.
+#[allow(clippy::too_many_arguments)]
+fn drained(
+    g: &Global,
+    x: f64,
+    y: f64,
+    t: f64,
+    z: f64,
+    soft_coast: bool,
+    (dp10, wp10): (f64, f64),
+    sd: f64,
+) -> f64 {
+    // (the rock's border is read at a warped place, so the marsh ends in patches, not a line)
+    let wx = 0.9 * (fbm(x / 0.8, y / 0.8, sd + 2137.0, 3) - 0.5);
+    let wy = 0.9 * (fbm(x / 0.8 + 5.0, y / 0.8, sd + 2137.0, 3) - 0.5);
+    let lime = smoothc(0.35, 0.65, g.geo.at(x + wx, y + wy).limestone);
+    if lime <= 0.0 {
+        return 0.0;
+    }
+    // the river's mud: from none to over 1 km wide on each side, by reaches, more by wider
+    // rivers, its edge in bays and spurs (4 px a cell, 5 m a px)
+    let reach = ((fbm(x / 2.6, y / 2.6, sd + 2138.0, 2) - 0.34) / 0.34).clamp(0.0, 1.0);
+    let belt = wp10
+        + (170.0 + 3.0 * wp10) * reach * reach
+        + 130.0 * (fbm(x / 0.45, y / 0.45, sd + 2141.0, 3) - 0.5);
+    let mud = smoothc(belt + 12.0, belt - 12.0, dp10);
+    let coast = if soft_coast {
+        smoothc(12.0, 6.0, z)
+    } else {
+        0.0
+    };
+    let cold = smoothc(5.0, 2.5, t);
+    let odd = smoothc(
+        0.70,
+        0.72,
+        fbm(x / 16.0, y / 16.0, sd + 2139.0, 2)
+            + 0.05 * (fbm(x / 0.9, y / 0.9, sd + 2140.0, 3) - 0.5),
+    );
+    lime * (1.0 - mud.max(coast).max(cold).max(odd))
+}
+
 pub fn build(
     g: &Global,
     net: &Network,
@@ -301,11 +289,14 @@ pub fn build(
     tm.tick("smoothed surface");
     // distances: to the sea, to lakes, to rivers of the network (any size from 3 m, from 10 m
     // with their width, and from 30 m)
-    let src = |f: &dyn Fn(&CellOut) -> bool| -> Vec<Option<f32>> {
-        cells.iter().map(|c| f(c).then_some(0.0)).collect()
-    };
-    let ds = chamfer(&src(&|c| c.water == SEA), nx, ny).0;
-    let dl = chamfer(&src(&|c| matches!(c.water, LAKE | OXBOW)), nx, ny).0;
+    let mut still = par_map(&[true, false], |&sea| {
+        let is = |c: &CellOut| match sea {
+            true => c.water == SEA,
+            false => matches!(c.water, LAKE | OXBOW),
+        };
+        chamfer(|k| is(&cells[k]).then_some(0.0), nx, ny).0
+    });
+    let (dl, ds) = (still.pop().expect("lakes"), still.pop().expect("sea"));
     let (mut r3, mut r10, mut r30) = (vec![None; n], vec![None; n], vec![None; n]);
     {
         let mut seen = std::collections::HashSet::new();
@@ -349,9 +340,12 @@ pub fn build(
             }
         }
     }
-    let (d3, w3) = chamfer(&r3, nx, ny);
-    let (d10, w10) = chamfer(&r10, nx, ny);
-    let d30 = chamfer(&r30, nx, ny).0;
+    let mut far = par_map(&[&r3, &r10, &r30], |r| chamfer(|k| r[k], nx, ny));
+    let (d30, (d10, w10), (d3, w3)) = (
+        far.pop().expect("large rivers").0,
+        far.pop().expect("wide rivers"),
+        far.pop().expect("rivers"),
+    );
     drop((r3, r10, r30));
     tm.tick("distances");
     let (x0, y0) = pos(0);
@@ -477,7 +471,12 @@ pub fn build(
                 .max(near_w)
                 .max(hol)
                 .max(0.85 * low_r)
-            * thaw;
+            * thaw
+            * if g.version >= 8 {
+                1.0 - drained(g, x, y, t, f[k], soft[k], (dp10, wp10), sd)
+            } else {
+                1.0
+            };
         ((p, t), wgk, true, jungle, st)
     });
     let mut st = [0usize; 5];
@@ -524,15 +523,7 @@ pub fn build(
     // one swamp; it takes the place of the rainforest's domes and creek swamps there
     // distance to the mangrove (cells): near it, the mangrove takes the low ground the swamp
     // would (user, 12 Dec: mangrove markings win over swamp markings)
-    let dmg = chamfer(
-        &cells
-            .iter()
-            .map(|c| (c.coast == 1).then_some(0.0))
-            .collect::<Vec<_>>(),
-        nx,
-        ny,
-    )
-    .0;
+    let dmg = chamfer(|k| (cells[k].coast == 1).then_some(0.0), nx, ny).0;
     let mut pri = vec![false; n];
     let mut pc = [0usize; 5];
     for k in 0..n {
@@ -776,8 +767,8 @@ fn peat(
     if !cells.iter().any(bog) {
         return;
     }
-    let src: Vec<Option<f32>> = cells.iter().map(|c| (!bog(c)).then_some(0.0)).collect();
-    let edge = chamfer(&src, nx, ny).0;
+
+    let edge = chamfer(|k| (!bog(&cells[k])).then_some(0.0), nx, ny).0;
     let rise: Vec<f32> = par_fill(nx * ny, |k| {
         if !bog(&cells[k]) {
             return 0.0;

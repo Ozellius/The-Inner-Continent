@@ -3,6 +3,7 @@
 // move between entries and Enter opens one. Entries whose part of the game is not built yet are
 // shown, greyed, with the milestone that brings them.
 import { api } from "./api";
+import { openSettings } from "./settings";
 
 interface Entry {
   key: string;
@@ -17,7 +18,7 @@ export function showMenu(root: HTMLElement, openSandbox: () => void): () => void
     { key: "N", label: "New game", later: "comes with M7" },
     { key: "C", label: "Continue", later: "comes with M7" },
     { key: "T", label: "Tutorial", later: "its sessions come with each milestone" },
-    { key: "S", label: "Settings", later: "comes later in M2" },
+    { key: "S", label: "Settings", run: () => openSettings(root) },
     { key: "Q", label: "Quit", run: () => void api()?.quit() },
   ];
   const sandbox: Entry = { key: "X", label: "Sandbox", run: openSandbox };
@@ -25,10 +26,11 @@ export function showMenu(root: HTMLElement, openSandbox: () => void): () => void
   const el = document.createElement("div");
   el.className = "menu";
   el.innerHTML = `
-    <div class="menu-title">
+    <div class="menu-map"></div>
+    <div class="menu-in">
       <h1>The Inner Continent</h1>
+      <nav class="menu-list" aria-label="Game menu"></nav>
     </div>
-    <nav class="menu-list" aria-label="Game menu"></nav>
     <button class="menu-sandbox" type="button"></button>`;
   const nav = el.querySelector("nav") as HTMLElement;
   const buttons: HTMLButtonElement[] = [];
@@ -39,12 +41,12 @@ export function showMenu(root: HTMLElement, openSandbox: () => void): () => void
     const t = document.createElement("span");
     t.className = "label";
     t.textContent = e.label;
-    b.replaceChildren(k, t);
+    b.replaceChildren(t, k);
     if (e.later) {
       const n = document.createElement("span");
       n.className = "later";
       n.textContent = e.later;
-      b.append(n);
+      k.before(n);
       b.setAttribute("aria-disabled", "true");
     }
     b.addEventListener("click", () => e.run?.());

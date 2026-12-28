@@ -16,12 +16,15 @@ use super::tile::{CELL_KM, CellOut, DRY, SEASONAL, STREAM};
 pub fn k(g: &Global, x: f64, y: f64) -> f64 {
     let at = |v: &[f32]| cubic(v, g.n, x / (g.m / 1000.0) - 0.5, y / (g.m / 1000.0) - 0.5);
     let rel = 1000.0 * at(&g.relief);
-    smoothc(19.0, 23.0, at(&g.t))
+    let k = smoothc(19.0, 23.0, at(&g.t))
         * smoothc(1400.0, 2000.0, at(&g.p_eff))
-        * smoothc(700.0, 300.0, rel)
-        * allow(Feature::MultiConvex, &g.geo.at(x, y))
-        // only in dome country (landscape units, TRANSMISSION 345)
-        * g.units.share_soft(super::units::DOMES_IN, x, y)
+        * smoothc(700.0, 300.0, rel);
+    if k <= 0.0 {
+        return 0.0;
+    }
+    let k = k * allow(Feature::MultiConvex, &g.geo.at(x, y));
+    // only in dome country (landscape units, TRANSMISSION 345)
+    g.units.times_soft(k, super::units::DOMES_IN, x, y)
 }
 
 /// `k` with a ragged edge (user, 12 Dec: the domes' country showed as a round patch): the

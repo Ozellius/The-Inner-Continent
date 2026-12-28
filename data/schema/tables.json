@@ -192,6 +192,89 @@
       "id": "ID", "id_pattern": "^[a-z_]+$",
       "columns": ["ID", "Value", "Meaning"]
     },
+    "sky_rules": {
+      "source": "data/source/sky/sky_rules.csv", "out": "sky/sky_rules.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Value", "Meaning"]
+    },
+    "walk_rules": {
+      "source": "data/source/move/walk_rules.csv", "out": "move/walk_rules.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Value", "Meaning"]
+    },
+    "river_beds": {
+      "source": "data/source/move/river_beds.csv", "out": "move/river_beds.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Factor", "Grounds"],
+      "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
+    },
+    "legend": {
+      "source": "data/source/map/legend.csv", "out": "map/legend.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Section", "Finds", "Value", "Colour", "Width"],
+      "as_text": ["Value"]
+    },
+    "path_levels": {
+      "source": "data/source/move/path_levels.csv", "out": "move/path_levels.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Crossings", "Speed", "Eased", "Choice", "Night", "Drift"]
+    },
+    "path_grounds": {
+      "source": "data/source/move/path_grounds.csv", "out": "move/path_grounds.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Highest", "Grounds"],
+      "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
+    },
+    "drift_grounds": {
+      "source": "data/source/move/drift_grounds.csv", "out": "move/drift_grounds.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Drift", "Gentle only", "Grounds", "Plants"],
+      "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}, {"column": "Plants", "to": ["vegetation_types"], "split": ";\\s*"}]
+    },
+    "scenarios": {
+      "source": "data/source/sandbox/scenarios.csv", "out": "sandbox/scenarios.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Name", "Shows", "X", "Y", "Day", "Hour", "Weather", "Hiking", "Rig", "Lamp"],
+      "refs": [{"column": "Weather", "to": ["weather"]}]
+    },
+    "scenario_steps": {
+      "source": "data/source/sandbox/scenario_steps.csv", "out": "sandbox/scenario_steps.json",
+      "id": "ID", "id_pattern": "^[a-z_]+-[0-9]{2}$",
+      "columns": ["ID", "Scenario", "Do", "X", "Y", "Value", "Weather", "Measure", "Least", "Most", "Text"],
+      "refs": [{"column": "Scenario", "to": ["scenarios"]}, {"column": "Do", "vocab": "scenario_actions"}, {"column": "Weather", "to": ["weather"]}, {"column": "Measure", "to": ["scenario_measures"]}]
+    },
+    "scenario_measures": {
+      "source": "data/source/sandbox/scenario_measures.csv", "out": "sandbox/scenario_measures.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Name", "Unit", "Meaning"]
+    },
+    "path_regrowth": {
+      "source": "data/source/move/path_regrowth.csv", "out": "move/path_regrowth.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Seasons", "Plants"],
+      "refs": [{"column": "Plants", "to": ["vegetation_types"], "split": ";\\s*"}]
+    },
+    "tree_heights": {
+      "source": "data/source/sky/tree_heights.csv", "out": "sky/tree_heights.json",
+      "id": "ID", "id_pattern": "^T[0-9]{2}$",
+      "columns": ["ID", "Name", "From (m)", "To (m)"],
+      "refs": [{"column": "ID", "to": ["plants_fungi"]}]
+    },
+    "latitudes": {
+      "source": "data/source/sky/latitudes.csv", "out": "sky/latitudes.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Warmth at sea level (°C)", "Latitude (degrees)", "Swing of the year (°C)"]
+    },
+    "sight": {
+      "source": "data/source/sky/sight.csv", "out": "sky/sight.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Name", "Least light", "Typical light", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Sight on a detail map (m)"]
+    },
+    "weather": {
+      "source": "data/source/sky/weather.csv", "out": "sky/weather.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Light left", "Sun shadows", "Big shapes (m)", "Map detail (m)", "Every symbol (m)", "Veil beyond it", "Veil over known ground", "River flow", "Drift"]
+    },
     "ground_calendar": {
       "source": "data/source/world/ground_calendar.csv", "out": "world/ground_calendar.json",
       "id": "ID", "id_pattern": "^[a-z]+-[0-9]+$",

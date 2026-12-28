@@ -14,7 +14,7 @@
 //!    rises downstream, and smoothing keeps it so (points are averages of their neighbours).
 
 use super::global::{Global, channel_width};
-use super::js::{atan2, cos, hypot, sin, smoothc};
+use super::js::{atan2, cos, farther, hypot, sin, smoothc};
 use super::noise::{fbm, h2};
 use super::world::priority_flood;
 
@@ -700,6 +700,10 @@ fn wandered(
 const INCISE_GRAD: f64 = 0.001;
 /// How far below a gorge its river must be back at its old level, km.
 const GORGE_RUN: f64 = 3.0;
+/// From v8, how fast a gorge deepens down its river, km per km, and how deep it may be for each
+/// metre of the river's width, km (Proposed): 100 m for a stream of 7 m, 300 m for 20 m.
+const GORGE_RAMP: f64 = 0.07;
+pub const GORGE_DEEP: f64 = 0.015;
 
 /// The gradient a river of width `w` m keeps when graded to its base level: about 1% for a
 /// 6 m stream, 0.3% for 20 m, 0.1% for 60 m and more.
@@ -722,7 +726,13 @@ impl Network {
     /// held only by the graded profile) and one bounded (gorges): a gorge sinks only as far as
     /// the river falls within `GORGE_RUN` below it, so the lowered river meets its old level
     /// again within that run instead of cutting a trench far down the valley.
-    pub fn incise(&mut self, g: &Global, depth: &dyn Fn(usize, usize, &RPoint) -> (f64, f64)) {
+    /// `rare`: from v8, where a gorge may be deeper than its river's size gives, 0 to 1.
+    pub fn incise(
+        &mut self,
+        g: &Global,
+        depth: &dyn Fn(usize, usize, &RPoint) -> (f64, f64),
+        rare: &dyn Fn(&RPoint) -> f64,
+    ) {
         let key = |p: &RPoint| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64);
         let m = self.reaches.len();
         let mut start = std::collections::HashMap::new();
@@ -783,14 +793,14 @@ impl Network {
             zg[ri] = v;
         }
         // the fall within `GORGE_RUN` below each point (down this reach and the ones below)
-        let run_fall = |ri: usize, i: usize| -> f64 {
+        let run_fall = |ri: usize, i: usize, run: f64| -> f64 {
             let z0 = self.reaches[ri].pts[i].z;
             let (mut r, mut j, mut len, mut best) = (ri, i, 0.0, 0.0f64);
             loop {
                 let p = &self.reaches[r].pts;
                 while j + 1 < p.len() {
                     len += hypot(p[j + 1].x - p[j].x, p[j + 1].y - p[j].y);
-                    if len > GORGE_RUN {
+                    if len > run {
                         return best;
                     }
                     j += 1;
@@ -805,6 +815,27 @@ impl Network {
                 }
             }
         };
+        // 1b. from v8 a gorge is as deep as its river can cut, and deepens little by little from
+        // its head (user, 23 Dec: a brook ran in a slot 250 m deep, begun at a blunt round end)
+        let mut held: Vec<Vec<f64>> = vec![Vec::new(); m];
+        if g.version >= 8 {
+            for &ri in order.iter().rev() {
+                let p = &self.reaches[ri].pts;
+                let from = |u: &usize| held[*u].last().copied().unwrap_or(0.0);
+                let mut c = ups[ri].iter().map(from).fold(0.0, f64::max);
+                let mut v = vec![0.0; p.len()];
+                for i in 0..p.len() {
+                    let odd = 1.0 + 1.5 * rare(&p[i]);
+                    if i > 0 {
+                        c += GORGE_RAMP * odd * hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+                    }
+                    let most = GORGE_DEEP * odd * p[i].w;
+                    c = c.min(most).min(depth(ri, i, &p[i]).1);
+                    v[i] = c;
+                }
+                held[ri] = v;
+            }
+        }
         // 2. the wanted level: down by the canyon depth, not below the graded profile
         let want: Vec<Vec<f64>> = (0..m)
             .map(|ri| {
@@ -817,8 +848,15 @@ impl Network {
                             return q.z;
                         }
                         let (free, bounded) = depth(ri, i, q);
+                        let bounded = held[ri].get(i).copied().unwrap_or(bounded);
+                        // (a rare deep gorge is held low further down its river)
+                        let run = if g.version >= 8 {
+                            GORGE_RUN * (1.0 + 1.5 * rare(q))
+                        } else {
+                            GORGE_RUN
+                        };
                         let bounded = if bounded > 0.0 {
-                            bounded.min(run_fall(ri, i))
+                            bounded.min(run_fall(ri, i, run))
                         } else {
                             0.0
                         };
@@ -912,7 +950,11 @@ fn room_at(net: &Network, own: &[usize], joins: &[(f64, f64)], at: &RPoint) -> f
             // Proposed; two of a size take 40% each, as before)
             let wo = p.w + (q.w - p.w) * t;
             let share = 0.8 * at.w.max(1.0) / (at.w.max(1.0) + wo.max(1.0));
-            best = best.min(share * hypot(x - (p.x + dx * t), y - (p.y + dy * t)));
+            let to = (x - (p.x + dx * t), y - (p.y + dy * t));
+            if farther(to, best / share) {
+                continue;
+            }
+            best = best.min(share * hypot(to.0, to.1));
         }
     }
     best
@@ -946,42 +988,69 @@ fn index_of(reaches: &[Reach], nt: usize) -> Vec<Vec<u32>> {
 /// Places where two different reaches cross (anywhere but at a shared end): water cannot do
 /// that, so this must be empty. Returns (reach a, reach b, x, y).
 pub fn crossings(net: &Network) -> Vec<(usize, usize, f64, f64)> {
-    let mut out = Vec::new();
     let near_end = |r: &Reach, x: f64, y: f64| {
         let (a, b) = (r.pts[0], r.pts[r.pts.len() - 1]);
         hypot(a.x - x, a.y - y) < 1e-6 || hypot(b.x - x, b.y - y) < 1e-6
     };
-    let mut seen = std::collections::BTreeSet::new();
+    // the pairs of reaches that share a tile, each once
+    let mut pairs = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for list in &net.index {
         for (ia, &ra) in list.iter().enumerate() {
             for &rb in &list[ia + 1..] {
                 let (ra, rb) = (ra.min(rb) as usize, ra.max(rb) as usize);
-                if ra == rb || !seen.insert((ra, rb)) {
-                    continue;
-                }
-                let (a, b) = (&net.reaches[ra], &net.reaches[rb]);
-                for s in a.pts.windows(2) {
-                    for t in b.pts.windows(2) {
-                        let (p, r) = ((s[0].x, s[0].y), (s[1].x - s[0].x, s[1].y - s[0].y));
-                        let (q, u) = ((t[0].x, t[0].y), (t[1].x - t[0].x, t[1].y - t[0].y));
-                        let den = r.0 * u.1 - r.1 * u.0;
-                        if den.abs() < 1e-15 {
-                            continue;
-                        }
-                        let tt = ((q.0 - p.0) * u.1 - (q.1 - p.1) * u.0) / den;
-                        let uu = ((q.0 - p.0) * r.1 - (q.1 - p.1) * r.0) / den;
-                        if (0.0..=1.0).contains(&tt) && (0.0..=1.0).contains(&uu) {
-                            let (x, y) = (p.0 + r.0 * tt, p.1 + r.1 * tt);
-                            if !(near_end(a, x, y) && near_end(b, x, y)) {
-                                out.push((ra, rb, x, y));
-                            }
-                        }
-                    }
+                if ra != rb && seen.insert((ra, rb)) {
+                    pairs.push((ra, rb));
                 }
             }
         }
     }
-    out
+    // a line's box (west, north, east, south), 50 m wider: two lines whose boxes are apart do
+    // not cross
+    let around = |pts: &[RPoint]| {
+        let far = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        let b = pts.iter().fold(far, |b, p| {
+            [b[0].min(p.x), b[1].min(p.y), b[2].max(p.x), b[3].max(p.y)]
+        });
+        [b[0] - 0.05, b[1] - 0.05, b[2] + 0.05, b[3] + 0.05]
+    };
+    let apart =
+        |a: &[f64; 4], b: &[f64; 4]| a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3];
+    let boxes: Vec<[f64; 4]> = super::detail::par_map(&net.reaches, |r| around(&r.pts));
+    let found = super::detail::par_map(&pairs, |&(ra, rb)| {
+        let mut out = Vec::new();
+        if apart(&boxes[ra], &boxes[rb]) {
+            return out;
+        }
+        let (a, b) = (&net.reaches[ra], &net.reaches[rb]);
+        for s in a.pts.windows(2) {
+            let sb = around(s);
+            if apart(&sb, &boxes[rb]) {
+                continue;
+            }
+            for t in b.pts.windows(2) {
+                if apart(&sb, &around(t)) {
+                    continue;
+                }
+                let (p, r) = ((s[0].x, s[0].y), (s[1].x - s[0].x, s[1].y - s[0].y));
+                let (q, u) = ((t[0].x, t[0].y), (t[1].x - t[0].x, t[1].y - t[0].y));
+                let den = r.0 * u.1 - r.1 * u.0;
+                if den.abs() < 1e-15 {
+                    continue;
+                }
+                let tt = ((q.0 - p.0) * u.1 - (q.1 - p.1) * u.0) / den;
+                let uu = ((q.0 - p.0) * r.1 - (q.1 - p.1) * r.0) / den;
+                if (0.0..=1.0).contains(&tt) && (0.0..=1.0).contains(&uu) {
+                    let (x, y) = (p.0 + r.0 * tt, p.1 + r.1 * tt);
+                    if !(near_end(a, x, y) && near_end(b, x, y)) {
+                        out.push((ra, rb, x, y));
+                    }
+                }
+            }
+        }
+        out
+    });
+    found.concat()
 }
 
 #[cfg(test)]
@@ -989,6 +1058,62 @@ mod tests {
     use super::*;
     use crate::worldgen::global::{self, Fabric};
     use crate::worldgen::{biomes, world};
+
+    #[test]
+    fn every_crossing_is_found() {
+        // wandering lines all over 3 km, looked at stretch against stretch
+        let mut s = super::super::js::Stream::new(31.0);
+        let lines: Vec<Vec<RPoint>> = (0..60)
+            .map(|_| {
+                let (mut x, mut y) = (3.0 * s.next(), 3.0 * s.next());
+                let (dx, dy) = (0.03 * (s.next() - 0.5), 0.03 * (s.next() - 0.5));
+                let pt = |_| {
+                    x = (x + dx + 0.02 * (s.next() - 0.5)).clamp(0.0, 3.0);
+                    y = (y + dy + 0.02 * (s.next() - 0.5)).clamp(0.0, 3.0);
+                    let (z, w, f) = (0.0, 3.0, 1.0);
+                    RPoint { x, y, z, w, f }
+                };
+                (0..80).map(pt).collect()
+            })
+            .collect();
+        let nt = 3;
+        let empty = Network {
+            reaches: Vec::new(),
+            nt,
+            index: vec![Vec::new(); nt * nt],
+            trunk: Vec::new(),
+        };
+        let net = empty.with_routed(&lines);
+        let mut plain = std::collections::BTreeSet::new();
+        for (a, la) in lines.iter().enumerate() {
+            for (b, lb) in lines.iter().enumerate().skip(a + 1) {
+                for s in la.windows(2) {
+                    for t in lb.windows(2) {
+                        // (each line's ends on either side of the other)
+                        let side = |p: &RPoint, q: &RPoint, o: &RPoint| {
+                            (q.x - p.x) * (o.y - p.y) - (q.y - p.y) * (o.x - p.x)
+                        };
+                        let cut = |s: &[RPoint], t: &[RPoint]| {
+                            side(&s[0], &s[1], &t[0]) * side(&s[0], &s[1], &t[1]) < 0.0
+                        };
+                        if cut(s, t) && cut(t, s) {
+                            plain.insert((a, b));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(plain.len() > 50, "only {} crossings to find", plain.len());
+        let found = crossings(&net);
+        let pairs: std::collections::BTreeSet<_> = found.iter().map(|c| (c.0, c.1)).collect();
+        // (a line pressed on the border may touch another without crossing it)
+        assert!(
+            plain.is_subset(&pairs),
+            "missed: {:?}",
+            plain.difference(&pairs)
+        );
+        assert!(pairs.len() < plain.len() + 40, "{} pairs", pairs.len());
+    }
 
     #[test]
     fn rivers_never_cross() {

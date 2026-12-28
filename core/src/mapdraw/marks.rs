@@ -3,9 +3,15 @@
 //! of `drawCover` in tools/parity/cover_draw.mjs, lines 494 to 1268.
 
 use super::draw::{D, Pic, Rgb, c, *};
-use super::js::{self, fbm, hash, mix};
+use super::js::{self, Near, fbm, hash, mix};
+use super::tint;
 
 const PI: f64 = std::f64::consts::PI;
+
+/// What takes a stone: its kind, its place on the picture, its radius against a symbol's size.
+type Stones<'a> = &'a mut dyn FnMut(&tint::Stone, f64, f64, f64);
+/// The radius of the smallest stones, one pixel on a picture.
+const DOT: f64 = 0.11;
 
 /// A JavaScript `for (let t = a; t <= b; t += s)` over floats.
 fn steps(a: f64, b: f64, s: f64) -> impl Iterator<Item = f64> {
@@ -36,39 +42,45 @@ fn steps_lt(a: f64, b: f64, s: f64) -> impl Iterator<Item = f64> {
 }
 
 /// A box sum (or mean) of radius `r` along rows, then columns, kept in f32 as the
-/// JavaScript's Float32Array. Rows run on all cores when `par`; the column pass slides every
-/// column at once, one row at a time (the same sums in the same order as one column at a time).
-fn box2(src: &[f32], px: usize, r: i64, mean: bool, par: bool) -> Vec<f32> {
-    if src.iter().all(|&v| v == 0.0) {
-        return vec![0f32; px * px];
-    }
-    let p1 = px as i64 - 1;
+/// JavaScript's Float32Array, for the pixels of the window `w` (x0, y0, x1, y1), off which `src`
+/// is 0 (0 too in the result, except within `r` pixels of the window, where it is not finished).
+/// Rows run on all cores when `par`; the column pass slides every column at once, one row at a
+/// time (the same sums in the same order as one column at a time).
+fn box2(
+    src: impl Fn(usize) -> f32 + Sync,
+    px: usize,
+    r: usize,
+    mean: bool,
+    par: bool,
+    w: [usize; 4],
+) -> Vec<f32> {
+    let [x0, y0, x1, y1] = w;
     let dv = (2 * r + 1) as f64;
-    let cl = |v: i64| v.clamp(0, p1) as usize;
-    let t = super::rows(px, par, |y| {
-        let mut row = vec![0f32; px];
+    // (an edge pixel counts again for those off the picture)
+    let cl = |v: usize| v.saturating_sub(r).min(px - 1);
+    let t = super::fill(px, par, w, 0f32, |y, row| {
+        let at = |v: usize| f64::from(src(y * px + cl(v)));
         let mut acc = 0.0f64;
-        for x in -r..=r {
-            acc += f64::from(src[y * px + cl(x)]);
+        for x in x0..=x0 + 2 * r {
+            acc += at(x);
         }
-        for x in 0..px as i64 {
-            row[x as usize] = (if mean { acc / dv } else { acc }) as f32;
-            acc += f64::from(src[y * px + cl(x + r + 1)]) - f64::from(src[y * px + cl(x - r)]);
+        for x in x0..x1 {
+            row[x] = (if mean { acc / dv } else { acc }) as f32;
+            acc += at(x + 2 * r + 1) - at(x);
         }
-        row
     });
     let mut o = vec![0f32; px * px];
     let mut acc = vec![0.0f64; px];
-    for y in -r..=r {
+    for y in y0..=y0 + 2 * r {
         let row = &t[cl(y) * px..cl(y) * px + px];
-        for x in 0..px {
+        for x in x0..x1 {
             acc[x] += f64::from(row[x]);
         }
     }
-    for y in 0..px as i64 {
-        let out = &mut o[y as usize * px..(y as usize + 1) * px];
-        let (add, sub) = (cl(y + r + 1) * px, cl(y - r) * px);
-        for x in 0..px {
+    for y in y0..y1 {
+        let out = &mut o[y * px..(y + 1) * px];
+        let (add, sub) = (cl(y + 2 * r + 1) * px, cl(y) * px);
+        for x in x0..x1 {
             out[x] = (if mean { acc[x] / dv } else { acc[x] }) as f32;
             acc[x] += f64::from(t[add + x]) - f64::from(t[sub + x]);
         }
@@ -95,6 +107,13 @@ fn paper_keep(seed: f64) -> f64 {
     }
 }
 
+/// Where the cliffs are (1: a cliff), and the noise whose edges draw their rock, with how many
+/// levels it has there (0 off the cliffs).
+pub(super) struct Rocks {
+    face: Vec<u8>,
+    noise: Vec<(f32, f32)>,
+}
+
 impl D<'_> {
     /// Symbols on a grid fixed to the world: step in m, seed; `f(k, r, px, py, wx, wy)`.
     fn grid(&self, step_m: f64, seed: f64, mut f: impl FnMut(usize, f64, f64, f64, f64, f64)) {
@@ -105,7 +124,7 @@ impl D<'_> {
         } else {
             1.0
         };
-        if keep <= 0.0 {
+        if keep <= 0.0 || self.opts.masses {
             return;
         }
         let i0 = (cv.x0 / st).floor() - 1.0;
@@ -155,6 +174,9 @@ impl D<'_> {
                 ));
             }
         }
+        if !self.opts.js && sc > 1.5 && form != F_THORN {
+            return self.big_tree(pic, px, py, form, scattered, col);
+        }
         if form == F_CONIFER {
             pic.tri(
                 px,
@@ -175,7 +197,7 @@ impl D<'_> {
                         pic.put(
                             px + dx as f64,
                             py + dy as f64,
-                            if q > 0.8 {
+                            if q > 0.8 && self.opts.js {
                                 [94.0, 107.0, 55.0]
                             } else {
                                 [138.0, 154.0, 85.0]
@@ -187,11 +209,45 @@ impl D<'_> {
             }
         } else if scattered {
             pic.disc(px, py, sc * 1.1, col.unwrap_or(c::SAV_TREE), 0.9);
+        } else if !self.opts.js {
+            pic.disc(px, py, sc * 1.15, col.unwrap_or(c::TREE), 0.85);
         } else {
             if let Some(cc) = col {
                 pic.disc(px, py, sc * 0.8, cc, 0.45);
             }
             pic.ring(px, py, sc * 1.25, col.unwrap_or(c::TREE), 0.8);
+        }
+    }
+
+    /// A tree drawn larger than its first size: a whole crown (a triangle for a conifer) of one
+    /// colour, without a border (user, 27 Dec).
+    fn big_tree(&self, pic: &mut Pic, x: f64, y: f64, form: u8, lone: bool, col: Option<Rgb>) {
+        let conifer = form == F_CONIFER;
+        let fill = col.unwrap_or(match form {
+            F_TROPICAL => c::TROPIC,
+            _ if lone && !conifer => c::SAV_TREE,
+            _ => c::TREE,
+        });
+        // (a little darker than its leaves, to stand out from the ground of the same colour)
+        let ink = fill.map(|v| v * 0.9);
+        let r = self.sc * if conifer { 1.45 } else { 1.15 };
+        let rc = (r * 1.4).ceil() as i64;
+        let (xr, yr) = (js::round(x), js::round(y));
+        for j in -rc..=rc {
+            for i in -rc..=rc {
+                let (dx, dy) = (xr + i as f64 - x, yr + j as f64 - y);
+                // how far outside its edge the pixel is
+                let d = if conifer {
+                    let (a, b) = (dx.abs(), dy);
+                    (0.894 * a - 0.447 * b - 0.447 * 0.9 * r).max(b - 0.8 * r)
+                } else {
+                    dx.hypot(dy) - r
+                };
+                let a = (0.5 - d).clamp(0.0, 1.0);
+                if a > 0.0 {
+                    pic.put(xr + i as f64, yr + j as f64, ink, 0.92 * a);
+                }
+            }
         }
     }
 
@@ -211,14 +267,33 @@ impl D<'_> {
         ))
     }
 
-    /// Everything drawn over the ground colours.
-    pub(super) fn marks(&self, pic: &mut Pic) {
+    /// A line of a symbol: a pixel thick at the symbols' first size, thicker where they are drawn
+    /// larger, so that it reads as well from close (user, 26 Dec).
+    #[allow(clippy::too_many_arguments)]
+    fn stroke(&self, pic: &mut Pic, ax: f64, ay: f64, bx: f64, by: f64, col: Rgb, a: f64) {
+        let r = 0.19 * self.sc;
+        if self.opts.js || r <= 0.5 {
+            pic.line(ax, ay, bx, by, col, a);
+            return;
+        }
+        let (dx, dy) = (bx - ax, by - ay);
+        let l2 = (dx * dx + dy * dy).max(1e-9);
+        for y in (ay.min(by) - r - 1.0).floor() as i64..=(ay.max(by) + r + 1.0).ceil() as i64 {
+            for x in (ax.min(bx) - r - 1.0).floor() as i64..=(ax.max(bx) + r + 1.0).ceil() as i64 {
+                let (x, y) = (x as f64, y as f64);
+                let t = (((x - ax) * dx + (y - ay) * dy) / l2).clamp(0.0, 1.0);
+                let d = (x - ax - dx * t).hypot(y - ay - dy * t);
+                let v = (r + 0.5 - d).clamp(0.0, 1.0);
+                if v > 0.0 {
+                    pic.put(x, y, col, a * v);
+                }
+            }
+        }
+    }
+
+    // where the plants stand: drawn here, or listed for the client (`grow`)
+    fn forest_trees(&self, mut f: impl FnMut(usize, u8, f64, f64)) {
         let cv = self.cv;
-        let (sc, km_px, scale, n, pn, mpx) =
-            (self.sc, self.km_px, self.scale, self.n, self.px, self.mpx);
-        let pf = pn as f64;
-        let mut tk = super::Tick::new();
-        // forest trees
         self.grid(25.0, 21.0, |k, r, px, py, _, _| {
             if !self.is_forest(k) {
                 return;
@@ -228,19 +303,148 @@ impl D<'_> {
             if r > 0.045 + 0.5 * js::pow(d, 1.6) + 0.125 {
                 return;
             }
-            self.tree_sym(
-                pic,
-                px,
-                py,
-                if cv.v[k] == V_KRUMM {
-                    F_CONIFER
-                } else {
-                    cv.f[k]
-                },
-                false,
-                k,
-            );
+            let form = if cv.v[k] == V_KRUMM {
+                F_CONIFER
+            } else {
+                cv.f[k]
+            };
+            f(k, form, px, py);
         });
+    }
+    fn lone_trees(&self, mut f: impl FnMut(usize, f64, f64)) {
+        self.grid(25.0, 31.0, |k, r, px, py, _, _| {
+            if !(self.is_forest(k) || r > 0.875 * f64::from(self.cv.t[k]) / 255.0) {
+                f(k, px, py);
+            }
+        });
+    }
+    fn shrubs(&self, mut f: impl FnMut(usize, f64, f64)) {
+        self.grid(20.0, 41.0, |k, r, px, py, _, _| {
+            let d = f64::from(self.cv.vd[k]) / 255.0;
+            if self.cv.v[k] == V_SCRUB && r < 0.035 + 0.35 * js::pow(d, 1.5) {
+                f(k, px, py);
+            }
+        });
+    }
+    /// (`f` is also told whether the tuft takes the colour of the shrubs of its cell)
+    fn tussocks(&self, mut f: impl FnMut(usize, bool, f64, f64)) {
+        self.grid(30.0, 51.0, |k, r, px, py, _, _| {
+            let v = self.cv.v[k];
+            if (v == V_STEPPE || v == V_TUNDRA || v == V_HEATH)
+                && r <= 0.125 + 0.475 * f64::from(self.cv.vd[k]) / 255.0
+            {
+                f(k, r * 97.0 % 1.0 < 0.5, px, py);
+            }
+        });
+    }
+    fn island_trees(&self, mut f: impl FnMut(usize, f64, f64)) {
+        if self.cv.wet.is_some() {
+            self.grid(23.0, 167.0, |k, r, px, py, _, _| {
+                if self.wet_part(k) == 3 && r <= 0.7 {
+                    f(k, px, py);
+                }
+            });
+        }
+    }
+
+    /// Every plant's symbol, for the client (`draw::plants`): the same places, species and delays
+    /// as painted here.
+    pub(super) fn grow(&self) -> Grown {
+        let mut out = Grown::new();
+        let Some(ssn) = self.ssn else { return out };
+        let cv = self.cv;
+        let side = |v: f64| {
+            let v = (v / self.px as f64 * 65535.0).round();
+            (v.clamp(0.0, 65535.0) as u16).to_le_bytes()
+        };
+        // (the lowest first: the trees stand over the shrubs, and both over the stones)
+        let mut stone = |s: &tint::Stone, x: f64, y: f64, r: f64| {
+            out.extend(side(x));
+            out.extend(side(y));
+            out.extend([s.row, (r * 100.0).round() as u8, S_STONE, 0]);
+        };
+        let face = self.faces();
+        self.pebbles(&mut stone);
+        self.stones(&face, &mut stone);
+        self.talus(&face, &mut stone);
+        self.mounds(&mut stone);
+        // (the numbers of the draws are those of `tree_sym` and `bush_at`)
+        let mut add = |k: usize, px: f64, py: f64, form0: u8, lone: bool, none: u8, bush: bool| {
+            let (wx, wy) = (self.wxp(px), self.wyp(py));
+            let (wi, wj) = (js::round(wx * 1e4), js::round(wy * 1e4));
+            let (s1, s2, s3) = if bush {
+                (178.0, 179.0, 180.0)
+            } else {
+                (174.0, 175.0, 180.0)
+            };
+            let list = if bush { &cv.shrub } else { &cv.stand };
+            let stand = list.as_ref().map_or(0, |s| s[k]);
+            let mut form = form0;
+            let mut row = none;
+            if stand != 0
+                && form0 != S_THORN
+                && none != tint::R_TUSSOCK
+                && let Some(t) = ssn.pick_at(stand, hash(wi, wj, s1), bush)
+            {
+                row = if bush {
+                    tint::bush_row(ssn, t)
+                } else {
+                    form = match ssn.species().0[t].form {
+                        F_CONIFER => S_CONIFER,
+                        F_TROPICAL => S_TROPICAL,
+                        _ if lone => S_LONE,
+                        _ => S_BROADLEAF,
+                    };
+                    tint::tree_row(t)
+                };
+            }
+            let late = tint::days(tint::late(self.delay_at(k, wx, wy)))
+                + ssn.rule.days_plant * (hash(wi, wj, s2) - 0.5);
+            out.extend(side(px));
+            out.extend(side(py));
+            let u = hash(wi, wj, s3);
+            out.extend([row, tint::own(late), form, (u * 255.0) as u8]);
+        };
+        let of = |f: u8, lone: bool| match f {
+            F_CONIFER => (S_CONIFER, tint::R_TREE),
+            F_TROPICAL => (S_TROPICAL, tint::R_TROPICAL),
+            F_THORN => (S_THORN, tint::R_THORN),
+            _ if lone => (S_LONE, tint::R_LONE),
+            _ => (S_BROADLEAF, tint::R_TREE),
+        };
+        self.tussocks(|k, shrub, px, py| {
+            let none = if shrub && cv.shrub.as_ref().is_some_and(|s| s[k] != 0) {
+                tint::R_SHRUB
+            } else {
+                tint::R_TUSSOCK
+            };
+            add(k, px, py, S_TUSSOCK, false, none, true);
+        });
+        self.shrubs(|k, px, py| add(k, px, py, S_SHRUB, false, tint::R_SHRUB, true));
+        self.lone_trees(|k, px, py| {
+            let (form, none) = of(cv.f[k], true);
+            add(k, px, py, form, true, none, false);
+        });
+        self.island_trees(|k, px, py| add(k, px, py, S_LONE, true, tint::R_ISLAND, false));
+        self.forest_trees(|k, form, px, py| {
+            let (form, none) = of(form, false);
+            add(k, px, py, form, false, none, false);
+        });
+        out
+    }
+
+    /// Everything drawn over the ground colours.
+    pub(super) fn marks(&self, pic: &mut Pic) {
+        let cv = self.cv;
+        let (sc, km_px, scale, n, pn, mpx) =
+            (self.sc, self.km_px, self.scale, self.n, self.px, self.mpx);
+        let pf = pn as f64;
+        let mut tk = super::Tick::new();
+        // forest trees
+        let plants = !self.opts.live;
+        if plants {
+            self.forest_trees(|k, form, px, py| self.tree_sym(pic, px, py, form, false, k));
+        }
         tk.at("forest trees");
         // mangrove: a crown over two arched stilt roots; mudflats dotted; the fringing reef
         {
@@ -303,49 +507,29 @@ impl D<'_> {
         }
         tk.at("mangrove, reef");
         // scattered trees
-        self.grid(25.0, 31.0, |k, r, px, py, _, _| {
-            if self.is_forest(k) || r > 0.875 * f64::from(cv.t[k]) / 255.0 {
-                return;
-            }
-            self.tree_sym(pic, px, py, cv.f[k], true, k);
-        });
-        // termite mounds
-        self.grid(65.0, 708.0, |k, r, px, py, _, _| {
-            if cv.f[k] != F_THORN || cv.t[k] > 38 || self.is_water(k) || r > 0.12 {
-                return;
-            }
-            pic.disc(px, py, 0.8 * sc, [176.0, 138.0, 90.0], 0.95);
-        });
+        if plants {
+            self.lone_trees(|k, px, py| self.tree_sym(pic, px, py, cv.f[k], true, k));
+        }
+        if plants {
+            self.mounds(&mut |s, x, y, r| self.painted(pic, s, x, y, r));
+        }
         // shrubs on scrub
-        self.grid(20.0, 41.0, |k, r, px, py, _, _| {
-            if cv.v[k] != V_SCRUB {
-                return;
-            }
-            let d = f64::from(cv.vd[k]) / 255.0;
-            if r < 0.035 + 0.35 * js::pow(d, 1.5) {
+        if plants {
+            self.shrubs(|k, px, py| {
                 let col = self.bush_at(k, px, py).unwrap_or(c::SHRUB);
                 pic.disc(px, py, sc * 0.85, col, 0.9);
-            }
-        });
+            });
+        }
         // tussocks
-        self.grid(30.0, 51.0, |k, r, px, py, _, _| {
-            let v = cv.v[k];
-            if v != V_STEPPE && v != V_TUNDRA && v != V_HEATH {
-                return;
-            }
-            if r > 0.125 + 0.475 * f64::from(cv.vd[k]) / 255.0 {
-                return;
-            }
-            let s = 1.3 * sc;
-            let bush = if r * 97.0 % 1.0 < 0.5 {
-                self.bush_at(k, px, py)
-            } else {
-                None
-            };
-            let col = bush.unwrap_or(c::TUSSOCK);
-            pic.line(px - s, py - s * 0.8, px, py + s * 0.1, col, 1.0);
-            pic.line(px, py + s * 0.1, px + s, py - s * 0.8, col, 1.0);
-        });
+        if plants {
+            self.tussocks(|k, shrub, px, py| {
+                let s = 1.3 * sc;
+                let bush = if shrub { self.bush_at(k, px, py) } else { None };
+                let col = bush.unwrap_or(c::TUSSOCK);
+                self.stroke(pic, px - s, py - s * 0.8, px, py + s * 0.1, col, 1.0);
+                self.stroke(pic, px, py + s * 0.1, px + s, py - s * 0.8, col, 1.0);
+            });
+        }
         // tropical swamp forest: short blue dashes in aligned rows
         {
             // (paper: rows four times apart, dashes 3 px at least)
@@ -383,12 +567,11 @@ impl D<'_> {
         tk.at("tussocks, shrubs, swamp");
         // wetlands: tree dots on the islands, blue dashes over the marsh
         if cv.wet.is_some() {
-            self.grid(23.0, 167.0, |k, r, px, py, _, _| {
-                if self.wet_part(k) != 3 || r > 0.7 {
-                    return;
-                }
-                pic.disc(px, py, 1.2 * sc, [79.0, 122.0, 64.0], 0.9);
-            });
+            if plants {
+                self.island_trees(|_, px, py| {
+                    pic.disc(px, py, 1.2 * sc, [79.0, 122.0, 64.0], 0.9);
+                });
+            }
             let pk = if self.opts.paper { 4.0 } else { 1.0 };
             let (ys, xs) = (0.022 * pk, 0.035 * pk);
             let (rj0, rj1) = (
@@ -432,8 +615,9 @@ impl D<'_> {
                 return;
             }
             let s = sc;
-            pic.line(px - 3.0 * s, py, px + 3.0 * s, py, c::MARSH_SYM, 1.0);
-            pic.line(
+            self.stroke(pic, px - 3.0 * s, py, px + 3.0 * s, py, c::MARSH_SYM, 1.0);
+            self.stroke(
+                pic,
                 px - 1.5 * s,
                 py - 2.4 * s,
                 px - 1.5 * s,
@@ -441,7 +625,8 @@ impl D<'_> {
                 c::MARSH_SYM,
                 1.0,
             );
-            pic.line(
+            self.stroke(
+                pic,
                 px + 1.5 * s,
                 py - 2.4 * s,
                 px + 1.5 * s,
@@ -449,7 +634,7 @@ impl D<'_> {
                 c::MARSH_SYM,
                 1.0,
             );
-            pic.line(px, py - 3.2 * s, px, py, c::MARSH_SYM, 1.0);
+            self.stroke(pic, px, py - 3.2 * s, px, py, c::MARSH_SYM, 1.0);
         });
         // karst pavement joints along the strike
         self.grid(45.0, 91.0, |k, r, px, py, _, _| {
@@ -459,7 +644,8 @@ impl D<'_> {
             let a =
                 cv.strike.as_ref().map_or(PI / 2.0, |s| f64::from(s[k])) + (r / 0.55 - 0.5) * 0.25;
             let h = 2.4 * sc;
-            pic.line(
+            self.stroke(
+                pic,
                 px - js::cos(a) * h,
                 py - js::sin(a) * h,
                 px + js::cos(a) * h,
@@ -468,52 +654,9 @@ impl D<'_> {
                 0.75,
             );
         });
-        // rough lava, volcanic sand
-        self.grid(15.0, 93.0, |k, r, px, py, _, _| {
-            if cv.g[k] == G_LAVA && r < 0.5 {
-                pic.disc(px, py, 0.5 * sc, [90.0, 82.0, 76.0], 0.9);
-            }
-        });
-        self.grid(25.0, 95.0, |k, r, px, py, _, _| {
-            if cv.g[k] == G_ASH && r < 0.3 {
-                pic.disc(px, py, 0.6 * sc, [142.0, 138.0, 128.0], 0.85);
-            }
-        });
-        // scree dots
-        self.grid(17.5, 71.0, |k, r, px, py, _, _| {
-            if cv.g[k] == G_SCREE && r < 0.45 {
-                pic.put(px, py, c::SCREE, 1.0);
-            }
-        });
-        self.grid(11.0, 72.0, |k, r, px, py, _, _| {
-            if cv.g[k] == G_SCREE && cv.rub.as_ref().is_some_and(|rb| rb[k] != 0) && r < 0.55 {
-                pic.disc(px, py, (0.4 + 0.5 * r) * sc, [140.0, 130.0, 116.0], 0.75);
-            }
-        });
-        // gravel beds, fans
-        self.grid(12.0, 81.0, |k, r, px, py, _, _| {
-            if cv.g[k] == G_GRAVEL && r < 0.5 {
-                pic.put(px, py, c::GRAVEL_DOT, 0.8);
-            }
-        });
-        self.grid(12.0, 83.0, |k, r, px, py, _, _| {
-            if cv.g[k] == G_FAN && r < 0.5 {
-                pic.disc(px, py, (0.35 + 0.35 * r) * sc, c::FAN_DOT, 0.85);
-            }
-        });
-        // moraine rubble stipple
-        self.grid(9.0, 85.0, |k, r, px, py, _, _| {
-            if cv.g[k] != G_MORAINE {
-                return;
-            }
-            let lim = match &cv.rub {
-                Some(rb) if self.medial[k] == 0 => 0.1 + 0.6 * f64::from(rb[k]) / 255.0,
-                _ => 0.55,
-            };
-            if r < lim {
-                pic.put(px, py, c::MORAINE_DOT, 0.85);
-            }
-        });
+        if plants {
+            self.pebbles(&mut |s, x, y, r| self.painted(pic, s, x, y, r));
+        }
         // a serac block: an angular broken slab, longer across the flow
         let block = |pic: &mut Pic, px: f64, py: f64, r: f64, h: f64, ux: f64, uy: f64| {
             let hk = js::round(h * 1e4);
@@ -644,8 +787,8 @@ impl D<'_> {
                 let v = js::sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453;
                 v - v.floor()
             };
-            for py in 0..pn {
-                for px in 0..pn {
+            for py in self.win[1]..self.win[3] {
+                for px in self.win[0]..self.win[2] {
                     let (fpx, fpy) = (px as f64, py as f64);
                     let k = self.cell_at(fpx, fpy);
                     if cv.g[k] != G_POLY {
@@ -814,33 +957,12 @@ impl D<'_> {
         let _ = (mpx, n);
     }
 
-    /// Rock hatching, stones, cliffs and talus (the survey way and the IGN way).
-    fn rock(&self, pic: &mut Pic) {
+    /// Where the map draws cliffs, pixel by pixel (1: a cliff): steep rock, along its ribs, and
+    /// ledges, without the smallest patches. The walk stops at these too (`cliffs`).
+    pub(super) fn faces(&self) -> Vec<u8> {
         let cv = self.cv;
-        let (sc, km_px, scale, pn, mpx) = (self.sc, self.km_px, self.scale, self.px, self.mpx);
-        let p1 = (pn - 1) as f64;
+        let (km_px, scale, pn, mpx) = (self.km_px, self.scale, self.px, self.mpx);
         let mut tk = super::Tick::new();
-        let s_ = super::rows(pn, self.par, |py| {
-            (0..pn)
-                .map(|px| {
-                    let (x, y) = (px as f64, py as f64);
-                    js::hypot(
-                        (self.hp(x + 1.0, y) - self.hp(x - 1.0, y)) / (2.0 * km_px),
-                        (self.hp(x, y + 1.0) - self.hp(x, y - 1.0)) / (2.0 * km_px),
-                    ) as f32
-                })
-                .collect()
-        });
-        let sp0 = |x: f64, y: f64| {
-            f64::from(
-                s_[js::round(y).clamp(0.0, p1) as usize * pn
-                    + js::round(x).clamp(0.0, p1) as usize],
-            )
-        };
-        let rock_at = |k: usize| {
-            let g = cv.g[self.lo(k)];
-            g == G_ROCK || g == G_SCREE
-        };
         let hs = |x: f64, y: f64| self.hp(x, y);
         let grad = |x: f64, y: f64| {
             (
@@ -858,13 +980,15 @@ impl D<'_> {
             }
             None
         };
-        tk.at("  slope");
-        let raw = super::rows(pn, self.par, |py| {
-            let mut row = vec![0f32; pn];
-            if py == 0 || py + 1 >= pn {
-                return row;
-            }
+        let turns: [(f64, f64); 8] = std::array::from_fn(|t| {
+            let a = t as f64 * PI / 4.0;
+            (js::cos(a), js::sin(a))
+        });
+        let raw = super::fill(pn, self.par, [0, 1, pn, pn - 1], 0f32, |py, row| {
             for px in 1..pn - 1 {
+                if !self.steep(px, py) {
+                    continue;
+                }
                 let (x, y) = (px as f64, py as f64);
                 let k = self.cell_at(x, y);
                 if self.is_water(k) || self.is_ice(k) {
@@ -874,16 +998,14 @@ impl D<'_> {
                 let sl = js::hypot(gx, gy);
                 let g0 = cv.g[self.lo(k)];
                 let rocky = g0 == G_ROCK || g0 == G_SCREE;
-                let cap = cap_near(x, y);
                 let alp = cv.a[k] > 64;
                 let mut fk = 1.0;
                 if rocky && sl >= 0.8 {
                     let r = 60.0 / mpx;
                     let h0 = hs(x, y);
                     let mut m = 0.0;
-                    for t in 0..8 {
-                        let a = f64::from(t) * PI / 4.0;
-                        m += hs(x + js::cos(a) * r, y + js::sin(a) * r);
+                    for (c, s) in turns {
+                        m += hs(x + c * r, y + s * r);
                     }
                     let cvx = (h0 - m / 8.0) * 1000.0;
                     let cf = (cvx / 5.0).clamp(-1.0, 1.0);
@@ -898,22 +1020,21 @@ impl D<'_> {
                     fk = (1.0 - 0.3 * cf) * (0.7 + 0.7 * rib);
                 }
                 if (rocky && sl >= (if alp { 1.15 } else { 1.2 }) * fk)
-                    || (cap.is_some_and(|c| sl >= 0.55 && hs(x, y) <= c + 0.0015))
+                    || (sl >= 0.55 && cap_near(x, y).is_some_and(|c| hs(x, y) <= c + 0.0015))
                 {
                     row[px] = 1.0;
                 }
             }
-            row
         });
         tk.at("  raw face");
-        let rad = 1i64.max(js::round(5.0 / mpx) as i64);
-        let sm = box2(
-            &box2(&raw, pn, rad, true, self.par),
-            pn,
-            rad,
-            true,
-            self.par,
-        );
+        let rad = 1usize.max(js::round(5.0 / mpx) as usize);
+        let all = [0, 0, pn, pn];
+        let sm = if raw.iter().all(|&v| v == 0.0) {
+            raw
+        } else {
+            let once = box2(|q| raw[q], pn, rad, true, self.par, all);
+            box2(|q| once[q], pn, rad, true, self.par, all)
+        };
         let mut face: Vec<u8> = sm.iter().map(|&v| u8::from(v >= 0.5)).collect();
         tk.at("  face blur");
         // drop specks: faces under ~40 m across
@@ -952,11 +1073,380 @@ impl D<'_> {
             }
         }
         tk.at("  specks");
-        let in_face = |x: f64, y: f64| {
-            let (xr, yr) = (js::round(x), js::round(y));
-            let p = pn as f64;
-            xr >= 0.0 && yr >= 0.0 && xr < p && yr < p && face[yr as usize * pn + xr as usize] == 1
+        face
+    }
+
+    /// Whether a cliff face (`faces`) covers a point of the picture.
+    fn on_face(&self, face: &[u8], x: f64, y: f64) -> bool {
+        // (the pixel `js::round` gives)
+        if !(x >= -0.5 && y >= -0.5) {
+            return false;
+        }
+        let near = |v: f64| {
+            let i = v as u32;
+            i as usize + usize::from(v - f64::from(i) >= 0.5)
         };
+        let (x, y) = (near(x), near(y));
+        x < self.px && y < self.px && face[y * self.px + x] == 1
+    }
+
+    /// The fall of the ground round a point: km of height a km, across and down.
+    fn fall(&self, x: f64, y: f64) -> (f64, f64) {
+        (
+            (self.hp(x + 1.0, y) - self.hp(x - 1.0, y)) / (2.0 * self.km_px),
+            (self.hp(x, y + 1.0) - self.hp(x, y - 1.0)) / (2.0 * self.km_px),
+        )
+    }
+
+    /// The stones of rock and scree.
+    fn stones(&self, face: &[u8], f: Stones) {
+        let (cv, sc) = (self.cv, self.sc);
+        let stone = &tint::STONES[0];
+        // (those rolling down stop at the water: 26 Dec)
+        let afloat =
+            |x: f64, y: f64| !self.opts.js && matches!(cv.w[self.cell_at(x, y)], 3 | 4 | 6 | 7);
+        let p1 = (self.px - 1) as f64;
+        self.grid(18.0, 117.0, |k, r, px, py, wx, wy| {
+            let g = cv.g[self.lo(k)];
+            if !(g == G_ROCK || g == G_SCREE) || self.is_ice(k) || self.on_face(face, px, py) {
+                return;
+            }
+            let (i, j) = (js::round(wx * 1000.0 / 3.0), js::round(wy * 1000.0 / 3.0));
+            let hh = |s3: f64| hash(i, j, s3);
+            let (gx, gy) = (
+                self.hp(px + 1.0, py) - self.hp(px - 1.0, py),
+                self.hp(px, py + 1.0) - self.hp(px, py - 1.0),
+            );
+            let gl = js::hypot(gx, gy);
+            if g == G_SCREE && gl > 1e-9 {
+                if r > 0.3 {
+                    return;
+                }
+                let (ux, uy) = (-gx / gl, -gy / gl);
+                let nn = 3.0 + (hh(1.0) * 3.0).floor();
+                let gap = (1.4 + hh(2.0)) * sc;
+                for t in steps_lt(0.0, nn, 1.0) {
+                    let w = (hh(10.0 + t) - 0.5) * 0.8 * sc;
+                    let (x, y) = (px + ux * gap * t - uy * w, py + uy * gap * t + ux * w);
+                    if afloat(x, y) {
+                        break;
+                    }
+                    f(stone, x, y, 0.3 + 0.4 * hh(20.0 + t));
+                }
+                return;
+            }
+            let (gx, gy) = self.fall(js::round(px).clamp(0.0, p1), js::round(py).clamp(0.0, p1));
+            if f64::from(js::hypot(gx, gy) as f32) < S85 {
+                if r > 0.22 {
+                    return;
+                }
+                let nn = 2.0 + (hh(1.0) * 3.0).floor();
+                for t in steps_lt(0.0, nn, 1.0) {
+                    let a = hh(10.0 + t) * 6.283;
+                    let d = hh(20.0 + t) * 2.2 * sc;
+                    let (x, y) = (px + js::cos(a) * d, py + js::sin(a) * d);
+                    if afloat(x, y) {
+                        continue;
+                    }
+                    f(stone, x, y, 0.3 + 0.45 * hh(30.0 + t));
+                }
+            }
+        });
+    }
+
+    /// The talus below the cliff faces.
+    fn talus(&self, face: &[u8], f: Stones) {
+        let mpx = self.mpx;
+        self.grid(9.0, 103.0, |k, r, px, py, _, _| {
+            if self.on_face(face, px, py) || self.is_ice(k) || self.is_forest(k) {
+                return;
+            }
+            let (gx, gy) = self.fall(px, py);
+            let sl = js::hypot(gx, gy);
+            if sl < 0.2 {
+                return;
+            }
+            let (ux, uy) = (gx / sl, gy / sl);
+            let mut hit = -1.0;
+            let mut t = 1.0;
+            while t < 50.0 / mpx {
+                if self.on_face(face, px + ux * t, py + uy * t) {
+                    hit = t * mpx;
+                    break;
+                }
+                t += 1.0;
+            }
+            if hit < 0.0 || r > 0.75 * (1.0 - hit / 50.0) {
+                return;
+            }
+            f(&tint::STONES[2], px, py, 0.6);
+        });
+    }
+
+    /// The termite mounds.
+    fn mounds(&self, f: Stones) {
+        let cv = self.cv;
+        self.grid(65.0, 708.0, |k, r, px, py, _, _| {
+            if cv.f[k] == F_THORN && cv.t[k] <= 38 && !self.is_water(k) && r <= 0.12 {
+                f(&tint::STONES[9], px, py, 0.8);
+            }
+        });
+    }
+
+    /// The small stones of the grounds: lava, volcanic sand, scree, gravel beds, fans, moraines.
+    fn pebbles(&self, f: Stones) {
+        let cv = self.cv;
+        // rough lava, volcanic sand
+        self.grid(15.0, 93.0, |k, r, px, py, _, _| {
+            if cv.g[k] == G_LAVA && r < 0.5 {
+                f(&tint::STONES[7], px, py, 0.5);
+            }
+        });
+        self.grid(25.0, 95.0, |k, r, px, py, _, _| {
+            if cv.g[k] == G_ASH && r < 0.3 {
+                f(&tint::STONES[8], px, py, 0.6);
+            }
+        });
+        // scree dots
+        self.grid(17.5, 71.0, |k, r, px, py, _, _| {
+            if cv.g[k] == G_SCREE && r < 0.45 {
+                f(&tint::STONES[3], px, py, DOT);
+            }
+        });
+        self.grid(11.0, 72.0, |k, r, px, py, _, _| {
+            if cv.g[k] == G_SCREE && cv.rub.as_ref().is_some_and(|rb| rb[k] != 0) && r < 0.55 {
+                f(&tint::STONES[1], px, py, 0.4 + 0.5 * r);
+            }
+        });
+        // gravel beds, fans
+        self.grid(12.0, 81.0, |k, r, px, py, _, _| {
+            if cv.g[k] == G_GRAVEL && r < 0.5 {
+                f(&tint::STONES[4], px, py, DOT);
+            }
+        });
+        self.grid(12.0, 83.0, |k, r, px, py, _, _| {
+            if cv.g[k] == G_FAN && r < 0.5 {
+                f(&tint::STONES[5], px, py, 0.35 + 0.35 * r);
+            }
+        });
+        // moraine rubble stipple
+        self.grid(9.0, 85.0, |k, r, px, py, _, _| {
+            if cv.g[k] != G_MORAINE {
+                return;
+            }
+            let lim = match &cv.rub {
+                Some(rb) if self.medial[k] == 0 => 0.1 + 0.6 * f64::from(rb[k]) / 255.0,
+                _ => 0.55,
+            };
+            if r < lim {
+                f(&tint::STONES[6], px, py, DOT);
+            }
+        });
+    }
+
+    /// A stone on a picture; the smallest are one pixel.
+    fn painted(&self, pic: &mut Pic, s: &tint::Stone, x: f64, y: f64, r: f64) {
+        if r > DOT {
+            pic.disc(x, y, r * self.sc, s.col, s.a);
+        } else {
+            pic.put(x, y, s.col, s.a);
+        }
+    }
+
+    /// The pixels wanted, row by row.
+    fn wanted(&self) -> impl Iterator<Item = usize> {
+        let ([x0, y0, x1, y1], pn) = (self.win, self.px);
+        (y0..y1).flat_map(move |y| y * pn + x0..y * pn + x1)
+    }
+
+    /// The cliffs and the noise of their rock, for the window wanted.
+    fn rocks(&self) -> Rocks {
+        let cv = self.cv;
+        let (pn, mpx) = (self.px, self.mpx);
+        let face = self.faces();
+        let mut tk = super::Tick::new();
+        let in_face = |x: f64, y: f64| self.on_face(&face, x, y);
+        // how far the cliff goes on, pixels
+        let reach = |x: f64, y: f64, vx: f64, vy: f64| {
+            let mut t = 0.0;
+            while t < 200.0 / mpx && in_face(x + vx * (t + 1.0), y + vy * (t + 1.0)) {
+                t += 1.0;
+            }
+            t
+        };
+        let vh = |near: &mut Near, x: f64, y: f64, s3: f64| {
+            let (i, j) = (x.floor(), y.floor());
+            let (u, v) = (x - i, y - j);
+            let (su, sv) = (u * u * (3.0 - 2.0 * u), v * v * (3.0 - 2.0 * v));
+            let [a, b, cc, d] = near.corners(i, j, s3);
+            a + (b - a) * su + (cc - a) * sv + (a - b - cc + d) * su * sv
+        };
+        let fbm2 = |near: &mut [Near; 3], x: f64, y: f64, s3: f64| {
+            0.55 * vh(&mut near[0], x, y, s3)
+                + 0.3 * vh(&mut near[1], 2.03 * x, 2.03 * y, s3 + 7.0)
+                + 0.15 * vh(&mut near[2], 4.1 * x, 4.1 * y, s3 + 13.0)
+        };
+        let anc = 0.04;
+        // the fall direction at each anchor, with its cosine and sine (a table over the anchors of
+        // this square: the same values as the JavaScript's memo, whatever the order)
+        let (ia0, ja0) = ((cv.x0 / anc).floor() - 1.0, (cv.y0 / anc).floor() - 1.0);
+        let na = ((self.count / anc).ceil() + 4.0) as usize;
+        let theta: Vec<(f64, f64, f64)> = (0..na * na)
+            .map(|q| {
+                let (ia, ja) = (ia0 + (q % na) as f64, ja0 + (q / na) as f64);
+                let px = self.pxw(ia * anc);
+                let py = self.pyw(ja * anc);
+                let (gx, gy) = self.fall(
+                    px.max(1.0).min((pn - 2) as f64),
+                    py.max(1.0).min((pn - 2) as f64),
+                );
+                let th = js::atan2(-gy, -gx);
+                (th, js::cos(th), js::sin(th))
+            })
+            .collect();
+        let th_at = |ia: f64, ja: f64| theta[(ja - ja0) as usize * na + (ia - ia0) as usize];
+        // the width and the height of the cliff at each of its pixels, then their means around
+        // (`rr` pixels), for the window and the pixel after it
+        let rr = 1usize.max(js::round(12.0 / mpx) as usize);
+        let off = |w: [usize; 4]| {
+            let e = pn.saturating_sub(1);
+            [w[0].max(1), w[1].max(1), w[2].min(e), w[3].min(e)]
+        };
+        let wide = off(self.around(rr + 2));
+        let sdf = super::fill(pn, self.par, wide, (0f32, 0f32, 0f32), |py, row| {
+            for px in wide[0]..wide[2] {
+                if face[py * pn + px] == 0 {
+                    continue;
+                }
+                let (x, y) = (px as f64, py as f64);
+                let (gx, gy) = self.fall(x, y);
+                let sl = js::hypot(gx, gy);
+                if sl < 1e-6 {
+                    continue;
+                }
+                let (ux, uy) = (-gx / sl, -gy / sl);
+                let (up, dn) = (reach(x, y, -ux, -uy), reach(x, y, ux, uy));
+                let hs = |x: f64, y: f64| self.hp(x, y);
+                row[px] = (
+                    ((up + dn + 1.0) * mpx) as f32,
+                    ((hs(x - ux * up, y - uy * up) - hs(x + ux * dn, y + uy * dn)).max(0.0)
+                        * 1000.0) as f32,
+                    1.0,
+                );
+            }
+        });
+        tk.at("  reach");
+        let edge = self.around(rr + 2);
+        if sdf.iter().all(|t| t.2 == 0.0) {
+            let noise = vec![(0.0, 0.0); pn * pn];
+            return Rocks { face, noise };
+        }
+        let boxed = |f: &(dyn Fn(usize) -> f32 + Sync)| box2(f, pn, rr, false, self.par, edge);
+        let (bm, bs, bd) = (
+            boxed(&|q| sdf[q].2),
+            boxed(&|q| sdf[q].0),
+            boxed(&|q| sdf[q].1),
+        );
+        drop(sdf);
+        tk.at("  reach boxes");
+        let one = self.around(1);
+        let noise = super::fill(pn, self.par, one, (0f32, 0f32), |py, row| {
+            // (each of the four anchors around reads its noises along the row; from one anchor to
+            // the next they start again)
+            let mut near = [([Near::default(); 3], [Near::default(); 3]); 4];
+            for px in one[0]..one[2] {
+                let qq = py * pn + px;
+                if face[qq] == 0 {
+                    continue;
+                }
+                let mut nlq: f32;
+                let (x, y) = (px as f64, py as f64);
+                let b = f64::from(bm[qq]);
+                let span = if b > 0.0 { f64::from(bs[qq]) / b } else { 20.0 };
+                let drop = if b > 0.0 { f64::from(bd[qq]) / b } else { 20.0 };
+                let f = (0.4 + 0.015 * span).clamp(0.7, 2.5);
+                nlq = ((2.0 + drop / 10.0).clamp(3.0, 12.0)) as f32;
+                let (wx, wy) = (self.wxp(x), self.wyp(y));
+                let (fa, fb) = (wx / anc, wy / anc);
+                let (ia, ja) = (fa.floor(), fb.floor());
+                let (ta, tb) = (fa - ia, fb - ja);
+                let kc = self.cell_at(x, y);
+                let lith = cv.r[kc].min(4) as usize;
+                let hik = cv.a[kc] > 64 && lith == 0;
+                if !hik {
+                    nlq = (f64::from(nlq) * [0.5, 1.2, 0.75, 1.0, 0.9][lith]) as f32;
+                }
+                let mut v = 0.0;
+                for (at, (di, dj, w)) in [
+                    (0.0, 0.0, (1.0 - ta) * (1.0 - tb)),
+                    (1.0, 0.0, ta * (1.0 - tb)),
+                    (0.0, 1.0, (1.0 - ta) * tb),
+                    (1.0, 1.0, ta * tb),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let (na, nb) = &mut near[at];
+                    let (th, cos, sin) = th_at(ia + di, ja + dj);
+                    let dx = (wx - (ia + di) * anc) * 1000.0;
+                    let dy = (wy - (ja + dj) * anc) * 1000.0;
+                    let u = dx * cos + dy * sin;
+                    let q = -dx * sin + dy * cos;
+                    let (oa, ob) = ((ia + di) * 3.1, (ja + dj) * 1.7);
+                    let r = if hik {
+                        0.75 * fbm2(na, u / (30.0 * f) + oa, q / (7.0 * f) + ob, 1201.0)
+                            + 0.25 * fbm2(nb, dx / (9.0 * f), dy / (9.0 * f), 1203.0)
+                    } else if lith == 0 {
+                        0.7 * fbm2(na, u / (34.0 * f) + oa, q / (26.0 * f) + ob, 1211.0)
+                            + 0.3 * fbm2(nb, dx / (16.0 * f), dy / (16.0 * f), 1213.0)
+                    } else if lith == 1 {
+                        0.8 * fbm2(na, u / (6.0 * f) + oa, q / (40.0 * f) + ob, 1221.0)
+                            + 0.2 * fbm2(nb, dx / (10.0 * f), dy / (10.0 * f), 1223.0)
+                    } else if lith == 2 {
+                        0.7 * fbm2(na, u / (6.0 * f) + oa, q / (34.0 * f) + ob, 1231.0)
+                            + 0.3 * fbm2(nb, u / (26.0 * f) + oa, q / (6.0 * f) + ob, 1233.0)
+                    } else if lith == 4 {
+                        let st = cv.strike.as_ref().map_or(th, |s| f64::from(s[kc]));
+                        let fu = dx * js::cos(st) + dy * js::sin(st);
+                        let fq = -dx * js::sin(st) + dy * js::cos(st);
+                        0.8 * fbm2(na, fu / (45.0 * f) + oa, fq / (3.5 * f) + ob, 1251.0)
+                            + 0.2 * fbm2(nb, dx / (12.0 * f), dy / (12.0 * f), 1253.0)
+                    } else {
+                        0.85 * fbm2(na, u / (25.0 * f) + oa, q / (3.5 * f) + ob, 1241.0)
+                            + 0.15 * fbm2(nb, dx / (8.0 * f), dy / (8.0 * f), 1243.0)
+                    };
+                    v += w * r;
+                }
+                row[px] = (v as f32, nlq);
+            }
+        });
+        tk.at("  rock noise");
+        Rocks { face, noise }
+    }
+
+    /// Rock hatching, stones, cliffs and talus (the survey way and the IGN way).
+    fn rock(&self, pic: &mut Pic) {
+        let cv = self.cv;
+        let (sc, pn) = (self.sc, self.px);
+        let p1 = (pn - 1) as f64;
+        let mut tk = super::Tick::new();
+        let sp0 = |x: f64, y: f64| {
+            let at = |v: f64| js::round(v).clamp(0.0, p1);
+            let (gx, gy) = self.fall(at(x), at(y));
+            f64::from(js::hypot(gx, gy) as f32)
+        };
+        let rock_at = |k: usize| {
+            let g = cv.g[self.lo(k)];
+            g == G_ROCK || g == G_SCREE
+        };
+        // the window wanted, `m` pixels at least off the edges of the picture
+        let inside = |m: usize| {
+            let [x0, y0, x1, y1] = self.win;
+            [x0.max(m), y0.max(m), x1.min(pn - m), y1.min(pn - m)]
+        };
+        let Rocks { face, noise } = self.rocks.get_or_init(|| self.rocks());
+        tk.at("  rocks");
+        let in_face = |x: f64, y: f64| self.on_face(face, x, y);
         // rock hatching down the fall line
         let hatch = |pic: &mut Pic,
                      step: f64,
@@ -1046,55 +1536,9 @@ impl D<'_> {
             0.45,
         );
         tk.at("  hatching");
-        // stones
-        self.grid(18.0, 117.0, |k, r, px, py, wx, wy| {
-            if !rock_at(k) || self.is_ice(k) || in_face(px, py) {
-                return;
-            }
-            let (i, j) = (js::round(wx * 1000.0 / 3.0), js::round(wy * 1000.0 / 3.0));
-            let hh = |s3: f64| hash(i, j, s3);
-            let (gx, gy) = (
-                self.hp(px + 1.0, py) - self.hp(px - 1.0, py),
-                self.hp(px, py + 1.0) - self.hp(px, py - 1.0),
-            );
-            let gl = js::hypot(gx, gy);
-            let sl = sp0(px, py);
-            let col: Rgb = [112.0, 104.0, 96.0];
-            if cv.g[self.lo(k)] == G_SCREE && gl > 1e-9 {
-                if r > 0.3 {
-                    return;
-                }
-                let (ux, uy) = (-gx / gl, -gy / gl);
-                let nn = 3.0 + (hh(1.0) * 3.0).floor();
-                let gap = (1.4 + hh(2.0)) * sc;
-                for t in steps_lt(0.0, nn, 1.0) {
-                    let w = (hh(10.0 + t) - 0.5) * 0.8 * sc;
-                    pic.disc(
-                        px + ux * gap * t - uy * w,
-                        py + uy * gap * t + ux * w,
-                        (0.3 + 0.4 * hh(20.0 + t)) * sc,
-                        col,
-                        0.45,
-                    );
-                }
-            } else if sl < S85 {
-                if r > 0.22 {
-                    return;
-                }
-                let nn = 2.0 + (hh(1.0) * 3.0).floor();
-                for t in steps_lt(0.0, nn, 1.0) {
-                    let a = hh(10.0 + t) * 6.283;
-                    let d = hh(20.0 + t) * 2.2 * sc;
-                    pic.disc(
-                        px + js::cos(a) * d,
-                        py + js::sin(a) * d,
-                        (0.3 + 0.45 * hh(30.0 + t)) * sc,
-                        col,
-                        0.4,
-                    );
-                }
-            }
-        });
+        if !self.opts.live {
+            self.stones(face, &mut |s, x, y, r| self.painted(pic, s, x, y, r));
+        }
         tk.at("  stones");
         // the cliff marks, "rock" style: the edges of a noise stretched down the fall line
         const ROCKS: [Rgb; 5] = [
@@ -1111,182 +1555,33 @@ impl D<'_> {
             [52.0, 50.0, 60.0],
             [54.0, 58.0, 64.0],
         ];
-        let lith_of = |k: usize| cv.r[k].min(4) as usize;
-        let hi_of = |k: usize| cv.a[k] > 64;
         let ink_of = |k: usize| {
-            if hi_of(k) {
-                HI[lith_of(k)]
-            } else {
-                ROCKS[lith_of(k)]
-            }
-        };
-        let reach = |x: f64, y: f64, vx: f64, vy: f64| {
-            let mut t = 0.0;
-            while t < 200.0 / mpx && in_face(x + vx * (t + 1.0), y + vy * (t + 1.0)) {
-                t += 1.0;
-            }
-            t
+            let lith = cv.r[k].min(4) as usize;
+            if cv.a[k] > 64 { HI[lith] } else { ROCKS[lith] }
         };
         {
-            let vh = |x: f64, y: f64, s3: f64| {
-                let (i, j) = (x.floor(), y.floor());
-                let (u, v) = (x - i, y - j);
-                let (su, sv) = (u * u * (3.0 - 2.0 * u), v * v * (3.0 - 2.0 * v));
-                let (a, b, cc, d) = (
-                    hash(i, j, s3),
-                    hash(i + 1.0, j, s3),
-                    hash(i, j + 1.0, s3),
-                    hash(i + 1.0, j + 1.0, s3),
-                );
-                a + (b - a) * su + (cc - a) * sv + (a - b - cc + d) * su * sv
-            };
-            let fbm2 = |x: f64, y: f64, s3: f64| {
-                0.55 * vh(x, y, s3)
-                    + 0.3 * vh(2.03 * x, 2.03 * y, s3 + 7.0)
-                    + 0.15 * vh(4.1 * x, 4.1 * y, s3 + 13.0)
-            };
-            let anc = 0.04;
-            // the fall direction at each anchor (a table over the anchors of this square: the
-            // same values as the JavaScript's memo, whatever the order)
-            let (ia0, ja0) = ((cv.x0 / anc).floor() - 1.0, (cv.y0 / anc).floor() - 1.0);
-            let na = ((self.count / anc).ceil() + 4.0) as usize;
-            let theta: Vec<f64> = (0..na * na)
-                .map(|q| {
-                    let (ia, ja) = (ia0 + (q % na) as f64, ja0 + (q / na) as f64);
-                    let px = self.pxw(ia * anc);
-                    let py = self.pyw(ja * anc);
-                    let (gx, gy) = grad(
-                        px.max(1.0).min((pn - 2) as f64),
-                        py.max(1.0).min((pn - 2) as f64),
-                    );
-                    js::atan2(-gy, -gx)
-                })
-                .collect();
-            let th_at = |ia: f64, ja: f64| theta[(ja - ja0) as usize * na + (ia - ia0) as usize];
-            let sdf = super::rows(pn, self.par, |py| {
-                let mut row = vec![(0f32, 0f32, 0f32); pn];
-                if py == 0 || py + 1 >= pn {
-                    return row;
-                }
-                for px in 1..pn - 1 {
-                    let q = py * pn + px;
-                    if face[q] == 0 {
-                        continue;
-                    }
-                    let (x, y) = (px as f64, py as f64);
-                    let (gx, gy) = grad(x, y);
-                    let sl = js::hypot(gx, gy);
-                    if sl < 1e-6 {
-                        continue;
-                    }
-                    let (ux, uy) = (-gx / sl, -gy / sl);
-                    let (up, dn) = (reach(x, y, -ux, -uy), reach(x, y, ux, uy));
-                    row[px] = (
-                        ((up + dn + 1.0) * mpx) as f32,
-                        ((hs(x - ux * up, y - uy * up) - hs(x + ux * dn, y + uy * dn)).max(0.0)
-                            * 1000.0) as f32,
-                        1.0,
-                    );
-                }
-                row
-            });
-            let sp: Vec<f32> = sdf.iter().map(|t| t.0).collect();
-            let dh: Vec<f32> = sdf.iter().map(|t| t.1).collect();
-            let fm: Vec<f32> = sdf.iter().map(|t| t.2).collect();
-            drop(sdf);
-            tk.at("  reach");
-            let rr = 1i64.max(js::round(12.0 / mpx) as i64);
-            let (bm, bs, bd) = (
-                box2(&fm, pn, rr, false, self.par),
-                box2(&sp, pn, rr, false, self.par),
-                box2(&dh, pn, rr, false, self.par),
-            );
-            tk.at("  reach boxes");
-            let nzl = super::rows(pn, self.par, |py| {
-                let mut row = vec![(-1f32, 0f32); pn];
-                for px in 0..pn {
-                    let qq = py * pn + px;
-                    if face[qq] == 0 {
-                        continue;
-                    }
-                    let mut nlq: f32;
-                    let (x, y) = (px as f64, py as f64);
-                    let b = f64::from(bm[qq]);
-                    let span = if b > 0.0 { f64::from(bs[qq]) / b } else { 20.0 };
-                    let drop = if b > 0.0 { f64::from(bd[qq]) / b } else { 20.0 };
-                    let f = (0.4 + 0.015 * span).clamp(0.7, 2.5);
-                    nlq = ((2.0 + drop / 10.0).clamp(3.0, 12.0)) as f32;
-                    let (wx, wy) = (self.wxp(x), self.wyp(y));
-                    let (fa, fb) = (wx / anc, wy / anc);
-                    let (ia, ja) = (fa.floor(), fb.floor());
-                    let (ta, tb) = (fa - ia, fb - ja);
-                    let kc = self.cell_at(x, y);
-                    let lith = lith_of(kc);
-                    let hik = hi_of(kc) && lith == 0;
-                    if !hik {
-                        nlq = (f64::from(nlq) * [0.5, 1.2, 0.75, 1.0, 0.9][lith]) as f32;
-                    }
-                    let mut v = 0.0;
-                    for (di, dj, w) in [
-                        (0.0, 0.0, (1.0 - ta) * (1.0 - tb)),
-                        (1.0, 0.0, ta * (1.0 - tb)),
-                        (0.0, 1.0, (1.0 - ta) * tb),
-                        (1.0, 1.0, ta * tb),
-                    ] {
-                        let th = th_at(ia + di, ja + dj);
-                        let dx = (wx - (ia + di) * anc) * 1000.0;
-                        let dy = (wy - (ja + dj) * anc) * 1000.0;
-                        let u = dx * js::cos(th) + dy * js::sin(th);
-                        let q = -dx * js::sin(th) + dy * js::cos(th);
-                        let (oa, ob) = ((ia + di) * 3.1, (ja + dj) * 1.7);
-                        let r = if hik {
-                            0.75 * fbm2(u / (30.0 * f) + oa, q / (7.0 * f) + ob, 1201.0)
-                                + 0.25 * fbm2(dx / (9.0 * f), dy / (9.0 * f), 1203.0)
-                        } else if lith == 0 {
-                            0.7 * fbm2(u / (34.0 * f) + oa, q / (26.0 * f) + ob, 1211.0)
-                                + 0.3 * fbm2(dx / (16.0 * f), dy / (16.0 * f), 1213.0)
-                        } else if lith == 1 {
-                            0.8 * fbm2(u / (6.0 * f) + oa, q / (40.0 * f) + ob, 1221.0)
-                                + 0.2 * fbm2(dx / (10.0 * f), dy / (10.0 * f), 1223.0)
-                        } else if lith == 2 {
-                            0.7 * fbm2(u / (6.0 * f) + oa, q / (34.0 * f) + ob, 1231.0)
-                                + 0.3 * fbm2(u / (26.0 * f) + oa, q / (6.0 * f) + ob, 1233.0)
-                        } else if lith == 4 {
-                            let st = cv.strike.as_ref().map_or(th, |s| f64::from(s[kc]));
-                            let fu = dx * js::cos(st) + dy * js::sin(st);
-                            let fq = -dx * js::sin(st) + dy * js::cos(st);
-                            0.8 * fbm2(fu / (45.0 * f) + oa, fq / (3.5 * f) + ob, 1251.0)
-                                + 0.2 * fbm2(dx / (12.0 * f), dy / (12.0 * f), 1253.0)
-                        } else {
-                            0.85 * fbm2(u / (25.0 * f) + oa, q / (3.5 * f) + ob, 1241.0)
-                                + 0.15 * fbm2(dx / (8.0 * f), dy / (8.0 * f), 1243.0)
-                        };
-                        v += w * r;
-                    }
-                    row[px] = (v as f32, nlq);
-                }
-                row
-            });
-            let nz: Vec<f32> = nzl.iter().map(|t| t.0).collect();
-            let nlv: Vec<f32> = nzl.iter().map(|t| t.1).collect();
-            drop(nzl);
-            tk.at("  rock noise");
             // (paper: a light tint over the face and a third of the edges, lighter: the faces
             // read as rock without dark blobs at 20 m a pixel)
             let paper = self.opts.paper;
-            for py in 1..pn.saturating_sub(1) {
-                for px in 1..pn - 1 {
+            let [x0, y0, x1, y1] = inside(1);
+            for py in y0..y1 {
+                for px in x0..x1 {
                     let q = py * pn + px;
-                    let v = f64::from(nz[q]);
+                    // (-1 off the cliffs)
+                    let at = |q: usize| match noise[q] {
+                        (_, 0.0) => -1.0,
+                        (v, _) => f64::from(v),
+                    };
+                    let v = at(q);
                     if v < 0.0 {
                         continue;
                     }
                     if paper {
                         pic.put(px as f64, py as f64, [150.0, 140.0, 130.0], 0.22);
                     }
-                    let nl = f64::from(nlv[q]) / if paper { 3.0 } else { 1.0 };
+                    let nl = f64::from(noise[q].1) / if paper { 3.0 } else { 1.0 };
                     let lev = |x: f64| (x * nl).floor();
-                    let (r1, d1) = (f64::from(nz[q + 1]), f64::from(nz[q + pn]));
+                    let (r1, d1) = (at(q + 1), at(q + pn));
                     if (r1 >= 0.0 && lev(r1) != lev(v)) || (d1 >= 0.0 && lev(d1) != lev(v)) {
                         let k = self.cell_at(px as f64, py as f64);
                         let gxn = (if r1 >= 0.0 { r1 } else { v }) - v;
@@ -1299,35 +1594,14 @@ impl D<'_> {
             }
         }
         tk.at("  rock edges");
-        // talus below the faces
-        self.grid(9.0, 103.0, |k, r, px, py, _, _| {
-            if in_face(px, py) || self.is_ice(k) || self.is_forest(k) {
-                return;
-            }
-            let (gx, gy) = grad(px, py);
-            let sl = js::hypot(gx, gy);
-            if sl < 0.2 {
-                return;
-            }
-            let (ux, uy) = (gx / sl, gy / sl);
-            let mut hit = -1.0;
-            let mut t = 1.0;
-            while t < 50.0 / mpx {
-                if in_face(px + ux * t, py + uy * t) {
-                    hit = t * mpx;
-                    break;
-                }
-                t += 1.0;
-            }
-            if hit < 0.0 || r > 0.75 * (1.0 - hit / 50.0) {
-                return;
-            }
-            pic.disc(px, py, 0.6 * sc, [120.0, 112.0, 102.0], 0.75);
-        });
+        if !self.opts.live {
+            self.talus(face, &mut |s, x, y, r| self.painted(pic, s, x, y, r));
+        }
         tk.at("  talus");
         // the top line
-        for py in 2..pn.saturating_sub(2) {
-            for px in 2..pn - 2 {
+        let [x0, y0, x1, y1] = inside(2);
+        for py in y0..y1 {
+            for px in x0..x1 {
                 let q = py * pn + px;
                 if face[q] == 0 {
                     continue;
@@ -1336,7 +1610,7 @@ impl D<'_> {
                     continue;
                 }
                 let (x, y) = (px as f64, py as f64);
-                let (gx, gy) = grad(x, y);
+                let (gx, gy) = self.fall(x, y);
                 let sl0 = js::hypot(gx, gy);
                 let sl = if sl0 != 0.0 { sl0 } else { 1.0 };
                 if in_face(x + gx / sl * 1.2, y + gy / sl * 1.2) {
@@ -1406,16 +1680,17 @@ impl D<'_> {
                     capsule(&mut cov_r, x1, y1, x2, y2, 0.35 * sc, 0.35 * sc);
                 }
             }
-            for q in 0..pn * pn {
-                if cov_r[q] == 0.0 || self.is_water(self.k[q] as usize) {
+            for q in self.wanted() {
+                if cov_r[q] == 0.0 || self.is_water(self.cell_of(q)) {
                     continue;
                 }
-                let ink = self.bad_pal(self.lo(self.k[q] as usize))[3];
+                let ink = self.bad_pal(self.lo(self.cell_of(q)))[3];
                 let o = q * 3;
                 for t in 0..3 {
                     let v = f64::from(pic.rgb[o + t]);
                     pic.rgb[o + t] = js::u8of(v + (ink[t] - v) * f64::from(cov_r[q]) * 0.75);
                 }
+                pic.hide(q, f64::from(cov_r[q]) * 0.75);
             }
         }
         // the routed streams, rounded and wandering a few metres
@@ -1485,11 +1760,7 @@ impl D<'_> {
             vec![0f32; pn * pn],
             vec![0f32; pn * pn],
         );
-        for rv0 in &cv.rivers {
-            if rv0.is_empty() {
-                continue;
-            }
-            let rv = smooth_line(rv0);
+        for rv in self.river_lines(smooth_line) {
             let mut run = 0.0;
             for s in 1..rv.len() {
                 let [ax, ay, aw, dry] = rv[s - 1];
@@ -1560,11 +1831,9 @@ impl D<'_> {
             }
         }
         let paint = |pic: &mut Pic, cov: &[f32], col: Rgb, in_lakes: bool| {
-            for q in 0..pn * pn {
+            for q in self.wanted() {
                 if cov[q] == 0.0
-                    || (!in_lakes
-                        && self.is_water(self.k[q] as usize)
-                        && f64::from(self.sd[q]) > 1.5)
+                    || (!in_lakes && self.is_water(self.cell_of(q)) && f64::from(self.sd[q]) > 1.5)
                 {
                     continue;
                 }
@@ -1573,11 +1842,19 @@ impl D<'_> {
                     let v = f64::from(pic.rgb[o + t]);
                     pic.rgb[o + t] = js::u8of(v + (col[t] - v) * f64::from(cov[q]));
                 }
+                pic.hide(q, f64::from(cov[q]));
             }
         };
-        paint(pic, &cov_p, c::WATER_LINE, false);
-        paint(pic, &cov_f, c::WATER, true);
-        paint(pic, &cov_s, dryc, false);
+        // (a dry bed never lies over a river it runs into or beside: user, 26 Dec)
+        if self.opts.js {
+            paint(pic, &cov_p, c::WATER_LINE, false);
+            paint(pic, &cov_f, c::WATER, true);
+            paint(pic, &cov_s, dryc, false);
+        } else {
+            paint(pic, &cov_s, dryc, false);
+            paint(pic, &cov_p, c::WATER_LINE, false);
+            paint(pic, &cov_f, c::WATER, true);
+        }
         // dolines
         if let Some(dol) = &cv.dol {
             let (dc, swc, swd): (Rgb, Rgb, Rgb) = (

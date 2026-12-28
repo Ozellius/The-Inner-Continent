@@ -1,0 +1,38 @@
+[
+ {
+  "id": "sand",
+  "name": "sand or fine gravel",
+  "factor": 1,
+  "grounds": "sand; beach; ash; salt; pavement"
+ },
+ {
+  "id": "grass",
+  "name": "grassy banks",
+  "factor": 1.05,
+  "grounds": "soil"
+ },
+ {
+  "id": "mud",
+  "name": "mud",
+  "factor": 1.2,
+  "grounds": "marsh; bog; mud; clayflat; polygons; badlands; crust"
+ },
+ {
+  "id": "cobbles",
+  "name": "cobbles",
+  "factor": 1.3,
+  "grounds": "gravel; fan; moraine; snow; water"
+ },
+ {
+  "id": "boulders",
+  "name": "boulders",
+  "factor": 1.5,
+  "grounds": "boulders; scree; lava; ice; icefall"
+ },
+ {
+  "id": "rock",
+  "name": "bedrock slabs",
+  "factor": 1.6,
+  "grounds": "rock; lapiaz"
+ }
+]

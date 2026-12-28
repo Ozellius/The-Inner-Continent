@@ -287,16 +287,25 @@ pub fn rapids(l: &Land, r: &super::rules::Rapid) -> Vec<Rapid> {
             .collect();
         cut.extend(runs(&|x| x == 4));
         cut.into_iter()
-            .map(|(a, b)| Rapid {
-                head: (pts[a].x, pts[a].y),
-                pts: pts[a..=b].iter().map(|q| (q.x, q.y)).collect(),
-                foot: (pts[b].x, pts[b].y),
-                length_m: (d[b] - d[a]) * 1000.0,
-                drop_m: (pts[a].z - pts[b].z) * 1000.0,
-                grade: *g[a..=b].iter().filter(|&&x| x >= 2).max().unwrap_or(&2),
-                width: pts[a].w,
-                flow: pts[a..=b].iter().map(|p| p.f).fold(f64::MAX, f64::min),
-                line: li,
+            .map(|(a, b)| {
+                // (a steep pitch met at a single point of the line runs from the point before it
+                // to the point after: a place always has a length and a drop)
+                let (h, f) = if a == b {
+                    (a.saturating_sub(1), (b + 1).min(pts.len() - 1))
+                } else {
+                    (a, b)
+                };
+                Rapid {
+                    head: (pts[h].x, pts[h].y),
+                    pts: pts[h..=f].iter().map(|q| (q.x, q.y)).collect(),
+                    foot: (pts[f].x, pts[f].y),
+                    length_m: (d[f] - d[h]) * 1000.0,
+                    drop_m: (pts[h].z - pts[f].z) * 1000.0,
+                    grade: *g[a..=b].iter().filter(|&&x| x >= 2).max().unwrap_or(&2),
+                    width: pts[a].w,
+                    flow: pts[a..=b].iter().map(|p| p.f).fold(f64::MAX, f64::min),
+                    line: li,
+                }
             })
             .collect::<Vec<Rapid>>()
     });
@@ -331,6 +340,31 @@ mod tests {
         assert_eq!(g(0.05, 2.0), 0);
         // a torrent, not a rapid
         assert_eq!(g(0.3, 8.0), 0);
+    }
+
+    /// A steep pitch met at one point of the river still has a length and a drop.
+    #[test]
+    fn a_short_portage_has_a_length() {
+        let r = crate::sites::rules::load().unwrap().rapid;
+        // points 60 m apart, more than half the window: a step of 5 m at one of them
+        let mut l = Land::test(100, |_, _| 0.5);
+        let z = |i: usize| if i < 5 { 1.0 } else { 0.996 };
+        l.lines = vec![
+            (0..10)
+                .map(|i| RPoint {
+                    x: 0.1 + i as f64 * 0.04,
+                    y: 0.5,
+                    z: z(i),
+                    w: 12.0,
+                    f: 2.0,
+                })
+                .collect(),
+        ];
+        let v = rapids(&l, &r);
+        assert!(v.iter().any(|q| q.grade == 4), "no portage");
+        for q in &v {
+            assert!(q.length_m > 0.0 && q.drop_m > 0.0 && q.pts.len() > 1);
+        }
     }
 }
 

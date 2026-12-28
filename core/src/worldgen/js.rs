@@ -42,6 +42,20 @@ pub fn to_u32(x: f64) -> u32 {
     (whole.rem_euclid(4_294_967_296.0)) as u32
 }
 
+/// The whole part, rounded down. The plain x86-64 instructions have none for it, and the call
+/// to the system's took as long as the noise around it.
+#[inline]
+pub fn floor(x: f64) -> f64 {
+    let i = x as i64 as f64;
+    if x.abs() >= 1e15 || x.is_nan() {
+        x.floor()
+    } else if i > x {
+        i - 1.0
+    } else {
+        i
+    }
+}
+
 /// JavaScript's `Math.round`: halves round up (towards +infinity), `-2.5` becomes `-2`.
 pub fn round(x: f64) -> f64 {
     let r = x.floor();
@@ -65,6 +79,14 @@ pub fn hypot(x: f64, y: f64) -> f64 {
         sum = preliminary;
     }
     libm::sqrt(sum) * max
+}
+
+/// Whether a step (x, y) is surely longer than `d`: spares most of the exact lengths where only
+/// the shortest, or those under a limit, count.
+#[inline]
+pub fn farther((x, y): (f64, f64), d: f64) -> bool {
+    // (the margin is far above the rounding of either side)
+    x * x + y * y > d * d * (1.0 + 1e-9)
 }
 
 /// The Atlas's `smoothc(a, b, x)`: 0 before `a`, 1 after `b`, a smooth S-curve between.
@@ -162,6 +184,56 @@ impl AtlasHeap {
     }
 }
 
+/// `AtlasHeap` for `f32` values and cells below 2^32, half its size: it pops in the same
+/// order, equal values included.
+#[derive(Default)]
+pub struct CellHeap(Vec<(f32, u32)>);
+
+impl CellHeap {
+    pub fn push(&mut self, k: usize, v: f32) {
+        let mut c = self.0.len();
+        self.0.push((v, k as u32));
+        while c > 0 {
+            let p = (c - 1) >> 1;
+            let up = self.0[p];
+            if up.0 <= v {
+                break;
+            }
+            self.0[c] = up;
+            c = p;
+        }
+        self.0[c] = (v, k as u32);
+    }
+
+    pub fn pop(&mut self) -> Option<(usize, f32)> {
+        let last = self.0.pop()?;
+        let heap = &mut self.0[..];
+        let Some(&(v, k)) = heap.first() else {
+            return Some((last.1 as usize, last.0));
+        };
+        let mut c = 0;
+        loop {
+            // (the smaller of the two under it, the first if they are equal)
+            let mut m = 2 * c + 1;
+            let Some(&(mut least)) = heap.get(m) else {
+                break;
+            };
+            if let Some(&right) = heap.get(m + 1)
+                && right.0 < least.0
+            {
+                (m, least) = (m + 1, right);
+            }
+            if least.0 >= last.0 {
+                break;
+            }
+            heap[c] = least;
+            c = m;
+        }
+        heap[c] = last;
+        Some((k as usize, v))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,5 +278,56 @@ mod tests {
         }
         let order: Vec<f64> = (0..4).map(|_| h.pop().1).collect();
         assert_eq!(order, vec![1.0, 1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn the_light_heap_pops_as_the_atlas_heap() {
+        let mut s = Stream::new(17.0);
+        let (mut a, mut b) = (AtlasHeap::default(), CellHeap::default());
+        for k in 0..20000 {
+            // (few different values: many are equal)
+            let v = (s.next() * 60.0).floor() as f32 / 7.0;
+            a.push(k, f64::from(v));
+            b.push(k, v);
+            if s.next() < 0.45 {
+                let (k, v) = a.pop();
+                assert_eq!(b.pop(), Some((k, v as f32)));
+            }
+        }
+        while !a.is_empty() {
+            let (k, v) = a.pop();
+            assert_eq!(b.pop(), Some((k, v as f32)));
+        }
+        assert_eq!(b.pop(), None);
+    }
+
+    #[test]
+    fn quick_floor_and_length() {
+        let mut s = Stream::new(19.0);
+        let odd = [
+            0.0,
+            -0.0,
+            0.5,
+            -0.5,
+            1.0,
+            -1.0,
+            1e14 + 0.5,
+            -1e14 - 0.5,
+            9e15,
+            -3e18,
+            1e300,
+        ];
+        for v in odd.into_iter().chain([f64::INFINITY, f64::NEG_INFINITY]) {
+            assert_eq!(floor(v), v.floor(), "{v}");
+        }
+        assert!(floor(f64::NAN).is_nan());
+        for _ in 0..20000 {
+            let v = (s.next() - 0.5) * pow(10.0, 12.0 * s.next());
+            assert_eq!(floor(v), v.floor(), "{v}");
+            // (never said of a step that is not longer)
+            let (x, y, d) = (s.next(), s.next(), 1.5 * s.next());
+            assert!(!farther((x, y), d) || hypot(x, y) > d);
+            assert!(!farther((x, y), hypot(x, y)));
+        }
     }
 }

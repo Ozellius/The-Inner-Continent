@@ -49,8 +49,7 @@ const SETTINGS: [string, string][] = [
 const provCap = (km: number) => (km <= 100 ? 2 : Math.min(6, Math.max(1, Math.floor(0.4 + km / 250)) + 2));
 /** The provinces of field A: "auto" leaves their number and settings to the seed. */
 const provList = (a: string) => (a === "auto" ? [] : a.split("+").map((p) => (p === "auto" ? "random" : p)));
-/** The largest world the sandbox makes until the bake works region by region: a 100 km bake peaks at 7.3 GB of memory, growing with the area (16 GB on this PC). */
-/** The largest world this computer can make: the bake needs about 0.65 MB a km² (6.1 GB at
+/** The largest world this computer can make: the bake needs about 0.65 MB a km² (6.5 GB at
  * 100 km), kept within 80% of the memory; 130 km until the memory is known. The engine has
  * no other size limit up to the game's 1,000 km (user, 21 Dec: only memory may limit). */
 let MAX_KM = 130;
@@ -321,9 +320,9 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
   };
 
   const root = el("div", "gen");
-  const left = el("section", "gen-form");
-  const mid = el("section", "gen-preview");
-  const right = el("section", "gen-queue");
+  const left = el("section", "well gen-form");
+  const mid = el("section", "well gen-preview");
+  const right = el("section", "well gen-queue");
   root.append(left, mid, right);
   box.append(root);
 
@@ -433,7 +432,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       pvSummary.textContent = fn && mode !== "custom" ? summary(fn) : "";
       pvCode.replaceChildren(el("code", undefined, p.code ?? code), copyBtn(p.code ?? code));
       const km = p.km ?? 100;
-      est.textContent = `About ${minutes(20 + 0.06 * km * km)}, ${Math.round(0.09 * km * km)} MB. Runs in the background.`;
+      est.textContent = `About ${minutes(20 + 0.018 * km * km)}, ${Math.round(0.09 * km * km)} MB. Runs in the background.`;
       genBtn.disabled = km > MAX_KM;
       if (km > MAX_KM) genMsg.textContent = `Over ${MAX_KM} km: needs more memory than this computer has.`;
     }, delay);
@@ -636,8 +635,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
     const Q = 110; // half the square
     const RW = 166; // the wind ring
     const s = svg("svg", { viewBox: `0 0 ${V} ${V}`, width: 470, height: 470, "aria-label": "Sea sides and winds" });
-    s.append(svg("circle", { cx: C, cy: C, r: RW, fill: "none", stroke: "#b8ad8c", "stroke-dasharray": "3 4" }));
-    s.append(svg("rect", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, fill: "#e6dfca", stroke: "#8a8578" }));
+    s.append(svg("circle", { cx: C, cy: C, r: RW, fill: "none", stroke: "var(--dim)", "stroke-dasharray": "3 4" }));
+    s.append(svg("rect", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, fill: "var(--raised)", stroke: "var(--dim)" }));
     widgetImg = svg("image", { x: C - Q, y: C - Q, width: 2 * Q, height: 2 * Q, preserveAspectRatio: "none", style: "image-rendering: pixelated" });
     if (current?.image) widgetImg.setAttribute("href", current.image);
     s.append(widgetImg);
@@ -658,7 +657,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         y,
         width: w,
         height: h,
-        fill: on ? "#5a8cbe" : blocked ? "#e2dccb" : "#c9bc93",
+        fill: on ? "#5a8cbe" : "#c9bc93",
         class: `sea-edge${blocked ? " blocked" : ""}`,
         tabindex: form.rnd.sea || blocked ? -1 : 0,
         role: "checkbox",
@@ -690,6 +689,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
       });
       s.append(r);
       const lab = svg("text", { x: x + w / 2, y: y + h / 2 + 3.5, "text-anchor": "middle", class: "sea-lab" });
+      // along the side it names
+      if (h > w) lab.setAttribute("transform", `rotate(-90 ${x + w / 2} ${y + h / 2})`);
       lab.textContent = on ? "sea" : "land";
       s.append(lab);
     }
@@ -722,8 +723,8 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         cy: y,
         r: i % 4 === 0 ? 7 : 5.5,
         class: "wind-dot",
-        fill: used >= 0 ? WIND_COLOURS[used] : "#fff",
-        stroke: "#6d6455",
+        fill: used >= 0 ? WIND_COLOURS[used] : "var(--raised)",
+        stroke: "var(--text)",
         tabindex: locked ? -1 : 0,
       });
       const t = svg("title");

@@ -19,10 +19,11 @@
 //! Steps 4 and 5 need whole catchments: the whole world as one sheet is exact (`bake`); a
 //! window with a margin of a few km is a preview (catchments crossing its edge are cut).
 
-use std::collections::{BinaryHeap, VecDeque};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
+use super::flow::{EPS, NB};
+pub(super) use super::flow::{area, route};
 use super::global::{Global, channel_width, dry_k, runoff_m};
 use super::js::{hypot, smoothc};
 use super::landforms::Landforms;
@@ -43,8 +44,6 @@ const CREEP: usize = 2;
 /// Erosion blocks: core side and overlap on each side, cells (5 km and 1 km).
 pub const BLOCK: usize = 250;
 pub const OVER: usize = 50;
-/// Priority-flood rise across flats, km (the Atlas's 1 mm).
-const EPS: f64 = 1e-6;
 /// A hollow deeper than this keeps its pit during erosion (Atlas `keepPits`: 1 cm), km.
 const KEEP_PIT: f64 = 1e-5;
 /// Stream heads: discharge (area km² × runoff) from this (Atlas tile sheets).
@@ -118,16 +117,6 @@ const GUIDE_SIDE: f64 = 0.005;
 /// How much lower the ground 40 to 100 m to both sides makes a rib, km.
 const RIB_SIDE: f64 = 0.003;
 
-const NB: [(i64, i64); 8] = [
-    (-1, -1),
-    (0, -1),
-    (1, -1),
-    (-1, 0),
-    (1, 0),
-    (-1, 1),
-    (0, 1),
-    (1, 1),
-];
 const NONE: u32 = u32::MAX;
 
 /// A block of finished cells and the streams routed on them.
@@ -208,8 +197,17 @@ pub(super) fn par_fill<T: Send + Default, F: Fn(usize) -> T + Sync>(n: usize, f:
 
 /// `f(k, &mut v[k])` for every cell of `v`, on all cores: each cell changed on its own.
 pub(super) fn par_each<T: Send, F: Fn(usize, &mut T) + Sync>(v: &mut [T], f: F) {
+    par_chunks(v, CHUNK, |c, part| {
+        for (i, o) in part.iter_mut().enumerate() {
+            f(c * CHUNK + i, o);
+        }
+    });
+}
+
+/// `f(c, part)` for every part of `size` cells of `v` (the c-th), on all cores.
+pub(super) fn par_chunks<T: Send, F: Fn(usize, &mut [T]) + Sync>(v: &mut [T], size: usize, f: F) {
     let f = &f;
-    let work = Mutex::new(v.chunks_mut(CHUNK).enumerate());
+    let work = Mutex::new(v.chunks_mut(size).enumerate());
     let work = &work;
     std::thread::scope(|s| {
         let hs: Vec<_> = (0..threads())
@@ -218,9 +216,7 @@ pub(super) fn par_each<T: Send, F: Fn(usize, &mut T) + Sync>(v: &mut [T], f: F) 
                     loop {
                         let next = work.lock().expect("the list of chunks").next();
                         let Some((c, part)) = next else { break };
-                        for (i, o) in part.iter_mut().enumerate() {
-                            f(c * CHUNK + i, o);
-                        }
+                        f(c, part);
                     }
                 })
             })
@@ -281,139 +277,6 @@ struct Place {
 fn rho8(pl: Place, nx: usize, k: usize, q: usize) -> f64 {
     let (wx, wy) = ((pl.cx0 + k % nx) as f64, (pl.cy0 + k / nx) as f64);
     0.4 + 1.2 * h2(wx * 8.0 + q as f64, wy, pl.sd + 1600.0)
-}
-
-/// A height as an integer with the same order (for a fast heap).
-fn okey(v: f64) -> u64 {
-    let b = v.to_bits();
-    if b >> 63 == 1 { !b } else { b | (1 << 63) }
-}
-
-/// A grid for routing: priority-flood filled heights, receivers, an order in which every cell
-/// comes after its receiver.
-pub(super) struct Route {
-    pub(super) h: Vec<f64>,
-    pub(super) r: Vec<u32>,
-    pub(super) ord: Vec<u32>,
-}
-
-/// Atlas `route`: priority flood from the outlets (flats rise by `EPS`; cells raised in a
-/// hollow go through a plain queue, Barnes' Priority-Flood+ε, which spares the heap), descent
-/// over the 8 neighbours on the filled heights weighed by `wt(k, q)`, else the flood's parent.
-pub(super) fn route(
-    f: &[f64],
-    out: &[u8],
-    nx: usize,
-    ny: usize,
-    wt: &(dyn Fn(usize, usize) -> f64 + Sync),
-) -> Route {
-    let n = nx * ny;
-    let mut h = f.to_vec();
-    let mut par = vec![NONE; n];
-    let mut seen = vec![false; n];
-    let mut heap: BinaryHeap<std::cmp::Reverse<(u64, u32)>> = BinaryHeap::new();
-    let mut pit: VecDeque<u32> = VecDeque::new();
-    for k in 0..n {
-        if out[k] != 0 {
-            seen[k] = true;
-            heap.push(std::cmp::Reverse((okey(h[k]), k as u32)));
-        }
-    }
-    loop {
-        let c = if let Some(c) = pit.pop_front() {
-            c as usize
-        } else if let Some(std::cmp::Reverse((_, c))) = heap.pop() {
-            c as usize
-        } else {
-            break;
-        };
-        let (ci, cj) = ((c % nx) as i64, (c / nx) as i64);
-        for (di, dj) in NB {
-            let (i, j) = (ci + di, cj + dj);
-            if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
-                continue;
-            }
-            let kk = j as usize * nx + i as usize;
-            if seen[kk] {
-                continue;
-            }
-            seen[kk] = true;
-            par[kk] = c as u32;
-            if h[kk] <= h[c] {
-                h[kk] = h[c] + EPS;
-                pit.push_back(kk as u32);
-            } else {
-                heap.push(std::cmp::Reverse((okey(h[kk]), kk as u32)));
-            }
-        }
-    }
-    // each cell's receiver: the steepest weighted drop (on all cores: a cell reads only the
-    // filled heights)
-    let (h_ref, par_ref) = (&h, &par);
-    let r: Vec<u32> = par_cells(nx, ny, |ki, kj| {
-        let k = kj * nx + ki;
-        if out[k] != 0 || par_ref[k] == NONE {
-            return k as u32;
-        }
-        let (ki, kj) = (ki as i64, kj as i64);
-        let (mut best, mut bs) = (NONE, 0.0);
-        for (q, (di, dj)) in NB.into_iter().enumerate() {
-            let (i, j) = (ki + di, kj + dj);
-            if i < 0 || j < 0 || i >= nx as i64 || j >= ny as i64 {
-                continue;
-            }
-            let k2 = j as usize * nx + i as usize;
-            let drop = h_ref[k] - h_ref[k2];
-            if drop <= 0.0 {
-                continue;
-            }
-            let s = wt(k, q) * drop / if di != 0 && dj != 0 { 1.414 } else { 1.0 };
-            if s > bs {
-                bs = s;
-                best = k2 as u32;
-            }
-        }
-        if best != NONE { best } else { par_ref[k] }
-    });
-    // the order: from the roots up through the donors (every cell after its receiver)
-    let mut cnt = vec![0u32; n + 1];
-    for k in 0..n {
-        if r[k] as usize != k {
-            cnt[r[k] as usize + 1] += 1;
-        }
-    }
-    for k in 0..n {
-        cnt[k + 1] += cnt[k];
-    }
-    let mut don = vec![0u32; cnt[n] as usize];
-    let mut fill = cnt.clone();
-    for (k, &d) in r.iter().enumerate() {
-        let d = d as usize;
-        if d != k {
-            don[fill[d] as usize] = k as u32;
-            fill[d] += 1;
-        }
-    }
-    let mut ord: Vec<u32> = (0..n as u32).filter(|&k| r[k as usize] == k).collect();
-    let mut i = 0;
-    while i < ord.len() {
-        let c = ord[i] as usize;
-        ord.extend_from_slice(&don[cnt[c] as usize..cnt[c + 1] as usize]);
-        i += 1;
-    }
-    Route { h, r, ord }
-}
-
-/// Drainage area in cells, from the routing.
-pub(super) fn area(rt: &Route) -> Vec<f32> {
-    let mut a = vec![1.0f32; rt.r.len()];
-    for &k in rt.ord.iter().rev() {
-        let d = rt.r[k as usize] as usize;
-        if d != k as usize {
-            a[d] += a[k as usize];
-        }
-    }
-    a
 }
 
 fn dist(k: usize, d: usize, nx: usize) -> f64 {
@@ -501,31 +364,20 @@ fn column_mean(v: &[f64], nx: usize, ny: usize, r: usize, k: usize) -> f64 {
     (a..=b).map(|q| v[q * nx + i]).sum::<f64>() / (b - a + 1) as f64
 }
 
-/// One erosion block: the eroded heights of world cells [x0, x0 + w) × [y0, y0 + h).
-#[allow(clippy::too_many_arguments)]
-fn erode_block(
-    g: &Global,
-    net: &Network,
-    lf: &Landforms,
-    sd: f64,
-    x0: usize,
-    y0: usize,
-    w: usize,
-    h: usize,
-) -> Vec<f32> {
-    let n = w * h;
-    let mut f = vec![0.0; n];
-    let mut out = vec![0u8; n];
-    let (mut ek, mut dk) = (vec![0.0; n], vec![0.0; n]);
-    let mut e0 = vec![0.0; n];
-    for k in 0..n {
-        let (i, j) = (k % w, k / w);
-        let c = tile::cell_stage(g, net, lf, x0 + i, y0 + j, sd, Stage::Pre);
-        f[k] = f64::from(c.e);
-        e0[k] = f[k];
-        if c.water != DRY || i == 0 || j == 0 || i == w - 1 || j == h - 1 {
-            out[k] = 1;
-        }
+/// What a cell brings to the erosion: its height, km, whether it is water, how fast its rock is
+/// cut and its slopes creep.
+struct Before {
+    e: f32,
+    water: bool,
+    ek: f64,
+    dk: f64,
+}
+
+/// The ground before erosion of world tile (ti, tj), 1 km a side.
+fn before(g: &Global, net: &Network, lf: &Landforms, sd: f64, ti: usize, tj: usize) -> Vec<Before> {
+    let cell = |k: usize| {
+        let (cx, cy) = (ti * CELLS + k % CELLS, tj * CELLS + k / CELLS);
+        let c = tile::cell_stage(g, net, lf, cx, cy, sd, Stage::Pre);
         let e = match c.rock {
             v2::SOFT => 1.6,
             v2::LIMESTONE => 0.35,
@@ -534,8 +386,8 @@ fn erode_block(
         };
         // no erosion under today's ice (the glacier keeps its own bed), fading over 200 m
         let (wx, wy) = (
-            (x0 + i) as f64 * CELL_KM + CELL_KM / 2.0,
-            (y0 + j) as f64 * CELL_KM + CELL_KM / 2.0,
+            cx as f64 * CELL_KM + CELL_KM / 2.0,
+            cy as f64 * CELL_KM + CELL_KM / 2.0,
         );
         let free = smoothc(0.0, 0.2, lf.cold.ice_dist(g, wx, wy));
         // (the walls and heads of glacial valleys are young: ice-smoothed rock, few gullies; user,
@@ -553,10 +405,48 @@ fn erode_block(
             .clamp(0.0, 1.0),
             _ => 0.0,
         };
-        ek[k] = e * free * (1.0 - 0.75 * young);
-        // in mesa country hillslopes wear slowly (Atlas: caps last, buttes stand alone);
-        // explicit diffusion is stable under 0.25
-        dk[k] = (D * (1.0 - 0.6 * f64::from(c.mk)) * e).min(0.24) * free;
+        Before {
+            e: c.e,
+            water: c.water != DRY,
+            ek: e * free * (1.0 - 0.75 * young),
+            // in mesa country hillslopes wear slowly (Atlas: caps last, buttes stand alone);
+            // explicit diffusion is stable under 0.25
+            dk: (D * (1.0 - 0.6 * f64::from(c.mk)) * e).min(0.24) * free,
+        }
+    };
+    (0..CELLS * CELLS).map(cell).collect()
+}
+
+/// A tile's ground before erosion, worked out by the first block that needs it and dropped after
+/// the last (neighbouring blocks overlap: most tiles serve two to four).
+#[derive(Default)]
+struct Shared {
+    ground: Mutex<Option<Arc<Vec<Before>>>>,
+    left: AtomicUsize,
+}
+
+/// One erosion block: the eroded heights of world cells [x0, x0 + w) × [y0, y0 + h).
+/// (`tiles`: its ground before erosion, km by km, row after row.)
+fn erode_block(
+    tiles: &[Arc<Vec<Before>>],
+    sd: f64,
+    (x0, y0): (usize, usize),
+    (w, h): (usize, usize),
+) -> Vec<f32> {
+    let n = w * h;
+    let mut f = vec![0.0; n];
+    let mut out = vec![0u8; n];
+    let (mut ek, mut dk) = (vec![0.0; n], vec![0.0; n]);
+    let mut e0 = vec![0.0; n];
+    for k in 0..n {
+        let (i, j) = (k % w, k / w);
+        let b = &tiles[(j / CELLS) * w.div_ceil(CELLS) + i / CELLS][j % CELLS * CELLS + i % CELLS];
+        f[k] = f64::from(b.e);
+        e0[k] = f[k];
+        if b.water || i == 0 || j == 0 || i == w - 1 || j == h - 1 {
+            out[k] = 1;
+        }
+        (ek[k], dk[k]) = (b.ek, b.dk);
     }
     let pl = Place {
         cx0: x0,
@@ -652,6 +542,34 @@ pub fn eroded(
     // them as the threads finish gave different last bits from one run to the next (17 Dec)
     let done: Mutex<(Vec<Option<Vec<f32>>>, usize)> = Mutex::new((vec![None; blocks.len()], 0));
     let next = AtomicUsize::new(0);
+    // the tiles under each block, row after row (blocks and their overlaps are whole tiles)
+    const _: () = assert!(BLOCK.is_multiple_of(CELLS) && OVER.is_multiple_of(CELLS));
+    let under = |&(bx, by): &(usize, usize)| -> Vec<usize> {
+        let ((x0, x1), (y0, y1)) = (span(bx), span(by));
+        let (tx, ty) = (x0 / CELLS..x1 / CELLS, y0 / CELLS..y1 / CELLS);
+        ty.flat_map(|tj| tx.clone().map(move |ti| tj * net.nt + ti))
+            .collect()
+    };
+    let shared: Vec<Shared> = (0..net.nt * net.nt).map(|_| Shared::default()).collect();
+    for t in blocks.iter().flat_map(under) {
+        shared[t].left.fetch_add(1, Ordering::Relaxed);
+    }
+    let ground = |ids: &[usize]| -> Vec<Arc<Vec<Before>>> {
+        let mut got: Vec<Option<Arc<Vec<Before>>>> = vec![None; ids.len()];
+        // (first those no other block is working out)
+        for wait in [false, true] {
+            for (&t, got) in ids.iter().zip(&mut got).filter(|(_, got)| got.is_none()) {
+                let mut slot = match shared[t].ground.try_lock() {
+                    Ok(slot) => slot,
+                    Err(_) if !wait => continue,
+                    Err(_) => shared[t].ground.lock().expect("a tile's ground"),
+                };
+                let work = || Arc::new(before(g, net, lf, sd, t % net.nt, t / net.nt));
+                *got = Some(slot.get_or_insert_with(work).clone());
+            }
+        }
+        got.into_iter().flatten().collect()
+    };
     let t0 = std::time::Instant::now();
     std::thread::scope(|s| {
         for _ in 0..threads().min(blocks.len()) {
@@ -663,7 +581,13 @@ pub fn eroded(
                     }
                     let (bx, by) = blocks[i];
                     let ((x0, x1), (y0, y1)) = (span(bx), span(by));
-                    let e = erode_block(g, net, lf, sd, x0, y0, x1 - x0, y1 - y0);
+                    let ids = under(&blocks[i]);
+                    let e = erode_block(&ground(&ids), sd, (x0, y0), (x1 - x0, y1 - y0));
+                    for t in ids {
+                        if shared[t].left.fetch_sub(1, Ordering::AcqRel) == 1 {
+                            *shared[t].ground.lock().expect("a tile's ground") = None;
+                        }
+                    }
                     let mut d = done.lock().expect("erosion blocks");
                     d.0[i] = Some(e);
                     d.1 += 1;
@@ -779,7 +703,7 @@ pub fn build_from(
     drop(swamp);
     tick("multi-convex hills");
     // 3c3. short ravines in the edges of wet, soft plateaus (E13)
-    super::ravines::build(g, &mut cells, blk, sd, &wt);
+    super::ravines::build(g, &lf.cold, &mut cells, blk, sd, &wt);
     tick("ravined edges");
     // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
     let mut dol = super::karst::dolines(g, &mut cells, blk, sd, &wt);
@@ -877,7 +801,11 @@ pub fn build_from(
                 && cells[s].e > 1.5
                 && g.relief.get(gc).is_some_and(|&r| r > 0.4);
             let in_bad = grp.iter().any(|&k| bad.zone[k as usize]);
+            // (from v8 a hollow mostly under ice holds no open water either)
+            let iced = |k: usize| g.version >= 8 && cells[k].ice != 0;
+            let n_iced = grp.iter().filter(|&&k| iced(k as usize)).count();
             let pond = (dry_k(p) < 0.5 || cold)
+                && 2 * n_iced <= grp.len()
                 && n_deep >= POND_CELLS
                 && cells[s].ice == 0
                 && !karst
@@ -922,7 +850,10 @@ pub fn build_from(
                 });
             for &k in &grp {
                 let k = k as usize;
-                if pond && rt.h[k] - e0[k] > deep_min {
+                // (from v8 ice in a hollow stays ice: a frozen crater was flooded in blocks when
+                // the first cell of its hollow was bare, 27 Dec)
+                let iced = g.version >= 8 && cells[k].ice != 0;
+                if pond && !iced && rt.h[k] - e0[k] > deep_min {
                     cells[k].e = level as f32;
                     cells[k].water = POND;
                 } else if cells[k].water == DRY {
@@ -1399,25 +1330,30 @@ pub fn build_from(
             && cells[j as usize * nx + i as usize].water != DRY
     };
     let mut ps: Vec<(f64, f64)> = nodes.iter().map(|&k| pos(k as usize)).collect();
+    // the two nodes each node is drawn between, where it moves at all
+    let between: Vec<Option<(u32, u32)>> = nodes
+        .iter()
+        .map(|&k| {
+            let (u, d) = (up[k as usize], rr(k as usize));
+            let moves = u != NONE && d != k as usize && inn[d];
+            moves.then(|| (ix(u as usize) as u32, ix(d) as u32))
+        })
+        .collect();
     let pass = |p: &[(f64, f64)], held: bool| -> Vec<(f64, f64)> {
-        let mut o = p.to_vec();
-        for (ni, &k) in nodes.iter().enumerate() {
-            let k = k as usize;
-            let (u, d) = (up[k], rr(k));
-            if u == NONE || d == k || !inn[d] {
-                continue;
-            }
-            let (pu, pd) = (p[ix(u as usize)], p[ix(d)]);
+        par_fill(nodes.len(), |ni| {
+            let Some((u, d)) = between[ni] else {
+                return p[ni];
+            };
+            let (pu, pd) = (p[u as usize], p[d as usize]);
             let nq = (
                 (pu.0 + 2.0 * p[ni].0 + pd.0) / 4.0,
                 (pu.1 + 2.0 * p[ni].1 + pd.1) / 4.0,
             );
-            if (held && bil(nq.0, nq.1) > fin[k] + 0.0015) || wet(nq.0, nq.1) {
-                continue;
+            if (held && bil(nq.0, nq.1) > fin[nodes[ni] as usize] + 0.0015) || wet(nq.0, nq.1) {
+                return p[ni];
             }
-            o[ni] = nq;
-        }
-        o
+            nq
+        })
     };
     for _ in 0..16 {
         ps = pass(&ps, false);
@@ -2421,30 +2357,9 @@ fn dunes_off_steep(cells: &mut [CellOut], nx: usize, ny: usize) {
 /// Distance to the nearest seed (`d` 0 at seeds, large elsewhere), km, and the seed's value
 /// carried along (`v`): two chamfer sweeps over the 8 neighbours.
 pub(super) fn chamfer(d: &mut [f64], v: &mut [f64], nx: usize, ny: usize) {
-    let n = nx * ny;
-    let (s1, s2) = (CELL_KM, CELL_KM * std::f64::consts::SQRT_2);
-    for pass in 0..2 {
-        for t in 0..n {
-            let k = if pass == 0 { t } else { n - 1 - t };
-            let (i, j) = ((k % nx) as i64, (k / nx) as i64);
-            let nb: [(i64, i64, f64); 4] = if pass == 0 {
-                [(-1, 0, s1), (0, -1, s1), (-1, -1, s2), (1, -1, s2)]
-            } else {
-                [(1, 0, s1), (0, 1, s1), (1, 1, s2), (-1, 1, s2)]
-            };
-            for (di, dj, st) in nb {
-                let (ii, jj) = (i + di, j + dj);
-                if ii < 0 || jj < 0 || ii >= nx as i64 || jj >= ny as i64 {
-                    continue;
-                }
-                let q = jj as usize * nx + ii as usize;
-                if d[q] + st < d[k] {
-                    d[k] = d[q] + st;
-                    v[k] = v[q];
-                }
-            }
-        }
-    }
+    debug_assert_eq!(d.len(), nx * ny);
+    let step = (CELL_KM, CELL_KM * std::f64::consts::SQRT_2);
+    super::sweep::chamfer(d, v, nx, step, super::sweep::See::SidesFirst);
 }
 
 /// A routed stream's cell holds no dune, cliff or other ground mark.

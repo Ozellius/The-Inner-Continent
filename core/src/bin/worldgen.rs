@@ -779,6 +779,13 @@ fn main() -> ExitCode {
                     // simplified symbols, as on a 1:100,000 hiking map (--style=screen: the
                     // screen map's symbols)
                     paper: opt("style").as_deref() != Some("screen"),
+                    unlit: false,
+                    contours: true,
+                    masses: false,
+                    woods: false,
+                    cliffs: false,
+                    live: false,
+                    plants: false,
                 };
                 let (rgb, px) = mapdraw::draw(&mut cv, km as f64, &o, ssn.as_ref());
                 eprintln!("drawn {px} x {px} px: {:.1} s", t.elapsed().as_secs_f64());
@@ -877,6 +884,13 @@ fn main() -> ExitCode {
                     serial: false,
                     js: false,
                     paper: false,
+                    unlit: false,
+                    contours: true,
+                    masses: false,
+                    woods: false,
+                    cliffs: false,
+                    live: false,
+                    plants: false,
                 };
                 let (mut t_wait, mut t_draw, mut t_write, mut n_tiles, mut bytes) =
                     (0.0, 0.0, 0.0, 0usize, 0u64);
@@ -964,6 +978,119 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, code, dir] if cmd == "numbers" => {
+            // the altitude numbers of a kept paper map: <dir>/paper.json and its pictures give
+            // <dir>/paper_numbers.json, made once for this map and this version of
+            // core/src/numbers. BAKE=<bake folder>
+            let run = || -> Result<(), String> {
+                use game_core::{mapdraw, numbers, worldgen};
+                let dir = Path::new(dir);
+                let text = |p: &Path| {
+                    std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))
+                };
+                let json = |s: &str| {
+                    serde_json::from_str::<serde_json::Value>(s).map_err(|e| e.to_string())
+                };
+                let paper = json(&text(&dir.join("paper.json"))?)?;
+                let stamp = format!(
+                    "{} {} {}",
+                    numbers::STAMP,
+                    paper["stamp"].as_str().unwrap_or(""),
+                    paper["drawing"].as_str().unwrap_or("")
+                );
+                let out = dir.join("paper_numbers.json");
+                if text(&out)
+                    .and_then(|s| json(&s))
+                    .is_ok_and(|v| v["stamp"] == stamp)
+                {
+                    return Ok(());
+                }
+                let bake = std::env::var("BAKE").map_err(|_| "BAKE=<bake folder> is missing")?;
+                let bake = Path::new(&bake);
+                let n = paper["px"].as_u64().ok_or("paper.json: no px")? as usize;
+                let meta = json(&text(&bake.join("meta.json"))?)?;
+                if meta["code"] != *code || meta["nx"] != n || meta["ny"] != n {
+                    return Err("the bake is not the one of this paper map".into());
+                }
+                let raw = std::fs::read(bake.join("e.f32")).map_err(|e| format!("e.f32: {e}"))?;
+                let e: Vec<f32> = (raw.as_chunks::<4>().0.iter())
+                    .map(|c| f32::from_le_bytes(*c))
+                    .collect();
+                drop(raw);
+                if e.len() != n * n {
+                    return Err("e.f32 has another size".into());
+                }
+                let mut pics = Vec::new();
+                for s in paper["sheets"].as_array().ok_or("paper.json: no sheets")? {
+                    let f = dir.join(s["file"].as_str().unwrap_or(""));
+                    let b = std::fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+                    let (w, h, rgb) = mapdraw::read_webp(&b)?;
+                    let c = |k: &str| s[k].as_i64().unwrap_or(0);
+                    pics.push((c("x"), c("y"), w as i64, h as i64, rgb));
+                }
+                let pic = |x: i64, y: i64| {
+                    (pics.iter())
+                        .find(|p| x >= p.0 && y >= p.1 && x < p.0 + p.2 && y < p.1 + p.3)
+                        .map_or([255; 3], |p| {
+                            let q = (((y - p.1) * p.2 + x - p.0) * 3) as usize;
+                            [p.4[q], p.4[q + 1], p.4[q + 2]]
+                        })
+                };
+                let worldgen::cache::Terrain { sd, g, lf, .. } = worldgen::cache::terrain(code)?;
+                let all = numbers::place(
+                    &e,
+                    n,
+                    |x, y| {
+                        worldgen::tropical::fine_contours(&g, x, y, sd)
+                            || worldgen::cold::tundra(&lf.cold, &g, x, y).1
+                    },
+                    pic,
+                );
+                let r = |v: f64, k: f64| (v * k).round() / k;
+                let rows: Vec<serde_json::Value> = (all.iter())
+                    .map(|o| {
+                        let [a, b, c] = o.ground;
+                        serde_json::json!([
+                            r(o.x, 100.0),
+                            r(o.y, 100.0),
+                            r(o.turn, 10.0),
+                            o.alt,
+                            o.zoom,
+                            o.ink,
+                            format!("#{a:02x}{b:02x}{c:02x}")
+                        ])
+                    })
+                    .collect();
+                eprintln!("{} numbers", rows.len());
+                let v = serde_json::json!({ "stamp": stamp, "numbers": rows });
+                // (under another name first: a half-written file is never read)
+                let part = dir.join(format!("paper_numbers.{}.part", std::process::id()));
+                std::fs::write(&part, v.to_string())
+                    .and_then(|()| std::fs::rename(&part, &out))
+                    .map_err(|e| format!("{}: {e}", out.display()))
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("worldgen: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        // the generator's stamps: of its sources, and of the worlds it makes (`same_output.txt`)
+        [cmd] if cmd == "terrain-stamp" => {
+            println!(
+                "{} {}",
+                env!("TERRAIN_SOURCES"),
+                game_core::worldgen::cache::STAMP
+            );
+            ExitCode::SUCCESS
+        }
+        [cmd] if cmd == "draw-stamp" => {
+            // the version of the map drawing (the shell draws a kept paper map again when it changes)
+            println!("{}", game_core::mapdraw::STAMP);
+            ExitCode::SUCCESS
+        }
         [cmd, dir, out, rest @ ..] if cmd == "draw" => {
             // the 1 m/px map of a square written by `tiles` or `tiles-batch` (core/src/mapdraw):
             // --index=<land index json> --mpp=<m per px, 1> --day=<day, 196, or none> --labels
@@ -1009,6 +1136,13 @@ fn main() -> ExitCode {
                     serial: flag("serial"),
                     js: flag("exact"),
                     paper: flag("paper"),
+                    unlit: false,
+                    contours: true,
+                    masses: false,
+                    woods: false,
+                    cliffs: false,
+                    live: false,
+                    plants: false,
                 };
                 let (rgb, px) = match opt("tile") {
                     // tiles of `--tile` km, each drawn alone from its cells and `--margin` more
@@ -1183,6 +1317,90 @@ fn main() -> ExitCode {
                 }
             }
         }
+        [cmd, what, dir, rest @ ..] if cmd == "testmap" => {
+            // the sandbox's fixed test map (core/src/testmap.rs, data/sandbox/testmap)
+            use game_core::testmap;
+            let run = || -> Result<(), String> {
+                let num = |v: &str| v.parse::<f64>().map_err(|_| format!("not a number: {v}"));
+                let d = Path::new(dir);
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+                match (what.as_str(), rest) {
+                    // (with a state as JSON: its own hash, or why it is refused)
+                    ("hash", []) => println!("{}", testmap::hash(d, &testmap::state(d)?)?),
+                    ("hash", [st]) => {
+                        let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
+                        println!("{}", testmap::hash(d, &st)?);
+                    }
+                    ("year", [out]) => testmap::year(&root, d, Path::new(out))?,
+                    ("day", [st, year]) => {
+                        let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
+                        println!("{}", testmap::day(&root, d, &st, Path::new(year))?);
+                    }
+                    ("see", [st, out]) => {
+                        let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
+                        testmap::see(&root, d, &st, Path::new(out))?;
+                    }
+                    ("way", [ask, known, year]) => {
+                        println!(
+                            "{}",
+                            testmap::way(&root, d, Path::new(ask), known, Path::new(year))?
+                        );
+                    }
+                    ("trip", [file, year]) => {
+                        let t = testmap::trip(&root, d, Path::new(file), Path::new(year))?;
+                        println!("{t}");
+                    }
+                    ("again", [ask, known, year]) => {
+                        let (ask, year) = (Path::new(ask), Path::new(year));
+                        println!("{}", testmap::again(&root, d, ask, known, year)?);
+                    }
+                    // a scenario replayed for the sandbox; all of them for the checks
+                    ("scenario", [id, year]) => println!(
+                        "{}",
+                        game_core::scenario::one(&root, d, Path::new(year), id)?
+                    ),
+                    ("scenarios", []) => game_core::scenario::all(&root, d)?,
+                    ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
+                    // a square of a world opened live: its cells (from the bake named by BAKE,
+                    // or by the detail pass), its places and its start
+                    ("square", [code, index, x, y]) => {
+                        let km = world::WorldSettings::parse(code)?.size_km;
+                        let at = (num(x)?, num(y)?);
+                        let (x0, y0) = testmap::square_at(km, at.0, at.1)?;
+                        let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
+                            game_core::worldgen::cache::terrain(code)?;
+                        let n = testmap::SQUARE_KM;
+                        game_core::mapdraw::cells::write_tiles(
+                            &g, &net, &lf, x0, y0, n, sd, d, code,
+                        )
+                        .map_err(|e| e.to_string())?;
+                        let start = root.join("data/sandbox/testmap");
+                        let st = testmap::square(d, code, km, Path::new(index), &start, at)?;
+                        println!("{}", testmap::hash(d, &st)?);
+                    }
+                    ("draw", [out]) => {
+                        testmap::draw(&root, d, Path::new(out), None)?;
+                    }
+                    ("draw", [out, x, y]) => {
+                        let first = Some((num(x)?, num(y)?));
+                        testmap::draw(&root, d, Path::new(out), first)?;
+                    }
+                    _ => {
+                        return Err(
+                            "testmap hash|cell|square|draw|year|day|see|way|trip|again|scenario|scenarios: see the usage".into(),
+                        );
+                    }
+                }
+                Ok(())
+            };
+            match game_core::worldgen::guarded(run) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         [cmd, code, bake, x, y] if cmd == "probe" => {
             // what the 20 m map holds at a point (sandbox debug, user 20 Dec): the cell of the
             // detail pass, read from the world baked in `bake`, and the cover drawn there
@@ -1322,6 +1540,11 @@ fn main() -> ExitCode {
        worldgen bake <world settings> <folder> [start x km] [start y km]
        worldgen index <world settings> <bake folder> <out.json>
        worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
+       worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> [<x> <y>] |
+                        year <dir> <out dir> | day <dir> <state json> <year dir> |
+                        square <dir> <world settings> <index.json> <x> <y>   (a square of a world, opened live) |
+                        see <dir> <state json> <out file> | way|again <dir> <ask file> <known file or -> <year dir> | trip <dir> <file> <year dir> |
+                        scenario <dir> <id> <year dir> | scenarios <dir>   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );
             ExitCode::FAILURE

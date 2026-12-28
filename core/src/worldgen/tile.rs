@@ -15,8 +15,9 @@
 use super::cold;
 use super::cover;
 use super::global::{Global, cubic};
-use super::js::{hypot, smoothc};
+use super::js::{farther, hypot, smoothc};
 use super::landforms::{self, Landforms};
+use super::near::{Segment, Water};
 use super::noise::{fbm, rid, rid_free};
 use super::rivers::{Network, bank};
 use super::v2;
@@ -196,6 +197,7 @@ pub fn window_with(
         }
         false
     };
+    let mut near = std::collections::HashMap::new();
     for b in 0..ny {
         for a in 0..nx {
             let o = outs[b * nx + a].clone();
@@ -219,7 +221,12 @@ pub fn window_with(
             if o.debris && o.rub >= 0.99 {
                 c.rub[k] = 254;
             }
-            let mut s = site(g, net, wnet, lf, cx0 + a, cy0 + b, e, w, r, sd);
+            let (cx, cy) = (cx0 + a, cy0 + b);
+            let block = (cx / Water::SIDE, cy / Water::SIDE);
+            let water = near
+                .entry(block)
+                .or_insert_with(|| Water::of(wnet, block.0, block.1));
+            let mut s = site(g, net, (wnet, water), lf, cx, cy, e, w, r, sd);
             s.bed = o.bed;
             s.fan = o.fan;
             s.ice = o.ice;
@@ -321,12 +328,13 @@ pub fn window_with(
     c
 }
 
-/// What the cover of a cell needs from its terrain: slope, water near, rock.
+/// What the cover of a cell needs from its terrain: slope, water near (the network it is read
+/// from, and what of it is near the cell's block), rock.
 #[allow(clippy::too_many_arguments)]
-pub fn site(
+fn site(
     g: &Global,
     net: &Network,
-    wnet: &Network,
+    (wnet, water_near): (&Network, &Water),
     lf: &Landforms,
     cx: usize,
     cy: usize,
@@ -345,12 +353,13 @@ pub fn site(
         / (2.0 * h);
     let ey = (cubic(&g.e, n, fx, (y + h) / gk - 0.5) - cubic(&g.e, n, fx, (y - h) / gk - 0.5))
         / (2.0 * h);
-    let (stream_d, stream_w) = match nearest_river(wnet, cx / CELLS, cy / CELLS, x, y) {
+    let (stream_d, stream_w) = match nearest_among(wnet, water_near.channels.iter().copied(), x, y)
+    {
         Some((d, _, w, _, _)) => ((d - w / 2000.0).max(0.0), w),
         None => (1.0, 0.0),
     };
     let lfa = landforms::at(lf, g, net, x, y, sd);
-    let sn = streams_near(wnet, cx / CELLS, cy / CELLS, x, y, 0.25);
+    let sn = streams_near(wnet, &water_near.streams, x, y);
     let (perm_d, perm_w, any_d, seas_d, seas_w) = (sn.pd, sn.pw, sn.ad, sn.sd, sn.sw);
     let near = |r: f64, f: &dyn Fn(usize) -> bool| {
         [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
@@ -512,62 +521,49 @@ fn bend(pts: &[super::rivers::RPoint], i: usize, x: f64, y: f64) -> f64 {
     }
 }
 
-fn streams_near(net: &Network, ti: usize, tj: usize, x: f64, y: f64, r: f64) -> StreamsNear {
+fn streams_near(net: &Network, near: &[Segment], x: f64, y: f64) -> StreamsNear {
+    let r = Water::FAR;
     let (mut pd, mut pw, mut ad) = (1.0f64, 0.0f64, 1.0f64);
     let (mut sdd, mut sw) = (1.0f64, 0.0f64);
     let (mut pz, mut pb, mut sz, mut sb) = (f64::NAN, 0.0f64, f64::NAN, 0.0f64);
-    let mut seen: Vec<u32> = Vec::new();
-    for dj in -1i64..=1 {
-        for di in -1i64..=1 {
-            let (a, b) = (ti as i64 + di, tj as i64 + dj);
-            if a < 0 || b < 0 || a >= net.nt as i64 || b >= net.nt as i64 {
-                continue;
+    for &[ri, i] in near {
+        let pts = &net.reaches[ri as usize].pts;
+        let i = i as usize;
+        let (p, q) = (pts[i], pts[i + 1]);
+        if (p.x.min(q.x) - x > r)
+            || (x - p.x.max(q.x) > r)
+            || (p.y.min(q.y) - y > r)
+            || (y - p.y.max(q.y) > r)
+        {
+            continue;
+        }
+        let (dx, dy) = (q.x - p.x, q.y - p.y);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 {
+            (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let w = p.w + (q.w - p.w) * t;
+        let d = (hypot(x - (p.x + dx * t), y - (p.y + dy * t)) - w / 2000.0).max(0.0);
+        if d > r {
+            continue;
+        }
+        ad = ad.min(d);
+        if p.f + (q.f - p.f) * t >= 1.0 {
+            if d < pd {
+                pd = d;
+                pw = w;
+                pz = p.z + (q.z - p.z) * t;
+                pb = bend(pts, if t < 0.5 { i } else { i + 1 }, x, y);
             }
-            for &ri in net.near(a as usize, b as usize) {
-                if seen.contains(&ri) {
-                    continue;
-                }
-                seen.push(ri);
-                let pts = &net.reaches[ri as usize].pts;
-                for (i, s) in pts.windows(2).enumerate() {
-                    let (p, q) = (s[0], s[1]);
-                    if (p.x.min(q.x) - x > r)
-                        || (x - p.x.max(q.x) > r)
-                        || (p.y.min(q.y) - y > r)
-                        || (y - p.y.max(q.y) > r)
-                    {
-                        continue;
-                    }
-                    let (dx, dy) = (q.x - p.x, q.y - p.y);
-                    let l2 = dx * dx + dy * dy;
-                    let t = if l2 > 0.0 {
-                        (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    };
-                    let w = p.w + (q.w - p.w) * t;
-                    let d = (hypot(x - (p.x + dx * t), y - (p.y + dy * t)) - w / 2000.0).max(0.0);
-                    if d > r {
-                        continue;
-                    }
-                    ad = ad.min(d);
-                    if p.f + (q.f - p.f) * t >= 1.0 {
-                        if d < pd {
-                            pd = d;
-                            pw = w;
-                            pz = p.z + (q.z - p.z) * t;
-                            pb = bend(pts, if t < 0.5 { i } else { i + 1 }, x, y);
-                        }
-                    } else if d - (w / 1000.0).max(0.02) < sdd - (sw / 1000.0).max(0.02) {
-                        // the seasonal stream whose bed (a channel's width, at least 20 m,
-                        // beyond each bank: a savanna sand river) comes nearest
-                        sdd = d;
-                        sw = w;
-                        sz = p.z + (q.z - p.z) * t;
-                        sb = bend(pts, if t < 0.5 { i } else { i + 1 }, x, y);
-                    }
-                }
-            }
+        } else if d - (w / 1000.0).max(0.02) < sdd - (sw / 1000.0).max(0.02) {
+            // the seasonal stream whose bed (a channel's width, at least 20 m, beyond each
+            // bank: a savanna sand river) comes nearest
+            sdd = d;
+            sw = w;
+            sz = p.z + (q.z - p.z) * t;
+            sb = bend(pts, if t < 0.5 { i } else { i + 1 }, x, y);
         }
     }
     StreamsNear {
@@ -672,35 +668,55 @@ pub(super) fn nearest_channel(
     y: f64,
     trunks: bool,
 ) -> Option<(f64, f64, f64, f64, u32)> {
+    let lines = net.near(ti, tj).iter().copied();
+    let lines = lines.filter(|&ri| !trunks || net.trunk[ri as usize]);
+    let stretches = lines.flat_map(|ri| {
+        let n = net.reaches[ri as usize].pts.len() as u32;
+        (1..n).map(move |i| [ri, i - 1])
+    });
+    nearest_among(net, stretches, x, y)
+}
+
+/// The nearest channel within its banks' reach, among these stretches.
+fn nearest_among(
+    net: &Network,
+    stretches: impl Iterator<Item = Segment>,
+    x: f64,
+    y: f64,
+) -> Option<(f64, f64, f64, f64, u32)> {
     let mut best: Option<(f64, f64, f64, f64, u32)> = None;
-    for &ri in net.near(ti, tj) {
-        if trunks && !net.trunk[ri as usize] {
+    for [ri, i] in stretches {
+        let s = &net.reaches[ri as usize].pts[i as usize..i as usize + 2];
+        let (p, q) = (&s[0], &s[1]);
+        let (dx, dy) = (q.x - p.x, q.y - p.y);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 {
+            (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let to = (x - (p.x + dx * t), y - (p.y + dy * t));
+        if best.is_some_and(|b| farther(to, b.0)) {
             continue;
         }
-        for s in net.reaches[ri as usize].pts.windows(2) {
-            let (p, q) = (s[0], s[1]);
-            let (dx, dy) = (q.x - p.x, q.y - p.y);
-            let l2 = dx * dx + dy * dy;
-            let t = if l2 > 0.0 {
-                (((x - p.x) * dx + (y - p.y) * dy) / l2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let d = hypot(x - (p.x + dx * t), y - (p.y + dy * t));
-            let w = p.w + (q.w - p.w) * t;
-            // reach of this channel's influence
-            if d > w / 2000.0 + bank(w) {
-                continue;
-            }
-            let z = p.z + (q.z - p.z) * t;
-            // the closest channel wins; at equal distance the lower water
-            let better = match best {
-                None => true,
-                Some((bd, bz, _, _, _)) => d < bd || (d == bd && z < bz),
-            };
-            if better {
-                best = Some((d, z, w, p.f + (q.f - p.f) * t, ri));
-            }
+        let w = p.w + (q.w - p.w) * t;
+        // reach of this channel's influence
+        let reach = w / 2000.0 + bank(w);
+        if farther(to, reach) {
+            continue;
+        }
+        let d = hypot(to.0, to.1);
+        if d > reach {
+            continue;
+        }
+        let z = p.z + (q.z - p.z) * t;
+        // the closest channel wins; at equal distance the lower water
+        let better = match best {
+            None => true,
+            Some((bd, bz, _, _, _)) => d < bd || (d == bd && z < bz),
+        };
+        if better {
+            best = Some((d, z, w, p.f + (q.f - p.f) * t, ri));
         }
     }
     best
@@ -944,7 +960,7 @@ pub fn cell_stage(
                 let between = levels.len() > 1 && own_d > 0.75;
                 if soft > 0.5 && !between {
                     // under today's ice the glacier's own surface covers the lake (read below)
-                    if !cold::frozen(&lf.cold, g, x, y, f64::from(own)) {
+                    if !cold::frozen(&lf.cold, g, own_k, x, y, f64::from(own)) {
                         // in warm desert the lake has dried out to a salt pan, its flat floor
                         // a little under the old level (user, 14 Dec: no open lakes at 200 mm;
                         // seasonal lakes are for later)
@@ -1206,9 +1222,15 @@ pub fn cell_stage(
     }
     // cold features (2c-4a): cirques and basins cut, moraines, banks and pingos raised, glacier
     // ice on top; no stream is drawn under the ice
-    let ca = cold::at(&lf.cold, g, x, y, e, ra.rock, || {
+    let mut ca = cold::at(&lf.cold, g, x, y, e, ra.rock, || {
         landforms::stream_distance(net, x, y, 0.2)
     });
+    // (from v8 a lake under ice is under flat ice from shore to shore)
+    if frozen_lake && g.version >= 8 {
+        ca.ice = 1;
+        (ca.lo, ca.hi) = (lake_level + 0.001, lake_level + 0.001);
+        ca.pond = None;
+    }
     // a lake the ice does not reach after all stays open, at the glacier's margin
     if frozen_lake && ca.ice == 0 {
         return plain(lake_level, LAKE, rock);

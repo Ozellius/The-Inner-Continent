@@ -1,0 +1,6 @@
+ID,Name,Shows,X,Y,Day,Hour,Weather,Hiking,Rig,Lamp
+full_day,A full day at the start,"Light and sight through a summer day, and what the weather leaves of them.",77.19,84.71,196,0,clear,0,TRUE,TRUE
+lake_summit,From the lake to a summit,"The nearest summit is ringed by cliffs; the next one, 875 m above the lake, is reached in seven short moves.",77.19,84.71,196,8,clear,50,TRUE,TRUE
+winter_lake,Winter: snow and lake ice,"The same lake in summer, on thin ice and on thick ice, and the same walk with and without snow.",77.19,84.71,196,11,clear,0,TRUE,TRUE
+fog_known,Fog on known ground,"The same 2 km of forest at Hiking 0, 50 and 100, then in short moves, then on a clear day.",78.53,85.15,196,8,fog,0,TRUE,TRUE
+lost_night,Lost at night,"The same 2 km of forest at night without a lamp, at Hiking 0, 50 and 100.",78.53,85.15,196,23,clear,0,TRUE,FALSE

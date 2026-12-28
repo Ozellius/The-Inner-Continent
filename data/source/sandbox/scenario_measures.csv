@@ -1,0 +1,28 @@
+ID,Name,Unit,Meaning
+hour,hour,h,Hour of the day.
+day,day,,"Day of the year, 1 to 365."
+day_length,day length,h,"From sunrise to sunset, on flat ground."
+sun_height,sun height,°,Height of the sun; below 0 it has set.
+light,light,,Light where the explorer stands: 1 in full sun.
+in_shade,in the shade of the relief,yes or no,The relief hides the sun.
+sheltered,sheltered from the wind,yes or no,By the ground upwind or by the forest.
+sight_shapes,big shapes seen to,m,Sight range of the moment for big shapes.
+sight_detail,map detail seen to,m,Sight range of the moment for map detail.
+sight_symbols,symbols seen to,m,Sight range of the moment for every symbol.
+in_view,ground in view,km²,"Ground in view within the range of map detail, relief and plants counted."
+snow,snow,cm,Snow where the explorer stands.
+lake_ice,lake ice,cm,Ice of a lake where the explorer stands.
+air,mean air of the day,°C,Mean temperature of the day where the explorer stands.
+rivers,flow of the rivers,×,Against the mean of the year.
+walked,walked,m,Length of the last walk.
+walk_time,time walked,h,Time of the last walk.
+effort,effort,×,"Of a metre of the last walk, against easy flat ground."
+fords,streams waded,,During the last walk.
+off,off the line,m,How far the last walk ended from where the explorer believes they are.
+arrived,walked to the end,yes or no,Nothing stopped the last walk (it may still end off its point).
+noticed,noticed the drift,yes or no,"The explorer stopped, knowing they were off their line."
+stopped_cliff,stopped by a cliff,yes or no,The last walk.
+stopped_water,stopped by deep water,yes or no,The last walk.
+stopped_gorge,stopped by a gorge,yes or no,The last walk.
+stopped_river,stopped by a strong river,yes or no,The last walk.
+stopped_ice,stopped by thin ice,yes or no,The last walk.

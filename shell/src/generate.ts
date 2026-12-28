@@ -37,9 +37,9 @@ interface Job {
 // sub-steps the generator prints in it (WORLD_TIME, DETAIL_TIME)
 const STEP_SHARE: Record<string, [number, number, number]> = {
   sheet: [0, 0.01, 1],
-  terrain: [0.01, 0.12, 32],
-  detail: [0.12, 0.85, 45],
-  index: [0.85, 1, 1],
+  terrain: [0.01, 0.08, 33],
+  detail: [0.08, 0.63, 41],
+  index: [0.63, 1, 1],
 };
 
 const jobs: Job[] = [];
@@ -47,15 +47,34 @@ let nextId = 1;
 let child: ChildProcess | undefined;
 let running: Job | undefined;
 
+/** A long work of the core on all processor cores lets the window go first. */
+export function behind(p: ChildProcess): void {
+  try {
+    if (p.pid) os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // it has ended already, or the system refuses: it runs as any other
+  }
+}
+
 const send = (d: GenDeps) => d.win()?.webContents.send("gen:jobs", jobs);
 
-/** Seconds a world of this side should take, from the worlds made so far (or 0.06 s per km²). */
+/** The generator's pace the kept times were taken at: times of a slower one are not counted
+ * (2: the faster generator, TRANSMISSION 575). Raised when making a world gets much faster. */
+const PACE = 2;
+
+interface Made {
+  km2: number;
+  s: number;
+  pace?: number;
+}
+
+/** Seconds a world of this side should take, from the worlds made so far (or 0.018 s per km²). */
 function expectedSeconds(d: GenDeps, km: number): number {
   const f = path.join(d.sandbox, "_history.json");
-  let rate = 0.06;
+  let rate = 0.018;
   try {
-    const h = JSON.parse(fs.readFileSync(f, "utf-8")) as { km2: number; s: number }[];
-    const recent = h.slice(-8);
+    const h = JSON.parse(fs.readFileSync(f, "utf-8")) as Made[];
+    const recent = h.filter((r) => r.pace === PACE).slice(-8);
     if (recent.length) rate = recent.reduce((a, r) => a + r.s, 0) / recent.reduce((a, r) => a + r.km2, 0);
   } catch {
     // no history yet
@@ -65,13 +84,13 @@ function expectedSeconds(d: GenDeps, km: number): number {
 
 function remember(d: GenDeps, km: number, s: number) {
   const f = path.join(d.sandbox, "_history.json");
-  let h: { km2: number; s: number }[] = [];
+  let h: Made[] = [];
   try {
     h = JSON.parse(fs.readFileSync(f, "utf-8"));
   } catch {
     // first one
   }
-  h.push({ km2: km * km, s });
+  h.push({ km2: km * km, s, pace: PACE });
   fs.mkdirSync(d.sandbox, { recursive: true });
   fs.writeFileSync(f, JSON.stringify(h.slice(-20)));
 }
@@ -122,6 +141,7 @@ function pump(d: GenDeps) {
     env: { ...process.env, WORLD_TIME: "1", DETAIL_TIME: "1" },
   });
   child = p;
+  behind(p);
   let subs = 0;
   let errText = "";
   // the bar: the step's share, moved by its finished sub-steps and, between them, by the time
@@ -314,7 +334,7 @@ export function registerGenerate(d: GenDeps): void {
     removeWorld(d, c);
     return freed;
   });
-  // the computer's memory, bytes: the largest world it can make (a 100 km bake needs 6.1 GB)
+  // the computer's memory, bytes: the largest world it can make (a 100 km bake needs 6.5 GB)
   ipcMain.handle("gen:memory", () => os.totalmem());
   ipcMain.handle("gen:disk", async () => {
     const st = await fs.promises.statfs(d.root);
