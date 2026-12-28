@@ -21,7 +21,10 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn main() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // (asked for at each run: fixed in the compiled script, it could name a copy of the
+    // repository since deleted, and the stamp was that of no file at all, 28 Dec)
+    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let root = root.as_path();
     let terrain = [
         root.join("src/worldgen"),
         root.join("../data/game/world"),
@@ -59,6 +62,7 @@ fn stamp(dirs: &[PathBuf]) -> u64 {
         println!("cargo:rerun-if-changed={}", d.display());
         files(d, &mut all);
     }
+    assert!(!all.is_empty(), "no source files in {dirs:?}");
     all.sort();
     // FNV-1a over each file's name and bytes
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
