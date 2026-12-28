@@ -13,6 +13,8 @@ use super::noise::fbm;
 use super::tile::{CELL_KM, CellOut, DRY};
 
 const SEED: f64 = 3400.0;
+/// From v8 a side is never cut deeper than its ravine and this much, km.
+const SPARE: f64 = 0.02;
 
 /// How much a place is a mountain's raised soft plateau (G7) in country wet enough for streams
 /// to cut it (the dry ones are badlands), 0 to 1.
@@ -45,6 +47,7 @@ pub fn k(g: &Global, x: f64, y: f64) -> f64 {
 /// Cuts the ravines on the sheet (before the hollows and the streams).
 pub fn build(
     g: &Global,
+    cold: &super::cold::Cold,
     cells: &mut [CellOut],
     blk: Area,
     sd: f64,
@@ -64,8 +67,15 @@ pub fn build(
         let x = (cx0 + (q % gx) * 5) as f64 * CELL_KM;
         let y = (cy0 + (q / gx) * 5) as f64 * CELL_KM;
         // (a ragged border)
-        (k(g, x, y).max(apron(g, x, y)) * (0.6 + 0.8 * fbm(x / 1.2, y / 1.2, sd + SEED, 3)))
-            .min(1.0)
+        let k = (k(g, x, y).max(apron(g, x, y))
+            * (0.6 + 0.8 * fbm(x / 1.2, y / 1.2, sd + SEED, 3)))
+        .min(1.0);
+        // (from v8 none beside the ice: it stays whole, so it stood over the cut around it)
+        if g.version >= 8 && k > 0.0 {
+            k * smoothc(0.1, 0.6, cold.ice_dist(g, x, y))
+        } else {
+            k
+        }
     });
     if kg.iter().all(|&v| v < 0.1) {
         return;
@@ -205,6 +215,12 @@ pub fn build(
             dc[k] = 0.0;
         }
     }
+    // (from v8 each cell also learns how deep the ravine it lies by is)
+    let mut own = Vec::new();
+    if g.version >= 8 {
+        own = (0..n).map(|k| f[k] - lv[k]).collect();
+        chamfer(&mut dc.clone(), &mut own, nx, ny);
+    }
     chamfer(&mut dc, &mut lv, nx, ny);
     // how deep each cell is cut, km: a rounded floor, sides of about 20 degrees, and a shoulder
     // that bends over into the plateau with no sharp rim (user, 15 Dec: smoother)
@@ -228,12 +244,20 @@ pub fn build(
         let up = side * d * d / (d + half);
         const SHOULDER: f64 = 0.008;
         let c = f[k] - lv[k] - up;
-        if c <= -SHOULDER {
+        let c = if c <= -SHOULDER {
             0.0
         } else if c < SHOULDER {
             (c + SHOULDER) * (c + SHOULDER) / (4.0 * SHOULDER)
         } else {
             c
+        };
+        // (from v8 a side cuts no deeper than its ravine and dies out before its reach ends: a
+        // mountain rising beside a ravine was shaved off, up to 600 m of it, down to a sheer
+        // edge where the reach stopped, 28 Dec)
+        if own.is_empty() {
+            c
+        } else {
+            c.min((own[k] + SPARE) * smoothc(0.55, 0.25, d))
         }
     });
     let soft = box_blur(&box_blur(&cut, nx, ny, 1), nx, ny, 1);
@@ -253,5 +277,63 @@ pub fn build(
         if cells[k].ravine != 0 && lv[k] < f[k] && cells[r].water == DRY && cells[r].ice == 0 {
             cells[r].e = cells[r].e.min(cells[k].e);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::cold::Cold;
+    use crate::worldgen::noise::h2;
+    use crate::worldgen::tile::{CELLS, Stage, cell_stage};
+    use crate::worldgen::{biomes, global, landforms, rivers, world};
+
+    /// A soft plateau under a mountain: its ravines cut the plateau, 160 m deep at most, and
+    /// never shave off the mountain that rises beside them (28 Dec: walls 600 to 1,100 m high).
+    #[test]
+    fn ravines_do_not_shave_the_mountain_beside_them() {
+        let ws =
+            world::WorldSettings::parse("G8_S20_R3_T12_P1100_C1_W2_Acollision_D0.6_Y0.5").unwrap();
+        let sd = ws.seed * 101.0;
+        let w = world::generate(&ws, &biomes::load_default().unwrap());
+        let mut g = global::build(&w, ws.size_km, sd, global::Fabric::Strike);
+        let mut net = rivers::trace(&g, sd);
+        let lf = landforms::place(&g, &mut net, sd);
+        // a plain, the plateau's edge, the plateau, and a mountain at 45 degrees behind it
+        let ground = |y: f64| {
+            0.3 + 0.35 * smoothc(12.0, 11.4, y) + 0.04 * (11.4 - y).max(0.0) + (10.0 - y).max(0.0)
+        };
+        let n = g.n;
+        g.e = (0..n * n)
+            .map(|k| ground(((k / n) as f64 + 0.5) * g.m / 1000.0) as f32)
+            .collect();
+        g.apron = vec![1.0; n * n];
+        g.p_eff = vec![1100.0; n * n];
+        let blk = Area {
+            cx0: 6 * CELLS,
+            cy0: 8 * CELLS,
+            nx: 5 * CELLS,
+            ny: 5 * CELLS,
+        };
+        let km = |c: usize| (c as f64 + 0.5) * CELL_KM;
+        let mut cells: Vec<CellOut> = (0..blk.nx * blk.ny)
+            .map(|k| {
+                let (cx, cy) = (blk.cx0 + k % blk.nx, blk.cy0 + k / blk.nx);
+                let mut c = cell_stage(&g, &net, &lf, cx, cy, sd, Stage::Pre);
+                (c.water, c.ice) = (DRY, 0);
+                c.e = ground(km(cy)) as f32;
+                c
+            })
+            .collect();
+        let before: Vec<f32> = cells.iter().map(|c| c.e).collect();
+        let wt = |k: usize, q: usize| 0.4 + 1.2 * h2((k * 8 + q) as f64, 1.0, sd);
+        build(&g, &Cold::none(net.nt), &mut cells, blk, sd, &wt);
+        let deepest = cells
+            .iter()
+            .zip(&before)
+            .map(|(c, b)| b - c.e)
+            .fold(0.0, f32::max);
+        assert!(deepest > 0.06, "no ravine: {deepest} km");
+        assert!(deepest < 0.2, "a ravine cut {deepest} km deep");
     }
 }

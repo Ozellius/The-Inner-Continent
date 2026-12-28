@@ -703,7 +703,7 @@ pub fn build_from(
     drop(swamp);
     tick("multi-convex hills");
     // 3c3. short ravines in the edges of wet, soft plateaus (E13)
-    super::ravines::build(g, &mut cells, blk, sd, &wt);
+    super::ravines::build(g, &lf.cold, &mut cells, blk, sd, &wt);
     tick("ravined edges");
     // 3d. dolines on limestone (2c-4c): sinks for the hollows and the streams
     let mut dol = super::karst::dolines(g, &mut cells, blk, sd, &wt);
