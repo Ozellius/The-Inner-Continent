@@ -1,6 +1,7 @@
 // The live panel of the test map (GM6): the date, the hour and the weather, what they do to the
 // light where the explorer stands, the sun and moon dial (NL9), and the saved test states.
 import { api, type Paths, type TestDay, type TestState } from "./api";
+import { toolChip } from "./keys";
 import { el } from "./places";
 
 const MONTHS = [["January", 31], ["February", 28], ["March", 31], ["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31], ["September", 30], ["October", 31], ["November", 30], ["December", 31]] as const;
@@ -94,7 +95,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
   views.setAttribute("aria-label", "Map shown");
   const only = el("button", "small");
   only.type = "button";
-  only.append(el("span", "key", "V"), " Explorer's map");
+  only.append(toolChip("V"), " Explorer's map");
   only.setAttribute("aria-pressed", "false");
   const see = (on: boolean) => {
     only.setAttribute("aria-pressed", String(on));
@@ -192,7 +193,7 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
   const setPlay = (on: boolean) => {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
-    playBtn.replaceChildren(el("span", "key", "N"), on ? " Stop" : " Play the day");
+    playBtn.replaceChildren(toolChip("N"), on ? " Stop" : " Play the day");
     playBtn.setAttribute("aria-pressed", String(on));
     if (!on) return;
     let last = performance.now();

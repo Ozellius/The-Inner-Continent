@@ -1,0 +1,18 @@
+ID,Name,Group,Key
+move,Move,Actions,Enter
+observe,Observe,Actions,O
+actions,Actions,Actions,A
+note,Note,Actions,N
+map,Map,Actions,M
+stats,Stats,Explorer,C
+rig,Rig,Explorer,R
+wear,Wear,Explorer,W
+hands,Hands,Explorer,H
+bags,Bags,Explorer,B
+book,Book,Explorer,J
+log,Log,Explorer,L
+settings,Settings,View,S
+legend,Legend,View,K
+centre,Centre,View,F
+closer,Zoom closer,View,+
+farther,Zoom farther,View,-

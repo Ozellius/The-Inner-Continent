@@ -3,6 +3,7 @@
 // wheel or + and - to zoom, F to fit the whole map, G for the grid, Escape to close.
 import { api, type Paper, type Place } from "./api";
 import { drawGrid, gridRef } from "./grid";
+import { gameKey, toolChip, toolKey } from "./keys";
 import { ridgeHover } from "./ridges";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -34,10 +35,10 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   const title = el("span", "key-ink paper-title", `Paper map: ${label}`);
   const fitBtn = el("button", "small");
   fitBtn.type = "button";
-  fitBtn.append(el("span", "key", "F"), " Whole map");
+  fitBtn.append(toolChip("F"), " Whole map");
   const gridBtn = el("button", "small");
   gridBtn.type = "button";
-  gridBtn.append(el("span", "key", "G"), " Grid");
+  gridBtn.append(toolChip("G"), " Grid");
   const closeBtn = el("button", "small");
   closeBtn.type = "button";
   closeBtn.append(el("span", "key", "Esc"), " Close");
@@ -244,13 +245,14 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
 
   return {
     onKey(ev) {
+      const [tool, act] = [toolKey(ev), gameKey(ev)];
       if (ev.key === "Escape") close();
-      else if (ev.key.toUpperCase() === "F") fit();
-      else if (ev.key.toUpperCase() === "G") setGrid(!gridOn);
-      else if (ev.key === "+" || ev.key === "=") {
+      else if (tool === "F") fit();
+      else if (tool === "G") setGrid(!gridOn);
+      else if (act === "closer") {
         const r = area();
         zoomAt(1.25, r.width / 2, r.height / 2);
-      } else if (ev.key === "-") {
+      } else if (act === "farther") {
         const r = area();
         zoomAt(0.8, r.width / 2, r.height / 2);
       } else if (ev.key.startsWith("Arrow")) {

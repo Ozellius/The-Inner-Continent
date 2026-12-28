@@ -4,14 +4,14 @@
   "name": "stream or river",
   "section": "Water",
   "finds": "water",
-  "value": "1"
+  "value": "1; 2"
  },
  {
   "id": "seasonal",
   "name": "stream that dries up in the dry season",
   "section": "Water",
   "finds": "water",
-  "value": "2"
+  "value": "5"
  },
  {
   "id": "lake",

@@ -1,7 +1,7 @@
 // The debug layer of the test map (GM6a; user, 23 and 24 Dec): what lies under the pointer, with
 // its IDs, its values and its row of game data; the texts that go with a place or a ground, each
 // with a button that copies its ID (NA11); and how long the frames take.
-import { api } from "./api";
+import { api, type LegendRow } from "./api";
 import { el, fmt } from "./places";
 
 export type Row = Record<string, unknown>;
@@ -12,6 +12,9 @@ export interface TextRow {
   target: string;
   clarity?: string;
 }
+/** From this share of a cell drawn as a cliff (of 255), the Legend counts it as one, and so does
+ * the readout. */
+export const CLIFF_FROM = 64;
 /** The tables the cells of the map point into, and the Look texts. */
 export interface DebugData {
   ground_types: Row[];
@@ -19,6 +22,11 @@ export interface DebugData {
   forest_stands: Row[];
   shrub_stands: Row[];
   texts: TextRow[];
+}
+/** The waters and cliffs of the map (data/source/map/legend.csv), and the cells drawn as cliffs. */
+export interface Drawn {
+  legend: LegendRow[];
+  cliffs: Uint8Array | null;
 }
 /** What the core says of a cell (core/src/testmap.rs, cell). */
 export type Cell = Record<string, unknown> & { cell: [number, number] };
@@ -48,13 +56,21 @@ export function cellAt(x: number, y: number): Promise<Cell> {
 }
 
 /** The rows of game data a cell points to: the table, then its row. */
-export function rowsOf(c: Cell, d: DebugData): [string, Row][] {
+export function rowsOf(c: Cell, d: DebugData & Drawn): [string, Row][] {
   const out: [string, Row][] = [];
   const add = (table: string, row: Row | undefined) => row && row.id !== "none" && out.push([table, row]);
   add("ground_types", d.ground_types[Number(c.ground_code)]);
   add("vegetation_types", d.vegetation_types[Number(c.plants_code)]);
   add("forest_stands", d.forest_stands[Number(c.stand ?? 0)]);
   add("shrub_stands", d.shrub_stands[Number(c.shrubs ?? 0)]);
+  const codes = (r: LegendRow) => String(r.value ?? "").split(";").map(Number);
+  const water = d.legend.find((r) => r.finds === "water" && codes(r).includes(Number(c.water)));
+  if (c.water) add("legend", water && { ...water });
+  const n = Math.sqrt(d.cliffs?.length ?? 0);
+  if ((d.cliffs?.[c.cell[1] * n + c.cell[0]] ?? 0) >= CLIFF_FROM) {
+    const cliff = d.legend.find((r) => r.finds === "cliff");
+    add("legend", cliff && { ...cliff });
+  }
   return out;
 }
 /** The Look texts whose target bears one of these names ("Glacier, crevasses" goes with "glacier"). */
@@ -113,7 +129,7 @@ export interface Hover {
 }
 
 /** The readout beside the pointer. */
-export function hover(data: () => DebugData | null): Hover {
+export function hover(data: () => (DebugData & Drawn) | null): Hover {
   const box = el("div", "well debug-hover");
   box.hidden = true;
   let asked = 0;

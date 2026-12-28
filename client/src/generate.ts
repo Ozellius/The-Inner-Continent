@@ -4,6 +4,7 @@
 // form, examples on hover for the settings that are hard to picture, and the queue of worlds
 // being made with what each step makes, as it comes. The form is kept between visits.
 import { api, type Job, type Preview, type Started } from "./api";
+import { toolChip, toolKey } from "./keys";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -14,7 +15,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 const button = (cls: string, text: string, key?: string) => {
   const b = el("button", cls);
   b.type = "button";
-  if (key) b.append(el("span", "key", key), " ");
+  if (key) b.append(/^[A-Z]$/.test(key) ? toolChip(key) : el("span", "key", key), " ");
   b.append(text);
   return b;
 };
@@ -1261,7 +1262,7 @@ export function showGenerate(box: HTMLElement, ctx: GenContext, onBusy: (text: s
         setMode((["random", "custom", "code"] as const)[Number(ev.key) - 1]);
         return true;
       }
-      if (ev.key.toUpperCase() === "R" && mode !== "code") {
+      if (toolKey(ev) === "R" && mode !== "code") {
         if (mode === "random") {
           reroll();
           refreshPreview(0);

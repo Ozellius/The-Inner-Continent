@@ -310,6 +310,10 @@ async function reloadPage(win: BrowserWindow): Promise<void> {
   }
 }
 
+/** The script that presses a key in the page; a capital letter is Shift and that letter. */
+const pressKey = (k: string): string =>
+  `document.body.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ key: k, shiftKey: /^[A-Z]$/.test(k), bubbles: true, cancelable: true })}))`;
+
 // --shot-settings-check (with --shot): works the settings window with real key and mouse events
 // and prints what fails: opening, colours, size, keyboard, keeping, defaults, closing.
 async function checkSettings(win: BrowserWindow): Promise<number> {
@@ -339,6 +343,43 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   };
   win.webContents.focus();
   const [gold, casing] = [await css("text"), await css("box")];
+  // the whole menu with the keyboard alone: the arrows to an entry, Enter opens it, Tab to the
+  // pages, the arrows from page to page, Enter on a key and then the new one
+  const enter = async () => {
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
+    win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
+    await pause();
+  };
+  const focused = async () => String(await js("(() => { const e = document.activeElement; return (e.ariaLabel ?? e.querySelector('.label')?.textContent ?? e.textContent).trim(); })()"));
+  const reach = async (keyCode: string, name: string) => {
+    for (let i = 0; i < 40 && (await focused()) !== name; i++) {
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+      await pause(30);
+    }
+    return (await focused()) === name;
+  };
+  check("the arrows go through every entry of the menu", (await reach("Down", "Sandbox")) && (await reach("Down", "New game")) && (await reach("Up", "Settings")));
+  await enter();
+  check("Enter opens the settings", (await open()) === true);
+  check("Tab reaches the pages", await reach("Tab", "Interface"));
+  const pageShown = async () => String(await js("document.querySelector('.set-page:not([hidden])').ariaLabel"));
+  await key("Right");
+  const second = await pageShown();
+  await key("Right");
+  check("the arrows turn the pages", second === "Map" && (await pageShown()) === "Keys");
+  const rigKey = () => js("document.querySelector('[data-rebind=rig]').textContent");
+  check("Tab reaches a key", await reach("Tab", "Key of Rig"));
+  await enter();
+  await key("z");
+  check("Enter and a key change it", (await rigKey()) === "Z");
+  check("Tab reaches the default values", await reach("Tab", "Default values"));
+  await enter();
+  check("which bring the key back", (await rigKey()) === "R");
+  check("Tab reaches Close", await reach("Tab", "CloseEsc"));
+  await enter();
+  check("which closes the settings, back on their entry", (await open()) === false && (await focused()) === "Settings");
   await key("s");
   check("S opens the settings", (await open()) === true);
   await click("[data-set=text] button:nth-child(5)");
@@ -347,6 +388,16 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   check("a border colour redraws the casing", (await css("box")) !== casing);
   await click("[data-set=tape] button:nth-child(7)");
   check("a dark label takes light letters", (await css("tape-ink")) === "#f7f4ea");
+  const turn = async (n: number) => {
+    await click(`.set-tabs button:nth-child(${n})`);
+  };
+  const font = async () => String(await js("getComputedStyle(document.body).fontFamily"));
+  const plex = await font();
+  await click("[data-set=font] button:nth-child(4)");
+  await js("document.fonts.ready.then(() => 1)");
+  check("another interface font is loaded and applies", plex.startsWith('"IBM Plex Mono"') && (await font()).startsWith('"Share Tech Mono"') && (await js("document.fonts.check('12px \"Share Tech Mono\"') && [...document.fonts].some((f) => f.family.includes('Share Tech') && f.status === 'loaded')")) === true);
+  check("the boxes cannot be moved from the title screen", (await js("[...document.querySelectorAll('.settings button')].find((b) => b.textContent === 'Move the boxes').ariaDisabled")) === "true");
+  await turn(2);
   await click("[data-set=shadows] button:nth-child(2)");
   const cast = async () => (await js("JSON.parse(localStorage.getItem('settings')).shadows")) === "cast";
   check("the map shadows can be cast", await cast());
@@ -371,6 +422,24 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   check("the fog of war takes a colour, a pattern and its colour", (await fog()) === "#3c444c dots #e8762c");
   await js("(() => { const i = document.querySelector('[data-set=text] input'); i.value = '#202020'; i.dispatchEvent(new Event('change')); })()");
   check("a text colour too dark is made lighter", (await css("text")) !== "#202020");
+  // the keys: Stats takes O, so Observe takes C; Escape leaves a key as it is
+  await turn(3);
+  const keys = () => js("[...document.querySelectorAll('.set-key .key-btn')].map((b) => b.textContent).join(' ')").then(String);
+  const first3 = await keys();
+  await click("[data-rebind=stats]");
+  await key("o");
+  const swapped = await keys();
+  check("a key taken is swapped", swapped === first3.replace(" O ", " # ").replace(" C ", " O ").replace(" # ", " C ") && String(await js("document.querySelector('.set-note').textContent")).startsWith("Observe had this key"));
+  await click("[data-rebind=rig]");
+  await key("Escape");
+  check("Escape leaves a key as it is", (await keys()) === swapped && (await open()) === true);
+  await click("[data-rebind=rig]");
+  await key("Tab");
+  check("Tab cannot be a key", (await keys()) === swapped && String(await js("document.querySelector('.set-note').textContent")).includes("cannot be used"));
+  await key("9");
+  check("a free key is taken", (await keys()) === swapped.replace(" R ", " 9 "));
+  const mine = await keys();
+  await turn(1);
   await js("document.querySelector('input.size').focus()");
   for (let i = 0; i < 2; i++) await key("Right");
   check("the arrow keys change the size by 5 %", Math.abs(win.webContents.getZoomFactor() - 1.1) < 0.001);
@@ -385,10 +454,24 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await js("window.beforeReload = true");
   await reloadPage(win);
   check("the page is loaded again", (await js("window.beforeReload === undefined && window.gameStatus === 'ready'")) === true);
-  check("the choices are kept", (await cast()) && (await fog()) === "#3c444c dots #e8762c" && (await css("tape-ink")) === "#f7f4ea" && Math.abs(win.webContents.getZoomFactor() - 1.3) < 0.001);
+  check("the choices are kept", (await cast()) && (await fog()) === "#3c444c dots #e8762c" && (await font()).startsWith('"Share Tech Mono"') && (await css("tape-ink")) === "#f7f4ea" && Math.abs(win.webContents.getZoomFactor() - 1.3) < 0.001);
   await key("s");
+  check("the changed keys are kept", (await keys()) === mine);
+  const inside2 = [];
+  for (const n of [1, 2, 3]) {
+    await turn(n);
+    inside2.push(await js("(() => { const r = document.querySelector('.settings').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"));
+  }
+  check("every page fits at 130 %", inside2.every((v) => v === true));
+  await turn(1);
   await click(".set-foot button");
-  check("Default values brings the first look back", (await css("text")) === gold && (await css("box")) === casing && !(await cast()) && (await fog()) === "#efe6d2 none #d7cbb2" && Math.abs(win.webContents.getZoomFactor() - 1) < 0.001);
+  check("Default values keeps to its page", (await css("text")) === gold && (await cast()) && (await keys()) === mine);
+  for (const n of [2, 3]) {
+    await turn(n);
+    await click(".set-foot button");
+  }
+  check("the default keys come back", (await keys()) === first3);
+  check("Default values brings the first look back", (await css("text")) === gold && (await css("box")) === casing && (await font()) === plex && !(await cast()) && (await fog()) === "#efe6d2 none #d7cbb2" && Math.abs(win.webContents.getZoomFactor() - 1) < 0.001);
   await key("Escape");
   await js("localStorage.setItem('settings', '{broken')");
   await reloadPage(win);
@@ -413,7 +496,7 @@ async function checkLive(win: BrowserWindow): Promise<number> {
     }
     return false;
   };
-  const key = (k: string) => js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}' }))`);
+  const key = (k: string) => js(pressKey(k));
   const title = "(document.querySelector('.test-box .side h2, .test-box .side .tape')?.textContent ?? '')";
   const hash = () => js("document.querySelector('[data-hash]')?.textContent") as Promise<string>;
   const press = (text: string) => js(`(() => { const b = [...document.querySelectorAll('.live button')].find((e) => e.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return !!b; })()`);
@@ -424,15 +507,15 @@ async function checkLive(win: BrowserWindow): Promise<number> {
   await js("document.querySelector('#test-state-name').value = 'Square check'");
   await press("Save");
   check("it keeps states of its own", await until(has("Square check")));
-  await key("b");
+  await key("B");
   check("B opens the test map again", await until(`${title}.includes('Test map') && ${open} && document.querySelector('.test-box .about p').textContent === 'The same world as at every launch.'`));
   check("without the states of the square", (await js(has("Square check"))) === false);
-  await key("l");
-  await key("v");
+  await key("L");
+  await key("V");
   // (left at once, then asked again: only the last map asked for may open)
-  await key("b");
-  await key("l");
-  await key("v");
+  await key("B");
+  await key("L");
+  await key("V");
   check("the square opens again, the same", (await until(`${title}.includes('Live view') && ${open}`)) && (await hash()) === first, first);
   check("with its states", await until(has("Square check")));
   await press("Delete");
@@ -466,10 +549,12 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   };
   // the game has worked out the way it was last asked for (a busy computer takes longer)
   const settled = () => until("document.querySelector('.gui-route').ariaBusy !== 'true'", 20);
+  // (a capital letter: Shift and that letter)
   const key = async (keyCode: string) => {
-    win.webContents.sendInputEvent({ type: "keyDown", keyCode });
-    if (keyCode.length === 1) win.webContents.sendInputEvent({ type: "char", keyCode });
-    win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+    const modifiers = /^[A-Z]$/.test(keyCode) ? ["shift" as const] : [];
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+    if (keyCode.length === 1) win.webContents.sendInputEvent({ type: "char", keyCode, modifiers });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
     await pause(250);
   };
   // a click so far from the middle of the map, where the explorer is after C
@@ -490,8 +575,8 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   const card = "[...document.querySelectorAll('.side .box')].some((b) => !b.hidden && /^(Point|summit)/.test(b.querySelector('h3')?.textContent ?? ''))";
   win.setContentSize(1600, 900);
   win.webContents.focus();
-  await key("v");
-  await key("c");
+  await key("V");
+  await key("f");
   await press("[data-button=Move]");
   await pause(200);
   check("Move without a way says what to do", /Click on the map/.test(await note()));
@@ -532,7 +617,7 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   check("in about the time told", all > 0.5 * h && all < 2.5 * h, `${(60 * all).toFixed(0)} min for ${one}`);
   // the whole map: to a cliff the map draws (only those stop the walk)
   await js("[...document.querySelectorAll('.live button')].find((b) => b.textContent.trim() === 'Back to the start').click()");
-  await key("v");
+  await key("V");
   await pause(500);
   await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [77.13, 85.85] }))");
   await pause(700);
@@ -650,7 +735,7 @@ async function checkScenes(win: BrowserWindow): Promise<number> {
   };
   const all = Number(await js("document.querySelectorAll('[data-scene]').length"));
   check("the scenarios are listed", all >= 5, String(all));
-  await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))");
+  await js(pressKey("A"));
   const over = () => js("(() => { const s = document.querySelector('.test-map').parentElement.querySelector('.side'); return s.scrollHeight - s.clientHeight; })()");
   check("a key shows them, and the column fits", (await js("document.querySelector('.scenes').offsetHeight > 50")) === true && Number(await over()) <= 0, String(await over()));
   await js("document.querySelector('[data-scene=lost_night]').click()");
@@ -677,6 +762,126 @@ async function checkScenes(win: BrowserWindow): Promise<number> {
   return bad ? 1 : 0;
 }
 
+// --shot-test-debug (with --shot-test): the M2 gate, the debug layer names every object it shows:
+// one place of each kind on the test map, and one cell of every ground, plant cover, forest,
+// shrubs, water and cliff there, under the pointer.
+async function checkDebug(win: BrowserWindow): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${ok ? "" : ` ${more}`}`);
+  };
+  // what is there: the places by kind, and the first cell of each code
+  const there = (await js(`(async () => {
+    const [m, c] = [await game.testOpen(null), await game.testGround()];
+    const kinds = {}, cells = {};
+    for (const p of m.index.places) (kinds[p.kind] ??= []).push([p.id, p.x, p.y]);
+    const add = (name, k) => { cells[name] ??= [(k % c.n + .5) / 50 + m.state.x0, (Math.floor(k / c.n) + .5) / 50 + m.state.y0]; };
+    const id = (t, code) => m.debug[t][code]?.id;
+    const water = (w) => m.legend.find((r) => r.finds === 'water' && r.value.split(';').map(Number).includes(w))?.id;
+    for (let k = 0; k < c.n * c.n; k++) {
+      add('ground_types / ' + id('ground_types', c.ground[k]), k);
+      if (id('vegetation_types', c.veg[k]) !== 'none') add('vegetation_types / ' + id('vegetation_types', c.veg[k]), k);
+      if (c.water[k]) add('legend / ' + water(c.water[k]), k);
+      if (c.cliffs[k] >= 64) add('legend / cliff', k);
+    }
+    return { kinds, cells };
+  })()`)) as { kinds: Record<string, [number, number, number][]>; cells: Record<string, [number, number]> };
+  await js("document.querySelectorAll('.layers input').forEach((i) => { if (!i.checked) i.click(); })");
+  await js(pressKey("D"));
+  // the map moves so that the point is in the middle, then the pointer rests there
+  const [x0, y0] = (await js("game.testOpen(null).then((m) => [m.state.x0, m.state.y0])")) as [number, number];
+  const hover = async (x: number, y: number) => {
+    const cell = `cell ${Math.floor((x - x0) * 50 + 1e-6)}, ${Math.floor((y - y0) * 50 + 1e-6)} `;
+    await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('look', { detail: [${x}, ${y}] }))`);
+    await js(`(() => { const p = document.querySelector('.test-port'), r = p.getBoundingClientRect();
+      p.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + p.clientLeft + p.clientWidth / 2, clientY: r.top + p.clientTop + p.clientHeight / 2, bubbles: true })); })()`);
+    let text = "";
+    // (the cell is read by the core)
+    for (let i = 0; i < 100; i++) {
+      await pause(50);
+      const now = String(await js("(() => { const b = document.querySelector('.debug-hover'); return b.hidden ? '' : [...b.children].map((e) => [...e.children].map((d) => d.textContent).join(' | ')).join(' | '); })()"));
+      if (now.includes(cell) && now === text) break;
+      text = now;
+    }
+    return text;
+  };
+  const dull = /undefined|null|NaN|\[object/;
+  const kinds = Object.entries(there.kinds);
+  for (const [kind, list] of kinds) {
+    // (two places may share a point: any one of the first few under its own mark)
+    let said = "";
+    let named = false;
+    for (const [id, x, y] of list.slice(0, 4)) {
+      said = await hover(x, y);
+      named = said.startsWith(`${kind} ${id}`) && said.includes("seed ") && !dull.test(said);
+      if (named) break;
+    }
+    check(`${kind}: named with its ID, its seed and its measures`, named, said.slice(0, 300));
+  }
+  const cells = Object.entries(there.cells);
+  for (const [row, [x, y]] of cells) {
+    const said = await hover(x, y);
+    check(`${row}: named with its row of data`, said.includes(row) && !dull.test(said), said.slice(0, 300));
+  }
+  check("there was something to name", kinds.length >= 15 && cells.length >= 20, `${kinds.length} kinds, ${cells.length} rows`);
+  await js("(() => { const l = document.querySelector('.live input[type=range]'); l.value = 20; l.dispatchEvent(new Event('input')); })()");
+  await pause(2500);
+  const [, x, y] = there.kinds.summit[0];
+  check("in winter it says how deep the snow is", /snow \d+ cm/.test(await hover(x, y)));
+  const facts = String(await js("document.querySelector('.about table').textContent"));
+  check("the generator, the seed and the frame time are always there", /generator8, seed \d+/.test(facts) && /frame[\d.]+ ms/.test(facts), facts);
+  console.log(bad ? `debug layer check: FAILED, ${bad}` : "debug layer check: all passed");
+  return bad ? 1 : 0;
+}
+
+// --shot-test-gpu (with --shot-test): the graphics process is killed twice; each time the map must
+// come back, the same picture.
+async function checkGpu(win: BrowserWindow): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${ok ? "" : ` ${more}`}`);
+  };
+  /** The map on a grid of 64 by 40 colours. */
+  const look = async () =>
+    (await js(`(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 40; const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(document.querySelector('.sky-map'), 0, 0, 64, 40); return [...g.getImageData(0, 0, 64, 40).data]; })()`)) as number[];
+  const apart = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
+  await js(pressKey("f"));
+  await pause(2500);
+  const first = await look();
+  const spread = Math.max(...first.filter((_, i) => i % 4 === 0)) - Math.min(...first.filter((_, i) => i % 4 === 0));
+  check("the map is there at first", spread > 30, String(spread));
+  for (const n of [1, 2]) {
+    const pid = app.getAppMetrics().find((p) => p.type === "GPU")?.pid;
+    if (!pid) {
+      check("the graphics process runs", false);
+      break;
+    }
+    await js("window.wasLost = 0; document.querySelector('.sky-map').addEventListener('webglcontextlost', () => { window.wasLost++; })");
+    process.kill(pid);
+    let d = 999;
+    const t = Date.now();
+    while (Date.now() - t < 20000) {
+      await pause(500);
+      if ((await js("window.wasLost")) === 0) continue;
+      d = apart(first, await look());
+      if (d < 0.5 && (await js("document.querySelector('.paper-wait').hidden")) === true) break;
+    }
+    check(`reset ${n}: the map was lost and is the same again`, Number(await js("window.wasLost")) > 0 && d < 0.5, `${await js("window.wasLost")} lost, ${d.toFixed(2)} apart`);
+  }
+  await js(pressKey("k"));
+  await pause(1000);
+  check("the Legend still lists what is in view", Number(await js("document.querySelectorAll('.legend-row').length")) >= 6);
+  console.log(bad ? `graphics card check: FAILED, ${bad}` : "graphics card check: all passed");
+  return bad ? 1 : 0;
+}
+
 // --shot-test-ui (with --shot-test): the game's interface over the test map at several window
 // sizes: no box may cover another nor leave the map, and its keys must do what they say.
 async function checkGameUi(win: BrowserWindow): Promise<number> {
@@ -688,7 +893,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
     console.log(`${ok ? "ok    " : "FAILED"} ${what}${ok ? "" : ` ${more}`}`);
   };
   const key = async (k: string) => {
-    await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}' }))`);
+    await js(pressKey(k));
     await pause();
   };
   const press = async (label: string) => {
@@ -708,7 +913,15 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
     }
     const side = document.querySelector('.test-box > .side');
     if (side.scrollHeight > side.clientHeight + 2) out.push('the column scrolls by ' + (side.scrollHeight - side.clientHeight));
-    for (const e of document.querySelectorAll('.gui .key-btn, .gui .gui-rows dd')) if (e.scrollWidth > e.clientWidth + 1) out.push(e.textContent + ' is cut');
+    for (const e of document.querySelectorAll('.gui .gui-rows dd')) if (e.scrollWidth > e.clientWidth + 1) out.push(e.textContent + ' is cut');
+    // (the key of a button stands over its corner; its name must fit inside the edges)
+    for (const e of document.querySelectorAll('.gui .key-btn')) {
+      const name = e.querySelector(':scope > span:not(.key)'), k = e.querySelector('.key');
+      if (!name) continue;
+      const [a, b] = [r(e), r(name)], edge = e.clientLeft * a.width / e.offsetWidth;
+      if (name.scrollWidth > name.clientWidth + 1 && getComputedStyle(name).display !== 'inline' || b.left < a.left + edge - 1 || b.right > a.right - edge + 1) out.push(name.textContent + ' is cut');
+      if (k && (r(k).left < a.left || r(k).right > a.right + 1 || r(k).top < a.top - 1)) out.push('the key of ' + name.textContent + ' leaves its button');
+    }
     return out.join('; ');
   })()`;
   // (with a way drawn, so that the Route box is there too)
@@ -721,7 +934,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
       await pause(500);
       const f = String(await js(faults));
       check(`${w} x ${h}, size ${Math.round(size * 100)} %, column ${folded ? "folded" : "open"}`, f === "", f);
-      await key("x");
+      await key("X");
     }
   }
   check("the Route box is among them", (await js("document.querySelector('.gui-route').hidden")) === false);
@@ -731,7 +944,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
   const place = () => js("document.querySelector('.test-port .paper-layer').style.transform");
   const bar = () => js("document.querySelector('.gui-scale').textContent + document.querySelector('.gui-scale i').style.width");
   const folded = () => js("document.querySelector('.test-box').classList.contains('folded')");
-  await key("f");
+  await key("F");
   const [p0, b0] = [await place(), await bar()];
   await press("Centre");
   check("Centre moves the map to the explorer", (await place()) !== p0);
@@ -755,18 +968,106 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
   check("Legend lists what is in view", rows >= 6 && (await js("[...document.querySelectorAll('.legend h4')][0].textContent")) === "This region", `${rows} rows`);
   await js("document.querySelector('[data-button=Legend]').click()");
   check("and closes", (await js("document.querySelector('.gui-key').offsetHeight")) === 0);
-  await key("c");
+  await key("f");
   const p1 = await place();
   const later = Number(await js("(() => { const l = [...document.querySelectorAll('.gui [aria-disabled=true]')]; l.forEach((b) => b.click()); return l.filter((b) => /^Comes with M/.test(b.title)).length; })()"));
   await pause();
   check("the greyed buttons do nothing and say when they come", later === 11 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
-  await key("x");
+  await key("X");
   check("X folds the column and the tabs", (await folded()) === true && (await js("document.querySelector('.sb-tabs').offsetHeight + document.querySelector('.test-box > .side').offsetHeight")) === 0);
   await key("Escape");
   check("Escape brings them back", (await folded()) === false && Number(await js("document.querySelector('.sb-tabs').offsetHeight")) > 0);
-  await press("Settings");
+  const chips = String(await js("[...document.querySelectorAll('.gui [data-act]')].map((b) => b.querySelector('.key').textContent).join(' ')"));
+  check("every button shows its key", chips.split(" ").length === 16 && new Set(chips.split(" ")).size === 16, chips);
+  await key("k");
+  const listed = () => js("document.querySelector('.gui-key').offsetHeight > 0");
+  const opened = await listed();
+  await key("k");
+  check("K opens and closes the Legend", opened === true && (await listed()) === false);
+  await key("s");
   check("Settings opens the settings", (await js("document.querySelector('.settings') !== null")) === true);
   await key("Escape");
+
+  // the boxes moved by hand, with a real mouse
+  win.webContents.focus();
+  const boxAt = async (cls: string) => (await js(`(() => { const r = document.querySelector('.gui-${cls}').getBoundingClientRect(), m = document.querySelector('.gui').getBoundingClientRect(); return { x: r.left - m.left, y: r.top - m.top, w: r.width, h: r.height, W: m.width, H: m.height, X: r.left, Y: r.top }; })()`)) as Record<"x" | "y" | "w" | "h" | "W" | "H" | "X" | "Y", number>;
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1.5;
+  const mouse = (type: "mouseDown" | "mouseMove" | "mouseUp", x: number, y: number) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1 });
+  /** Drags a box; the mouse stays in the window. */
+  const drag = async (cls: string, toX: number, toY: number) => {
+    const b = await boxAt(cls);
+    const [x, y] = [b.X + b.w / 2, b.Y + b.h / 2];
+    const inside = (v: number, max: number) => Math.max(3, Math.min(v, max - 3));
+    const [dx, dy] = [inside(x + toX, b.X - b.x + b.W) - x, inside(y + toY, b.Y - b.y + b.H) - y];
+    mouse("mouseDown", x, y);
+    for (let i = 1; i <= 8; i++) {
+      mouse("mouseMove", x + (dx * i) / 8, y + (dy * i) / 8);
+      await pause(30);
+    }
+    mouse("mouseUp", x + dx, y + dy);
+    await pause();
+  };
+  const moving = () => js("document.querySelector('.gui').classList.contains('moving')");
+  const button = async (label: string) => {
+    await js(`[...document.querySelectorAll('.settings button, .gui-moving button')].find((b) => b.textContent.startsWith('${label}')).click()`);
+    await pause();
+  };
+  const said = () => js("document.querySelector('.moving-note').textContent").then(String);
+  win.setContentSize(1600, 900);
+  await pause(800);
+  const start = { cond: await boxAt("cond"), legend: await boxAt("legend"), env: await boxAt("env"), act: await boxAt("act") };
+  await press("Settings");
+  await button("Move the boxes");
+  check("Move the boxes closes the settings and starts", (await moving()) === true && (await js("document.querySelector('.settings')")) === null);
+  const still = await place();
+  await drag("cond", -420, 300);
+  const c = await boxAt("cond");
+  check("a box follows the mouse", Math.abs(c.x - start.cond.x + 420) <= 9 && Math.abs(c.y - 300) <= 9, JSON.stringify([start.cond, c]));
+  await drag("cond", start.cond.x - c.x - 6, -100);
+  const c2 = await boxAt("cond");
+  check("it snaps to the side", near(c2.x, start.cond.x), JSON.stringify([start.cond, c2]));
+  await drag("env", 3000, 3000);
+  const [env, legend] = [await boxAt("env"), await boxAt("legend")];
+  check("a box stays on the map", near(env.x + env.w, env.W) && near(env.y + env.h, env.H), JSON.stringify(env));
+  check("Legend follows Surroundings", near(legend.x, env.x) && near(legend.y + legend.h + 4 * (env.w / 238), env.y), JSON.stringify([env, legend]));
+  check("boxes on top of each other are named", /^On top of each other: .*Surroundings/.test(await said()) && (await said()).includes("Buttons"), await said());
+  await drag("env", -500, -250);
+  check("and no longer once they are apart", (await said()).startsWith("Drag"), await said());
+  check("the map waits meanwhile", (await place()) === still);
+  const press2 = async (keyCode: string, times = 1) => {
+    for (let i = 0; i < times; i++) {
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+      await pause(60);
+    }
+  };
+  const e0 = await boxAt("env");
+  await press2("Left", 4);
+  await press2("Up", 2);
+  const e1 = await boxAt("env");
+  const k = e0.w / 238;
+  check("the arrow keys move the box chosen", near(e0.x - e1.x, 20 * k) && near(e0.y - e1.y, 10 * k), JSON.stringify([e0, e1]));
+  if (argValue("shot-moving")) fs.writeFileSync(path.resolve(argValue("shot-moving") as string), (await win.webContents.capturePage()).toPNG());
+  await press2("Tab");
+  check("Tab goes to the next box", (await js("document.activeElement.getAttribute('aria-label')")) === "Legend");
+  await press2("Escape");
+  check("Escape ends it, back in the settings", (await moving()) === false && (await js("document.querySelector('.settings') !== null")) === true);
+  await key("Escape");
+  check("the keys of the map work again", (await js("document.querySelectorAll('[inert]').length")) === 0);
+  for (const [w, h] of [[1920, 1080], [1280, 720], [1600, 900]]) {
+    win.setContentSize(w, h);
+    await pause(800);
+    const out = await js(`(() => { const m = document.querySelector('.gui').getBoundingClientRect(); return [...document.querySelectorAll('.gui > .box')].filter((e) => { const a = e.getBoundingClientRect(); return a.width && (a.left < m.left - 1 || a.top < m.top - 1 || a.right > m.right + 1 || a.bottom > m.bottom + 1); }).map((e) => e.className).join(); })()`);
+    check(`the moved boxes stay on a page of ${w} x ${h}`, out === "", String(out));
+  }
+  const kept = JSON.stringify(await js("JSON.parse(localStorage.getItem('settings')).places"));
+  check("the places are kept", kept.includes("cond") && kept.includes("env") && !kept.includes("legend"), kept);
+  await press("Settings");
+  await button("Reset places");
+  await key("Escape");
+  await pause();
+  const back = { cond: await boxAt("cond"), legend: await boxAt("legend"), env: await boxAt("env"), act: await boxAt("act") };
+  check("Reset places puts them back", JSON.stringify(back) === JSON.stringify(start), JSON.stringify([start, back]));
   console.log(bad ? `game interface check: FAILED, ${bad}` : "game interface check: all passed");
   return bad ? 1 : 0;
 }
@@ -814,7 +1115,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         }); })()`);
     }
     // --shot-test[=<keys>]: the Test map tab, once its map is drawn (up to 3 min), then those
-    // keys (e.g. c++ to centre on the explorer and zoom in); it prints the hash
+    // keys (e.g. f++ to centre on the explorer and zoom in; X for Shift+X); it prints the hash
     if (process.argv.some((a) => a.startsWith("--shot-test"))) {
       // --shot-live=x,y: a click on that point (km) of the world shown, then its live view
       // instead of the test map
@@ -826,7 +1127,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
           c.setPointerCapture = () => {};
           for (const t of ['pointerdown', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: r.left + r.width / 2 + (${liveAt[0]} - ${km / 2}) * z, clientY: r.top + r.height / 2 + (${liveAt[1]} - ${km / 2}) * z })); })()`);
       }
-      await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${liveAt ? "v" : "t"}' }))`);
+      await js(pressKey(liveAt ? "V" : "T"));
       const drawn = async () => {
         for (let i = 0; i < 720; i++) {
           if ((await js(`(document.querySelector('.test-port')?.dataset.drawn ?? '') !== ''`)) === true) break;
@@ -836,6 +1137,14 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       await drawn();
       if (process.argv.includes("--shot-test-ui")) {
         app.exit(await checkGameUi(win));
+        return;
+      }
+      if (process.argv.includes("--shot-test-debug")) {
+        app.exit(await checkDebug(win));
+        return;
+      }
+      if (process.argv.includes("--shot-test-gpu")) {
+        app.exit(await checkGpu(win));
         return;
       }
       if (process.argv.includes("--shot-test-scenes")) {
@@ -851,13 +1160,13 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         return;
       }
       for (const key of argValue("shot-test") ?? "") {
-        await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
+        await js(pressKey(key));
         await new Promise((r) => setTimeout(r, 400));
       }
       // --shot-test-replay=<id>[,<step>]: replays that scenario, then opens that step of it
       const scene = argValue("shot-test-replay")?.split(",");
       if (scene) {
-        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))");
+        await js(pressKey("A"));
         await js(`document.querySelector('[data-replay="${scene[0]}"]').click()`);
         await wait("document.querySelector('.scene-step') !== null");
         if (scene[1]) await js(`document.querySelectorAll('.scene-step')[${Number(scene[1]) - 1}].click()`);
@@ -879,9 +1188,9 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('put', { detail: [${x}, ${y}] }))`);
         await new Promise((r) => setTimeout(r, 2500));
       }
-      // --shot-test-then=<keys>: keys pressed after the walk (e.g. C+ to centre there)
+      // --shot-test-then=<keys>: keys pressed after the walk (e.g. f+ to centre there)
       for (const key of argValue("shot-test-then") ?? "") {
-        await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
+        await js(pressKey(key));
         await new Promise((r) => setTimeout(r, 1200));
       }
       // --shot-test-hiking=<0 to 100>: this skill for the walk
@@ -906,7 +1215,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       const [pace, seconds] = argValue("shot-test-go")?.split(",").map(Number) ?? [];
       if (pace) {
         await js(`document.querySelector('[data-speed="${pace}"]').click()`);
-        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))");
+        await js(pressKey("Enter"));
         // (how smooth the walk is: the time from each frame to the next)
         await js("(() => { const f = (window.shotFrames = []); let last = 0; const t = (now) => { if (last) f.push(now - last); last = now; requestAnimationFrame(t); }; requestAnimationFrame(t); })()");
         for (let i = 0; i < 4 * (seconds || 100); i++) {
@@ -933,7 +1242,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         await new Promise((r) => setTimeout(r, 2000));
       }
       for (const key of argValue("shot-test-last") ?? "") {
-        await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
+        await js(pressKey(key));
         await new Promise((r) => setTimeout(r, 500));
       }
       // --shot-test-states=15,13,clear;196,22.5,clear: a picture of each day, hour and weather,
@@ -992,9 +1301,9 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
     }
     // --shot-gen[=random|custom|code]: the Map generation tab, after its preview is drawn
     if (process.argv.some((a) => a.startsWith("--shot-gen"))) {
-      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g' }))");
+      await js(pressKey("G"));
       const m = argValue("shot-gen");
-      if (m) await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${{ random: "1", custom: "2", code: "3" }[m] ?? "2"}' }))`);
+      if (m) await js(pressKey({ random: "1", custom: "2", code: "3" }[m] ?? "2"));
       await wait("document.querySelector('.pv-img')?.getAttribute('src')?.startsWith('data:') === true");
       // --shot-click=<selector>[,<selector>...]: clicks these first (e.g. wind points), in order
       const clicks = argValue("shot-click");
@@ -1020,7 +1329,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
     // --shot-paper[=<zoom steps>]: the big paper map (drawn first if needed, up to 10 min),
     // then that many + presses
     if (process.argv.some((a) => a.startsWith("--shot-paper"))) {
-      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))");
+      await js(pressKey("P"));
       for (let i = 0; i < 2400; i++) {
         const done: unknown = await js("document.querySelector('.paper-layer img') !== null || /could not|no bake/.test(document.querySelector('.paper-wait')?.textContent ?? '')");
         if (done === true) break;
@@ -1036,11 +1345,11 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
             port.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, clientX: window.paperAt[0], clientY: window.paperAt[1], bubbles: true, cancelable: true })); })()`);
           continue;
         }
-        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))");
+        await js(pressKey("+"));
         await new Promise((r) => setTimeout(r, 100));
       }
       // --shot-grid: with the map grid
-      if (process.argv.includes("--shot-grid")) await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g' }))");
+      if (process.argv.includes("--shot-grid")) await js(pressKey("G"));
     }
     // --shot-pan (with --shot-paper): drags the paper map for 3 s at four zooms and prints the
     // time between frames (the M1 gate: a 100 km world pans smoothly)
@@ -1092,7 +1401,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       let bad = 0;
       for (const [fx, fy] of [[0.4, 0.35], [0.62, 0.7]]) {
         const [x, y] = [Math.round(size.width * fx), Math.round(size.height * fy)];
-        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))");
+        await js(pressKey("F"));
         for (const up of [1, 1, 1, 1, -1, -1]) {
           const a = await under(x, y);
           win.webContents.sendInputEvent({ type: "mouseWheel", x, y, deltaX: 0, deltaY: 120 * up });
@@ -1118,13 +1427,17 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         : `[...document.querySelectorAll('.record')].find((r) => r.textContent.startsWith(${JSON.stringify(recArg)}))`;
       await js(`${pick}.click()`);
       if (process.argv.includes("--shot-detail")) {
-        await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))");
+        await js(pressKey("D"));
         await wait("document.querySelector('.detail-pic img') !== null || /Could not/.test(document.querySelector('.status').textContent)");
       }
     }
   }
   // --shot-settings: the settings window over the screen shown
-  if (process.argv.includes("--shot-settings")) await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 's' }))");
+  // --shot-settings[=<page>]: the settings, on that page (1 to 3)
+  if (process.argv.some((v) => /^--shot-settings(=|$)/.test(v))) {
+    await js(pressKey("s"));
+    await js(`document.querySelector('.set-tabs button:nth-child(${Number(argValue("shot-settings") ?? 1)})').click()`);
+  }
   await new Promise((r) => setTimeout(r, 1500));
   // --shot-hover-ridge: the pointer put on the first ridge found on the 20 m map or the paper
   // map, to show its path
@@ -1146,6 +1459,9 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
   app.exit(0);
 }
 
+// (a browser refuses WebGL to a page after two resets of the graphics card; this is no web page,
+// and the map draws itself again)
+app.disableDomainBlockingFor3DAPIs();
 app.whenReady().then(() => {
   ipcMain.handle("app:quit", () => app.quit());
   registerSandbox();

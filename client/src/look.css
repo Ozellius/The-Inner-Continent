@@ -164,12 +164,64 @@ input[type="range"]:disabled {
 .settings .well {
   padding: 0.3rem 0.9rem;
 }
+.set-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0 0 6px;
+}
+/* (one over the other, so that the window keeps its height from page to page) */
+.set-pages {
+  display: grid;
+}
+.set-page {
+  grid-area: 1 / 1;
+}
+.set-page[hidden] {
+  display: block;
+  visibility: hidden;
+}
+.set-aside {
+  color: var(--dim);
+}
+.set-note {
+  margin: 0.4rem 0;
+}
+.set-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 1.6rem;
+}
+.set-keys h4 {
+  margin: 0.2rem 0 0.4rem;
+}
+.set-key {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 2.15rem;
+}
+.set-key .key-btn {
+  justify-content: center;
+  min-width: 3.4rem;
+  min-height: 1.75rem;
+}
+.set-key .key {
+  color: inherit;
+  font-size: 12px;
+}
+.set-key .key-btn.on,
+.set-key .key-btn:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
 .set-row {
   display: grid;
   grid-template-columns: 9.5rem 1fr;
   gap: 0.8rem;
   align-items: center;
   min-height: 3.2rem;
+  box-sizing: border-box;
+  padding-block: 0.35rem;
 }
 .set-row[inert] {
   opacity: 0.35;
@@ -178,6 +230,7 @@ input[type="range"]:disabled {
   border-top: 1px solid var(--faint);
 }
 .swatches {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;

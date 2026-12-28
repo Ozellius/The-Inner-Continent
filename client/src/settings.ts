@@ -1,12 +1,26 @@
 // The settings: kept on this computer (local storage), applied at once, and the window that
 // changes them, opened from the title screen and from the sandbox. Only what already works is
-// shown (user, 23 Dec, TRANSMISSION 492); the place of the boxes, the fonts and the keys join it
-// with the game screen.
+// shown (user, 23 Dec, TRANSMISSION 492).
 import { api } from "./api";
+import { KEYS, keyChip, readKeys, rebind } from "./keys";
 import { applyLook, BORDER_COLOURS, borderSwatch, DEFAULT_LOOK, tape, TAPE_COLOURS, TEXT_COLOURS, type Look } from "./look";
 import type { DepthStyle, FogPattern, ShadowStyle } from "./skymap";
 
+/** The boxes of the game's interface (gameui.ts). */
+const BOXES = ["env", "legend", "status", "cond", "seen", "act", "route", "btns"] as const;
+export type BoxId = (typeof BOXES)[number];
+/** Where a box lies: from its nearest side, px. */
+export interface BoxPlace {
+  x: "left" | "middle" | "right";
+  dx: number;
+  y: "top" | "bottom";
+  dy: number;
+}
+export type BoxPlaces = Partial<Record<BoxId, BoxPlace>>;
+
 export interface Settings extends Look {
+  /** The interface font. */
+  font: string;
   /** Interface size, percent. */
   size: number;
   /** How the sun's shadows are drawn on the map: even tones, or as the sun casts them. */
@@ -22,9 +36,15 @@ export interface Settings extends Look {
   fog: string;
   fogPattern: FogPattern;
   fogInk: string;
+  /** The boxes moved by hand (boxes.ts); the others keep the place they have at first. */
+  places: BoxPlaces;
+  /** The keys changed by the player, by action (keys.ts). */
+  keys: Record<string, string>;
 }
 type Colour = keyof Look | "fog" | "fogInk";
 
+/** The interface fonts (user, 28 Dec): every letter as wide as the others, for the read-outs. */
+const FONTS = ["IBM Plex Mono", "Roboto Mono", "JetBrains Mono", "Share Tech Mono"];
 const SHADOWS: [string, ShadowStyle][] = [
   ["Flat", "flat"],
   ["Cast", "cast"],
@@ -64,8 +84,26 @@ const FOG_INKS: [string, string][] = [
 ];
 const SIZE = { min: 70, max: 130, step: 5 };
 const VIVID = { min: 0, max: 200, step: 10 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2" };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, font: FONTS[0], size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2", places: {}, keys: {} };
+/** The pages of the window, and what the default values of each bring back. */
+const PAGES = {
+  Interface: ["text", "border", "tape", "font", "size", "places"],
+  Map: ["shadows", "sunlit", "skyShade", "saturation", "fog", "fogPattern", "fogInk"],
+  Keys: ["keys"],
+} as const satisfies Record<string, readonly (keyof Settings)[]>;
+type Page = keyof typeof PAGES;
 const STORE = "settings";
+
+function readPlaces(raw: unknown): BoxPlaces {
+  const out: BoxPlaces = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const id of BOXES) {
+    const p = (raw as Record<string, unknown>)[id] as Partial<BoxPlace> | null | undefined;
+    if (!p || !["left", "middle", "right"].includes(String(p.x)) || !["top", "bottom"].includes(String(p.y))) continue;
+    if (Number.isFinite(p.dx) && Number.isFinite(p.dy)) out[id] = { x: p.x, dx: p.dx, y: p.y, dy: p.dy } as BoxPlace;
+  }
+  return out;
+}
 
 /** The settings of a stored text; anything missing or broken takes its default. */
 function read(text: string | null): Settings {
@@ -87,6 +125,9 @@ function read(text: string | null): Settings {
   if (DEPTHS.some(([, id]) => id === raw.skyShade)) out.skyShade = raw.skyShade as DepthStyle;
   if (typeof raw.saturation === "number" && raw.saturation >= VIVID.min && raw.saturation <= VIVID.max) out.saturation = raw.saturation;
   if (FOG_PATTERNS.some(([, id]) => id === raw.fogPattern)) out.fogPattern = raw.fogPattern as FogPattern;
+  if (FONTS.includes(String(raw.font))) out.font = String(raw.font);
+  out.places = readPlaces(raw.places);
+  out.keys = readKeys(raw.keys);
   return out;
 }
 
@@ -100,6 +141,7 @@ function apply(): void {
   api()?.zoom(current.size / 100);
   // (the big paper map: style.css)
   document.documentElement.style.setProperty("--vivid", String(current.saturation / 100));
+  document.documentElement.style.setProperty("--ui", `"${current.font}", ui-monospace, monospace`);
   window.dispatchEvent(new Event("settings"));
 }
 
@@ -125,6 +167,9 @@ function change(part: Partial<Settings>): void {
   apply();
 }
 
+/** Keeps the places of the boxes. */
+export const keepPlaces = (places: BoxPlaces): void => change({ places });
+
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -132,8 +177,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 };
 
-/** Opens the settings window over the page; everything behind it waits until it closes. */
-export function openSettings(root: HTMLElement): void {
+/** Opens the settings window over the page; everything behind it waits until it closes. `move`
+ * lets the player move the boxes of the game's interface, where it is on the screen. */
+export function openSettings(root: HTMLElement, move?: (done: () => void) => void): void {
   if (root.querySelector(".settings-over")) return;
   const before = document.activeElement as HTMLElement | null;
   const behind = [...root.children].filter((e): e is HTMLElement => e instanceof HTMLElement && !e.inert);
@@ -144,7 +190,40 @@ export function openSettings(root: HTMLElement): void {
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
   box.setAttribute("aria-label", "Settings");
-  const rows = el("div", "well");
+  // the pages, one shown at a time
+  const pages = new Map<Page, { tab: HTMLButtonElement; rows: HTMLElement }>();
+  const tabs = el("div", "set-tabs");
+  tabs.setAttribute("role", "tablist");
+  let shown: Page = "Interface";
+  let rows = el("div");
+  const page = (name: Page) => {
+    rows = el("div", "well set-page");
+    rows.setAttribute("role", "tabpanel");
+    rows.setAttribute("aria-label", name);
+    const tab = el("button", "tab", name);
+    tab.type = "button";
+    tab.setAttribute("role", "tab");
+    tab.addEventListener("click", () => turn(name));
+    tabs.append(tab);
+    pages.set(name, { tab, rows });
+  };
+  const turn = (name: Page) => {
+    listen(null);
+    shown = name;
+    for (const [n, p] of pages) {
+      p.rows.hidden = n !== name;
+      p.tab.setAttribute("aria-selected", String(n === name));
+      p.tab.tabIndex = n === name ? 0 : -1;
+    }
+  };
+  tabs.addEventListener("keydown", (ev) => {
+    const names = [...pages.keys()];
+    const by = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
+    if (!by) return;
+    ev.preventDefault();
+    turn(names[(names.indexOf(shown) + by + names.length) % names.length]);
+    pages.get(shown)?.tab.focus();
+  });
   const row = (name: string, ...parts: HTMLElement[]) => {
     const r = el("div", "set-row");
     r.append(el("span", undefined, name), ...parts);
@@ -184,6 +263,7 @@ export function openSettings(root: HTMLElement): void {
       input.value = now || borderSwatch("");
     };
   };
+  page("Interface");
   const refresh = [
     swatches("text", "Text colour", TEXT_COLOURS, (c) => c),
     swatches("border", "Border colour", BORDER_COLOURS, borderSwatch),
@@ -211,7 +291,44 @@ export function openSettings(root: HTMLElement): void {
   vivid.addEventListener("input", () => update({ saturation: Number(vivid.value) }));
   const vividBox = el("div", "size-row");
   vividBox.append(vivid, shownVivid);
+
+  // the font, each written in itself
+  const fonts = el("div", "swatches");
+  fonts.dataset.set = "font";
+  for (const f of FONTS) {
+    const b = el("button", "key-btn", f);
+    b.type = "button";
+    b.style.fontFamily = `"${f}"`;
+    b.addEventListener("click", () => update({ font: f }));
+    fonts.append(b);
+    refresh.push(() => {
+      b.classList.toggle("on", f === current.font);
+      b.setAttribute("aria-pressed", String(f === current.font));
+    });
+  }
+  row("Interface font", fonts);
   if (api()) row("Interface size", sizeBox);
+
+  // the places of the boxes: moved over the map itself, then back here
+  const places = el("div", "swatches");
+  const placesBtn = (label: string, run: () => void) => {
+    const b = el("button", "key-btn", label);
+    b.type = "button";
+    b.addEventListener("click", () => b.ariaDisabled !== "true" && run());
+    places.append(b);
+    return b;
+  };
+  const moveBtn = placesBtn("Move the boxes", () => {
+    close();
+    move?.(() => openSettings(root, move));
+  });
+  if (!move) {
+    moveBtn.ariaDisabled = "true";
+  }
+  row("Boxes", places);
+  const resetBtn = placesBtn("Reset places", () => update({ places: {} }));
+  if (!move) places.append(el("span", "set-aside", "moved over an open map"));
+  refresh.push(() => (resetBtn.ariaDisabled = String(!Object.keys(current.places).length)));
 
   // a choice between a few named keys
   const choice = <K extends "shadows" | "sunlit" | "skyShade" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
@@ -232,6 +349,7 @@ export function openSettings(root: HTMLElement): void {
       }
     };
   };
+  page("Map");
   refresh.push(
     choice("shadows", "Map shadows", SHADOWS),
     choice("sunlit", "Sunlit slopes", SUNLIT),
@@ -245,6 +363,51 @@ export function openSettings(root: HTMLElement): void {
   );
   const inkRow = rows.lastElementChild as HTMLElement;
 
+  // the keys: a click on one, then the new key; an action whose key is taken gets the old one
+  page("Keys");
+  const HELP = "Click a key, then press the new one.";
+  const told = el("p", "set-note", HELP);
+  told.setAttribute("role", "status");
+  const lists = el("div", "set-keys");
+  let waiting: { id: string; name: string; button: HTMLButtonElement } | null = null;
+  const listen = (next: typeof waiting, say = HELP) => {
+    waiting?.button.classList.remove("on");
+    waiting = next;
+    next?.button.classList.add("on");
+    told.textContent = next ? `${next.name}: press its new key, or Esc to leave it as it is.` : say;
+  };
+  for (const group of new Set(KEYS.map((k) => k.group))) {
+    const g = el("div");
+    g.append(el("h4", undefined, group));
+    for (const { id, name } of KEYS.filter((k) => k.group === group)) {
+      const line = el("div", "set-key");
+      const b = el("button", "key-btn");
+      b.type = "button";
+      b.dataset.rebind = id;
+      b.setAttribute("aria-label", `Key of ${name}`);
+      b.append(keyChip(id));
+      b.addEventListener("click", () => listen({ id, name, button: b }));
+      line.append(el("span", undefined, name), b);
+      g.append(line);
+    }
+    lists.append(g);
+  }
+  rows.append(told, lists);
+  /** The key pressed while an action waits for one. */
+  const give = (ev: KeyboardEvent) => {
+    // (the key that chose the action may still be held)
+    if (!waiting || ev.repeat || /^(Shift|Control|Alt|AltGraph|Meta)$/.test(ev.key)) return;
+    const { id, name } = waiting;
+    if (ev.key === "Escape") return listen(null);
+    const done = rebind(id, ev);
+    if (!done) {
+      told.textContent = `${name}: this key cannot be used, press another one.`;
+      return;
+    }
+    update({ keys: done.keys });
+    listen(null, done.other ? `${done.other.name} had this key: the two are swapped.` : HELP);
+  };
+
   const foot = el("div", "set-foot");
   const button = (label: string, key: string, run: () => void) => {
     const b = el("button", "key-btn");
@@ -254,9 +417,14 @@ export function openSettings(root: HTMLElement): void {
     b.addEventListener("click", run);
     foot.append(b);
   };
-  button("Default values", "", () => update({ ...DEFAULTS }));
+  button("Default values", "", () => {
+    listen(null);
+    update(Object.fromEntries(PAGES[shown].map((k) => [k, DEFAULTS[k]])));
+  });
   button("Close", "Esc", () => close());
-  box.append(tape("Settings"), rows, foot);
+  const book = el("div", "set-pages");
+  book.append(...[...pages.values()].map((p) => p.rows));
+  box.append(tape("Settings"), tabs, book, foot);
   over.append(box);
   root.append(over);
 
@@ -272,7 +440,11 @@ export function openSettings(root: HTMLElement): void {
   }
   // the keys of the screen behind must not run while this window is open
   const onKey = (ev: KeyboardEvent) => {
-    if (ev.key === "Escape") {
+    if (waiting) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      give(ev);
+    } else if (ev.key === "Escape") {
       ev.preventDefault();
       ev.stopImmediatePropagation();
       close();
@@ -288,5 +460,6 @@ export function openSettings(root: HTMLElement): void {
     before?.focus();
   }
   update();
-  (rows.querySelector("button[aria-pressed='true']") as HTMLElement | null ?? size).focus();
+  turn(shown);
+  (pages.get(shown)?.rows.querySelector("button[aria-pressed='true']") as HTMLElement | null ?? size).focus();
 }

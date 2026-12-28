@@ -208,6 +208,12 @@
       "columns": ["ID", "Name", "Factor", "Grounds"],
       "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
     },
+    "keys": {
+      "source": "data/source/interface/keys.csv", "out": "interface/keys.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Group", "Key"],
+      "as_text": ["Key"]
+    },
     "legend": {
       "source": "data/source/map/legend.csv", "out": "map/legend.json",
       "id": "ID", "id_pattern": "^[a-z]+$",

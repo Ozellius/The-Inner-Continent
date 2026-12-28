@@ -1319,6 +1319,7 @@ button {
   padding: 3px 7px;
 }
 .test-box .small {
+  gap: 4px;
   font-size: 11px;
   line-height: 1.2;
 }
@@ -1726,18 +1727,16 @@ button {
 .gui-title .tape {
   margin: -8px auto 0 -3px;
 }
-.gui-left {
-  position: absolute;
+.gui .gui-env {
   left: 0;
   top: 0;
   width: 238px;
 }
-.gui-left > .box {
-  position: relative;
-}
-.gui-legend {
+/* (--under-env: boxes.ts) */
+.gui .gui-legend {
+  left: 0;
+  top: var(--under-env, 214px);
   width: max-content;
-  margin-top: 4px;
   padding: 2px;
 }
 .gui-key {
@@ -1817,9 +1816,48 @@ button {
   border: solid;
   border-width: 0 1.5px 1.5px;
 }
+/* the boxes being moved (boxes.ts): the map behind waits; two boxes on top of each other are
+   outlined, and named in the box in the middle */
+.gui.moving {
+  z-index: 5;
+  pointer-events: auto;
+  background: rgb(0 0 0 / 22%);
+}
+.gui.moving > .box:not(.gui-moving) {
+  cursor: move;
+  outline: 1px dashed var(--text);
+  outline-offset: 1px;
+  touch-action: none;
+}
+.gui.moving > .box:not(.gui-moving):focus-visible,
+.gui.moving > .drag {
+  z-index: 1;
+  outline: 2px solid var(--text);
+}
+.gui.moving > .over {
+  outline: 2px dashed #ff5a42;
+}
+.gui.moving .gui-route[hidden] {
+  display: block;
+}
+.gui .gui-moving {
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: 340px;
+  transform: translate(-50%, -50%);
+}
+.gui-moving > .tape {
+  margin: -9px 0 3px -4px;
+}
+.moving-note {
+  min-height: 2.7em;
+  margin: 2px 0;
+}
 .gui .gui-status {
   left: 50%;
   top: 0;
+  width: max-content;
   display: flex;
   gap: 4px;
   padding: 0 3px 3px;
@@ -1912,16 +1950,40 @@ button {
   font-size: 12px;
   white-space: nowrap;
 }
-.gui-btn[aria-disabled="true"] {
+/* (the key of the button, in its corner) */
+.gui-btn .key {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  color: inherit;
+  font-size: 9px;
+  line-height: 10px;
+}
+.gui-legend .gui-btn {
+  padding-right: 13px;
+}
+/* (the longest names fill their button: the key goes above, the name a little lower) */
+.gui-btns .gui-btn {
+  gap: 2px;
+  padding: 6px 0 0;
+}
+.gui-btns .gui-btn .key {
+  top: -3px;
+  right: 1px;
+}
+.key-btn[aria-disabled="true"] {
   cursor: default;
 }
-.gui-btn[aria-disabled="true"] > * {
+.key-btn[aria-disabled="true"] > * {
   opacity: 0.45;
 }
-.gui-btn[aria-disabled="true"]:hover {
+.swatches > .key-btn[aria-disabled="true"] {
+  opacity: 0.45;
+}
+.key-btn[aria-disabled="true"]:hover {
   filter: none;
 }
-.gui-btn[aria-disabled="true"]:active {
+.key-btn[aria-disabled="true"]:active {
   border-image-source: var(--key-up);
   color: var(--key-ink);
 }
@@ -2069,7 +2131,6 @@ button {
     height: var(--keys);
   }
   .gui .gui-legend {
-    position: absolute;
     left: 242px;
     top: 54px;
   }

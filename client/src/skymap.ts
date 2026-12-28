@@ -371,7 +371,8 @@ const LATES = 112;
 
 /** Cells whose cover is a forest (codes of data/source/world/vegetation_types.csv, by row). */
 const WOODS = [5, 6, 10, 11];
-/** Still water: lake, oxbow, pond; running or seasonal water. */
+/** Still water: lake, oxbow, pond; running water: stream, river (core/src/worldgen/tile.rs). A
+ * seasonal stream is not among them: snow covers its bed like the ground. */
 const STILL = [3, 6, 7];
 const RUNNING = [1, 2];
 
@@ -389,9 +390,19 @@ function smooth(v: Float32Array, n: number): Float32Array {
   return from;
 }
 
-export function skyMap(woods: number[] = WOODS): SkyMap {
+/** `lost`: the graphics card was reset (a driver update, a crash, a long sleep) and all it held is
+ * gone; `back`: it answers again, and a new map can be made in place of this one. */
+export function skyMap(card: { lost(): void; back(): void }, woods: number[] = WOODS): SkyMap {
   const canvas = document.createElement("canvas");
   canvas.className = "sky-map";
+  const onLost = (ev: Event) => {
+    // (without this the browser never gives it back)
+    ev.preventDefault();
+    card.lost();
+  };
+  const onBack = () => card.back();
+  canvas.addEventListener("webglcontextlost", onLost);
+  canvas.addEventListener("webglcontextrestored", onBack);
   const ctx = canvas.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: true });
   if (!ctx) throw new Error("this computer's graphics cannot draw the map (WebGL 2 is missing)");
   const g: WebGL2RenderingContext = ctx;
@@ -930,6 +941,8 @@ export function skyMap(woods: number[] = WOODS): SkyMap {
     },
     dispose() {
       if (asked) cancelAnimationFrame(asked);
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onBack);
       g.getExtension("WEBGL_lose_context")?.loseContext();
     },
   };
