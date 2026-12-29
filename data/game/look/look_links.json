@@ -1064,5 +1064,33 @@
   "target": "Gas",
   "needs": "mark:gas hollow",
   "rank": 50
+ },
+ {
+  "id": "LL-152",
+  "kind": "Look",
+  "target": "Geothermal place",
+  "needs": "place:geothermal",
+  "rank": 93
+ },
+ {
+  "id": "LL-153",
+  "kind": "Look",
+  "target": "Forest in winter",
+  "needs": "trees; snow; tree:broadleaf; !stand:hollyoak",
+  "rank": 50
+ },
+ {
+  "id": "LL-154",
+  "kind": "Look",
+  "target": "Forest",
+  "needs": "trees; !sparse; !tree:conifer; !snow",
+  "rank": 38
+ },
+ {
+  "id": "LL-155",
+  "kind": "Look",
+  "target": "Desert, sand",
+  "needs": "ground:sand; !dunes; !snow",
+  "rank": 38
  }
 ]

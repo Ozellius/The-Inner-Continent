@@ -1,7 +1,7 @@
 //! Look, Observe and Analyse in the game (design, OA1 to OA5, OB2, LO4): who looks, from where,
 //! how clearly and for how long. Look is free and says what the explorer already sees or knows of
 //! one spot. Observe and Analyse are done standing still and take their time: Observe finds what
-//! lies in the line of sight, however far, Analyse measures what is near (user, 29 Dec, TRANSMISSION
+//! lies in the line of sight, up to a limit for each kind, Analyse measures what is near (user, 29 Dec, TRANSMISSION
 //! 583, 587 and 589). A hidden place shows by itself once the explorer comes near it.
 
 use super::{At, Game, OBSERVATION};
@@ -423,7 +423,11 @@ impl Game {
         let mut veil = Facts::default();
         (self.land).blind(&mut veil, &self.at, light.light, self.lamp)?;
         let focus = self.land.library.rule("focus_near");
-        let near = |q: &Place| at.is_none_or(|p| metres(p, q.at) <= focus);
+        let near = |q: &Place| {
+            let from = self.land.library.kinds[&q.kind].observed_from;
+            from.is_some_and(|m| metres(feet, q.at) <= m)
+                && at.is_none_or(|p| metres(p, q.at) <= focus)
+        };
         let (told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Observe, &near)?.into_iter().unzip();
         // (what the fog or the dark hides is said when nothing shows through it)
         let mut news = if told.is_empty() {
@@ -539,11 +543,11 @@ mod tests {
         panic!("no cave shows from {from} to {to} m");
     }
 
-    /// Near, a hidden place shows by itself; as far as the eye goes an Observe finds it, once.
+    /// Near, a hidden place shows by itself; farther an Observe finds it, once, up to its limit.
     #[test]
     fn a_cave_shows_from_near_and_to_an_observe_from_afar() {
         on_the_test_map("observe", |land| {
-            let (spot, cave, key) = off_a_cave(&land, 600.0, 3000.0);
+            let (spot, cave, key) = off_a_cave(&land, 600.0, 1000.0);
             let mut g = at(&land, spot, 196.0, 12.0);
             assert!(g.finds.is_empty() && g.seen.is_empty());
             let said = done(&mut g, Act::Observe, None);
@@ -564,6 +568,12 @@ mod tests {
             let mut c = Game::new(land.clone(), true);
             c.open(serde_json::from_str(&text).unwrap(), None).unwrap();
             assert!(c.finds == g.finds && c.seen == g.seen);
+
+            // farther than an Observe of a cave goes, though the ground there shows
+            let (spot, _, key) = off_a_cave(&land, 1050.0, 3000.0);
+            let mut g = at(&land, spot, 196.0, 12.0);
+            done(&mut g, Act::Observe, None);
+            assert!(g.finds.iter().all(|f| f.key != key));
 
             // from near, without an Observe, whatever the skill; not in the pitch dark
             let g = at(&land, cave, 196.0, 12.0);

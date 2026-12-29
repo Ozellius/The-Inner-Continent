@@ -964,13 +964,35 @@
  {
   "id": "looking-01",
   "scenario": "looking",
-  "do": "check",
-  "measure": "places_found",
-  "most": 0,
-  "text": "Noon, 480 m from a cave: too far to show by itself"
+  "do": "observe",
+  "text": "An Observe, 3 km from the nearest cave"
  },
  {
   "id": "looking-02",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "most": 0,
+  "text": "The caves are too far away to be found"
+ },
+ {
+  "id": "looking-03",
+  "scenario": "looking",
+  "do": "place",
+  "x": 79.77,
+  "y": 84.91,
+  "text": "480 m from a cave"
+ },
+ {
+  "id": "looking-04",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "most": 0,
+  "text": "It does not show by itself from there"
+ },
+ {
+  "id": "looking-05",
   "scenario": "looking",
   "do": "look",
   "x": 79.71,
@@ -978,7 +1000,7 @@
   "text": "A Look at the slope"
  },
  {
-  "id": "looking-03",
+  "id": "looking-06",
   "scenario": "looking",
   "do": "check",
   "measure": "places_found",
@@ -986,68 +1008,52 @@
   "text": "A Look finds nothing hidden"
  },
  {
-  "id": "looking-04",
-  "scenario": "looking",
-  "do": "place",
-  "x": 79.52,
-  "y": 85.33,
-  "text": "20 m from the cave"
- },
- {
-  "id": "looking-05",
-  "scenario": "looking",
-  "do": "check",
-  "measure": "places_found",
-  "least": 1,
-  "most": 1,
-  "text": "It shows by itself"
- },
- {
-  "id": "looking-06",
-  "scenario": "looking",
-  "do": "place",
-  "x": 77.61,
-  "y": 82.99,
-  "text": "On the other side of the valley"
- },
- {
   "id": "looking-07",
-  "scenario": "looking",
-  "do": "check",
-  "measure": "places_found",
-  "least": 1,
-  "most": 1,
-  "text": "Nothing hidden is near"
- },
- {
-  "id": "looking-08",
   "scenario": "looking",
   "do": "observe",
   "text": "An Observe of all in sight"
  },
  {
-  "id": "looking-09",
+  "id": "looking-08",
   "scenario": "looking",
   "do": "check",
   "measure": "places_found",
-  "least": 2,
-  "text": "It finds another cave, more than 2 km away"
+  "least": 1,
+  "most": 1,
+  "text": "The cave is found"
  },
  {
-  "id": "looking-10",
+  "id": "looking-09",
   "scenario": "looking",
   "do": "observe",
   "text": "A second one"
  },
  {
+  "id": "looking-10",
+  "scenario": "looking",
+  "do": "place",
+  "x": 75.64,
+  "y": 83.13,
+  "text": "25 m from another cave"
+ },
+ {
   "id": "looking-11",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "least": 2,
+  "most": 2,
+  "text": "This one shows by itself"
+ },
+ {
+  "id": "looking-12",
   "scenario": "looking",
   "do": "day",
   "value": 40,
   "text": "9 February"
  },
  {
-  "id": "looking-12",
+  "id": "looking-13",
   "scenario": "looking",
   "do": "place",
   "x": 81.39,
@@ -1055,7 +1061,7 @@
   "text": "On the ice of a lake"
  },
  {
-  "id": "looking-13",
+  "id": "looking-14",
   "scenario": "looking",
   "do": "check",
   "measure": "lake_ice",
@@ -1064,7 +1070,7 @@
   "text": "Thick ice"
  },
  {
-  "id": "looking-14",
+  "id": "looking-15",
   "scenario": "looking",
   "do": "analyse",
   "x": 81.39,
@@ -1072,14 +1078,14 @@
   "text": "Its thickness is measured"
  },
  {
-  "id": "looking-15",
+  "id": "looking-16",
   "scenario": "looking",
   "do": "weather",
   "weather": "fog",
   "text": "Fog"
  },
  {
-  "id": "looking-16",
+  "id": "looking-17",
   "scenario": "looking",
   "do": "observe",
   "text": "An Observe in the fog"

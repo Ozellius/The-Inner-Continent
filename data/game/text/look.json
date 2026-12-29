@@ -3150,5 +3150,176 @@
   "clarity": "Exact",
   "words": 9,
   "status": "draft, batch 2"
+ },
+ {
+  "id": "LK-0308",
+  "text": "A sea of treetops, closed and dark green.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Rainforest",
+  "clarity": "Far",
+  "words": 8,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0309",
+  "text": "A dark, shaggy forest clings to the slope.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Cloud forest",
+  "clarity": "Far",
+  "words": 8,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0310",
+  "text": "A low, dark line of trees stands between land and water.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Mangrove",
+  "clarity": "Far",
+  "words": 11,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0311",
+  "text": "A band of pale green trees follows the wet ground.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Floodplain forest",
+  "clarity": "Far",
+  "words": 10,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0312",
+  "text": "Scattered trees, with open ground between them.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Open forest",
+  "clarity": "Far",
+  "words": 7,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0313",
+  "text": "The forest is dark and pointed, like the teeth of a saw.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Conifer forest",
+  "clarity": "Far",
+  "words": 12,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0314",
+  "text": "The treetops are round and close together.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Broadleaf forest",
+  "clarity": "Far",
+  "words": 7,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0315",
+  "text": "Bare trees stand grey against the snow.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Forest in winter",
+  "clarity": "Far",
+  "words": 7,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0316",
+  "text": "It's a stretch of forest, the trees close together.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Forest",
+  "clarity": "Far",
+  "words": 9,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0317",
+  "text": "A flat stretch of pale sand, with nothing on it.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Desert, sand",
+  "clarity": "Far",
+  "words": 10,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0318",
+  "text": "Loose sand, rippled by the wind. Every step sinks a little.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Desert, sand",
+  "clarity": "Well",
+  "words": 11,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0319",
+  "text": "Something glistens on the ground. It could be water.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Spring",
+  "clarity": "Far",
+  "words": 9,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0320",
+  "text": "A line of cracks and ledges runs up the cliff.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Cliff, climbing way",
+  "clarity": "Far",
+  "skill": "Climbing 0+",
+  "words": 10,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0321",
+  "text": "A round hollow breaks the ground. Its bottom is out of sight.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Cave mouth, doline",
+  "clarity": "Far",
+  "words": 12,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0322",
+  "text": "The stream seems to end all at once.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Cave mouth, swallet",
+  "clarity": "Far",
+  "words": 8,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0323",
+  "text": "A river begins all at once at the foot of the rock.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Cave mouth, resurgence",
+  "clarity": "Far",
+  "words": 12,
+  "status": "draft, batch 3"
+ },
+ {
+  "id": "LK-0324",
+  "text": "The ground is stained pale and yellow there. Nothing grows on it.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Geothermal place",
+  "clarity": "Far",
+  "words": 12,
+  "status": "draft, batch 3"
  }
 ]

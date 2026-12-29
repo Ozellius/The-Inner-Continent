@@ -146,6 +146,8 @@ pub struct Kind {
     /// It shows by itself only this near, m; farther only an Observe finds it. None: it shows
     /// from afar.
     pub seen_from: Option<f64>,
+    /// And an Observe finds it up to this far, m.
+    pub observed_from: Option<f64>,
 }
 
 /// A place of the land index.
@@ -210,8 +212,15 @@ impl Library {
         let kinds: HashMap<String, Kind> = (table(root, "look/look_places.json")?.iter())
             .map(|v| {
                 let of = |k: &str| v[k].as_f64().ok_or_else(|| format!("look_places: no {k}"));
-                let (reach, seen_from) = (of("reach")?, v["seen_from"].as_f64());
-                Ok((text(v, "id").into(), Kind { reach, seen_from }))
+                let kind = Kind {
+                    reach: of("reach")?,
+                    seen_from: v["seen_from"].as_f64(),
+                    observed_from: v["observed_from"].as_f64(),
+                };
+                if kind.seen_from.is_some() != kind.observed_from.is_some() {
+                    return Err(format!("look_places: {v}"));
+                }
+                Ok((text(v, "id").into(), kind))
             })
             .collect::<Result<_, String>>()?;
         let known = |f: &str| match f.split_once(':') {

@@ -116,19 +116,20 @@ lost_night-15,lost_night,hiking,,,100,,,,,Hiking 100
 lost_night-16,lost_night,walk,77.03,83.83,,,,,,The same walk
 lost_night-17,lost_night,check,,,,,noticed,1,1,Noticed sooner
 lost_night-18,lost_night,check,,,,,off,70,130,A twentieth of the way off
-looking-01,looking,check,,,,,places_found,,0,"Noon, 480 m from a cave: too far to show by itself"
-looking-02,looking,look,79.71,85,,,,,,A Look at the slope
-looking-03,looking,check,,,,,places_found,,0,A Look finds nothing hidden
-looking-04,looking,place,79.52,85.33,,,,,,20 m from the cave
-looking-05,looking,check,,,,,places_found,1,1,It shows by itself
-looking-06,looking,place,77.61,82.99,,,,,,On the other side of the valley
-looking-07,looking,check,,,,,places_found,1,1,Nothing hidden is near
-looking-08,looking,observe,,,,,,,,An Observe of all in sight
-looking-09,looking,check,,,,,places_found,2,,"It finds another cave, more than 2 km away"
-looking-10,looking,observe,,,,,,,,A second one
-looking-11,looking,day,,,40,,,,,9 February
-looking-12,looking,place,81.39,77.41,,,,,,On the ice of a lake
-looking-13,looking,check,,,,,lake_ice,30,100,Thick ice
-looking-14,looking,analyse,81.39,77.41,,,,,,Its thickness is measured
-looking-15,looking,weather,,,,fog,,,,Fog
-looking-16,looking,observe,,,,,,,,An Observe in the fog
+looking-01,looking,observe,,,,,,,,"An Observe, 3 km from the nearest cave"
+looking-02,looking,check,,,,,places_found,,0,The caves are too far away to be found
+looking-03,looking,place,79.77,84.91,,,,,,480 m from a cave
+looking-04,looking,check,,,,,places_found,,0,It does not show by itself from there
+looking-05,looking,look,79.71,85,,,,,,A Look at the slope
+looking-06,looking,check,,,,,places_found,,0,A Look finds nothing hidden
+looking-07,looking,observe,,,,,,,,An Observe of all in sight
+looking-08,looking,check,,,,,places_found,1,1,The cave is found
+looking-09,looking,observe,,,,,,,,A second one
+looking-10,looking,place,75.64,83.13,,,,,,25 m from another cave
+looking-11,looking,check,,,,,places_found,2,2,This one shows by itself
+looking-12,looking,day,,,40,,,,,9 February
+looking-13,looking,place,81.39,77.41,,,,,,On the ice of a lake
+looking-14,looking,check,,,,,lake_ice,30,100,Thick ice
+looking-15,looking,analyse,81.39,77.41,,,,,,Its thickness is measured
+looking-16,looking,weather,,,,fog,,,,Fog
+looking-17,looking,observe,,,,,,,,An Observe in the fog

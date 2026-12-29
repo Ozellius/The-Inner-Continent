@@ -34,36 +34,43 @@
  {
   "id": "spring",
   "reach": 40,
-  "seen_from": 80
+  "seen_from": 80,
+  "observed_from": 400
  },
  {
   "id": "cave",
   "reach": 40,
-  "seen_from": 150
+  "seen_from": 150,
+  "observed_from": 1000
  },
  {
   "id": "geothermal",
   "reach": 60,
-  "seen_from": 300
+  "seen_from": 300,
+  "observed_from": 3000
  },
  {
   "id": "way",
   "reach": 40,
-  "seen_from": 200
+  "seen_from": 200,
+  "observed_from": 2000
  },
  {
   "id": "crag",
   "reach": 40,
-  "seen_from": 200
+  "seen_from": 200,
+  "observed_from": 2000
  },
  {
   "id": "lore",
   "reach": 50,
-  "seen_from": 200
+  "seen_from": 200,
+  "observed_from": 1500
  },
  {
   "id": "remains",
   "reach": 50,
-  "seen_from": 100
+  "seen_from": 100,
+  "observed_from": 500
  }
 ]

@@ -72,9 +72,9 @@
  {
   "id": "looking",
   "name": "Look, Observe, Analyse",
-  "shows": "A cave that shows by itself from near, others found by an Observe from afar and through fog, and the ice of a lake measured, from a blank map.",
-  "x": 79.77,
-  "y": 84.91,
+  "shows": "A cave too far to be found, then found by an Observe, another that shows by itself from near, and the ice of a lake measured, from a blank map.",
+  "x": 77.61,
+  "y": 82.99,
   "day": 196,
   "hour": 12,
   "weather": "clear",
