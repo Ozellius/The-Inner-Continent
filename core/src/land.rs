@@ -62,6 +62,14 @@ pub struct Question<'q> {
 }
 
 /// The light of an hour where the explorer stands.
+/// How the explorer looks: how much farther than the tables the details show, and how much farther
+/// than usual one sees in bad weather.
+#[derive(Clone, Copy)]
+struct Eye {
+    details: f64,
+    weather: f64,
+}
+
 pub struct Light {
     pub sun: sky::Body,
     pub moon: f64,
@@ -255,14 +263,17 @@ impl Land {
         paths.lines(&self.walk.paths, &self.cv, day)
     }
 
-    /// How much farther than the table a skill of Observation sees the details (OB2).
-    fn eye(&self, observation: f64) -> f64 {
-        1.0 + (self.library.rule("sight_skill") - 1.0) * observation / 100.0
+    /// The eye at a skill of Observation: the details show farther (OB2).
+    fn eye(&self, observation: f64) -> Eye {
+        Eye {
+            details: 1.0 + (self.library.rule("sight_skill") - 1.0) * observation / 100.0,
+            weather: 1.0,
+        }
     }
 
     /// The light at a cell on a day, at an hour. `snow`: how deep it lies there, cm; `eye`: how
-    /// much farther than the table the details are made out.
-    fn light(&self, w: &Weather, k: usize, day: f64, hour: f64, snow: f64, eye: f64) -> Light {
+    /// the explorer looks.
+    fn light(&self, w: &Weather, k: usize, day: f64, hour: f64, snow: f64, eye: Eye) -> Light {
         let (sky, lat) = (&self.sky, self.climate.lat);
         let (sun, moon) = (sky.sun(lat, day, hour), sky.moon(lat, day, hour));
         let wood = wooded(self.cv.v[k]);
@@ -273,7 +284,7 @@ impl Land {
             sun,
             moon: moon.0.height,
             light: sky.light(sun, moon, w, shade, wood, snow),
-            ranges: farther(sky.ranges(dark, w), eye),
+            ranges: farther(sky.ranges_through(dark, w, eye.weather), eye.details),
             name: sky.sight(dark).name.clone(),
             shade,
         }
@@ -295,10 +306,36 @@ impl Land {
         Ok(self.light(w, k, st.day, st.hour, snow, eye))
     }
 
+    /// How far an Observe sees now: as at a glance, but the weather hides less.
+    pub fn observed_from(&self, st: &State, observation: f64) -> Result<Ranges, String> {
+        let k = self.cell(st.x, st.y)?;
+        let w = self.sky.weather(&st.weather)?;
+        let eye = Eye {
+            weather: self.library.rule("observe_weather"),
+            ..self.eye(observation)
+        };
+        let snow = self.white(k, st.day)?.0;
+        Ok(self.light(w, k, st.day, st.hour, snow, eye).ranges)
+    }
+
+    /// `look` for an Observe: thin plants hide little, thick ones nearly as much as ever.
+    pub fn look_through(&self, st: &State, far: f64) -> Vec<u8> {
+        let r = |id: &str| self.library.rule(id);
+        let (thin, left) = (r("observe_thin"), r("observe_left"));
+        let dim: Vec<f64> = (self.screens.1.iter())
+            .map(|&d| (d - thin).max(d * left))
+            .collect();
+        self.sight(st, far, &dim)
+    }
+
     /// How clearly each cell shows from a place, whatever the light (`see::Seen::clear`), as far
     /// as `far` metres.
     pub fn look(&self, st: &State, far: f64) -> Vec<u8> {
-        let (cv, (tall, dim)) = (&self.cv, &self.screens);
+        self.sight(st, far, &self.screens.1)
+    }
+
+    fn sight(&self, st: &State, far: f64, dim: &[f64]) -> Vec<u8> {
+        let (cv, tall) = (&self.cv, &self.screens.0);
         let at = (st.x - st.x0, st.y - st.y0);
         let (eye, most) = (self.sky.rule("eye_height"), self.sky.rule("dim_most"));
         see::look((cv.n, &cv.e, tall, dim), at, far, eye, most)

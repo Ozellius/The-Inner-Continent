@@ -1,84 +1,69 @@
 [
  {
   "id": "summit",
-  "reach": 60,
-  "found_by": "sight"
+  "reach": 60
  },
  {
   "id": "col",
-  "reach": 60,
-  "found_by": "sight"
+  "reach": 60
  },
  {
   "id": "ridge",
-  "reach": 40,
-  "found_by": "sight"
+  "reach": 40
  },
  {
   "id": "fall",
-  "reach": 40,
-  "found_by": "sight"
+  "reach": 40
  },
  {
   "id": "rapid",
-  "reach": 30,
-  "found_by": "sight"
+  "reach": 30
  },
  {
   "id": "portage",
-  "reach": 30,
-  "found_by": "sight"
+  "reach": 30
  },
  {
   "id": "gorge",
-  "reach": 40,
-  "found_by": "sight"
+  "reach": 40
  },
  {
   "id": "canyon",
-  "reach": 40,
-  "found_by": "sight"
+  "reach": 40
  },
  {
   "id": "spring",
   "reach": 40,
-  "found_by": "Observe",
-  "clarity": "Well"
+  "seen_from": 80
  },
  {
   "id": "cave",
   "reach": 40,
-  "found_by": "Observe",
-  "clarity": "Rough"
+  "seen_from": 150
  },
  {
   "id": "geothermal",
   "reach": 60,
-  "found_by": "Observe",
-  "clarity": "Well"
+  "seen_from": 300
  },
  {
   "id": "way",
   "reach": 40,
-  "found_by": "Observe",
-  "clarity": "Rough"
+  "seen_from": 200
  },
  {
   "id": "crag",
   "reach": 40,
-  "found_by": "Observe",
-  "clarity": "Rough"
+  "seen_from": 200
  },
  {
   "id": "lore",
   "reach": 50,
-  "found_by": "Observe",
-  "clarity": "Well"
+  "seen_from": 200
  },
  {
   "id": "remains",
   "reach": 50,
-  "found_by": "Observe",
-  "clarity": "Well"
+  "seen_from": 100
  }
 ]

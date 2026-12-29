@@ -1,16 +1,16 @@
-ID,Reach (m),Found by,Clarity
-summit,60,sight,
-col,60,sight,
-ridge,40,sight,
-fall,40,sight,
-rapid,30,sight,
-portage,30,sight,
-gorge,40,sight,
-canyon,40,sight,
-spring,40,Observe,Well
-cave,40,Observe,Rough
-geothermal,60,Observe,Well
-way,40,Observe,Rough
-crag,40,Observe,Rough
-lore,50,Observe,Well
-remains,50,Observe,Well
+ID,Reach (m),Seen from (m)
+summit,60,
+col,60,
+ridge,40,
+fall,40,
+rapid,30,
+portage,30,
+gorge,40,
+canyon,40,
+spring,40,80
+cave,40,150
+geothermal,60,300
+way,40,200
+crag,40,200
+lore,50,200
+remains,50,100

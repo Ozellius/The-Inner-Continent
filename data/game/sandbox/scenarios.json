@@ -72,9 +72,9 @@
  {
   "id": "looking",
   "name": "Look, Observe, Analyse",
-  "shows": "A cave found only by an Observe, the light that decides what is found, and the ice of a lake measured, from a blank map.",
-  "x": 79.52,
-  "y": 85.33,
+  "shows": "A cave that shows by itself from near, others found by an Observe from afar and through fog, and the ice of a lake measured, from a blank map.",
+  "x": 79.77,
+  "y": 84.91,
   "day": 196,
   "hour": 12,
   "weather": "clear",

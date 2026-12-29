@@ -967,15 +967,15 @@
   "do": "check",
   "measure": "places_found",
   "most": 0,
-  "text": "Noon, 20 m from a cave nobody has found yet"
+  "text": "Noon, 480 m from a cave: too far to show by itself"
  },
  {
   "id": "looking-02",
   "scenario": "looking",
   "do": "look",
-  "x": 79.76,
-  "y": 85.21,
-  "text": "A Look at the rock on the slope"
+  "x": 79.71,
+  "y": 85,
+  "text": "A Look at the slope"
  },
  {
   "id": "looking-03",
@@ -988,8 +988,10 @@
  {
   "id": "looking-04",
   "scenario": "looking",
-  "do": "observe",
-  "text": "An Observe of all in sight"
+  "do": "place",
+  "x": 79.52,
+  "y": 85.33,
+  "text": "20 m from the cave"
  },
  {
   "id": "looking-05",
@@ -998,13 +1000,15 @@
   "measure": "places_found",
   "least": 1,
   "most": 1,
-  "text": "The cave is found"
+  "text": "It shows by itself"
  },
  {
   "id": "looking-06",
   "scenario": "looking",
-  "do": "observe",
-  "text": "A second one"
+  "do": "place",
+  "x": 77.61,
+  "y": 82.99,
+  "text": "On the other side of the valley"
  },
  {
   "id": "looking-07",
@@ -1013,17 +1017,37 @@
   "measure": "places_found",
   "least": 1,
   "most": 1,
-  "text": "Nothing more to find from here"
+  "text": "Nothing hidden is near"
  },
  {
   "id": "looking-08",
+  "scenario": "looking",
+  "do": "observe",
+  "text": "An Observe of all in sight"
+ },
+ {
+  "id": "looking-09",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "least": 2,
+  "text": "It finds another cave, more than 2 km away"
+ },
+ {
+  "id": "looking-10",
+  "scenario": "looking",
+  "do": "observe",
+  "text": "A second one"
+ },
+ {
+  "id": "looking-11",
   "scenario": "looking",
   "do": "day",
   "value": 40,
   "text": "9 February"
  },
  {
-  "id": "looking-09",
+  "id": "looking-12",
   "scenario": "looking",
   "do": "place",
   "x": 81.39,
@@ -1031,7 +1055,7 @@
   "text": "On the ice of a lake"
  },
  {
-  "id": "looking-10",
+  "id": "looking-13",
   "scenario": "looking",
   "do": "check",
   "measure": "lake_ice",
@@ -1040,7 +1064,7 @@
   "text": "Thick ice"
  },
  {
-  "id": "looking-11",
+  "id": "looking-14",
   "scenario": "looking",
   "do": "analyse",
   "x": 81.39,
@@ -1048,25 +1072,16 @@
   "text": "Its thickness is measured"
  },
  {
-  "id": "looking-12",
+  "id": "looking-15",
   "scenario": "looking",
   "do": "weather",
   "weather": "fog",
   "text": "Fog"
  },
  {
-  "id": "looking-13",
+  "id": "looking-16",
   "scenario": "looking",
   "do": "observe",
   "text": "An Observe in the fog"
- },
- {
-  "id": "looking-14",
-  "scenario": "looking",
-  "do": "check",
-  "measure": "places_found",
-  "least": 1,
-  "most": 1,
-  "text": "It finds nothing"
  }
 ]

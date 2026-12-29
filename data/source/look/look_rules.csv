@@ -7,6 +7,9 @@ statements,3,An Observe says so many things at most (decided).
 sight_skill,1.5,How much farther the map detail and the symbols show at Observation 100 (decided).
 panorama_skill,40,Observation from which an Observe on a summit sees farther (decided).
 panorama_times,2,And how much farther (decided: twice).
+observe_weather,2,"Fog, rain, snowfall and storms let an Observe see so many times farther."
+observe_thin,0.02,"An Observe sees through plants: this much of their dimming a metre is taken away (sight_dimming times their density), so thin plants hide little and thick ones nearly as much as ever."
+observe_left,0.3,"But at least this share of it stays."
 focus_near,150,"An Observe on a target finds what lies this near it, m."
 river_near,150,"An Observe speaks of a river up to this far, m."
 hint_far,1000,"It compares the crossings of the river up to this far each way, m."

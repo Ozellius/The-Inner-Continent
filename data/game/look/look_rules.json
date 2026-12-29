@@ -40,6 +40,21 @@
   "meaning": "And how much farther (decided: twice)."
  },
  {
+  "id": "observe_weather",
+  "value": 2,
+  "meaning": "Fog, rain, snowfall and storms let an Observe see so many times farther."
+ },
+ {
+  "id": "observe_thin",
+  "value": 0.02,
+  "meaning": "An Observe sees through plants: this much of their dimming a metre is taken away (sight_dimming times their density), so thin plants hide little and thick ones nearly as much as ever."
+ },
+ {
+  "id": "observe_left",
+  "value": 0.3,
+  "meaning": "But at least this share of it stays."
+ },
+ {
   "id": "focus_near",
   "value": 150,
   "meaning": "An Observe on a target finds what lies this near it, m."

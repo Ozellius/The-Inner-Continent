@@ -804,7 +804,7 @@ async function checkMove(win: BrowserWindow): Promise<number> {
     return { min: 60 * Number(m?.[1] ?? 0) + Number(m?.[2] ?? 0), fords: await fact("fords"), note: await note() };
   };
   const [summer, storm, winter] = [await at(196, 10, "clear"), await at(196, 10, "storm"), await at(15, 12, "clear")];
-  check("a river is waded, and its time told", /^1 · \d+ min$/.test(summer.fords), summer.fords);
+  check("a river and a stream are waded, and their time told", /^2 · \d+ min$/.test(summer.fords), summer.fords);
   check("in flood it stops the walk", /river/.test(storm.note), storm.note);
   check("in winter it is walked over, slowly in the snow", winter.fords === "" && !winter.note && winter.min > 1.4 * summer.min, `${winter.min} min for ${summer.min}`);
   const lit = await at(196, 23, "clear");
@@ -1092,24 +1092,24 @@ async function checkLook(win: BrowserWindow, file: string): Promise<number> {
   win.setContentSize(1600, 900);
   win.webContents.focus();
 
-  // beside the cave of the test map
+  // 480 m from a cave of the test map, too far for it to show by itself
   await slider(0, 196);
   await slider(1, 12);
-  await put(79.52, 85.33);
+  await put(79.77, 84.91);
   check("a right click opens the menu", await menu(14, 9));
   check("it lists what already works", (await js("[...document.querySelectorAll('.look-row')].map((b) => b.dataset.do).join()")) === "Look,Observe,Analyse");
   check("Analyse says why not", (await refused("Analyse")) === "nothing to measure", await refused("Analyse"));
   await picture("menu");
   await key("Escape");
   check("Escape closes it", (await js("document.querySelector('.look-menu').hidden")) === true);
-  await menu(200, -100);
+  await menu(-50, 75);
   check("beyond 40 m it tells the distance", /away, reaches 40 m/.test(await refused("Analyse")), await refused("Analyse"));
   await pick("Look");
   await until("!document.querySelector('.look-tip').hidden", 3);
   const seen = String(await js("document.querySelector('.look-tip').textContent"));
   check("Look says a line at once, kept with its ID", (await said()).length === 1 && (await said())[0][1] === seen, (await said()).join(": "));
   const [tx, ty] = (await js("(() => { const t = document.querySelector('.look-tip').getBoundingClientRect(), r = document.querySelector('.test-port').getBoundingClientRect(); return [t.left + t.width / 2 - r.left - r.width / 2, t.top - r.top - r.height / 2]; })()")) as [number, number];
-  check("under the spot looked at", Math.abs(tx - 200) < 12 && ty > -100 && ty < -70, `${Math.round(tx)}, ${Math.round(ty)}`);
+  check("under the spot looked at", Math.abs(tx + 50) < 12 && ty > 75 && ty < 105, `${Math.round(tx)}, ${Math.round(ty)}`);
   await picture("look");
 
   // an Observe: left with Esc, then to its end
@@ -1124,7 +1124,9 @@ async function checkLook(win: BrowserWindow, file: string): Promise<number> {
   const took = (Date.now() - t) / 1000;
   check("it lasts 5 seconds", took > 4.5 && took < 7, `${took.toFixed(1)} s`);
   const found = await said();
-  check("it finds the cave", found.some((r) => /cave|Cold air flows/.test(r[1])), found.map((r) => r.join(": ")).join(" | "));
+  check("it finds the cave", found.some((r) => r[0] === "LK-0187" || /cave|Cold air flows/.test(r[1])), found.map((r) => r.join(": ")).join(" | "));
+  const metres = (await js("[...document.querySelectorAll('.seen-row small')].map((e) => { const m = /, ([\\d.]+) (k?)m /.exec(e.textContent); return m ? Number(m[1]) * (m[2] ? 1000 : 1) : 0; })")) as number[];
+  check("the nearest first", found.length < 3 || (metres[0] <= metres[1] && metres[1] <= metres[2]), metres.join(", "));
   await picture("found");
   await key("o");
   await until(`!(${doing})`, 12);
@@ -1132,6 +1134,15 @@ async function checkLook(win: BrowserWindow, file: string): Promise<number> {
   await key("a");
   check("A opens the menu of the place under one's feet", (await js("document.querySelector('.look-where')?.textContent")) === "Here" && (await js("document.querySelector('.look-menu').hidden")) === false);
   await key("Escape");
+
+  // near, it shows by itself
+  await js("[...document.querySelectorAll('.live button')].find((b) => b.textContent.includes('Forget all')).click()");
+  await pause(800);
+  const none = (await said()).length;
+  await put(79.52, 85.33);
+  const near = await said();
+  check("20 m from it, the cave shows by itself", none === 0 && near.length === 1 && near[0][0] === "LK-0018", near.map((r) => r.join(": ")).join(" | "));
+  await picture("near");
 
   // walking stops for it, and moving leaves it
   await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [79.60, 85.45] }))");

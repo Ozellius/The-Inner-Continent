@@ -329,7 +329,7 @@ export interface Doing {
   hours: number;
 }
 export interface Statement {
-  act: "look" | "observe" | "analyse";
+  act: "look" | "observe" | "analyse" | "seen";
   /** Of the line, in data/source/text/look.csv (or of a table's row, for a plain name). */
   id: string;
   text: string;
@@ -353,6 +353,8 @@ export interface Aim {
   m: number;
   now: number;
   best: number;
+  /** An Observe reaches it. */
+  observe: boolean;
   analyse: "far" | "nothing" | null;
   reach: number;
 }

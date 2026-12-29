@@ -2,8 +2,8 @@ Field,Meaning
 look_rules.csv,"The numbers of Look, Observe and Analyse (design, OA1 to OA5 and OB2). Values marked decided are the design's; the others are Proposed (Claude, 29 Dec, TRANSMISSION 588)."
 look_places.csv,"Which places of the land index can be looked at. Proposed (Claude, TRANSMISSION 588)."
 Reach (m),"A click this near the place, or its line, is on it."
-Found by,sight: big enough to show by itself. Observe: hidden until an Observe finds it; it stays on the map from then on.
-Clarity,"look_places.csv: how clearly the ground there must show for an Observe to find it (Far, Rough or Well); an Observe on a target needs one level less. look_links.csv: the clarities the row may speak at; empty for all."
+Seen from (m),"Empty: big enough to show from afar. A number: it shows by itself only this near, in the line of sight; an Observe finds it as far as the line of sight goes (user, 29 Dec, TRANSMISSION 589; the distances Proposed). Found, it stays on the map."
+Clarity,"look_links.csv: the clarities the row may speak at; empty for all."
 look_links.csv,"Ties the lines of the Look library (text/look.csv) to the land: a line is said only where all its needs are true. Proposed (Claude, TRANSMISSION 588)."
 Target,The lines of text/look.csv with this Target and Kind.
 Needs,"What must be true there, separated by semicolons; an exclamation mark: must not be true. The facts are worked out in core/src/look.rs, which refuses a name it does not know."

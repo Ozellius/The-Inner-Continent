@@ -143,8 +143,9 @@ pub struct Told {
 /// A kind of place that can be looked at.
 pub struct Kind {
     pub reach: f64,
-    /// How clearly the ground must show for an Observe to find it; none: it shows by itself.
-    pub hidden: Option<u8>,
+    /// It shows by itself only this near, m; farther only an Observe finds it. None: it shows
+    /// from afar.
+    pub seen_from: Option<f64>,
 }
 
 /// A place of the land index.
@@ -209,12 +210,8 @@ impl Library {
         let kinds: HashMap<String, Kind> = (table(root, "look/look_places.json")?.iter())
             .map(|v| {
                 let of = |k: &str| v[k].as_f64().ok_or_else(|| format!("look_places: no {k}"));
-                let hidden = clarity(text(v, "clarity"));
-                if (text(v, "found_by") == "Observe") != hidden.is_some() {
-                    return Err(format!("look_places: {v}"));
-                }
-                let reach = of("reach")?;
-                Ok((text(v, "id").into(), Kind { reach, hidden }))
+                let (reach, seen_from) = (of("reach")?, v["seen_from"].as_f64());
+                Ok((text(v, "id").into(), Kind { reach, seen_from }))
             })
             .collect::<Result<_, String>>()?;
         let known = |f: &str| match f.split_once(':') {
@@ -387,7 +384,7 @@ pub fn places(all: &[Value], lib: &Library) -> Vec<Place> {
             kind: kind.into(),
             at: [x, y],
             // (what shows by itself needs no finding, nor a spring the map already draws)
-            key: if own.hidden.is_none() || p["m"]["on_map"].as_f64() == Some(1.0) {
+            key: if own.seen_from.is_none() || p["m"]["on_map"].as_f64() == Some(1.0) {
                 String::new()
             } else {
                 format!("{kind} {x:.3} {y:.3}")

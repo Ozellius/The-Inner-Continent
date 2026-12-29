@@ -79,13 +79,6 @@
       "Well"
     ]
   },
-  "found_by": {
-    "source": "data/source/look/fields.csv: Found by",
-    "values": [
-      "sight",
-      "Observe"
-    ]
-  },
   "registers": {
     "source": "Text Library, Fields: Register (MT1-MT5)",
     "values": [

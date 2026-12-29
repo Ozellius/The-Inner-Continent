@@ -1,7 +1,8 @@
 //! Look, Observe and Analyse in the game (design, OA1 to OA5, OB2, LO4): who looks, from where,
 //! how clearly and for how long. Look is free and says what the explorer already sees or knows of
 //! one spot. Observe and Analyse are done standing still and take their time: Observe finds what
-//! is hidden in sight, Analyse measures what is near (user, 29 Dec, TRANSMISSION 583 and 587).
+//! lies in the line of sight, however far, Analyse measures what is near (user, 29 Dec, TRANSMISSION
+//! 583, 587 and 589). A hidden place shows by itself once the explorer comes near it.
 
 use super::{At, Game, OBSERVATION};
 use crate::know::level;
@@ -25,12 +26,14 @@ pub enum Act {
     Look,
     Observe,
     Analyse,
+    /// A hidden place that showed by itself, from near.
+    Seen,
 }
 
 impl Act {
     fn kind(self) -> &'static str {
         match self {
-            Act::Look => "Look",
+            Act::Look | Act::Seen => "Look",
             Act::Observe => "Observe",
             Act::Analyse => "Analyse",
         }
@@ -159,7 +162,8 @@ impl Game {
     }
 
     /// What the menu of a point offers: how far it is, how clearly it shows now and is known,
-    /// and what keeps Analyse from it: too far, or nothing to measure there.
+    /// whether
+    /// an Observe reaches it, and what keeps Analyse from it: too far, or nothing to measure there.
     pub fn aim(&self, p: At) -> Result<Value, String> {
         let k = self.land.cell(p[0], p[1])?;
         let (now, best) = self.clarity(k);
@@ -177,7 +181,20 @@ impl Game {
         } else {
             None
         };
-        Ok(json!({"m": m.round(), "now": now, "best": best, "analyse": no, "reach": reach}))
+        let sees = self.observes(k)?;
+        Ok(
+            json!({"m": m.round(), "now": now, "best": best, "observe": sees, "analyse": no, "reach": reach}),
+        )
+    }
+
+    /// Whether an Observe reaches a cell: in sight, or behind thin plants or bad weather only.
+    fn observes(&self, k: usize) -> Result<bool, String> {
+        if self.clarity(k).0 > 0 {
+            return Ok(true);
+        }
+        let far = (self.land).observed_from(&self.at, self.skill_of(OBSERVATION))?[0];
+        let m = metres(self.feet(), self.land.middle(k));
+        Ok(m <= far && self.land.look_through(&self.at, far)[k] > 0)
     }
 
     /// Look: one line on a spot, at once.
@@ -215,7 +232,7 @@ impl Game {
         self.settle(true)?;
         let lib = &self.land.library;
         let seconds = match act {
-            Act::Look => return Err("Look takes no time".into()),
+            Act::Look | Act::Seen => return Err("Look takes no time".into()),
             Act::Observe => lib.rule("observe_seconds"),
             Act::Analyse => lib.rule("analyse_seconds"),
         };
@@ -224,11 +241,10 @@ impl Game {
             if let Some(why) = no.as_str() {
                 return Err(format!("cannot analyse: {why}"));
             }
-        } else if let Some(p) = at {
-            let k = self.land.cell(p[0], p[1])?;
-            if self.clarity(k).0 == 0 {
-                return Err("out of sight".into());
-            }
+        } else if let Some(p) = at
+            && !self.observes(self.land.cell(p[0], p[1])?)?
+        {
+            return Err("out of sight".into());
         }
         let less = (1.0 - lib.rule("time_skill")) * self.skill_of(OBSERVATION) / 100.0;
         let hours = seconds * (1.0 - less) / 3600.0 * self.pace();
@@ -279,43 +295,66 @@ impl Game {
             .collect())
     }
 
-    /// The details show farther for this once, from a summit (OB3, Panorama).
-    fn panorama(&mut self) -> Result<(), String> {
-        let light = self.land.light_now(&self.at, self.skill_of(OBSERVATION))?;
-        let r = farther(light.ranges, self.land.library.rule("panorama_times"));
+    /// The long look of an Observe: as far as the line of sight goes, through thin plants and bad
+    /// weather; from a summit the details show farther (OB3, Panorama). The next look round is an
+    /// ordinary one; what was seen stays known.
+    fn scan(&mut self, top: bool) -> Result<(), String> {
+        let skill = self.skill_of(OBSERVATION);
+        let mut r = self.land.observed_from(&self.at, skill)?;
+        if top && skill >= self.land.library.rule("panorama_skill") {
+            r = farther(r, self.land.library.rule("panorama_times"));
+        }
         if let Some(k) = &mut self.know {
+            let clear = self
+                .land
+                .look_through(&self.at, self.land.sky.sights[0].ranges[0]);
+            let (x, y) = (self.at.x - self.at.x0, self.at.y - self.at.y0);
+            k.stand(x, y, &clear, &self.land.stretch);
             k.look(r);
             self.atlas.look(r);
-            self.looked = r;
-            (self.light, self.fresh.know) = (true, true);
+            (self.stand, self.light, self.fresh.know) = (true, true, true);
         }
         Ok(())
     }
 
-    /// The hidden places that an Observe of all in sight, or of a point, finds from here: what is
-    /// said of each and what is kept, the nearest first.
-    fn finds(&self, at: Option<At>) -> Result<Vec<(Statement, Find)>, String> {
-        let (feet, lib) = (self.feet(), &self.land.library);
+    /// The hidden places not found yet that `near` lets through and that show now, with what is
+    /// said of each, the nearest first.
+    fn finds(
+        &self,
+        act: Act,
+        near: &dyn Fn(&Place) -> bool,
+    ) -> Result<Vec<(Statement, Find)>, String> {
+        let feet = self.feet();
         let mut found = Vec::new();
-        for q in self.land.places.iter().filter(|q| !self.found(q)) {
-            let need = lib.kinds[&q.kind].hidden;
-            let (Some(need), Ok(k)) = (need, self.land.cell(q.at[0], q.at[1])) else {
+        for q in (self.land.places.iter()).filter(|q| !self.found(q) && near(q)) {
+            let Ok(k) = self.land.cell(q.at[0], q.at[1]) else {
                 continue;
             };
-            // (looked for on one spot: one level clearer, and nothing elsewhere)
-            let near = at.map(|p| metres(p, q.at) <= lib.rule("focus_near"));
-            let now = self.clarity(k).0;
-            let read = (now + u8::from(near == Some(true))).min(3);
-            if now == 0 || read < need || near == Some(false) {
+            let mut read = self.clarity(k).0;
+            if read == 0 {
                 continue;
+            }
+            // (farther than it shows by itself, it is made out at best roughly)
+            let from = self.land.library.kinds[&q.kind].seen_from;
+            if from.is_some_and(|m| metres(feet, q.at) > m) {
+                read = read.min(EXACT - 1);
             }
             let mut f = (self.land).facts(&self.at, q.at, true, &|o| std::ptr::eq(o, q))?;
             f.slots.insert("DIR", side(feet, q.at).into());
-            let line = [Act::Observe, Act::Look]
-                .into_iter()
-                .find_map(|act| self.lines_for(act, &f, read, true).into_iter().next());
+            // (a kind without a line for things seen from afar says its own)
+            let line = [
+                (act, read),
+                (Act::Look, read),
+                (Act::Look, EXACT),
+                (Act::Observe, EXACT),
+            ]
+            .into_iter()
+            .find_map(|(a, c)| {
+                let t = self.lines_for(a, &f, c, true).into_iter().next()?;
+                Some((t, c))
+            });
             // (only what can be told is found)
-            if let Some(t) = line {
+            if let Some((t, c)) = line {
                 let find = Find {
                     key: q.key.clone(),
                     kind: q.kind.clone(),
@@ -323,11 +362,27 @@ impl Game {
                     y: q.at[1],
                     day: self.at.day,
                 };
-                found.push((self.statement(Act::Observe, t, Some(q.at), read), find));
+                found.push((self.statement(act, t, Some(q.at), c), find));
             }
         }
         found.sort_by(|a, b| a.0.m.total_cmp(&b.0.m));
         Ok(found)
+    }
+
+    /// The hidden places near enough to show by themselves (user, 29 Dec, TRANSMISSION 589).
+    pub(super) fn notice(&mut self) -> Result<(), String> {
+        let feet = self.feet();
+        let near = |q: &Place| {
+            let from = self.land.library.kinds[&q.kind].seen_from;
+            from.is_some_and(|m| metres(feet, q.at) <= m)
+        };
+        let (told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Seen, &near)?.into_iter().unzip();
+        if !finds.is_empty() {
+            self.told_now(told);
+            self.finds.extend(finds);
+            self.fresh.finds = true;
+        }
+        Ok(())
     }
 
     /// What an Observe tells: the light that hides all, what it finds, then the state of the
@@ -335,9 +390,7 @@ impl Game {
     fn observed(&mut self, at: Option<At>) -> Result<Vec<Statement>, String> {
         let feet = self.feet();
         let top = at.is_none() && self.land.on_summit(feet);
-        if top && self.skill_of(OBSERVATION) >= self.land.library.rule("panorama_skill") {
-            self.panorama()?;
-        }
+        self.scan(top)?;
         let light = self.land.light_now(&self.at, self.skill_of(OBSERVATION))?;
         let none = self.lines_for(Act::Observe, &Facts::default(), EXACT, false);
         let none = none.into_iter().next().ok_or("no line for nothing new")?;
@@ -369,9 +422,15 @@ impl Game {
         state.retain(|s| !self.said_today(s));
         let mut veil = Facts::default();
         (self.land).blind(&mut veil, &self.at, light.light, self.lamp)?;
-        let mut news = of(&veil, None);
-        let (told, finds): (Vec<_>, Vec<_>) = self.finds(at)?.into_iter().unzip();
-        news.extend(told);
+        let focus = self.land.library.rule("focus_near");
+        let near = |q: &Place| at.is_none_or(|p| metres(p, q.at) <= focus);
+        let (told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Observe, &near)?.into_iter().unzip();
+        // (what the fog or the dark hides is said when nothing shows through it)
+        let mut news = if told.is_empty() {
+            of(&veil, None)
+        } else {
+            told
+        };
         news.extend(state);
         news.truncate(self.land.library.rule("statements") as usize);
         if news.is_empty() {
@@ -451,18 +510,49 @@ mod tests {
         });
     }
 
-    /// Only what the eye can back: a hidden place is not told by Look before it is found.
+    /// Dry ground from which a cave shows at a distance (m) between two, no other hidden place
+    /// being near; farther from the cave first.
+    fn off_a_cave(land: &Arc<Land>, from: f64, to: f64) -> (At, At, String) {
+        let hidden = |q: &&Place| !q.key.is_empty();
+        for cave in land.places.iter().filter(|p| p.kind == "cave") {
+            let st = |p: At| State {
+                x: p[0],
+                y: p[1],
+                ..land.start.clone()
+            };
+            let c = land.cell(cave.at[0], cave.at[1]).unwrap();
+            let back = land.look(&st(cave.at), to);
+            let mut spots: Vec<usize> = (0..back.len())
+                .filter(|&k| back[k] > 0 && land.cv.w[k] == 0 && land.cliffs[k] == 0)
+                .filter(|&k| (from..to).contains(&metres(land.middle(k), cave.at)))
+                .filter(|&k| {
+                    let q = |q: &Place| metres(q.at, land.middle(k)) > 320.0;
+                    (land.places.iter().filter(hidden)).all(|p| p.key == cave.key || q(p))
+                })
+                .collect();
+            spots.sort_by_key(|&k| -metres(land.middle(k), cave.at) as i64);
+            let sees = |k: &&usize| land.look(&st(land.middle(**k)), to)[c] > 0;
+            if let Some(&k) = spots.iter().step_by(20).take(40).find(sees) {
+                return (land.middle(k), cave.at, cave.key.clone());
+            }
+        }
+        panic!("no cave shows from {from} to {to} m");
+    }
+
+    /// Near, a hidden place shows by itself; as far as the eye goes an Observe finds it, once.
     #[test]
-    fn an_observe_finds_a_cave_once() {
+    fn a_cave_shows_from_near_and_to_an_observe_from_afar() {
         on_the_test_map("observe", |land| {
-            let cave = land.places.iter().find(|p| p.kind == "cave").unwrap();
-            let mut g = at(&land, cave.at, 196.0, 12.0);
-            let before = g.look_at(cave.at).unwrap()["text"].clone();
+            let (spot, cave, key) = off_a_cave(&land, 600.0, 3000.0);
+            let mut g = at(&land, spot, 196.0, 12.0);
+            assert!(g.finds.is_empty() && g.seen.is_empty());
             let said = done(&mut g, Act::Observe, None);
             assert!((1..=3).contains(&said.len()));
-            assert!(g.finds.iter().any(|f| f.key == cave.key));
-            let after = g.look_at(cave.at).unwrap()["text"].clone();
-            assert!(before != after && said.iter().any(|s| after == s.text.as_str()));
+            assert!(g.finds.iter().any(|f| f.key == key), "{said:?}");
+            assert!(
+                said.iter()
+                    .any(|s| s.at == Some(cave) && s.act == Act::Observe)
+            );
             // nothing twice
             let finds = g.finds.len();
             let again = done(&mut g, Act::Observe, None);
@@ -474,6 +564,41 @@ mod tests {
             let mut c = Game::new(land.clone(), true);
             c.open(serde_json::from_str(&text).unwrap(), None).unwrap();
             assert!(c.finds == g.finds && c.seen == g.seen);
+
+            // from near, without an Observe, whatever the skill; not in the pitch dark
+            let g = at(&land, cave, 196.0, 12.0);
+            assert!(g.finds.iter().any(|f| f.key == key));
+            assert!(
+                g.seen
+                    .iter()
+                    .any(|s| s.at == Some(cave) && s.act == Act::Seen)
+            );
+        });
+    }
+
+    /// Fog and thin plants hide less from an Observe; thick forest still hides all.
+    #[test]
+    fn an_observe_sees_through_fog_and_thin_plants() {
+        on_the_test_map("through", |land| {
+            let (spot, _, key) = off_a_cave(&land, 180.0, 250.0);
+            for (weather, sees) in [("clear", true), ("fog", true)] {
+                let mut g = at(&land, spot, 196.0, 12.0);
+                let s = State {
+                    weather: weather.into(),
+                    ..g.at.clone()
+                };
+                g.set(s).unwrap();
+                g.settle(true).unwrap();
+                done(&mut g, Act::Observe, None);
+                assert_eq!(g.finds.iter().any(|f| f.key == key), sees, "{weather}");
+            }
+            let st = land.start.clone();
+            let count = |v: Vec<u8>| v.iter().filter(|&&v| v > 0).count();
+            let (plain, through) = (
+                count(land.look(&st, 20000.0)),
+                count(land.look_through(&st, 20000.0)),
+            );
+            assert!(through > plain && through < land.cv.n * land.cv.n / 2);
         });
     }
 

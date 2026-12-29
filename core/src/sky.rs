@@ -344,6 +344,11 @@ impl Sky {
     /// How far one sees in this light and this weather, in the open: the shortest of both; the
     /// ranges slide between the rows of the table (user, 23 Dec, TRANSMISSION 516).
     pub fn ranges(&self, light: f64, w: &Weather) -> Ranges {
+        self.ranges_through(light, w, 1.0)
+    }
+
+    /// The same, the weather letting one see so many times farther.
+    pub fn ranges_through(&self, light: f64, w: &Weather, times: f64) -> Ranges {
         let s = &self.sights;
         let i = s
             .iter()
@@ -353,7 +358,7 @@ impl Sky {
         let (a, b) = (&s[i - 1], &s[i]);
         let t = ((light.max(1e-6) / b.typical).ln() / (a.typical / b.typical).ln()).clamp(0.0, 1.0);
         std::array::from_fn(|q| {
-            (b.ranges[q] * (a.ranges[q] / b.ranges[q]).powf(t)).min(w.ranges[q])
+            (b.ranges[q] * (a.ranges[q] / b.ranges[q]).powf(t)).min(w.ranges[q] * times)
         })
     }
 

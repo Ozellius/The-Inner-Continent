@@ -328,6 +328,8 @@ struct Ground<'a> {
     /// What stops a walker at each cell, once known.
     wall: Vec<Option<Stop>>,
     ford: Vec<bool>,
+    /// The cell whose ground and plants each cell is walked like: its own, but for the streams.
+    like: Vec<u32>,
     gully: &'a [bool],
     known: Option<&'a [u8]>,
     paths: &'a crate::paths::Trod,
@@ -411,13 +413,48 @@ impl<'a> Ground<'a> {
             n,
             wall,
             ford,
+            like: Vec::new(),
             gully: &now.gully,
             known,
             paths: &now.paths,
             mean: [1.25, 1.5, 1.5 / base / 1000.0],
         };
+        g.like = g.banks();
         g.mean = g.average(base);
         g
+    }
+
+    /// A stream is no clear lane through the forest: its cell of 20 m holds the banks too, which
+    /// are walked like the land beside it wherever that is harder than the bed (user, 29 Dec,
+    /// TRANSMISSION 589; until the map has real sand banks). A frozen stream is open.
+    fn banks(&self) -> Vec<u32> {
+        /// How far the land beside a wide river is looked for, cells.
+        const BESIDE: usize = 5;
+        let n = self.n;
+        let hard = |k: usize| {
+            let g = self.r.weight[usize::from(self.cv.g[k])];
+            self.overgrown(k) / if g > 0.0 { g } else { 1.0 }
+        };
+        let land = |k: usize| self.cv.w[k] == 0 && self.wall[k].is_none();
+        (0..n * n)
+            .map(|k| {
+                if !self.ford[k] {
+                    return k as u32;
+                }
+                let (i, j) = (k % n, k / n);
+                let beside = (1..=BESIDE).find_map(|r| {
+                    let mut all: Vec<usize> = (j.saturating_sub(r)..=(j + r).min(n - 1))
+                        .flat_map(|y| {
+                            (i.saturating_sub(r)..=(i + r).min(n - 1)).map(move |x| y * n + x)
+                        })
+                        .filter(|&q| land(q))
+                        .collect();
+                    all.sort_by(|&a, &b| hard(a).total_cmp(&hard(b)));
+                    all.get(all.len() / 2).copied()
+                });
+                beside.filter(|&q| hard(q) > hard(k)).unwrap_or(k) as u32
+            })
+            .collect()
     }
 
     /// The mean cost, effort and time of a metre towards a place over the known ground: what the
@@ -504,11 +541,12 @@ impl<'a> Ground<'a> {
         let slope = self.slope_effort(s);
         let plants = slope * self.plants(k);
         let ground = plants / (self.weight(k) / self.snow[k]);
+        let like = self.like[k] as usize;
         let named = |t: usize, id: u8| r.names[t][usize::from(id)].clone();
         [
             (format!("{steep}{way}"), slope - 1.0 + climb * s.abs()),
-            (named(1, self.cv.v[k]), plants - slope),
-            (named(0, self.cv.g[k]), ground - plants),
+            (named(1, self.cv.v[like]), plants - slope),
+            (named(0, self.cv.g[like]), ground - plants),
             ("snow".into(), ground / self.snow[k] - ground),
         ]
     }
@@ -521,8 +559,13 @@ impl<'a> Ground<'a> {
 
     /// How much the plants of a cell slow the walker: a path takes most of it away.
     fn plants(&self, k: usize) -> f64 {
-        let full = self.r.plants[usize::from(self.cv.v[k])] * f64::from(self.cv.vd[k]) / 255.0;
+        let full = self.overgrown(self.like[k] as usize) - 1.0;
         1.0 + full * self.path(k).map_or(1.0, |l| 1.0 - l.eased)
+    }
+
+    /// The same without a path, by what grows there.
+    fn overgrown(&self, k: usize) -> f64 {
+        1.0 + self.r.plants[usize::from(self.cv.v[k])] * f64::from(self.cv.vd[k]) / 255.0
     }
 
     /// What stops a walker on a short straight stretch, if anything known does.
@@ -542,12 +585,12 @@ impl<'a> Ground<'a> {
     }
 
     /// Share of the speed the ground of a cell leaves, under its snow; the ice of a lake is as
-    /// slow as snow and ice on land. The bank of a stream is easy ground.
+    /// slow as snow and ice on land.
     fn weight(&self, k: usize) -> f64 {
         let g = if matches!(self.cv.w[k], 3 | 6 | 7) {
             G_SNOW
         } else {
-            self.cv.g[k]
+            self.cv.g[self.like[k] as usize]
         };
         let w = self.r.weight[usize::from(g)];
         let w = if w > 0.0 { w } else { 1.0 };
@@ -1548,6 +1591,39 @@ pub(crate) mod tests {
         let mut stones = land(|_, _| 500.0);
         stones.g.fill(3);
         assert_eq!(causes(&stones, 0.0), [r.names[0][3].clone()]);
+    }
+
+    /// The bed of a river is no fast lane through a forest: along it the walk is as slow as in
+    /// the trees beside it; on open ground, on stones and over the ice nothing changes.
+    #[test]
+    fn a_river_in_a_forest_is_no_road() {
+        let r = rules();
+        let hours = |plants: u8, wide: usize, ice: f32| {
+            let mut cv = land(|_, _| 500.0);
+            for k in 0..N * N {
+                (cv.v[k], cv.vd[k]) = (plants, 255);
+                if (100 - wide..=100 + wide).contains(&(k % N)) {
+                    (cv.w[k], cv.v[k], cv.vd[k]) = (1, 0, 0);
+                }
+            }
+            let mut now = plain(&cv, &r);
+            now.ice.fill(ice);
+            let known = None;
+            let g = Ground::new(&cv, &now, &r, known, 9.0);
+            let at = |i: usize| g.metre(100 * N + i, 0.0, 9.0).1;
+            (at(100), at(60))
+        };
+        for wide in [0, 1, 3] {
+            let (river, jungle) = hours(6, wide, 0.0);
+            assert!(
+                (river / jungle - 1.0).abs() < 1e-9,
+                "{wide}: {river} {jungle}"
+            );
+            let (bed, open) = hours(0, wide, 0.0);
+            assert!((bed / open - 1.0).abs() < 1e-9);
+            let (frozen, jungle) = hours(6, wide, 100.0);
+            assert!(frozen < jungle);
+        }
     }
 
     /// Rivers play no part in the choice of the way: one that bends across it is waded in and

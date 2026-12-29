@@ -39,7 +39,7 @@ export interface Looks {
   draw(g: CanvasRenderingContext2D, at: At, lit: number): void;
 }
 
-const NAMES: Record<Statement["act"], string> = { look: "Look", observe: "Observe", analyse: "Analyse" };
+const NAMES: Record<Statement["act"], string> = { look: "Look", observe: "Observe", analyse: "Analyse", seen: "Seen" };
 const DOING: Record<Doing["act"], string> = { observe: "Observing", analyse: "Analysing" };
 const CLARITY = ["", "far", "rough", "well"];
 /** The text over the map goes after so many ms, and a little more for each letter. */
@@ -174,7 +174,7 @@ export function looks(host: LooksHost): Looks {
     menuBox.replaceChildren(
       el("div", "look-where", here ? "Here" : metres(a.m)),
       row("Look", a.best ? "" : "never seen", () => look(p)),
-      row("Observe", a.now ? "" : "out of sight", () => start("observe", here ? undefined : p)),
+      row("Observe", a.observe ? "" : "out of sight", () => start("observe", here ? undefined : p)),
       row("Analyse", far, () => start("analyse", p)),
     );
     menuBox.hidden = false;
@@ -248,7 +248,16 @@ export function looks(host: LooksHost): Looks {
         }
       }
       if (u.finds) finds = u.finds;
-      if (u.seen) host.said([...u.seen].reverse().map(written));
+      if (u.seen) {
+        // the newest first; what one look round said stays in its order, the nearest first
+        const rows: Statement[][] = [];
+        for (const s of u.seen) {
+          const last = rows.at(-1)?.[0];
+          if (last && last.act === s.act && last.day === s.day && last.hour === s.hour && s.act !== "look") rows.at(-1)?.push(s);
+          else rows.push([s]);
+        }
+        host.said(rows.reverse().flat().map(written));
+      }
     },
     draw(g, at, lit) {
       g.save();

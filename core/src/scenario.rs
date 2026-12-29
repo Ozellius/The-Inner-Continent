@@ -177,7 +177,8 @@ impl Play {
     fn set(&mut self, f: impl FnOnce(&mut State)) -> Result<(), String> {
         let mut st = self.game.state().clone();
         f(&mut st);
-        self.game.set(st)
+        self.game.set(st)?;
+        self.game.settle(true)
     }
 
     /// Lets the hours pass where the explorer stands.

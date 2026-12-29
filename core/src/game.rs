@@ -1006,7 +1006,7 @@ impl Game {
         self.atlas.look(ranges);
         self.looked = ranges;
         self.fresh.know = true;
-        Ok(())
+        self.notice()
     }
 
     /// The explorer's place joins the line behind them.
