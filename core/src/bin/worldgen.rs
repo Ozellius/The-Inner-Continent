@@ -1333,7 +1333,10 @@ fn main() -> ExitCode {
                     }
                     ("year", [out]) => testmap::year(&root, d, Path::new(out))?,
                     // the game, running for the window (core/src/play.rs)
-                    ("play", [year]) => game_core::play::play(&root, d, Path::new(year))?,
+                    ("play", [year, bake @ ..]) => {
+                        let bake = bake.first().map(Path::new);
+                        game_core::play::play(&root, d, Path::new(year), bake)?;
+                    }
                     // a scenario replayed for the sandbox; all of them for the checks
                     ("scenario", [id, year]) => println!(
                         "{}",
@@ -1343,31 +1346,94 @@ fn main() -> ExitCode {
                     ("cell", [x, y]) => println!("{}", testmap::cell(d, num(x)?, num(y)?)?),
                     // a square of a world opened live: its cells (from the bake named by BAKE,
                     // or by the detail pass), its places and its start
-                    ("square", [code, index, x, y]) => {
+                    // (with its corner, when it is not the one around the point: `x0,y0`)
+                    ("square", [code, index, x, y, corner @ ..]) => {
                         let km = world::WorldSettings::parse(code)?.size_km;
                         let at = (num(x)?, num(y)?);
-                        let (x0, y0) = testmap::square_at(km, at.0, at.1)?;
+                        let (x0, y0) = match corner.first().map(|c| c.split_once(',')) {
+                            Some(Some((a, b))) => {
+                                let most = km - testmap::SQUARE_KM as f64;
+                                let c = |v: &str| {
+                                    let n = v.parse::<usize>().ok();
+                                    n.filter(|&n| n as f64 <= most)
+                                        .ok_or_else(|| format!("no such corner: {v}"))
+                                };
+                                (c(a)?, c(b)?)
+                            }
+                            Some(None) => return Err("a corner is x0,y0".into()),
+                            None => testmap::square_at(km, at.0, at.1)?,
+                        };
                         let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
                             game_core::worldgen::cache::terrain(code)?;
                         let n = testmap::SQUARE_KM;
-                        game_core::mapdraw::cells::write_tiles(
-                            &g, &net, &lf, x0, y0, n, sd, d, code,
-                        )
-                        .map_err(|e| e.to_string())?;
+                        // (and with a little more around, for the drawing)
+                        let m = (n + 2 * testmap::WIDE_KM).min(net.nt);
+                        let o = |c: usize| c.saturating_sub(testmap::WIDE_KM).min(net.nt - m);
+                        let wide = d.join(testmap::WIDE);
+                        let cells = |x: usize, y: usize, m: usize, d: &Path| {
+                            game_core::mapdraw::cells::write_tiles(
+                                &g, &net, &lf, x, y, m, sd, d, code,
+                            )
+                            .map_err(|e| e.to_string())
+                        };
+                        std::thread::scope(|s| {
+                            let around = s.spawn(|| cells(o(x0), o(y0), m, &wide));
+                            cells(x0, y0, n, d)?;
+                            match around.join() {
+                                Ok(done) => done,
+                                Err(fell) => std::panic::resume_unwind(fell),
+                            }
+                        })?;
+                        testmap::places_of(&wide, Path::new(index), code, (o(x0), o(y0)), m)?;
                         let start = root.join("data/sandbox/testmap");
-                        let st = testmap::square(d, code, km, Path::new(index), &start, at)?;
+                        let st =
+                            testmap::square(d, code, km, Path::new(index), &start, at, (x0, y0))?;
                         println!("{}", testmap::hash(d, &st)?);
                     }
                     ("draw", [out]) => {
-                        testmap::draw(&root, d, Path::new(out), None)?;
+                        testmap::draw(&root, d, Path::new(out), None, None)?;
                     }
-                    ("draw", [out, x, y]) => {
+                    // the paper map of a square of cells, or (`d`: where it goes) of a part of a
+                    // world, numbered from its corner (BAKE=<bake folder>)
+                    ("paper", [out]) => {
+                        let index = d.join("index.json");
+                        let cv = game_core::mapdraw::Cover::read(d, Some(&index))?;
+                        testmap::paper(&root, &cv, [0, 0], cv.n, Path::new(out))?;
+                    }
+                    ("part", [code, index, i, j]) => {
+                        let part =
+                            |v: &str| v.parse::<usize>().map_err(|_| format!("not a number: {v}"));
+                        let game_core::worldgen::cache::Terrain { sd, g, net, lf, .. } =
+                            game_core::worldgen::cache::terrain(code)?;
+                        let from = [part(i)? * testmap::PART_KM, part(j)? * testmap::PART_KM];
+                        let most = net.nt;
+                        if from.iter().any(|&v| v >= most) {
+                            return Err("no such part of this world".into());
+                        }
+                        // (square: the last part of a world may reach back over the one before)
+                        let km = testmap::PART_KM.min(most);
+                        let at = from.map(|v| v.min(most - km));
+                        let m = (km + 2 * testmap::WIDE_KM).min(most);
+                        let o = at.map(|v| v.saturating_sub(testmap::WIDE_KM).min(most - m));
+                        let files = game_core::mapdraw::cells::cells(
+                            &g, &net, &lf, o[0], o[1], m, sd, code,
+                        )
+                        .map_err(|e| e.to_string())?;
+                        let index = Path::new(index);
+                        let cv = game_core::mapdraw::Cover::from_files(&files, Some(index))?;
+                        let cells = game_core::worldgen::tile::CELLS;
+                        let lead = [0, 1].map(|c| (at[c] - o[c]) * cells);
+                        testmap::paper(&root, &cv, lead, km * cells, d)?;
+                    }
+                    // (with the folder of the sheets of the whole world)
+                    ("draw", [out, x, y, shared @ ..]) => {
                         let first = Some((num(x)?, num(y)?));
-                        testmap::draw(&root, d, Path::new(out), first)?;
+                        let shared = shared.first().map(Path::new);
+                        testmap::draw(&root, d, Path::new(out), first, shared)?;
                     }
                     _ => {
                         return Err(
-                            "testmap hash|cell|square|draw|year|play|scenario|scenarios: see the usage".into(),
+                            "testmap hash|cell|square|draw|paper|part|year|play|scenario|scenarios: see the usage".into(),
                         );
                     }
                 }

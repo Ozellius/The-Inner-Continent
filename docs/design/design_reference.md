@@ -891,6 +891,7 @@ The sight range comes from the conditions at the character's position (user, 23 
 - **Big shapes:** peaks, glaciers, lakes, forest and rock masses, drawn faint, without contours or names. **Map detail:** contours, streams, textures, special objects. **Every symbol:** single trees, stones, pools, names.
 - **The shortest limit wins:** the light, the weather, the trees (about 50 m in dense forest, 130 m in open forest) and the relief, which hides what lies behind it. The distances slide with the light, without steps.
 - The detail map keeps its own ranges (NL5).
+- **Seen for good (user, 29 Dec, TRANSMISSION 585).** What was seen is kept for the whole world, and the ground goes on under the explorer without an edge, up to the closed border of the world (1 km). From a height the big shapes show up to the true 20 km, on the big paper map. Proposed (586): beyond 4 km or so the woods on far slopes no longer count, only the relief.
 
 **Inside fog** the character sees only their small circle. The surrounding mountains cannot be observed: the world beyond the range is veiled. **Above fog** they see the fog as a sea of white with peaks rising out of it. **A low sun in the eyes** (under about 9°) blinds a sector towards the sun. The fog hides known topography too: it is opaque (user, 23 Dec, TRANSMISSION 514).
 
@@ -1523,7 +1524,7 @@ In the spirit of Fallout: the player rests the pointer on a thing, and after a s
 
 The player draws plans freely and moves by clicking a target; the walk follows a straight line, optimized only inside a narrow corridor, and repeated purposeful trips wear paths into the land.
 
-**Planning layer**: freehand lines (smoothed) and named waypoints, stored in player knowledge. Pure drawings: no terrain reading, no pathfinding, never followed automatically.
+**Planning layer**: freehand lines (smoothed) and named waypoints, stored in player knowledge. Pure drawings: no terrain reading, no pathfinding, never followed automatically. Notes and drawings are made on the live map and on the big paper map (user, 29 Dec, TRANSMISSION 585); a click on the paper map never adds a point to the way (user). Proposed: notes are written in the journal font, upright, in the inks of names.
 
 **Click to move**:
 
@@ -3678,7 +3679,7 @@ The map follows Swiss and IGN 1:25 000 sheets: clean land-cover areas, relief by
 - **Movement badges**: boosts and afflictions on movement.
 - **Clock** and **temperature** indicator.
 - **Surrounding sound** information.
-- **Buttons:** Note (draw on the game map), Map (the whole discovered map), Move (confirms a multi-segment move), Observe, Actions (opens the list of actions).
+- **Buttons:** Note (draw on the game map), Map (the whole discovered map: the big paper map, blank but for what was seen, with the cross, the worn paths and the grid; it opens anywhere, also on the move, and the time keeps running; TRANSMISSION 585), Move (confirms a multi-segment move), Observe, Actions (opens the list of actions).
 - **Right-click** opens a context menu tailored to the clicked target (Fallout style); actions whose conditions are missing are shown but refused, distance to the target included.
 - **Buttons:** player stats, bags, rig, wearable equipment and handheld items.
 - **Legend** opened by a small floating button in a corner.

@@ -3,10 +3,13 @@
 //! it, and plants dim the view below their height (density x dimming a metre). Only the ground
 //! counts here, neither the light nor the weather: they shorten the distances afterwards.
 
+use crate::atlas::{FAR_PER_KM, Far};
+use crate::know::smooth;
 use crate::mapdraw::Cover;
 use crate::mapdraw::js::fbm;
 use crate::sites::par::par_map;
 use crate::sky::Sky;
+use crate::testmap::PER_KM;
 use crate::worldgen::climate::tree_line;
 use crate::worldgen::cover::V_KRUMMHOLZ;
 use serde_json::Value;
@@ -169,16 +172,18 @@ pub fn from(
     most: f64,
 ) -> Result<Seen, String> {
     let (tall, dim) = screens(root, cv, trees)?;
+    let km = |v: f64| v.round() as usize;
     let clear = look((cv.n, &cv.e, &tall, &dim), at, far, eye, most);
     Ok(Seen {
         clear,
-        stretch: stretch(cv.n),
+        stretch: stretch(cv.n, (km(cv.x0), km(cv.y0))),
     })
 }
 
-/// `Seen::stretch`: the same from wherever one looks.
-pub(crate) fn stretch(n: usize) -> Vec<u8> {
-    let v = |k: usize| fbm((k % n) as f64 / 14.0, (k / n) as f64 / 14.0, 4561.0, 3);
+/// `Seen::stretch`: the same from wherever one looks, on any square (its corner, km).
+pub(crate) fn stretch(n: usize, (x0, y0): (usize, usize)) -> Vec<u8> {
+    let at = |v: usize, o: usize| (o * PER_KM + v) as f64 / 14.0;
+    let v = |k: usize| fbm(at(k % n, x0), at(k / n, y0), 4561.0, 3);
     (0..n * n)
         .map(|k| (v(k).clamp(0.0, 1.0) * 255.0) as u8)
         .collect()
@@ -277,6 +282,93 @@ pub(crate) fn look(
         .collect()
 }
 
+/// What shows beyond the square, up to `far` m away: cells of 100 m of the world (`Far`), each
+/// with its distance, m. In the square the line of sight meets the ground and the plants as in
+/// `look`; beyond it the relief is known, lower with the distance as the Earth curves, but not
+/// what grows there: the last plants met go on, fewer and fewer, so that a wooded slope does not
+/// go out of sight along the edge of the square.
+pub(crate) fn beyond(
+    (n, e, tall, dim): (usize, &[f32], &[f64], &[f64]),
+    corner: (f64, f64),
+    (x, y): (f64, f64),
+    wide: &Far,
+    far: f64,
+    eye: f64,
+    most: f64,
+) -> Vec<(usize, f64)> {
+    /// The drop at a metre squared of distance, less what the air bends the light, m.
+    const DROP: f64 = 0.87 / (2.0 * 6_371_000.0);
+    const WIDE: f64 = 1000.0 / FAR_PER_KM as f64;
+    /// The last plants: over so many cells, whole up to so far past the edge, none from there on, m.
+    const LAST: usize = 15;
+    const GOES_ON: f64 = 1000.0;
+    const GONE: f64 = 4000.0;
+    let (x0, y0) = (x * 1000.0 / CELL - 0.5, y * 1000.0 / CELL - 0.5);
+    let near = |x: f64, y: f64| {
+        let on = |v: f64| v >= 0.0 && v <= n as f64 - 1.0;
+        (on(x) && on(y)).then(|| y.round() as usize * n + x.round() as usize)
+    };
+    let Some(k0) = near(x0.max(0.0), y0.max(0.0)) else {
+        return Vec::new();
+    };
+    let z0 = f64::from(e[k0]) * 1000.0 + eye;
+    // (cells of the square from its corner, then those of the world)
+    let cell = |x: f64, y: f64| {
+        let at = |v: f64, o: f64| (o * 1000.0 + (v + 0.5) * CELL) / WIDE;
+        let (i, j) = (at(x, corner.0).floor(), at(y, corner.1).floor());
+        let on = |v: f64| v >= 0.0 && v < wide.n as f64;
+        (on(i) && on(j)).then(|| j as usize * wide.n + i as usize)
+    };
+    let rays = ((std::f64::consts::TAU * far / WIDE * 1.2).ceil() as usize).max(360);
+    let one = |a: &usize| -> Vec<(usize, f64)> {
+        let (dy, dx) = (*a as f64 / rays as f64 * std::f64::consts::TAU).sin_cos();
+        let mut out = Vec::new();
+        let mut screen: Vec<(f64, f64, f64)> = Vec::new();
+        let mut horizon = f64::MIN;
+        let mut m = CELL;
+        let mut last = [(0.0, 0.0); LAST];
+        while let Some(k) = near(x0 + dx * m / CELL, y0 + dy * m / CELL) {
+            let g = f64::from(e[k]) * 1000.0;
+            horizon = horizon.max((g - z0) / m);
+            if dim[k] > 1e-5 {
+                screen.push((m, g + tall[k], dim[k] * CELL));
+            }
+            last[(m / CELL) as usize % LAST] = (tall[k], dim[k]);
+            m += CELL;
+        }
+        let mean = |v: fn(&(f64, f64)) -> f64| last.iter().map(v).sum::<f64>() / LAST as f64;
+        let (high, thick, edge) = (mean(|v| v.0), mean(|v| v.1), m);
+        while m <= far {
+            let Some(k) = cell(x0 + dx * m / CELL, y0 + dy * m / CELL) else {
+                break;
+            };
+            let g = f64::from(wide.e[k]) - m * m * DROP;
+            let still = 1.0 - smooth(GOES_ON, GONE, m - edge);
+            let rise = (g + high * still - z0) / m;
+            if rise >= horizon {
+                let under = screen.iter().filter(|&&(d, top, _)| z0 + rise * d < top);
+                if under.map(|s| s.2).sum::<f64>() <= most {
+                    out.push((k, m));
+                }
+            }
+            horizon = horizon.max((g - z0) / m);
+            if thick * still > 1e-5 {
+                screen.push((m, g + high * still, thick * still * WIDE / 2.0));
+            }
+            m += WIDE / 2.0;
+        }
+        out
+    };
+    let mut seen = std::collections::BTreeMap::new();
+    for (k, m) in par_map(&(0..rays).collect::<Vec<_>>(), one)
+        .into_iter()
+        .flatten()
+    {
+        seen.entry(k).or_insert(m);
+    }
+    seen.into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +415,79 @@ mod tests {
                 "{knoll}: {m}"
             );
         }
+    }
+
+    /// Far beyond a flat square: a range 6 km past its edge shows from the open, its far side
+    /// does not, nor anything from inside a wood or behind a rise by one's feet.
+    #[test]
+    fn a_range_shows_from_afar() {
+        let n = 100;
+        let mut wide = Far {
+            n: 200,
+            e: vec![0.0; 200 * 200],
+        };
+        for (k, h) in wide.e.iter_mut().enumerate() {
+            *h = match k % 200 {
+                160..163 => 900.0,
+                163..166 => 400.0,
+                _ => 0.0,
+            };
+        }
+        let none = vec![0.0; n * n];
+        let sees = |e: &[f32], tall: &[f64], dim: &[f64]| {
+            let v = beyond(
+                (n, e, tall, dim),
+                (9.0, 9.0),
+                (1.0, 1.0),
+                &wide,
+                20000.0,
+                2.0,
+                2.3,
+            );
+            let on = |i: usize| v.iter().any(|c| c.0 == 100 * 200 + i);
+            (on(160), on(164), on(180))
+        };
+        let flat = vec![0.0f32; n * n];
+        assert_eq!(sees(&flat, &none, &none), (true, false, false));
+        assert_eq!(
+            sees(&flat, &vec![1000.0; n * n], &vec![0.05; n * n]),
+            (false, false, false)
+        );
+        let mut rise = flat.clone();
+        for (k, h) in rise.iter_mut().enumerate() {
+            *h = if k % n == 60 { 0.1 } else { 0.0 };
+        }
+        assert_eq!(sees(&rise, &none, &none), (false, false, false));
+    }
+
+    /// A wooded slope that faces the explorer shows on both sides of the edge of the square.
+    #[test]
+    fn a_wooded_slope_shows_past_the_edge() {
+        let n = 100;
+        // level for a km, then 100 m up a km, seen from a clearing 30 m up
+        let high = |km: f64| (km - 1.0).max(0.0) * 100.0;
+        let mut e: Vec<f32> = (0..n * n)
+            .map(|k| (high(((k % n) as f64 + 0.5) * 0.02) / 1000.0) as f32)
+            .collect();
+        e[50 * n + 10] = 0.03;
+        let wide = Far {
+            n: 100,
+            e: (0..100 * 100)
+                .map(|k| high(((k % 100) as f64 + 0.5) * 0.1) as f32)
+                .collect(),
+        };
+        let wood = |v: f64| -> Vec<f64> {
+            let open = |k: usize| (k % n).abs_diff(10) <= 3 && (k / n).abs_diff(50) <= 3;
+            (0..n * n).map(|k| if open(k) { 0.0 } else { v }).collect()
+        };
+        let (tall, dim) = (wood(15.0), wood(0.05));
+        let ground = (n, &e[..], &tall[..], &dim[..]);
+        let at = (0.21, 1.01);
+        let inside = look(ground, at, 20000.0, 2.0, 2.3);
+        assert!((90..99).all(|i| inside[50 * n + i] > 0));
+        let past = beyond(ground, (0.0, 0.0), at, &wide, 20000.0, 2.0, 2.3);
+        let on = |i: usize| past.iter().any(|c| c.0 == 10 * 100 + i);
+        assert!((20..40).all(on), "{:?}", (20..40).filter(|&i| !on(i)));
     }
 
     /// The same wood grows shorter towards the tree line and on a bog.

@@ -178,12 +178,34 @@ pub enum Why {
 }
 
 /// A stretch of path of one level, to draw: km from the world's corner.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Line {
     pub level: usize,
     /// How much of the season before the next level is lost has gone, 0 to 1.
     pub pale: f64,
     pub points: Vec<[f64; 2]>,
+}
+
+impl Line {
+    /// The parts of it where `keep` holds, each up to the first point past it.
+    pub fn parts(&self, keep: &dyn Fn(&[f64; 2]) -> bool) -> Vec<Line> {
+        let p = &self.points;
+        let on =
+            |i: usize| keep(&p[i]) || (i > 0 && keep(&p[i - 1])) || p.get(i + 1).is_some_and(keep);
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < p.len() {
+            let end = (i..p.len()).find(|&k| !on(k)).unwrap_or(p.len());
+            if end > i + 1 {
+                out.push(Line {
+                    points: p[i..end].to_vec(),
+                    ..*self
+                });
+            }
+            i = end + 1;
+        }
+        out
+    }
 }
 
 /// The paths as the walker meets them on a day.
@@ -242,6 +264,42 @@ fn cells(line: &[At], n: usize) -> Vec<(usize, At)> {
 }
 
 impl Paths {
+    /// Takes out the cells of the square of `m` cells a side whose corner is at (`i0`, `j0`) of
+    /// these, `n` a side; numbered from that corner, as a map of its own.
+    pub fn cut(&mut self, n: usize, (i0, j0): (usize, usize), m: usize) -> Paths {
+        let on = |k: usize| {
+            let (i, j) = (k % n, k / n);
+            (i >= i0 && j >= j0 && i < i0 + m && j < j0 + m).then(|| (j - j0) * m + i - i0)
+        };
+        let (mut all, mut own) = (BTreeMap::new(), BTreeMap::new());
+        for (k, mut v) in std::mem::take(&mut self.0) {
+            match on(k) {
+                Some(q) => {
+                    v.at = [v.at[0] - i0 as f64, v.at[1] - j0 as f64];
+                    own.insert(q, v);
+                }
+                None => {
+                    all.insert(k, v);
+                }
+            }
+        }
+        self.0 = all;
+        Paths(own)
+    }
+
+    /// Puts back what `cut` gave, as it is now. (The links between the two sides were left as
+    /// they were on each.)
+    pub fn put(&mut self, n: usize, (i0, j0): (usize, usize), m: usize, own: Paths) {
+        for (k, mut v) in own.0 {
+            v.at = [v.at[0] + i0 as f64, v.at[1] + j0 as f64];
+            self.0.insert((k / m + j0) * n + k % m + i0, v);
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// The level of a cell on a day, how near it is to losing one, and whether the path is gone.
     fn today(r: &Rules, cv: &Cover, k: usize, v: &Node, day: f64) -> (usize, f64, bool) {
         let age = (day.round() - v.day).rem_euclid(YEAR);
@@ -619,6 +677,26 @@ mod tests {
     fn levels(p: &Paths, cv: &Cover, day: f64) -> Vec<usize> {
         let l = p.lines(&rules().paths, cv, day);
         l.iter().map(|l| l.level).collect()
+    }
+
+    /// A line cut where a square ends keeps the point past the cut, so the parts still join.
+    #[test]
+    fn a_line_in_parts() {
+        let l = Line {
+            level: 2,
+            pale: 0.5,
+            points: (0..10).map(|i| [f64::from(i), 0.0]).collect(),
+        };
+        let xs = |keep: &dyn Fn(&[f64; 2]) -> bool| -> Vec<Vec<f64>> {
+            let of = |l: &Line| l.points.iter().map(|p| p[0]).collect();
+            l.parts(keep).iter().map(of).collect()
+        };
+        assert_eq!(xs(&|p| p[0] < 2.0), [[0.0, 1.0, 2.0]]);
+        assert_eq!(
+            xs(&|p| p[0] < 1.0 || p[0] > 7.0),
+            [vec![0.0, 1.0], vec![7.0, 8.0, 9.0]]
+        );
+        assert!(xs(&|_| false).is_empty() && xs(&|_| true)[0].len() == 10);
     }
 
     #[test]

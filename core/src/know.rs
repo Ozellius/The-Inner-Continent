@@ -23,7 +23,7 @@ const SYMBOLS: u8 = (2.5 * UNIT) as u8;
 /// Metres of a cell.
 const CELL: f64 = 20.0;
 
-fn smooth(a: f64, b: f64, v: f64) -> f64 {
+pub(crate) fn smooth(a: f64, b: f64, v: f64) -> f64 {
     let t = ((v - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -87,6 +87,11 @@ impl Know {
         self.now.fill(0);
     }
 
+    /// Cells a side.
+    pub fn side(&self) -> usize {
+        self.n
+    }
+
     pub fn forget(&mut self) {
         self.best.fill(0);
         self.seen.fill(0);
@@ -128,13 +133,13 @@ impl Know {
         &self.seen
     }
 
-    /// Knows again what was kept.
-    pub fn recall(&mut self, seen: &[u8]) -> Result<(), String> {
-        if seen.len() != self.n * self.n {
+    /// Knows again what was kept, with the pockets as they were cleared (`best`).
+    pub fn recall(&mut self, seen: &[u8], best: &[u8]) -> Result<(), String> {
+        if seen.len() != self.n * self.n || best.len() != seen.len() {
             return Err("the known ground is of another map".into());
         }
         self.seen.copy_from_slice(seen);
-        self.best.copy_from_slice(seen);
+        self.best.copy_from_slice(best);
         self.stale = true;
         Ok(())
     }
@@ -330,9 +335,9 @@ mod tests {
         let kept = k.kept().to_vec();
         k.forget();
         assert!(k.best.iter().all(|&v| v == 0));
-        k.recall(&kept).unwrap();
+        k.recall(&kept, &kept).unwrap();
         k.look(FAR);
-        assert!(k.best == before && k.recall(&kept[1..]).is_err());
+        assert!(k.best == before && k.recall(&kept[1..], &kept).is_err());
     }
 
     #[test]

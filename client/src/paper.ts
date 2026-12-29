@@ -20,7 +20,7 @@ let gridOn = false;
 
 /** The ink of the numbers on brown, grey and blue contours: those of the index lines
  * (core/src/mapdraw/draw.rs), darker to be read. */
-const INKS = ["#6f4524", "#4a4540", "#2f6c97"];
+export const INKS = ["#6f4524", "#4a4540", "#2f6c97"];
 
 export interface PaperView {
   /** true when the key was used */

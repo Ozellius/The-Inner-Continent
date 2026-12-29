@@ -259,7 +259,7 @@ export interface Ford {
   difficulty: number;
   minutes: number;
 }
-export type Stop = "cliff" | "water" | "gorge" | "river" | "ice";
+export type Stop = "cliff" | "water" | "gorge" | "river" | "ice" | "edge";
 export interface Way {
   points: WayRow[];
   /** The streams waded, by the number of the point they are on the step to. */
@@ -305,6 +305,14 @@ export interface Update {
   aimed?: { points: [number, number, number][]; from: number; to: [number, number] } | null;
   said?: Said | null;
   slide?: Slide | null;
+  /** In a world, whose ground follows the explorer: the corner (km) of the square now under them;
+   * of the one that is needed next, null when it is the same; whether they wait for it. */
+  land?: [number, number];
+  wants?: [number, number] | null;
+  held?: boolean;
+  /** What is known of the whole world, when it was asked for: the tiles of 1 km known, by column
+   * and row; far cells a side (100 m each; null without them); the paths outside the square. */
+  atlas?: { tiles: [number, number][]; far: number | null; lines: PathLine[] };
   gear?: { skill: number; rig: boolean; lamp: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean };
 }
 /** How clearly the explorer sees and knows each cell (core/src/know.rs): clarity from 0 to 3,
@@ -316,10 +324,17 @@ export interface Knowledge {
   detail: Uint8Array;
   symbols: Uint8Array;
 }
+/** The maps that come with `atlas`: 50 x 50 cells a tile, one tile after the other; the far cells
+ * of the world, by rows. */
+export interface WorldMaps {
+  tiles: Uint8Array;
+  far: Uint8Array;
+}
 /** What the player wants (core/src/play.rs). */
 export type Intent =
   | { do: "add"; x: number; y: number }
-  | { do: "go" | "back" | "start" | "forget" | "hash" }
+  | { do: "go" | "back" | "start" | "forget" | "hash" | "world" }
+  | { do: "enter"; square: string }
   | ({ do: "set" } & Partial<Pick<TestState, "x" | "y" | "day" | "hour" | "weather">>)
   | { do: "open"; state: TestState; skill: number; rig: boolean; lamp: boolean }
   | { do: "equip"; skill: number; rig: boolean; lamp: boolean }
@@ -339,7 +354,20 @@ export interface PathLine {
 /** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */
 export interface TestPictures {
   names: string[];
+  /** The column and row of its first sheet, by which the sheets are named. */
+  first: [number, number];
   ended?: string;
+}
+
+/** A part of the big paper map, 50 pixels a km: where it lies (km from the world's corner), its
+ * picture, that of its big shapes only, and the altitudes on its contours, from its corner (WebP). */
+export interface PaperPart {
+  x: number;
+  y: number;
+  km: number;
+  paper: Uint8Array<ArrayBuffer>;
+  far: Uint8Array<ArrayBuffer>;
+  numbers: Paper["numbers"];
 }
 
 interface GameApi {
@@ -354,16 +382,23 @@ interface GameApi {
   paper(code: string): Promise<Paper>;
   /** The fixed test map, or the square around a point of a generated world. */
   testOpen(at: { code: string; x: number; y: number } | null): Promise<TestMap>;
-  testPictures(x: number, y: number): Promise<TestPictures>;
-  testPlants(): Promise<Uint8Array>;
-  testColours(day: number): Promise<{ tint: Uint8Array<ArrayBuffer>; leaves: Uint8Array }>;
-  testPicture(name: string): Promise<Uint8Array<ArrayBuffer>>;
+  testPictures(x: number, y: number, square?: string): Promise<TestPictures>;
+  /** The square of the world whose corner is there (its key, its places), cut and worked out if
+   * need be; then read by the game, which can enter it. */
+  testNext(x0: number, y0: number): Promise<{ square: string; index: Index }>;
+  testBring(square: string): Promise<void>;
+  /** A part of the big paper map, by its column and row; null: the world has no bake. */
+  testPaper(i: number, j: number): Promise<PaperPart | null>;
+  // (these: of the square shown, or of the one named)
+  testPlants(square?: string): Promise<Uint8Array>;
+  testColours(day: number, square?: string): Promise<{ tint: Uint8Array<ArrayBuffer>; leaves: Uint8Array }>;
+  testPicture(name: string, square?: string): Promise<Uint8Array<ArrayBuffer>>;
   /** The altitudes along the contours: km east and south of the map's corner, turn (degrees),
    * altitude (m), pixels a km from which it shows; the farthest scales first. */
-  testNumbers(): Promise<Altitude[]>;
-  testGround(): Promise<GroundCells>;
-  testSnow(day: number): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
-  testPlay(up: (told: Update | null, maps: Partial<Knowledge>, ended?: string) => void): Promise<() => void>;
+  testNumbers(square?: string): Promise<Altitude[]>;
+  testGround(square?: string): Promise<GroundCells>;
+  testSnow(day: number, square?: string): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
+  testPlay(up: (told: Update | null, maps: Partial<Knowledge & WorldMaps>, ended?: string) => void): Promise<() => void>;
   testDo(intent: Intent): Promise<unknown>;
   testReplay(id: string): Promise<Replay>;
   testStates(): Promise<string[]>;

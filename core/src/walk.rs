@@ -193,6 +193,8 @@ pub struct Now {
     pub paths: crate::paths::Trod,
     /// The gullies of the map (`gullies`), whatever the moment.
     pub gully: Vec<bool>,
+    /// The cells of the world's border; empty where there is none.
+    pub edge: Vec<bool>,
 }
 
 impl Now {
@@ -251,6 +253,8 @@ pub enum Stop {
     River,
     /// Ice too thin to carry a walker.
     Ice,
+    /// The world's border, which nobody enters.
+    Edge,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -377,7 +381,9 @@ impl<'a> Ground<'a> {
                 } else {
                     f64::from(now.ice[k])
                 };
-                if still(k) && ice < now.ice_walk {
+                if now.edge.get(k) == Some(&true) {
+                    Some(Stop::Edge)
+                } else if still(k) && ice < now.ice_walk {
                     Some(if ice >= 1.0 { Stop::Ice } else { Stop::Water })
                 } else if rock[k] {
                     Some(Stop::Cliff)
@@ -1211,6 +1217,7 @@ pub(crate) mod tests {
             river_ice: 18.0,
             paths: Default::default(),
             gully: gullies(cv, r),
+            edge: Vec::new(),
         }
     }
     fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way, String> {

@@ -41,6 +41,8 @@ export interface Walker {
   rate(): number;
   /** `lit`: how much the page brightens these marks (at night), taken off the colours here. */
   draw(g: CanvasRenderingContext2D, at: At, lit: number): void;
+  /** The paths on the ground around the explorer. */
+  paths(): PathLine[];
   /** What the ground of a point remembers. */
   crossings(x: number, y: number): string;
 }
@@ -52,7 +54,7 @@ const BANDS = [
   ["hard", "#d39256"],
   ["very hard", "#c25f68"],
 ] as const;
-const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way", river: "A river too strong to wade is in the way", ice: "Ice too thin to walk on is in the way" };
+const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way", river: "A river too strong to wade is in the way", ice: "Ice too thin to walk on is in the way", edge: "The edge of the world is in the way" };
 /** Times the game's own pace; the walk starts at that pace (user, 27 Dec). */
 const SPEEDS = [1, 3, 10, 60];
 /** Paths as topographic maps draw them: width and dashes by level, px, the best one unbroken. */
@@ -91,7 +93,7 @@ interface Route {
   stop: string | null;
 }
 
-export function walker(rules: Record<string, number>, names: string[], square: TestState, host: WalkHost): Walker {
+export function walker(rules: Record<string, number>, names: string[], host: WalkHost): Walker {
   // ---- the parts of the page ----
   const box = el("section", "box gui-route");
   box.hidden = true;
@@ -445,19 +447,7 @@ export function walker(rules: Record<string, number>, names: string[], square: T
       g.lineCap = g.lineJoin = "round";
       // the paths, paler as they grow over
       const [near, km] = [at(0, 0), at(1, 0)];
-      const size = Math.min(1.5, Math.max(0.55, (km[0] - near[0]) / 800));
-      g.strokeStyle = ink(PATH_INK);
-      for (const l of lines) {
-        const [wide, dash] = PATHS[l.level - 1] ?? PATHS[0];
-        g.globalAlpha = 1 - 0.6 * l.pale;
-        g.lineWidth = wide * size;
-        g.setLineDash(dash.map((d) => d * size));
-        g.beginPath();
-        l.points.forEach((q, i) => (i ? g.lineTo(...at(...q)) : g.moveTo(...at(...q))));
-        g.stroke();
-      }
-      g.setLineDash([]);
-      g.globalAlpha = 1;
+      drawPaths(g, lines, at, Math.min(1.5, Math.max(0.55, (km[0] - near[0]) / 800)), ink(PATH_INK));
       // the line behind the explorer: dots that fade with the hours
       const now = absolute(s);
       let run = 0;
@@ -588,13 +578,32 @@ export function walker(rules: Record<string, number>, names: string[], square: T
       }
       g.restore();
     },
+    paths: () => lines,
     crossings(x, y) {
+      const square = host.state();
+      if (!square) return "";
       const n = Math.round(square.km * 50);
       const k = Math.floor((y - square.y0) * 50) * n + Math.floor((x - square.x0) * 50);
       const c = worn.find((q) => q[0] === k);
       return c ? `path: ${c[3]} crossing${c[3] === 1 ? "" : "s"}, last on ${dateOf(c[4])}` : "";
     },
   };
+}
+
+/** Paths as topographic maps draw them, paler as they grow over. */
+export function drawPaths(g: CanvasRenderingContext2D, lines: PathLine[], at: At, size: number, colour = PATH_INK): void {
+  g.strokeStyle = colour;
+  for (const l of lines) {
+    const [wide, dash] = PATHS[l.level - 1] ?? PATHS[0];
+    g.globalAlpha = 1 - 0.6 * l.pale;
+    g.lineWidth = wide * size;
+    g.setLineDash(dash.map((d) => d * size));
+    g.beginPath();
+    l.points.forEach((q, i) => (i ? g.lineTo(...at(...q)) : g.moveTo(...at(...q))));
+    g.stroke();
+  }
+  g.setLineDash([]);
+  g.globalAlpha = 1;
 }
 
 function dot(g: CanvasRenderingContext2D, [x, y]: [number, number], r: number, fill: string, ring: string): void {

@@ -3,7 +3,7 @@
 // With --smoke-test it waits until the client reports "ready", then quits with
 // exit code 0, or 1 on an error or after 30 s. CI uses it to check that the
 // window really opens on Windows and Linux.
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, nativeImage, dialog, ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -480,6 +480,169 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   return bad ? 1 : 0;
 }
 
+// --shot-test-cross (with --shot-test and --shot-live): the ground follows the explorer. A walk
+// goes on on the next square without a stop; the big paper map shows what was discovered on both;
+// a game saved there opens from the start's square.
+async function checkCross(win: BrowserWindow): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${more ? ` (${more})` : ""}`);
+  };
+  const until = async (test: string, s = 30) => {
+    for (let i = 0; i < 20 * s; i++) {
+      if ((await js(test)) === true) return true;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return false;
+  };
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const key = (k: string) => js(pressKey(k));
+  const square = async () => String(await js("document.querySelector('.test-port').dataset.square"));
+  const at = async () => String(await js("document.querySelector('.test-port .paper-grid').dataset.at")).split(" ").map(Number);
+  const event = (name: string, p: number[]) => js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('${name}', { detail: [${p.join(", ")}] }))`);
+  const live = (text: string) => js(`[...document.querySelectorAll('.live button')].find((e) => e.textContent.trim() === ${JSON.stringify(text)})?.click()`);
+  const drawn = "document.querySelector('.test-port').dataset.drawn === 'yes'";
+  const calm = "document.querySelectorAll('.test-port .sky-map').length === 1 && document.querySelector('.test-port .sky-map').style.visibility === ''";
+  const walking = "document.querySelector('[data-button=Move]').getAttribute('aria-pressed') === 'true'";
+  const route = () => js("document.querySelector('.gui-route').textContent") as Promise<string>;
+  const picture = async (name: string) => fs.writeFileSync(path.join(path.dirname(SHOT as string), `cross_${name}.png`), (await win.webContents.capturePage()).toPNG());
+
+  check("the first square is drawn", await until(drawn, 90));
+  await key("V");
+  const first = await square();
+  const [x0, y0] = first.split("_").map(Number);
+  // a way from 1.05 km off the middle to 1.5 km, where nothing stops it
+  let way: { to: number[]; next: string } | null = null;
+  for (let turn = 0; turn < 24 && !way; turn++) {
+    const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][turn % 4];
+    const off = [0, 0.3, -0.3, 0.6, -0.6, 0.9][Math.floor(turn / 4)];
+    const p = (d: number) => [x0 + 5 + dx * d + dy * off, y0 + 5 + dy * d + dx * off];
+    await event("put", p(1.05));
+    await event("route", p(1.5));
+    await pause(700);
+    const said = await route();
+    if (/length/.test(said) && !/in the way|km\/h/.test(said)) way = { to: p(1.5), next: `${x0 + 2 * dx}_${y0 + 2 * dy}` };
+    else {
+      await key("Escape");
+      await key("Escape");
+    }
+  }
+  check("a way leads towards the next square", way !== null, way?.next);
+  if (!way) return 1;
+  // the ground known, cell by cell of the world (20 m)
+  const ground = async () => {
+    await event("known", [0, 0]);
+    const [key, cells] = String(await js("document.querySelector('.test-port').dataset.known")).split(" ");
+    const [i, j] = key.split("_").map((v) => Number(v) * 50);
+    const n = Math.sqrt(cells.length);
+    const all = new Map<number, number>();
+    for (let k = 0; k < cells.length; k++) if (cells[k] !== "A") all.set((j + Math.floor(k / n)) * 1e5 + i + (k % n), cells.charCodeAt(k) - 65);
+    return { all, i, j, n };
+  };
+  await js("document.querySelector('[data-speed=\"10\"]').click()");
+  await picture("before");
+  const before = await ground();
+  // the pace of the frames while the squares change
+  await js(`window.gaps = []; (() => { let last = performance.now(); const f = (t) => { window.gaps.push(t - last); last = t; if (window.gaps) requestAnimationFrame(f); }; requestAnimationFrame(f); })()`);
+  await key("Enter");
+  check("the walk begins", await until(walking, 5));
+  let track = [await at()];
+  let [held, jump] = [0, 0];
+  const from = Date.now();
+  while (Date.now() - from < 120_000 && (await js(walking)) === true) {
+    const p = await at();
+    const l = track[track.length - 1];
+    jump = Math.max(jump, Math.hypot(p[0] - l[0], p[1] - l[1]) * 1000);
+    track.push(p);
+    if ((await js("[...document.querySelectorAll('.test-map > .paper-wait')].some((e) => !e.hidden && /ground ahead/.test(e.textContent))")) === true) held++;
+    await pause(100);
+  }
+  const gaps = (await js("(() => { const g = window.gaps.slice(2).sort((a, b) => a - b); window.gaps = null; return [g[Math.floor(g.length / 2)], g[Math.floor(0.99 * g.length)], g[g.length - 1]]; })()")) as number[];
+  const end = await at();
+  check("it ends at its point", Math.hypot(end[0] - way.to[0], end[1] - way.to[1]) < 0.12, end.map((v) => v.toFixed(3)).join(", "));
+  check("on the next square", (await until(`document.querySelector('.test-port').dataset.square === '${way.next}'`, 90)), `${first} to ${await square()}`);
+  check("without a jump", jump < 60, `${jump.toFixed(0)} m at most between two looks, held ${held} times`);
+  console.log(`       frames: median ${gaps[0].toFixed(0)} ms, 99 % ${gaps[1].toFixed(0)} ms, longest ${gaps[2].toFixed(0)} ms`);
+  check("one map is left on the screen", await until(calm, 10));
+  check("the next square is drawn", await until(drawn, 90));
+  await pause(1500);
+  await picture("after");
+  const after = await ground();
+  let [both, lost, dimmer] = [0, 0, 0];
+  for (const [k, v] of before.all) {
+    const [i, j] = [(k % 1e5) - after.i, Math.floor(k / 1e5) - after.j];
+    if (i < 0 || j < 0 || i >= after.n || j >= after.n) continue;
+    const now = after.all.get(k) ?? 0;
+    both++;
+    if (!now) lost++;
+    else if (now < v) dimmer++;
+  }
+  check("the ground known stays known", both > 100 && !lost && !dimmer, `${both} cells on both squares, ${lost} lost, ${dimmer} less clear`);
+  // the same place on the screen (that of the start) shows at least what it showed: its paper gets
+  // no larger
+  const papers: Set<number>[] = [];
+  for (const name of ["before", "after"]) {
+    const im = nativeImage.createFromPath(path.join(path.dirname(SHOT as string), `cross_${name}.png`));
+    const [z, b] = [im.getSize(), im.toBitmap()];
+    const at = (x: number, y: number) => 4 * (y * z.width + x);
+    const p = at(Math.round(z.width * 0.72), Math.round(z.height * 0.3));
+    const blank = new Set<number>();
+    for (let y = Math.round(z.height * 0.3); y < z.height * 0.65; y++) for (let x = Math.round(z.width * 0.45); x < z.width * 0.72; x++) if ([0, 1, 2].every((c) => Math.abs(b[at(x, y) + c] - b[p + c]) < 3)) blank.add(at(x, y));
+    papers.push(blank);
+  }
+  const gone = [...papers[1]].filter((k) => !papers[0].has(k)).length;
+  check("and shows with the same edge", gone < 50, `${gone} pixels blank again, ${papers[0].size} blank before`);
+
+  // the big paper map
+  const clock = () => js("document.querySelector('.gui-hour').textContent");
+  await key("m");
+  check("M opens the paper map", await until("document.querySelector('.world-map')?.hidden === false", 5));
+  // (what is neither the blank paper, nor the grid's grey or the strip of its letters)
+  const inked = `(() => { const c = document.querySelector('.world-map canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const p = [...d.slice(4 * (c.width * (c.height >> 1) + c.width - 40), 4 * (c.width * (c.height >> 1) + c.width - 40) + 3)]; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 3] && Math.abs(d[k] - p[0]) + Math.abs(d[k + 1] - p[1]) + Math.abs(d[k + 2] - p[2]) > 12) n++; return n > 3000; })()`;
+  check("the discovered ground shows on it", await until(`document.querySelector('.world-map').dataset.drawn === 'yes' && ${inked}`, 100));
+  await picture("paper");
+  await js(`(() => { const p = document.querySelector('.world-map'); p.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) p.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: 500, clientY: 400 })); })()`);
+  await pause(500);
+  check("a click adds no point", !/length/.test(await route()));
+  for (let i = 0; i < 5; i++) await key("-");
+  await pause(700);
+  await picture("paper_far");
+  await key("Escape");
+  check("Escape closes it", (await js("document.querySelector('.world-map').hidden")) === true);
+  // back over the paper map: the time goes on
+  await event("route", [way.to[0] + (x0 + 5 - way.to[0]) * 0.3, way.to[1] + (y0 + 5 - way.to[1]) * 0.3]);
+  await pause(600);
+  await key("m");
+  const hour = await clock();
+  await key("Enter");
+  check("the time goes on under the paper map", await until(`document.querySelector('.gui-hour').textContent !== ${JSON.stringify(hour)}`, 20));
+  await key("Enter");
+  await key("m");
+
+  // saved here, opened from the start
+  await until(`!(${walking})`, 5);
+  await js("document.querySelector('#test-state-name').value = 'Cross check'");
+  await live("Save");
+  const saved = [await at(), await square()];
+  await until("[...document.querySelectorAll('.live button')].some((e) => e.textContent.trim() === 'Cross check')");
+  await live("Back to the start");
+  check("the start is on its own square", await until(`document.querySelector('.test-port').dataset.square === '${first}' && ${drawn}`, 90));
+  await live("Cross check");
+  check("the saved game opens on the other", await until(`document.querySelector('.test-port').dataset.square === '${String(saved[1])}' && ${drawn}`, 90));
+  await pause(500);
+  const again = await at();
+  check("at the same place", Math.hypot(again[0] - (saved[0] as number[])[0], again[1] - (saved[0] as number[])[1]) < 0.001);
+  check("with one map on the screen", await until(calm, 10));
+  await live("Delete");
+  await live("Really?");
+  const left = (await js("[...document.querySelectorAll('.test-map > .paper-wait')].filter((e) => !e.hidden).map((e) => e.textContent).join(' | ')")) as string;
+  check("no message is left over the map", left === "", left);
+  console.log(bad ? `crossing check: FAILED, ${bad}` : "crossing check: all passed");
+  return bad ? 1 : 0;
+}
+
 // --shot-test-live (with --shot-test and --shot-live): the live view of a square of a world, its
 // own saved states, back to the test map, which must be the same as ever, and the square again.
 async function checkLive(win: BrowserWindow): Promise<number> {
@@ -521,7 +684,8 @@ async function checkLive(win: BrowserWindow): Promise<number> {
   await press("Delete");
   await press("Really?");
   check("which can be deleted", await until(`!${has("Square check")}`));
-  check("no message is left over the map", await until("document.querySelector('.test-box .paper-wait').hidden === true", 60));
+  const calm = await until("[...document.querySelectorAll('.test-map > .paper-wait')].every((e) => e.hidden)", 60);
+  check("no message is left over the map", calm, calm ? "" : String(await js("[...document.querySelectorAll('.test-map > .paper-wait')].map((e) => e.textContent).join(' | ')")));
   console.log(bad ? `live view check: FAILED, ${bad}` : "live view check: all passed");
   return bad ? 1 : 0;
 }
@@ -686,9 +850,9 @@ async function checkMove(win: BrowserWindow): Promise<number> {
   const kept = await same();
   await key("Escape");
   check("the start has no path, the saved state keeps it", none === wild && kept === worn, `${none} and ${kept} min`);
-  await button("Delete");
-  await button("Really?");
-  await pause(300);
+  // (its own one: another window may have saved a state too)
+  for (let i = 0; i < 2; i++) await js("document.querySelector('.live [aria-label=\"Delete Path check\"]')?.click()");
+  await until("!document.querySelector('.live [aria-label=\"Delete Path check\"]')", 10);
   // getting lost: a beginner in the fog ends beside their point and nothing says so before; an
   // expert ends far nearer; on a clear day the beginner still drifts, far less
   const lost = async (skill: number, weather: string) => {
@@ -912,7 +1076,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
       }
     }
     const side = document.querySelector('.test-box > .side');
-    if (side.scrollHeight > side.clientHeight + 2) out.push('the column scrolls by ' + (side.scrollHeight - side.clientHeight));
+    if (side.scrollHeight > side.clientHeight + 2) out.push('the column scrolls by ' + (side.scrollHeight - side.clientHeight) + ': ' + [...side.children].map((e) => (e.className || e.tagName) + ' ' + e.offsetHeight).join(', ') + ' ' + document.querySelector('.test-box .about').innerText.replace(/\\s+/g, ' '));
     for (const e of document.querySelectorAll('.gui .gui-rows dd')) if (e.scrollWidth > e.clientWidth + 1) out.push(e.textContent + ' is cut');
     // (the key of a button stands over its corner; its name must fit inside the edges)
     for (const e of document.querySelectorAll('.gui .key-btn')) {
@@ -922,6 +1086,15 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
       if (name.scrollWidth > name.clientWidth + 1 && getComputedStyle(name).display !== 'inline' || b.left < a.left + edge - 1 || b.right > a.right - edge + 1) out.push(name.textContent + ' is cut');
       if (k && (r(k).left < a.left || r(k).right > a.right + 1 || r(k).top < a.top - 1)) out.push('the key of ' + name.textContent + ' leaves its button');
     }
+    // the map is drawn, all over its place (asked of its canvas: right after a change of size, a
+    // picture of an off-screen window lacks it, an ordinary window does not)
+    const c = [...document.querySelectorAll('.test-port > canvas')].find((e) => e.width > 300), s = document.createElement('canvas');
+    s.width = s.height = 16;
+    const g = s.getContext('2d');
+    g.drawImage(c, 0, 0, 16, 16);
+    const dark = [...g.getImageData(0, 0, 16, 16).data].filter((v, i) => i % 4 === 1 && v < 60).length;
+    if (dark > 8) out.push('the map is black at ' + dark + ' places of 256');
+    if (r(c).width < c.parentElement.clientWidth - 2 || r(c).height < c.parentElement.clientHeight - 2) out.push('the map does not fill its place');
     return out.join('; ');
   })()`;
   // (with a way drawn, so that the Route box is there too)
@@ -972,7 +1145,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
   const p1 = await place();
   const later = Number(await js("(() => { const l = [...document.querySelectorAll('.gui [aria-disabled=true]')]; l.forEach((b) => b.click()); return l.filter((b) => /^Comes with M/.test(b.title)).length; })()"));
   await pause();
-  check("the greyed buttons do nothing and say when they come", later === 11 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
+  check("the greyed buttons do nothing and say when they come", later === 10 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
   await key("X");
   check("X folds the column and the tabs", (await folded()) === true && (await js("document.querySelector('.sb-tabs').offsetHeight + document.querySelector('.test-box > .side').offsetHeight")) === 0);
   await key("Escape");
@@ -1074,8 +1247,8 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
 
 async function takeShot(win: BrowserWindow, file: string): Promise<void> {
   const js = (s: string) => win.webContents.executeJavaScript(s).catch(() => undefined);
-  const wait = async (test: string) => {
-    for (let i = 0; i < 240 && !(await js(test)); i++) await new Promise((r) => setTimeout(r, 250));
+  const wait = async (test: string, s = 60) => {
+    for (let i = 0; i < 4 * s && !(await js(test)); i++) await new Promise((r) => setTimeout(r, 250));
   };
   await wait("window.gameStatus === 'ready'");
   // --shot-size=1600x900: the size of the page
@@ -1155,6 +1328,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         app.exit(await checkLive(win));
         return;
       }
+      if (process.argv.includes("--shot-test-cross")) {
+        app.exit(await checkCross(win));
+        return;
+      }
       if (process.argv.includes("--shot-test-move")) {
         app.exit(await checkMove(win));
         return;
@@ -1211,6 +1388,41 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       for (const at of route) {
         await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [${at.split(",").map(Number).join(", ")}] }))`);
         await new Promise((r) => setTimeout(r, 1200));
+      }
+      // --shot-test-trek=<x,y>;<x,y>...: walks to these points one after the other at x60, over as
+      // many squares as it takes; <file>_1.png and on: a picture after each
+      const trek = argValue("shot-test-trek")?.split(";") ?? [];
+      if (trek.length) await js("document.querySelector('[data-speed=\"60\"]').click()");
+      for (const [n, at] of trek.entries()) {
+        await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [${at.split(",").map(Number).join(", ")}] }))`);
+        await new Promise((r) => setTimeout(r, 600));
+        await js(pressKey("Enter"));
+        await new Promise((r) => setTimeout(r, 400));
+        await wait("document.querySelector('[data-button=Move]').getAttribute('aria-pressed') !== 'true'", 100);
+        await js(pressKey("f"));
+        await wait("document.querySelector('.test-port').dataset.drawn === 'yes'", 60);
+        await new Promise((r) => setTimeout(r, 1500));
+        const said = String(await js("document.querySelector('.gui-route .route-note').textContent"));
+        console.log(`trek ${n + 1}: at ${String(await js("document.querySelector('.test-port .paper-grid').dataset.at"))}, square ${String(await js("document.querySelector('.test-port').dataset.square"))}${said ? `: ${said}` : ""}`);
+        fs.writeFileSync(file.replace(/\.png$/, `_${n + 1}.png`), (await win.webContents.capturePage()).toPNG());
+        // (one Escape too many would leave the test map)
+        for (let i = 0; i < 4 && (await js("document.querySelector('.gui-route').hidden")) === false; i++) {
+          await js(pressKey("Escape"));
+          await new Promise((r) => setTimeout(r, 300));
+        }
+      }
+      // --shot-test-paper=0,4: the big paper map, zoomed out by so many steps; <file>_paper<n>.png
+      for (const far of argValue("shot-test-paper")?.split(",").map(Number) ?? []) {
+        await js(pressKey("m"));
+        await new Promise((r) => setTimeout(r, 1000));
+        for (let i = 0; i < far; i++) {
+          await js(pressKey("-"));
+          await new Promise((r) => setTimeout(r, 300));
+        }
+        await wait("document.querySelector('.world-map').dataset.drawn === 'yes'", 100);
+        await new Promise((r) => setTimeout(r, 800));
+        fs.writeFileSync(file.replace(/\.png$/, `_paper${far}.png`), (await win.webContents.capturePage()).toPNG());
+        await js(pressKey("Escape"));
       }
       const [pace, seconds] = argValue("shot-test-go")?.split(",").map(Number) ?? [];
       if (pace) {
@@ -1477,7 +1689,7 @@ app.whenReady().then(() => {
     run,
     world: (code) => {
       const w = knownWorld(code);
-      return { code: w.code, label: w.label, dir: path.join(SANDBOX, w.code), bake: bakeDir(w.code) };
+      return { code: w.code, label: w.label, km: w.km, dir: path.join(SANDBOX, w.code), bake: bakeDir(w.code) };
     },
   });
   // closing while a world is being made asks first; the world is then cancelled

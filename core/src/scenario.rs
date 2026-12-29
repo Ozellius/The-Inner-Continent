@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Do {
@@ -156,12 +157,12 @@ fn measures(root: &Path) -> Result<HashMap<String, (String, String)>, String> {
 }
 
 /// A scenario being replayed: the game itself, on the whole map.
-struct Play<'a> {
-    land: &'a Land<'a>,
-    game: Game<'a>,
+struct Play {
+    land: Arc<Land>,
+    game: Game,
 }
 
-impl Play<'_> {
+impl Play {
     fn set(&mut self, f: impl FnOnce(&mut State)) -> Result<(), String> {
         let mut st = self.game.state().clone();
         f(&mut st);
@@ -193,7 +194,7 @@ impl Play<'_> {
 
     /// The area in view at this hour, map detail, km².
     fn in_view(&self, far: f64) -> Result<f64, String> {
-        let (l, st) = (self.land, self.game.state());
+        let (l, st) = (&self.land, self.game.state());
         let cell = st.km / l.cv.n as f64;
         let clear = l.look(st, far);
         Ok(clear.iter().filter(|&&c| c > 0).count() as f64 * cell * cell)
@@ -271,10 +272,10 @@ fn said(v: f64, unit: &str) -> String {
     }
 }
 
-fn replay(land: &Land, s: &Scenario, names: &HashMap<String, (String, String)>) -> Replay {
+fn replay(land: &Arc<Land>, s: &Scenario, names: &HashMap<String, (String, String)>) -> Replay {
     let mut p = Play {
-        land,
-        game: Game::new(land, false),
+        land: land.clone(),
+        game: Game::new(land.clone(), false),
     };
     let start = State {
         x: s.x,
@@ -362,7 +363,7 @@ fn replay(land: &Land, s: &Scenario, names: &HashMap<String, (String, String)>) 
 pub fn one(root: &Path, dir: &Path, year_dir: &Path, id: &str) -> Result<String, String> {
     let all = load(root)?;
     let s = (all.iter().find(|s| s.id == id)).ok_or_else(|| format!("no scenario {id}"))?;
-    let land = Land::load(root, dir, year_dir)?;
+    let land = Arc::new(Land::load(root, dir, year_dir)?);
     serde_json::to_string(&replay(&land, s, &measures(root)?)).map_err(|e| e.to_string())
 }
 
@@ -378,7 +379,7 @@ pub fn all(root: &Path, dir: &Path) -> Result<(), String> {
     let year = std::env::temp_dir().join(format!("scenarios_{}", std::process::id()));
     let run = || {
         testmap::year(root, dir, &year)?;
-        let (land, names) = (Land::load(root, dir, &year)?, measures(root)?);
+        let (land, names) = (Arc::new(Land::load(root, dir, &year)?), measures(root)?);
         Ok::<_, String>(crate::sites::par::par_map(&load(root)?, |s| {
             replay(&land, s, &names)
         }))
@@ -458,7 +459,7 @@ mod tests {
         let dir = root.join("data/sandbox/testmap");
         let year = std::env::temp_dir().join(format!("scenario_test_{}", std::process::id()));
         testmap::year(&root, &dir, &year).unwrap();
-        let land = Land::load(&root, &dir, &year).unwrap();
+        let land = Arc::new(Land::load(&root, &dir, &year).unwrap());
         let scenario = |acts: Vec<Do>| Scenario {
             id: "test".into(),
             name: "Test".into(),

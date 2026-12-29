@@ -1,7 +1,7 @@
 // The game as the page follows it: the core runs it (core/src/play.rs) and tells what changes,
 // some thirty times a second while the explorer walks. The page shows the walk a moment late and
 // draws the places in between, so the cross glides even when a change is a little long to come.
-import { api, type Intent, type Knowledge, type TestState, type Update } from "./api";
+import { api, type Intent, type Knowledge, type TestState, type Update, type WorldMaps } from "./api";
 
 /** The walk is shown so late, seconds, and is set right at once when it is later than `LOST`. */
 const DELAY = 0.08;
@@ -14,7 +14,7 @@ const MOST = 60;
 export interface PlayHost {
   /** Game hours that pass in a real second of walking. */
   rate(): number;
-  hear(u: Update, maps: Partial<Knowledge>): void;
+  hear(u: Update, maps: Partial<Knowledge & WorldMaps>): void;
   /** The explorer between two changes: metres along the way, metres of the walk. */
   step(s: TestState, gone: number, metres: number): void;
   /** The game stopped by itself. */
@@ -29,7 +29,7 @@ export interface Play {
 interface Change {
   t: number;
   u: Update;
-  maps: Partial<Knowledge>;
+  maps: Partial<Knowledge & WorldMaps>;
 }
 
 const absolute = (s: TestState) => s.day * 24 + s.hour;

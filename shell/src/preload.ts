@@ -39,15 +39,21 @@ contextBridge.exposeInMainWorld("game", {
   /** The fixed test map: its state, places and hash; its pictures; a cell. */
   /** (with a point of a generated world: the square around it, live) */
   testOpen: (at: unknown): Promise<unknown> => ipcRenderer.invoke("test:open", at),
-  testPictures: (x: number, y: number): Promise<unknown> => ipcRenderer.invoke("test:pictures", x, y),
+  testPictures: (x: number, y: number, square?: string): Promise<unknown> => ipcRenderer.invoke("test:pictures", x, y, square),
+  /** The square of the world whose corner is there, made ready; then read by the game too. */
+  testNext: (x0: number, y0: number): Promise<unknown> => ipcRenderer.invoke("test:next", x0, y0),
+  testBring: (square: string): Promise<unknown> => ipcRenderer.invoke("test:bring", square),
+  /** A part of the big paper map of its world. */
+  testPaper: (i: number, j: number): Promise<unknown> => ipcRenderer.invoke("test:paper", i, j),
+  /** (all of these: of the square shown, or of the one named) */
   /** What grows in each cell; how the plants colour the ground on a day. */
-  testPlants: (): Promise<unknown> => ipcRenderer.invoke("test:plants"),
-  testColours: (day: number): Promise<unknown> => ipcRenderer.invoke("test:colours", day),
-  testPicture: (name: string): Promise<unknown> => ipcRenderer.invoke("test:picture", name),
+  testPlants: (square?: string): Promise<unknown> => ipcRenderer.invoke("test:plants", square),
+  testColours: (day: number, square?: string): Promise<unknown> => ipcRenderer.invoke("test:colours", day, square),
+  testPicture: (name: string, square?: string): Promise<unknown> => ipcRenderer.invoke("test:picture", name, square),
   /** The cells of its ground; the snow and ice of a day. */
-  testNumbers: (): Promise<unknown> => ipcRenderer.invoke("test:numbers"),
-  testGround: (): Promise<unknown> => ipcRenderer.invoke("test:ground"),
-  testSnow: (day: number): Promise<unknown> => ipcRenderer.invoke("test:snow", day),
+  testNumbers: (square?: string): Promise<unknown> => ipcRenderer.invoke("test:numbers", square),
+  testGround: (square?: string): Promise<unknown> => ipcRenderer.invoke("test:ground", square),
+  testSnow: (day: number, square?: string): Promise<unknown> => ipcRenderer.invoke("test:snow", day, square),
   /** Starts the game on the square that is open: `up` hears of what changes, and of its end if it
    * stops by itself. Returns what closes it. */
   testPlay: async (up: Up): Promise<() => void> => {

@@ -1235,6 +1235,21 @@ button {
 .gridded .paper-scale {
   left: 2.7rem;
 }
+/* the big paper map of the game, under its boxes */
+.world-map {
+  position: absolute;
+  inset: 0;
+  background: var(--felt);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.world-map:active {
+  cursor: grabbing;
+}
+.world-map[hidden] {
+  display: none;
+}
 .paper-scale {
   position: absolute;
   left: 0.8rem;
@@ -1603,6 +1618,23 @@ button {
 .live-saved .link {
   flex: 1;
   text-align: left;
+}
+/* in the sandbox's column: low rows, and past the room left they scroll by themselves */
+.test-box .live-saved {
+  max-height: max(34px, calc(100vh / var(--fit, 1) - 866px));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.test-box .live-saved .live-acts {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.test-box .live-saved .live-acts > * {
+  padding-block: 0;
+  border-width: 1px;
+  border-image: none;
+  font-size: 10.5px;
+  line-height: 13px;
 }
 .live small,
 .live .count {

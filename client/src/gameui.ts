@@ -79,6 +79,8 @@ export interface GameUi {
   scale(px: number, text: string): void;
   /** Whether the explorer walks: Move shows it and stops them. */
   walking(on: boolean): void;
+  /** Whether the big paper map is open. */
+  mapOpen(on: boolean): void;
   /** Presses the button of an action of the game (keys.ts). */
   press(id: string): void;
   /** The Legend: its list; whether it is open. */
@@ -89,7 +91,7 @@ export interface GameUi {
   readonly boxes: ReturnType<typeof boxes>;
 }
 
-export function gameUi(act: { move(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void }): GameUi {
+export function gameUi(act: { move(): void; map(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void }): GameUi {
   const box = el("div", "gui");
   const button = (b: Button): HTMLButtonElement => {
     const e = el("button", "key-btn gui-btn");
@@ -218,7 +220,7 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
   };
   const acts = keys(
     "act",
-    [{ id: "move", label: "Move", title: "Walks the way drawn by clicking on the map, or stops; Esc takes the last point back", run: act.move }, ...["Observe", "Actions", "Note", "Map"].map((label) => ({ id: label.toLowerCase(), label, later: "M3" }))],
+    [{ id: "move", label: "Move", title: "Walks the way drawn by clicking on the map, or stops; Esc takes the last point back", run: act.move }, ...["Observe", "Actions", "Note"].map((label) => ({ id: label.toLowerCase(), label, later: "M3" })), { id: "map", label: "Map", title: "The big paper map: the ground discovered so far", run: act.map }],
   );
   const btns = keys("btns", [
     ...["Stats", "Rig", "Wear", "Hands", "Bags"].map((label) => ({ id: label.toLowerCase(), label, later: "M4" })),
@@ -267,6 +269,9 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
     scale(px, text) {
       bar.style.width = `calc(${px}px / var(--fit, 1))`;
       barText.textContent = text;
+    },
+    mapOpen(on) {
+      box.querySelector("[data-button='Map']")?.setAttribute("aria-pressed", String(on));
     },
     walking(on) {
       box.querySelector("[data-button='Move']")?.setAttribute("aria-pressed", String(on));

@@ -3,17 +3,20 @@
 //! intents and let the time pass; `play.rs` tells the window what changed. The same intents and
 //! the same hours always give the same game, however often the time is cut.
 
+use crate::atlas::{Atlas, Far, KeptAtlas, Runs, unrolled};
 use crate::drift::{Astray, Slide};
 use crate::ford::Ford;
 use crate::know::Know;
 use crate::land::{Land, Question};
 use crate::paths::{Line, Paths, Why};
 use crate::sky::Ranges;
-use crate::testmap::State;
+use crate::testmap::{self, PER_KM, State};
 use crate::walk::{Ask, Stop, Way};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 type At = [f64; 2];
 
@@ -285,6 +288,9 @@ struct Fresh {
     slide: bool,
     gear: bool,
     know: bool,
+    /// Another square; what was seen of the world, when it is asked for.
+    land: bool,
+    atlas: bool,
 }
 
 /// A game as it is kept in a file. What an older file does not have is left as it was.
@@ -304,13 +310,21 @@ pub struct Kept {
     pub trail: Vec<Option<[f64; 3]>>,
     #[serde(default)]
     pub log: Vec<Entry>,
-    /// The clearest each cell was seen, as runs: a clarity, then of how many cells.
+    /// The clearest each cell of the square was seen (files of before the squares followed the
+    /// explorer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known: Option<Runs>,
+    /// What was seen of the whole world, and the paths outside the square, by cells of the world.
     #[serde(default)]
-    pub known: Option<Vec<(u8, usize)>>,
+    pub world: Option<KeptAtlas>,
+    #[serde(default)]
+    pub elsewhere: Paths,
+    #[serde(default)]
+    pub left: Vec<Line>,
 }
 
-pub struct Game<'a> {
-    land: &'a Land<'a>,
+pub struct Game {
+    land: Arc<Land>,
     at: State,
     /// The Hiking skill, 0 to 100, and the gear.
     skill: f64,
@@ -324,8 +338,18 @@ pub struct Game<'a> {
     know: Option<Know>,
     /// The distances of the last look round.
     looked: Ranges,
+    /// What they know of the whole world; the square they are on is put in it when it is left.
+    atlas: Atlas,
+    /// The paths of the square, by its cells, and those of the rest of the world, by the world's.
     paths: Paths,
+    elsewhere: Paths,
+    /// The corner of the square the window was told is needed.
+    wanted: Option<[f64; 2]>,
+    /// Whether the window was told that the game stands still for it.
+    stands: bool,
     lines: Vec<Line>,
+    /// The paths outside the square, as they were when it was left: the paper map shows them so.
+    left: Vec<Line>,
     /// The line behind the explorer, with its time (hours of the year); a gap where they were
     /// put elsewhere.
     trail: Vec<Option<[f64; 3]>>,
@@ -347,12 +371,11 @@ pub struct Game<'a> {
     fresh: Fresh,
 }
 
-impl<'a> Game<'a> {
+impl Game {
     /// A game at the start of a ground. `sees`: whether the explorer looks round (a replay on the
     /// whole map does without).
-    pub fn new(land: &'a Land<'a>, sees: bool) -> Game<'a> {
+    pub fn new(land: Arc<Land>, sees: bool) -> Game {
         Game {
-            land,
             at: land.start.clone(),
             skill: 0.0,
             rig: true,
@@ -360,9 +383,15 @@ impl<'a> Game<'a> {
             straight: false,
             own_map: false,
             know: sees.then(|| Know::new(land.cv.n)),
+            atlas: Atlas::new(None),
+            elsewhere: Paths::default(),
+            wanted: None,
+            stands: false,
+            land,
             looked: [0.0; 3],
             paths: Paths::default(),
             lines: Vec::new(),
+            left: Vec::new(),
             trail: Vec::new(),
             told: 0,
             points: Vec::new(),
@@ -384,6 +413,138 @@ impl<'a> Game<'a> {
                 ..Fresh::default()
             },
         }
+    }
+
+    /// The heights of the world around, for what shows from afar.
+    pub fn around(&mut self, far: Option<Arc<Far>>) {
+        self.atlas = Atlas::new(far);
+    }
+
+    // ---- the square follows the explorer ----
+
+    /// Cells a side of the world, and of the square, and the square's corner in cells and in km.
+    fn frame(&self) -> (usize, usize, (usize, usize), (usize, usize)) {
+        let km = |v: f64| v.round() as usize;
+        let (x, y) = (km(self.at.x0), km(self.at.y0));
+        let n = km(self.at.world_km) * PER_KM;
+        (n, self.land.cv.n, (x * PER_KM, y * PER_KM), (x, y))
+    }
+
+    /// The corner of the square that is needed next, once the explorer nears the edge of theirs.
+    pub fn wants(&self) -> Option<[f64; 2]> {
+        if !self.land.roams {
+            return None;
+        }
+        let s = &self.at;
+        testmap::next_square(s).filter(|c| *c != [s.x0, s.y0])
+    }
+
+    /// The game stands still until the next ground is there.
+    pub fn held(&self) -> bool {
+        self.wants().is_some() && testmap::near_edge(&self.at)
+    }
+
+    /// Goes on on another square of the same world, the explorer on it.
+    pub fn enter(&mut self, land: Arc<Land>) -> Result<(), String> {
+        let s = State {
+            x0: land.start.x0,
+            y0: land.start.y0,
+            ..self.at.clone()
+        };
+        land.check(&s)?;
+        if self.walk.is_some() {
+            self.leave_wear()?;
+        }
+        self.go_on(land, s);
+        match &mut self.walk {
+            Some(w) => (w.plan_at, w.look_at) = (w.gone, w.gone),
+            None => self.replan = true,
+        }
+        Ok(())
+    }
+
+    /// Puts the explorer at once somewhere on another square of the same world (sandbox).
+    pub fn enter_at(&mut self, land: Arc<Land>, s: State) -> Result<(), String> {
+        land.check(&s)?;
+        self.halt()?;
+        self.points.clear();
+        self.trip = None;
+        self.set_way(None);
+        self.set_aimed(None);
+        self.trail.push(None);
+        self.go_on(land, s);
+        Ok(())
+    }
+
+    fn go_on(&mut self, land: Arc<Land>, s: State) {
+        self.swap(land);
+        self.at = s;
+        let s = &self.at;
+        let past = |p: &At| {
+            let on = |v: f64, v0: f64| v >= v0 && v < v0 + s.km;
+            !(on(p[0], s.x0) && on(p[1], s.y0))
+        };
+        self.left = (self.left.iter().chain(&self.lines))
+            .flat_map(|l| l.parts(&past))
+            .collect();
+        self.recall();
+        (self.fresh.state, self.fresh.day, self.fresh.gear) = (true, true, true);
+        self.stand = true;
+        self.trace();
+    }
+
+    /// Puts what the square holds with the rest of the world.
+    fn stow(&mut self) {
+        let (n, m, at, km) = self.frame();
+        if let Some(k) = &self.know {
+            self.atlas.put(k, km.0, km.1);
+        }
+        self.elsewhere
+            .put(n, at, m, std::mem::take(&mut self.paths));
+    }
+
+    fn swap(&mut self, land: Arc<Land>) {
+        self.stow();
+        self.land = land;
+        (self.fresh.land, self.wanted) = (true, None);
+    }
+
+    /// Takes out of the world what the square holds.
+    fn recall(&mut self) {
+        let (n, m, at, km) = self.frame();
+        if let Some(k) = &mut self.know {
+            *k = Know::new(m);
+            // (it is of this many cells)
+            let [seen, best] = self.atlas.window(km.0, km.1, m);
+            let _ = k.recall(&seen, &best);
+        }
+        self.paths = self.elsewhere.cut(n, at, m);
+    }
+
+    /// The points to walk to that are on the square, up to the first that is not.
+    fn ahead(&self) -> Vec<At> {
+        let on = |p: &&At| self.land.cell(p[0], p[1]).is_ok();
+        self.points.iter().take_while(on).copied().collect()
+    }
+
+    /// Whether a state is one of the square.
+    pub fn check(&self, s: &State) -> Result<(), String> {
+        self.land.check(s)
+    }
+
+    /// The hash of the world as it is.
+    pub fn hash(&self) -> Result<String, String> {
+        self.land.hash(&self.at)
+    }
+
+    /// Times faster than the clock on the wall the game's own goes on a walk.
+    pub fn pace(&self) -> f64 {
+        self.land.walk.get("game_speed")
+    }
+
+    /// The window wants to draw what is known of the whole world.
+    pub fn show_world(&mut self) {
+        self.fresh.atlas = true;
     }
 
     pub fn state(&self) -> &State {
@@ -503,6 +664,8 @@ impl<'a> Game<'a> {
     /// Other paths in place of those worn so far.
     pub fn wear(&mut self, paths: Paths) {
         self.paths = paths;
+        self.elsewhere = Paths::default();
+        self.left.clear();
         self.trip = None;
         self.fresh.gear = true;
         self.trace();
@@ -512,6 +675,7 @@ impl<'a> Game<'a> {
     pub fn forget(&mut self) {
         if let Some(k) = &mut self.know {
             k.forget();
+            self.atlas.forget();
             self.stand = true;
         }
         self.replan();
@@ -599,7 +763,7 @@ impl<'a> Game<'a> {
     /// The last walk again, once a day from the next day on, each time over the paths as they are
     /// by then (sandbox).
     pub fn again(&mut self, times: usize) -> Result<(), String> {
-        let Some(t) = self.trip.clone().filter(|_| self.walk.is_none()) else {
+        let Some(t) = self.last_trip().cloned() else {
             return Ok(());
         };
         let (mut day, mut paths) = (self.at.day, self.paths.clone());
@@ -638,17 +802,11 @@ impl<'a> Game<'a> {
     }
 
     /// The game as it is now, to keep.
-    pub fn keep(&self) -> Result<Kept, String> {
-        let known = self.know.as_ref().map(|k| {
-            let mut runs: Vec<(u8, usize)> = Vec::new();
-            for &v in k.kept() {
-                match runs.last_mut() {
-                    Some((u, many)) if *u == v => *many += 1,
-                    _ => runs.push((v, 1)),
-                }
-            }
-            runs
-        });
+    pub fn keep(&mut self) -> Result<Kept, String> {
+        if let Some(k) = &self.know {
+            let (.., km) = self.frame();
+            self.atlas.put(k, km.0, km.1);
+        }
         Ok(Kept {
             hash: self.land.hash(&self.at)?,
             state: self.at.clone(),
@@ -658,26 +816,36 @@ impl<'a> Game<'a> {
             lamp: Some(self.lamp),
             trail: self.trail.clone(),
             log: self.log.clone(),
-            known,
+            known: None,
+            world: self.know.as_ref().map(|_| self.atlas.keep()),
+            elsewhere: self.elsewhere.clone(),
+            left: self.left.clone(),
         })
     }
 
-    /// Goes on from a game kept; whether it was kept on the same world.
-    pub fn open(&mut self, k: Kept) -> Result<bool, String> {
-        self.land.check(&k.state)?;
-        let known: Option<Vec<u8>> = k.known.map(|runs| {
-            let most = self.land.cv.n * self.land.cv.n + 1;
-            (runs.iter())
-                .flat_map(|&(v, many)| std::iter::repeat_n(v, many))
-                .take(most)
-                .collect()
-        });
-        if let (Some(mine), Some(k)) = (&mut self.know, &known) {
-            mine.recall(k)?;
+    /// Goes on from a game kept; whether it was kept on the same world. `next`: its square, when
+    /// it is not the one shown.
+    pub fn open(&mut self, k: Kept, next: Option<Arc<Land>>) -> Result<bool, String> {
+        let land = next.unwrap_or_else(|| self.land.clone());
+        land.check(&k.state)?;
+        let same = land.hash(&k.state)? == k.hash;
+        self.halt()?;
+        if let Some(w) = &k.world {
+            self.atlas.recall(w)?;
+            if !Arc::ptr_eq(&land, &self.land) {
+                self.land = land;
+                (self.fresh.land, self.wanted) = (true, None);
+            }
+            (self.at.x0, self.at.y0) = (k.state.x0, k.state.y0);
+            self.recall();
+            self.stand = true;
+        } else if let (Some(mine), Some(r)) = (&mut self.know, &k.known) {
+            let seen = unrolled(r, land.cv.n * land.cv.n)?;
+            mine.recall(&seen, &seen)?;
             self.stand = true;
         }
-        let same = self.land.hash(&k.state)? == k.hash;
         self.wear(k.paths);
+        (self.elsewhere, self.left) = (k.elsewhere, k.left);
         self.set(k.state)?;
         // (a file of before 29 Dec has the state and the paths only)
         if let Some(skill) = k.skill {
@@ -745,9 +913,14 @@ impl<'a> Game<'a> {
                 }
                 return Ok(());
             }
+            let to = self.ahead();
+            if to.is_empty() {
+                self.set_way(None);
+                return Ok(());
+            }
             let at = self.feet();
             let from = *self.origin.get_or_insert(at);
-            let ask = self.ask(at, from, self.points.clone(), None);
+            let ask = self.ask(at, from, to, None);
             let w = self.land.way(&self.question(ask), self.ground())?;
             self.set_way(Some(Route::new(w)));
         }
@@ -771,10 +944,16 @@ impl<'a> Game<'a> {
             let clear = self.land.look(&self.at, self.land.sky.sights[0].ranges[0]);
             let (x, y) = (self.at.x - self.at.x0, self.at.y - self.at.y0);
             know.stand(x, y, &clear, &self.land.stretch);
+            let view = self.atlas.far().map(|f| {
+                let far = 1.15 * self.land.sky.sights[0].ranges[0];
+                self.land.beyond(&self.at, f, far)
+            });
+            self.atlas.stand(view.unwrap_or_default());
         } else if ranges == self.looked {
             return Ok(());
         }
         know.look(ranges);
+        self.atlas.look(ranges);
         self.looked = ranges;
         self.fresh.know = true;
         Ok(())
@@ -796,7 +975,7 @@ impl<'a> Game<'a> {
 
     /// Lets hours of the game pass on the walk.
     pub fn advance(&mut self, mut hours: f64) -> Result<(), String> {
-        while hours > 0.0 && self.walk.is_some() {
+        while hours > 0.0 && self.walk.is_some() && !self.held() {
             hours -= self.stride(hours)?;
         }
         Ok(())
@@ -805,6 +984,9 @@ impl<'a> Game<'a> {
     /// Walks to the end, whatever the time it takes.
     pub fn arrive(&mut self) -> Result<(), String> {
         while self.walk.is_some() {
+            if self.held() {
+                return Err("the next ground is missing".into());
+            }
             self.stride(f64::INFINITY)?;
         }
         Ok(())
@@ -920,8 +1102,9 @@ impl<'a> Game<'a> {
         let (Some(w), Some(r)) = (&self.walk, &self.way) else {
             return Ok(());
         };
-        let Some(&to) = self.points.first() else {
-            return Ok(());
+        let ahead = self.ahead();
+        let Some(&to) = ahead.first() else {
+            return self.halt();
         };
         let (here, before) = (r.at_m(w.gone), r.at_m((w.gone - 5.0).max(0.0)));
         let heading = [0, 1].map(|c| here.at[c] - before.at[c]);
@@ -938,7 +1121,7 @@ impl<'a> Game<'a> {
         let ask = self.ask(
             at,
             self.origin.unwrap_or(at),
-            self.points.clone(),
+            ahead,
             (heading != [0.0; 2]).then_some(heading),
         );
         let (way, slide) = self.land.astray(&self.question(ask), &a, self.ground())?;
@@ -995,7 +1178,10 @@ impl<'a> Game<'a> {
                 self.set_aimed(None);
             }
         }
-        self.points.clear();
+        // (what is left lies past the square: its turn comes with the next one)
+        if stop.is_some() || told {
+            self.points.clear();
+        }
         self.halt()
     }
 
@@ -1032,13 +1218,29 @@ impl<'a> Game<'a> {
         {
             t.to.push(end);
         }
-        if self.walked.line.len() > 2 {
-            self.land
-                .wear(&mut self.paths, &self.walked.line, self.at.day)?;
-            self.trace();
-        }
+        self.leave_wear()?;
         self.replan = true;
         Ok(())
+    }
+
+    /// The part of the walk that is on the square leaves its wear. (Walked twice: a cell takes one
+    /// crossing a day.)
+    fn leave_wear(&mut self) -> Result<(), String> {
+        let line = &self.walked.line;
+        let off = |p: &At| self.land.cell(p[0], p[1]).is_err();
+        let from = line.iter().rposition(off).map_or(0, |i| i + 1);
+        if line.len() > from + 2 {
+            self.land
+                .wear(&mut self.paths, &line[from..], self.at.day)?;
+            self.trace();
+        }
+        Ok(())
+    }
+
+    /// The last walk, if it can be walked again from here.
+    fn last_trip(&self) -> Option<&Trip> {
+        let on = |p: &At| self.land.cell(p[0], p[1]).is_ok();
+        (self.trip.as_ref()).filter(|t| self.walk.is_none() && on(&t.at) && t.to.iter().all(on))
     }
 
     // ---- what the window shows ----
@@ -1048,6 +1250,17 @@ impl<'a> Game<'a> {
         let f = std::mem::take(&mut self.fresh);
         let mut v = serde_json::Map::new();
         let mut put = |k: &str, x: Value| v.insert(k.into(), x);
+        if f.land {
+            put("land", json!([self.at.x0, self.at.y0]));
+        }
+        let wants = self.wants();
+        if f.state && wants != self.wanted {
+            put("wants", json!(wants));
+        }
+        let held = self.held();
+        if held != self.stands {
+            put("held", json!(held));
+        }
         if f.state {
             put("state", told(&self.at)?);
             put("gone", json!(self.walk.as_ref().map(|w| w.gone)));
@@ -1095,20 +1308,37 @@ impl<'a> Game<'a> {
                 json!({
                     "skill": self.skill, "rig": self.rig, "lamp": self.lamp,
                     "straight": self.straight, "own_map": self.own_map,
-                    "walking": self.walk.is_some(), "again": self.trip.is_some() && self.walk.is_none(),
+                    "walking": self.walk.is_some(), "again": self.last_trip().is_some(),
                 }),
             );
         }
-        let maps = match &self.know {
-            Some(k) if f.know => BTreeMap::from([
-                ("now", &k.now[..]),
-                ("best", &k.best[..]),
-                ("cover", &k.cover[..]),
-                ("detail", &k.detail[..]),
-                ("symbols", &k.symbols[..]),
-            ]),
-            _ => BTreeMap::new(),
-        };
+        if f.state {
+            self.wanted = wants;
+        }
+        self.stands = held;
+        let mut maps = BTreeMap::new();
+        if let Some(k) = self.know.as_ref().filter(|_| f.know) {
+            maps = BTreeMap::from([
+                ("now", Cow::from(&k.now)),
+                ("best", Cow::from(&k.best)),
+                ("cover", Cow::from(&k.cover)),
+                ("detail", Cow::from(&k.detail)),
+                ("symbols", Cow::from(&k.symbols)),
+            ]);
+        }
+        if let Some(k) = self.know.as_ref().filter(|_| f.atlas) {
+            let (.., km) = self.frame();
+            self.atlas.put(k, km.0, km.1);
+            let (tiles, cells) = self.atlas.drawn();
+            v.insert(
+                "atlas".into(),
+                json!({
+                "tiles": tiles, "far": self.atlas.far().map(|f| f.n), "lines": told(&self.left)?,
+            }),
+            );
+            maps.insert("tiles", Cow::from(cells));
+            maps.insert("far", Cow::from(self.atlas.glimpsed()));
+        }
         Ok((!v.is_empty() || !maps.is_empty()).then_some(News {
             told: Value::Object(v),
             maps,
@@ -1119,7 +1349,7 @@ impl<'a> Game<'a> {
 pub struct News<'n> {
     pub told: Value,
     /// Clarity by cell, a byte each (`know::Know`).
-    pub maps: BTreeMap<&'static str, &'n [u8]>,
+    pub maps: BTreeMap<&'static str, Cow<'n, [u8]>>,
 }
 
 /// The day after, the last of the year followed by the first.
@@ -1134,14 +1364,15 @@ fn told<T: Serialize + ?Sized>(v: &T) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::land::tests::on_the_test_map;
+    use crate::land::tests::{Folders, on_the_test_map, on_two_squares};
+    use std::path::Path;
 
     const NEAR: At = [77.33, 84.6];
     const FAR: At = [77.6, 83.9];
 
     /// A beginner in the fog on their way to two points.
-    fn lost<'a>(land: &'a Land<'a>) -> Game<'a> {
-        let mut g = Game::new(land, true);
+    fn lost(land: &Arc<Land>) -> Game {
+        let mut g = Game::new(land.clone(), true);
         g.set(State {
             weather: "fog".into(),
             ..land.start.clone()
@@ -1163,9 +1394,9 @@ mod tests {
     fn a_game_goes_the_same_way_however_the_time_is_cut_and_is_kept_whole() {
         on_the_test_map("game", |land| {
             // in one go, then in unequal bits
-            let mut a = lost(land);
+            let mut a = lost(&land);
             a.arrive().unwrap();
-            let mut b = lost(land);
+            let mut b = lost(&land);
             for i in 0.. {
                 if !b.walking() {
                     break;
@@ -1183,8 +1414,8 @@ mod tests {
             a.equip(35.0, false, true);
             a.settle(true).unwrap();
             let text = serde_json::to_string(&a.keep().unwrap()).unwrap();
-            let mut c = Game::new(land, true);
-            assert!(c.open(serde_json::from_str(&text).unwrap()).unwrap());
+            let mut c = Game::new(land.clone(), true);
+            assert!(c.open(serde_json::from_str(&text).unwrap(), None).unwrap());
             c.settle(true).unwrap();
             assert_eq!(c.state(), a.state());
             assert_eq!((c.skill, c.rig, c.lamp), (35.0, false, true));
@@ -1195,15 +1426,103 @@ mod tests {
 
             // a file of before the game was kept whole: the state and the paths only
             let old = json!({"state": a.state(), "hash": "0", "paths": []});
-            let same = c.open(serde_json::from_value(old).unwrap()).unwrap();
+            let same = c.open(serde_json::from_value(old).unwrap(), None).unwrap();
             assert!(!same && c.skill == 35.0);
+        });
+    }
+
+    /// The next square under a walk: it goes on, with the paths and what was seen; without the
+    /// next ground it waits before the edge.
+    #[test]
+    fn the_ground_follows_the_explorer() {
+        on_two_squares("follow", |two| {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            let [a, b] =
+                two.map(|[dir, year]: Folders| Arc::new(Land::load(&root, &dir, &year).unwrap()));
+            let mut g = Game::new(a.clone(), true);
+            // somewhere the way south is open, over the edge of the first square's middle
+            let open = (0..45).map(|i| 75.9 + 0.05 * f64::from(i)).find(|&x| {
+                g.clear().unwrap();
+                let s = State {
+                    x,
+                    y: 84.9,
+                    ..a.start.clone()
+                };
+                g.set(s).unwrap();
+                g.choose(true, false);
+                g.add([x, 85.6]).unwrap();
+                g.settle(true).unwrap();
+                matches!(g.way(), Some((m, _, None)) if m > 690.0)
+            });
+            assert!(open.is_some(), "no way south");
+            assert_eq!(g.wants(), Some([72.0, 80.0]));
+            assert!(!g.held());
+            g.go().unwrap();
+            while !g.held() {
+                assert!(g.walking(), "ended before the edge: {:?}", g.said());
+                g.advance(0.002).unwrap();
+            }
+            // it waits, for as long as it takes
+            let (at, m) = (g.state().clone(), g.walked().m);
+            g.advance(5.0).unwrap();
+            assert!(*g.state() == at && g.walking() && g.arrive().is_err());
+            g.settle(true).unwrap();
+            let seen = g.known().unwrap().best.clone();
+
+            g.enter(b.clone()).unwrap();
+            g.settle(true).unwrap();
+            assert!(!g.held() && g.wants().is_none() && g.walking());
+            let news = g.news().unwrap().unwrap();
+            assert_eq!(news.told["land"], json!([72.0, 80.0]));
+            let s = g.state().clone();
+            assert_eq!((s.x, s.y, s.day, s.hour), (at.x, at.y, at.day, at.hour));
+            let now = &g.known().unwrap().best;
+            let (n, south) = (500, 200);
+            let lost = |k: usize| now[k] < seen[k + south * n];
+            assert_eq!((0..(n - south) * n).filter(|&k| lost(k)).count(), 0);
+            g.arrive().unwrap();
+            assert!(g.walked().m > m + 100.0 && g.state().y > 85.3, "{:?}", g.at);
+            // the whole walk left its mark, on both squares
+            let worn = |g: &Game| {
+                let mut all = g.elsewhere.clone();
+                let (w, m, at, _) = g.frame();
+                all.put(w, at, m, g.paths.clone());
+                serde_json::to_string(&all).unwrap()
+            };
+            let (paths, log) = (worn(&g), g.log().len());
+            assert!(paths.len() > 100, "{paths}");
+
+            // kept there, and opened by a game that stands on the other square
+            g.settle(true).unwrap();
+            let text = serde_json::to_string(&g.keep().unwrap()).unwrap();
+            let kept = || serde_json::from_str::<Kept>(&text).unwrap();
+            let mut c = Game::new(a.clone(), true);
+            assert!(c.open(kept(), None).is_err(), "of another square");
+            assert!(c.open(kept(), Some(b.clone())).unwrap());
+            c.settle(true).unwrap();
+            assert!((c.state(), worn(&c), c.log().len()) == (g.state(), paths.clone(), log));
+            assert_eq!(text, serde_json::to_string(&c.keep().unwrap()).unwrap());
+
+            // and back at the start: what was known of the first square is still known
+            c.enter_at(a.clone(), a.start.clone()).unwrap();
+            c.settle(true).unwrap();
+            assert!(*c.state() == a.start && !c.walking());
+            assert_eq!(worn(&c), paths);
+            let back = &c.known().unwrap().best;
+            assert!(
+                back.iter()
+                    .zip(&seen)
+                    .filter(|(b, s)| **b + 1 < **s)
+                    .count()
+                    < 50
+            );
         });
     }
 
     #[test]
     fn stopping_and_undoing() {
         on_the_test_map("undo", |land| {
-            let mut g = Game::new(land, true);
+            let mut g = Game::new(land.clone(), true);
             g.settle(true).unwrap();
             assert!(!g.back().unwrap(), "nothing to undo yet");
             g.go().unwrap();

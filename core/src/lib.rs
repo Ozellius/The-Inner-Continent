@@ -2,6 +2,7 @@
 //!
 //! See docs/design/build_roadmap.md for the milestones.
 
+pub mod atlas;
 pub mod drift;
 pub mod ford;
 pub mod game;

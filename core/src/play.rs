@@ -3,14 +3,20 @@
 //! line that goes out is the answer to one (`{"re": 3, "ok": …}` or `{"re": 3, "error": "…"}`) or
 //! what has changed (`{"up": {…}, "maps": [["best", 250000], …]}`), the bytes of its maps right
 //! behind it. The time runs here: the window only draws.
+//!
+//! In a world the ground follows the explorer: `wants` in what changed names the corner of the
+//! next square; `ground` reads it from its folder while the game goes on, and is answered once
+//! it is read; `enter` goes on on it. Without it the walk waits near the edge.
 
+use crate::atlas::Far;
 use crate::game::{Game, Kept, Said};
 use crate::land::Land;
 use crate::testmap::State;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
-use std::path::Path;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// The walk goes on this often.
@@ -23,13 +29,50 @@ const LOOK: Duration = Duration::from_millis(140);
 const FASTEST: f64 = 100.0;
 
 /// The game and how fast it runs.
-struct Server<'a> {
-    land: &'a Land<'a>,
-    game: Game<'a>,
+struct Server {
+    root: PathBuf,
+    /// The state of the start.
+    start: State,
+    game: Game,
     speed: f64,
+    /// The next ground, once it is read.
+    next: Option<Arc<Land>>,
+    /// Where a ground being read comes back.
+    back: Sender<In>,
 }
 
-impl Server<'_> {
+/// What reaches the server: a line of the window, its end, or a ground read for an intent.
+enum In {
+    Line(String),
+    End,
+    Ground(Value, Result<Box<Land>, String>),
+}
+
+impl Server {
+    fn new(root: &Path, land: Arc<Land>, back: Sender<In>) -> Server {
+        Server {
+            root: root.into(),
+            start: land.start.clone(),
+            game: Game::new(land, true),
+            speed: 1.0,
+            next: None,
+            back,
+        }
+    }
+
+    /// Reads a ground beside the game.
+    fn read(&self, v: &Value) -> Result<(), String> {
+        let dir = |k: &str| v[k].as_str().map(PathBuf::from).ok_or("no folder");
+        let (dir, year) = (dir("dir")?, dir("year")?);
+        let (root, back, id) = (self.root.clone(), self.back.clone(), v["id"].clone());
+        std::thread::spawn(move || {
+            let land = Land::load(&root, &dir, &year).map(Box::new);
+            // (nobody listens any more once the game is over)
+            let _ = back.send(In::Ground(id, land));
+        });
+        Ok(())
+    }
+
     /// Does what one line asks.
     fn act(&mut self, v: &Value) -> Result<Value, String> {
         let num = |k: &str| {
@@ -53,14 +96,20 @@ impl Server<'_> {
                 g.set(serde_json::from_value(st).map_err(|e| format!("state: {e}"))?)?;
             }
             "start" => {
+                let s = &self.start;
+                if (g.state().x0, g.state().y0) != (s.x0, s.y0) {
+                    let on = |l: &Arc<Land>| (l.start.x0, l.start.y0) == (s.x0, s.y0);
+                    let land = self.next.take().filter(on);
+                    g.enter_at(land.ok_or("the ground of the start is missing")?, s.clone())?;
+                }
                 g.wear(Default::default());
-                g.set(self.land.start.clone())?;
+                g.set(s.clone())?;
             }
             // a situation: a state, a skill and gear, nothing before it
             "open" => {
                 let st: State = serde_json::from_value(v["state"].clone())
                     .map_err(|e| format!("state: {e}"))?;
-                self.land.check(&st)?;
+                g.check(&st)?;
                 g.clear()?;
                 g.equip(num("skill")?, yes("rig"), yes("lamp"));
                 g.set(st)?;
@@ -70,12 +119,19 @@ impl Server<'_> {
             "speed" => self.speed = num("speed")?.clamp(0.0, FASTEST),
             "again" => g.again(num("times")? as usize)?,
             "forget" => g.forget(),
-            "hash" => return Ok(json!(self.land.hash(g.state())?)),
+            "hash" => return Ok(json!(g.hash()?)),
             "keep" => return serde_json::to_value(g.keep()?).map_err(|e| e.to_string()),
             "load" => {
                 let k: Kept =
                     serde_json::from_value(v["kept"].clone()).map_err(|e| format!("game: {e}"))?;
-                return Ok(json!(g.open(k)?));
+                let on = |l: &&Arc<Land>| (l.start.x0, l.start.y0) == (k.state.x0, k.state.y0);
+                let next = self.next.as_ref().filter(on).cloned();
+                return Ok(json!(g.open(k, next)?));
+            }
+            "world" => g.show_world(),
+            "enter" => {
+                let next = self.next.take().ok_or("no next ground")?;
+                g.enter(next)?;
             }
             o => return Err(format!("unknown intent {o:?}")),
         }
@@ -84,7 +140,7 @@ impl Server<'_> {
 
     /// Goes on with the game by so many real seconds; what goes wrong ends the walk and is said.
     fn run(&mut self, seconds: f64, all: bool) {
-        let hours = seconds.min(LONGEST) / 3600.0 * self.land.walk.get("game_speed") * self.speed;
+        let hours = seconds.min(LONGEST) / 3600.0 * self.game.pace() * self.speed;
         let done = (self.game.advance(hours)).and_then(|()| self.game.settle(all));
         if let Err(text) = done {
             self.game.fail(Said::Failed { text });
@@ -104,7 +160,7 @@ impl Server<'_> {
         send().map_err(|e: std::io::Error| e.to_string())
     }
 
-    fn serve(&mut self, lines: &Receiver<String>, out: &mut impl Write) -> Result<(), String> {
+    fn serve(&mut self, lines: &Receiver<In>, out: &mut impl Write) -> Result<(), String> {
         let (mut last, mut looked) = (Instant::now(), Instant::now());
         self.run(0.0, true);
         self.tell(out)?;
@@ -118,20 +174,39 @@ impl Server<'_> {
             } else {
                 Duration::from_secs(3600)
             };
-            let mut line = match lines.recv_timeout(wait) {
+            let mut next = match lines.recv_timeout(wait) {
                 Ok(l) => Some(l),
                 Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(RecvTimeoutError::Disconnected) => Some(In::End),
             };
+            let mut over = false;
             let walked = self.game.walking();
-            while let Some(l) = line {
-                let v: Value = serde_json::from_str(&l).map_err(|e| format!("{e}: {l}"))?;
-                let re = match self.act(&v) {
-                    Ok(ok) => json!({"re": v["id"], "ok": ok}),
-                    Err(e) => json!({"re": v["id"], "error": e}),
+            while let Some(it) = next {
+                let (id, done) = match it {
+                    In::End => {
+                        over = true;
+                        break;
+                    }
+                    In::Ground(id, Ok(land)) => {
+                        self.next = Some(Arc::from(land));
+                        (id, Ok(Value::Null))
+                    }
+                    In::Ground(id, Err(e)) => (id, Err(e)),
+                    In::Line(l) => {
+                        let v: Value = serde_json::from_str(&l).map_err(|e| format!("{e}: {l}"))?;
+                        if v["do"] == "ground" && self.read(&v).is_ok() {
+                            // (answered once it is read)
+                            next = lines.try_recv().ok();
+                            continue;
+                        }
+                        (v["id"].clone(), self.act(&v))
+                    }
                 };
-                answers.push(re);
-                line = lines.try_recv().ok();
+                answers.push(match done {
+                    Ok(ok) => json!({"re": id, "ok": ok}),
+                    Err(e) => json!({"re": id, "error": e}),
+                });
+                next = lines.try_recv().ok();
             }
             // (a walk that has just begun begins now)
             let passed = if walked {
@@ -139,7 +214,7 @@ impl Server<'_> {
             } else {
                 Duration::ZERO
             };
-            if passed < TICK && walked && self.game.walking() {
+            if passed < TICK && walked && self.game.walking() && !over {
                 continue;
             }
             last = Instant::now();
@@ -153,28 +228,31 @@ impl Server<'_> {
                 writeln!(out, "{re}").map_err(|e| e.to_string())?;
             }
             out.flush().map_err(|e| e.to_string())?;
+            if over {
+                return Ok(());
+            }
         }
     }
 }
 
 /// Runs a game on a square until its window closes. `year_dir`: where `testmap::year` wrote its
-/// files.
-pub fn play(root: &Path, dir: &Path, year_dir: &Path) -> Result<(), String> {
-    let land = Land::load(root, dir, year_dir)?;
+/// files; `bake`: the baked world it is a part of, for what shows from afar.
+pub fn play(root: &Path, dir: &Path, year_dir: &Path, bake: Option<&Path>) -> Result<(), String> {
+    let land = Arc::new(Land::load(root, dir, year_dir)?);
     let (send, lines) = channel();
+    let back = send.clone();
     std::thread::spawn(move || {
         for l in std::io::stdin().lock().lines() {
             let Ok(l) = l else { break };
-            if send.send(l).is_err() {
-                break;
+            if send.send(In::Line(l)).is_err() {
+                return;
             }
         }
+        let _ = send.send(In::End);
     });
-    let mut server = Server {
-        game: Game::new(&land, true),
-        land: &land,
-        speed: 1.0,
-    };
+    let far = bake.map(|b| Far::read(b, land.start.world_km));
+    let mut server = Server::new(root, land, back);
+    server.game.around(far.transpose()?.map(Arc::new));
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     server.serve(&lines, &mut out)
 }
@@ -183,17 +261,30 @@ pub fn play(root: &Path, dir: &Path, year_dir: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// What was told, each with how many maps came with it.
+    fn messages(mut left: &[u8]) -> Vec<(Value, usize)> {
+        let mut all = Vec::new();
+        while let Some(end) = left.iter().position(|&b| b == b'\n') {
+            let v: Value = serde_json::from_slice(&left[..end]).unwrap();
+            left = &left[end + 1..];
+            let sizes: Vec<_> = (v["maps"].as_array().into_iter().flatten())
+                .map(|m| m[1].as_u64().unwrap() as usize)
+                .collect();
+            left = &left[sizes.iter().sum()..];
+            all.push((v, sizes.len()));
+        }
+        assert!(left.is_empty());
+        all
+    }
+
     /// Each intent is answered in its turn, after what it changed; what cannot be done says why
     /// and changes nothing.
     #[test]
     fn intents_and_answers() {
         crate::land::tests::on_the_test_map("play", |land| {
-            let mut server = Server {
-                game: Game::new(land, true),
-                land,
-                speed: 1.0,
-            };
+            let start = land.start.clone();
             let (send, lines) = channel();
+            let mut server = Server::new(Path::new("."), land, send.clone());
             for l in [
                 json!({"id": 1, "do": "add", "x": 77.33, "y": 84.6}),
                 json!({"id": 2, "do": "fly"}),
@@ -201,19 +292,14 @@ mod tests {
                 json!({"id": 4, "do": "set", "day": 40}),
                 json!({"id": 5, "do": "keep"}),
             ] {
-                send.send(l.to_string()).unwrap();
+                send.send(In::Line(l.to_string())).unwrap();
             }
-            drop(send);
+            send.send(In::End).unwrap();
             let mut out = Vec::new();
             server.serve(&lines, &mut out).unwrap();
-            let (mut left, mut re, mut ways, mut maps) = (&out[..], Vec::new(), 0, 0);
-            while let Some(end) = left.iter().position(|&b| b == b'\n') {
-                let v: Value = serde_json::from_slice(&left[..end]).unwrap();
-                left = &left[end + 1..];
-                for m in v["maps"].as_array().into_iter().flatten() {
-                    left = &left[m[1].as_u64().unwrap() as usize..];
-                    maps += 1;
-                }
+            let (mut re, mut ways, mut maps) = (Vec::new(), 0, 0);
+            for (v, with) in messages(&out) {
+                maps += with;
                 if v["re"].is_null() {
                     assert!(re.is_empty(), "told after the answers");
                     ways += usize::from(v["up"]["way"].is_object());
@@ -221,13 +307,56 @@ mod tests {
                     re.push(v);
                 }
             }
-            assert!(left.is_empty() && ways == 1 && maps >= 5);
+            assert!(ways == 1 && maps >= 5);
             let ids: Vec<_> = re.iter().map(|v| v["re"].as_u64().unwrap()).collect();
             assert_eq!(ids, [1, 2, 3, 4, 5]);
             let failed: Vec<_> = re.iter().map(|v| v["error"].is_string()).collect();
             assert_eq!(failed, [false, true, true, false, false]);
             assert_eq!(re[4]["ok"]["state"]["day"], 40.0);
-            assert_eq!(re[4]["ok"]["state"]["hour"], land.start.hour);
+            assert_eq!(re[4]["ok"]["state"]["hour"], start.hour);
+        });
+    }
+
+    /// The next ground is read while the game goes on, and entered; a ground that is not there
+    /// says so.
+    #[test]
+    fn the_next_ground() {
+        crate::land::tests::on_two_squares("next", |[a, b]| {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            let (send, lines) = channel();
+            let land = Arc::new(Land::load(&root, &a[0], &a[1]).unwrap());
+            let mut server = Server::new(&root, land, send.clone());
+            let line = |v: Value| send.send(In::Line(v.to_string())).unwrap();
+            line(json!({"id": 1, "do": "enter"}));
+            line(json!({"id": 2, "do": "ground"}));
+            // (read beside the game: each comes back when it is ready)
+            for (id, dir) in [(3, Path::new("nowhere")), (4, &b[0])] {
+                server
+                    .read(&json!({"id": id, "dir": dir, "year": b[1]}))
+                    .unwrap();
+            }
+            let mut read = Vec::new();
+            while read.len() < 2 {
+                match lines.recv().unwrap() {
+                    In::Line(l) => send.send(In::Line(l)).unwrap(),
+                    ground => read.push(ground),
+                }
+            }
+            for ground in read {
+                send.send(ground).unwrap();
+            }
+            line(json!({"id": 5, "do": "enter"}));
+            send.send(In::End).unwrap();
+            let mut out = Vec::new();
+            server.serve(&lines, &mut out).unwrap();
+            let failed: Vec<_> = (messages(&out).iter())
+                .filter(|(v, _)| !v["re"].is_null())
+                .map(|(v, _)| (v["re"].as_u64().unwrap(), v["error"].is_string()))
+                .collect();
+            for (id, bad) in [(1, true), (2, true), (3, true), (4, false), (5, false)] {
+                assert!(failed.contains(&(id, bad)), "{failed:?}");
+            }
+            assert!(server.game.state().y0 == 80.0 && server.next.is_none());
         });
     }
 }

@@ -55,8 +55,9 @@ export interface FogLook {
 
 export interface SkyMap {
   readonly canvas: HTMLCanvasElement;
-  /** The ground: heights (km) and masks of `n` x `n` cells, over `km` km. */
-  ground(n: number, km: number, heights: Float32Array, veg: Uint8Array, water: Uint8Array): void;
+  /** The ground: heights (km) and masks of `n` x `n` cells, over `km` km; `corner`: where the
+   * square begins in the world, km. */
+  ground(n: number, km: number, corner: [number, number], heights: Float32Array, veg: Uint8Array, water: Uint8Array): void;
   /** Snow and ice of a day, `n` x `n` cells. */
   day(n: number, snow: Uint8Array, ice: Uint8Array): void;
   /** Every plant of the map (core/src/mapdraw/draw.rs, `plants`). */
@@ -149,8 +150,11 @@ const SHARE_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uStep; uniform float uCut;
 void main() { vec2 s = vec2(0.); float w = 0.; for (int i = -8; i <= 8; i++) { float k = exp(-float(i * i) / 18.); vec2 v = texture(uSrc, vUv + float(i) * uStep).rb; s += k * (uCut > .5 ? step(vec2(.5, ${FACING}), v) : v); w += k; } o = vec4(s.x / w, 0., s.y / w, 1.); }`;
 
-/** The frayed edge of the known ground, for the map and for the plants on it. */
-const FRAY = `float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+/** The frayed edge of the known ground, for the map and for the plants on it. The noises count in
+ * km from the corner of the world (`uFrom`: the corner of this square), so that the same ground
+ * keeps the same edge on every square; whole numbers in the hash, exact however far that is. */
+const FRAY = `precision highp int; uniform vec2 uFrom;
+float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)); uint h = q.x * 374761393u + q.y * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return float((h ^ (h >> 16)) >> 8) / 16777216.; }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
 // The edges of the known ground are frayed like the glaciers' (user, 24 Dec): the place where they
 // are read is pushed about by a fractal noise, 130 m down to 8 m, so fingers and islands interlock.
@@ -172,7 +176,7 @@ void main() { vec2 c = (aAt * uKm - uView.xy) / uView.zw * uSize; float form = a
   float r = form > 6.5 ? uStone * aHow.y * .01 : uR * (.86 + .28 * fract(u * 7.31)) * (form > 5.5 ? .8 : form > 4.5 ? .62 : form > 3.5 ? .9 : 1.), e = r * 1.45 + 1.5;
   if (c.x < -e || c.y < -e || c.x > uSize.x + e || c.y > uSize.y + e) { gl_Position = vec4(2., 2., 2., 1.); return; }
   // on the explorer's map a plant is there whole or not at all: its foot is on ground seen up close
-  if (uOnly > .5) { vec2 km = aAt * uKm, seen = textureLod(uSight, (km + fray(km)) / uKm, 0.).ba; if (min(seen.x, seen.y) < .42) { gl_Position = vec4(2., 2., 2., 1.); return; } }
+  if (uOnly > .5) { vec2 km = aAt * uKm, seen = textureLod(uSight, (km + fray(km + uFrom)) / uKm, 0.).ba; if (min(seen.x, seen.y) < .42) { gl_Position = vec4(2., 2., 2., 1.); return; } }
   // (a shrub in flower or fruit: the row after its own says how many are)
   vec4 own = leaf(aHow.x), show = leaf(aHow.x + 1.); vCol = show.a > u ? show.rgb : own.rgb;
   // snow whitens the crowns and buries the low plants
@@ -204,6 +208,7 @@ uniform vec2 uFreeze; uniform float uCast, uFade, uExpose, uSat; uniform vec3 uM
 uniform highp isampler2D uTint;
 ${HEIGHT}
 ${FRAY}
+vec2 wKm; // the point, km from the corner of the world
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
 // The patterns of the ground never seen are fixed on the ground, each second mark fading in as the
@@ -211,18 +216,18 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 // Hachures, 3 to 6 pixels apart, across the direction given:
 float hachures(vec2 across) { float dpr = uCanvas.x, px = uPx * dpr; float oct = log2(px * 6.), s = exp2(floor(oct)), f = fract(oct);
   // (both noises pass from one doubling of the spacing to the next without a step)
-  float sway = mix(s * (soft(vKm / s * .027) - .5), 2. * s * (soft(vKm / s * .0135) - .5), f);
-  float swell = mix(soft(vKm / s * .066 + 5.), soft(vKm / s * .033 + 5.), f);
-  float v = dot(vKm, across) + sway * .7; float i = floor(v / s + .5), d = abs(v / s - i) * s / px;
+  float sway = mix(s * (soft(wKm / s * .027) - .5), 2. * s * (soft(wKm / s * .0135) - .5), f);
+  float swell = mix(soft(wKm / s * .066 + 5.), soft(wKm / s * .033 + 5.), f);
+  float v = dot(wKm, across) + sway * .7; float i = floor(v / s + .5), d = abs(v / s - i) * s / px;
   float a = clamp(mix(.3, .6, swell) + .5 / dpr - d, 0., 1.) * mix(1., 1. - f, mod(i, 2.)) * mix(.6, 1., swell);
   return a; }
 // Dots, 6 to 12 pixels apart, in slanted rows:
 float dots() { float dpr = uCanvas.x, px = uPx * dpr; float oct = log2(px * 12.), s = exp2(floor(oct)), f = fract(oct);
-  vec2 q = vec2(vKm.x + vKm.y, vKm.y - vKm.x) * .70711 / s, i = floor(q + .5); float d = length(q - i) * s / px;
+  vec2 q = vec2(wKm.x + wKm.y, wKm.y - wKm.x) * .70711 / s, i = floor(q + .5); float d = length(q - i) * s / px;
   float kept = max(mod(i.x, 2.), mod(i.y, 2.)) > .5 ? 1. - f : 1.; return clamp(1.25 + .5 / dpr - d, 0., 1.) * kept; }
 // Grain, like the fibres and specks of a rough paper:
 float grain() { float px = uPx * uCanvas.x, oct = log2(px * 2.), s = exp2(floor(oct)), f = fract(oct);
-  return smoothstep(.45, .95, mix(soft(vKm / s), soft(vKm / s * .5), f) * .7 + mix(soft(vKm / s * .5 + 9.), soft(vKm / s * .25 + 9.), f) * .3); }
+  return smoothstep(.45, .95, mix(soft(wKm / s), soft(wKm / s * .5), f) * .7 + mix(soft(wKm / s * .5 + 9.), soft(wKm / s * .25 + 9.), f) * .3); }
 vec3 unknown() { float a = 0.;
   if (uPattern > 3.5) a = grain(); else if (uPattern > 2.5) a = dots(); else if (uPattern > .5) a = hachures(vec2(.70711));
   if (uPattern > 1.5 && uPattern < 2.5) a = max(a, hachures(vec2(.70711, -.70711)));
@@ -252,12 +257,12 @@ vec4 season(sampler2D t, vec2 at) { vec2 n = vec2(textureSize(t, 0)), c = at * n
   return mix(mix(change(v0), change(v1), f.x), mix(change(v2), change(v3), f.x), f.y); }
 vec3 dye(vec3 c, vec4 t) { c = clamp(c * t.a + t.rgb, 0., 1.); return clamp(mix(vec3(lum(c)), c, uSat), 0., 1.); }
 void main() {
-  vec2 uv = vKm / uKm; vec4 pic = texture(uBase, vUv); vec3 base = pic.rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
+  wKm = vKm + uFrom; vec2 uv = vKm / uKm; vec4 pic = texture(uBase, vUv); vec3 base = pic.rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
   vec4 tone = season(uSeason, vUv); base = dye(base, tone); far = dye(far, tone);
   // clarity: 1 big shapes, 2 map detail, 3 every symbol
-  vec4 st = texture(uSight, uOnly > .5 ? uv + fray(vKm) / uKm : uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g;
+  vec4 st = texture(uSight, uOnly > .5 ? uv + fray(wKm) / uKm : uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g;
   // (what is in view now fades out softly, never along the 20 m cells)
-  vec2 wuv = uv + cell * 1.1 * (vec2(soft(vKm * 31.), soft(vKm * 31. + 57.)) + .6 * vec2(soft(vKm * 83. + 11.), soft(vKm * 83. + 91.)) - .8); float eye = 0.;
+  vec2 wuv = uv + cell * 1.1 * (vec2(soft(wKm * 31.), soft(wKm * 31. + 57.)) + .6 * vec2(soft(wKm * 83. + 11.), soft(wKm * 83. + 91.)) - .8); float eye = 0.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) eye += (i == 0 ? .5 : .25) * (j == 0 ? .5 : .25) * texture(uSight, wuv + cell * .9 * vec2(i, j)).r * 255. / 84.;
   // (three drawings, each a clean map of its own, with a sharp edge between them: user, 24 Dec)
   if (uOnly > .5) { vec2 e = st.ba, w = max(fwidth(e), vec2(1e-3)), in2 = smoothstep(.42 - w, .42 + w, e);
@@ -279,11 +284,11 @@ void main() {
   // the snow: patches where it is thin, a whole cover from about 15 cm, and a thin edge line
   float cm = pow(texture(uSnow, uv).r * 25.5, 2.);
   float fill = smoothstep(15., 90., cm); // deep snow buries the small marks of the ground
-  float n = .55 * vn(vKm * 9.) + .3 * vn(vKm * 23. + 7.) + .15 * vn(vKm * 61. + 3.);
+  float n = .55 * vn(wKm * 9.) + .3 * vn(wKm * 23. + 7.) + .15 * vn(wKm * 61. + 3.);
   float f = sqrt(cm / 15.) - (.12 + .95 * n); float fw = max(fwidth(f), 1e-4);
   float snow = smoothstep(-fw, fw, f) * (1. - wat * (1. - frozen));
   float rim = (1. - smoothstep(0., 1.6, abs(f) / fw)) * step(1e-3, cm) * (1. - wat);
-  if (frozen > 0.) { float thin = step(ice, uFreeze.y) * step(fract((vKm.x + vKm.y) / (uPx * 8.)), .4) * lake; col = mix(col, mix(vec3(.867, .914, .941), base, thin), frozen); }
+  if (frozen > 0.) { float thin = step(ice, uFreeze.y) * step(fract((wKm.x + wKm.y) / (uPx * 8.)), .4) * lake; col = mix(col, mix(vec3(.867, .914, .941), base, thin), frozen); }
   if (snow > 0. || rim > 0.) {
     // the snow is white; what the map draws finely (contours, trees, rocks, streams) stays on it
     vec3 r = clamp(base / max(far, vec3(.05)), .3, 1.04); float g = lum(r); vec3 ink = mix(mix(vec3(g), r, .6), vec3(1.), .5 * fill * (1. - smoothstep(.35, .65, mask.r)));
@@ -516,6 +521,7 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
   const pics = new Map<string, Pic>();
   let cells = 0;
   let km = 1;
+  let from: [number, number] = [0, 0];
   let top = 0;
   let now: Light | null = null;
   let fog: FogLook | null = null;
@@ -706,6 +712,7 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
       g.uniform4f(plantP.u("uView"), v.ox, v.oy, w / dpr / v.zoom, h / dpr / v.zoom);
       g.uniform2f(plantP.u("uSize"), w, h);
       g.uniform1f(plantP.u("uKm"), km);
+      g.uniform2f(plantP.u("uFrom"), ...from);
       g.uniform1f(plantP.u("uR"), r);
       // (stones shrink with the ground from afar, so that they stay as sparse)
       g.uniform1f(plantP.u("uStone"), Math.min(r, (5 * v.zoom * dpr) / 1000));
@@ -735,6 +742,7 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
     bind(mapP, "uMask", 5, maskT);
     g.uniform4f(mapP.u("uView"), v.ox, v.oy, wide, high);
     g.uniform1f(mapP.u("uKm"), km);
+    g.uniform2f(mapP.u("uFrom"), ...from);
     g.uniform1f(mapP.u("uCells"), cells);
     g.uniform1f(mapP.u("uPx"), 1 / (v.zoom * dpr));
     g.uniform4f(mapP.u("uSun"), now.sun, now.moon, now.shadows ? 1 : 0, now.through);
@@ -804,9 +812,10 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
   };
   return {
     canvas,
-    ground(n, side, heights, veg, water) {
+    ground(n, side, corner, heights, veg, water) {
       cells = n;
       km = side;
+      from = corner;
       top = heights.reduce((a, b) => Math.max(a, b), 0);
       traced = tracing = null;
       deep = false;

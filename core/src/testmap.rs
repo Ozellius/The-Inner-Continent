@@ -80,7 +80,7 @@ pub fn hash_files(dir: &Path) -> Result<u64, String> {
     let mut h = FNV;
     for f in files {
         let name = f.to_string_lossy();
-        if name == "state.json" || name == "hash.txt" {
+        if name == "state.json" || name == "hash.txt" || name == WIDE {
             continue;
         }
         h = fnv(h, name.as_bytes());
@@ -100,35 +100,68 @@ pub fn hash_state(files: u64, st: &State) -> Result<String, String> {
 
 /// Side of the square of a world opened live, km: the test map's own.
 pub const SQUARE_KM: usize = 10;
+/// In the folder of such a square, its cells with this much more around (km), for the drawing:
+/// what lies past the edge of a sheet changes the last metres of it.
+pub const WIDE: &str = "wide";
+pub const WIDE_KM: usize = 1;
+/// The explorer so far from the middle of their square (km, east or south) needs the next one.
+const NEXT_FROM: f64 = 1.2;
+/// The game waits for it when they are so near the edge of theirs, km.
+const WAIT_FROM: f64 = 0.8;
 
-/// Corner of the square of `SQUARE_KM` around a point, in whole km, inside a world this wide.
+/// Corner of the square of `SQUARE_KM` around a point, on the lines of the sheets, inside a world
+/// this wide, km.
 pub fn square_at(world_km: f64, x: f64, y: f64) -> Result<(usize, usize), String> {
     let side = SQUARE_KM as f64;
     if world_km < side {
         return Err(format!("this world is less than {SQUARE_KM} km wide"));
     }
-    let c = |v: f64| {
-        (v - side / 2.0)
-            .round()
-            .clamp(0.0, (world_km - side).floor()) as usize
-    };
+    let c = |v: f64| even(v - side / 2.0, world_km) as usize;
     Ok((c(x), c(y)))
 }
 
-/// Makes a square of a world whose cells are already in `dir` one the sandbox opens like the
-/// test map: its places out of the world's `index` (numbered again from 0, `world_id` their
-/// number in the world), and its state, the explorer on the nearest ground to stand on from
-/// (`x`, `y`), at the date, hour and weather of the test map's start (`start`: its folder).
-pub fn square(
+/// The corner of the square that suits the explorer, km: theirs, until they are `NEXT_FROM` from
+/// its middle; then the one whose middle is nearest. The corners lie every `SHEET_KM`, as the
+/// sheets do, so the squares share them.
+pub fn next_square(s: &State) -> Option<[f64; 2]> {
+    let half = s.km / 2.0;
+    let next = |v: f64, v0: f64| {
+        let off = v - v0 - half;
+        if off.abs() <= NEXT_FROM {
+            v0
+        } else {
+            even(v - half, s.world_km)
+        }
+    };
+    (s.world_km >= s.km).then(|| [next(s.x, s.x0), next(s.y, s.y0)])
+}
+
+/// The corner nearest to `v`, km, on the lines of the sheets, its square inside the world.
+fn even(v: f64, world_km: f64) -> f64 {
+    let step = SHEET_KM as f64;
+    let most = ((world_km - SQUARE_KM as f64) / step).floor() * step;
+    ((v / step).round() * step).clamp(0.0, most)
+}
+
+/// Whether the explorer is at the edge of their square, where the world goes on.
+pub fn near_edge(s: &State) -> bool {
+    let near = |v: f64, v0: f64| {
+        (v - v0 < WAIT_FROM && v0 > 0.0)
+            || (v0 + s.km - v < WAIT_FROM && v0 + s.km < s.world_km - 1.0)
+    };
+    near(s.x, s.x0) || near(s.y, s.y0)
+}
+
+/// Writes the places of a square (its corner and side, km) out of the world's `index`, numbered
+/// again from 0; `world_id`: their number in the world.
+pub fn places_of(
     dir: &Path,
-    code: &str,
-    world_km: f64,
     index: &Path,
-    start: &Path,
-    (x, y): (f64, f64),
-) -> Result<State, String> {
-    let (x0, y0) = square_at(world_km, x, y)?;
-    let (x0, y0, km) = (x0 as f64, y0 as f64, SQUARE_KM as f64);
+    code: &str,
+    corner: (usize, usize),
+    km: usize,
+) -> Result<(), String> {
+    let (x0, y0, km) = (corner.0 as f64, corner.1 as f64, km as f64);
     let s = std::fs::read_to_string(index).map_err(|e| format!("{}: {e}", index.display()))?;
     let ix: Value = serde_json::from_str(&s).map_err(|e| format!("{}: {e}", index.display()))?;
     let all = ix["places"].as_array().ok_or("the index has no places")?;
@@ -158,9 +191,26 @@ pub fn square(
     let own = serde_json::json!({
         "code": code, "stamp": ix["stamp"], "counts": counts, "records": [], "places": places,
     });
+    std::fs::write(dir.join("index.json"), own.to_string()).map_err(|e| format!("index.json: {e}"))
+}
+
+/// Makes a square of a world whose cells are already in `dir` one the sandbox opens like the
+/// test map: its places out of the world's `index` (numbered again from 0, `world_id` their
+/// number in the world), and its state, the explorer on the nearest ground to stand on from
+/// (`x`, `y`) in the square whose corner is (`x0`, `y0`), at the date, hour and weather of the test map's start (`start`: its folder).
+pub fn square(
+    dir: &Path,
+    code: &str,
+    world_km: f64,
+    index: &Path,
+    start: &Path,
+    (x, y): (f64, f64),
+    (x0, y0): (usize, usize),
+) -> Result<State, String> {
     let write =
         |f: &str, s: String| std::fs::write(dir.join(f), s).map_err(|e| format!("{f}: {e}"));
-    write("index.json", own.to_string())?;
+    places_of(dir, index, code, (x0, y0), SQUARE_KM)?;
+    let (x0, y0, km) = (x0 as f64, y0 as f64, SQUARE_KM as f64);
 
     let cv = Cover::read(dir, None)?;
     if (cv.x0, cv.y0) != (x0, y0) {
@@ -337,6 +387,84 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     })
 }
 
+/// Side of a part of the big paper map of a world, km.
+pub const PART_KM: usize = 20;
+
+/// Draws a part of the big paper map at 20 m a pixel into `out`: `paper.webp`; `far.webp`, its big
+/// shapes only, as they show from far away; `numbers.json`, the altitudes on its contours, as rows
+/// (east and south of its corner in pixels, turn, altitude, zoom it shows from, ink, colour of
+/// the ground). The part begins `lead` cells into the cells and is `m` wide: what lies around it
+/// makes the parts join.
+pub fn paper(
+    root: &Path,
+    cv: &Cover,
+    lead: [usize; 2],
+    m: usize,
+    out: &Path,
+) -> Result<(), String> {
+    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let ssn = Season::load(root, 196.0)?;
+    let draw = |cv: &mut Cover, contours: bool| {
+        let o = Opts {
+            mpp: 1000.0 / PER_KM as f64,
+            ground_symbols: false,
+            labels: false,
+            serial: false,
+            js: false,
+            paper: true,
+            unlit: false,
+            contours,
+            masses: false,
+            woods: false,
+            cliffs: false,
+            live: false,
+            plants: false,
+        };
+        let side = cv.n as f64 / PER_KM as f64;
+        mapdraw::draw(cv, side, &o, Some(&ssn)).0
+    };
+    let n = cv.n;
+    // (a pixel a cell)
+    let save = |name: &str, rgb: &[u8]| {
+        let part: Vec<u8> = (0..m)
+            .flat_map(|y| {
+                let s = ((lead[1] + y) * n + lead[0]) * 3;
+                rgb[s..s + m * 3].iter().copied()
+            })
+            .collect();
+        mapdraw::write_webp(&out.join(name), m, m, &part)
+    };
+    save("far.webp", &draw(&mut cv.shapes(), false))?;
+    let rgb = draw(&mut cv.crop(0, 0, n), true);
+    save("paper.webp", &rgb)?;
+    let pic = |x: i64, y: i64| {
+        let on = |v: i64| (0..n as i64).contains(&v);
+        if !on(x) || !on(y) {
+            return [255; 3];
+        }
+        let q = (y as usize * n + x as usize) * 3;
+        [rgb[q], rgb[q + 1], rgb[q + 2]]
+    };
+    let fine = |x: f64, y: f64| {
+        let c = |v: f64| ((v * PER_KM as f64) as usize).min(n - 1);
+        (cv.fine.as_ref()).is_some_and(|f| f[c(y) * n + c(x)] == 1)
+    };
+    let r = |v: f64, k: f64| (v * k).round() / k;
+    let on = |v: f64| (0.0..m as f64).contains(&v);
+    let rows: Vec<Value> = (crate::numbers::place(&cv.e, n, fine, pic).iter())
+        .map(|o| (o, o.x - lead[0] as f64, o.y - lead[1] as f64))
+        .filter(|&(_, x, y)| on(x) && on(y))
+        .map(|(o, x, y)| {
+            let [a, b, c] = o.ground;
+            let ground = format!("#{a:02x}{b:02x}{c:02x}");
+            let turn = r(o.turn, 10.0);
+            serde_json::json!([r(x, 100.0), r(y, 100.0), turn, o.alt, o.zoom, o.ink, ground])
+        })
+        .collect();
+    std::fs::write(out.join("numbers.json"), Value::from(rows).to_string())
+        .map_err(|e| format!("numbers.json: {e}"))
+}
+
 /// The altitude numbers of the map's contours, as rows: east and south of the map's corner (km),
 /// turn (degrees), altitude (m), pixels a km from which it shows; the farthest scales first.
 fn numbers(cv: &Cover, cliffs: &[u8], forest: &[bool]) -> Vec<u8> {
@@ -436,25 +564,55 @@ pub(crate) fn sheltered(cv: &Cover, tall: &[f64], k: usize, wind_from: f64, line
 /// the square's corner) come first. The colours of the season and the plants are the client's to add: beside
 /// each picture, `season_<name>.webp` says what grows on each pixel (red: `tint::kind`; green:
 /// how late it is); a sheet and its ground share theirs.
-pub fn draw(root: &Path, dir: &Path, out: &Path, first: Option<(f64, f64)>) -> Result<(), String> {
-    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+///
+/// `shared`: a folder for the sheets of the whole world, numbered from its corner, where the
+/// squares find those that others have drawn; they are then drawn from the cells of `WIDE`, so
+/// that no square leaves its edge on them.
+pub fn draw(
+    root: &Path,
+    dir: &Path,
+    out: &Path,
+    first: Option<(f64, f64)>,
+    shared: Option<&Path>,
+) -> Result<(), String> {
+    for d in [Some(out), shared].into_iter().flatten() {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
     let cv = Cover::read(dir, Some(&dir.join("index.json")))?;
     let ssn = Season::load(root, 1.0)?;
-    let save = |name: &str, px: usize, rgb: &[u8], over: &[u8]| -> Result<(), String> {
-        let tmp = out.join(format!("{name}.part"));
-        if over.is_empty() {
-            mapdraw::write_webp(&tmp, px, px, rgb)?;
-        } else {
-            mapdraw::write_webp_over(&tmp, px, px, rgb, over)?;
-        }
-        std::fs::rename(&tmp, out.join(format!("{name}.webp"))).map_err(|e| format!("{name}: {e}"))
-    };
+    let around = shared
+        .map(|_| Cover::read(&dir.join(WIDE), Some(&dir.join(WIDE).join("index.json"))))
+        .transpose()?;
+    // the cells of the sheets, how many lie before the square's own, and the first sheet's number
+    let ground = around.as_ref().unwrap_or(&cv);
+    let lead = [cv.x0 - ground.x0, cv.y0 - ground.y0].map(|v| (v * PER_KM as f64).round() as usize);
+    let count = |v: f64| shared.map_or(0, |_| v.round() as usize / SHEET_KM);
+    let number = [count(cv.x0), count(cv.y0)];
+    let sheet_name = |(i, j): (usize, usize)| format!("{}_{}", i + number[0], j + number[1]);
+    let save_in =
+        |out: &Path, name: &str, px: usize, rgb: &[u8], over: &[u8]| -> Result<(), String> {
+            // (another square may be drawing the same sheet: the first there stays)
+            let tmp = out.join(format!("{name}.{}.part", std::process::id()));
+            let to = out.join(format!("{name}.webp"));
+            if over.is_empty() {
+                mapdraw::write_webp(&tmp, px, px, rgb)?;
+            } else {
+                mapdraw::write_webp_over(&tmp, px, px, rgb, over)?;
+            }
+            match std::fs::rename(&tmp, &to) {
+                Err(_) if to.exists() => std::fs::remove_file(&tmp),
+                done => done,
+            }
+            .map_err(|e| format!("{name}: {e}"))
+        };
+    let save = |name: &str, px: usize, rgb: &[u8], over: &[u8]| save_in(out, name, px, rgb, over);
     // a picture and what grows on its pixels, which is there first: where the picture is, it is too
-    let save_both = |name: &str, px: usize, (rgb, over): (&[u8], &[u8]), season: &[[u8; 2]]| {
-        let kinds: Vec<u8> = season.iter().flat_map(|p| [p[0], p[1], 0]).collect();
-        save(&format!("season_{name}"), px, &kinds, &[])?;
-        save(name, px, rgb, over)
-    };
+    let save_both =
+        |out: &Path, name: &str, px: usize, (rgb, over): (&[u8], &[u8]), season: &[[u8; 2]]| {
+            let kinds: Vec<u8> = season.iter().flat_map(|p| [p[0], p[1], 0]).collect();
+            save_in(out, &format!("season_{name}"), px, &kinds, &[])?;
+            save_in(out, name, px, rgb, over)
+        };
     let opts = |mpp: f64, ground_symbols: bool, serial: bool| Opts {
         mpp,
         ground_symbols,
@@ -479,7 +637,7 @@ pub fn draw(root: &Path, dir: &Path, out: &Path, first: Option<(f64, f64)>) -> R
     let whole = |name: &str, cv: &Cover, o: &Opts| -> Result<(), String> {
         if missing(name) {
             let d = drawn(cv, o);
-            save_both(name, d.px, (&d.rgb, &d.over), &d.season)?;
+            save_both(out, name, d.px, (&d.rgb, &d.over), &d.season)?;
         }
         Ok(())
     };
@@ -518,16 +676,18 @@ pub fn draw(root: &Path, dir: &Path, out: &Path, first: Option<(f64, f64)>) -> R
     let (fx, fy) = first.unwrap_or((side / 2.0, side / 2.0));
     let far = |t: usize, f: f64| ((t as f64 + 0.5) * SHEET_KM as f64 - f).powi(2);
     ids.sort_by(|a, b| (far(a.0, fx) + far(a.1, fy)).total_cmp(&(far(b.0, fx) + far(b.1, fy))));
-    ids.retain(|(i, j)| missing(&format!("{i}_{j}")));
+    let sheets = shared.unwrap_or(out);
+    ids.retain(|&at| !sheets.join(format!("{}.webp", sheet_name(at))).exists());
     let sheet = |(ti, tj): (usize, usize)| {
-        let m = (tc + 2 * MARGIN).min(n);
-        let from = |t: usize| (t * tc).saturating_sub(MARGIN).min(n - m);
-        let (i0, j0) = (from(ti), from(tj));
-        let mut c = cv.crop(i0, j0, m);
+        let m = (tc + 2 * MARGIN).min(ground.n);
+        let at = [ti * tc + lead[0], tj * tc + lead[1]];
+        let [i0, j0] = at.map(|v| v.saturating_sub(MARGIN).min(ground.n - m));
+        let mut c = ground.crop(i0, j0, m);
         let km = m as f64 / PER_KM as f64;
         // (only the sheet itself is finished: its margin takes more than half of the pixels)
         let ppc = 1000 / PER_KM;
-        let (ox, oy, tp) = ((ti * tc - i0) * ppc, (tj * tc - j0) * ppc, tc * ppc);
+        let (ox, oy, tp) = ((at[0] - i0) * ppc, (at[1] - j0) * ppc, tc * ppc);
+        let name = sheet_name((ti, tj));
         let win = Some([ox, oy, ox + tp, oy + tp]);
         let o = opts(1.0, true, true);
         let d = mapdraw::draw_over(&mut c, km, &o, Some(&ssn), true, win);
@@ -550,10 +710,10 @@ pub fn draw(root: &Path, dir: &Path, out: &Path, first: Option<(f64, f64)>) -> R
         // the ground without its symbols first: a sheet there is one with both
         if let Some((rgb, over)) = &d.bare {
             let (rgb, over) = cut(rgb, over);
-            save(&format!("ground_{ti}_{tj}"), tp, &rgb, &over)?;
+            save_in(sheets, &format!("ground_{name}"), tp, &rgb, &over)?;
         }
         let (rgb, over) = cut(&d.rgb, &d.over);
-        save_both(&format!("{ti}_{tj}"), tp, (&rgb, &over), &season)
+        save_both(sheets, &name, tp, (&rgb, &over), &season)
     };
     // the rest on all cores, one picture each; the ones that take longest are not left to the end
     enum Job {
@@ -567,7 +727,7 @@ pub fn draw(root: &Path, dir: &Path, out: &Path, first: Option<(f64, f64)>) -> R
     jobs.extend(ids.into_iter().map(Job::Sheet));
     crate::sites::par::par_map(&jobs, |job| match job {
         Job::Whole => match &first_seen {
-            Some(d) => save_both("whole", d.px, (&d.rgb, &d.over), &d.season),
+            Some(d) => save_both(out, "whole", d.px, (&d.rgb, &d.over), &d.season),
             None => Ok(()),
         },
         Job::Sheet(at) => sheet(*at),
@@ -612,7 +772,7 @@ mod tests {
         let p = (at(shut % cv.n, cv.x0), at(shut / cv.n, cv.y0));
         assert_eq!(square_at(start.world_km, p.0, p.1), Ok((72, 76)));
         let ix = from.join("index.json");
-        let st = square(&out, &start.code, start.world_km, &ix, &from, p).unwrap();
+        let st = square(&out, &start.code, start.world_km, &ix, &from, p, (72, 76)).unwrap();
         let k = cell_of(&cv, st.x, st.y).unwrap();
         assert!(
             cv.w[k] == 0 && (st.x - p.0).hypot(st.y - p.1) < 1.0,
@@ -632,6 +792,36 @@ mod tests {
         // near an edge the square stays inside the world; a small world has none
         assert_eq!(square_at(100.0, 0.5, 99.8), Ok((0, 90)));
         assert!(square_at(8.0, 4.0, 4.0).is_err());
+    }
+
+    /// The square moves with the explorer once they are well off its middle, by the sheets, and
+    /// stays inside the world.
+    #[test]
+    fn the_next_square() {
+        let s = |x: f64, y: f64| State {
+            x,
+            y,
+            ..state(&dir()).unwrap()
+        };
+        let next = |x: f64, y: f64| next_square(&s(x, y)).unwrap();
+        assert_eq!(next(77.0, 82.1), [72.0, 76.0]);
+        assert_eq!(next(77.0, 82.3), [72.0, 78.0]);
+        assert_eq!(next(75.7, 82.3), [70.0, 78.0]);
+        assert_eq!(next(81.9, 85.9), [76.0, 80.0]);
+        // (once there it stays, a step back too)
+        let there = State {
+            y0: 78.0,
+            ..s(77.0, 82.1)
+        };
+        assert_eq!(next_square(&there), Some([72.0, 78.0]));
+        let corner = State {
+            x0: 90.0,
+            y0: 0.0,
+            ..s(98.9, 1.1)
+        };
+        assert_eq!(next_square(&corner), Some([90.0, 0.0]));
+        assert!(!near_edge(&corner) && near_edge(&s(77.0, 85.3)) && !near_edge(&s(77.0, 85.1)));
+        assert_eq!(even(6.0, 15.0), 4.0);
     }
 
     #[test]

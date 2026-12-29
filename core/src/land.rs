@@ -2,6 +2,7 @@
 //! tables. It answers what the game asks of it (`game.rs`): the way to a point at a moment, the
 //! wear a trip leaves, the light of a day, what shows from a place.
 
+use crate::atlas::Far;
 use crate::drift::{Astray, Scene, Slide};
 use crate::ford::{Flow, Reach, ford, glacier_flow, reaches};
 use crate::mapdraw::Cover;
@@ -11,13 +12,11 @@ use crate::sky::{self, Climate, Ranges, Sky, Weather};
 use crate::testmap::{self, PER_KM, State, cell_of, wooded};
 use crate::walk::{Ask, Now, Rules, Way, gullies, way};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-pub struct Land<'a> {
-    pub root: &'a Path,
-    pub dir: &'a Path,
+pub struct Land {
     /// Where `testmap::year` wrote its files.
-    pub year_dir: &'a Path,
+    pub year_dir: PathBuf,
     pub cv: Cover,
     pub sky: Sky,
     pub walk: Rules,
@@ -36,6 +35,10 @@ pub struct Land<'a> {
     warm: Vec<f64>,
     cliffs: Vec<u8>,
     gully: Vec<bool>,
+    /// The cells of the world's border (`BORDER_KM`), empty when the square has none.
+    edge: Vec<bool>,
+    /// The square is a part of a world whose next grounds can be made: it follows the explorer.
+    pub roams: bool,
     reaches: Vec<Option<Reach>>,
     /// The flow of the rivers each day, against the mean of the year.
     flow: Vec<f32>,
@@ -68,8 +71,8 @@ fn read(dir: &Path, f: &str) -> Result<Vec<u8>, String> {
     std::fs::read(dir.join(f)).map_err(|e| format!("{f}: {e}"))
 }
 
-impl<'a> Land<'a> {
-    pub fn load(root: &'a Path, dir: &'a Path, year_dir: &'a Path) -> Result<Land<'a>, String> {
+impl Land {
+    pub fn load(root: &Path, dir: &Path, year_dir: &Path) -> Result<Land, String> {
         let (cv, sky, start) = (
             Cover::read(dir, None)?,
             Sky::load(root)?,
@@ -90,7 +93,9 @@ impl<'a> Land<'a> {
             climate: sky.climate(&start.code)?,
             drift: crate::drift::Rules::load(root)?,
             screens: see::screens(root, &cv, &tall)?,
-            stretch: see::stretch(cv.n),
+            stretch: see::stretch(cv.n, (cv.x0.round() as usize, cv.y0.round() as usize)),
+            edge: border(&start),
+            roams: dir.join(testmap::WIDE).exists(),
             warm: testmap::warmth(&cv)?,
             cliffs: read(year_dir, "cliffs.u8")?,
             reaches: reaches(&cv, &walk),
@@ -99,9 +104,7 @@ impl<'a> Land<'a> {
                 .map(|b| f32::from_le_bytes(*b))
                 .collect(),
             files: testmap::hash_files(dir)?,
-            root,
-            dir,
-            year_dir,
+            year_dir: year_dir.into(),
             walk,
             marks,
             tall,
@@ -129,7 +132,7 @@ impl<'a> Land<'a> {
     /// A field of 40 m cells of a day, read for each 20 m cell.
     fn field(&self, f: &str, day: f64, of: &dyn Fn(u8) -> f64) -> Result<Vec<f32>, String> {
         let n = self.cv.n;
-        let b = of_day(self.year_dir, f, day, n / 2)?;
+        let b = of_day(&self.year_dir, f, day, n / 2)?;
         Ok((0..n * n)
             .map(|k| of(b[(k / n / 2) * (n / 2) + (k % n) / 2]) as f32)
             .collect())
@@ -179,6 +182,7 @@ impl<'a> Land<'a> {
             river_ice: sky.rule("river_ice"),
             paths: q.paths.trod(&r.paths, &self.cv, q.day),
             gully: self.gully.clone(),
+            edge: self.edge.clone(),
         })
     }
 
@@ -265,7 +269,7 @@ impl<'a> Land<'a> {
     fn white(&self, k: usize, day: f64) -> Result<(f64, u8), String> {
         let n = self.cv.n;
         let q = (k / n / 2) * (n / 2) + (k % n) / 2;
-        let at = |f: &str| Ok::<u8, String>(of_day(self.year_dir, f, day, n / 2)?[q]);
+        let at = |f: &str| Ok::<u8, String>(of_day(&self.year_dir, f, day, n / 2)?[q]);
         Ok((sky::snow_cm(at("snow.u8")?), at("ice.u8")?))
     }
 
@@ -283,6 +287,16 @@ impl<'a> Land<'a> {
         let at = (st.x - st.x0, st.y - st.y0);
         let (eye, most) = (self.sky.rule("eye_height"), self.sky.rule("dim_most"));
         see::look((cv.n, &cv.e, tall, dim), at, far, eye, most)
+    }
+
+    /// What shows of the world beyond the square from a place, and how far it is
+    /// (`see::beyond`).
+    pub fn beyond(&self, st: &State, wide: &Far, far: f64) -> Vec<(usize, f64)> {
+        let (cv, (tall, dim)) = (&self.cv, &self.screens);
+        let at = (st.x - st.x0, st.y - st.y0);
+        let (eye, most) = (self.sky.rule("eye_height"), self.sky.rule("dim_most"));
+        let ground = (cv.n, &cv.e[..], &tall[..], &dim[..]);
+        see::beyond(ground, (st.x0, st.y0), at, wide, far, eye, most)
     }
 
     /// The sky and the explorer's light through one day, in the weather given: what the live panel
@@ -332,6 +346,26 @@ impl<'a> Land<'a> {
     }
 }
 
+/// The tiles along every side of a world cannot be entered (user, 18 Dec), km.
+const BORDER_KM: f64 = 1.0;
+
+/// Which cells of a square are of the world's border.
+fn border(s: &State) -> Vec<bool> {
+    let n = (s.km * PER_KM as f64) as usize;
+    let far = s.world_km - BORDER_KM;
+    let inside = s.x0 >= BORDER_KM && s.y0 >= BORDER_KM && s.x0 + s.km <= far && s.y0 + s.km <= far;
+    if inside {
+        return Vec::new();
+    }
+    let out = |o: f64, i: usize| {
+        let v = o + (i as f64 + 0.5) / PER_KM as f64;
+        v < BORDER_KM || v > far
+    };
+    (0..n * n)
+        .map(|k| out(s.x0, k % n) || out(s.y0, k / n))
+        .collect()
+}
+
 /// Steps of the day table: one every 10 minutes, midnight to midnight.
 pub(crate) const STEPS: usize = 144;
 
@@ -360,20 +394,93 @@ fn of_day(year_dir: &Path, f: &str, day: f64, n: usize) -> Result<Vec<u8>, Strin
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use serde_json::json;
+    use std::sync::Arc;
 
     /// Runs a test on the test map, its year worked out in a folder of its own.
-    pub(crate) fn on_the_test_map(name: &str, test: impl FnOnce(&Land)) {
+    pub(crate) fn on_the_test_map(name: &str, test: impl FnOnce(Arc<Land>)) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let dir = root.join("data/sandbox/testmap");
         let out = std::env::temp_dir().join(format!("testmap_{name}_{}", std::process::id()));
         testmap::year(&root, &dir, &out).unwrap();
         // (the folder goes even when the test fails)
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            test(&Land::load(&root, &dir, &out).unwrap());
+            test(Arc::new(Land::load(&root, &dir, &out).unwrap()));
         }));
         std::fs::remove_dir_all(&out).unwrap();
         if let Err(fell) = done {
             std::panic::resume_unwind(fell);
         }
+    }
+
+    /// Where a square of a test lies: its cells, and its year.
+    pub(crate) type Folders = [std::path::PathBuf; 2];
+
+    /// Runs a test on two squares of one world: the test map, and the one 4 km further south as
+    /// far as the test map reaches (past it, the same ground again, mirrored).
+    pub(crate) fn on_two_squares(name: &str, test: impl FnOnce([Folders; 2])) {
+        const SOUTH: usize = 4;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let from = root.join("data/sandbox/testmap");
+        let out = std::env::temp_dir().join(format!("squares_{name}_{}", std::process::id()));
+        let two = ["a", "b"].map(|s| [out.join(s), out.join(format!("{s}_year"))]);
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for (dir, south) in [(&two[0][0], 0), (&two[1][0], SOUTH)] {
+                std::fs::create_dir_all(dir.join(testmap::WIDE)).unwrap();
+                for f in std::fs::read_dir(&from).unwrap().flatten() {
+                    let name = f.file_name().into_string().unwrap();
+                    let mut b = std::fs::read(f.path()).unwrap();
+                    let json = |b: &[u8]| serde_json::from_slice::<Value>(b).unwrap();
+                    let n = 500;
+                    if b.len() == n * n || b.len() == 4 * n * n {
+                        let row = b.len() / n;
+                        let of =
+                            |j: usize| (j + south * PER_KM).min(2 * n - 1 - j - south * PER_KM);
+                        b = (0..n)
+                            .flat_map(|j| &b[of(j) * row..(of(j) + 1) * row])
+                            .copied()
+                            .collect();
+                    } else if name == "meta.json" || name == "state.json" {
+                        let mut v = json(&b);
+                        v["y0"] = json!(76 + south);
+                        b = v.to_string().into_bytes();
+                    } else if name == "rivers.json" {
+                        let mut v = json(&b);
+                        for r in v.as_array_mut().unwrap() {
+                            for p in r.as_array_mut().unwrap() {
+                                p[1] = json!(p[1].as_f64().unwrap() - south as f64);
+                            }
+                        }
+                        b = v.to_string().into_bytes();
+                    }
+                    std::fs::write(dir.join(name), b).unwrap();
+                }
+            }
+            std::thread::scope(|s| {
+                for [dir, year] in &two {
+                    s.spawn(|| testmap::year(&root, dir, year).unwrap());
+                }
+            });
+            test(two);
+        }));
+        std::fs::remove_dir_all(&out).unwrap();
+        if let Err(fell) = done {
+            std::panic::resume_unwind(fell);
+        }
+    }
+
+    /// The last kilometre of a world stops the walk; a square inside has no such cell.
+    #[test]
+    fn the_border_of_the_world() {
+        let s = |x0: f64, y0: f64| State {
+            x0,
+            y0,
+            ..testmap::state(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sandbox/testmap"))
+                .unwrap()
+        };
+        assert!(border(&s(72.0, 76.0)).is_empty());
+        let e = border(&s(0.0, 90.0));
+        let shut = |i: usize, j: usize| e[j * 500 + i];
+        assert!(shut(49, 200) && !shut(50, 200) && !shut(499, 449) && shut(499, 450));
     }
 }
