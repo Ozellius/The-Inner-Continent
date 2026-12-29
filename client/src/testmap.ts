@@ -8,7 +8,7 @@
 // sandbox's tools take Shift: F for the whole map, R for the grid, N to play the day, V for what
 // the explorer has seen, D for the debug layer, A for the scenarios, X to fold the sandbox's
 // column and tabs away and see the game's screen alone.
-import { api, type Place, type TestDay, type TestMap, type TestState } from "./api";
+import { api, type Intent, type Knowledge, type Place, type TestDay, type TestMap, type TestState, type Update } from "./api";
 import { cellAt, type DebugData, type Drawn, frameTimes, hover, rowsBox, rowsOf, textsBox, textsOf } from "./debug";
 import { gameUi } from "./gameui";
 import { drawGrid, gridRef } from "./grid";
@@ -19,8 +19,8 @@ import { tape } from "./look";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
 import { scenarios } from "./scenarios";
+import { type Play, play } from "./play";
 import { settings } from "./settings";
-import { Sight } from "./sight";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
 import { type Walker, walker } from "./walk";
 
@@ -56,8 +56,9 @@ export interface TestView {
   dispose(): void;
 }
 
-/** The look round follows a moving light at most once in so many ms. */
-const LOOK_MS = 140;
+/** Cells a side of what the explorer knows, and a level of clarity in it (core/src/know.rs). */
+const KNOW_N = 500;
+const LEVEL = 84;
 
 /** A point of a generated world, opened live with the 10 km around it. */
 export interface LiveAt {
@@ -190,22 +191,31 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (gui.key.isOpen()) keyLater = window.setTimeout(() => keyed?.refresh(), 250);
   };
   let walk: Walker | null = null;
+  let walks = false;
   /** The lines a scenario walked, km. */
   let sceneLines: [number, number][][] = [];
   // the explorer's state as the panel leaves it, and the light of its day
   let now: TestState | null = null;
   let table: TestDay | null = null;
-  // what the explorer sees and has seen; where they stood for it; whether the map shows no more
-  let sight: Sight | null = null;
-  let stood = "";
-  let looked = "";
-  let lookedAt = 0;
-  let lookLater = 0;
+  /** The game of this square, in the core. */
+  let game: Play | null = null;
+  /** The parts of the state the user has just changed, until the core has answered. */
+  let asked: Partial<TestState> = {};
+  let asking = 0;
+  // what the explorer sees and has seen; whether the map shows no more
+  let known: Knowledge | null = null;
   let only = false;
   let disposed = false;
   let timer = 0;
   let later = 0;
 
+  /** How clearly a point shows now and how clearly it was ever seen, 0 to 3. */
+  const clarity = (k: Knowledge, x: number, y: number) => {
+    const { x0, y0, km } = (map as TestMap).state;
+    const c = (v: number) => Math.min(KNOW_N - 1, Math.max(0, Math.floor((v / km) * KNOW_N)));
+    const i = c(y - y0) * KNOW_N + c(x - x0);
+    return { now: k.now[i] / LEVEL, best: k.best[i] / LEVEL };
+  };
   const area = () => {
     const r = port.getBoundingClientRect();
     return { left: r.left + port.clientLeft, top: r.top + port.clientTop, width: port.clientWidth, height: port.clientHeight };
@@ -299,8 +309,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         if (p.kind !== k.kind) continue;
         // on the explorer's map a place shows once its ground was read (a summit is a big shape);
         // the whole map under fog shows only what is in view
-        if (sight && (only || foggy)) {
-          const c = sight.of(p.x - x0, p.y - y0);
+        if (known && (only || foggy)) {
+          const c = clarity(known, p.x, p.y);
           const need = k.kind === "summit" ? 0.8 : 1.5;
           if (only ? c.best < need : c.now < need) continue;
         }
@@ -543,7 +553,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (c) {
       const put = el("button", "small", "Put the explorer here");
       put.type = "button";
-      put.addEventListener("click", () => now && setState({ ...now, x: Math.round(c.x * 1000) / 1000, y: Math.round(c.y * 1000) / 1000 }));
+      put.addEventListener("click", () => change({ x: Math.round(c.x * 1000) / 1000, y: Math.round(c.y * 1000) / 1000 }));
       card.append(put, el("h4", undefined, "Ground there"), cell, el("h4", undefined, `Places within ${NEAR_KM * 1000} m`), nearList(c.x, c.y));
       void cellRows(c.x, c.y, p?.kind ?? null, cell);
       side.scrollTop = Math.max(0, cardBox.offsetTop - side.offsetTop);
@@ -613,8 +623,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     }
     const worn = walk?.crossings(q.x, q.y);
     if (worn) lines.push(worn);
-    if (sight) {
-      const c = sight.of(q.x - x0, q.y - y0);
+    if (known) {
+      const c = clarity(known, q.x, q.y);
       lines.push(`clarity now ${c.now.toFixed(1)}, best ${c.best.toFixed(1)} (of 3)`);
     }
     const r = area();
@@ -647,7 +657,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   // the window test (shell, --shot-test-walk) moves the explorer
   port.addEventListener("put", (e) => {
     const [x, y] = (e as CustomEvent<[number, number]>).detail;
-    if (now) setState({ ...now, x, y });
+    change({ x, y });
   });
   // (and, --shot-test-debug, looks at a point)
   port.addEventListener("look", (e) => centreOn(...(e as CustomEvent<[number, number]>).detail));
@@ -712,20 +722,6 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const r = rowAt(table, now.hour);
     const id = now.weather;
     gui.show(now, table, map.weathers.find((w) => w.id === id)?.name ?? id);
-    // the look round follows the light
-    const ranges = `${r[4]} ${r[5]} ${r[6]} ${stood}`;
-    const since = performance.now() - lookedAt;
-    if (sight && ranges !== looked && looked && since < LOOK_MS) {
-      // (while the light moves, now and then is enough; the last one always comes)
-      window.clearTimeout(lookLater);
-      lookLater = window.setTimeout(() => !disposed && light(), LOOK_MS - since);
-    } else if (sight && ranges !== looked) {
-      lookedAt = performance.now();
-      looked = ranges;
-      sight.look(r[4], r[5], r[6]);
-      sky.sight(500, sight.now, sight.cover, sight.detail, sight.symbols, only);
-      drawMarks();
-    }
     lit = r[0] < -4 ? NIGHT_LIT : 1;
     marks.style.filter = lit === 1 ? "" : `brightness(${lit}) saturate(0.85)`;
     const s = settings();
@@ -762,79 +758,88 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     p.className = broken ? "confirm" : "count";
     p.textContent = broken ? `This world has changed: ${map.expected} was expected.` : start ? "The same world as at every launch." : "The same world, in another state than the start.";
   };
-  // one question to the core at a time; the last one asked is the one shown
-  let running: Promise<void> | null = null;
-  let again = false;
-  const work = (): Promise<void> => {
-    if (running) again = true;
-    else running = catchUp().finally(() => (running = null));
-    return running;
+  /** What the explorer knows, on the map. */
+  const showKnown = () => {
+    if (known) sky?.sight(KNOW_N, known.now, known.cover, known.detail, known.symbols, only);
   };
-  const catchUp = async () => {
-    const g = api();
-    if (!g || !sky || !live) return;
-    try {
-      do {
-        again = false;
-        if (!now) return;
-        const s: TestState = { ...now };
-        const spot = `${s.x} ${s.y}`;
-        const [d, snow, seen] = await Promise.all([g.testDay(s), g.testSnow(s.day), spot === stood ? null : g.testSee(s), dye(s.day)]);
+  /** The snow, the ice and the plant colours of the day: one day at a time, the last one asked is
+   * the one shown. */
+  let dressing: Promise<void> | null = null;
+  const dress = (): Promise<void> => {
+    dressing ??= (async () => {
+      const g = api();
+      let day = 0;
+      while (g && sky && now && !disposed && day !== now.day) {
+        day = now.day;
+        const [snow] = await Promise.all([g.testSnow(day), dye(day)]);
         if (disposed) return;
-        if (seen && map) {
-          sight ??= new Sight(500, (map.state.km * 1000) / 500);
-          sight.stand(s.x - map.state.x0, s.y - map.state.y0, seen);
-          stood = spot;
-          lookedAt = -LOOK_MS;
-        }
-        table = d;
         white = snow;
         sky.day(snow.n, snow.snow, snow.ice);
-        live.show(now, d);
         light();
         drawMarks();
-      } while (again);
-    } catch (e) {
-      fail(e);
-    }
+      }
+    })()
+      .catch(fail)
+      .finally(() => (dressing = null));
+    return dressing;
   };
-  /** Moves to another state: the hour at once, the rest once the core has worked it out. */
-  const setState = (s: TestState) => {
-    if (!now || !live) return;
-    const old = now;
+  /** Shows another state: the light at once, the snow and the colours of another day once read. */
+  const place = (s: TestState) => {
+    const day = now?.day;
     now = s;
-    live.show(s, null);
+    live?.show(s, table);
     light();
+    if (s.day !== day) void dress();
+    rest();
+  };
+  /** Another moment or another place, by the user's hand: shown at once, then told to the core. */
+  const change = (part: Partial<Pick<TestState, "x" | "y" | "day" | "hour" | "weather">>) => {
+    if (!now || !game) return;
+    asked = { ...asked, ...part };
+    asking++;
+    place({ ...now, ...part });
     drawMarks();
-    walk?.changed(old);
-    if (s.day !== old.day || s.weather !== old.weather || s.x !== old.x || s.y !== old.y) void work();
-    rest(s);
+    void tell({ do: "set", ...part }).finally(() => {
+      if (!--asking) asked = {};
+    });
   };
+  /** An intent that must not fail. */
+  const tell = (intent: Intent) => (game?.do(intent) ?? Promise.resolve()).catch(fail);
   /** The hash follows once the hand, or the explorer, rests. */
-  const rest = (s: TestState) => {
+  const rest = () => {
     window.clearTimeout(later);
-    later = window.setTimeout(() => void api()?.testHash(s).then(showHash).catch(fail), 500);
+    later = window.setTimeout(() => void game?.do({ do: "hash" }).then((h) => showHash(String(h))).catch(fail), 500);
   };
-  /** The explorer walks: the hour, the light and the cross at once; the look round when asked. */
-  const step = (s: TestState) => {
-    if (!now || !live) return;
-    // the map follows the explorer once they come near its edge
+  /** The map follows the explorer once they come near its edge. */
+  const follows = (from: TestState, to: TestState) => {
     const { width, height } = area();
-    const { x0, y0 } = s;
     const follow = (o: number, a: number, b: number, size: number) => {
       const [p, q] = [(a - o) * zoom, (b - o) * zoom];
       const off = p > 0 && p < size && ((q < 0.12 * size && q < p) || (q > 0.88 * size && q > p));
       return off ? o + b - a : o;
     };
-    const [nx, ny] = [follow(ox, now.x - x0, s.x - x0, width), follow(oy, now.y - y0, s.y - y0, height)];
-    now = s;
-    live.show(s, null);
-    light();
-    if (nx !== ox || ny !== oy) {
-      [ox, oy] = [nx, ny];
-      apply();
-    } else drawMarks();
-    rest(s);
+    const [nx, ny] = [follow(ox, from.x - to.x0, to.x - to.x0, width), follow(oy, from.y - to.y0, to.y - to.y0, height)];
+    if (nx === ox && ny === oy) return drawMarks();
+    [ox, oy] = [nx, ny];
+    apply();
+  };
+  /** What changed in the game. */
+  const hear = (u: Update, maps: Partial<Knowledge>) => {
+    const old = now;
+    if (maps.best) {
+      known = maps as Knowledge;
+      showKnown();
+      relist();
+    }
+    if (u.day) table = u.day;
+    if (u.state) {
+      const s = { ...u.state, ...asked };
+      const same = old && s.x === old.x && s.y === old.y && s.day === old.day && s.hour === old.hour && s.weather === old.weather;
+      if (!same || u.day) place(s);
+    } else if (u.day && now) place(now);
+    walk?.hear(u);
+    if (walks && old && now && u.state) follows(old, now);
+    else drawMarks();
   };
   /** Asks for the pictures of the map, first those round the middle of the view: starts their
    * drawing if they are not kept. */
@@ -877,8 +882,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     port.prepend(sky.canvas);
     sheets.clear();
     dyed = 0;
-    looked = "";
     lay?.(sky);
+    showKnown();
   };
   const restore = async () => {
     if (disposed) return;
@@ -892,7 +897,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     }
     tries = 0;
     apply();
-    await work();
+    await dressing;
+    await dress();
     window.clearTimeout(timer);
     await follow().catch(fail);
   };
@@ -916,36 +922,32 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     raise();
     live = livePanel(
       m.weathers,
-      (part) => now && setState({ ...now, ...part }),
-      (st, paths) => {
-        walk?.wear(paths);
-        setState({ ...(st ?? m.state) });
-        live?.play(false);
+      change,
+      {
+        start() {
+          live?.play(false);
+          void tell({ do: "start" });
+        },
+        loaded: () => live?.play(false),
       },
       {
         only(on) {
           only = on;
-          looked = "";
-          light();
-          walk?.changed(now);
+          showKnown();
+          drawMarks();
+          walk?.choose();
         },
-        paths: () => walk?.paths() ?? [],
-        forget() {
-          sight?.forget();
-          looked = "";
-          light();
-        },
+        forget: () => void tell({ do: "forget" }),
       },
     );
     liveWell.append(live.box);
     walk = walker(m.walk, m.paths.map((p) => p.name), m.state, {
       state: () => now,
-      known: () => (only && sight ? sight.best : null),
-      move: step,
-      look: work,
-      pass: (s) => setState(s),
+      do: (intent) => game?.do(intent) ?? Promise.resolve(),
+      only: () => only,
       redraw: drawMarks,
       walking(on) {
+        walks = on;
         gui.walking(on);
         if (on) live?.play(false);
       },
@@ -958,14 +960,12 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       scenarios(m.scenarios, {
         open(c) {
           live?.play(false);
-          walk?.wear([]);
-          walk?.equip(c.hiking, c.rig, c.lamp);
-          setState({ ...m.state, x: c.x, y: c.y, day: c.day, hour: c.hour, weather: c.weather });
-          centre();
+          const state = { ...m.state, x: c.x, y: c.y, day: c.day, hour: c.hour, weather: c.weather };
+          void tell({ do: "open", state, skill: c.hiking, rig: c.rig, lamp: c.lamp }).then(centre);
         },
         moment(st) {
           live?.play(false);
-          setState({ ...st });
+          change({ x: st.x, y: st.y, day: st.day, hour: st.hour, weather: st.weather });
         },
         lines(all, whole) {
           sceneLines = all;
@@ -1005,11 +1005,28 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     keyed = legend(ground, s.km, plants, m.legend, { grounds: names("ground_types"), covers: names("vegetation_types") }, {
       sky: () => sky,
       view: () => ({ x: ox, y: oy, width: area().width / zoom, height: area().height / zoom }),
-      knows: (k) => !only || !sight || sight.best[k] >= 2 * 84,
+      knows: (k) => !only || !known || known.best[k] >= 2 * LEVEL,
     });
     gui.key.list.append(keyed.box);
     live.show(now, null);
-    await work();
+    const w = walk;
+    const [p] = await Promise.all([
+      play({
+        rate: () => w.rate(),
+        hear,
+        step(s, gone, metres) {
+          const old = now;
+          place({ ...s, ...asked });
+          w.step(gone, metres);
+          if (old && now) follows(old, now);
+        },
+        ended: fail,
+        busy: (yes) => w.busy(yes),
+      }),
+      dress(),
+    ]);
+    if (disposed) return p.dispose();
+    game = p;
     await follow();
   };
 
@@ -1053,7 +1070,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       window.clearTimeout(keyLater);
       gui.boxes.dispose();
       live?.dispose();
-      walk?.dispose();
+      game?.dispose();
       stopFrames();
       probe.hide();
       sky?.dispose();

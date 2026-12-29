@@ -69,7 +69,7 @@ export interface SkyMap {
   picture(name: string, im: ImageBitmap, season: ImageBitmap | null, x: number, y: number, km: number): void;
   drop(name: string): void;
   /** How clearly each cell shows now (84 a level), and the ground known, known at map detail and
-   * known at every symbol, each with its smooth edge (sight.ts); with `only`, the map shows what
+   * known at every symbol, each with its smooth edge (core/src/know.rs); with `only`, the map shows what
    * was seen and no more. */
   sight(n: number, now: Uint8Array, cover: Uint8Array, detail: Uint8Array, symbols: Uint8Array, only: boolean): void;
   /** The altitudes written along the contours. */

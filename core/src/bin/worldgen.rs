@@ -1332,28 +1332,8 @@ fn main() -> ExitCode {
                         println!("{}", testmap::hash(d, &st)?);
                     }
                     ("year", [out]) => testmap::year(&root, d, Path::new(out))?,
-                    ("day", [st, year]) => {
-                        let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
-                        println!("{}", testmap::day(&root, d, &st, Path::new(year))?);
-                    }
-                    ("see", [st, out]) => {
-                        let st = testmap::other_state(d, &game_core::sky::Sky::load(&root)?, st)?;
-                        testmap::see(&root, d, &st, Path::new(out))?;
-                    }
-                    ("way", [ask, known, year]) => {
-                        println!(
-                            "{}",
-                            testmap::way(&root, d, Path::new(ask), known, Path::new(year))?
-                        );
-                    }
-                    ("trip", [file, year]) => {
-                        let t = testmap::trip(&root, d, Path::new(file), Path::new(year))?;
-                        println!("{t}");
-                    }
-                    ("again", [ask, known, year]) => {
-                        let (ask, year) = (Path::new(ask), Path::new(year));
-                        println!("{}", testmap::again(&root, d, ask, known, year)?);
-                    }
+                    // the game, running for the window (core/src/play.rs)
+                    ("play", [year]) => game_core::play::play(&root, d, Path::new(year))?,
                     // a scenario replayed for the sandbox; all of them for the checks
                     ("scenario", [id, year]) => println!(
                         "{}",
@@ -1387,7 +1367,7 @@ fn main() -> ExitCode {
                     }
                     _ => {
                         return Err(
-                            "testmap hash|cell|square|draw|year|day|see|way|trip|again|scenario|scenarios: see the usage".into(),
+                            "testmap hash|cell|square|draw|year|play|scenario|scenarios: see the usage".into(),
                         );
                     }
                 }
@@ -1541,9 +1521,8 @@ fn main() -> ExitCode {
        worldgen index <world settings> <bake folder> <out.json>
        worldgen seasons <world settings> <out.json>   (the rain seasons and their reasons, from G8)
        worldgen testmap hash <dir> [<state json>] | cell <dir> <x> <y> | draw <dir> <out dir> <day> [<x> <y>] |
-                        year <dir> <out dir> | day <dir> <state json> <year dir> |
+                        year <dir> <out dir> | play <dir> <year dir>   (the game, by lines on the input and the output) |
                         square <dir> <world settings> <index.json> <x> <y>   (a square of a world, opened live) |
-                        see <dir> <state json> <out file> | way|again <dir> <ask file> <known file or -> <year dir> | trip <dir> <file> <year dir> |
                         scenario <dir> <id> <year dir> | scenarios <dir>   (the sandbox's fixed test map)
        worldgen probe <world settings> <bake folder> <x km> <y km>"
             );

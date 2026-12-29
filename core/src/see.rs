@@ -169,19 +169,31 @@ pub fn from(
     most: f64,
 ) -> Result<Seen, String> {
     let (tall, dim) = screens(root, cv, trees)?;
-    Ok(look((cv.n, &cv.e, &tall, &dim), at, far, eye, most))
+    let clear = look((cv.n, &cv.e, &tall, &dim), at, far, eye, most);
+    Ok(Seen {
+        clear,
+        stretch: stretch(cv.n),
+    })
 }
 
-/// `from`, over a square of cells: its side, their heights (km), the height (m) of what stands
+/// `Seen::stretch`: the same from wherever one looks.
+pub(crate) fn stretch(n: usize) -> Vec<u8> {
+    let v = |k: usize| fbm((k % n) as f64 / 14.0, (k / n) as f64 / 14.0, 4561.0, 3);
+    (0..n * n)
+        .map(|k| (v(k).clamp(0.0, 1.0) * 255.0) as u8)
+        .collect()
+}
+
+/// `Seen::clear`, over a square of cells: its side, their heights (km), the height (m) of what stands
 /// on them and its dimming (a metre). A line runs from the eye to each place: it shows when no
 /// ground crosses the line, dimmed by the plants whose tops the line passes under.
-fn look(
+pub(crate) fn look(
     (n, e, tall, dim): (usize, &[f32], &[f64], &[f64]),
     (x, y): (f64, f64),
     far: f64,
     eye: f64,
     most: f64,
-) -> Seen {
+) -> Vec<u8> {
     let (x0, y0) = (x * 1000.0 / CELL - 0.5, y * 1000.0 / CELL - 0.5);
     let ground = |x: f64, y: f64| {
         let (x, y) = (
@@ -251,7 +263,7 @@ fn look(
     }
     // a cell missed between seen ones is filled, a lone one is kept
     let soft = blur(&best, n, 1);
-    let clear = (0..n * n)
+    (0..n * n)
         .map(|k| {
             let v = if best[k] > 0.0 {
                 best[k]
@@ -262,14 +274,7 @@ fn look(
             };
             (v * 255.0).round() as u8
         })
-        .collect();
-    let stretch = (0..n * n)
-        .map(|k| {
-            (fbm((k % n) as f64 / 14.0, (k / n) as f64 / 14.0, 4561.0, 3).clamp(0.0, 1.0) * 255.0)
-                as u8
-        })
-        .collect();
-    Seen { clear, stretch }
+        .collect()
 }
 
 #[cfg(test)]
@@ -297,7 +302,7 @@ mod tests {
                 }
             }
             let s = look((n, &e, &tall, &dim), (0.21, 2.01), 4000.0, 2.0, 2.3);
-            let row = |i: &usize| s.clear[100 * n + i] > 0;
+            let row = |i: &usize| s[100 * n + i] > 0;
             let tops = (43..60).filter(row).count() as f64 / 17.0;
             // the ground shows again this far behind the wood, m
             let behind = (62..n).find(row).map(|i| (i - 60) as f64 * CELL);

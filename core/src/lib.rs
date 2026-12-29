@@ -4,10 +4,14 @@
 
 pub mod drift;
 pub mod ford;
+pub mod game;
+pub mod know;
+pub mod land;
 pub mod make;
 pub mod mapdraw;
 pub mod numbers;
 pub mod paths;
+pub mod play;
 pub mod scenario;
 pub mod see;
 pub mod sites;

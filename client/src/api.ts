@@ -218,7 +218,7 @@ export interface Replay {
   done: { id: string; text: string; ok: boolean; state: TestState; found?: string; wanted?: string; line?: [number, number][] }[];
 }
 
-/** The sky and the light through one day where the explorer stands (core/src/testmap.rs, day). */
+/** The sky and the light through one day where the explorer stands (core/src/land.rs, day). */
 export interface TestDay {
   latitude: number;
   /** Hours; the sun stands highest at 12. */
@@ -247,21 +247,10 @@ export interface TestDay {
   rows: [number, number, number, number, number, number, number, string, boolean][];
 }
 
-/** A point of a way, with what it took to come there from its start (core/src/walk.rs): m,
- * hours, and metres of easy walking. */
-export interface WayPoint {
-  x: number;
-  y: number;
-  z: number;
-  m: number;
-  hours: number;
-  effort: number;
-  /** The stream waded on the step to here. */
-  ford: Ford | null;
-  known: boolean;
-  /** Why the step to here is tiring: numbers in the way's `causes`, the main one first. */
-  why?: number[];
-}
+/** A point of the way with what it took to come there from its start (core/src/game.rs): x, y,
+ * height, metres, hours, metres of easy walking, on known ground or not (1 or 0), and why the
+ * step to here is tiring (numbers in the way's `causes`, the main one first). */
+export type WayRow = [x: number, y: number, z: number, m: number, hours: number, effort: number, known: number, why: number[]];
 /** A crossing on foot: metres, metres a second, difficulty from 0 (easy) to 1 (the limit). */
 export interface Ford {
   width: number;
@@ -270,60 +259,73 @@ export interface Ford {
   difficulty: number;
   minutes: number;
 }
+export type Stop = "cliff" | "water" | "gorge" | "river" | "ice";
 export interface Way {
-  points: WayPoint[];
+  points: WayRow[];
+  /** The streams waded, by the number of the point they are on the step to. */
+  fords: [number, Ford][];
   /** For each point asked for and reached, the number of its last point. */
   ends: number[];
-  stop: "cliff" | "water" | "gorge" | "river" | "ice" | null;
-  up: number;
-  down: number;
-  fords: number;
-  /** Metres of the first leg on known ground. */
-  sure: number;
+  stop: Stop | null;
   causes: string[];
-  slide?: Slide;
 }
-/** How a walk under way slides off its line from here on (core/src/drift.rs). */
+/** What the Route box says besides the way. */
+export type Said =
+  | { what: "stopped"; stop: Stop; off: number | null }
+  | { what: "beside" | "noticed"; off: number }
+  | { what: "noway" }
+  | { what: "again"; counted: number; day: number; why: "short" | "winding" | "ground" | null; level: number }
+  | { what: "failed"; text: string };
+/** How the walk slides off its line (core/src/drift.rs): the share of the distance, what for,
+ * what cuts it, and whether the explorer is on their own line. */
 export interface Slide {
-  /** Added to how far off the explorer is, km a metre walked, over so many metres. */
-  per: [number, number];
-  span: number;
   share: number;
-  /** What for, and the share of the distance each adds, before the skill. */
   causes: [string, number][];
-  /** What cuts it, and the share of the drift each leaves. */
   cuts: [string, number][];
-  /** The explorer knows where they are: on their own line. */
   sure: boolean;
-  /** Metres from here where they notice they are off. */
-  notice: number | null;
-  /** Metres over which nothing makes the line hard to hold. */
-  calm: number;
 }
-export interface Astray {
-  skill: number;
-  began: [number, number, number, number];
-  off: [number, number];
-  walked: number;
-  long: number;
-  trail: [number, number][];
+/** What changed in the game: only the parts that did. */
+export interface Update {
+  state?: TestState;
+  /** Metres along the way, and of the whole walk; null when nobody walks. */
+  gone?: number | null;
+  metres?: number | null;
+  day?: TestDay;
+  /** The points to walk to, and the way through them (null: none yet, or none at all). */
+  points?: [number, number][];
+  way?: Way | null;
+  /** The line behind the explorer with its hours of the year, null at a gap: the new points, or
+   * all of them. */
+  trail?: ([number, number, number] | null)[];
+  trail_all?: boolean;
+  paths?: Paths;
+  lines?: PathLine[];
+  /** The line aimed for once the feet left it: x, y, metres; `from` + the metres walked is where
+   * they are on it. */
+  aimed?: { points: [number, number, number][]; from: number; to: [number, number] } | null;
+  said?: Said | null;
+  slide?: Slide | null;
+  gear?: { skill: number; rig: boolean; lamp: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean };
 }
-export interface WayAsk {
-  at: [number, number];
-  from: [number, number];
-  to: [number, number][];
-  rig: boolean;
-  straight: boolean;
-  /** Where the explorer is heading, when they are on their way. */
-  heading?: [number, number];
-  /** The moment: the snow, the ice, the rivers and the light of the way. */
-  day: number;
-  hour: number;
-  weather: string;
-  lamp: boolean;
-  paths: Paths;
-  astray?: Astray;
+/** How clearly the explorer sees and knows each cell (core/src/know.rs): clarity from 0 to 3,
+ * times 84, now and at best; the edges of the three levels as drawn. */
+export interface Knowledge {
+  now: Uint8Array;
+  best: Uint8Array;
+  cover: Uint8Array;
+  detail: Uint8Array;
+  symbols: Uint8Array;
 }
+/** What the player wants (core/src/play.rs). */
+export type Intent =
+  | { do: "add"; x: number; y: number }
+  | { do: "go" | "back" | "start" | "forget" | "hash" }
+  | ({ do: "set" } & Partial<Pick<TestState, "x" | "y" | "day" | "hour" | "weather">>)
+  | { do: "open"; state: TestState; skill: number; rig: boolean; lamp: boolean }
+  | { do: "equip"; skill: number; rig: boolean; lamp: boolean }
+  | { do: "choose"; straight: boolean; own_map: boolean }
+  | { do: "speed"; speed: number }
+  | { do: "again"; times: number };
 
 /** The paths worn on a map (core/src/paths.rs): for each cell its number, where the path runs in
  * it, the crossings, the day of the last one, and the neighbours it goes on to. */
@@ -334,15 +336,6 @@ export interface PathLine {
   pale: number;
   points: [number, number][];
 }
-export interface Worn {
-  paths: Paths;
-  lines: PathLine[];
-  day: number;
-  /** How many of the trips left their wear, and why one did not. */
-  counted: number;
-  why: "short" | "winding" | "ground" | null;
-}
-
 /** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */
 export interface TestPictures {
   names: string[];
@@ -370,16 +363,13 @@ interface GameApi {
   testNumbers(): Promise<Altitude[]>;
   testGround(): Promise<GroundCells>;
   testSnow(day: number): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
-  testDay(state: TestState): Promise<TestDay>;
-  testSee(state: TestState): Promise<{ clear: Uint8Array; stretch: Uint8Array }>;
-  testWay(ask: WayAsk, known: Uint8Array | null): Promise<Way>;
-  testAgain(ask: WayAsk & { times: number }, known: Uint8Array | null): Promise<Worn>;
-  testTrip(trip: { paths: Paths; day: number; line: [number, number][] }): Promise<Worn>;
-  testHash(state: TestState): Promise<string>;
+  testPlay(up: (told: Update | null, maps: Partial<Knowledge>, ended?: string) => void): Promise<() => void>;
+  testDo(intent: Intent): Promise<unknown>;
   testReplay(id: string): Promise<Replay>;
   testStates(): Promise<string[]>;
-  testSave(name: string, state: TestState, paths: Paths): Promise<void>;
-  testLoad(name: string): Promise<{ state: TestState; same: boolean; paths: Paths }>;
+  testSave(name: string): Promise<void>;
+  /** Whether it was saved on this same map. */
+  testLoad(name: string): Promise<boolean>;
   testForget(name: string): Promise<void>;
   testCell(x: number, y: number): Promise<Record<string, unknown>>;
   genVersion(): Promise<number>;

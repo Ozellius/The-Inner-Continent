@@ -1,19 +1,20 @@
 // The sandbox's Test map tab (GM6d): the fixed square kept in data/sandbox/testmap, or a square
 // of a generated world opened live (cut out of it by the core and kept a while), its hash,
 // its map drawn by the core (once, then kept; the season is laid over it), what a cell holds, the
-// snow, the ice and the light of a day, and the test states the user saves.
-import { app, ipcMain } from "electron";
+// snow and the ice of a day, the game that runs on it (engine.ts) and the games the user saves.
+import { app, ipcMain, type WebContents } from "electron";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { Engine } from "./engine";
 import { behind } from "./generate";
 
 export interface TestDeps {
   root: string;
   /** target/sandbox */
   sandbox: string;
-  /** The folder of the saved test states. */
+  /** The folder of the saved games. */
   states: string;
   exe: () => string;
   run: (file: string, args: string[], env: NodeJS.ProcessEnv) => Promise<string>;
@@ -141,6 +142,7 @@ export function registerTestMap(d: TestDeps): void {
     const turn = ++opened;
     const next = at ? await cut(code, x, y) : fixed;
     if (turn !== opened) throw new Error("another map was opened meanwhile");
+    close();
     dir = next;
     const state = read("state.json");
     const hash = (await d.run(d.exe(), ["testmap", "hash", dir], {})).trim();
@@ -206,52 +208,51 @@ export function registerTestMap(d: TestDeps): void {
     };
     return { tint: part("tint.i16"), leaves: part("leaves.u8") };
   });
-  // the sky and the light of a day where the explorer stands; the core checks the state
-  const stateText = (v: unknown): string => {
-    const t = JSON.stringify(v);
-    if (typeof t !== "string" || t.length > 2000) throw new Error("bad state");
-    return t;
+
+  // the game on the square shown, for the page that asked for it: it ends with another map, on
+  // the page's word, or when the program ends (its input closes)
+  let game: { id: number; engine: Engine } | null = null;
+  const close = (): void => {
+    game?.engine.stop();
+    game = null;
   };
-  ipcMain.handle("test:day", async (_e, st: unknown) => JSON.parse(await d.run(d.exe(), ["testmap", "day", dir, stateText(st), await year()], {})) as unknown);
-  // what the explorer sees from where they stand: relief and plants only, cell by cell
-  let looks = 0;
-  ipcMain.handle("test:see", async (_e, st: unknown) => {
-    const f = path.join(await year(), `see${process.pid}_${looks++}.bin`);
-    await d.run(d.exe(), ["testmap", "see", dir, stateText(st), f], {});
-    const b = new Uint8Array(fs.readFileSync(f));
-    fs.rmSync(f, { force: true });
-    return { clear: b.slice(0, b.length / 2), stretch: b.slice(b.length / 2) };
+  const playing = (): Engine => {
+    if (!game) throw new Error("no game is running");
+    return game.engine;
+  };
+  ipcMain.handle("test:play", async (e, id: unknown) => {
+    if (typeof id !== "number") throw new Error("bad game");
+    const at = dir;
+    const files = await year();
+    if (at !== dir) throw new Error("another map was opened meanwhile");
+    close();
+    const page: WebContents = e.sender;
+    const tell = (...m: unknown[]) => {
+      if (!page.isDestroyed()) page.send("test:up", id, ...m);
+    };
+    const engine = new Engine(d.exe(), ["testmap", "play", dir, files], d.root, tell, (why) => tell(null, {}, why));
+    game = { id, engine };
+    page.once("destroyed", () => {
+      if (game?.engine === engine) close();
+    });
   });
-  // the way between points (core/src/walk.rs), or the paths once it was walked so many times
-  // more (core/src/paths.rs): the question and the ground known go in two files
-  const question = async (what: "way" | "again", ask: unknown, known: unknown): Promise<unknown> => {
-    const files = await year();
-    const text = JSON.stringify(ask);
-    if (typeof text !== "string" || text.length > 5_000_000) throw new Error("bad way");
-    if (known !== null && !(known instanceof Uint8Array && known.length <= 1_000_000)) throw new Error("bad known ground");
-    const f = path.join(files, `way${process.pid}_${looks++}`);
-    try {
-      fs.writeFileSync(`${f}.json`, text);
-      if (known) fs.writeFileSync(`${f}.bin`, known);
-      return JSON.parse(await d.run(d.exe(), ["testmap", what, dir, `${f}.json`, known ? `${f}.bin` : "-", files], {})) as unknown;
-    } finally {
-      for (const x of [".json", ".bin"]) fs.rmSync(f + x, { force: true });
-    }
-  };
-  ipcMain.handle("test:way", (_e, ask: unknown, known: unknown) => question("way", ask, known));
-  ipcMain.handle("test:again", (_e, ask: unknown, known: unknown) => question("again", ask, known));
-  // the paths after a trip walked, or as they are on another day
-  ipcMain.handle("test:trip", async (_e, trip: unknown) => {
-    const files = await year();
-    const text = JSON.stringify(trip);
-    if (typeof text !== "string" || text.length > 5_000_000) throw new Error("bad trip");
-    const f = path.join(files, `trip${process.pid}_${looks++}.json`);
-    try {
-      fs.writeFileSync(f, text);
-      return JSON.parse(await d.run(d.exe(), ["testmap", "trip", dir, f, files], {})) as unknown;
-    } finally {
-      fs.rmSync(f, { force: true });
-    }
+  ipcMain.on("test:stop", (_e, id: unknown) => {
+    if (game?.id === id) close();
+  });
+  // (answered by a message as the updates are, so that they keep their order)
+  ipcMain.on("test:do", (e, id: unknown, ask: unknown, intent: unknown) => {
+    const answer = (error: string | null, ok?: unknown) => {
+      if (!e.sender.isDestroyed()) e.sender.send("test:re", ask, error, ok);
+    };
+    const run = async () => {
+      if (game?.id !== id) throw new Error("no game is running");
+      if (typeof intent !== "object" || intent === null || JSON.stringify(intent).length > 10_000) throw new Error("bad intent");
+      return playing().ask(intent as Record<string, unknown>);
+    };
+    run().then(
+      (ok) => answer(null, ok),
+      (x: unknown) => answer(x instanceof Error ? x.message : String(x)),
+    );
   });
   // a scenario replayed by the core, as the automatic checks do (core/src/scenario.rs)
   ipcMain.handle("test:replay", async (_e, id: unknown) => {
@@ -259,9 +260,8 @@ export function registerTestMap(d: TestDeps): void {
     if (typeof id !== "string" || !/^[a-z_]+$/.test(id)) throw new Error("bad scenario");
     return JSON.parse(await d.run(d.exe(), ["testmap", "scenario", dir, id, await year()], {})) as unknown;
   });
-  ipcMain.handle("test:hash", async (_e, st: unknown) => (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim());
 
-  // the saved test states: one small file each, named by the user; each square has its own
+  // the saved games: one small file each, named by the user; each square has its own
   const states = (): string => {
     if (dir === fixed) return d.states;
     const s = read("state.json") as { code: string; x0: number; y0: number };
@@ -272,17 +272,14 @@ export function registerTestMap(d: TestDeps): void {
     return path.join(states(), `${name.trim()}.json`);
   };
   ipcMain.handle("test:states", () => (fs.existsSync(states()) ? fs.readdirSync(states()).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort((a, b) => a.localeCompare(b)) : []));
-  ipcMain.handle("test:save", async (_e, name: unknown, st: unknown, paths: unknown) => {
+  ipcMain.handle("test:save", async (_e, name: unknown) => {
     const f = file(name);
-    const hash = (await d.run(d.exe(), ["testmap", "hash", dir, stateText(st)], {})).trim();
+    const kept = await playing().ask({ do: "keep" });
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, `${JSON.stringify({ state: st, hash, paths })}\n`);
+    fs.writeFileSync(f, `${JSON.stringify(kept)}\n`);
   });
-  ipcMain.handle("test:load", async (_e, name: unknown) => {
-    const v = JSON.parse(fs.readFileSync(file(name), "utf-8")) as { state: unknown; hash: string; paths?: unknown };
-    const hash = (await d.run(d.exe(), ["testmap", "hash", dir, stateText(v.state)], {})).trim();
-    return { state: v.state, same: hash === v.hash, paths: v.paths ?? [] };
-  });
+  // (whether it was saved on this same map)
+  ipcMain.handle("test:load", (_e, name: unknown) => playing().ask({ do: "load", kept: JSON.parse(fs.readFileSync(file(name), "utf-8")) as unknown }));
   ipcMain.handle("test:forget", (_e, name: unknown) => fs.rmSync(file(name), { force: true }));
 
   // starts the drawing of the map if it is not kept, and says which pictures are there
@@ -335,5 +332,6 @@ export function registerTestMap(d: TestDeps): void {
   });
   app.on("will-quit", () => {
     for (const o of drawings.values()) if (o.ended === undefined) o.stop?.();
+    close();
   });
 }

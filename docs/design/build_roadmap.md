@@ -91,7 +91,9 @@ M3 makes the map walkable: you can cross the sandbox for a day, see it unfold an
 - **Knowing the land:** both fogs of war, the explored-map database, drift and landmarks (HK2), paths that form with use, and cairns, including snow cairns and the fog handrail.
 - **Reading the land:** Look, Observe and Analyse with their clarity tiers, fed by the Look and Look species libraries.
 - **Voices:** the passing-thought engine with its triggers, and the log.
-- **Tutorial:** sessions 1 and 3.
+- **Tutorial:** session 1. Session 3 moves to M4, with foraging (user, 29 Dec, TRANSMISSION 583).
+- **Weather drawn:** rain, fog and snowfall on the map, still set by hand until M5 (user, TRANSMISSION 583).
+- **Order (user, TRANSMISSION 583):** the explorer in the core; land without edges and the discovered map; Look, Observe, Analyse and the menus; voices and the Log; cairns, notes, names and trails; the tutorial and the day walked.
 
 **Gate:** a game day walked in the sandbox, with every text shown carrying its ID.
 
@@ -104,7 +106,7 @@ M4 makes the character a body that eats, tires, gets cold and makes camp, so the
 - **Camp:** making camp with its cost (CS16 to CS18), the camp map and constructs (CS9a), fire, water and the filter, cooking, sleep.
 - **Food from the land:** foraging and lookalikes, hunting, snares, fishing.
 - **Days:** the wait screen and its icons (FW), the journal generator (JG), and the dusk and morning rituals (MR).
-- **Tutorial:** sessions 2, 6, 7 and 9.
+- **Tutorial:** sessions 2, 3 (moved from M3, TRANSMISSION 583), 6, 7 and 9.
 
 **Gate:** a week survived in the sandbox, with every number readable in the debug layer.
 

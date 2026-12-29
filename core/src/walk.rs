@@ -191,6 +191,8 @@ pub struct Now {
     pub river_ice: f64,
     /// The paths worn into the ground, as they are that day.
     pub paths: crate::paths::Trod,
+    /// The gullies of the map (`gullies`), whatever the moment.
+    pub gully: Vec<bool>,
 }
 
 impl Now {
@@ -268,6 +270,50 @@ pub struct Way {
     pub causes: Vec<String>,
 }
 
+/// The cells of a gully between rock walls: climbed straight, without switchbacks.
+pub fn gullies(cv: &Cover, r: &Rules) -> Vec<bool> {
+    let n = cv.n;
+    let at = |i: usize, j: usize| f64::from(cv.e[j * n + i]);
+    let grad = |k: usize| {
+        let (i, j) = (k % n, k / n);
+        let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
+        let (c, d) = (j.saturating_sub(1), (j + 1).min(n - 1));
+        let per = |hi: f64, lo: f64, cells: usize| (hi - lo) * 1000.0 / CELL / cells as f64;
+        (
+            per(at(b, j), at(a, j), b - a),
+            per(at(i, d), at(i, c), d - c),
+        )
+    };
+    let steep: Vec<f64> = (0..n * n)
+        .map(|k| {
+            let g = grad(k);
+            g.0.hypot(g.1)
+        })
+        .collect();
+    let near = r.get("wall_near") / 1000.0;
+    (0..n * n)
+        .map(|k| {
+            if steep[k] < 0.12 || steep[k] > r.often.steep {
+                return false;
+            }
+            let g = grad(k);
+            let (tx, ty) = (-g.1 / steep[k], g.0 / steep[k]);
+            [-1.0, 1.0].iter().all(|side| {
+                (1..=4).any(|q| {
+                    let c = |o: usize, t: f64| (o as f64 + side * t * f64::from(q)).round();
+                    let (x, y) = (c(k % n, tx), c(k / n, ty));
+                    if x < 0.0 || y < 0.0 || x >= n as f64 || y >= n as f64 {
+                        return false;
+                    }
+                    let w = y as usize * n + x as usize;
+                    steep[w] > r.often.steep.max(1.5 * steep[k])
+                        && f64::from(cv.e[w] - cv.e[k]) > near
+                })
+            })
+        })
+        .collect()
+}
+
 /// The ground as the walker reads it.
 struct Ground<'a> {
     cv: &'a Cover,
@@ -278,8 +324,7 @@ struct Ground<'a> {
     /// What stops a walker at each cell, once known.
     wall: Vec<Option<Stop>>,
     ford: Vec<bool>,
-    /// A gully between rock walls: climbed straight, without switchbacks.
-    gully: Vec<bool>,
+    gully: &'a [bool],
     known: Option<&'a [u8]>,
     paths: &'a crate::paths::Trod,
     /// The ground nobody has seen: planner's cost, effort and hours of a metre.
@@ -295,17 +340,6 @@ impl<'a> Ground<'a> {
         base: f64,
     ) -> Ground<'a> {
         let n = cv.n;
-        let at = |i: usize, j: usize| f64::from(cv.e[j * n + i]);
-        let grad = |k: usize| {
-            let (i, j) = (k % n, k / n);
-            let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
-            let (c, d) = (j.saturating_sub(1), (j + 1).min(n - 1));
-            let per = |hi: f64, lo: f64, cells: usize| (hi - lo) * 1000.0 / CELL / cells as f64;
-            (
-                per(at(b, j), at(a, j), b - a),
-                per(at(i, d), at(i, c), d - c),
-            )
-        };
         let still = |k: usize| matches!(cv.w[k], 3 | 4 | 6 | 7);
         // (a frozen stream is walked over like ground)
         let ford: Vec<bool> = (0..n * n)
@@ -318,12 +352,6 @@ impl<'a> Ground<'a> {
             .map(|&cm| {
                 let t = (f64::from(cm) - o.snow_free) / (o.snow_deep - o.snow_free);
                 1.0 - (1.0 - o.snow_slowest) * t.clamp(0.0, 1.0)
-            })
-            .collect();
-        let steep: Vec<f64> = (0..n * n)
-            .map(|k| {
-                let g = grad(k);
-                g.0.hypot(g.1)
             })
             .collect();
         // only the cliffs the map draws are walls, however steep the other ground (user, 24 Dec)
@@ -370,28 +398,6 @@ impl<'a> Ground<'a> {
                 wall[k] = Some(Stop::Gorge);
             }
         }
-        let near = r.get("wall_near") / 1000.0;
-        let gully = (0..n * n)
-            .map(|k| {
-                if steep[k] < 0.12 || steep[k] > r.often.steep {
-                    return false;
-                }
-                let g = grad(k);
-                let (tx, ty) = (-g.1 / steep[k], g.0 / steep[k]);
-                [-1.0, 1.0].iter().all(|side| {
-                    (1..=4).any(|q| {
-                        let c = |o: usize, t: f64| (o as f64 + side * t * f64::from(q)).round();
-                        let (x, y) = (c(k % n, tx), c(k / n, ty));
-                        if x < 0.0 || y < 0.0 || x >= n as f64 || y >= n as f64 {
-                            return false;
-                        }
-                        let w = y as usize * n + x as usize;
-                        steep[w] > r.often.steep.max(1.5 * steep[k])
-                            && f64::from(cv.e[w] - cv.e[k]) > near
-                    })
-                })
-            })
-            .collect();
         let mut g = Ground {
             cv,
             snow,
@@ -399,7 +405,7 @@ impl<'a> Ground<'a> {
             n,
             wall,
             ford,
-            gully,
+            gully: &now.gully,
             known,
             paths: &now.paths,
             mean: [1.25, 1.5, 1.5 / base / 1000.0],
@@ -1204,6 +1210,7 @@ pub(crate) mod tests {
             ice_walk: 10.0,
             river_ice: 18.0,
             paths: Default::default(),
+            gully: gullies(cv, r),
         }
     }
     fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way, String> {

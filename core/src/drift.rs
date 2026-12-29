@@ -130,7 +130,7 @@ pub struct Scene<'a> {
     /// Height (m) and dimming (a metre) of what stands on each cell (`see::screens`).
     pub screens: &'a (Vec<f64>, Vec<f64>),
     /// What can be known from afar: the summits, and the sea's cells.
-    pub marks: Vec<At>,
+    pub marks: &'a [At],
 }
 
 /// The sea's cells, one in 100, as landmarks.
@@ -536,7 +536,7 @@ mod tests {
             snow: &snow,
             paths: &t.paths,
             screens: &(wood(18.0), wood(1.0)),
-            marks: t.marks.clone(),
+            marks: &t.marks,
         };
         let ask = Ask {
             at,

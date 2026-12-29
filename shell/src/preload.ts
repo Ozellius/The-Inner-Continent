@@ -2,6 +2,23 @@
 // has no Node access (context isolation, sandbox); each call goes to a handler in main.ts.
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 
+type Up = (told: unknown, maps: unknown, ended?: string) => void;
+/** The game being played (one at a time): its number, who hears of its changes, and the intents
+ * not answered yet. */
+let play: { id: number; up: Up } | null = null;
+let plays = 0;
+let asked = 0;
+const waiting = new Map<number, { done: (v: unknown) => void; fail: (e: Error) => void }>();
+ipcRenderer.on("test:up", (_e, id: number, told: unknown, maps: unknown, ended?: string) => {
+  if (play?.id === id) play.up(told, maps, ended);
+});
+ipcRenderer.on("test:re", (_e, ask: number, error: string | null, ok: unknown) => {
+  const w = waiting.get(ask);
+  waiting.delete(ask);
+  if (error === null) w?.done(ok);
+  else w?.fail(new Error(error));
+});
+
 contextBridge.exposeInMainWorld("game", {
   /** Leaves the game. */
   quit: (): Promise<void> => ipcRenderer.invoke("app:quit"),
@@ -27,22 +44,31 @@ contextBridge.exposeInMainWorld("game", {
   testPlants: (): Promise<unknown> => ipcRenderer.invoke("test:plants"),
   testColours: (day: number): Promise<unknown> => ipcRenderer.invoke("test:colours", day),
   testPicture: (name: string): Promise<unknown> => ipcRenderer.invoke("test:picture", name),
-  /** The cells of its ground; the snow and ice of a day; the sky and light of a state's day. */
+  /** The cells of its ground; the snow and ice of a day. */
   testNumbers: (): Promise<unknown> => ipcRenderer.invoke("test:numbers"),
   testGround: (): Promise<unknown> => ipcRenderer.invoke("test:ground"),
   testSnow: (day: number): Promise<unknown> => ipcRenderer.invoke("test:snow", day),
-  testDay: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:day", state),
-  testSee: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:see", state),
-  /** The way between points, over the ground known (null: all of it). */
-  testWay: (ask: unknown, known: unknown): Promise<unknown> => ipcRenderer.invoke("test:way", ask, known),
-  /** The paths once a way was walked so many times more; after a trip, or on another day. */
-  testAgain: (ask: unknown, known: unknown): Promise<unknown> => ipcRenderer.invoke("test:again", ask, known),
-  testTrip: (trip: unknown): Promise<unknown> => ipcRenderer.invoke("test:trip", trip),
+  /** Starts the game on the square that is open: `up` hears of what changes, and of its end if it
+   * stops by itself. Returns what closes it. */
+  testPlay: async (up: Up): Promise<() => void> => {
+    const id = Date.now() * 1000 + (plays++ % 1000);
+    play = { id, up };
+    await ipcRenderer.invoke("test:play", id);
+    return () => {
+      if (play?.id === id) play = null;
+      ipcRenderer.send("test:stop", id);
+    };
+  },
+  /** One intent of the player; answered once it is done and `up` has heard of it. */
+  testDo: (intent: unknown): Promise<unknown> =>
+    new Promise((done, fail) => {
+      waiting.set(++asked, { done, fail });
+      ipcRenderer.send("test:do", play?.id, asked, intent);
+    }),
   testReplay: (id: unknown): Promise<unknown> => ipcRenderer.invoke("test:replay", id),
-  testHash: (state: unknown): Promise<unknown> => ipcRenderer.invoke("test:hash", state),
-  /** The saved test states. */
+  /** The saved games. */
   testStates: (): Promise<unknown> => ipcRenderer.invoke("test:states"),
-  testSave: (name: string, state: unknown, paths: unknown): Promise<unknown> => ipcRenderer.invoke("test:save", name, state, paths),
+  testSave: (name: string): Promise<unknown> => ipcRenderer.invoke("test:save", name),
   testLoad: (name: string): Promise<unknown> => ipcRenderer.invoke("test:load", name),
   testForget: (name: string): Promise<unknown> => ipcRenderer.invoke("test:forget", name),
   testCell: (x: number, y: number): Promise<unknown> => ipcRenderer.invoke("test:cell", x, y),

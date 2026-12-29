@@ -1,0 +1,379 @@
+//! The ground of a square with all that a day on it needs, read once: the cells, the rivers, the
+//! tables. It answers what the game asks of it (`game.rs`): the way to a point at a moment, the
+//! wear a trip leaves, the light of a day, what shows from a place.
+
+use crate::drift::{Astray, Scene, Slide};
+use crate::ford::{Flow, Reach, ford, glacier_flow, reaches};
+use crate::mapdraw::Cover;
+use crate::paths::{Paths, Why};
+use crate::see;
+use crate::sky::{self, Climate, Ranges, Sky, Weather};
+use crate::testmap::{self, PER_KM, State, cell_of, wooded};
+use crate::walk::{Ask, Now, Rules, Way, gullies, way};
+use serde_json::Value;
+use std::path::Path;
+
+pub struct Land<'a> {
+    pub root: &'a Path,
+    pub dir: &'a Path,
+    /// Where `testmap::year` wrote its files.
+    pub year_dir: &'a Path,
+    pub cv: Cover,
+    pub sky: Sky,
+    pub walk: Rules,
+    /// The state of the start.
+    pub start: State,
+    pub tall: Vec<f64>,
+    climate: Climate,
+    drift: crate::drift::Rules,
+    /// Height (m) and dimming (a metre) of what stands on each cell.
+    screens: (Vec<f64>, Vec<f64>),
+    /// What can be known from afar: the summits, and the sea's cells.
+    marks: Vec<[f64; 2]>,
+    /// How much farther each cell seems (`see::Seen`).
+    pub stretch: Vec<u8>,
+    /// Mean yearly temperature of each cell, °C.
+    warm: Vec<f64>,
+    cliffs: Vec<u8>,
+    gully: Vec<bool>,
+    reaches: Vec<Option<Reach>>,
+    /// The flow of the rivers each day, against the mean of the year.
+    flow: Vec<f32>,
+    /// The hash of its files.
+    files: u64,
+}
+
+/// A question about the way, and when it is asked.
+#[derive(Clone)]
+pub struct Question<'q> {
+    pub ask: Ask,
+    pub day: f64,
+    pub hour: f64,
+    pub weather: &'q str,
+    pub lamp: bool,
+    pub paths: &'q Paths,
+}
+
+/// The light of an hour where the explorer stands.
+pub struct Light {
+    pub sun: sky::Body,
+    pub moon: f64,
+    pub light: f64,
+    pub ranges: Ranges,
+    pub name: String,
+    pub shade: bool,
+}
+
+fn read(dir: &Path, f: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(dir.join(f)).map_err(|e| format!("{f}: {e}"))
+}
+
+impl<'a> Land<'a> {
+    pub fn load(root: &'a Path, dir: &'a Path, year_dir: &'a Path) -> Result<Land<'a>, String> {
+        let (cv, sky, start) = (
+            Cover::read(dir, None)?,
+            Sky::load(root)?,
+            testmap::state(dir)?,
+        );
+        let warm_sea = testmap::world_warmth(&start.code)?;
+        let tall = see::tree_heights(root, &cv, &sky, warm_sea)?;
+        let mut marks: Vec<[f64; 2]> = (testmap::places(dir)?.iter())
+            .filter(|p| p["kind"] == "summit")
+            .filter_map(|p| Some([p["x"].as_f64()? - cv.x0, p["y"].as_f64()? - cv.y0]))
+            .map(|p| p.map(|v| v * PER_KM as f64))
+            .filter(|p| p.iter().all(|v| (0.0..cv.n as f64).contains(v)))
+            .collect();
+        marks.extend(crate::drift::sea(&cv));
+        let walk = Rules::load(root)?;
+        let flow = read(year_dir, "flow.f32")?;
+        Ok(Land {
+            climate: sky.climate(&start.code)?,
+            drift: crate::drift::Rules::load(root)?,
+            screens: see::screens(root, &cv, &tall)?,
+            stretch: see::stretch(cv.n),
+            warm: testmap::warmth(&cv)?,
+            cliffs: read(year_dir, "cliffs.u8")?,
+            reaches: reaches(&cv, &walk),
+            gully: gullies(&cv, &walk),
+            flow: (flow.as_chunks::<4>().0.iter())
+                .map(|b| f32::from_le_bytes(*b))
+                .collect(),
+            files: testmap::hash_files(dir)?,
+            root,
+            dir,
+            year_dir,
+            walk,
+            marks,
+            tall,
+            cv,
+            sky,
+            start,
+        })
+    }
+
+    /// The hash of the world in a state.
+    pub fn hash(&self, st: &State) -> Result<String, String> {
+        testmap::hash_state(self.files, st)
+    }
+
+    /// Whether a state is one of this ground.
+    pub fn check(&self, st: &State) -> Result<(), String> {
+        testmap::check_state(&self.start, &self.sky, st)
+    }
+
+    /// The cell of a point, km from the world's corner.
+    pub fn cell(&self, x: f64, y: f64) -> Result<usize, String> {
+        cell_of(&self.cv, x, y).ok_or_else(|| "the explorer is outside the test map".into())
+    }
+
+    /// A field of 40 m cells of a day, read for each 20 m cell.
+    fn field(&self, f: &str, day: f64, of: &dyn Fn(u8) -> f64) -> Result<Vec<f32>, String> {
+        let n = self.cv.n;
+        let b = of_day(self.year_dir, f, day, n / 2)?;
+        Ok((0..n * n)
+            .map(|k| of(b[(k / n / 2) * (n / 2) + (k % n) / 2]) as f32)
+            .collect())
+    }
+
+    /// The flow of the rivers on a day in this weather, against the mean of the year.
+    fn flow(&self, day: f64, w: &Weather) -> Result<f64, String> {
+        let v = self.flow.get(day_index(day)).ok_or("flow.f32: too short")?;
+        Ok(f64::from(*v) * w.flow)
+    }
+
+    /// What the walk meets at the moment of a question: the snow, the ice, the rivers, the light.
+    fn moment(&self, q: &Question) -> Result<Now, String> {
+        let (sky, r, c) = (&self.sky, &self.walk, &self.climate);
+        let w = sky.weather(q.weather)?;
+        let snow = self.field("snow.u8", q.day, &sky::snow_cm)?;
+        let ice = self.field("ice.u8", q.day, &f64::from)?;
+        let season = self.flow(q.day, w)?;
+        let fords = (self.reaches.iter().zip(&self.warm))
+            .map(|(v, warm)| {
+                let v = v.as_ref()?;
+                let glacier = glacier_flow(r, q.hour, sky.air(c, *warm, q.day));
+                Some(ford(r, v, Flow { season, glacier }))
+            })
+            .collect();
+        let at = cell_of(&self.cv, q.ask.at[0], q.ask.at[1]);
+        let here = at.map_or(0.0, |k| f64::from(snow[k]));
+        let pace = (0..=STEPS)
+            .map(|i| {
+                let hour = i as f64 * 24.0 / STEPS as f64;
+                let (sun, moon) = (sky.sun(c.lat, q.day, hour), sky.moon(c.lat, q.day, hour));
+                // (as for sight: the shade of the woods counts at night only)
+                [false, true].map(|wood| {
+                    let l = sky.light(sun, moon, w, false, wood && sun.height < -6.0, here);
+                    r.night(l, sky.rule("star_light"), q.lamp)
+                })
+            })
+            .collect();
+        Ok(Now {
+            cliffs: self.cliffs.clone(),
+            snow,
+            ice,
+            fords,
+            pace,
+            hour: q.hour,
+            ice_walk: sky.rule("ice_walk"),
+            river_ice: sky.rule("river_ice"),
+            paths: q.paths.trod(&r.paths, &self.cv, q.day),
+            gully: self.gully.clone(),
+        })
+    }
+
+    /// The way through the points asked for (`walk::way`), over the ground known (none: all).
+    pub fn way(&self, q: &Question, known: Option<&[u8]>) -> Result<Way, String> {
+        way(&self.cv, &self.moment(q)?, &self.walk, known, &q.ask)
+    }
+
+    /// The way of a walk under way, where the explorer may slide off their line (`drift`).
+    pub fn astray(
+        &self,
+        q: &Question,
+        a: &Astray,
+        known: Option<&[u8]>,
+    ) -> Result<(Way, Slide), String> {
+        let now = self.moment(q)?;
+        let scene = Scene {
+            cv: &self.cv,
+            sky: &self.sky,
+            climate: self.climate,
+            weather: self.sky.weather(q.weather)?,
+            day: q.day,
+            snow: &now.snow,
+            paths: &now.paths,
+            screens: &self.screens,
+            marks: &self.marks,
+        };
+        let find = |ask: &Ask| way(&self.cv, &now, &self.walk, known, ask);
+        crate::drift::astray(&scene, &self.walk, &self.drift, a, &q.ask, q.hour, find)
+    }
+
+    /// The wear that a trip (km from the world's corner) leaves on the paths, or why it leaves
+    /// none.
+    pub fn wear(
+        &self,
+        paths: &mut Paths,
+        line: &[[f64; 2]],
+        day: f64,
+    ) -> Result<Option<Why>, String> {
+        let cv = &self.cv;
+        let share = self.walk.get("cliff_share") * 255.0;
+        let snow = self.field("snow.u8", day, &sky::snow_cm)?;
+        let shut =
+            |k: usize| f64::from(self.cliffs[k]) >= share || matches!(cv.w[k], 3 | 4 | 6 | 7);
+        let line: Vec<[f64; 2]> = (line.iter())
+            .map(|p| {
+                [
+                    (p[0] - cv.x0) * PER_KM as f64,
+                    (p[1] - cv.y0) * PER_KM as f64,
+                ]
+            })
+            .collect();
+        if (line.iter().flatten()).any(|v| !(0.0..=cv.n as f64).contains(v)) {
+            return Err("a trip left the map".into());
+        }
+        let r = &self.walk.paths;
+        Ok(paths.walked(r, cv, &shut, &snow, &line, day).err())
+    }
+
+    /// The paths as lines to draw on a day.
+    pub fn lines(&self, paths: &Paths, day: f64) -> Vec<crate::paths::Line> {
+        paths.lines(&self.walk.paths, &self.cv, day)
+    }
+
+    /// The light at a cell on a day, at an hour. `snow`: how deep it lies there, cm.
+    fn light(&self, w: &Weather, k: usize, day: f64, hour: f64, snow: f64) -> Light {
+        let (sky, lat) = (&self.sky, self.climate.lat);
+        let (sun, moon) = (sky.sun(lat, day, hour), sky.moon(lat, day, hour));
+        let wood = wooded(self.cv.v[k]);
+        let shade = w.shadows && testmap::shaded(&self.cv, k, sun);
+        // (trees dim the ground, but only a night under them shortens the sight on the map)
+        let dark = sky.light(sun, moon, w, shade, wood && sun.height <= -6.0, snow);
+        Light {
+            sun,
+            moon: moon.0.height,
+            light: sky.light(sun, moon, w, shade, wood, snow),
+            ranges: sky.ranges(dark, w),
+            name: sky.sight(dark).name.clone(),
+            shade,
+        }
+    }
+
+    /// The snow and the ice at a cell on a day, cm.
+    fn white(&self, k: usize, day: f64) -> Result<(f64, u8), String> {
+        let n = self.cv.n;
+        let q = (k / n / 2) * (n / 2) + (k % n) / 2;
+        let at = |f: &str| Ok::<u8, String>(of_day(self.year_dir, f, day, n / 2)?[q]);
+        Ok((sky::snow_cm(at("snow.u8")?), at("ice.u8")?))
+    }
+
+    /// The light where the explorer stands, now.
+    pub fn light_now(&self, st: &State) -> Result<Light, String> {
+        let k = self.cell(st.x, st.y)?;
+        let w = self.sky.weather(&st.weather)?;
+        Ok(self.light(w, k, st.day, st.hour, self.white(k, st.day)?.0))
+    }
+
+    /// How clearly each cell shows from a place, whatever the light (`see::Seen::clear`), as far
+    /// as `far` metres.
+    pub fn look(&self, st: &State, far: f64) -> Vec<u8> {
+        let (cv, (tall, dim)) = (&self.cv, &self.screens);
+        let at = (st.x - st.x0, st.y - st.y0);
+        let (eye, most) = (self.sky.rule("eye_height"), self.sky.rule("dim_most"));
+        see::look((cv.n, &cv.e, tall, dim), at, far, eye, most)
+    }
+
+    /// The sky and the explorer's light through one day, in the weather given: what the live panel
+    /// shows and the map is lit by. `snow_cm` and `ice_cm`: at the explorer's cell on that day.
+    pub fn day(&self, st: &State) -> Result<Value, String> {
+        let (sky, c) = (&self.sky, &self.climate);
+        let w = sky.weather(&st.weather)?;
+        let k = self.cell(st.x, st.y)?;
+        let (snow, ice) = self.white(k, st.day)?;
+        let rows: Vec<Value> = (0..=STEPS)
+            .map(|i| {
+                let l = self.light(w, k, st.day, i as f64 * 24.0 / STEPS as f64, snow);
+                serde_json::json!([
+                    r2(l.sun.height),
+                    r2(l.sun.bearing),
+                    r2(l.moon),
+                    (l.light * 1000.0).round() / 1000.0,
+                    l.ranges[0].round(),
+                    l.ranges[1].round(),
+                    l.ranges[2].round(),
+                    l.name,
+                    l.shade
+                ])
+            })
+            .collect();
+        let wind = Sky::wind_from(&st.code, st.day)?;
+        let lee = testmap::sheltered(&self.cv, &self.tall, k, wind, sky.rule("shelter_line"));
+        Ok(serde_json::json!({
+            "latitude": r2(c.lat),
+            "day_length": r2(sky.day_length(c.lat, st.day)),
+            "moon_phase": r2(sky.moon_phase(st.day)),
+            "moon_lit": r2(sky.moon(c.lat, st.day, 0.0).1),
+            "air_c": r2(sky.air(c, self.warm[k], st.day)),
+            "snow_cm": snow.round(),
+            "ice_cm": ice,
+            "flow": r2(self.flow(st.day, w)?),
+            "shadows": w.shadows,
+            "light_left": w.light,
+            "veil": w.veil,
+            "veil_known": w.veil_known,
+            "wind_from": wind,
+            "sheltered": lee,
+            "ice_walk": sky.rule("ice_walk"),
+            "river_ice": sky.rule("river_ice"),
+            "rows": rows,
+        }))
+    }
+}
+
+/// Steps of the day table: one every 10 minutes, midnight to midnight.
+pub(crate) const STEPS: usize = 144;
+
+fn r2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+/// The number of a day of the year (1 to 365) in the yearly files.
+fn day_index(day: f64) -> usize {
+    (day.round() as usize).clamp(1, sky::DAYS) - 1
+}
+
+/// A day of one of the files of `testmap::year`, 40 m cells row by row.
+fn of_day(year_dir: &Path, f: &str, day: f64, n: usize) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut b = vec![0; n * n];
+    let mut go = || {
+        let mut h = std::fs::File::open(year_dir.join(f))?;
+        h.seek(SeekFrom::Start((day_index(day) * n * n) as u64))?;
+        h.read_exact(&mut b)
+    };
+    go().map_err(|e: std::io::Error| format!("{f}: {e}"))?;
+    Ok(b)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// Runs a test on the test map, its year worked out in a folder of its own.
+    pub(crate) fn on_the_test_map(name: &str, test: impl FnOnce(&Land)) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dir = root.join("data/sandbox/testmap");
+        let out = std::env::temp_dir().join(format!("testmap_{name}_{}", std::process::id()));
+        testmap::year(&root, &dir, &out).unwrap();
+        // (the folder goes even when the test fails)
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            test(&Land::load(&root, &dir, &out).unwrap());
+        }));
+        std::fs::remove_dir_all(&out).unwrap();
+        if let Err(fell) = done {
+            std::panic::resume_unwind(fell);
+        }
+    }
+}

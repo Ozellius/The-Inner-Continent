@@ -4,21 +4,16 @@
 //! stops at the first wrong result. The sandbox shows it, `worldgen testmap scenarios` runs them
 //! all without a window (CI). Data: `data/source/sandbox/`.
 //!
-//! The walk is the sandbox's own (`client/src/walk.ts`), without its pictures: the way is asked
-//! again every `look_again` metres, from where the feet are, and may slide off its line.
+//! The game that walks here is the one that runs in the window (`game.rs`).
 
-use crate::drift::Astray;
-use crate::testmap::{self, Land, Question, State};
-use crate::walk::{Ask, Point, Stop, table};
+use crate::game::Game;
+use crate::land::{Land, STEPS};
+use crate::testmap::{self, State};
+use crate::walk::{Stop, table};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
-
-/// A line walked is written with a point every so many metres.
-const LINE: f64 = 20.0;
-/// A walk never asks for its way more often than this.
-const MOST_TURNS: usize = 2000;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Do {
@@ -160,165 +155,53 @@ fn measures(root: &Path) -> Result<HashMap<String, (String, String)>, String> {
         .collect()
 }
 
-/// A walk that has ended.
-#[derive(Clone, Debug, Default)]
-struct Walked {
-    m: f64,
-    hours: f64,
-    effort: f64,
-    fords: usize,
-    /// How far the feet are from where the explorer believes they are, m.
-    off: f64,
-    noticed: bool,
-    stop: Option<Stop>,
-    line: Vec<[f64; 2]>,
-}
-
-/// The way at a distance from its start.
-fn spot(p: &[Point], m: f64) -> Point {
-    let i = p.iter().position(|q| q.m >= m).unwrap_or(p.len() - 1);
-    let (a, b) = (&p[i.saturating_sub(1)], &p[i]);
-    let t = ((m - a.m) / (b.m - a.m).max(1e-9)).clamp(0.0, 1.0);
-    let mid = |f: fn(&Point) -> f64| f(a) + (f(b) - f(a)) * t;
-    Point {
-        x: mid(|q| q.x),
-        y: mid(|q| q.y),
-        z: mid(|q| q.z),
-        m: mid(|q| q.m),
-        hours: mid(|q| q.hours),
-        effort: mid(|q| q.effort),
-        ford: None,
-        known: b.known,
-        why: Vec::new(),
-    }
-}
-
-/// A scenario being replayed.
+/// A scenario being replayed: the game itself, on the whole map.
 struct Play<'a> {
     land: &'a Land<'a>,
-    s: &'a Scenario,
-    at: State,
-    /// The Hiking skill, 0 to 100.
-    skill: f64,
-    walked: Walked,
-    /// The lines walked before, with their time (hours of the year).
-    trail: Vec<([f64; 2], f64)>,
+    game: Game<'a>,
 }
 
 impl Play<'_> {
-    fn time(&self) -> f64 {
-        self.at.day * 24.0 + self.at.hour
+    fn set(&mut self, f: impl FnOnce(&mut State)) -> Result<(), String> {
+        let mut st = self.game.state().clone();
+        f(&mut st);
+        self.game.set(st)
     }
 
-    /// Lets the hours pass.
-    fn pass(&mut self, hours: f64) {
-        let h = self.at.hour + hours;
-        let days = (h / 24.0).floor();
-        self.at.hour = h - days * 24.0;
-        self.at.day = (self.at.day - 1.0 + days).rem_euclid(crate::sky::DAYS as f64) + 1.0;
+    /// Lets the hours pass where the explorer stands.
+    fn pass(&mut self, hours: f64) -> Result<(), String> {
+        self.set(|st| {
+            let h = st.hour + hours;
+            let days = (h / 24.0).floor();
+            st.hour = h - days * 24.0;
+            st.day = (st.day - 1.0 + days).rem_euclid(crate::sky::DAYS as f64) + 1.0;
+        })
     }
 
     /// Walks to a point, all the ground known.
-    fn walk(&mut self, to: [f64; 2]) -> Result<Walked, String> {
-        let r = &self.land.walk;
-        let start = [self.at.x, self.at.y];
-        let began = [start[0], start[1], self.at.day, self.at.hour];
-        let old = self.time() - r.get("trail_hours");
-        let trail: Vec<[f64; 2]> = (self.trail.iter())
-            .filter(|p| p.1 >= old && self.skill >= r.get("drift_own_skill"))
-            .map(|p| p.0)
-            .collect();
-        let mut w = Walked {
-            line: vec![start],
-            ..Walked::default()
-        };
-        let mut off = [0.0, 0.0];
-        // the straight lines walked since the explorer last knew where they were
-        let mut leg = start;
-        let mut heading = None;
-        for _ in 0..MOST_TURNS {
-            let at = [self.at.x, self.at.y];
-            let q = Question {
-                ask: Ask {
-                    at,
-                    from: start,
-                    to: vec![to],
-                    rig: self.s.rig,
-                    straight: false,
-                    heading,
-                },
-                day: self.at.day,
-                hour: self.at.hour,
-                weather: self.at.weather.clone(),
-                lamp: self.s.lamp,
-                astray: Some(Astray {
-                    skill: self.skill,
-                    began,
-                    off,
-                    walked: w.m,
-                    long: (to[0] - leg[0]).hypot(to[1] - leg[1]) * 1000.0,
-                    trail: trail.clone(),
-                }),
-                paths: Default::default(),
-                times: 0,
-            };
-            let (way, slide) = self.land.astray(&q, None)?;
-            let Some(end) = way.points.last().map(|p| p.m) else {
-                w.stop = way.stop;
-                break;
-            };
-            let next = r.get("look_again").max(slide.calm).min(end);
-            let on = slide.notice.map_or(next, |m| m.min(next));
-            w.noticed = slide.notice.is_some_and(|m| m <= next);
-            let (here, before) = (
-                spot(&way.points, on),
-                spot(&way.points, (on - 5.0).max(0.0)),
-            );
-            for i in 1..=(on / LINE).ceil() as usize {
-                let p = spot(&way.points, (i as f64 * LINE).min(on));
-                w.line.push([p.x, p.y]);
-                self.trail.push(([p.x, p.y], self.time() + p.hours));
-            }
-            w.fords += (way.points.iter())
-                .filter(|p| p.ford.is_some() && p.m > 0.0 && p.m <= on)
-                .count();
-            w.m += on;
-            w.hours += here.hours;
-            w.effort += here.effort;
-            for (o, per) in off.iter_mut().zip(slide.per) {
-                *o += per * on.min(slide.span);
-            }
-            w.off = off[0].hypot(off[1]) * 1000.0;
-            (self.at.x, self.at.y) = (here.x, here.y);
-            self.pass(here.hours);
-            heading = Some([here.x - before.x, here.y - before.y]);
-            if slide.sure && w.off < 5.0 {
-                leg = [here.x, here.y];
-            }
-            if w.noticed {
-                break;
-            }
-            if on >= end - 0.01 {
-                w.stop = way.stop;
-                break;
-            }
+    fn walk(&mut self, to: [f64; 2]) -> Result<(), String> {
+        self.game.add(to)?;
+        self.game.go()?;
+        if !self.game.walking() {
+            return Err("no way from here".into());
         }
-        Ok(w)
+        self.game.arrive()?;
+        // (lost on the way: the point is given up)
+        while self.game.back()? {}
+        Ok(())
     }
 
     /// The area in view at this hour, map detail, km².
     fn in_view(&self, far: f64) -> Result<f64, String> {
-        let (l, st) = (self.land, &self.at);
-        let at = (st.x - st.x0, st.y - st.y0);
-        let (eye, most) = (l.sky.rule("eye_height"), l.sky.rule("dim_most"));
-        let seen = crate::see::from(l.root, &l.cv, &l.tall, at, far, eye, most)?;
+        let (l, st) = (self.land, self.game.state());
         let cell = st.km / l.cv.n as f64;
-        Ok(seen.clear.iter().filter(|&&c| c > 0).count() as f64 * cell * cell)
+        let clear = l.look(st, far);
+        Ok(clear.iter().filter(|&&c| c > 0).count() as f64 * cell * cell)
     }
 
     /// A measure of the moment: from the sandbox's own day table, or of the last walk.
     fn measure(&self, id: &str) -> Result<f64, String> {
-        let w = &self.walked;
+        let (w, at) = (self.game.walked(), self.game.state());
         let is = |yes: bool| Ok(f64::from(u8::from(yes)));
         match id {
             "walked" => return Ok(w.m),
@@ -333,12 +216,12 @@ impl Play<'_> {
             "stopped_gorge" => return is(w.stop == Some(Stop::Gorge)),
             "stopped_river" => return is(w.stop == Some(Stop::River)),
             "stopped_ice" => return is(w.stop == Some(Stop::Ice)),
-            "hour" => return Ok(self.at.hour),
-            "day" => return Ok(self.at.day),
+            "hour" => return Ok(at.hour),
+            "day" => return Ok(at.day),
             _ => {}
         }
-        let d = testmap::day(self.land.root, self.land.dir, &self.at, self.land.year_dir)?;
-        let row = &d["rows"][(self.at.hour / 24.0 * testmap::STEPS as f64).round() as usize];
+        let d = self.land.day(at)?;
+        let row = &d["rows"][(at.hour / 24.0 * STEPS as f64).round() as usize];
         let v = match id {
             "sun_height" => &row[0],
             "light" => &row[3],
@@ -391,45 +274,43 @@ fn said(v: f64, unit: &str) -> String {
 fn replay(land: &Land, s: &Scenario, names: &HashMap<String, (String, String)>) -> Replay {
     let mut p = Play {
         land,
-        s,
-        at: State {
-            x: s.x,
-            y: s.y,
-            day: s.day,
-            hour: s.hour,
-            weather: s.weather.clone(),
-            ..land.start.clone()
-        },
-        skill: s.skill,
-        walked: Walked::default(),
-        trail: Vec::new(),
+        game: Game::new(land, false),
     };
+    let start = State {
+        x: s.x,
+        y: s.y,
+        day: s.day,
+        hour: s.hour,
+        weather: s.weather.clone(),
+        ..land.start.clone()
+    };
+    p.game.equip(s.skill, s.rig, s.lamp);
+    let placed = p.game.set(start);
     let mut done = Vec::new();
     for st in &s.steps {
         let (mut found, mut want, mut line) = (None, None, Vec::new());
         let mut go = || -> Result<bool, String> {
+            placed.clone()?;
             match &st.act {
-                Do::Day(d) => p.at.day = *d,
+                Do::Day(d) => p.set(|st| st.day = *d)?,
                 // (an hour already past is tomorrow's)
                 Do::Hour(h) => {
-                    let on = h - p.at.hour;
-                    p.pass(if on < 0.0 { on + 24.0 } else { on });
-                    p.at.hour = *h;
+                    let on = h - p.game.state().hour;
+                    p.pass(if on < 0.0 { on + 24.0 } else { on })?;
+                    p.set(|st| st.hour = *h)?;
                 }
-                Do::Weather(w) => p.at.weather.clone_from(w),
+                Do::Weather(w) => p.set(|st| st.weather.clone_from(w))?,
                 Do::Place([x, y]) => {
-                    (p.at.x, p.at.y) = (*x, *y);
-                    p.trail.clear();
+                    p.set(|st| (st.x, st.y) = (*x, *y))?;
+                    // (the line up to there no longer counts)
+                    p.game.clear()?;
                 }
-                Do::Hiking(v) => p.skill = v.clamp(0.0, 100.0),
+                Do::Hiking(v) => p.game.equip(*v, s.rig, s.lamp),
                 Do::Walk(to) => {
-                    p.walked = p.walk(*to)?;
-                    line.clone_from(&p.walked.line);
-                    found = Some(format!(
-                        "{} m in {} h",
-                        short(p.walked.m),
-                        short(p.walked.hours)
-                    ));
+                    p.walk(*to)?;
+                    let w = p.game.walked();
+                    line.clone_from(&w.line);
+                    found = Some(format!("{} m in {} h", short(w.m), short(w.hours)));
                 }
                 Do::Check {
                     measure,
@@ -449,9 +330,6 @@ fn replay(land: &Land, s: &Scenario, names: &HashMap<String, (String, String)>) 
                     return Ok(least.is_none_or(|a| v >= a) && most.is_none_or(|b| v <= b));
                 }
             }
-            // (a place or a day that is not on the map is a wrong step too)
-            let state = serde_json::to_string(&p.at).map_err(|e| e.to_string())?;
-            testmap::other_state(land.dir, &land.sky, &state)?;
             Ok(true)
         };
         let ok = go().unwrap_or_else(|e| {
@@ -462,7 +340,7 @@ fn replay(land: &Land, s: &Scenario, names: &HashMap<String, (String, String)>) 
             id: st.id.clone(),
             text: st.text.clone(),
             ok,
-            state: p.at.clone(),
+            state: p.game.state().clone(),
             found,
             wanted: want,
             line,
