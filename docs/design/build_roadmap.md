@@ -69,7 +69,7 @@ M2 is the first key development (GM6a): a working menu, and a sandbox that is id
 
 - Entries: New game and Continue (placeholders until M7), Settings, Tutorial (empty until sessions exist), Quit, and the Sandbox behind a discreet button at the bottom right (GM6).
 - Accessibility from the start, as decided: interface colour and fonts in Settings (IBM Plex Mono and EB Garamond by default), key letters on every panel.
-- Proposed with it: the whole menu usable by keyboard alone, a text size setting, and key rebinding.
+- With it (user, 28 Dec, TRANSMISSION 580): the whole menu works with the keyboard alone, the keys can be changed, the boxes of the interface are moved by hand. No separate text size: the interface size does it.
 
 **Sandbox.**
 
@@ -78,7 +78,7 @@ M2 is the first key development (GM6a): a working menu, and a sandbox that is id
 - **Debug layer.** On hover, the variables behind what is shown, the data row it comes from and its IDs. Always visible: the seed, the generator version and the frame time. The text ID copy button (NA11) works everywhere. None of this appears in the normal game.
 - **Scenarios.** A saved sandbox state with a name can be replayed by the automated tests with no window, so each feature gets a scenario that guards it from then on. Built 26 Dec (TRANSMISSION 565) as rows of data: five scenarios, replayed in the sandbox and in CI.
 
-**Gate:** two sandbox launches hash the same, the debug layer names every object it shows, and one scenario runs in CI.
+**Gate:** two sandbox launches hash the same, the debug layer names every object it shows, and one scenario runs in CI. All three pass since 28 Dec (TRANSMISSION 581). Done on 29 Dec (TRANSMISSION 582).
 
 Early part built 18 Dec (TRANSMISSION 414): the menu with its entries as placeholders (New game, Continue, Tutorial, Settings, Quit; keyboard by arrows and key letters) and the Sandbox button; a sandbox with a picker over the 17 test worlds, the world overview with one layer per kind of place, zoom and pan, a card per place, the records, and the 20 m map drawn on demand around a place. Still to come in M2: Settings, texts from the text data, the fixed 3 × 3 content, the hash, the live panel, the debug layer and scenarios.
 

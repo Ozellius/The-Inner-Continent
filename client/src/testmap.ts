@@ -4,13 +4,15 @@
 // draws the map (whole at 4 m a pixel, then 2 km sheets at 1 m a pixel, once); the graphics
 // card lays the season, the plants, snow, ice and light over it (skymap.ts), moved by the live
 // panel (live.ts); the marks, the grid and the explorer's cross are drawn here. Drag to pan, the wheel
-// or + and - to zoom, F for the whole map, C to centre on the explorer, R for the grid, N to
-// play the day, V for what the explorer has seen, D for the debug layer. Over the map lies the
-// game's own interface (gameui.ts); X folds the sandbox's column and tabs away to see it alone.
+// to zoom. Over the map lies the game's own interface (gameui.ts) with its keys (keys.ts); the
+// sandbox's tools take Shift: F for the whole map, R for the grid, N to play the day, V for what
+// the explorer has seen, D for the debug layer, A for the scenarios, X to fold the sandbox's
+// column and tabs away and see the game's screen alone.
 import { api, type Place, type TestDay, type TestMap, type TestState } from "./api";
-import { cellAt, type DebugData, frameTimes, hover, rowsBox, rowsOf, textsBox, textsOf } from "./debug";
+import { cellAt, type DebugData, type Drawn, frameTimes, hover, rowsBox, rowsOf, textsBox, textsOf } from "./debug";
 import { gameUi } from "./gameui";
 import { drawGrid, gridRef } from "./grid";
+import { gameKey, toolChip, toolKey } from "./keys";
 import { legend } from "./legend";
 import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
@@ -49,6 +51,8 @@ export interface TestView {
   shown(): void;
   /** true when the key was used */
   onKey(ev: KeyboardEvent): boolean;
+  /** Lets the player move the boxes of the interface. */
+  moveBoxes(done: () => void): void;
   dispose(): void;
 }
 
@@ -101,7 +105,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   const btn = (key: string, text: string, run: () => void) => {
     const b = el("button", "small");
     b.type = "button";
-    b.append(el("span", "key", key), ` ${text}`);
+    b.append(toolChip(key), ` ${text}`);
     b.addEventListener("click", run);
     return b;
   };
@@ -132,7 +136,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   const setFold = (yes: boolean) => {
     const before = area();
     host.classList.toggle("folded", yes);
-    foldBtn.replaceChildren(el("span", "key", "X"), yes ? " ▸" : " ◂");
+    foldBtn.replaceChildren(toolChip("X"), yes ? " ▸" : " ◂");
     foldBtn.title = yes ? "Show the sandbox's column" : "Fold the sandbox's column away";
     foldBtn.setAttribute("aria-label", foldBtn.title);
     if (!map) return;
@@ -143,7 +147,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     apply();
   };
   foldBtn.addEventListener("click", () => setFold(!host.classList.contains("folded")));
-  let debugData: DebugData | null = null;
+  let debugData: (DebugData & Drawn) | null = null;
   const probe = hover(() => debugData);
   port.append(probe.box);
   const setDebug = (yes: boolean) => {
@@ -152,6 +156,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (!yes) probe.hide();
   };
   gui.box.append(foldBtn);
+  gui.boxes.aside(foldBtn);
   box.append(port, gui.box, wait);
   host.append(side, box);
 
@@ -174,6 +179,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   /** The day whose plant colours are shown. */
   let dyed = 0;
   let sky: SkyMap | null = null;
+  /** The snow and the ice of the day, by cell. */
+  let white: { n: number; snow: Uint8Array; ice: Uint8Array } | null = null;
   let live: Live | null = null;
   let keyed: ReturnType<typeof legend> | null = null;
   let keyLater = 0;
@@ -397,7 +404,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (!map) return;
     const { width, height } = area();
     const { km } = map.state;
-    const f = gui.free();
+    const f = gui.boxes.free();
     const [all, free] = [Math.min(width, height), Math.min(f.width, f.height)];
     const clear = free > 0.6 * all;
     step_ = null;
@@ -412,7 +419,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const { x0, y0 } = map.state;
     const span = (k: 0 | 1) => points.reduce(([a, b], p) => [Math.min(a, p[k]), Math.max(b, p[k])], [Infinity, -Infinity]);
     const [[a, b], [c, d]] = [span(0), span(1)];
-    const f = gui.free();
+    const f = gui.boxes.free();
     const near = STEPS.filter((m) => (b - a) * zoomOf(m) <= 0.9 * f.width && (d - c) * zoomOf(m) <= 0.9 * f.height && m >= DEFAULT_STEP).pop();
     if (near === undefined) return fit();
     step_ = near;
@@ -596,6 +603,14 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       lines.unshift(`${p.kind} ${p.id}`);
       lines.push([`seed ${p.seed}`, ...Object.entries(p.m).map(([k, v]) => `${k.replace(/_/g, " ")} ${fmt(v)}`)].join(" · "));
     }
+    if (white) {
+      const at = (v: number) => Math.min(white!.n - 1, Math.floor((v / map!.state.km) * white!.n));
+      const k = at(q.y - y0) * white.n + at(q.x - x0);
+      // (kept as ten times the root of the centimetres: core/src/sky.rs)
+      const [snow, ice] = [Math.round((white.snow[k] / 10) ** 2), white.ice[k]];
+      const on = [snow && `snow ${snow} cm`, ice && `ice ${ice} cm`].filter(Boolean);
+      if (on.length) lines.push(on.join(" · "));
+    }
     const worn = walk?.crossings(q.x, q.y);
     if (worn) lines.push(worn);
     if (sight) {
@@ -634,6 +649,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const [x, y] = (e as CustomEvent<[number, number]>).detail;
     if (now) setState({ ...now, x, y });
   });
+  // (and, --shot-test-debug, looks at a point)
+  port.addEventListener("look", (e) => centreOn(...(e as CustomEvent<[number, number]>).detail));
   // (and, --shot-test-route, draws a way)
   port.addEventListener("route", (e) => {
     const [x, y] = (e as CustomEvent<[number, number]>).detail;
@@ -771,6 +788,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
           lookedAt = -LOOK_MS;
         }
         table = d;
+        white = snow;
         sky.day(snow.n, snow.snow, snow.ice);
         live.show(now, d);
         light();
@@ -840,6 +858,45 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     wait.textContent = `The ${at ? "live view" : "test map"} could not be opened: ${e instanceof Error ? e.message : String(e)}`;
   };
 
+  /** Gives the graphics card what it needs of this map and that no day changes. */
+  let lay: ((to: SkyMap) => void) | null = null;
+  let tries = 0;
+  /** A new map on the graphics card, in place of the one it lost. */
+  const raise = () => {
+    const old = sky;
+    sky = skyMap({
+      lost() {
+        wait.hidden = false;
+        wait.classList.add("corner");
+        wait.textContent = "The graphics card was reset: the map is being drawn again…";
+      },
+      back: () => void restore(),
+    });
+    old?.dispose();
+    old?.canvas.remove();
+    port.prepend(sky.canvas);
+    sheets.clear();
+    dyed = 0;
+    looked = "";
+    lay?.(sky);
+  };
+  const restore = async () => {
+    if (disposed) return;
+    try {
+      raise();
+    } catch (e) {
+      // (not ready yet)
+      if (tries++ < 20) window.setTimeout(() => void restore(), 500);
+      else fail(e);
+      return;
+    }
+    tries = 0;
+    apply();
+    await work();
+    window.clearTimeout(timer);
+    await follow().catch(fail);
+  };
+
   let stopFrames = () => {};
   let opening = false;
   const open = async () => {
@@ -853,11 +910,10 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (disposed) return;
     map = m;
     places = m.index.places;
-    debugData = m.debug;
+    debugData = { ...m.debug, legend: m.legend, cliffs: null };
     const s = m.state;
     now = { ...s };
-    sky = skyMap();
-    port.prepend(sky.canvas);
+    raise();
     live = livePanel(
       m.weathers,
       (part) => now && setState({ ...now, ...part }),
@@ -894,7 +950,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         if (on) live?.play(false);
       },
     });
-    gui.box.append(walk.box);
+    gui.route(walk.box);
     live.box.querySelectorAll(".live-weather")[1]?.after(walk.tools);
     void live.refresh();
     sceneBtn.hidden = !m.scenarios.length;
@@ -938,9 +994,13 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     // (the first time, the pictures are drawn while the tables of the year are worked out)
     const [ground, plants, numbers] = await Promise.all([g.testGround(), g.testPlants(), g.testNumbers(), pictures()]);
     if (disposed) return;
-    sky.plants(plants);
-    sky.numbers(numbers);
-    sky.ground(ground.n, s.km, new Float32Array(ground.heights.slice().buffer), ground.veg, ground.water);
+    lay = (to) => {
+      to.plants(plants);
+      to.numbers(numbers);
+      to.ground(ground.n, s.km, new Float32Array(ground.heights.slice().buffer), ground.veg, ground.water);
+    };
+    lay(sky as unknown as SkyMap);
+    debugData.cliffs = ground.cliffs;
     const names = (t: string) => m.debug[t as keyof DebugData].map((r) => String((r as Record<string, unknown>).name));
     keyed = legend(ground, s.km, plants, m.legend, { grounds: names("ground_types"), covers: names("vegetation_types") }, {
       sky: () => sky,
@@ -964,36 +1024,34 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       }
     },
     onKey(ev) {
-      const k = ev.key.toUpperCase();
-      if (k === "ESCAPE" && (chosen || point)) show(null);
-      else if (k === "ESCAPE" && walk?.back()) return ev.preventDefault(), true;
-      else if (k === "ENTER" && !(ev.target instanceof Element && ev.target.closest("button, input, a"))) walk?.go();
-      else if (k === "X" || (k === "ESCAPE" && host.classList.contains("folded"))) setFold(!host.classList.contains("folded"));
-      else if (k === "F") fit();
-      else if (k === "C") centre();
-      else if (k === "N") live?.play();
-      else if (k === "V") live?.toggleView();
-      else if (k === "K") gui.key.toggle();
-      else if (k === "D") setDebug(!probe.on);
-      else if (k === "A") setScenes(sceneBox.hidden !== false);
-      else if (k === "R") setGrid(grid.hidden !== false);
-      else if (k === "B" && at) leave();
-      else if (k === "+" || k === "=") zoomMiddle(true);
-      else if (k === "-") zoomMiddle(false);
-      else if (k.startsWith("ARROW")) {
+      const [k, tool, act] = [ev.key, toolKey(ev), gameKey(ev)];
+      if (k === "Escape" && (chosen || point)) show(null);
+      else if (k === "Escape" && walk?.back()) return ev.preventDefault(), true;
+      else if (tool === "X" || (k === "Escape" && host.classList.contains("folded"))) setFold(!host.classList.contains("folded"));
+      else if (tool === "F") fit();
+      else if (tool === "N") live?.play();
+      else if (tool === "V") live?.toggleView();
+      else if (tool === "D") setDebug(!probe.on);
+      else if (tool === "A") setScenes(sceneBox.hidden !== false);
+      else if (tool === "R") setGrid(grid.hidden !== false);
+      else if (tool === "B" && at) leave();
+      else if (act) gui.press(act);
+      else if (k.startsWith("Arrow")) {
         const d = 120 / zoom;
-        ox += k === "ARROWLEFT" ? -d : k === "ARROWRIGHT" ? d : 0;
-        oy += k === "ARROWUP" ? -d : k === "ARROWDOWN" ? d : 0;
+        ox += k === "ArrowLeft" ? -d : k === "ArrowRight" ? d : 0;
+        oy += k === "ArrowUp" ? -d : k === "ArrowDown" ? d : 0;
         apply();
       } else return false;
       ev.preventDefault();
       return true;
     },
+    moveBoxes: (done) => gui.boxes.move(done),
     dispose() {
       disposed = true;
       window.clearTimeout(timer);
       window.clearTimeout(later);
       window.clearTimeout(keyLater);
+      gui.boxes.dispose();
       live?.dispose();
       walk?.dispose();
       stopFrames();

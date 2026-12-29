@@ -2,6 +2,7 @@
 // known; the local ground first, under "This region"). Each sample is a piece of the map itself,
 // taken where that ground, water or plant shows best, so it always looks as the map does that day.
 import type { GroundCells, LegendRow } from "./api";
+import { CLIFF_FROM } from "./debug";
 import { el } from "./places";
 import type { SkyMap } from "./skymap";
 
@@ -26,7 +27,7 @@ export function legend(cells: GroundCells, km: number, plants: Uint8Array, rows:
   const size = km / n;
   const mid = (k: number): [number, number] => [((k % n) + 0.5) * size, (Math.floor(k / n) + 0.5) * size];
   // what a cell is on the map: water, cliff, plants, or bare ground
-  const kind = (k: number): string => (cells.water[k] ? `w${cells.water[k]}` : cells.cliffs[k] >= 64 ? "cliff" : cells.cover[k] >= COVERED && cells.veg[k] ? `v${cells.veg[k]}` : `g${cells.ground[k]}`);
+  const kind = (k: number): string => (cells.water[k] ? `w${cells.water[k]}` : cells.cliffs[k] >= CLIFF_FROM ? "cliff" : cells.cover[k] >= COVERED && cells.veg[k] ? `v${cells.veg[k]}` : `g${cells.ground[k]}`);
 
   const sample = (x: number, y: number): HTMLCanvasElement | null => {
     const sky = host.sky();

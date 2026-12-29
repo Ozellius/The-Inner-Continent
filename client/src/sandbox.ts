@@ -1,7 +1,7 @@
 // The sandbox (M2, early part; GM6): the test worlds with the places of their land index.
 // A world picker, the 100 m overview with one layer per kind of place, zoom (wheel) and pan
 // (drag), a card for the place or point clicked with its measures, reason, links and the places
-// near it, the world's records, the whole map back at one key (F), and the 20 m map of the 4 km
+// near it, the world's records, the whole map back at one key (Shift+F), and the 20 m map of the 4 km
 // square around a place or point, drawn on request by the review tools; a click on that map
 // probes the 20 m cell there (debug).
 // Three tabs: Map library (the above, plus copy code, delete a made world, disk space, how a
@@ -11,6 +11,7 @@ import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { api, type Place, type World, type WorldInfo } from "./api";
 import { showGenerate } from "./generate";
 import { gridRef } from "./grid";
+import { gameKey, keyChip, toolChip, toolKey } from "./keys";
 import { tape } from "./look";
 import { openPaper, type PaperView } from "./paper";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
@@ -31,13 +32,13 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const bar = el("nav", "sb-tabs");
   const libTab = el("button", "tab");
   libTab.type = "button";
-  libTab.append(el("span", "key", "L"), " Map library");
+  libTab.append(toolChip("L"), " Map library");
   const testTab = el("button", "tab");
   testTab.type = "button";
-  testTab.append(el("span", "key", "T"), " Test map");
+  testTab.append(toolChip("T"), " Test map");
   const genTab = el("button", "tab");
   genTab.type = "button";
-  genTab.append(el("span", "key", "G"), " Map generation");
+  genTab.append(toolChip("G"), " Map generation");
   const busy = el("button", "busy");
   busy.type = "button";
   busy.hidden = true;
@@ -47,8 +48,8 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   menuBtn.addEventListener("click", back);
   const setBtn = el("button", "small");
   setBtn.type = "button";
-  setBtn.append(el("span", "key", "S"), " Settings");
-  setBtn.addEventListener("click", () => openSettings(root));
+  setBtn.append(keyChip("settings"), " Settings");
+  setBtn.addEventListener("click", () => settingsWindow());
   bar.append(libTab, testTab, genTab, busy, el("span", "sb-gap"), setBtn, menuBtn);
   const bodyBox = el("div", "sb-body");
   const page = el("div", "sandbox");
@@ -92,22 +93,22 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const where = el("div", "well where");
   const whole = el("button", "small whole");
   whole.type = "button";
-  whole.append(el("span", "key", "F"), " Whole map");
-  // the big paper map of the whole world (P)
+  whole.append(toolChip("F"), " Whole map");
+  // the big paper map of the whole world (Shift+P)
   const paperBtn = el("button", "small paper-btn");
   paperBtn.type = "button";
-  paperBtn.append(el("span", "key", "P"), " Paper map");
+  paperBtn.append(toolChip("P"), " Paper map");
   let paperView: PaperView | null = null;
   const showPaper = () => {
     if (!world || paperView) return;
     paperView = openPaper(bodyBox, world.code, world.label, world.km, world.index.places, () => (paperView = null));
   };
   paperBtn.addEventListener("click", showPaper);
-  // the 10 km around the point chosen (else the middle of the view), live in the Test map tab (V)
+  // the 10 km around the point chosen (else the middle of the view), live in the Test map tab (Shift+V)
   const liveBtn = el("button", "small live-btn");
   liveBtn.type = "button";
   liveBtn.title = "Sun, snow, sight and walking on the 10 km around the point chosen, or the middle of the view";
-  liveBtn.append(el("span", "key", "V"), " Live view");
+  liveBtn.append(toolChip("V"), " Live view");
   const showLive = () => {
     if (!world) return;
     const at = point ?? chosen ?? { x: ox + mapBox.clientWidth / 2 / zoom, y: oy + mapBox.clientHeight / 2 / zoom };
@@ -283,7 +284,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const drawButton = (x: number, y: number) => {
     const draw = el("button", "small");
     draw.type = "button";
-    draw.append(el("span", "key", "D"), ` Draw the 20 m map here (${DETAIL_KM} km)`);
+    draw.append(toolChip("D"), ` Draw the 20 m map here (${DETAIL_KM} km)`);
     draw.addEventListener("click", () => void drawDetail(x, y));
     return draw;
   };
@@ -360,7 +361,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       close.addEventListener("click", () => (detail.hidden = true));
       const back = el("button", "small");
       back.type = "button";
-      back.append(el("span", "key", "F"), " Whole map");
+      back.append(toolChip("F"), " Whole map");
       back.addEventListener("click", () => {
         detail.hidden = true;
         fit();
@@ -602,28 +603,27 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       paperView.onKey(ev);
       return;
     }
+    const tool = toolKey(ev);
     if (tab === "test") {
       const f = ev.target;
       if (f instanceof HTMLInputElement && (f.type === "text" || (f.type === "range" && ev.key.startsWith("Arrow")))) return;
-      const k = ev.key.toUpperCase();
-      if (k === "L") setTab("lib");
-      else if (k === "G") setTab("gen");
-      else if (k === "S") openSettings(root);
+      if (tool === "L") setTab("lib");
+      else if (tool === "G") setTab("gen");
       else if (!test.onKey(ev) && ev.key === "Escape") setTab("lib");
       return;
     }
     if (tab === "gen") {
       const typing = ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement || ev.target instanceof HTMLSelectElement;
-      if (!typing && ev.key.toUpperCase() === "L") {
+      if (!typing && tool === "L") {
         setTab("lib");
         return;
       }
-      if (!typing && ev.key.toUpperCase() === "T") {
+      if (!typing && tool === "T") {
         setTab("test");
         return;
       }
-      if (!typing && ev.key.toUpperCase() === "S") {
-        openSettings(root);
+      if (!typing && gameKey(ev) === "settings") {
+        settingsWindow();
         return;
       }
       if (gen.onKey(ev)) return;
@@ -632,17 +632,17 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       return;
     }
     if (ev.target instanceof HTMLSelectElement || ev.target instanceof HTMLInputElement) return;
-    if (ev.key.toUpperCase() === "G") {
+    if (tool === "G") {
       setTab("gen");
       return;
     }
-    if (ev.key.toUpperCase() === "T") {
+    if (tool === "T") {
       setTab("test");
       return;
     }
-    if (ev.key.toUpperCase() === "L") return;
-    if (ev.key.toUpperCase() === "S") {
-      openSettings(root);
+    if (tool === "L") return;
+    if (gameKey(ev) === "settings") {
+      settingsWindow();
       return;
     }
     if (ev.key === "Escape" && confirmDelete.on) {
@@ -656,14 +656,14 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
         point = null;
         show(null);
       } else back();
-    } else if (ev.key.toUpperCase() === "D") {
+    } else if (tool === "D") {
       if (point) void drawDetail(point.x, point.y);
       else if (chosen) void drawDetail(chosen.x, chosen.y);
-    } else if (ev.key.toUpperCase() === "F") {
+    } else if (tool === "F") {
       detail.hidden = true;
       fit();
-    } else if (ev.key.toUpperCase() === "P") showPaper();
-    else if (ev.key.toUpperCase() === "V") showLive();
+    } else if (tool === "P") showPaper();
+    else if (tool === "V") showLive();
   };
   window.addEventListener("keydown", onKey);
   whole.addEventListener("click", () => {
@@ -698,7 +698,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   };
   await fillList();
   if (!g) status.textContent = "The sandbox needs the game window (npm start).";
-  else if (!list.length) status.textContent = "No world yet: make one in Map generation (G), or run py tools/sandbox/build.py for the test worlds.";
+  else if (!list.length) status.textContent = "No world yet: make one in Map generation (Shift+G), or run py tools/sandbox/build.py for the test worlds.";
   pick.addEventListener("change", () => void loadWorld(pick.value));
   if (list.length) await loadWorld(pick.value || list[0].code);
 
@@ -779,12 +779,16 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
 
   // the tabs
   let tab: "lib" | "test" | "gen" = "lib";
-  let test = showTestMap(testBox, () => openSettings(root));
+  let test = showTestMap(testBox, () => settingsWindow());
+  /** The settings; over the test map the boxes of the interface can be moved. */
+  function settingsWindow(): void {
+    openSettings(root, tab === "test" ? (done) => test.moveBoxes(done) : undefined);
+  }
   /** Shows a square of a world in the Test map tab, or the fixed test map again. */
   const openTest = (at: LiveAt | null) => {
     test.dispose();
     testBox.replaceChildren();
-    test = showTestMap(testBox, () => openSettings(root), at, () => openTest(null));
+    test = showTestMap(testBox, () => settingsWindow(), at, () => openTest(null));
     setTab("test");
   };
   const gen = showGenerate(

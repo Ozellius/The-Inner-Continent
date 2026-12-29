@@ -1,0 +1,5 @@
+Field,Meaning
+keys.csv,"The keys of the game's screen at first; the player changes them in Settings (user, 28 Dec, TRANSMISSION 580). The sandbox's own tools take Shift and a letter, so they never meet these."
+ID,"The button the key presses (client/src/gameui.ts)."
+Group,Heading the key stands under in Settings.
+Key,"One letter or sign, or the name of the key (Enter). No key twice."

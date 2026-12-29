@@ -1,6 +1,6 @@
 ID,Name,Section,Finds,Value,Colour,Width
-river,stream or river,Water,water,1,,
-seasonal,stream that dries up in the dry season,Water,water,2,,
+river,stream or river,Water,water,1; 2,,
+seasonal,stream that dries up in the dry season,Water,water,5,,
 lake,lake or pond,Water,water,3; 6; 7,,
 sea,sea,Water,water,4,,
 contour,"contour, every 20 m",Relief,line,20,#c49a70,1.2

@@ -4,7 +4,9 @@
 // a button with nothing behind it yet is greyed and says which milestone brings it, a gauge
 // without a value stays empty.
 import type { TestDay, TestState } from "./api";
+import { boxes } from "./boxes";
 import { compass, pointOf } from "./compass";
+import { keyChip } from "./keys";
 import { clock, dateOf, metres, rowAt, seasonOf } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
@@ -59,8 +61,10 @@ interface Status {
 const NEEDS = ["Energy", "Water", "Warmth", "Exertion", "Exhaustion", "Mind"];
 
 interface Button {
+  /** Its action (keys.ts). */
+  id: string;
   label: string;
-  /** What it does and its key, shown on hover. */
+  /** What it does, shown on hover. */
   title?: string;
   run?: () => void;
   /** The milestone that brings it. */
@@ -75,10 +79,14 @@ export interface GameUi {
   scale(px: number, text: string): void;
   /** Whether the explorer walks: Move shows it and stops them. */
   walking(on: boolean): void;
-  /** The Legend: its list; whether it is open; opens or closes it. */
-  readonly key: { list: HTMLElement; isOpen(): boolean; toggle(): void };
-  /** The part of the map between the boxes, in pixels from the map's corner. */
-  free(): { left: number; top: number; width: number; height: number };
+  /** Presses the button of an action of the game (keys.ts). */
+  press(id: string): void;
+  /** The Legend: its list; whether it is open. */
+  readonly key: { list: HTMLElement; isOpen(): boolean };
+  /** Puts the Route box among the others. */
+  route(box: HTMLElement): void;
+  /** Where the boxes lie, and moving them. */
+  readonly boxes: ReturnType<typeof boxes>;
 }
 
 export function gameUi(act: { move(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void }): GameUi {
@@ -87,7 +95,8 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
     const e = el("button", "key-btn gui-btn");
     e.type = "button";
     e.dataset.button = b.label;
-    e.append(icon(b.label), el("span", undefined, b.label));
+    e.dataset.act = b.id;
+    e.append(icon(b.label), el("span", undefined, b.label), keyChip(b.id));
     if (b.later) {
       e.setAttribute("aria-disabled", "true");
       e.title = `Comes with ${b.later}`;
@@ -109,8 +118,6 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
   };
 
   // Surroundings, with Legend under it
-  const left = el("div", "gui-left");
-  box.append(left);
   const env = panel("env", "Surroundings");
   const envWell = el("div", "well");
   const rose = compass();
@@ -138,9 +145,9 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
   scale.append(bar, barText);
   envWell.append(rose.dial, now, rows, scale);
   env.append(envWell);
-  const legend = el("section", "box gui-legend");
+  const legend = panel("legend");
   // (it opens under its button; what it lists comes with the map)
-  const key = button({ label: "Legend", title: "What the map in view shows (K)", run: () => open(!opened) });
+  const key = button({ id: "legend", label: "Legend", title: "What the map in view shows", run: () => open(!opened) });
   const list = el("div", "gui-key");
   list.hidden = true;
   let opened = false;
@@ -152,7 +159,6 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
   };
   open(false);
   legend.append(key, list);
-  left.append(env, legend);
 
   // the statuses by type; a type with none is not shown
   const statuses = panel("status");
@@ -205,27 +211,43 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
   lines.title = "Look and Observe come with M3";
   seen.append(lines);
 
-  const keys = (cls: string, list: Button[]) => panel(cls).append(...list.map(button));
-  keys(
+  const keys = (cls: string, list: Button[]) => {
+    const p = panel(cls);
+    p.append(...list.map(button));
+    return p;
+  };
+  const acts = keys(
     "act",
-    [{ label: "Move", title: "Walks the way drawn by clicking on the map, or stops (Enter); Esc takes the last point back", run: act.move }, ...["Observe", "Actions", "Note", "Map"].map((label) => ({ label, later: "M3" }))],
+    [{ id: "move", label: "Move", title: "Walks the way drawn by clicking on the map, or stops; Esc takes the last point back", run: act.move }, ...["Observe", "Actions", "Note", "Map"].map((label) => ({ id: label.toLowerCase(), label, later: "M3" }))],
   );
-  keys("btns", [
-    ...["Stats", "Rig", "Wear", "Hands", "Bags"].map((label) => ({ label, later: "M4" })),
-    { label: "Book", later: "M7" },
-    { label: "Log", later: "M3" },
-    { label: "Settings", title: "Settings (S)", run: act.settings },
-    { label: "Centre", title: "The explorer in the middle of the map (C)", run: act.centre },
-    { label: "Zoom", title: "Closer (+); with a right click, farther (-)", run: () => act.zoom(true) },
+  const btns = keys("btns", [
+    ...["Stats", "Rig", "Wear", "Hands", "Bags"].map((label) => ({ id: label.toLowerCase(), label, later: "M4" })),
+    { id: "book", label: "Book", later: "M7" },
+    { id: "log", label: "Log", later: "M3" },
+    { id: "settings", label: "Settings", run: act.settings },
+    { id: "centre", label: "Centre", title: "The explorer in the middle of the map", run: act.centre },
+    { id: "closer", label: "Zoom", title: "Closer; with a right click, farther", run: () => act.zoom(true) },
   ]);
   box.querySelector("[data-button='Zoom']")?.addEventListener("contextmenu", (ev) => {
     ev.preventDefault();
     act.zoom(false);
   });
 
+  const places = boxes(box);
+  for (const [id, b] of [["env", env], ["legend", legend], ["status", statuses], ["cond", cond], ["seen", seen], ["act", acts], ["btns", btns]] as const) places.add(id, b);
+
   return {
     box,
-    key: { list, isOpen: () => opened, toggle: () => open(!opened) },
+    boxes: places,
+    route(b) {
+      box.append(b);
+      places.add("route", b);
+    },
+    press(id) {
+      if (id === "farther") act.zoom(false);
+      else box.querySelector<HTMLButtonElement>(`[data-act='${id}']`)?.click();
+    },
+    key: { list, isOpen: () => opened },
     show(s, d, name) {
       const r = rowAt(d, s.hour);
       rose.show(d, s.hour);
@@ -248,12 +270,6 @@ export function gameUi(act: { move(): void; settings(): void; centre(): void; zo
     },
     walking(on) {
       box.querySelector("[data-button='Move']")?.setAttribute("aria-pressed", String(on));
-    },
-    free() {
-      const at = (e: Element) => e.getBoundingClientRect();
-      const [all, l, r, t, b] = [box, env, cond, statuses, box.querySelector(".gui-act") as Element].map(at);
-      const top = statuses.hidden ? all.top : t.bottom;
-      return { left: l.right - all.left, top: top - all.top, width: r.left - l.right, height: b.top - top };
     },
   };
 }

@@ -7,6 +7,12 @@ import "pixi.js/unsafe-eval";
 // names), bundled with the game so it runs offline.
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/600.css";
+// (the others offered in Settings: each is read only once it is shown)
+import "@fontsource/roboto-mono/400.css";
+import "@fontsource/roboto-mono/600.css";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/600.css";
+import "@fontsource/share-tech-mono/400.css";
 import "@fontsource/eb-garamond/400.css";
 import "@fontsource/eb-garamond/600.css";
 import "./style.css";

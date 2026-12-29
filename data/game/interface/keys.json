@@ -1,0 +1,104 @@
+[
+ {
+  "id": "move",
+  "name": "Move",
+  "group": "Actions",
+  "key": "Enter"
+ },
+ {
+  "id": "observe",
+  "name": "Observe",
+  "group": "Actions",
+  "key": "O"
+ },
+ {
+  "id": "actions",
+  "name": "Actions",
+  "group": "Actions",
+  "key": "A"
+ },
+ {
+  "id": "note",
+  "name": "Note",
+  "group": "Actions",
+  "key": "N"
+ },
+ {
+  "id": "map",
+  "name": "Map",
+  "group": "Actions",
+  "key": "M"
+ },
+ {
+  "id": "stats",
+  "name": "Stats",
+  "group": "Explorer",
+  "key": "C"
+ },
+ {
+  "id": "rig",
+  "name": "Rig",
+  "group": "Explorer",
+  "key": "R"
+ },
+ {
+  "id": "wear",
+  "name": "Wear",
+  "group": "Explorer",
+  "key": "W"
+ },
+ {
+  "id": "hands",
+  "name": "Hands",
+  "group": "Explorer",
+  "key": "H"
+ },
+ {
+  "id": "bags",
+  "name": "Bags",
+  "group": "Explorer",
+  "key": "B"
+ },
+ {
+  "id": "book",
+  "name": "Book",
+  "group": "Explorer",
+  "key": "J"
+ },
+ {
+  "id": "log",
+  "name": "Log",
+  "group": "Explorer",
+  "key": "L"
+ },
+ {
+  "id": "settings",
+  "name": "Settings",
+  "group": "View",
+  "key": "S"
+ },
+ {
+  "id": "legend",
+  "name": "Legend",
+  "group": "View",
+  "key": "K"
+ },
+ {
+  "id": "centre",
+  "name": "Centre",
+  "group": "View",
+  "key": "F"
+ },
+ {
+  "id": "closer",
+  "name": "Zoom closer",
+  "group": "View",
+  "key": "+"
+ },
+ {
+  "id": "farther",
+  "name": "Zoom farther",
+  "group": "View",
+  "key": "-"
+ }
+]
