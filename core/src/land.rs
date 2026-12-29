@@ -320,12 +320,36 @@ impl Land {
 
     /// `look` for an Observe: thin plants hide little, thick ones nearly as much as ever.
     pub fn look_through(&self, st: &State, far: f64) -> Vec<u8> {
+        self.sight(st, far, &self.thinner())
+    }
+
+    /// The dimming of the plants for an Observe.
+    pub fn thinner(&self) -> Vec<f64> {
         let r = |id: &str| self.library.rule(id);
         let (thin, left) = (r("observe_thin"), r("observe_left"));
-        let dim: Vec<f64> = (self.screens.1.iter())
+        (self.screens.1.iter())
             .map(|&d| (d - thin).max(d * left))
-            .collect();
-        self.sight(st, far, &dim)
+            .collect()
+    }
+
+    /// Whether something so high above the ground at a point (km from the world's corner) shows
+    /// from the explorer's place. `thinner`: for an Observe.
+    pub fn shows(&self, st: &State, p: [f64; 2], high: f64, thinner: Option<&[f64]>) -> bool {
+        let cv = &self.cv;
+        let (eye, most) = (self.sky.rule("eye_height"), self.sky.rule("dim_most"));
+        // (what is thin for an Observe is no closed forest; measured on the plants as they are)
+        let thin = self.library.rule("observe_thin");
+        let left = self.library.rule("observe_left");
+        let closed = if thinner.is_some() { thin * left } else { thin };
+        let dim = thinner.unwrap_or(&self.screens.1);
+        let at = [(st.x - cv.x0, st.y - cv.y0), (p[0] - cv.x0, p[1] - cv.y0)];
+        see::shows(
+            (cv.n, &cv.e, &self.screens.0, dim),
+            at,
+            (eye, high),
+            most,
+            closed,
+        )
     }
 
     /// How clearly each cell shows from a place, whatever the light (`see::Seen::clear`), as far

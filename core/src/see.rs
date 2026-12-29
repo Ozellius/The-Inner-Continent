@@ -282,6 +282,59 @@ pub(crate) fn look(
         .collect()
 }
 
+/// Whether something `high` m above the ground at a point shows from another (cells from the
+/// corner of the square, as in `look`): no ground in between, plants that dim it by `most` at
+/// most. `look` tells whether a place shows by its treetops; what stands under the trees of a
+/// closed forest (dimming over `closed` a metre) is hidden from above, however near.
+pub(crate) fn shows(
+    (n, e, tall, dim): (usize, &[f32], &[f64], &[f64]),
+    [a, b]: [(f64, f64); 2],
+    (eye, high): (f64, f64),
+    most: f64,
+    closed: f64,
+) -> bool {
+    /// The crowns of a closed forest: from this share of its height up.
+    const CROWNS: f64 = 0.5;
+    let last = n as f64 - 1.001;
+    let cell = |v: f64| (v * 1000.0 / CELL - 0.5).clamp(0.0, last);
+    let (a, b) = ((cell(a.0), cell(a.1)), (cell(b.0), cell(b.1)));
+    let ground = |x: f64, y: f64| {
+        let (i, j) = (x as usize, y as usize);
+        let (fx, fy) = (x - i as f64, y - j as f64);
+        let h = |a: usize, b: usize| f64::from(e[b * n + a]) * 1000.0;
+        (h(i, j) * (1.0 - fx) + h(i + 1, j) * fx) * (1.0 - fy)
+            + (h(i, j + 1) * (1.0 - fx) + h(i + 1, j + 1) * fx) * fy
+    };
+    let at = |x: f64, y: f64| y.round() as usize * n + x.round() as usize;
+    let far = (b.0 - a.0).hypot(b.1 - a.1);
+    let (from, to) = (ground(a.0, a.1) + eye, ground(b.0, b.1) + high);
+    let over = at(b.0, b.1);
+    let covered = tall[over] > high && dim[over] > closed;
+    let mut dimmed = 0.0;
+    let mut r = STEP;
+    // (up to the cell it stands on)
+    while r < far - 1.0 {
+        let t = r / far;
+        let (x, y) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+        let (z, g, k) = (from + (to - from) * t, ground(x, y), at(x, y));
+        if z < g {
+            return false;
+        }
+        // (down through the crowns, or from above them)
+        if covered && dim[k] > closed && z - g >= CROWNS * tall[over] {
+            return false;
+        }
+        if z < g + tall[k] {
+            dimmed += dim[k] * STEP * CELL;
+            if dimmed > most {
+                return false;
+            }
+        }
+        r += STEP;
+    }
+    true
+}
+
 /// What shows beyond the square, up to `far` m away: cells of 100 m of the world (`Far`), each
 /// with its distance, m. In the square the line of sight meets the ground and the plants as in
 /// `look`; beyond it the relief is known, lower with the distance as the Earth curves, but not
@@ -415,6 +468,45 @@ mod tests {
                 "{knoll}: {m}"
             );
         }
+    }
+
+    /// A cave under the trees: hidden from a height by their crowns, seen from close by among
+    /// them; in a clearing, or under thin trees, it shows from the height too.
+    #[test]
+    fn a_closed_forest_hides_what_is_under_it_from_above() {
+        let n = 200;
+        let sees = |thick: f64, clearing: usize, eye_at: usize, knoll: f32| {
+            let mut e = vec![0.0f32; n * n];
+            let near = |k: usize, i: usize, r: usize| {
+                (k % n).abs_diff(i) <= r && (k / n).abs_diff(100) <= r
+            };
+            let wood = |k: &usize| k % n >= 30 && (clearing == 0 || !near(*k, 60, clearing));
+            for (k, h) in e.iter_mut().enumerate() {
+                if near(k, eye_at, 0) {
+                    *h = knoll / 1000.0;
+                }
+            }
+            let of = |v: f64| -> Vec<f64> {
+                (0..n * n).map(|k| if wood(&k) { v } else { 0.0 }).collect()
+            };
+            let at = |i: usize| ((i as f64 + 0.5) * 0.02, 2.01);
+            let (tall, dim) = (of(20.0), of(thick));
+            shows(
+                (n, &e, &tall, &dim),
+                [at(eye_at), at(60)],
+                (2.0, 3.0),
+                2.3,
+                0.02,
+            )
+        };
+        // from a hill 200 m high, 1 km away, and from its foot; from 40 m away under the trees
+        assert!(!sees(0.0455, 0, 10, 200.0) && !sees(0.0455, 0, 10, 0.0));
+        // and from a rock just above it
+        assert!(!sees(0.0455, 0, 57, 60.0));
+        assert!(sees(0.0455, 0, 58, 0.0));
+        assert!(sees(0.0455, 6, 10, 200.0), "in a clearing");
+        assert!(sees(0.015, 0, 10, 200.0), "under thin trees");
+        assert!(sees(0.0, 0, 10, 0.0), "on open ground");
     }
 
     /// Far beyond a flat square: a range 6 km past its edge shows from the open, its far side

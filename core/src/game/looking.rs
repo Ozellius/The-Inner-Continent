@@ -325,13 +325,16 @@ impl Game {
         near: &dyn Fn(&Place) -> bool,
     ) -> Result<Vec<(Statement, Find)>, String> {
         let feet = self.feet();
+        let thinner = (act == Act::Observe).then(|| self.land.thinner());
         let mut found = Vec::new();
         for q in (self.land.places.iter()).filter(|q| !self.found(q) && near(q)) {
             let Ok(k) = self.land.cell(q.at[0], q.at[1]) else {
                 continue;
             };
             let mut read = self.clarity(k).0;
-            if read == 0 {
+            // (its ground or the trees over it may show, and not the place itself)
+            let high = self.land.library.kinds[&q.kind].height;
+            if read == 0 || !(self.land).shows(&self.at, q.at, high, thinner.as_deref()) {
                 continue;
             }
             // (farther than it shows by itself, it is made out at best roughly)
@@ -535,7 +538,10 @@ mod tests {
                 })
                 .collect();
             spots.sort_by_key(|&k| -metres(land.middle(k), cave.at) as i64);
-            let sees = |k: &&usize| land.look(&st(land.middle(**k)), to)[c] > 0;
+            let sees = |k: &&usize| {
+                let st = st(land.middle(**k));
+                land.look(&st, to)[c] > 0 && land.shows(&st, cave.at, 3.0, None)
+            };
             if let Some(&k) = spots.iter().step_by(20).take(40).find(sees) {
                 return (land.middle(k), cave.at, cave.key.clone());
             }
@@ -582,6 +588,53 @@ mod tests {
                 g.seen
                     .iter()
                     .any(|s| s.at == Some(cave) && s.act == Act::Seen)
+            );
+        });
+    }
+
+    /// On the forests of the test map: a cave under closed trees does not show from high ground,
+    /// where the trees above it do, not even to an Observe; from close by it does.
+    #[test]
+    fn a_cave_in_a_forest_is_hidden_from_high_ground() {
+        on_the_test_map("under", |land| {
+            let (n, thin) = (land.cv.n, land.thinner());
+            let wood = |k: usize| crate::testmap::wooded(land.cv.v[k]) && land.cv.vd[k] > 150;
+            let deep = |k: usize| {
+                let (i, j) = (k % n, k / n);
+                (12..n - 12).contains(&i)
+                    && (12..n - 12).contains(&j)
+                    && (0..49).all(|a| wood((j + a / 7 - 3) * n + i + a % 7 - 3))
+            };
+            let st = |k: usize| State {
+                x: land.middle(k)[0],
+                y: land.middle(k)[1],
+                ..land.start.clone()
+            };
+            let caves = (0..n * n)
+                .step_by(11)
+                .filter(|&k| deep(k))
+                .step_by(60)
+                .take(12);
+            let (mut trees, mut caves_seen, mut close, mut all) = (0, 0, 0, 0);
+            for c in caves {
+                let cave = land.middle(c);
+                all += 1;
+                close += usize::from(land.shows(&st(c + 2), cave, 3.0, None));
+                let back = land.look_through(&st(c), 1000.0);
+                let high = (0..n * n).step_by(7).filter(|&k| {
+                    let m = metres(land.middle(k), cave);
+                    let up = f64::from(land.cv.e[k] - land.cv.e[c]) * 1000.0;
+                    (200.0..1000.0).contains(&m) && up > 0.2 * m && (back[k] > 0 || !wood(k))
+                });
+                for k in high.step_by(5).take(12) {
+                    trees += usize::from(land.look_through(&st(k), 1000.0)[c] > 0);
+                    caves_seen += usize::from(land.shows(&st(k), cave, 3.0, Some(&thin)));
+                }
+            }
+            assert!(all > 5 && close == all, "{close} of {all} from close by");
+            assert!(
+                trees > 10 && caves_seen == 0,
+                "{trees} times the trees, {caves_seen} the cave"
             );
         });
     }

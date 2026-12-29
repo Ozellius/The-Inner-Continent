@@ -148,6 +148,8 @@ pub struct Kind {
     pub seen_from: Option<f64>,
     /// And an Observe finds it up to this far, m.
     pub observed_from: Option<f64>,
+    /// How high it stands above the ground, m.
+    pub height: f64,
 }
 
 /// A place of the land index.
@@ -216,8 +218,11 @@ impl Library {
                     reach: of("reach")?,
                     seen_from: v["seen_from"].as_f64(),
                     observed_from: v["observed_from"].as_f64(),
+                    height: v["height"].as_f64().unwrap_or(0.0),
                 };
-                if kind.seen_from.is_some() != kind.observed_from.is_some() {
+                if kind.seen_from.is_some() != kind.observed_from.is_some()
+                    || kind.seen_from.is_some() != (kind.height > 0.0)
+                {
                     return Err(format!("look_places: {v}"));
                 }
                 Ok((text(v, "id").into(), kind))

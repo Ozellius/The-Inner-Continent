@@ -3159,7 +3159,7 @@
   "target": "Rainforest",
   "clarity": "Far",
   "words": 8,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0309",
@@ -3169,7 +3169,7 @@
   "target": "Cloud forest",
   "clarity": "Far",
   "words": 8,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0310",
@@ -3179,7 +3179,7 @@
   "target": "Mangrove",
   "clarity": "Far",
   "words": 11,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0311",
@@ -3189,7 +3189,7 @@
   "target": "Floodplain forest",
   "clarity": "Far",
   "words": 10,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0312",
@@ -3199,7 +3199,7 @@
   "target": "Open forest",
   "clarity": "Far",
   "words": 7,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0313",
@@ -3209,7 +3209,7 @@
   "target": "Conifer forest",
   "clarity": "Far",
   "words": 12,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0314",
@@ -3219,7 +3219,7 @@
   "target": "Broadleaf forest",
   "clarity": "Far",
   "words": 7,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0315",
@@ -3229,7 +3229,7 @@
   "target": "Forest in winter",
   "clarity": "Far",
   "words": 7,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0316",
@@ -3239,7 +3239,7 @@
   "target": "Forest",
   "clarity": "Far",
   "words": 9,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0317",
@@ -3249,7 +3249,7 @@
   "target": "Desert, sand",
   "clarity": "Far",
   "words": 10,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0318",
@@ -3259,7 +3259,7 @@
   "target": "Desert, sand",
   "clarity": "Well",
   "words": 11,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0319",
@@ -3269,7 +3269,7 @@
   "target": "Spring",
   "clarity": "Far",
   "words": 9,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0320",
@@ -3280,7 +3280,7 @@
   "clarity": "Far",
   "skill": "Climbing 0+",
   "words": 10,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0321",
@@ -3290,7 +3290,7 @@
   "target": "Cave mouth, doline",
   "clarity": "Far",
   "words": 12,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0322",
@@ -3300,7 +3300,7 @@
   "target": "Cave mouth, swallet",
   "clarity": "Far",
   "words": 8,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0323",
@@ -3310,7 +3310,7 @@
   "target": "Cave mouth, resurgence",
   "clarity": "Far",
   "words": 12,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  },
  {
   "id": "LK-0324",
@@ -3320,6 +3320,6 @@
   "target": "Geothermal place",
   "clarity": "Far",
   "words": 12,
-  "status": "draft, batch 3"
+  "status": "accepted, batch 3"
  }
 ]
