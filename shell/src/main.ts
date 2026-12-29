@@ -1046,6 +1046,126 @@ async function checkGpu(win: BrowserWindow): Promise<number> {
   return bad ? 1 : 0;
 }
 
+/** Look, Observe and Analyse (--shot-test-look): the menu of a right click, what it refuses, the
+ * time they take, what stops them, what they find and measure. A picture of each step is kept
+ * beside the one of --shot. */
+async function checkLook(win: BrowserWindow, file: string): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${more ? ` (${more})` : ""}`);
+  };
+  const until = async (test: string, s: number) => {
+    for (let i = 0; i < 20 * s; i++) {
+      if ((await js(test)) === true) return true;
+      await pause(50);
+    }
+    return false;
+  };
+  const key = async (k: string) => {
+    await js(pressKey(k));
+    await pause(300);
+  };
+  const picture = async (name: string) => fs.writeFileSync(file.replace(/\.png$/, `_${name}.png`), (await win.webContents.capturePage()).toPNG());
+  const put = async (x: number, y: number) => {
+    await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('put', { detail: [${x}, ${y}] }))`);
+    await pause(1500);
+    await key("f");
+    await pause(1200);
+  };
+  const slider = (i: number, v: number) => js(`(() => { const e = document.querySelectorAll('.live input[type=range]')[${i}]; e.value = ${v}; e.dispatchEvent(new Event('input')); })()`);
+  // a real right click, so far from the middle of the map, where the explorer is
+  const menu = async (dx: number, dy: number) => {
+    const [x, y] = (await js("(() => { const r = document.querySelector('.test-port').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")) as [number, number];
+    const p = { x: Math.round(x + dx), y: Math.round(y + dy), button: "right" as const, clickCount: 1 };
+    win.webContents.sendInputEvent({ type: "mouseDown", ...p });
+    win.webContents.sendInputEvent({ type: "mouseUp", ...p });
+    return until("!document.querySelector('.look-menu').hidden", 3);
+  };
+  const row = (name: string) => `document.querySelector('.look-row[data-do=${name}]')`;
+  const refused = async (name: string) => ((await js(`${row(name)}.getAttribute('aria-disabled') === 'true'`)) ? String(await js(`${row(name)}.querySelector('small').textContent`)) : "");
+  const pick = (name: string) => js(`${row(name)}.click()`);
+  const doing = "!document.querySelector('.look-doing').hidden";
+  const said = async () => (await js("[...document.querySelectorAll('.seen-row')].map((e) => [e.dataset.id, e.children[1].textContent])")) as [string, string][];
+  win.setContentSize(1600, 900);
+  win.webContents.focus();
+
+  // beside the cave of the test map
+  await slider(0, 196);
+  await slider(1, 12);
+  await put(79.52, 85.33);
+  check("a right click opens the menu", await menu(14, 9));
+  check("it lists what already works", (await js("[...document.querySelectorAll('.look-row')].map((b) => b.dataset.do).join()")) === "Look,Observe,Analyse");
+  check("Analyse says why not", (await refused("Analyse")) === "nothing to measure", await refused("Analyse"));
+  await picture("menu");
+  await key("Escape");
+  check("Escape closes it", (await js("document.querySelector('.look-menu').hidden")) === true);
+  await menu(200, -100);
+  check("beyond 40 m it tells the distance", /away, reaches 40 m/.test(await refused("Analyse")), await refused("Analyse"));
+  await pick("Look");
+  await until("!document.querySelector('.look-tip').hidden", 3);
+  const seen = String(await js("document.querySelector('.look-tip').textContent"));
+  check("Look says a line at once, kept with its ID", (await said()).length === 1 && (await said())[0][1] === seen, (await said()).join(": "));
+  const [tx, ty] = (await js("(() => { const t = document.querySelector('.look-tip').getBoundingClientRect(), r = document.querySelector('.test-port').getBoundingClientRect(); return [t.left + t.width / 2 - r.left - r.width / 2, t.top - r.top - r.height / 2]; })()")) as [number, number];
+  check("under the spot looked at", Math.abs(tx - 200) < 12 && ty > -100 && ty < -70, `${Math.round(tx)}, ${Math.round(ty)}`);
+  await picture("look");
+
+  // an Observe: left with Esc, then to its end
+  await key("o");
+  check("O starts an Observe", (await js(doing)) === true);
+  await picture("observe");
+  await key("Escape");
+  check("Escape leaves it without a result", (await js(doing)) === false && (await said()).length === 1);
+  const t = Date.now();
+  await key("o");
+  await until(`!(${doing})`, 12);
+  const took = (Date.now() - t) / 1000;
+  check("it lasts 5 seconds", took > 4.5 && took < 7, `${took.toFixed(1)} s`);
+  const found = await said();
+  check("it finds the cave", found.some((r) => /cave|Cold air flows/.test(r[1])), found.map((r) => r.join(": ")).join(" | "));
+  await picture("found");
+  await key("o");
+  await until(`!(${doing})`, 12);
+  check("a second one finds nothing new", (await said())[0][0] === "LK-0086", (await said())[0].join(": "));
+  await key("a");
+  check("A opens the menu of the place under one's feet", (await js("document.querySelector('.look-where')?.textContent")) === "Here" && (await js("document.querySelector('.look-menu').hidden")) === false);
+  await key("Escape");
+
+  // walking stops for it, and moving leaves it
+  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [79.60, 85.45] }))");
+  await pause(1500);
+  const walks = "document.querySelector('[data-button=Move]').getAttribute('aria-pressed') === 'true'";
+  await js("document.querySelector('[data-button=Move]').click()");
+  const went = await until(walks, 5);
+  await key("o");
+  check("an Observe stops the walk", went && (await js(walks)) === false && (await js(doing)) === true);
+  await js("document.querySelector('[data-button=Move]').click()");
+  await until(walks, 5);
+  check("and moving leaves the Observe", (await js(walks)) === true && (await js(doing)) === false);
+  await key("Escape");
+  await key("Escape");
+  await key("Escape");
+
+  // the ice of the lake, in February
+  await slider(0, 40);
+  await put(81.39, 77.41);
+  await menu(4, 4);
+  check("Analyse is there on the ice", (await refused("Analyse")) === "", await refused("Analyse"));
+  await picture("lake");
+  await pick("Analyse");
+  const a = Date.now();
+  check("the ice takes its time", await until(doing, 3));
+  await until(`!(${doing})`, 30);
+  const long = (Date.now() - a) / 1000;
+  const ice = (await said())[0];
+  check("it lasts 20 seconds and gives the real ice", long > 18 && long < 23 && /^Ice about \d+ cm thick/.test(ice[1]), `${long.toFixed(1)} s, ${ice.join(": ")}`);
+  await picture("ice");
+  console.log(bad ? `${bad} failed` : "all as expected");
+  return bad ? 1 : 0;
+}
+
 // --shot-test-ui (with --shot-test): the game's interface over the test map at several window
 // sizes: no box may cover another nor leave the map, and its keys must do what they say.
 async function checkGameUi(win: BrowserWindow): Promise<number> {
@@ -1145,7 +1265,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
   const p1 = await place();
   const later = Number(await js("(() => { const l = [...document.querySelectorAll('.gui [aria-disabled=true]')]; l.forEach((b) => b.click()); return l.filter((b) => /^Comes with M/.test(b.title)).length; })()"));
   await pause();
-  check("the greyed buttons do nothing and say when they come", later === 10 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
+  check("the greyed buttons do nothing and say when they come", later === 8 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
   await key("X");
   check("X folds the column and the tabs", (await folded()) === true && (await js("document.querySelector('.sb-tabs').offsetHeight + document.querySelector('.test-box > .side').offsetHeight")) === 0);
   await key("Escape");
@@ -1310,6 +1430,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       await drawn();
       if (process.argv.includes("--shot-test-ui")) {
         app.exit(await checkGameUi(win));
+        return;
+      }
+      if (process.argv.includes("--shot-test-look")) {
+        app.exit(await checkLook(win, argValue("shot") ?? "look.png"));
         return;
       }
       if (process.argv.includes("--shot-test-debug")) {

@@ -10,7 +10,8 @@
   "weather": "clear",
   "hiking": 0,
   "rig": true,
-  "lamp": true
+  "lamp": true,
+  "blank": false
  },
  {
   "id": "lake_summit",
@@ -23,7 +24,8 @@
   "weather": "clear",
   "hiking": 50,
   "rig": true,
-  "lamp": true
+  "lamp": true,
+  "blank": false
  },
  {
   "id": "winter_lake",
@@ -36,7 +38,8 @@
   "weather": "clear",
   "hiking": 0,
   "rig": true,
-  "lamp": true
+  "lamp": true,
+  "blank": false
  },
  {
   "id": "fog_known",
@@ -49,7 +52,8 @@
   "weather": "fog",
   "hiking": 0,
   "rig": true,
-  "lamp": true
+  "lamp": true,
+  "blank": false
  },
  {
   "id": "lost_night",
@@ -62,6 +66,21 @@
   "weather": "clear",
   "hiking": 0,
   "rig": true,
-  "lamp": false
+  "lamp": false,
+  "blank": false
+ },
+ {
+  "id": "looking",
+  "name": "Look, Observe, Analyse",
+  "shows": "A cave found only by an Observe, the light that decides what is found, and the ice of a lake measured, from a blank map.",
+  "x": 79.52,
+  "y": 85.33,
+  "day": 196,
+  "hour": 12,
+  "weather": "clear",
+  "hiking": 0,
+  "rig": true,
+  "lamp": false,
+  "blank": true
  }
 ]

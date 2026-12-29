@@ -1,0 +1,84 @@
+[
+ {
+  "id": "summit",
+  "reach": 60,
+  "found_by": "sight"
+ },
+ {
+  "id": "col",
+  "reach": 60,
+  "found_by": "sight"
+ },
+ {
+  "id": "ridge",
+  "reach": 40,
+  "found_by": "sight"
+ },
+ {
+  "id": "fall",
+  "reach": 40,
+  "found_by": "sight"
+ },
+ {
+  "id": "rapid",
+  "reach": 30,
+  "found_by": "sight"
+ },
+ {
+  "id": "portage",
+  "reach": 30,
+  "found_by": "sight"
+ },
+ {
+  "id": "gorge",
+  "reach": 40,
+  "found_by": "sight"
+ },
+ {
+  "id": "canyon",
+  "reach": 40,
+  "found_by": "sight"
+ },
+ {
+  "id": "spring",
+  "reach": 40,
+  "found_by": "Observe",
+  "clarity": "Well"
+ },
+ {
+  "id": "cave",
+  "reach": 40,
+  "found_by": "Observe",
+  "clarity": "Rough"
+ },
+ {
+  "id": "geothermal",
+  "reach": 60,
+  "found_by": "Observe",
+  "clarity": "Well"
+ },
+ {
+  "id": "way",
+  "reach": 40,
+  "found_by": "Observe",
+  "clarity": "Rough"
+ },
+ {
+  "id": "crag",
+  "reach": 40,
+  "found_by": "Observe",
+  "clarity": "Rough"
+ },
+ {
+  "id": "lore",
+  "reach": 50,
+  "found_by": "Observe",
+  "clarity": "Well"
+ },
+ {
+  "id": "remains",
+  "reach": 50,
+  "found_by": "Observe",
+  "clarity": "Well"
+ }
+]

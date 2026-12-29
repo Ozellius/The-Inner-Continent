@@ -256,7 +256,7 @@ pub(crate) fn cell_of(cv: &Cover, x: f64, y: f64) -> Option<usize> {
 }
 
 /// Rise over run at a cell.
-fn slope(cv: &Cover, k: usize) -> f64 {
+pub(crate) fn slope(cv: &Cover, k: usize) -> f64 {
     let (n, i, j) = (cv.n, k % cv.n, k / cv.n);
     let d = |a: usize, b: usize, s: usize| {
         if s == 0 {
@@ -879,7 +879,7 @@ mod tests {
     #[test]
     fn the_day_of_the_start() {
         let mut v = Value::Null;
-        crate::land::tests::on_the_test_map("day", |l| v = l.day(&l.start).unwrap());
+        crate::land::tests::on_the_test_map("day", |l| v = l.day(&l.start, 0.0).unwrap());
         assert!(v["day_length"].as_f64().unwrap() > 15.0);
         assert_eq!(v["snow_cm"].as_f64(), Some(0.0));
         let rows = v["rows"].as_array().unwrap();

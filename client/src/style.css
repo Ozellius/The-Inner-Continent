@@ -1538,6 +1538,18 @@ button {
 .live-name {
   color: var(--dim);
 }
+select.live-name {
+  max-width: 12ch;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+select.live-name option {
+  color: var(--text);
+  background: var(--screen);
+}
 .live-value {
   text-align: right;
 }
@@ -2124,6 +2136,126 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+.seen-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 8px;
+  width: 100%;
+  padding: 2px 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+.seen-row:disabled {
+  cursor: default;
+}
+.seen-row time,
+.seen-row small {
+  color: var(--dim);
+}
+.seen-row small {
+  grid-column: 2;
+  font-size: 10px;
+}
+/* how clearly it was seen (design: vague, plain, clear) */
+.seen-row.look-far > span,
+.look-tip.look-far {
+  font-style: italic;
+}
+/* over the map: the menu of a right click, the text of a Look, the time of an Observe */
+.looks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.looks > .box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+}
+.looks > .box[hidden] {
+  display: none;
+}
+.look-menu {
+  display: grid;
+  min-width: 150px;
+}
+.look-where {
+  padding: 0 6px 2px;
+  color: var(--dim);
+  font-size: 10px;
+}
+.look-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 3px 6px;
+  color: var(--text);
+  background: var(--screen);
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.look-row small {
+  font-size: 10px;
+}
+.look-row:not([aria-disabled="true"]):hover,
+.look-row:focus-visible {
+  color: var(--screen);
+  background: var(--text);
+  outline: 0;
+}
+.look-row[aria-disabled="true"] {
+  color: var(--dim);
+  cursor: default;
+}
+.look-row[aria-disabled="true"]:focus-visible {
+  background: var(--screen);
+  outline: 1px solid var(--dim);
+}
+.looks > .look-tip {
+  width: max-content;
+  max-width: 34ch;
+  padding: 4px 8px;
+  color: var(--text);
+  background: var(--screen);
+  font-size: 13px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.looks > .look-doing {
+  display: grid;
+  gap: 2px;
+  width: 132px;
+  color: var(--text);
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+.look-doing .well {
+  height: 9px;
+}
+.look-doing i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--text);
+}
+.look-doing small {
+  color: var(--dim);
+  font-size: 10px;
 }
 .gui-fold {
   width: 24px;

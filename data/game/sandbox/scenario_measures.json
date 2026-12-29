@@ -157,5 +157,10 @@
   "name": "stopped by thin ice",
   "unit": "yes or no",
   "meaning": "The last walk."
+ },
+ {
+  "id": "places_found",
+  "name": "hidden places found",
+  "meaning": "Caves, springs and other hidden places the explorer has found so far."
  }
 ]

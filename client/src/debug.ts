@@ -10,6 +10,7 @@ export interface TextRow {
   text: string;
   kind: string;
   target: string;
+  skill?: string;
   clarity?: string;
 }
 /** From this share of a cell drawn as a cliff (of 255), the Legend counts it as one, and so does

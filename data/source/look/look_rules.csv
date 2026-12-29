@@ -1,0 +1,33 @@
+ID,Value,Meaning
+observe_seconds,5,"An Observe lasts this long, real seconds (decided)."
+analyse_seconds,20,"An Analyse lasts this long, real seconds (decided)."
+time_skill,0.5,What is left of both at Observation 100 (decided).
+analyse_reach,40,"Analyse only reaches so far from the feet, m (decided)."
+statements,3,An Observe says so many things at most (decided).
+sight_skill,1.5,How much farther the map detail and the symbols show at Observation 100 (decided).
+panorama_skill,40,Observation from which an Observe on a summit sees farther (decided).
+panorama_times,2,And how much farther (decided: twice).
+focus_near,150,"An Observe on a target finds what lies this near it, m."
+river_near,150,"An Observe speaks of a river up to this far, m."
+hint_far,1000,"It compares the crossings of the river up to this far each way, m."
+hint_better,0.25,"A crossing counts as easier from this difference in difficulty (0 easy, 1 at the limit)."
+easy_ford,0.35,A crossing up to this difficulty looks shallow.
+strong_current,1,"A current is called strong from this speed, m/s."
+flood_flow,3,"A river is swollen from this flow, against the mean of the year."
+low_flow,0.5,And low down to this one.
+morning,8,"The hour an Observe compares the water with (""this morning"")."
+risen,0.05,"Water risen by this much since is told, m."
+rising,0.01,"And water rising by this much an hour, m."
+frozen_lake,2,"A lake is frozen over from this thickness of ice, cm."
+snow_lies,10,"Snow this deep hides the plants and the ground, cm."
+bath_most,42,"A pool is safe for bathing up to this warmth, degrees C (decided)."
+boiling,85,"A pool is boiling from this warmth, degrees C (decided)."
+sparse,0.35,Trees that cover up to this share of the ground stand well apart.
+steep,0.45,Bare rock at least this steep is seen as a rock face (rise over run).
+warm,17,"Hot country: the mean of the year from this warmth, degrees C."
+cold,3,"High or cold country: the mean of the year up to this warmth, degrees C."
+own_trail,15,"One's own tracks show this near the line behind, m."
+kept,200,So many of the last observations are kept with the game.
+deep_cave,100,"A cave at least this deep goes deep, m."
+flowers_from,130,"Meadows flower from this day of the year."
+flowers_to,235,And until this one.

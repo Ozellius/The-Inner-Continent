@@ -18,6 +18,9 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+mod looking;
+pub use looking::{Act, Find, Statement};
+
 type At = [f64; 2];
 
 /// Points put between two of the way's own, so the line bends smoothly.
@@ -31,6 +34,7 @@ const TRAIL: f64 = 6.0;
 const THERE: f64 = 0.01;
 /// The feet are on the line within this, m.
 const ON_LINE: f64 = 5.0;
+const OBSERVATION: &str = "Observation";
 /// Most trips walked again at once.
 const MOST_AGAIN: usize = 100;
 
@@ -291,6 +295,10 @@ struct Fresh {
     /// Another square; what was seen of the world, when it is asked for.
     land: bool,
     atlas: bool,
+    /// The Observe or Analyse under way; what was said; what was found.
+    doing: bool,
+    seen: bool,
+    finds: bool,
 }
 
 /// A game as it is kept in a file. What an older file does not have is left as it was.
@@ -321,6 +329,13 @@ pub struct Kept {
     pub elsewhere: Paths,
     #[serde(default)]
     pub left: Vec<Line>,
+    /// The skills besides Hiking, by name; what was seen and found by looking.
+    #[serde(default)]
+    pub skills: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub seen: Vec<Statement>,
+    #[serde(default)]
+    pub finds: Vec<Find>,
 }
 
 pub struct Game {
@@ -364,6 +379,12 @@ pub struct Game {
     aimed: Option<Aimed>,
     said: Option<Said>,
     log: Vec<Entry>,
+    skills: BTreeMap<String, f64>,
+    /// The Observe or Analyse under way.
+    doing: Option<looking::Doing>,
+    /// What Look, Observe and Analyse said, the last at the end, and the hidden places found.
+    seen: Vec<Statement>,
+    finds: Vec<Find>,
     // what waits for `settle`
     replan: bool,
     stand: bool,
@@ -403,6 +424,10 @@ impl Game {
             aimed: None,
             said: None,
             log: Vec::new(),
+            skills: BTreeMap::new(),
+            doing: None,
+            seen: Vec::new(),
+            finds: Vec::new(),
             replan: false,
             stand: true,
             light: false,
@@ -467,6 +492,7 @@ impl Game {
     pub fn enter_at(&mut self, land: Arc<Land>, s: State) -> Result<(), String> {
         land.check(&s)?;
         self.halt()?;
+        self.give_up();
         self.points.clear();
         self.trip = None;
         self.set_way(None);
@@ -553,6 +579,10 @@ impl Game {
     pub fn walking(&self) -> bool {
         self.walk.is_some()
     }
+    /// The clock runs: the explorer walks, observes or analyses.
+    pub fn busy(&self) -> bool {
+        self.walk.is_some() || self.doing.is_some()
+    }
     /// The last walk.
     pub fn walked(&self) -> &Walked {
         &self.walked
@@ -619,6 +649,7 @@ impl Game {
         }
         if moved {
             self.halt()?;
+            self.give_up();
             self.origin = None;
             self.set_aimed(None);
             self.trail.push(None);
@@ -650,6 +681,7 @@ impl Game {
     /// Nothing drawn, walked or worn before now (a scenario opened).
     pub fn clear(&mut self) -> Result<(), String> {
         self.halt()?;
+        self.give_up();
         self.points.clear();
         self.trail.clear();
         (self.origin, self.trip) = (None, None);
@@ -678,6 +710,9 @@ impl Game {
             self.atlas.forget();
             self.stand = true;
         }
+        self.finds.clear();
+        self.seen.clear();
+        (self.fresh.finds, self.fresh.seen) = (true, true);
         self.replan();
     }
 
@@ -699,6 +734,8 @@ impl Game {
     pub fn back(&mut self) -> Result<bool, String> {
         if self.walk.is_some() {
             self.halt()?;
+        } else if self.doing.is_some() {
+            self.give_up();
         } else if self.points.pop().is_some() {
             self.set_way(None);
             if self.points.is_empty() {
@@ -727,6 +764,7 @@ impl Game {
             return Ok(());
         }
         self.say(None);
+        self.give_up();
         let at = self.feet();
         let old = self.time() - self.land.walk.get("trail_hours");
         self.walk = Some(Walk {
@@ -820,6 +858,9 @@ impl Game {
             world: self.know.as_ref().map(|_| self.atlas.keep()),
             elsewhere: self.elsewhere.clone(),
             left: self.left.clone(),
+            skills: self.skills.clone(),
+            seen: self.seen.clone(),
+            finds: self.finds.clone(),
         })
     }
 
@@ -830,6 +871,7 @@ impl Game {
         land.check(&k.state)?;
         let same = land.hash(&k.state)? == k.hash;
         self.halt()?;
+        self.give_up();
         if let Some(w) = &k.world {
             self.atlas.recall(w)?;
             if !Arc::ptr_eq(&land, &self.land) {
@@ -853,6 +895,8 @@ impl Game {
             self.equip(skill, gear.0, gear.1);
             (self.trail, self.log) = (k.trail, k.log);
             self.fresh.trail = true;
+            (self.skills, self.seen, self.finds) = (k.skills, k.seen, k.finds);
+            (self.fresh.finds, self.fresh.seen, self.light) = (true, true, true);
         }
         Ok(same)
     }
@@ -936,10 +980,16 @@ impl Game {
     fn look(&mut self) -> Result<(), String> {
         let stand = std::mem::take(&mut self.stand);
         self.light = false;
+        if self.know.is_none() {
+            return Ok(());
+        }
+        let ranges = self
+            .land
+            .light_now(&self.at, self.skill_of(OBSERVATION))?
+            .ranges;
         let Some(know) = &mut self.know else {
             return Ok(());
         };
-        let ranges = self.land.light_now(&self.at)?.ranges;
         if stand {
             let clear = self.land.look(&self.at, self.land.sky.sights[0].ranges[0]);
             let (x, y) = (self.at.x - self.at.x0, self.at.y - self.at.y0);
@@ -975,8 +1025,14 @@ impl Game {
 
     /// Lets hours of the game pass on the walk.
     pub fn advance(&mut self, mut hours: f64) -> Result<(), String> {
-        while hours > 0.0 && self.walk.is_some() && !self.held() {
-            hours -= self.stride(hours)?;
+        while hours > 0.0 {
+            if self.doing.is_some() {
+                hours -= self.work(hours)?;
+            } else if self.walk.is_some() && !self.held() {
+                hours -= self.stride(hours)?;
+            } else {
+                break;
+            }
         }
         Ok(())
     }
@@ -1267,7 +1323,7 @@ impl Game {
             put("metres", json!(self.walk.as_ref().map(Walk::metres)));
         }
         if f.day {
-            put("day", self.land.day(&self.at)?);
+            put("day", self.land.day(&self.at, self.skill_of(OBSERVATION))?);
         }
         if f.route {
             put("points", told(&self.points)?);
@@ -1306,11 +1362,21 @@ impl Game {
             put(
                 "gear",
                 json!({
-                    "skill": self.skill, "rig": self.rig, "lamp": self.lamp,
+                    "skill": self.skill, "skills": self.skills, "rig": self.rig, "lamp": self.lamp,
                     "straight": self.straight, "own_map": self.own_map,
                     "walking": self.walk.is_some(), "again": self.last_trip().is_some(),
                 }),
             );
+        }
+        if f.doing {
+            put("doing", json!(self.doing));
+        }
+        if f.seen {
+            let from = self.seen.len().saturating_sub(looking::SHOWN);
+            put("seen", told(&self.seen[from..])?);
+        }
+        if f.finds {
+            put("finds", told(&self.finds)?);
         }
         if f.state {
             self.wanted = wants;

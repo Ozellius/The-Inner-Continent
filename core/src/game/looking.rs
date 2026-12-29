@@ -1,0 +1,567 @@
+//! Look, Observe and Analyse in the game (design, OA1 to OA5, OB2, LO4): who looks, from where,
+//! how clearly and for how long. Look is free and says what the explorer already sees or knows of
+//! one spot. Observe and Analyse are done standing still and take their time: Observe finds what
+//! is hidden in sight, Analyse measures what is near (user, 29 Dec, TRANSMISSION 583 and 587).
+
+use super::{At, Game, OBSERVATION};
+use crate::know::level;
+use crate::land::farther;
+use crate::look::{Facts, Place, Told, metres, side, to_line};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// Statements shown in the window at most.
+pub(super) const SHOWN: usize = 30;
+/// Analyse gives exact results.
+const EXACT: u8 = 3;
+/// What was already said this near on the same day is not new, m.
+const SAME: f64 = 300.0;
+/// The last points of the line behind are the steps just taken, not a trail.
+const RECENT: usize = 6;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Act {
+    Look,
+    Observe,
+    Analyse,
+}
+
+impl Act {
+    fn kind(self) -> &'static str {
+        match self {
+            Act::Look => "Look",
+            Act::Observe => "Observe",
+            Act::Analyse => "Analyse",
+        }
+    }
+}
+
+/// An Observe or an Analyse under way.
+#[derive(Clone, Debug, Serialize)]
+pub(super) struct Doing {
+    act: Act,
+    /// What it is about; none: all in sight.
+    at: Option<At>,
+    /// Hours of the game's clock it has taken, and takes.
+    done: f64,
+    hours: f64,
+}
+
+/// Something Look, Observe or Analyse said, with the line's ID.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Statement {
+    pub act: Act,
+    pub id: String,
+    pub text: String,
+    pub day: f64,
+    pub hour: f64,
+    /// What it is about, and where it lay from the explorer: metres and side; none: the whole.
+    #[serde(default)]
+    pub at: Option<At>,
+    #[serde(default)]
+    pub m: f64,
+    #[serde(default)]
+    pub side: String,
+    /// How clearly it showed, 1 to 3.
+    pub clarity: u8,
+}
+
+/// A hidden place the explorer has found: it stays on the map.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Find {
+    pub key: String,
+    pub kind: String,
+    pub x: f64,
+    pub y: f64,
+    pub day: f64,
+}
+
+impl Game {
+    pub(super) fn skill_of(&self, name: &str) -> f64 {
+        match name {
+            "Hiking" => self.skill,
+            n => self.skills.get(n).copied().unwrap_or(0.0),
+        }
+    }
+
+    /// Sets a skill besides Hiking (sandbox).
+    pub fn learn(&mut self, name: &str, level: f64) {
+        self.skills.insert(name.into(), level.clamp(0.0, 100.0));
+        self.fresh.gear = true;
+        if name == OBSERVATION {
+            (self.light, self.fresh.day) = (true, true);
+        }
+    }
+
+    /// How clearly a cell shows now, and at its best so far (all, where nobody looks).
+    fn clarity(&self, k: usize) -> (u8, u8) {
+        (self.know.as_ref()).map_or((3, 3), |w| (level(w.now[k]), level(w.best[k])))
+    }
+
+    /// All that was said and is kept, the last at the end.
+    pub fn statements(&self) -> &[Statement] {
+        &self.seen
+    }
+
+    /// Hidden places found so far.
+    pub fn found_places(&self) -> usize {
+        self.finds.len()
+    }
+
+    fn found(&self, p: &Place) -> bool {
+        p.key.is_empty() || self.finds.iter().any(|f| f.key == p.key)
+    }
+
+    /// What is true at a point, as far as the explorer can tell.
+    fn facts(&self, p: At, now: bool) -> Result<Facts, String> {
+        let mut f = self.land.facts(&self.at, p, now, &|q| self.found(q))?;
+        let near = self.land.library.rule("own_trail");
+        let line =
+            |l: &&crate::paths::Line| (l.points.windows(2)).any(|w| to_line(p, w[0], w[1]) <= near);
+        if let Some(best) = self.lines.iter().filter(line).map(|l| l.level).max() {
+            f.add(if best > 1 { "path:worn" } else { "path:faint" });
+        }
+        let old = self.trail.len().saturating_sub(RECENT);
+        let own = |q: &[f64; 3]| metres([q[0], q[1]], p) <= near;
+        if now && self.trail[..old].iter().flatten().any(own) {
+            f.add("own trail");
+        }
+        Ok(f)
+    }
+
+    fn lines_for(&self, act: Act, f: &Facts, clarity: u8, of_place: bool) -> Vec<Told> {
+        let skill = |name: &str| self.skill_of(name);
+        (self.land.library).told(act.kind(), f, clarity, of_place, &skill)
+    }
+
+    fn statement(&self, act: Act, t: Told, at: Option<At>, clarity: u8) -> Statement {
+        let feet = self.feet();
+        Statement {
+            act,
+            id: t.id,
+            text: t.text,
+            day: self.at.day,
+            hour: self.at.hour,
+            at,
+            m: at.map_or(0.0, |p| metres(feet, p).round()),
+            side: at.map_or(String::new(), |p| side(feet, p).into()),
+            clarity,
+        }
+    }
+
+    fn told_now(&mut self, all: Vec<Statement>) {
+        self.seen.extend(all);
+        let keep = self.land.library.rule("kept") as usize;
+        let more = self.seen.len().saturating_sub(keep);
+        self.seen.drain(..more);
+        self.fresh.seen = true;
+    }
+
+    /// What the menu of a point offers: how far it is, how clearly it shows now and is known,
+    /// and what keeps Analyse from it: too far, or nothing to measure there.
+    pub fn aim(&self, p: At) -> Result<Value, String> {
+        let k = self.land.cell(p[0], p[1])?;
+        let (now, best) = self.clarity(k);
+        let m = metres(self.feet(), p);
+        let reach = self.land.library.rule("analyse_reach");
+        let nothing = || -> Result<bool, String> {
+            Ok(self
+                .lines_for(Act::Analyse, &self.facts(p, true)?, EXACT, false)
+                .is_empty())
+        };
+        let no = if m > reach {
+            Some("far")
+        } else if nothing()? {
+            Some("nothing")
+        } else {
+            None
+        };
+        Ok(json!({"m": m.round(), "now": now, "best": best, "analyse": no, "reach": reach}))
+    }
+
+    /// Look: one line on a spot, at once.
+    pub fn look_at(&mut self, p: At) -> Result<Value, String> {
+        self.settle(true)?;
+        let k = self.land.cell(p[0], p[1])?;
+        let (now, best) = self.clarity(k);
+        if best == 0 {
+            return Ok(Value::Null);
+        }
+        let f = self.facts(p, now > 0)?;
+        let line = self
+            .lines_for(Act::Look, &f, best, false)
+            .into_iter()
+            .next();
+        let plain = || self.land.plain(k, f.is.contains("snow"));
+        let Some(t) = line.or_else(|| plain().filter(|_| best > 1)) else {
+            return Ok(Value::Null);
+        };
+        let s = self.statement(Act::Look, t, Some(p), best);
+        let v = super::told(&s)?;
+        // (looked at again: said again, not written twice)
+        let same = |o: &Statement| {
+            o.act == Act::Look && o.id == s.id && o.at.is_some_and(|q| metres(q, p) < SAME)
+        };
+        if self.seen.last().is_some_and(same) {
+            self.seen.pop();
+        }
+        self.told_now(vec![s]);
+        Ok(v)
+    }
+
+    /// Starts an Observe (of all in sight, or of a point) or an Analyse: the walk stops.
+    pub fn start(&mut self, act: Act, at: Option<At>) -> Result<(), String> {
+        self.settle(true)?;
+        let lib = &self.land.library;
+        let seconds = match act {
+            Act::Look => return Err("Look takes no time".into()),
+            Act::Observe => lib.rule("observe_seconds"),
+            Act::Analyse => lib.rule("analyse_seconds"),
+        };
+        if act == Act::Analyse {
+            let no = self.aim(at.ok_or("nothing to analyse")?)?["analyse"].clone();
+            if let Some(why) = no.as_str() {
+                return Err(format!("cannot analyse: {why}"));
+            }
+        } else if let Some(p) = at {
+            let k = self.land.cell(p[0], p[1])?;
+            if self.clarity(k).0 == 0 {
+                return Err("out of sight".into());
+            }
+        }
+        let less = (1.0 - lib.rule("time_skill")) * self.skill_of(OBSERVATION) / 100.0;
+        let hours = seconds * (1.0 - less) / 3600.0 * self.pace();
+        self.halt()?;
+        self.doing = Some(Doing {
+            act,
+            at,
+            done: 0.0,
+            hours,
+        });
+        self.fresh.doing = true;
+        Ok(())
+    }
+
+    /// Leaves an Observe or an Analyse without its result.
+    pub(super) fn give_up(&mut self) {
+        self.fresh.doing |= self.doing.take().is_some();
+    }
+
+    /// Goes on with it for `most` hours, or to its end; the hours it took.
+    pub(super) fn work(&mut self, most: f64) -> Result<f64, String> {
+        let Some(d) = &mut self.doing else {
+            return Ok(most);
+        };
+        let took = most.min(d.hours - d.done);
+        d.done += took;
+        let over = took < most || d.done >= d.hours;
+        (self.fresh.doing, self.fresh.state, self.light) = (true, true, true);
+        self.pass(took);
+        if over && let Some(d) = self.doing.take() {
+            self.settle(true)?;
+            let all = match (d.act, d.at) {
+                (Act::Analyse, Some(p)) => self.analysed(p)?,
+                (_, at) => self.observed(at)?,
+            };
+            self.told_now(all);
+        }
+        Ok(took)
+    }
+
+    fn analysed(&self, p: At) -> Result<Vec<Statement>, String> {
+        let f = self.facts(p, true)?;
+        let most = self.land.library.rule("statements") as usize;
+        let all = self.lines_for(Act::Analyse, &f, EXACT, false).into_iter();
+        Ok(all
+            .take(most)
+            .map(|t| self.statement(Act::Analyse, t, Some(p), EXACT))
+            .collect())
+    }
+
+    /// The details show farther for this once, from a summit (OB3, Panorama).
+    fn panorama(&mut self) -> Result<(), String> {
+        let light = self.land.light_now(&self.at, self.skill_of(OBSERVATION))?;
+        let r = farther(light.ranges, self.land.library.rule("panorama_times"));
+        if let Some(k) = &mut self.know {
+            k.look(r);
+            self.atlas.look(r);
+            self.looked = r;
+            (self.light, self.fresh.know) = (true, true);
+        }
+        Ok(())
+    }
+
+    /// The hidden places that an Observe of all in sight, or of a point, finds from here: what is
+    /// said of each and what is kept, the nearest first.
+    fn finds(&self, at: Option<At>) -> Result<Vec<(Statement, Find)>, String> {
+        let (feet, lib) = (self.feet(), &self.land.library);
+        let mut found = Vec::new();
+        for q in self.land.places.iter().filter(|q| !self.found(q)) {
+            let need = lib.kinds[&q.kind].hidden;
+            let (Some(need), Ok(k)) = (need, self.land.cell(q.at[0], q.at[1])) else {
+                continue;
+            };
+            // (looked for on one spot: one level clearer, and nothing elsewhere)
+            let near = at.map(|p| metres(p, q.at) <= lib.rule("focus_near"));
+            let now = self.clarity(k).0;
+            let read = (now + u8::from(near == Some(true))).min(3);
+            if now == 0 || read < need || near == Some(false) {
+                continue;
+            }
+            let mut f = (self.land).facts(&self.at, q.at, true, &|o| std::ptr::eq(o, q))?;
+            f.slots.insert("DIR", side(feet, q.at).into());
+            let line = [Act::Observe, Act::Look]
+                .into_iter()
+                .find_map(|act| self.lines_for(act, &f, read, true).into_iter().next());
+            // (only what can be told is found)
+            if let Some(t) = line {
+                let find = Find {
+                    key: q.key.clone(),
+                    kind: q.kind.clone(),
+                    x: q.at[0],
+                    y: q.at[1],
+                    day: self.at.day,
+                };
+                found.push((self.statement(Act::Observe, t, Some(q.at), read), find));
+            }
+        }
+        found.sort_by(|a, b| a.0.m.total_cmp(&b.0.m));
+        Ok(found)
+    }
+
+    /// What an Observe tells: the light that hides all, what it finds, then the state of the
+    /// water and the view, which are not said twice a day.
+    fn observed(&mut self, at: Option<At>) -> Result<Vec<Statement>, String> {
+        let feet = self.feet();
+        let top = at.is_none() && self.land.on_summit(feet);
+        if top && self.skill_of(OBSERVATION) >= self.land.library.rule("panorama_skill") {
+            self.panorama()?;
+        }
+        let light = self.land.light_now(&self.at, self.skill_of(OBSERVATION))?;
+        let none = self.lines_for(Act::Observe, &Facts::default(), EXACT, false);
+        let none = none.into_iter().next().ok_or("no line for nothing new")?;
+        let of = |f: &Facts, on: Option<At>| -> Vec<Statement> {
+            (self.lines_for(Act::Observe, f, EXACT, false).into_iter())
+                .filter(|t| t.id != none.id)
+                .map(|t| self.statement(Act::Observe, t, on, EXACT))
+                .collect()
+        };
+        let sees = |k: usize| self.clarity(k).0 >= 2;
+        let mut state = Vec::new();
+        // (what is already found there is read again)
+        if let Some(p) = at {
+            state.extend(of(&self.facts(p, true)?, Some(p)));
+        }
+        if let Some(k) = self.land.river_by(at.unwrap_or(feet), &sees) {
+            let mut river = Facts::default();
+            self.land.river_told(&mut river, &self.at, k)?;
+            state.extend(of(&river, Some(self.land.middle(k))));
+        }
+        if top {
+            let mut view = Facts::default();
+            view.add("on a summit");
+            if self.land.lake_below(feet, &sees) {
+                view.add("lake in sight");
+            }
+            state.extend(of(&view, None));
+        }
+        state.retain(|s| !self.said_today(s));
+        let mut veil = Facts::default();
+        (self.land).blind(&mut veil, &self.at, light.light, self.lamp)?;
+        let mut news = of(&veil, None);
+        let (told, finds): (Vec<_>, Vec<_>) = self.finds(at)?.into_iter().unzip();
+        news.extend(told);
+        news.extend(state);
+        news.truncate(self.land.library.rule("statements") as usize);
+        if news.is_empty() {
+            news.push(self.statement(Act::Observe, none, at, EXACT));
+        }
+        self.fresh.finds |= !finds.is_empty();
+        self.finds.extend(finds);
+        Ok(news)
+    }
+
+    fn said_today(&self, s: &Statement) -> bool {
+        let here = |a: &Statement| match (a.at, s.at) {
+            (Some(a), Some(b)) => metres(a, b) <= SAME,
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        (self.seen.iter()).any(|o| o.act == s.act && o.id == s.id && o.day == s.day && here(o))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ford::is_stream;
+    use crate::land::Land;
+    use crate::land::tests::on_the_test_map;
+    use crate::testmap::State;
+    use crate::worldgen::tile::{LAKE, POND};
+    use std::sync::Arc;
+
+    /// A game with the explorer at a point, on a day at an hour.
+    fn at(land: &Arc<Land>, p: At, day: f64, hour: f64) -> Game {
+        let mut g = Game::new(land.clone(), true);
+        g.set(State {
+            x: p[0],
+            y: p[1],
+            day,
+            hour,
+            ..land.start.clone()
+        })
+        .unwrap();
+        g.settle(true).unwrap();
+        g
+    }
+
+    /// Does it to its end; what was said.
+    fn done(g: &mut Game, act: Act, on: Option<At>) -> Vec<Statement> {
+        let from = g.seen.len();
+        g.start(act, on).unwrap();
+        g.advance(1.0).unwrap();
+        assert!(!g.busy());
+        g.seen[from..].to_vec()
+    }
+
+    /// Dry ground beside a cell that holds, with the cell.
+    fn beside(land: &Land, is: impl Fn(usize) -> bool) -> (At, At) {
+        let n = land.cv.n;
+        let dry = |k: usize| land.cv.w[k] == 0 && f64::from(land.cliffs[k]) < 100.0;
+        let k = (2 * n..n * (n - 2)).find(|&k| is(k) && dry(k + 1)).unwrap();
+        (land.middle(k + 1), land.middle(k))
+    }
+
+    #[test]
+    fn look_says_what_is_there_and_takes_no_time() {
+        on_the_test_map("look", |land| {
+            let mut g = at(&land, [land.start.x, land.start.y], 196.0, 12.0);
+            let clock = g.time();
+            let own = g.feet();
+            let v = g.look_at(own).unwrap();
+            assert!(v["text"].as_str().unwrap().len() > 5 && v["clarity"] == 3);
+            // looked at again: written once
+            g.look_at(own).unwrap();
+            assert!(g.seen.len() == 1 && g.time() == clock && !g.busy());
+            // what was never seen stays silent
+            g.forget();
+            assert!(g.look_at([72.1, 76.1]).unwrap().is_null());
+            assert!(g.look_at([0.0, 0.0]).is_err());
+        });
+    }
+
+    /// Only what the eye can back: a hidden place is not told by Look before it is found.
+    #[test]
+    fn an_observe_finds_a_cave_once() {
+        on_the_test_map("observe", |land| {
+            let cave = land.places.iter().find(|p| p.kind == "cave").unwrap();
+            let mut g = at(&land, cave.at, 196.0, 12.0);
+            let before = g.look_at(cave.at).unwrap()["text"].clone();
+            let said = done(&mut g, Act::Observe, None);
+            assert!((1..=3).contains(&said.len()));
+            assert!(g.finds.iter().any(|f| f.key == cave.key));
+            let after = g.look_at(cave.at).unwrap()["text"].clone();
+            assert!(before != after && said.iter().any(|s| after == s.text.as_str()));
+            // nothing twice
+            let finds = g.finds.len();
+            let again = done(&mut g, Act::Observe, None);
+            assert_eq!(g.finds.len(), finds);
+            assert_eq!(again.len(), 1, "{again:?}");
+            assert_eq!(again[0].id, "LK-0086");
+            // kept with the game
+            let text = serde_json::to_string(&g.keep().unwrap()).unwrap();
+            let mut c = Game::new(land.clone(), true);
+            c.open(serde_json::from_str(&text).unwrap(), None).unwrap();
+            assert!(c.finds == g.finds && c.seen == g.seen);
+        });
+    }
+
+    /// Both take their time, stop the walk, and moving or Esc leaves them without a result.
+    #[test]
+    fn standing_still_to_observe() {
+        on_the_test_map("still", |land| {
+            let mut g = at(&land, [land.start.x, land.start.y], 196.0, 12.0);
+            g.add([77.33, 84.6]).unwrap();
+            g.go().unwrap();
+            g.advance(0.002).unwrap();
+            assert!(g.walking());
+            g.start(Act::Observe, None).unwrap();
+            assert!(!g.walking() && g.busy());
+            let (from, spot) = (g.time(), g.feet());
+            g.advance(0.001).unwrap();
+            assert!(g.busy() && g.seen.is_empty());
+            assert!(g.back().unwrap() && !g.busy() && g.seen.is_empty());
+            g.start(Act::Observe, None).unwrap();
+            g.settle(true).unwrap();
+            g.go().unwrap();
+            assert!(g.walking() && g.doing.is_none() && g.seen.is_empty());
+            g.back().unwrap();
+            // 5 real seconds at the game's pace, half of it for the best eye
+            let took = |g: &mut Game| {
+                let t = g.time();
+                done(g, Act::Observe, None);
+                (g.time() - t) * 3600.0 / g.pace()
+            };
+            assert!((took(&mut g) - 5.0).abs() < 1e-3);
+            g.learn(OBSERVATION, 100.0);
+            assert!((took(&mut g) - 2.5).abs() < 1e-3);
+            assert!(g.time() > from && metres(g.feet(), spot) < 100.0);
+        });
+    }
+
+    /// Analyse gives the real numbers, only near, only where there is something to measure.
+    #[test]
+    fn an_analyse_measures_the_ice_and_the_river() {
+        on_the_test_map("analyse", |land| {
+            let ice = |day: f64, k: usize| f64::from(land.white(k, day).unwrap().1);
+            let (shore, lake) = beside(&land, |k| matches!(land.cv.w[k], LAKE | POND));
+            let k = land.cell(lake[0], lake[1]).unwrap();
+            let thick = ice(40.0, k);
+            assert!(thick > 10.0, "{thick}");
+            let mut g = at(&land, shore, 40.0, 12.0);
+            let said = done(&mut g, Act::Analyse, Some(lake));
+            assert_eq!(said[0].id, "LK-0094");
+            assert_eq!(
+                said[0].text,
+                format!("Ice about {thick:.0} cm thick. It holds a person.")
+            );
+            // in summer there is no ice to measure
+            let g = at(&land, shore, 196.0, 12.0);
+            assert_eq!(g.aim(lake).unwrap()["analyse"], "nothing");
+            assert_eq!(g.aim([lake[0] + 0.2, lake[1]]).unwrap()["analyse"], "far");
+
+            let (bank, river) = beside(&land, |k| {
+                is_stream(land.cv.w[k]) && land.reaches[k].is_some_and(|r| !r.seasonal)
+            });
+            let mut g = at(&land, bank, 196.0, 12.0);
+            let said = done(&mut g, Act::Analyse, Some(river));
+            let water = land.facts(&g.at, river, true, &|_| false).unwrap();
+            let deep = water.is.contains("too deep") && water.is.contains("strong current");
+            let want = if deep {
+                "Depth over a metre".into()
+            } else {
+                format!("Depth about {} cm at the centre.", water.slots["cm"])
+            };
+            assert!(said[0].text.starts_with(&want), "{said:?}");
+            let strong = said[0].text.contains("strong");
+            assert_eq!(strong, water.is.contains("strong current"));
+        });
+    }
+
+    /// The fog hides the rest, and says so each time.
+    #[test]
+    fn an_observe_in_the_fog() {
+        on_the_test_map("fog", |land| {
+            let mut g = at(&land, [land.start.x, land.start.y], 196.0, 12.0);
+            let s = State {
+                weather: "fog".into(),
+                ..g.at.clone()
+            };
+            g.set(s).unwrap();
+            for _ in 0..2 {
+                assert_eq!(done(&mut g, Act::Observe, None)[0].id, "LK-0286");
+            }
+        });
+    }
+}

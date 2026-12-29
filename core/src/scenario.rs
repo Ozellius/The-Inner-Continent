@@ -1,12 +1,13 @@
 //! The scenarios of the sandbox (part 4 of TRANSMISSION 511, 565): ready-made situations on the
 //! fixed test map, each a start and a list of steps, and their replay. A step sets the date, the
-//! hour, the weather, the place or the Hiking skill, walks to a point, or checks a measure against what is expected. A replay
-//! stops at the first wrong result. The sandbox shows it, `worldgen testmap scenarios` runs them
-//! all without a window (CI). Data: `data/source/sandbox/`.
+//! hour, the weather, the place or the Hiking skill, walks to a point, looks, observes or analyses,
+//! or checks a measure against what is expected. A replay stops at the first wrong result. The
+//! sandbox shows it, `worldgen testmap scenarios` runs them all without a window (CI). Data:
+//! `data/source/sandbox/`.
 //!
 //! The game that walks here is the one that runs in the window (`game.rs`).
 
-use crate::game::Game;
+use crate::game::{Act, Game};
 use crate::land::{Land, STEPS};
 use crate::testmap::{self, State};
 use crate::walk::{Stop, table};
@@ -25,6 +26,10 @@ enum Do {
     /// Puts the explorer elsewhere; their line up to there no longer counts.
     Place([f64; 2]),
     Hiking(f64),
+    Look([f64; 2]),
+    /// All in sight.
+    Observe,
+    Analyse([f64; 2]),
     Check {
         measure: String,
         least: Option<f64>,
@@ -52,6 +57,8 @@ pub struct Scenario {
     skill: f64,
     rig: bool,
     lamp: bool,
+    /// The explorer knows only what they have seen; else the whole map.
+    blank: bool,
     steps: Vec<Step>,
 }
 
@@ -99,6 +106,9 @@ fn step(v: &Value) -> Result<Step, String> {
         "walk" => Do::Walk([number(v, "x")?, number(v, "y")?]),
         "place" => Do::Place([number(v, "x")?, number(v, "y")?]),
         "hiking" => Do::Hiking(number(v, "value")?),
+        "look" => Do::Look([number(v, "x")?, number(v, "y")?]),
+        "observe" => Do::Observe,
+        "analyse" => Do::Analyse([number(v, "x")?, number(v, "y")?]),
         "check" => {
             let (least, most) = (v["least"].as_f64(), v["most"].as_f64());
             if least.is_none() && most.is_none() {
@@ -139,6 +149,7 @@ pub fn load(root: &Path) -> Result<Vec<Scenario>, String> {
                 skill: number(v, "hiking")?,
                 rig: v["rig"] == true,
                 lamp: v["lamp"] == true,
+                blank: v["blank"] == true,
                 steps,
                 id,
             })
@@ -156,7 +167,7 @@ fn measures(root: &Path) -> Result<HashMap<String, (String, String)>, String> {
         .collect()
 }
 
-/// A scenario being replayed: the game itself, on the whole map.
+/// A scenario being replayed: the game itself.
 struct Play {
     land: Arc<Land>,
     game: Game,
@@ -192,6 +203,18 @@ impl Play {
         Ok(())
     }
 
+    /// An Observe or an Analyse, to its end; what it said, with the IDs of the lines.
+    fn work(&mut self, act: Act, at: Option<[f64; 2]>) -> Result<String, String> {
+        let from = self.game.statements().len();
+        self.game.start(act, at)?;
+        self.game.advance(1.0)?;
+        let said = self.game.statements().iter().skip(from);
+        Ok(said
+            .map(|s| format!("{} ({})", s.text, s.id))
+            .collect::<Vec<_>>()
+            .join(" "))
+    }
+
     /// The area in view at this hour, map detail, km².
     fn in_view(&self, far: f64) -> Result<f64, String> {
         let (l, st) = (&self.land, self.game.state());
@@ -219,9 +242,10 @@ impl Play {
             "stopped_ice" => return is(w.stop == Some(Stop::Ice)),
             "hour" => return Ok(at.hour),
             "day" => return Ok(at.day),
+            "places_found" => return Ok(self.game.found_places() as f64),
             _ => {}
         }
-        let d = self.land.day(at)?;
+        let d = self.land.day(at, 0.0)?;
         let row = &d["rows"][(at.hour / 24.0 * STEPS as f64).round() as usize];
         let v = match id {
             "sun_height" => &row[0],
@@ -275,7 +299,7 @@ fn said(v: f64, unit: &str) -> String {
 fn replay(land: &Arc<Land>, s: &Scenario, names: &HashMap<String, (String, String)>) -> Replay {
     let mut p = Play {
         land: land.clone(),
-        game: Game::new(land.clone(), false),
+        game: Game::new(land.clone(), s.blank),
     };
     let start = State {
         x: s.x,
@@ -307,6 +331,13 @@ fn replay(land: &Arc<Land>, s: &Scenario, names: &HashMap<String, (String, Strin
                     p.game.clear()?;
                 }
                 Do::Hiking(v) => p.game.equip(*v, s.rig, s.lamp),
+                Do::Look(at) => {
+                    let v = p.game.look_at(*at)?;
+                    let id = v["id"].as_str().ok_or("nothing to say of it")?;
+                    found = Some(format!("{} ({id})", v["text"].as_str().unwrap_or("")));
+                }
+                Do::Observe => found = Some(p.work(Act::Observe, None)?),
+                Do::Analyse(at) => found = Some(p.work(Act::Analyse, Some(*at))?),
                 Do::Walk(to) => {
                     p.walk(*to)?;
                     let w = p.game.walked();
@@ -471,6 +502,7 @@ mod tests {
             skill: 0.0,
             rig: true,
             lamp: true,
+            blank: false,
             steps: (acts.into_iter())
                 .map(|act| Step {
                     id: "test-01".into(),

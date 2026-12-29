@@ -116,3 +116,17 @@ lost_night-15,lost_night,hiking,,,100,,,,,Hiking 100
 lost_night-16,lost_night,walk,77.03,83.83,,,,,,The same walk
 lost_night-17,lost_night,check,,,,,noticed,1,1,Noticed sooner
 lost_night-18,lost_night,check,,,,,off,70,130,A twentieth of the way off
+looking-01,looking,check,,,,,places_found,,0,"Noon, 20 m from a cave nobody has found yet"
+looking-02,looking,look,79.76,85.21,,,,,,A Look at the rock on the slope
+looking-03,looking,check,,,,,places_found,,0,A Look finds nothing hidden
+looking-04,looking,observe,,,,,,,,An Observe of all in sight
+looking-05,looking,check,,,,,places_found,1,1,The cave is found
+looking-06,looking,observe,,,,,,,,A second one
+looking-07,looking,check,,,,,places_found,1,1,Nothing more to find from here
+looking-08,looking,day,,,40,,,,,9 February
+looking-09,looking,place,81.39,77.41,,,,,,On the ice of a lake
+looking-10,looking,check,,,,,lake_ice,30,100,Thick ice
+looking-11,looking,analyse,81.39,77.41,,,,,,Its thickness is measured
+looking-12,looking,weather,,,,fog,,,,Fog
+looking-13,looking,observe,,,,,,,,An Observe in the fog
+looking-14,looking,check,,,,,places_found,1,1,It finds nothing

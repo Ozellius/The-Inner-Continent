@@ -237,10 +237,27 @@
       "columns": ["ID", "Name", "Drift", "Gentle only", "Grounds", "Plants"],
       "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}, {"column": "Plants", "to": ["vegetation_types"], "split": ";\\s*"}]
     },
+    "look_rules": {
+      "source": "data/source/look/look_rules.csv", "out": "look/look_rules.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Value", "Meaning"]
+    },
+    "look_places": {
+      "source": "data/source/look/look_places.csv", "out": "look/look_places.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Reach (m)", "Found by", "Clarity"],
+      "refs": [{"column": "Found by", "vocab": "found_by"}, {"column": "Clarity", "vocab": "clarities"}]
+    },
+    "look_links": {
+      "source": "data/source/look/look_links.csv", "out": "look/look_links.json",
+      "id": "ID", "id_pattern": "^LL-\\d{3}$",
+      "columns": ["ID", "Kind", "Target", "Needs", "Rank", "Clarity", "Sentences"],
+      "refs": [{"column": "Kind", "vocab": "look_kinds"}, {"column": "Clarity", "vocab": "clarities", "split": ";\\s*"}]
+    },
     "scenarios": {
       "source": "data/source/sandbox/scenarios.csv", "out": "sandbox/scenarios.json",
       "id": "ID", "id_pattern": "^[a-z_]+$",
-      "columns": ["ID", "Name", "Shows", "X", "Y", "Day", "Hour", "Weather", "Hiking", "Rig", "Lamp"],
+      "columns": ["ID", "Name", "Shows", "X", "Y", "Day", "Hour", "Weather", "Hiking", "Rig", "Lamp", "Blank"],
       "refs": [{"column": "Weather", "to": ["weather"]}]
     },
     "scenario_steps": {

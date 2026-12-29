@@ -93,7 +93,7 @@ interface Route {
   stop: string | null;
 }
 
-export function walker(rules: Record<string, number>, names: string[], host: WalkHost): Walker {
+export function walker(rules: Record<string, number>, names: string[], others: string[], host: WalkHost): Walker {
   // ---- the parts of the page ----
   const box = el("section", "box gui-route");
   box.hidden = true;
@@ -172,18 +172,30 @@ export function walker(rules: Record<string, number>, names: string[], host: Wal
   });
   keys.append(rigBtn, lampBtn, againBtn);
   // the skill, and why the walk slides off its line (sandbox only: the game never says it)
-  const hike = el("label", "live-row");
-  hike.title = "The Hiking skill: how well the explorer holds their line, and how soon they notice they lost it";
+  const hike = el("div", "live-row");
+  hike.title = "Hiking: how well the explorer holds their line, and how soon they notice they lost it. Observation: how far they make things out, how fast they Observe. The others let more lines be said";
   const hikeAt = el("span", "live-value", "0");
   const hikeIn = el("input");
   hikeIn.type = "range";
   hikeIn.id = "hiking";
+  hikeIn.setAttribute("aria-label", "Level");
   [hikeIn.min, hikeIn.max, hikeIn.step, hikeIn.value] = ["0", "100", "5", "0"];
   hikeIn.addEventListener("input", () => {
-    skill = Number(hikeIn.value);
-    equip();
+    const v = Number(hikeIn.value);
+    if (which.value === "Hiking") {
+      skill = v;
+      return equip();
+    }
+    skills[which.value] = v;
+    pressed();
+    ask({ do: "learn", skill: which.value, level: v });
   });
-  hike.append(el("span", "live-name", "Hiking"), hikeAt, hikeIn);
+  // (one slider for all: which skill it moves)
+  const which = el("select", "live-name");
+  which.setAttribute("aria-label", "Skill");
+  which.append(...["Hiking", ...others].map((s) => el("option", undefined, s)));
+  which.addEventListener("change", () => pressed());
+  hike.append(which, hikeAt, hikeIn);
   const slides = el("p", "count live-drift");
   slides.hidden = true;
   tools.append(keys, hike, slides);
@@ -194,6 +206,7 @@ export function walker(rules: Record<string, number>, names: string[], host: Wal
   let lamp = true;
   let straight = false;
   let skill = 0;
+  let skills: Record<string, number> = {};
   let gear = { again: false };
   let points: [number, number][] = [];
   let way: Route | null = null;
@@ -254,7 +267,7 @@ export function walker(rules: Record<string, number>, names: string[], host: Wal
     rigBtn.setAttribute("aria-pressed", String(rig));
     lampBtn.setAttribute("aria-pressed", String(lamp));
     line.setAttribute("aria-pressed", String(straight));
-    hikeIn.value = hikeAt.textContent = String(skill);
+    hikeIn.value = hikeAt.textContent = String(which.value === "Hiking" ? skill : (skills[which.value] ?? 0));
     againBtn.disabled = on || !gear.again;
   };
   pressed();
@@ -420,7 +433,7 @@ export function walker(rules: Record<string, number>, names: string[], host: Wal
       if (u.said !== undefined) [said, local] = [words(u.said), ""];
       if (u.slide !== undefined) tellSlide(u.slide);
       if (u.gear) {
-        ({ skill, rig, lamp, straight } = u.gear);
+        ({ skill, skills, rig, lamp, straight } = u.gear);
         gear = u.gear;
         if (on !== u.gear.walking) {
           on = u.gear.walking;

@@ -1,0 +1,162 @@
+[
+ {
+  "id": "observe_seconds",
+  "value": 5,
+  "meaning": "An Observe lasts this long, real seconds (decided)."
+ },
+ {
+  "id": "analyse_seconds",
+  "value": 20,
+  "meaning": "An Analyse lasts this long, real seconds (decided)."
+ },
+ {
+  "id": "time_skill",
+  "value": 0.5,
+  "meaning": "What is left of both at Observation 100 (decided)."
+ },
+ {
+  "id": "analyse_reach",
+  "value": 40,
+  "meaning": "Analyse only reaches so far from the feet, m (decided)."
+ },
+ {
+  "id": "statements",
+  "value": 3,
+  "meaning": "An Observe says so many things at most (decided)."
+ },
+ {
+  "id": "sight_skill",
+  "value": 1.5,
+  "meaning": "How much farther the map detail and the symbols show at Observation 100 (decided)."
+ },
+ {
+  "id": "panorama_skill",
+  "value": 40,
+  "meaning": "Observation from which an Observe on a summit sees farther (decided)."
+ },
+ {
+  "id": "panorama_times",
+  "value": 2,
+  "meaning": "And how much farther (decided: twice)."
+ },
+ {
+  "id": "focus_near",
+  "value": 150,
+  "meaning": "An Observe on a target finds what lies this near it, m."
+ },
+ {
+  "id": "river_near",
+  "value": 150,
+  "meaning": "An Observe speaks of a river up to this far, m."
+ },
+ {
+  "id": "hint_far",
+  "value": 1000,
+  "meaning": "It compares the crossings of the river up to this far each way, m."
+ },
+ {
+  "id": "hint_better",
+  "value": 0.25,
+  "meaning": "A crossing counts as easier from this difference in difficulty (0 easy, 1 at the limit)."
+ },
+ {
+  "id": "easy_ford",
+  "value": 0.35,
+  "meaning": "A crossing up to this difficulty looks shallow."
+ },
+ {
+  "id": "strong_current",
+  "value": 1,
+  "meaning": "A current is called strong from this speed, m/s."
+ },
+ {
+  "id": "flood_flow",
+  "value": 3,
+  "meaning": "A river is swollen from this flow, against the mean of the year."
+ },
+ {
+  "id": "low_flow",
+  "value": 0.5,
+  "meaning": "And low down to this one."
+ },
+ {
+  "id": "morning",
+  "value": 8,
+  "meaning": "The hour an Observe compares the water with (\"this morning\")."
+ },
+ {
+  "id": "risen",
+  "value": 0.05,
+  "meaning": "Water risen by this much since is told, m."
+ },
+ {
+  "id": "rising",
+  "value": 0.01,
+  "meaning": "And water rising by this much an hour, m."
+ },
+ {
+  "id": "frozen_lake",
+  "value": 2,
+  "meaning": "A lake is frozen over from this thickness of ice, cm."
+ },
+ {
+  "id": "snow_lies",
+  "value": 10,
+  "meaning": "Snow this deep hides the plants and the ground, cm."
+ },
+ {
+  "id": "bath_most",
+  "value": 42,
+  "meaning": "A pool is safe for bathing up to this warmth, degrees C (decided)."
+ },
+ {
+  "id": "boiling",
+  "value": 85,
+  "meaning": "A pool is boiling from this warmth, degrees C (decided)."
+ },
+ {
+  "id": "sparse",
+  "value": 0.35,
+  "meaning": "Trees that cover up to this share of the ground stand well apart."
+ },
+ {
+  "id": "steep",
+  "value": 0.45,
+  "meaning": "Bare rock at least this steep is seen as a rock face (rise over run)."
+ },
+ {
+  "id": "warm",
+  "value": 17,
+  "meaning": "Hot country: the mean of the year from this warmth, degrees C."
+ },
+ {
+  "id": "cold",
+  "value": 3,
+  "meaning": "High or cold country: the mean of the year up to this warmth, degrees C."
+ },
+ {
+  "id": "own_trail",
+  "value": 15,
+  "meaning": "One's own tracks show this near the line behind, m."
+ },
+ {
+  "id": "kept",
+  "value": 200,
+  "meaning": "So many of the last observations are kept with the game."
+ },
+ {
+  "id": "deep_cave",
+  "value": 100,
+  "meaning": "A cave at least this deep goes deep, m."
+ },
+ {
+  "id": "flowers_from",
+  "value": 130,
+  "meaning": "Meadows flower from this day of the year."
+ },
+ {
+  "id": "flowers_to",
+  "value": 235,
+  "meaning": "And until this one."
+ }
+]

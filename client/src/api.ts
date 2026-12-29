@@ -313,7 +313,48 @@ export interface Update {
   /** What is known of the whole world, when it was asked for: the tiles of 1 km known, by column
    * and row; far cells a side (100 m each; null without them); the paths outside the square. */
   atlas?: { tiles: [number, number][]; far: number | null; lines: PathLine[] };
-  gear?: { skill: number; rig: boolean; lamp: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean };
+  /** The Observe or Analyse under way (null: none); what was said, the newest last; the hidden
+   * places found. */
+  doing?: Doing | null;
+  seen?: Statement[];
+  finds?: Find[];
+  /** `skills`: those besides Hiking, by name. */
+  gear?: { skill: number; skills: Record<string, number>; rig: boolean; lamp: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean };
+}
+/** Look, Observe and Analyse (core/src/game/looking.rs). Hours of the game's clock. */
+export interface Doing {
+  act: "observe" | "analyse";
+  at: [number, number] | null;
+  done: number;
+  hours: number;
+}
+export interface Statement {
+  act: "look" | "observe" | "analyse";
+  /** Of the line, in data/source/text/look.csv (or of a table's row, for a plain name). */
+  id: string;
+  text: string;
+  day: number;
+  hour: number;
+  /** What it is about, how far it was (m) and on which side; null: all around. */
+  at: [number, number] | null;
+  m: number;
+  side: string;
+  /** 1 far, 2 rough, 3 well. */
+  clarity: number;
+}
+export interface Find {
+  kind: string;
+  x: number;
+  y: number;
+}
+/** What the menu of a point can offer: metres away; how clearly it shows now and at best, 0 to 3;
+ * what keeps Analyse from it, which reaches so many metres. */
+export interface Aim {
+  m: number;
+  now: number;
+  best: number;
+  analyse: "far" | "nothing" | null;
+  reach: number;
 }
 /** How clearly the explorer sees and knows each cell (core/src/know.rs): clarity from 0 to 3,
  * times 84, now and at best; the edges of the three levels as drawn. */
@@ -338,6 +379,9 @@ export type Intent =
   | ({ do: "set" } & Partial<Pick<TestState, "x" | "y" | "day" | "hour" | "weather">>)
   | { do: "open"; state: TestState; skill: number; rig: boolean; lamp: boolean }
   | { do: "equip"; skill: number; rig: boolean; lamp: boolean }
+  | { do: "learn"; skill: string; level: number }
+  | { do: "aim" | "look"; x: number; y: number }
+  | { do: "observe" | "analyse"; x?: number; y?: number }
   | { do: "choose"; straight: boolean; own_map: boolean }
   | { do: "speed"; speed: number }
   | { do: "again"; times: number };

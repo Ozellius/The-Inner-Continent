@@ -960,5 +960,113 @@
   "least": 70,
   "most": 130,
   "text": "A twentieth of the way off"
+ },
+ {
+  "id": "looking-01",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "most": 0,
+  "text": "Noon, 20 m from a cave nobody has found yet"
+ },
+ {
+  "id": "looking-02",
+  "scenario": "looking",
+  "do": "look",
+  "x": 79.76,
+  "y": 85.21,
+  "text": "A Look at the rock on the slope"
+ },
+ {
+  "id": "looking-03",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "most": 0,
+  "text": "A Look finds nothing hidden"
+ },
+ {
+  "id": "looking-04",
+  "scenario": "looking",
+  "do": "observe",
+  "text": "An Observe of all in sight"
+ },
+ {
+  "id": "looking-05",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "least": 1,
+  "most": 1,
+  "text": "The cave is found"
+ },
+ {
+  "id": "looking-06",
+  "scenario": "looking",
+  "do": "observe",
+  "text": "A second one"
+ },
+ {
+  "id": "looking-07",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "least": 1,
+  "most": 1,
+  "text": "Nothing more to find from here"
+ },
+ {
+  "id": "looking-08",
+  "scenario": "looking",
+  "do": "day",
+  "value": 40,
+  "text": "9 February"
+ },
+ {
+  "id": "looking-09",
+  "scenario": "looking",
+  "do": "place",
+  "x": 81.39,
+  "y": 77.41,
+  "text": "On the ice of a lake"
+ },
+ {
+  "id": "looking-10",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "lake_ice",
+  "least": 30,
+  "most": 100,
+  "text": "Thick ice"
+ },
+ {
+  "id": "looking-11",
+  "scenario": "looking",
+  "do": "analyse",
+  "x": 81.39,
+  "y": 77.41,
+  "text": "Its thickness is measured"
+ },
+ {
+  "id": "looking-12",
+  "scenario": "looking",
+  "do": "weather",
+  "weather": "fog",
+  "text": "Fog"
+ },
+ {
+  "id": "looking-13",
+  "scenario": "looking",
+  "do": "observe",
+  "text": "An Observe in the fog"
+ },
+ {
+  "id": "looking-14",
+  "scenario": "looking",
+  "do": "check",
+  "measure": "places_found",
+  "least": 1,
+  "most": 1,
+  "text": "It finds nothing"
  }
 ]

@@ -28,6 +28,12 @@ pub(crate) fn smooth(a: f64, b: f64, v: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// How clearly a cell shows, from its clarity in a byte: 0 nothing, 1 big shapes, 2 map detail,
+/// 3 every symbol.
+pub fn level(v: u8) -> u8 {
+    u8::from(v > 0) + u8::from(v >= DETAIL) + u8::from(v >= SYMBOLS)
+}
+
 pub struct Know {
     n: usize,
     /// How clearly each cell shows now.

@@ -1,0 +1,1068 @@
+[
+ {
+  "id": "LL-001",
+  "kind": "Look",
+  "target": "Lore place, tent",
+  "needs": "site:Scientists' last camp",
+  "rank": 100
+ },
+ {
+  "id": "LL-002",
+  "kind": "Look",
+  "target": "Lore place, lab",
+  "needs": "site:Field lab",
+  "rank": 100
+ },
+ {
+  "id": "LL-003",
+  "kind": "Look",
+  "target": "Lore place, helicopter",
+  "needs": "site:Crashed rescue helicopter",
+  "rank": 100
+ },
+ {
+  "id": "LL-004",
+  "kind": "Look",
+  "target": "Lore place, boat",
+  "needs": "site:Boat wreck on a shore",
+  "rank": 100
+ },
+ {
+  "id": "LL-005",
+  "kind": "Look",
+  "target": "Lore place, depot",
+  "needs": "site:Supply depot",
+  "rank": 100
+ },
+ {
+  "id": "LL-006",
+  "kind": "Look",
+  "target": "Lore place, survey post",
+  "needs": "site:A line of survey posts",
+  "rank": 100
+ },
+ {
+  "id": "LL-007",
+  "kind": "Look",
+  "target": "Lore place, grave",
+  "needs": "site:A grave or memorial cairn",
+  "rank": 100
+ },
+ {
+  "id": "LL-008",
+  "kind": "Look",
+  "target": "Lore place, altar",
+  "needs": "site:An altar or crafted temple",
+  "rank": 100
+ },
+ {
+  "id": "LL-009",
+  "kind": "Look",
+  "target": "Lore place, military camp",
+  "needs": "site:A military camp left empty",
+  "rank": 100
+ },
+ {
+  "id": "LL-010",
+  "kind": "Look",
+  "target": "Lore place, far",
+  "needs": "place:remains",
+  "rank": 99
+ },
+ {
+  "id": "LL-011",
+  "kind": "Look",
+  "target": "Lore place, far",
+  "needs": "place:lore",
+  "rank": 99
+ },
+ {
+  "id": "LL-012",
+  "kind": "Look",
+  "target": "Path",
+  "needs": "path:worn",
+  "rank": 97
+ },
+ {
+  "id": "LL-013",
+  "kind": "Look",
+  "target": "Path, faint",
+  "needs": "path:faint",
+  "rank": 97
+ },
+ {
+  "id": "LL-014",
+  "kind": "Look",
+  "target": "Own trail",
+  "needs": "own trail",
+  "rank": 96
+ },
+ {
+  "id": "LL-015",
+  "kind": "Look",
+  "target": "Gas hollow",
+  "needs": "mark:gas hollow",
+  "rank": 95
+ },
+ {
+  "id": "LL-016",
+  "kind": "Look",
+  "target": "Geyser",
+  "needs": "mark:geyser",
+  "rank": 95
+ },
+ {
+  "id": "LL-017",
+  "kind": "Look",
+  "target": "Boiling pool",
+  "needs": "mark:pool; boiling",
+  "rank": 95
+ },
+ {
+  "id": "LL-018",
+  "kind": "Look",
+  "target": "Hot spring",
+  "needs": "mark:pool; !boiling; !hot",
+  "rank": 95
+ },
+ {
+  "id": "LL-019",
+  "kind": "Look",
+  "target": "Hot spring",
+  "needs": "mark:pool; !boiling; hot",
+  "rank": 95,
+  "sentences": 1
+ },
+ {
+  "id": "LL-020",
+  "kind": "Look",
+  "target": "Hot mud",
+  "needs": "mark:mud pot",
+  "rank": 94
+ },
+ {
+  "id": "LL-021",
+  "kind": "Look",
+  "target": "Fumarole",
+  "needs": "mark:fumarole",
+  "rank": 94
+ },
+ {
+  "id": "LL-022",
+  "kind": "Look",
+  "target": "Cave mouth, resurgence",
+  "needs": "cave:spring",
+  "rank": 91
+ },
+ {
+  "id": "LL-023",
+  "kind": "Look",
+  "target": "Cave mouth, swallet",
+  "needs": "cave:swallow hole",
+  "rank": 91
+ },
+ {
+  "id": "LL-024",
+  "kind": "Look",
+  "target": "Cave mouth, doline",
+  "needs": "cave:hole",
+  "rank": 91
+ },
+ {
+  "id": "LL-025",
+  "kind": "Look",
+  "target": "Cave mouth, doline",
+  "needs": "cave:shaft",
+  "rank": 91
+ },
+ {
+  "id": "LL-026",
+  "kind": "Look",
+  "target": "Cave mouth",
+  "needs": "cave:window",
+  "rank": 90
+ },
+ {
+  "id": "LL-027",
+  "kind": "Look",
+  "target": "Cave mouth",
+  "needs": "cave:sandstone cave",
+  "rank": 90
+ },
+ {
+  "id": "LL-028",
+  "kind": "Look",
+  "target": "Cave mouth",
+  "needs": "cave:schist cave",
+  "rank": 90
+ },
+ {
+  "id": "LL-029",
+  "kind": "Look",
+  "target": "Cave mouth",
+  "needs": "cave:granite cave",
+  "rank": 90
+ },
+ {
+  "id": "LL-030",
+  "kind": "Look",
+  "target": "Cliff, climbing way",
+  "needs": "place:way",
+  "rank": 88
+ },
+ {
+  "id": "LL-031",
+  "kind": "Look",
+  "target": "Cliff, climbing way",
+  "needs": "place:crag",
+  "rank": 88
+ },
+ {
+  "id": "LL-032",
+  "kind": "Look",
+  "target": "Spring",
+  "needs": "place:spring",
+  "rank": 86
+ },
+ {
+  "id": "LL-033",
+  "kind": "Look",
+  "target": "Frozen waterfall",
+  "needs": "place:fall; hard frost",
+  "rank": 84
+ },
+ {
+  "id": "LL-034",
+  "kind": "Look",
+  "target": "Waterfall",
+  "needs": "place:fall; !hard frost",
+  "rank": 84
+ },
+ {
+  "id": "LL-035",
+  "kind": "Look",
+  "target": "Summit",
+  "needs": "place:summit; ground:rock; !snow",
+  "rank": 82
+ },
+ {
+  "id": "LL-036",
+  "kind": "Look",
+  "target": "Summit",
+  "needs": "place:summit; ground:scree; !snow",
+  "rank": 82
+ },
+ {
+  "id": "LL-037",
+  "kind": "Look",
+  "target": "Summit",
+  "needs": "place:summit; ground:boulders; !snow",
+  "rank": 82
+ },
+ {
+  "id": "LL-038",
+  "kind": "Look",
+  "target": "Summit",
+  "needs": "place:summit",
+  "rank": 81,
+  "clarity": "Far"
+ },
+ {
+  "id": "LL-039",
+  "kind": "Look",
+  "target": "Ridge",
+  "needs": "place:ridge",
+  "rank": 80
+ },
+ {
+  "id": "LL-040",
+  "kind": "Look",
+  "target": "Col",
+  "needs": "place:col",
+  "rank": 78
+ },
+ {
+  "id": "LL-041",
+  "kind": "Look",
+  "target": "Canyon",
+  "needs": "place:canyon",
+  "rank": 76
+ },
+ {
+  "id": "LL-042",
+  "kind": "Look",
+  "target": "Gorge",
+  "needs": "place:gorge",
+  "rank": 76
+ },
+ {
+  "id": "LL-043",
+  "kind": "Look",
+  "target": "Rapid",
+  "needs": "place:rapid; !frozen",
+  "rank": 74
+ },
+ {
+  "id": "LL-044",
+  "kind": "Look",
+  "target": "Rapid",
+  "needs": "place:portage; !frozen",
+  "rank": 74
+ },
+ {
+  "id": "LL-045",
+  "kind": "Look",
+  "target": "River, frozen",
+  "needs": "water:river; frozen",
+  "rank": 72
+ },
+ {
+  "id": "LL-046",
+  "kind": "Look",
+  "target": "River, torrent",
+  "needs": "water:river; torrent",
+  "rank": 71
+ },
+ {
+  "id": "LL-047",
+  "kind": "Look",
+  "target": "River, frozen",
+  "needs": "water:stream; frozen",
+  "rank": 72
+ },
+ {
+  "id": "LL-048",
+  "kind": "Look",
+  "target": "River, torrent",
+  "needs": "water:stream; torrent",
+  "rank": 71
+ },
+ {
+  "id": "LL-049",
+  "kind": "Look",
+  "target": "River, flood",
+  "needs": "water:river; flood",
+  "rank": 71
+ },
+ {
+  "id": "LL-050",
+  "kind": "Look",
+  "target": "River, fordable",
+  "needs": "water:river; shallow; bank:gravel",
+  "rank": 70
+ },
+ {
+  "id": "LL-051",
+  "kind": "Look",
+  "target": "River, glacier stream",
+  "needs": "water:river; glacier water",
+  "rank": 69
+ },
+ {
+  "id": "LL-052",
+  "kind": "Look",
+  "target": "River, glacier stream",
+  "needs": "water:stream; glacier water",
+  "rank": 69
+ },
+ {
+  "id": "LL-053",
+  "kind": "Look",
+  "target": "River, low",
+  "needs": "water:river; low",
+  "rank": 68
+ },
+ {
+  "id": "LL-054",
+  "kind": "Look",
+  "target": "Dry riverbed",
+  "needs": "water:seasonal; dry",
+  "rank": 68
+ },
+ {
+  "id": "LL-055",
+  "kind": "Look",
+  "target": "River",
+  "needs": "water:river",
+  "rank": 67
+ },
+ {
+  "id": "LL-056",
+  "kind": "Look",
+  "target": "Stream",
+  "needs": "water:stream",
+  "rank": 66
+ },
+ {
+  "id": "LL-057",
+  "kind": "Look",
+  "target": "Stream",
+  "needs": "water:seasonal; !dry",
+  "rank": 66
+ },
+ {
+  "id": "LL-058",
+  "kind": "Look",
+  "target": "Lake, frozen",
+  "needs": "water:lake; frozen",
+  "rank": 66,
+  "sentences": 1
+ },
+ {
+  "id": "LL-059",
+  "kind": "Look",
+  "target": "Lake, frozen",
+  "needs": "water:pond; frozen",
+  "rank": 66,
+  "sentences": 1
+ },
+ {
+  "id": "LL-060",
+  "kind": "Look",
+  "target": "Lake, glacial",
+  "needs": "water:lake; glacier water; !frozen",
+  "rank": 65
+ },
+ {
+  "id": "LL-061",
+  "kind": "Look",
+  "target": "Lake, thaw",
+  "needs": "water:lake; bank:polygons; !frozen",
+  "rank": 65
+ },
+ {
+  "id": "LL-062",
+  "kind": "Look",
+  "target": "Lake, thaw",
+  "needs": "water:pond; bank:polygons; !frozen",
+  "rank": 65
+ },
+ {
+  "id": "LL-063",
+  "kind": "Look",
+  "target": "Pond",
+  "needs": "water:pond; bank:reeds; !frozen",
+  "rank": 64
+ },
+ {
+  "id": "LL-064",
+  "kind": "Look",
+  "target": "Lake",
+  "needs": "water:lake; frozen",
+  "rank": 62,
+  "clarity": "Far"
+ },
+ {
+  "id": "LL-065",
+  "kind": "Look",
+  "target": "Lake",
+  "needs": "water:pond; frozen",
+  "rank": 62,
+  "clarity": "Far"
+ },
+ {
+  "id": "LL-066",
+  "kind": "Look",
+  "target": "Lake",
+  "needs": "water:lake; !frozen",
+  "rank": 62
+ },
+ {
+  "id": "LL-067",
+  "kind": "Look",
+  "target": "Lake",
+  "needs": "water:pond; !frozen",
+  "rank": 62
+ },
+ {
+  "id": "LL-068",
+  "kind": "Look",
+  "target": "Reef flat",
+  "needs": "water:sea; coast:reef",
+  "rank": 62
+ },
+ {
+  "id": "LL-069",
+  "kind": "Look",
+  "target": "Sea",
+  "needs": "water:sea",
+  "rank": 61
+ },
+ {
+  "id": "LL-070",
+  "kind": "Look",
+  "target": "Sea cliff",
+  "needs": "cliff; near sea",
+  "rank": 61
+ },
+ {
+  "id": "LL-071",
+  "kind": "Look",
+  "target": "Cliff, limestone",
+  "needs": "cliff; rock:limestone",
+  "rank": 60
+ },
+ {
+  "id": "LL-072",
+  "kind": "Look",
+  "target": "Cliff, granite",
+  "needs": "cliff; rock:crystalline",
+  "rank": 60
+ },
+ {
+  "id": "LL-073",
+  "kind": "Look",
+  "target": "Cliff, sandstone",
+  "needs": "cliff; rock:soft rock",
+  "rank": 60
+ },
+ {
+  "id": "LL-074",
+  "kind": "Look",
+  "target": "Cliff, basalt",
+  "needs": "cliff; rock:volcanic",
+  "rank": 60
+ },
+ {
+  "id": "LL-075",
+  "kind": "Look",
+  "target": "Cliff",
+  "needs": "cliff",
+  "rank": 59
+ },
+ {
+  "id": "LL-076",
+  "kind": "Look",
+  "target": "Glacier, seracs",
+  "needs": "ground:icefall",
+  "rank": 58
+ },
+ {
+  "id": "LL-077",
+  "kind": "Look",
+  "target": "Glacier",
+  "needs": "ground:icefall",
+  "rank": 57
+ },
+ {
+  "id": "LL-078",
+  "kind": "Look",
+  "target": "Glacier",
+  "needs": "ground:ice",
+  "rank": 57
+ },
+ {
+  "id": "LL-079",
+  "kind": "Look",
+  "target": "Glacier, moraine",
+  "needs": "ground:moraine",
+  "rank": 57
+ },
+ {
+  "id": "LL-080",
+  "kind": "Look",
+  "target": "Snowfield",
+  "needs": "ground:snow",
+  "rank": 56
+ },
+ {
+  "id": "LL-081",
+  "kind": "Look",
+  "target": "Cloud forest",
+  "needs": "trees; stand:cloudforest",
+  "rank": 55
+ },
+ {
+  "id": "LL-082",
+  "kind": "Look",
+  "target": "Cloud forest",
+  "needs": "trees; stand:waxpalm",
+  "rank": 55
+ },
+ {
+  "id": "LL-083",
+  "kind": "Look",
+  "target": "Mangrove",
+  "needs": "plants:mangrove",
+  "rank": 55
+ },
+ {
+  "id": "LL-084",
+  "kind": "Look",
+  "target": "Rainforest",
+  "needs": "plants:rainforest",
+  "rank": 54
+ },
+ {
+  "id": "LL-085",
+  "kind": "Look",
+  "target": "Rainforest",
+  "needs": "plants:swampforest; stand:swamptropic",
+  "rank": 54
+ },
+ {
+  "id": "LL-086",
+  "kind": "Look",
+  "target": "Floodplain forest",
+  "needs": "trees; stand:alder; !snow",
+  "rank": 54
+ },
+ {
+  "id": "LL-087",
+  "kind": "Look",
+  "target": "Open forest",
+  "needs": "trees; sparse; !snow",
+  "rank": 53
+ },
+ {
+  "id": "LL-088",
+  "kind": "Look",
+  "target": "Dense forest",
+  "needs": "trees; tree:conifer; !sparse",
+  "rank": 52
+ },
+ {
+  "id": "LL-089",
+  "kind": "Look",
+  "target": "Conifer forest",
+  "needs": "trees; tree:conifer",
+  "rank": 51
+ },
+ {
+  "id": "LL-090",
+  "kind": "Look",
+  "target": "Broadleaf forest",
+  "needs": "trees; tree:broadleaf; !snow",
+  "rank": 51
+ },
+ {
+  "id": "LL-091",
+  "kind": "Look",
+  "target": "Snowfield",
+  "needs": "snow",
+  "rank": 50,
+  "clarity": "Well"
+ },
+ {
+  "id": "LL-092",
+  "kind": "Look",
+  "target": "Boulder chaos",
+  "needs": "ground:boulders",
+  "rank": 49
+ },
+ {
+  "id": "LL-093",
+  "kind": "Look",
+  "target": "Karst pavement",
+  "needs": "ground:lapiaz",
+  "rank": 49
+ },
+ {
+  "id": "LL-094",
+  "kind": "Look",
+  "target": "Rough lava",
+  "needs": "ground:lava",
+  "rank": 49
+ },
+ {
+  "id": "LL-095",
+  "kind": "Look",
+  "target": "Lava field",
+  "needs": "ground:lava",
+  "rank": 48
+ },
+ {
+  "id": "LL-096",
+  "kind": "Look",
+  "target": "Ash slope",
+  "needs": "ground:ash; steep",
+  "rank": 49
+ },
+ {
+  "id": "LL-097",
+  "kind": "Look",
+  "target": "Scree",
+  "needs": "ground:scree",
+  "rank": 48
+ },
+ {
+  "id": "LL-098",
+  "kind": "Look",
+  "target": "Badlands",
+  "needs": "ground:badlands",
+  "rank": 48
+ },
+ {
+  "id": "LL-099",
+  "kind": "Look",
+  "target": "Salt flat",
+  "needs": "ground:salt",
+  "rank": 48
+ },
+ {
+  "id": "LL-100",
+  "kind": "Look",
+  "target": "Ice-wedge polygons",
+  "needs": "ground:polygons",
+  "rank": 48
+ },
+ {
+  "id": "LL-101",
+  "kind": "Look",
+  "target": "Bog",
+  "needs": "ground:bog",
+  "rank": 48
+ },
+ {
+  "id": "LL-102",
+  "kind": "Look",
+  "target": "Marsh",
+  "needs": "ground:marsh; plants:reeds",
+  "rank": 48
+ },
+ {
+  "id": "LL-103",
+  "kind": "Look",
+  "target": "Reed bed",
+  "needs": "plants:reeds",
+  "rank": 47
+ },
+ {
+  "id": "LL-104",
+  "kind": "Look",
+  "target": "Marsh",
+  "needs": "ground:marsh",
+  "rank": 46
+ },
+ {
+  "id": "LL-105",
+  "kind": "Look",
+  "target": "Sand beach",
+  "needs": "ground:beach",
+  "rank": 46
+ },
+ {
+  "id": "LL-106",
+  "kind": "Look",
+  "target": "Rocky shore",
+  "needs": "ground:rock; near sea",
+  "rank": 46
+ },
+ {
+  "id": "LL-107",
+  "kind": "Look",
+  "target": "Dunes",
+  "needs": "dunes",
+  "rank": 46
+ },
+ {
+  "id": "LL-108",
+  "kind": "Look",
+  "target": "Desert, dunes",
+  "needs": "dunes; warm",
+  "rank": 45,
+  "clarity": "Far"
+ },
+ {
+  "id": "LL-109",
+  "kind": "Look",
+  "target": "Desert, rock",
+  "needs": "ground:pavement",
+  "rank": 45
+ },
+ {
+  "id": "LL-110",
+  "kind": "Look",
+  "target": "Desert, rock",
+  "needs": "ground:rock; warm; plants:none; !steep",
+  "rank": 45
+ },
+ {
+  "id": "LL-111",
+  "kind": "Look",
+  "target": "Savanna",
+  "needs": "plants:steppe; tree:thorn; warm",
+  "rank": 44
+ },
+ {
+  "id": "LL-112",
+  "kind": "Look",
+  "target": "Steppe",
+  "needs": "plants:steppe",
+  "rank": 43
+ },
+ {
+  "id": "LL-113",
+  "kind": "Look",
+  "target": "Alpine grass",
+  "needs": "plants:grass; cold",
+  "rank": 43
+ },
+ {
+  "id": "LL-114",
+  "kind": "Look",
+  "target": "Meadow",
+  "needs": "plants:grass; !cold; flowering",
+  "rank": 42
+ },
+ {
+  "id": "LL-115",
+  "kind": "Look",
+  "target": "Tundra",
+  "needs": "plants:tundra; !steep",
+  "rank": 42
+ },
+ {
+  "id": "LL-116",
+  "kind": "Look",
+  "target": "Garrigue",
+  "needs": "plants:scrub; shrub:mastic",
+  "rank": 42
+ },
+ {
+  "id": "LL-117",
+  "kind": "Look",
+  "target": "Scrub",
+  "needs": "plants:scrub; shrub:thornscrub",
+  "rank": 42
+ },
+ {
+  "id": "LL-118",
+  "kind": "Look",
+  "target": "Scrub",
+  "needs": "plants:scrub; shrub:gorse",
+  "rank": 42
+ },
+ {
+  "id": "LL-119",
+  "kind": "Look",
+  "target": "Scrub",
+  "needs": "plants:scrub; shrub:hookthorn",
+  "rank": 42
+ },
+ {
+  "id": "LL-120",
+  "kind": "Look",
+  "target": "Scrub",
+  "needs": "plants:scrub; shrub:juniper",
+  "rank": 42
+ },
+ {
+  "id": "LL-121",
+  "kind": "Look",
+  "target": "Cliff, limestone",
+  "needs": "ground:rock; rock:limestone",
+  "rank": 40
+ },
+ {
+  "id": "LL-122",
+  "kind": "Look",
+  "target": "Cliff, granite",
+  "needs": "ground:rock; rock:crystalline",
+  "rank": 40
+ },
+ {
+  "id": "LL-123",
+  "kind": "Look",
+  "target": "Cliff, sandstone",
+  "needs": "ground:rock; rock:soft rock",
+  "rank": 40
+ },
+ {
+  "id": "LL-124",
+  "kind": "Look",
+  "target": "Cliff, basalt",
+  "needs": "ground:rock; rock:volcanic",
+  "rank": 40
+ },
+ {
+  "id": "LL-125",
+  "kind": "Look",
+  "target": "Cliff",
+  "needs": "ground:rock; steep",
+  "rank": 39,
+  "clarity": "Far; Rough"
+ },
+ {
+  "id": "LL-126",
+  "kind": "Observe",
+  "target": "Nothing, fog",
+  "needs": "fog",
+  "rank": 99
+ },
+ {
+  "id": "LL-127",
+  "kind": "Observe",
+  "target": "Nothing, dark",
+  "needs": "dark; lamp",
+  "rank": 99
+ },
+ {
+  "id": "LL-128",
+  "kind": "Observe",
+  "target": "Climbing way found",
+  "needs": "place:way",
+  "rank": 88
+ },
+ {
+  "id": "LL-129",
+  "kind": "Observe",
+  "target": "Climbing way found",
+  "needs": "place:crag",
+  "rank": 88
+ },
+ {
+  "id": "LL-130",
+  "kind": "Observe",
+  "target": "Water source",
+  "needs": "place:spring; cliff",
+  "rank": 87
+ },
+ {
+  "id": "LL-131",
+  "kind": "Observe",
+  "target": "Cave draught",
+  "needs": "place:cave; deep cave",
+  "rank": 89
+ },
+ {
+  "id": "LL-132",
+  "kind": "Observe",
+  "target": "Water level",
+  "needs": "water risen",
+  "rank": 60
+ },
+ {
+  "id": "LL-133",
+  "kind": "Observe",
+  "target": "Crossing hint",
+  "needs": "easier crossing",
+  "rank": 58
+ },
+ {
+  "id": "LL-134",
+  "kind": "Observe",
+  "target": "Panorama",
+  "needs": "on a summit; lake in sight",
+  "rank": 50
+ },
+ {
+  "id": "LL-135",
+  "kind": "Observe",
+  "target": "Nothing new",
+  "rank": 0
+ },
+ {
+  "id": "LL-136",
+  "kind": "Analyse",
+  "target": "Ice thickness",
+  "needs": "water:lake; frozen; ice holds",
+  "rank": 50
+ },
+ {
+  "id": "LL-137",
+  "kind": "Analyse",
+  "target": "Ice thickness, thin",
+  "needs": "water:lake; frozen; !ice holds",
+  "rank": 50
+ },
+ {
+  "id": "LL-138",
+  "kind": "Analyse",
+  "target": "Ice thickness",
+  "needs": "water:pond; frozen; ice holds",
+  "rank": 50
+ },
+ {
+  "id": "LL-139",
+  "kind": "Analyse",
+  "target": "Ice thickness, thin",
+  "needs": "water:pond; frozen; !ice holds",
+  "rank": 50
+ },
+ {
+  "id": "LL-140",
+  "kind": "Analyse",
+  "target": "Ice thickness",
+  "needs": "water:river; frozen; ice holds",
+  "rank": 50
+ },
+ {
+  "id": "LL-141",
+  "kind": "Analyse",
+  "target": "Ice thickness, thin",
+  "needs": "water:river; frozen; !ice holds",
+  "rank": 50
+ },
+ {
+  "id": "LL-142",
+  "kind": "Analyse",
+  "target": "Ice thickness",
+  "needs": "water:stream; frozen; ice holds",
+  "rank": 50
+ },
+ {
+  "id": "LL-143",
+  "kind": "Analyse",
+  "target": "Ice thickness, thin",
+  "needs": "water:stream; frozen; !ice holds",
+  "rank": 50
+ },
+ {
+  "id": "LL-144",
+  "kind": "Analyse",
+  "target": "Crossing, not possible",
+  "needs": "running water; too deep; strong current",
+  "rank": 50
+ },
+ {
+  "id": "LL-145",
+  "kind": "Analyse",
+  "target": "Crossing depth",
+  "needs": "running water; strong current; !too deep",
+  "rank": 50
+ },
+ {
+  "id": "LL-146",
+  "kind": "Analyse",
+  "target": "Crossing depth",
+  "needs": "running water; !strong current",
+  "rank": 50,
+  "sentences": 1
+ },
+ {
+  "id": "LL-147",
+  "kind": "Analyse",
+  "target": "Flow trend",
+  "needs": "running water; rising",
+  "rank": 40
+ },
+ {
+  "id": "LL-148",
+  "kind": "Analyse",
+  "target": "Pool class",
+  "needs": "mark:pool; !hot; !boiling",
+  "rank": 50
+ },
+ {
+  "id": "LL-149",
+  "kind": "Analyse",
+  "target": "Pool class, hot",
+  "needs": "mark:pool; hot",
+  "rank": 50
+ },
+ {
+  "id": "LL-150",
+  "kind": "Analyse",
+  "target": "Pool class, hot",
+  "needs": "mark:pool; boiling",
+  "rank": 50
+ },
+ {
+  "id": "LL-151",
+  "kind": "Analyse",
+  "target": "Gas",
+  "needs": "mark:gas hollow",
+  "rank": 50
+ }
+]

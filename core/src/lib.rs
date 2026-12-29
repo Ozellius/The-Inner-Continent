@@ -8,6 +8,7 @@ pub mod ford;
 pub mod game;
 pub mod know;
 pub mod land;
+pub mod look;
 pub mod make;
 pub mod mapdraw;
 pub mod numbers;

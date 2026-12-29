@@ -16,6 +16,7 @@ import { gameKey, toolChip, toolKey } from "./keys";
 import { legend } from "./legend";
 import { type Live, livePanel, rowAt } from "./live";
 import { tape } from "./look";
+import { looks } from "./looks";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
 import { scenarios } from "./scenarios";
@@ -155,7 +156,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   aboutBox.append(sceneBtn);
   if (at) tools.append(btn("B", "Back to the test map", leave));
   const box = el("div", "test-map");
-  const gui = gameUi({ move: () => walk?.go(), map: () => world?.toggle(), settings: openSettings, centre: () => (world?.isOpen() ? world.centre() : centre()), zoom: (closer) => (world?.isOpen() ? world.zoom(closer) : zoomMiddle(closer)), legend: () => keyed?.refresh() });
+  const gui = gameUi({ move: () => walk?.go(), observe: () => looking.observe(), actions: (b) => looking.actions(over(b)), map: () => world?.toggle(), settings: openSettings, centre: () => (world?.isOpen() ? world.centre() : centre()), zoom: (closer) => (world?.isOpen() ? world.zoom(closer) : zoomMiddle(closer)), legend: () => keyed?.refresh() });
   // the sandbox's own parts fold away, by X or by the small key beside Surroundings
   const foldBtn = el("button", "small test-fold");
   foldBtn.type = "button";
@@ -186,7 +187,20 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   // the game stands still until the next ground is there
   const halt = el("div", "well paper-wait corner", "The ground ahead is being drawn: the walk goes on in a moment…");
   halt.hidden = true;
-  box.append(port, gui.box, wait, halt);
+  /** Where the menu of a button goes: over it, px of the map. */
+  const over = (b: HTMLElement): [number, number] => {
+    const [r, a] = [b.getBoundingClientRect(), area()];
+    return [r.left - a.left, r.top - a.top - 4];
+  };
+  const looking = looks({
+    do: (intent) => game?.do(intent) ?? Promise.reject(new Error("The game is not ready yet")),
+    feet: () => (now ? [now.x, now.y] : null),
+    centre: (x, y) => centreOn(x, y),
+    said: gui.said,
+    observing: gui.observing,
+    redraw: () => drawMarks(),
+  });
+  box.append(port, looking.box, gui.box, wait, halt);
   host.append(side, box);
 
   let map: TestMap | null = null;
@@ -392,7 +406,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       g.setLineDash([]);
       g.globalAlpha = 1;
     }
-    // the way drawn and the way come, under the explorer's cross
+    // the places found, then the way drawn and the way come, under the explorer's cross
+    looking.draw(g, at, lit);
     walk?.draw(g, at, lit);
     const who = now ?? map.state;
     const [ex, ey] = at(who.x, who.y);
@@ -609,7 +624,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     turned = 0;
   });
   let drag: { x: number; y: number; moved: boolean } | null = null;
-  const under = (ev: PointerEvent) => {
+  const under = (ev: MouseEvent) => {
     const r = area();
     return { x: (map?.state.x0 ?? 0) + (ev.clientX - r.left) / zoom + ox, y: (map?.state.y0 ?? 0) + (ev.clientY - r.top) / zoom + oy };
   };
@@ -618,7 +633,15 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const { x0, y0, km } = map.state;
     return q.x >= x0 && q.y >= y0 && q.x < x0 + km && q.y < y0 + km;
   };
+  port.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    const [q, r] = [under(ev), area()];
+    if (inside(q) && game) looking.menu(q, [ev.clientX - r.left, ev.clientY - r.top]).catch(fail);
+  });
   port.addEventListener("pointerdown", (ev) => {
+    looking.close();
+    // (the right button opens the menu)
+    if (ev.button === 2) return;
     port.setPointerCapture(ev.pointerId);
     drag = { x: ev.clientX, y: ev.clientY, moved: false };
   });
@@ -882,6 +905,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       if (!same || u.day) place(s);
     } else if (u.day && now) place(now);
     walk?.hear(u);
+    looking.hear(u);
     world?.moved();
     if (walks && old && now && u.state) follows(old, now);
     else drawMarks();
@@ -1135,7 +1159,10 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       },
     );
     liveWell.append(live.box);
-    walk = walker(m.walk, m.paths.map((p) => p.name), {
+    // (the skills some line of Look, Observe or Analyse asks for: "Water 10+")
+    const skills = new Set(m.debug.texts.flatMap((t) => (t.skill ? [t.skill.replace(/ <?\d+\+?$/, "")] : [])));
+    skills.add("Observation").delete("Hiking");
+    walk = walker(m.walk, m.paths.map((p) => p.name), [...skills].sort(), {
       state: () => now,
       do: (intent) => game?.do(intent) ?? Promise.resolve(),
       only: () => only,
@@ -1238,6 +1265,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       const [k, tool, act] = [ev.key, toolKey(ev), gameKey(ev)];
       if (world?.onKey(ev)) return ev.preventDefault(), true;
       if (k === "Escape" && (chosen || point)) show(null);
+      else if (k === "Escape" && looking.back()) return ev.preventDefault(), true;
       else if (k === "Escape" && walk?.back()) return ev.preventDefault(), true;
       else if (tool === "X" || (k === "Escape" && host.classList.contains("folded"))) setFold(!host.classList.contains("folded"));
       else if (tool === "F") fit();

@@ -5,6 +5,7 @@
 use crate::atlas::Far;
 use crate::drift::{Astray, Scene, Slide};
 use crate::ford::{Flow, Reach, ford, glacier_flow, reaches};
+use crate::look::{Library, Place, places};
 use crate::mapdraw::Cover;
 use crate::paths::{Paths, Why};
 use crate::see;
@@ -23,7 +24,7 @@ pub struct Land {
     /// The state of the start.
     pub start: State,
     pub tall: Vec<f64>,
-    climate: Climate,
+    pub(crate) climate: Climate,
     drift: crate::drift::Rules,
     /// Height (m) and dimming (a metre) of what stands on each cell.
     screens: (Vec<f64>, Vec<f64>),
@@ -32,16 +33,19 @@ pub struct Land {
     /// How much farther each cell seems (`see::Seen`).
     pub stretch: Vec<u8>,
     /// Mean yearly temperature of each cell, °C.
-    warm: Vec<f64>,
-    cliffs: Vec<u8>,
+    pub(crate) warm: Vec<f64>,
+    pub(crate) cliffs: Vec<u8>,
     gully: Vec<bool>,
     /// The cells of the world's border (`BORDER_KM`), empty when the square has none.
     edge: Vec<bool>,
     /// The square is a part of a world whose next grounds can be made: it follows the explorer.
     pub roams: bool,
-    reaches: Vec<Option<Reach>>,
+    pub(crate) reaches: Vec<Option<Reach>>,
     /// The flow of the rivers each day, against the mean of the year.
     flow: Vec<f32>,
+    /// What Look, Observe and Analyse may say, and the places there are to see.
+    pub library: Library,
+    pub(crate) places: Vec<Place>,
     /// The hash of its files.
     files: u64,
 }
@@ -80,7 +84,9 @@ impl Land {
         );
         let warm_sea = testmap::world_warmth(&start.code)?;
         let tall = see::tree_heights(root, &cv, &sky, warm_sea)?;
-        let mut marks: Vec<[f64; 2]> = (testmap::places(dir)?.iter())
+        let index = testmap::places(dir)?;
+        let library = Library::load(root)?;
+        let mut marks: Vec<[f64; 2]> = (index.iter())
             .filter(|p| p["kind"] == "summit")
             .filter_map(|p| Some([p["x"].as_f64()? - cv.x0, p["y"].as_f64()? - cv.y0]))
             .map(|p| p.map(|v| v * PER_KM as f64))
@@ -103,6 +109,8 @@ impl Land {
             flow: (flow.as_chunks::<4>().0.iter())
                 .map(|b| f32::from_le_bytes(*b))
                 .collect(),
+            places: places(&index, &library),
+            library,
             files: testmap::hash_files(dir)?,
             year_dir: year_dir.into(),
             walk,
@@ -139,7 +147,7 @@ impl Land {
     }
 
     /// The flow of the rivers on a day in this weather, against the mean of the year.
-    fn flow(&self, day: f64, w: &Weather) -> Result<f64, String> {
+    pub(crate) fn flow(&self, day: f64, w: &Weather) -> Result<f64, String> {
         let v = self.flow.get(day_index(day)).ok_or("flow.f32: too short")?;
         Ok(f64::from(*v) * w.flow)
     }
@@ -247,8 +255,14 @@ impl Land {
         paths.lines(&self.walk.paths, &self.cv, day)
     }
 
-    /// The light at a cell on a day, at an hour. `snow`: how deep it lies there, cm.
-    fn light(&self, w: &Weather, k: usize, day: f64, hour: f64, snow: f64) -> Light {
+    /// How much farther than the table a skill of Observation sees the details (OB2).
+    fn eye(&self, observation: f64) -> f64 {
+        1.0 + (self.library.rule("sight_skill") - 1.0) * observation / 100.0
+    }
+
+    /// The light at a cell on a day, at an hour. `snow`: how deep it lies there, cm; `eye`: how
+    /// much farther than the table the details are made out.
+    fn light(&self, w: &Weather, k: usize, day: f64, hour: f64, snow: f64, eye: f64) -> Light {
         let (sky, lat) = (&self.sky, self.climate.lat);
         let (sun, moon) = (sky.sun(lat, day, hour), sky.moon(lat, day, hour));
         let wood = wooded(self.cv.v[k]);
@@ -259,14 +273,14 @@ impl Land {
             sun,
             moon: moon.0.height,
             light: sky.light(sun, moon, w, shade, wood, snow),
-            ranges: sky.ranges(dark, w),
+            ranges: farther(sky.ranges(dark, w), eye),
             name: sky.sight(dark).name.clone(),
             shade,
         }
     }
 
     /// The snow and the ice at a cell on a day, cm.
-    fn white(&self, k: usize, day: f64) -> Result<(f64, u8), String> {
+    pub(crate) fn white(&self, k: usize, day: f64) -> Result<(f64, u8), String> {
         let n = self.cv.n;
         let q = (k / n / 2) * (n / 2) + (k % n) / 2;
         let at = |f: &str| Ok::<u8, String>(of_day(&self.year_dir, f, day, n / 2)?[q]);
@@ -274,10 +288,11 @@ impl Land {
     }
 
     /// The light where the explorer stands, now.
-    pub fn light_now(&self, st: &State) -> Result<Light, String> {
+    pub fn light_now(&self, st: &State, observation: f64) -> Result<Light, String> {
         let k = self.cell(st.x, st.y)?;
         let w = self.sky.weather(&st.weather)?;
-        Ok(self.light(w, k, st.day, st.hour, self.white(k, st.day)?.0))
+        let (snow, eye) = (self.white(k, st.day)?.0, self.eye(observation));
+        Ok(self.light(w, k, st.day, st.hour, snow, eye))
     }
 
     /// How clearly each cell shows from a place, whatever the light (`see::Seen::clear`), as far
@@ -301,14 +316,15 @@ impl Land {
 
     /// The sky and the explorer's light through one day, in the weather given: what the live panel
     /// shows and the map is lit by. `snow_cm` and `ice_cm`: at the explorer's cell on that day.
-    pub fn day(&self, st: &State) -> Result<Value, String> {
+    pub fn day(&self, st: &State, observation: f64) -> Result<Value, String> {
         let (sky, c) = (&self.sky, &self.climate);
         let w = sky.weather(&st.weather)?;
         let k = self.cell(st.x, st.y)?;
         let (snow, ice) = self.white(k, st.day)?;
+        let eye = self.eye(observation);
         let rows: Vec<Value> = (0..=STEPS)
             .map(|i| {
-                let l = self.light(w, k, st.day, i as f64 * 24.0 / STEPS as f64, snow);
+                let l = self.light(w, k, st.day, i as f64 * 24.0 / STEPS as f64, snow, eye);
                 serde_json::json!([
                     r2(l.sun.height),
                     r2(l.sun.bearing),
@@ -344,6 +360,14 @@ impl Land {
             "rows": rows,
         }))
     }
+}
+
+/// The details seen so many times farther, never past the shapes.
+pub(crate) fn farther(mut r: Ranges, times: f64) -> Ranges {
+    for q in 1..r.len() {
+        r[q] = (r[q] * times).min(r[0]);
+    }
+    r
 }
 
 /// The tiles along every side of a world cannot be entered (user, 18 Dec), km.

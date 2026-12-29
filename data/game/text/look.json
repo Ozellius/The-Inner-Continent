@@ -882,7 +882,7 @@
  },
  {
   "id": "LK-0088",
-  "text": "The river seems to widen and slow down further upstream.",
+  "text": "The river seems to widen and slow down further {stream}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Crossing hint",
@@ -947,7 +947,7 @@
  },
  {
   "id": "LK-0094",
-  "text": "Ice about 14 cm thick. It holds a person.",
+  "text": "Ice about {cm} cm thick. It holds a person.",
   "kind": "Analyse",
   "target_type": "Ice",
   "target": "Ice thickness",
@@ -958,7 +958,7 @@
  },
  {
   "id": "LK-0095",
-  "text": "Ice about 6 cm thick. It won't hold a person.",
+  "text": "Ice about {cm} cm thick. It won't hold a person.",
   "kind": "Analyse",
   "target_type": "Ice",
   "target": "Ice thickness, thin",
@@ -991,7 +991,7 @@
  },
  {
   "id": "LK-0098",
-  "text": "Depth about 70 cm at the centre. The current is strong.",
+  "text": "Depth about {cm} cm at the centre. The current is strong.",
   "kind": "Analyse",
   "target_type": "River",
   "target": "Crossing depth",
@@ -1035,7 +1035,7 @@
  },
  {
   "id": "LK-0102",
-  "text": "Pool at about 39 °C. Safe for bathing.",
+  "text": "Pool at about {degrees} °C. Safe for bathing.",
   "kind": "Analyse",
   "target_type": "Geothermal",
   "target": "Pool class",
@@ -2763,7 +2763,7 @@
  },
  {
   "id": "LK-0272",
-  "text": "There's a climbable line on the cliff to the left.",
+  "text": "There's a climbable line on the cliff to the {DIR}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Climbing way found",
@@ -2947,7 +2947,7 @@
  },
  {
   "id": "LK-0289",
-  "text": "The river is rising, about 10 cm in the last hour.",
+  "text": "The river is rising, about {cm} cm in the last hour.",
   "kind": "Analyse",
   "target_type": "River",
   "target": "Flow trend",
@@ -3068,7 +3068,7 @@
  },
  {
   "id": "LK-0300",
-  "text": "Pool at about 47 °C. Too hot to enter.",
+  "text": "Pool at about {degrees} °C. Too hot to enter.",
   "kind": "Analyse",
   "target_type": "Geothermal",
   "target": "Pool class, hot",

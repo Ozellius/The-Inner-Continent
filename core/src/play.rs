@@ -116,6 +116,15 @@ impl Server {
             }
             "equip" => g.equip(num("skill")?, yes("rig"), yes("lamp")),
             "choose" => g.choose(yes("straight"), yes("own_map")),
+            "learn" => g.learn(v["skill"].as_str().ok_or("no skill")?, num("level")?),
+            // what the menu of a point can offer, and Look, which takes no time
+            "aim" => return g.aim([num("x")?, num("y")?]),
+            "look" => return g.look_at([num("x")?, num("y")?]),
+            "observe" | "analyse" => {
+                let act = serde_json::from_value(v["do"].clone()).map_err(|e| e.to_string())?;
+                let at = (!v["x"].is_null()).then(|| Ok::<_, String>([num("x")?, num("y")?]));
+                g.start(act, at.transpose()?)?;
+            }
             "speed" => self.speed = num("speed")?.clamp(0.0, FASTEST),
             "again" => g.again(num("times")? as usize)?,
             "forget" => g.forget(),
@@ -167,7 +176,7 @@ impl Server {
         // (an answer goes out once what it changed has)
         let mut answers = Vec::new();
         loop {
-            let wait = if self.game.walking() {
+            let wait = if self.game.busy() {
                 TICK.saturating_sub(last.elapsed())
             } else if self.game.waits() {
                 LOOK.saturating_sub(looked.elapsed())
@@ -180,7 +189,7 @@ impl Server {
                 Err(RecvTimeoutError::Disconnected) => Some(In::End),
             };
             let mut over = false;
-            let walked = self.game.walking();
+            let walked = self.game.busy();
             while let Some(it) = next {
                 let (id, done) = match it {
                     In::End => {
@@ -214,7 +223,7 @@ impl Server {
             } else {
                 Duration::ZERO
             };
-            if passed < TICK && walked && self.game.walking() && !over {
+            if passed < TICK && walked && self.game.busy() && !over {
                 continue;
             }
             last = Instant::now();

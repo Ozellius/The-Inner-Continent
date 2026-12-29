@@ -85,13 +85,16 @@ export interface GameUi {
   press(id: string): void;
   /** The Legend: its list; whether it is open. */
   readonly key: { list: HTMLElement; isOpen(): boolean };
+  /** What Look, Observe and Analyse said, the newest first; whether an Observe is under way. */
+  said(rows: HTMLElement[]): void;
+  observing(on: boolean): void;
   /** Puts the Route box among the others. */
   route(box: HTMLElement): void;
   /** Where the boxes lie, and moving them. */
   readonly boxes: ReturnType<typeof boxes>;
 }
 
-export function gameUi(act: { move(): void; map(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void }): GameUi {
+export function gameUi(act: { move(): void; observe(): void; actions(button: HTMLElement): void; map(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void }): GameUi {
   const box = el("div", "gui");
   const button = (b: Button): HTMLButtonElement => {
     const e = el("button", "key-btn gui-btn");
@@ -195,7 +198,7 @@ export function gameUi(act: { move(): void; map(): void; settings(): void; centr
   }
   cond.append(needs);
 
-  // what Look and Observe said, the newest first: nothing speaks yet
+  // what Look, Observe and Analyse said, the newest first
   const seen = panel("seen", "Observations");
   const fold = el("button", "gui-fold");
   fold.type = "button";
@@ -210,7 +213,6 @@ export function gameUi(act: { move(): void; map(): void; settings(): void; centr
   seen.querySelector(".gui-title")?.append(fold);
   const lines = el("div", "well");
   lines.append(el("span", "count", "none yet"));
-  lines.title = "Look and Observe come with M3";
   seen.append(lines);
 
   const keys = (cls: string, list: Button[]) => {
@@ -220,7 +222,11 @@ export function gameUi(act: { move(): void; map(): void; settings(): void; centr
   };
   const acts = keys(
     "act",
-    [{ id: "move", label: "Move", title: "Walks the way drawn by clicking on the map, or stops; Esc takes the last point back", run: act.move }, ...["Observe", "Actions", "Note"].map((label) => ({ id: label.toLowerCase(), label, later: "M3" })), { id: "map", label: "Map", title: "The big paper map: the ground discovered so far", run: act.map }],
+    [{ id: "move", label: "Move", title: "Walks the way drawn by clicking on the map, or stops; Esc takes the last point back", run: act.move },
+      { id: "observe", label: "Observe", title: "Looks round for what is hidden in sight, standing still", run: act.observe },
+      { id: "actions", label: "Actions", title: "What can be done here; a right click on the map: there", run: () => act.actions(box.querySelector<HTMLElement>("[data-button='Actions']") ?? box) },
+      { id: "note", label: "Note", later: "M3" },
+      { id: "map", label: "Map", title: "The big paper map: the ground discovered so far", run: act.map }],
   );
   const btns = keys("btns", [
     ...["Stats", "Rig", "Wear", "Hands", "Bags"].map((label) => ({ id: label.toLowerCase(), label, later: "M4" })),
@@ -269,6 +275,13 @@ export function gameUi(act: { move(): void; map(): void; settings(): void; centr
     scale(px, text) {
       bar.style.width = `calc(${px}px / var(--fit, 1))`;
       barText.textContent = text;
+    },
+    said(rows) {
+      lines.replaceChildren(...(rows.length ? rows : [el("span", "count", "none yet")]));
+      lines.scrollTop = 0;
+    },
+    observing(on) {
+      box.querySelector("[data-button='Observe']")?.setAttribute("aria-pressed", String(on));
     },
     mapOpen(on) {
       box.querySelector("[data-button='Map']")?.setAttribute("aria-pressed", String(on));
