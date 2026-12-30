@@ -3,6 +3,7 @@
 
 use crate::worldgen::cache::Terrain;
 use crate::worldgen::detail::{Area, Baked};
+use crate::worldgen::falls;
 use crate::worldgen::rivers::RPoint;
 use crate::worldgen::tile::{CELL_KM, SEA};
 
@@ -239,6 +240,11 @@ pub fn load(t: &Terrain, code: &str, dir: &std::path::Path) -> Result<Land, Stri
             }
         })
         .collect();
+    // the falls as the map draws them (`mapdraw/cells.rs`): the bake's ledges, then the falls over
+    // cliffs already there, each checked against its stream. A fall whose stream runs only part
+    // of the year is a dry fall, one without a stream is none
+    let streams = || bk.streams.iter().map(|v| v.as_slice());
+    let falls = falls::settle(falls::merge(bk.falls, falls::find(streams())), streams());
     let mut lines: Vec<Vec<RPoint>> = net
         .reaches
         .iter()
@@ -262,7 +268,7 @@ pub fn load(t: &Terrain, code: &str, dir: &std::path::Path) -> Result<Land, Stri
         biome,
         sheet_n: w.n,
         sheet_km: w.kmpp,
-        falls: bk.falls,
+        falls,
         lines,
         dolines: bk.dolines,
         springs: bk.springs,

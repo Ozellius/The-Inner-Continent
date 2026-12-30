@@ -5,9 +5,9 @@
 // without a value stays empty.
 import type { TestDay, TestState } from "./api";
 import { boxes } from "./boxes";
-import { compass, pointOf } from "./compass";
+import { compass } from "./compass";
 import { keyChip } from "./keys";
-import { clock, dateOf, metres, rowAt, seasonOf } from "./live";
+import { clock, dateOf, seasonOf } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
 import { copyIds } from "./ids";
@@ -75,7 +75,7 @@ interface Button {
 export interface GameUi {
   readonly box: HTMLElement;
   /** The moment and the place, with the day table where the explorer stands. */
-  show(s: TestState, d: TestDay, weather: string): void;
+  show(s: TestState, d: TestDay): void;
   /** The scale bar, `px` wide on the screen. */
   scale(px: number, text: string): void;
   /** Whether the explorer walks: Move shows it and stops them. */
@@ -134,20 +134,20 @@ export function gameUi(act: { move(): void; observe(): void; actions(button: HTM
   const hour = el("div", "gui-hour");
   const date = el("div");
   const season = el("div");
-  const air = el("div");
-  air.title = "The mean of the day; the temperature of the hour comes with the weather (M5)";
-  now.append(hour, date, season, air);
+  now.append(hour, date, season);
   const rows = el("dl", "gui-rows");
   const line = (name: string): HTMLElement => {
     const v = el("dd");
     rows.append(el("dt", undefined, name), v);
     return v;
   };
-  const [weather, wind, sun, sight, sounds] = ["Weather", "Wind", "Sun", "Sight", "Sounds"].map(line);
-  wind.title = "The world's prevailing wind; its force and its changes come with the weather (M5)";
-  sight.title = "How far the detail of the map is made out";
-  sounds.textContent = "–";
-  sounds.title = "Comes with M5";
+  // (the day's mean, the weather, the wind, the sun and the sight are test values: they are in the
+  // sandbox's Live box; the player reads the wind and the sun on the compass, user, 30 Dec)
+  for (const name of ["Air", "Forecast", "Sounds"]) {
+    const v = line(name);
+    v.textContent = "–";
+    v.title = "Comes with the weather (M5)";
+  }
   const scale = el("div", "gui-scale");
   const bar = el("i");
   const barText = el("span");
@@ -275,19 +275,11 @@ export function gameUi(act: { move(): void; observe(): void; actions(button: HTM
       else box.querySelector<HTMLButtonElement>(`[data-act='${id}']`)?.click();
     },
     key: { list, isOpen: () => opened },
-    show(s, d, name) {
-      const r = rowAt(d, s.hour);
+    show(s, d) {
       rose.show(d, s.hour);
       hour.textContent = clock(s.hour);
       date.textContent = dateOf(s.day);
       season.textContent = seasonOf(s.day);
-      air.replaceChildren(`${Math.round(d.air_c)} °C `, el("span", "count", "mean"));
-      weather.textContent = name;
-      wind.textContent = `${pointOf(d.wind_from)}, ${d.sheltered ? "sheltered" : "exposed"}`;
-      const up = r[0] > 0;
-      sun.textContent = up ? `${pointOf(r[1])}, ${Math.round(r[0])}° up` : "down";
-      sun.title = up && !d.shadows ? "Behind the clouds: no shadows" : "";
-      sight.textContent = `${r[7].split(/[,:]/)[0]}, ${metres(r[5])}`;
       const at: Status = d.sheltered ? { name: "Sheltered", level: "help" } : { name: "Exposed", level: "harm" };
       showStatuses([["Environment", [at]]]);
     },

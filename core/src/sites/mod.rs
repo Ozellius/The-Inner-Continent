@@ -168,6 +168,22 @@ impl Builder<'_> {
     }
 }
 
+/// The kinds that may touch a glacier: the ice itself, what rises above it (a wall is bare rock
+/// climbed from the ice), and what people left on it.
+const ON_ICE: [&str; 11] = [
+    "glacier",
+    "summit",
+    "col",
+    "ridge",
+    "way",
+    "crag",
+    "lore",
+    "remains",
+    "landing",
+    "empty region",
+    "animal trail",
+];
+
 fn pt((x, y): (f64, f64)) -> [f32; 2] {
     [x as f32, y as f32]
 }
@@ -211,6 +227,30 @@ pub fn index(
     let inside = |k: usize| {
         let (x, y) = (k % n, k / n);
         x >= bc && y >= bc && x + bc < n && y + bc < n
+    };
+    // nothing under a glacier: no one could reach or collect it (user, 30 Dec). Bare rock, scree
+    // and open water show, so no ice lies on them; elsewhere the ice cover is asked, rubble on the
+    // ice included (the land's ground code 3 is bare ice only)
+    let under_ice = |x: f64, y: f64| {
+        let at = |v: f64| ((v.max(0.0) / ck) as usize).min(n - 1);
+        let k = l.k(at(x), at(y));
+        l.ground[k] == 3
+            || (l.ground[k] == 0
+                && l.water[k] == crate::worldgen::tile::DRY
+                && crate::worldgen::cold::at(
+                    &t.lf.cold,
+                    &t.g,
+                    x,
+                    y,
+                    f64::from(l.e[k]),
+                    0.0,
+                    || 0.0,
+                )
+                .ice > 0)
+    };
+    let covered = |k: usize| {
+        let (x, y) = l.pos(k);
+        under_ice(x, y)
     };
     let side_km = n as f64 * ck;
     let inside_pt = |x: f64, y: f64| x.min(y) >= r.border.km && x.max(y) <= side_km - r.border.km;
@@ -926,7 +966,7 @@ pub fn index(
     }
 
     // rapids
-    let rp = water::rapids(&l, &r.rapid);
+    let rp = water::rapids(&l, &r.rapid, &under_ice);
     clock.tick("rapids");
     for ra in &rp {
         let g = ["flat", "I", "II", "III", "IV+"][ra.grade as usize];
@@ -1329,6 +1369,7 @@ pub fn index(
                 .fold(0.0, |a: f64, c| (a * 31.0 + f64::from(c)) % 1e6),
             rock_at: &rock_at,
             inside: &inside,
+            under_ice: &covered,
             blocked: &blocked,
             canyon: &closed,
             bed: &bed,
@@ -1570,7 +1611,7 @@ pub fn index(
             "Very rare" => 4.0,
             _ => 5.0,
         };
-        for f in finds::find(&l, g, &fr, sd, &rock_at, &inside, &caves, &vents)? {
+        for f in finds::find(&l, g, &fr, sd, &rock_at, &inside, &covered, &caves, &vents)? {
             let e = &f.entry;
             let kind = if f.fossil { "fossil" } else { "crystal" };
             let num = e.id[3..].parse::<f64>().unwrap_or(0.0);
@@ -1662,6 +1703,7 @@ pub fn index(
             salt: (seed(sd, code, 0.0, 0.0) % 1_000_003) as f64 / 1_000_003.0 * 1000.0,
             rock_at: &rock_at,
             inside: &inside,
+            under_ice: &covered,
             holes,
             forest: &forest,
         };
@@ -1725,8 +1767,9 @@ pub fn index(
         }
     }
 
-    // nothing in the map-edge tiles: drop the places that sit, start, end or run there, and
-    // renumber the rest
+    // nothing in the map-edge tiles: drop the places that sit, start, end or run there; nor under
+    // a glacier (its own place, what stands above the ice or lies on it stays); and renumber the
+    // rest
     {
         let keep: Vec<bool> = b
             .places
@@ -1737,6 +1780,7 @@ pub fn index(
                         .iter()
                         .flatten()
                         .all(|q| inside_pt(f64::from(q[0]), f64::from(q[1])))
+                    && (ON_ICE.contains(&p.kind) || !under_ice(p.x, p.y))
             })
             .collect();
         let mut new_id = vec![u32::MAX; keep.len()];

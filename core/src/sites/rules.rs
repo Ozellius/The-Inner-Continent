@@ -243,6 +243,7 @@ pub struct Geothermal {
     pub huge_ring_rise_m: f64,
     pub huge_min_flat: f64,
     pub floor_search_m: f64,
+    pub ice_edge_m: f64,
     pub min_gap_m: f64,
     pub size_m: [[f64; 2]; 4],
     pub small_share: [f64; 5],

@@ -4,7 +4,7 @@
 import { api, type Paper, type Place } from "./api";
 import { drawGrid, gridRef } from "./grid";
 import { gameKey, toolChip, toolKey } from "./keys";
-import { ridgeHover } from "./ridges";
+import { lineHover } from "./lines";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -58,7 +58,7 @@ export function openPaper(host: HTMLElement, code: string, label: string, km: nu
   host.append(box);
 
   // a ridge's path, only while the pointer is on it
-  const ridge = ridgeHover(places, 0, 0, km);
+  const ridge = lineHover(places, 0, 0, km);
   let paper: Paper | null = null;
   // view: screen = (map px - origin) * zoom
   let zoom = 1;

@@ -1639,6 +1639,9 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       }
       // --shot-test-layers: every layer of the live map on
       if (process.argv.includes("--shot-test-layers")) await js("document.querySelectorAll('.test-page .layer input, .layers .layer input').forEach((b) => { if (b.offsetParent && !b.checked) b.click(); })");
+      // --shot-test-on=<layer name start>,...: only these layers of the live map on
+      const only = argValue("shot-test-on")?.toLowerCase().split(",");
+      if (only) await js(`(() => { const want = ${JSON.stringify(only)}; for (const l of document.querySelectorAll('.layer')) { const b = l.querySelector('input'); if (b.offsetParent && b.checked !== want.some((w) => l.title.toLowerCase().startsWith(w))) b.click(); } })()`);
       // --shot-test-keep=<name>: saves the state under that name (in target/sandbox/_states)
       const keep = argValue("shot-test-keep");
       if (keep) {
@@ -1922,7 +1925,7 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       const r = t.getBoundingClientRect();
       for (let y = r.top + 4; y < r.bottom; y += 8) for (let x = r.left + 4; x < r.right; x += 8) {
         t.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
-        if (document.querySelector('.ridge-hover polyline')) return;
+        if (document.querySelector('.line-hover polyline')) return;
       } })()`);
     await new Promise((r) => setTimeout(r, 300));
   }

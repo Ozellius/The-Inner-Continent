@@ -94,6 +94,8 @@ pub struct Inputs<'a> {
     pub salt: f64,
     pub rock_at: &'a dyn Fn(f64, f64) -> u8,
     pub inside: &'a dyn Fn(usize) -> bool,
+    /// Whether a glacier covers a cell: a place there goes to the next best spot.
+    pub under_ice: &'a dyn Fn(usize) -> bool,
     /// Swallow holes: (x, y) km.
     pub holes: Vec<(f64, f64)>,
     /// Share of forest within r km of (x, y).
@@ -179,7 +181,8 @@ pub fn find(inp: &Inputs, r: &Rules) -> Vec<Spec> {
             if out.iter().all(|&o| {
                 let (a, b) = l.pos(o);
                 (a - x).hypot(b - y) >= r.spacing_km
-            }) {
+            }) && !(inp.under_ice)(k)
+            {
                 out.push(k);
             }
         }

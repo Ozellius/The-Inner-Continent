@@ -200,6 +200,9 @@ pub struct Rapid {
     pub line: usize,
 }
 
+/// A point of a river that runs under a glacier: no stretch holds or crosses it.
+const UNDER_ICE: u8 = 9;
+
 /// The water grade of each point of a line (0 flat, 1 to 4 for I to IV+; 0 where no boat fits).
 pub fn grades(
     pts: &[RPoint],
@@ -239,7 +242,11 @@ pub fn grades(
         .collect()
 }
 
-pub fn rapids(l: &Land, r: &super::rules::Rapid) -> Vec<Rapid> {
+pub fn rapids(
+    l: &Land,
+    r: &super::rules::Rapid,
+    under_ice: &(dyn Fn(f64, f64) -> bool + Sync),
+) -> Vec<Rapid> {
     // falls are falls, not rapids: a point within 40 m of a fall's lip-to-foot line
     let near_fall = |x: f64, y: f64| {
         l.falls.iter().any(|f| {
@@ -256,7 +263,13 @@ pub fn rapids(l: &Land, r: &super::rules::Rapid) -> Vec<Rapid> {
         if pts.len() < 2 || pts.iter().all(|p| p.w < r.min_width) {
             return Vec::new();
         }
-        let g = grades(pts, r, near_fall);
+        let mut g = grades(pts, r, near_fall);
+        // (water under a glacier is no river to boat: a stretch ends where the ice begins)
+        for (g, p) in g.iter_mut().zip(pts) {
+            if under_ice(p.x, p.y) {
+                *g = UNDER_ICE;
+            }
+        }
         let mut d = vec![0.0; pts.len()];
         for i in 1..pts.len() {
             d[i] = d[i - 1] + (pts[i].x - pts[i - 1].x).hypot(pts[i].y - pts[i - 1].y);
@@ -360,11 +373,36 @@ mod tests {
                 })
                 .collect(),
         ];
-        let v = rapids(&l, &r);
+        let v = rapids(&l, &r, &|_, _| false);
         assert!(v.iter().any(|q| q.grade == 4), "no portage");
         for q in &v {
             assert!(q.length_m > 0.0 && q.drop_m > 0.0 && q.pts.len() > 1);
         }
+    }
+
+    /// A rapid ends where its river goes under a glacier, and is not joined across the ice.
+    #[test]
+    fn no_rapid_under_ice() {
+        let r = crate::sites::rules::load().unwrap().rapid;
+        let mut l = Land::test(200, |_, _| 0.5);
+        l.lines = vec![
+            (0..100)
+                .map(|i| RPoint {
+                    x: 0.1 + i as f64 * 0.02,
+                    y: 0.5,
+                    z: 1.0 - i as f64 * 0.02 * 0.02,
+                    w: 20.0,
+                    f: 2.0,
+                })
+                .collect(),
+        ];
+        assert_eq!(rapids(&l, &r, &|_, _| false).len(), 1);
+        // 60 m of ice across the middle: shorter than the gap two runs are joined over
+        let ice = |x: f64, _: f64| (1.0..1.06).contains(&x);
+        let v = rapids(&l, &r, &ice);
+        assert_eq!(v.len(), 2);
+        assert!(v.iter().flat_map(|q| &q.pts).all(|&(x, y)| !ice(x, y)));
+        assert!(rapids(&l, &r, &|_, _| true).is_empty());
     }
 }
 

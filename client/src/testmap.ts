@@ -16,12 +16,13 @@ import { gameKey, toolChip, toolKey } from "./keys";
 import { legend } from "./legend";
 import { type Live, livePanel, rowAt } from "./live";
 import { rgb, tape } from "./look";
-import { EDGE, looks } from "./looks";
+import { endMarks, hasEnds, isPath, type LineHover, lineHover } from "./lines";
+import { looks } from "./looks";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
-import { ridgeHover } from "./ridges";
 import { scenarios } from "./scenarios";
 import { type Play, play } from "./play";
 import { settings } from "./settings";
+import { drawSign, EDGE, hasSign, signIcon } from "./signs";
 import { voices } from "./voices";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
 import { type Walker, walker } from "./walk";
@@ -224,7 +225,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   /** The corner of the square that the walk needs next. */
   let wanted: [number, number] | null = null;
   let world: ReturnType<typeof worldMap> | null = null;
-  let ridge: ReturnType<typeof ridgeHover> | null = null;
+  let paths: LineHover | null = null;
   const on = new Set(KINDS.filter((k) => k.on).map((k) => k.kind));
   let chosen: Place | null = null;
   let point: { x: number; y: number } | null = null;
@@ -340,6 +341,13 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   };
 
   let lit = 1;
+  /** On the explorer's map a place shows once its ground was read (a summit is a big shape); the
+   * whole map under fog shows only what is in view. */
+  const inView = (x: number, y: number, need = 1.5): boolean => {
+    if (!known || !(only || (table !== null && table.veil >= 1))) return true;
+    const c = clarity(known, x, y);
+    return (only ? c.best : c.now) >= need;
+  };
   const drawMarks = () => {
     if (!map) return;
     const { x0, y0 } = map.state;
@@ -364,27 +372,34 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     g.lineJoin = g.lineCap = "round";
     const r = MARK;
     // (the whole sheet is made brighter at night: the edge is dimmed by as much first)
-    const edge = lit === 1 ? EDGE.day : `rgb(${rgb(EDGE.night).map((v) => Math.round(v / lit)).join(" ")})`;
-    const foggy = table !== null && table.veil >= 1;
+    const shade = (c: string) => (lit === 1 ? c : `rgb(${rgb(c).map((v) => Math.round(v / lit)).join(" ")})`);
+    const rim = lit === 1 ? EDGE.day : EDGE.night;
+    const edge = shade(rim);
     for (const k of KINDS) {
       if (!on.has(k.kind)) continue;
       const col = css(k.colour);
       for (const p of places) {
         if (p.kind !== k.kind) continue;
-        // on the explorer's map a place shows once its ground was read (a summit is a big shape);
-        // the whole map under fog shows only what is in view
-        if (known && (only || foggy)) {
-          const c = clarity(known, p.x, p.y);
-          const need = k.kind === "summit" ? 0.8 : 1.5;
-          if (only ? c.best < need : c.now < need) continue;
-        }
-        if (k.shape === "line" && p.line) {
-          // a ridge is a natural shape on the map: its path shows only under the pointer
-          if (k.kind !== "ridge") trace(p.line, k.kind === "canyon" || k.kind === "gorge" ? 4 : k.kind === "animal trail" ? 1.2 : 2.5, col);
+        // what is a line has no line on the map: its path shows under the pointer (lines.ts), and
+        // some have a mark at each end
+        if (isPath(k.kind) && k.shape === "line") {
+          if (!hasEnds(k.kind)) continue;
+          for (const e of endMarks(p, at)) {
+            if (e.x < -20 || e.y < -20 || e.x > w + 20 || e.y > h + 20) continue;
+            if (inView(e.x / zoom + ox + x0, e.y / zoom + oy + y0)) drawSign(g, k.kind, e.x, e.y, rim, k.kind === "portage" ? 0 : e.turn, shade);
+          }
           continue;
         }
-        if (k.track && p.line) trace(p.line, k.kind === "lore" ? 2 : 1, k.kind === "lore" ? col : "#00a0d0");
+        if (!inView(p.x, p.y, k.kind === "summit" ? 0.8 : 1.5)) continue;
+        if (k.shape === "line" && p.line) {
+          trace(p.line, 1.2, col);
+          continue;
+        }
         const [x, y] = at(p.x, p.y);
+        if (hasSign(k.kind)) {
+          drawSign(g, k.kind, x, y, rim, 0, shade);
+          continue;
+        }
         g.beginPath();
         if (k.shape === "triangle") {
           g.moveTo(x, y - r);
@@ -540,7 +555,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     ox += sx / zoom - sx / nz;
     oy += sy / zoom - sy / nz;
     zoom = nz;
-    ridge?.clear();
+    paths?.clear();
     apply();
   };
 
@@ -718,7 +733,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     where.textContent = map && inside(q) ? `${q.x.toFixed(2)} km E, ${q.y.toFixed(2)} km S · ${gridRef(q.x, q.y, map.state.world_km, true)}` : "";
     read(ev, q);
     if (!drag) {
-      ridge?.move(q.x, q.y, 1 / zoom);
+      paths?.move(q.x, q.y, 1 / zoom);
       return;
     }
     const [dx, dy] = [ev.clientX - drag.x, ev.clientY - drag.y];
@@ -755,7 +770,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   });
   port.addEventListener("pointercancel", () => (drag = null));
   port.addEventListener("pointerleave", () => {
-    ridge?.clear();
+    paths?.clear();
     probe.hide();
   });
   fitUi();
@@ -797,7 +812,11 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         drawMarks();
       });
       const sw = el("span", "swatch");
-      sw.style.background = css(k.colour);
+      const sign = signIcon(k.kind);
+      if (sign) {
+        sw.classList.add("sign");
+        sw.append(sign);
+      } else sw.style.background = css(k.colour);
       lab.append(check, sw, el("span", "layer-name", k.name), el("span", "count", String(n)));
       layers.append(lab);
     }
@@ -808,9 +827,9 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const sky = here?.sky;
     if (!sky || !now || !table || !map) return;
     const r = rowAt(table, now.hour);
-    const id = now.weather;
-    gui.show(now, table, map.weathers.find((w) => w.id === id)?.name ?? id);
+    gui.show(now, table);
     lit = r[0] < -4 ? NIGHT_LIT : 1;
+    layer.style.setProperty("--line-edge", lit === 1 ? EDGE.day : EDGE.night);
     marks.style.filter = lit === 1 ? "" : `brightness(${lit}) saturate(0.85)`;
     const s = settings();
     sky.fog({ colour: s.fog, pattern: s.fogPattern, ink: s.fogInk });
@@ -1028,9 +1047,26 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (!map || !here) return;
     const { km, x0, y0 } = map.state;
     places = here.places;
-    ridge?.layer.remove();
-    ridge = ridgeHover(places, x0, y0, km);
-    layer.append(ridge.layer);
+    paths?.layer.remove();
+    const { water, n } = here.cells ?? { water: null, n: 0 };
+    const dry = String(map.legend.find((r) => r.id === "seasonal")?.value ?? "").split(";").map(Number);
+    paths = lineHover(places, x0, y0, km, {
+      shows: (kind) => on.has(kind),
+      knows: (x, y) => inView(x, y),
+      // (a canyon says it itself; the bed of the others is read under their line)
+      dries: (p) => {
+        if (p.m.water !== undefined) return p.m.water < 2;
+        let [seasonal, all] = [0, 0];
+        for (const [x, y] of (p.line ?? []).flat()) {
+          const w = water?.[Math.floor(((y - y0) / km) * n) * n + Math.floor(((x - x0) / km) * n)];
+          if (!w) continue;
+          all++;
+          if (dry.includes(w)) seasonal++;
+        }
+        return seasonal * 2 > all;
+      },
+    });
+    layer.append(paths.layer);
     fillLayers();
     const row = about.querySelector("[data-square]");
     if (row) row.textContent = `${km} km at ${x0}, ${y0}`;

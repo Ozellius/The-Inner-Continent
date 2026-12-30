@@ -15,7 +15,7 @@ import { gameKey, keyChip, toolChip, toolKey } from "./keys";
 import { tape } from "./look";
 import { openPaper, type PaperView } from "./paper";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
-import { ridgeHover } from "./ridges";
+import { lineHover } from "./lines";
 import { openSettings } from "./settings";
 import { type LiveAt, showTestMap } from "./testmap";
 
@@ -386,7 +386,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       const pic = el("div", "detail-pic");
       // the grid square of the point in the corner, as on the game map (PN0, user 20 Dec)
       // a ridge's path, only while the pointer is on it
-      const ridge = ridgeHover(world.index.places, d.x0, d.y0, d.km);
+      const ridge = lineHover(world.index.places, d.x0, d.y0, d.km);
       img.addEventListener("pointermove", (ev) => {
         const r = img.getBoundingClientRect();
         ridge.move(d.x0 + ((ev.clientX - r.left) / r.width) * d.km, d.y0 + ((ev.clientY - r.top) / r.height) * d.km, d.km / r.width);

@@ -58,6 +58,8 @@ pub struct Input<'a> {
     pub world_key: f64,
     pub rock_at: &'a (dyn Fn(f64, f64) -> u8 + Sync),
     pub inside: &'a (dyn Fn(usize) -> bool + Sync),
+    /// Whether a glacier covers a cell.
+    pub under_ice: &'a (dyn Fn(usize) -> bool + Sync),
     /// Cells no spot may take (cave entrances, falls).
     pub blocked: &'a [bool],
     /// Canyon floors and walls, and the canyon beds among them.
@@ -106,6 +108,7 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             && !inp.cmask[k]
             && l.ground[k] != 3
             && !inp.blocked[k]
+            && !(inp.under_ice)(k)
             && !matches!(l.water[k], SEA | LAKE | POND | OXBOW)
             && (!inp.canyon[k] || inp.bed[k])
     };
@@ -436,6 +439,7 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
     let mut taken: Vec<(f64, f64, f64)> = Vec::new();
     let mut used = vec![false; n * n];
     let mut out = Vec::new();
+    let mut at_edge = false;
     for c in cand {
         let (class, source, mut tier) = (c.class, c.source, c.tier);
         let ci = class as usize - 1;
@@ -457,6 +461,14 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             rad
         };
         let site = site.or_else(|| floor(c.x, c.y, frad, slope));
+        // the first one under a glacier comes out where the ice ends, if that is not far; the
+        // others are lost, so these places stay rare
+        let edge = site.is_none() && !at_edge && (inp.under_ice)(k_at(c.x, c.y));
+        let site = if edge {
+            floor(c.x, c.y, r.ice_edge_m / 1000.0, true)
+        } else {
+            site
+        };
         let Some(k) = site else {
             continue;
         };
@@ -593,6 +605,7 @@ pub fn find(l: &Land, r: &super::rules::Geothermal, inp: &Input) -> Vec<Spot> {
             used[q] = true;
         }
         taken.push((px, py, field_r));
+        at_edge |= edge;
         let rock = (inp.rock_at)(px, py);
         let temp = lerp(r.temp[ci], u("geo temp"));
         let area = cells.len() as f64 * CELL_KM * CELL_KM * 100.0;
@@ -769,6 +782,7 @@ mod tests {
             world_key: 0.0,
             rock_at: &|_, _| 3,
             inside: &|_| true,
+            under_ice: &|_| false,
             blocked: &none,
             canyon: &canyon,
             bed: &bed,

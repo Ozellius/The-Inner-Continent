@@ -352,7 +352,8 @@ void main() {
     float sw = max(fwidth(s), 1e-4); float sh = uCast > .5 ? smoothstep(-.5, .5, s) : smoothstep(-sw, sw, s);
     float low = clamp(1. - (el - 1.) / 11., 0., 1.); // the last hour's warm light, on what the sun still touches
     vec3 sunny = mix(vec3(1.), vec3(1.05, .965, .84), low);
-    vec3 shady = mix(vec3(.73, .765, .85), vec3(.66, .685, .80), low) * (uCast > .5 ? .93 : 1.);
+    // (half as blue as at first, as dark: user, 30 Dec)
+    vec3 shady = mix(vec3(.747, .764, .807), vec3(.675, .688, .745), low) * (uCast > .5 ? .93 : 1.);
     shady = mix(shady, vec3(lum(shady)) * vec3(.99, 1., 1.025), .85 * snow); // on snow the shade is a plain grey
     if (el <= 0.) sunny = shady;
     lit = mix(sunny, shady, sh);

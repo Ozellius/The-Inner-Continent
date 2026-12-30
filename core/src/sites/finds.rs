@@ -124,6 +124,7 @@ pub fn find(
     sd: f64,
     rock_at: &dyn Fn(f64, f64) -> u8,
     inside: &dyn Fn(usize) -> bool,
+    under_ice: &dyn Fn(usize) -> bool,
     caves: &[(f64, f64)],
     vents: &[(f64, f64)],
 ) -> Result<Vec<Find>, String> {
@@ -252,7 +253,10 @@ pub fn find(
                     *v += 1;
                 }
             }
-            samp.push((k, h, s));
+            // (counted with the ground around, but no spot where a glacier covers it)
+            if !under_ice(k) {
+                samp.push((k, h, s));
+            }
         }
     }
     // caves and vents: their own samples, with the host of the rock there

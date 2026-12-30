@@ -5,6 +5,7 @@
 import type { Aim, Doing, Find, Intent, Statement, Update } from "./api";
 import { clock, metres } from "./live";
 import { el } from "./places";
+import { drawSign, EDGE } from "./signs";
 
 export interface LooksHost {
   do(intent: Intent): Promise<unknown>;
@@ -50,58 +51,6 @@ const CLARITY = ["", "far", "rough", "well"];
 /** The text over the map goes after so many ms, and a little more for each letter. */
 const STAYS = 4000;
 const PER_LETTER = 60;
-
-/** The pale edge of the symbols laid over the map, by day and at night: dim enough not to shine
- * (user, 30 Dec). */
-export const EDGE = { day: "#dedbcf", night: "#8f8e88" };
-
-/** The sign of a hidden place that was found, as topographic maps draw it, on a pale edge. */
-export function findSign(g: CanvasRenderingContext2D, kind: string, x: number, y: number, edge = EDGE.day): void {
-  const sign = new Path2D();
-  let colour = "#2b2622";
-  let full = false;
-  if (kind === "cave") {
-    // a dark arch
-    sign.moveTo(x - 6, y + 5);
-    sign.lineTo(x - 6, y - 1);
-    sign.arc(x, y - 1, 6, Math.PI, 0);
-    sign.lineTo(x + 6, y + 5);
-    sign.lineTo(x + 2.5, y + 5);
-    sign.lineTo(x + 2.5, y);
-    sign.arc(x, y, 2.5, 0, Math.PI, true);
-    sign.lineTo(x - 2.5, y + 5);
-    sign.closePath();
-    full = true;
-  } else if (kind === "spring" || kind === "geothermal") {
-    colour = "#2468a8";
-    sign.arc(x, y + (kind === "spring" ? 0 : 3), 3.4, 0, 2 * Math.PI);
-    // (steam)
-    if (kind === "geothermal")
-      for (const d of [-4, 0, 4]) {
-        sign.moveTo(x + d, y - 3);
-        sign.bezierCurveTo(x + d + 2.5, y - 5, x + d - 2.5, y - 7, x + d, y - 9);
-      }
-  } else if (kind === "way" || kind === "crag") {
-    // up the rock: two chevrons
-    for (const d of [-3, 3]) {
-      sign.moveTo(x - 5, y + d + 3);
-      sign.lineTo(x, y + d - 2);
-      sign.lineTo(x + 5, y + d + 3);
-    }
-  } else sign.rect(x - 4, y - 4, 8, 8);
-  g.lineJoin = g.lineCap = "round";
-  g.strokeStyle = edge;
-  g.lineWidth = full ? 3 : 5;
-  g.stroke(sign);
-  if (full) {
-    g.fillStyle = colour;
-    g.fill(sign);
-  } else {
-    g.strokeStyle = colour;
-    g.lineWidth = 1.9;
-    g.stroke(sign);
-  }
-}
 
 export function looks(host: LooksHost): Looks {
   const box = el("div", "looks");
@@ -274,7 +223,7 @@ export function looks(host: LooksHost): Looks {
     draw(g, at, lit) {
       g.save();
       if (lit !== 1) g.filter = `brightness(${1 / lit})`;
-      for (const f of finds) findSign(g, f.kind, ...at(f.x, f.y), lit === 1 ? EDGE.day : EDGE.night);
+      for (const f of finds) drawSign(g, f.kind, ...at(f.x, f.y), lit === 1 ? EDGE.day : EDGE.night);
       g.restore();
       const put = (e: HTMLElement, p: [number, number], below: number) => {
         const [x, y] = at(...p);

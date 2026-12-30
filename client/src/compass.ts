@@ -2,10 +2,7 @@
 // come from (user, 24 Dec). The sun's arrow goes the way its light does; the wind's is red where
 // the explorer is exposed, green where sheltered (design, Game UI).
 import type { TestDay } from "./api";
-import { rowAt } from "./live";
-
-const POINTS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
-export const pointOf = (deg: number) => POINTS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
+import { pointOf, rowAt } from "./live";
 
 export interface Compass {
   readonly dial: SVGSVGElement;
@@ -16,7 +13,7 @@ export function compass(): Compass {
   const dial = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   dial.classList.add("compass");
   dial.setAttribute("viewBox", "-72 -72 144 144");
-  dial.setAttribute("aria-hidden", "true");
+  dial.setAttribute("role", "img");
   const turned = (n: number, d: string) => Array.from({ length: n }, (_, i) => `<path d="${d}" transform="rotate(${(i * 360) / n})"/>`).join("");
   // both arrows are drawn as coming from the north, then turned; the sun's stays outside the
   // wind's, so they never cover each other
@@ -29,6 +26,7 @@ export function compass(): Compass {
     show(d, hour) {
       const [height, bearing] = rowAt(d, hour);
       const up = height > 0;
+      dial.setAttribute("aria-label", `Compass: wind from ${pointOf(d.wind_from)}${up ? `, sun in the ${pointOf(bearing)}` : ""}`);
       sun.style.display = up ? "" : "none";
       sun.setAttribute("transform", `rotate(${bearing.toFixed(1)})`);
       sun.classList.toggle("hidden-sun", !d.shadows);

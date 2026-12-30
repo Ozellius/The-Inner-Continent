@@ -6,6 +6,9 @@ import { el } from "./places";
 
 const MONTHS = [["January", 31], ["February", 28], ["March", 31], ["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31], ["September", 30], ["October", 31], ["November", 30], ["December", 31]] as const;
 const MOONS = ["new moon", "waxing crescent", "first quarter", "waxing gibbous", "full moon", "waning gibbous", "last quarter", "waning crescent"];
+/** The point of the compass of a bearing, degrees. */
+const POINTS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+export const pointOf = (deg: number) => POINTS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
 /** Game hours that pass each second while the day is played. */
 const PLAY = 1.5;
 
@@ -242,6 +245,8 @@ export function livePanel(weathers: { id: string; name: string }[], change: (par
     if (!table) return;
     const t = table;
     const r = rowAt(t, s.hour);
+    // (their directions are on the compass; there is no room for two more lines)
+    mid.title = `Sun: ${r[0] > 0 ? `${pointOf(r[1])}, ${Math.round(r[0])}° up${t.shadows ? "" : ", no shadows"}` : "down"}. Wind: ${pointOf(t.wind_from)}, ${t.sheltered ? "sheltered" : "exposed"}.`;
     const rows: [string, string][] = [
       ["sun up", t.day_length >= 24 ? "all day" : t.day_length <= 0 ? "never" : `${clock(12 - t.day_length / 2)}–${clock(12 + t.day_length / 2)}`],
       ["moon", MOONS[Math.round(t.moon_phase * 8) % 8]],
