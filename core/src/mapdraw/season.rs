@@ -182,6 +182,18 @@ fn mixes(root: &Path, calendar: &str, file: &str) -> Result<Mixes, String> {
     Ok((plants, stands))
 }
 
+/// The needles of the conifers are drawn a bluer green than their calendar says (user, 30 Dec).
+/// Kept here with the other colours of the map: the calendar's file is one of the terrain's.
+fn conifer(t: &mut Plant) {
+    const BLUER: ([f64; 3], f64) = ([23.0, 102.0, 136.0], 0.25);
+    if t.form == CONIFER {
+        t.summer = mix(t.summer, BLUER.0, BLUER.1);
+        if t.ever {
+            t.bare = mix(t.bare, BLUER.0, BLUER.1);
+        }
+    }
+}
+
 impl Season {
     pub fn load(root: &Path, day: f64) -> Result<Season, String> {
         let mut r = Rules::default();
@@ -204,7 +216,8 @@ impl Season {
                 _ => {}
             }
         }
-        let (trees, stands) = mixes(root, "tree_calendar.json", "forest_stands.json")?;
+        let (mut trees, stands) = mixes(root, "tree_calendar.json", "forest_stands.json")?;
+        trees.iter_mut().for_each(conifer);
         let (bushes, shrubs) = mixes(root, "shrub_calendar.json", "shrub_stands.json")?;
         let grass_keys: Vec<Key> = read(root, "ground_calendar.json")?
             .iter()

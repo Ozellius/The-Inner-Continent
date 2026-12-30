@@ -12,23 +12,23 @@ pub(super) type Rgb = [f64; 3];
 pub(super) mod c {
     use super::Rgb;
     pub const PAPER: Rgb = [242.0, 238.0, 227.0];
-    pub const MEADOW: Rgb = [226.0, 237.0, 201.0];
-    pub const STEPPE: Rgb = [233.0, 226.0, 192.0];
-    pub const STEPPE_DARK: Rgb = [228.0, 219.0, 179.0];
-    pub const STEPPE_LIGHT: Rgb = [238.0, 233.0, 206.0];
-    pub const TUNDRA: Rgb = [227.0, 230.0, 218.0];
+    pub const MEADOW: Rgb = [209.0, 232.0, 178.0];
+    pub const STEPPE: Rgb = [236.0, 226.0, 168.0];
+    pub const STEPPE_DARK: Rgb = [230.0, 217.0, 151.0];
+    pub const STEPPE_LIGHT: Rgb = [242.0, 236.0, 188.0];
+    pub const TUNDRA: Rgb = [219.0, 226.0, 203.0];
     pub const SAND: Rgb = [243.0, 228.0, 190.0];
     pub const SALT: Rgb = [236.0, 234.0, 226.0];
-    pub const MARSH: Rgb = [220.0, 230.0, 210.0];
-    pub const BOG: Rgb = [230.0, 228.0, 204.0];
-    pub const SCRUB: Rgb = [214.0, 226.0, 178.0];
-    pub const FOREST: Rgb = [202.0, 224.0, 176.0];
-    pub const FOREST_DENSE: Rgb = [183.0, 213.0, 155.0];
-    pub const FOREST_OPEN: Rgb = [221.0, 235.0, 201.0];
-    pub const FOREST_EDGE: Rgb = [153.0, 186.0, 135.0];
-    pub const RAIN: Rgb = [166.0, 204.0, 139.0];
-    pub const RAIN_DEEP: Rgb = [155.0, 196.0, 127.0];
-    pub const ROCK: Rgb = [232.0, 225.0, 214.0];
+    pub const MARSH: Rgb = [213.0, 230.0, 206.0];
+    pub const BOG: Rgb = [214.0, 200.0, 164.0];
+    pub const SCRUB: Rgb = [201.0, 214.0, 150.0];
+    pub const FOREST: Rgb = [178.0, 214.0, 147.0];
+    pub const FOREST_DENSE: Rgb = [152.0, 200.0, 140.0];
+    pub const FOREST_OPEN: Rgb = [197.0, 225.0, 167.0];
+    pub const FOREST_EDGE: Rgb = [118.0, 166.0, 111.0];
+    pub const RAIN: Rgb = [139.0, 185.0, 115.0];
+    pub const RAIN_DEEP: Rgb = [127.0, 175.0, 103.0];
+    pub const ROCK: Rgb = [217.0, 216.0, 212.0];
     pub const WATER: Rgb = [169.0, 208.0, 224.0];
     pub const WATER_LINE: Rgb = [79.0, 143.0, 192.0];
     pub const TREE: Rgb = [96.0, 138.0, 81.0];
@@ -37,8 +37,8 @@ pub(super) mod c {
     pub const SAV_TREE: Rgb = [122.0, 138.0, 85.0];
     pub const TUSSOCK: Rgb = [157.0, 146.0, 105.0];
     pub const MARSH_SYM: Rgb = [133.0, 160.0, 119.0];
-    pub const SCREE: Rgb = [133.0, 126.0, 116.0];
-    pub const GRAVEL: Rgb = [229.0, 225.0, 214.0];
+    pub const SCREE: Rgb = [124.0, 121.0, 115.0];
+    pub const GRAVEL: Rgb = [227.0, 226.0, 220.0];
     pub const GRAVEL_DOT: Rgb = [140.0, 140.0, 136.0];
     pub const FAN: Rgb = [236.0, 230.0, 210.0];
     pub const FAN_DOT: Rgb = [176.0, 164.0, 138.0];
@@ -48,15 +48,16 @@ pub(super) mod c {
     pub const ICE: Rgb = [234.0, 244.0, 248.0];
     pub const ICE_LINE: Rgb = [127.0, 176.0, 210.0];
     pub const CREV: Rgb = [110.0, 160.0, 200.0];
-    pub const MORAINE: Rgb = [228.0, 222.0, 208.0];
+    pub const MORAINE: Rgb = [221.0, 213.0, 196.0];
     pub const MORAINE_DOT: Rgb = [138.0, 106.0, 74.0];
     pub const POLY_LINE: Rgb = [158.0, 170.0, 150.0];
-    pub const ROCK_C: Rgb = [154.0, 148.0, 140.0];
-    pub const ROCK_CI: Rgb = [119.0, 113.0, 106.0];
-    pub const HATCH: Rgb = [58.0, 52.0, 48.0];
-    pub const HATCH_LIME: Rgb = [90.0, 62.0, 42.0];
-    pub const HATCH_HI: Rgb = [107.0, 74.0, 50.0];
-    pub const ROCK_HI: Rgb = [233.0, 219.0, 200.0];
+    pub const ROCK_C: Rgb = [148.0, 147.0, 143.0];
+    pub const ROCK_CI: Rgb = [112.0, 111.0, 107.0];
+    pub const HATCH: Rgb = [80.0, 69.0, 58.0];
+    pub const HATCH_LIME: Rgb = [98.0, 97.0, 92.0];
+    pub const HATCH_SOFT: Rgb = [128.0, 72.0, 52.0];
+    pub const HATCH_HI: Rgb = [112.0, 94.0, 76.0];
+    pub const ROCK_HI: Rgb = [208.0, 199.0, 181.0];
     pub const SLIP: Rgb = [201.0, 162.0, 106.0];
     pub const DUNE_BODY: Rgb = [214.0, 176.0, 118.0];
     pub const DUNE_CREST: Rgb = [138.0, 90.0, 46.0];
@@ -70,6 +71,7 @@ pub(super) const S85: f64 = 1.3;
 pub(super) const S95: f64 = 1.6;
 pub(super) const G_ROCK: u8 = 1;
 pub(super) const G_SCREE: u8 = 2;
+pub(super) const G_BOULDERS: u8 = 3;
 pub(super) const G_GRAVEL: u8 = 4;
 pub(super) const G_FAN: u8 = 22;
 pub(super) const G_ICE: u8 = 14;
@@ -239,11 +241,11 @@ impl Pic {
 pub(super) fn badp(i: usize) -> Option<[Rgb; 4]> {
     let h = js::hex;
     match i {
-        1 => Some([h("#EFD2BE"), h("#F4E6D6"), h("#E7B898"), h("#B9705A")]),
+        1 => Some([h("#F2CCB0"), h("#F7E2CB"), h("#E9AC80"), h("#BC6A44")]),
         2 => Some([h("#E6BFA4"), h("#D49A7C"), h("#EFD9C4"), h("#A35E48")]),
         3 => Some([h("#E4DDD2"), h("#D3C2AE"), h("#EAD3C6"), h("#8F8274")]),
         4 => Some([h("#EEE5D2"), h("#DCCAA9"), h("#F5EFE3"), h("#9A8B74")]),
-        5 => Some([h("#EAD7B4"), h("#DDB98A"), h("#F1E6CF"), h("#9C7A52")]),
+        5 => Some([h("#F0D79C"), h("#E2BA6E"), h("#F7E9C0"), h("#9E7B3C")]),
         7 => Some([h("#E6DED0"), h("#D3C2AE"), h("#EFE8DA"), h("#8F8274")]),
         _ => None,
     }
@@ -600,7 +602,7 @@ impl<'a> D<'a> {
         const GEOC: [Rgb; 6] = [
             [0.0; 3],
             [222.0, 205.0, 160.0],
-            [238.0, 226.0, 200.0],
+            [228.0, 228.0, 180.0],
             [240.0, 236.0, 224.0],
             [226.0, 214.0, 140.0],
             [205.0, 150.0, 95.0],
@@ -615,9 +617,9 @@ impl<'a> D<'a> {
         let (wp, wk) = (self.wet_part(k0), self.wet_kind(k0));
         if wp == 3 {
             return if wk == 2 {
-                [201.0, 215.0, 176.0]
+                [190.0, 206.0, 152.0]
             } else {
-                [188.0, 211.0, 162.0]
+                [180.0, 209.0, 150.0]
             };
         }
         if wp == 2 && wk == 7 {
@@ -628,11 +630,11 @@ impl<'a> D<'a> {
         }
         if wp == 1 {
             return if wk == 2 {
-                [230.0, 228.0, 204.0]
+                [214.0, 200.0, 164.0]
             } else if wk == 1 {
-                [220.0, 230.0, 210.0]
+                [213.0, 230.0, 206.0]
             } else {
-                [214.0, 229.0, 204.0]
+                [208.0, 228.0, 198.0]
             };
         }
         if v == V_SWAMP && cv.f[k] == F_TROPICAL {
@@ -649,7 +651,7 @@ impl<'a> D<'a> {
             };
         }
         if v == V_MANG {
-            return [169.0, 203.0, 166.0];
+            return [142.0, 188.0, 150.0];
         }
         if g == 0 && v == 0 {
             return [227.0, 215.0, 190.0];
@@ -665,7 +667,7 @@ impl<'a> D<'a> {
             };
         }
         if cv.f[k] == F_THORN && cv.t[k] > 38 && (v == V_STEPPE || v == V_GRASS || v == V_SCRUB) {
-            return [223.0, 226.0, 178.0];
+            return [217.0, 222.0, 150.0];
         }
         if v == V_STEPPE {
             if fbm_near(&mut gr.steppe[0], wx / 0.45, wy / 0.45, 110.0) > 0.56 {
@@ -710,15 +712,15 @@ impl<'a> D<'a> {
             return c::ROCK;
         }
         if g == G_LAVA {
-            return [201.0, 193.0, 186.0];
+            return [186.0, 178.0, 172.0];
         }
         if g == G_ASH {
-            return [214.0, 211.0, 203.0];
+            return [199.0, 196.0, 188.0];
         }
         if g == G_SCREE && cv.rub.as_ref().is_some_and(|r| r[k] != 0) {
-            return [228.0, 220.0, 206.0];
+            return [204.0, 201.0, 193.0];
         }
-        if g == G_ROCK || g == G_SCREE {
+        if g == G_ROCK || g == G_SCREE || g == G_BOULDERS {
             return if cv.a[k] > 64 { c::ROCK_HI } else { c::ROCK };
         }
         if g == G_GRAVEL {

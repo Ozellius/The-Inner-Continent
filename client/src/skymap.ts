@@ -241,6 +241,16 @@ vec4 close(sampler2D t, vec2 at) { vec2 n = vec2(textureSize(t, 0)), p = at * n 
   vec4 c = (textureLod(t, a, 0.) * g0.x + textureLod(t, vec2(b.x, a.y), 0.) * g1.x) * g0.y + (textureLod(t, vec2(a.x, b.y), 0.) * g0.x + textureLod(t, b, 0.) * g1.x) * g1.y;
   return mix(plain, c, near); }
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
+// The marks of the cliffs are one pixel of the picture (1 m) wide: each point of a cliff takes the
+// darkest of those just around, so the lines are fuller, and more so from closer (user, 30 Dec).
+// Not the blue of a stream.
+void bold(inout vec4 pic, float slope) {
+  vec2 n = vec2(textureSize(uBase, 0)); float texel = max(fwidth(vUv.x * n.x), 1e-4); // (picture pixels a screen pixel)
+  float on = smoothstep(.45, .7, slope) * (1. - smoothstep(1.4, 2., texel)); if (on <= 0.) return;
+  float r = mix(.42, .3, smoothstep(.45, 1., texel)); vec4 dark = pic;
+  for (int i = 0; i < 8; i++) { float a = float(i) * .7853982; vec4 c = textureLod(uBase, vUv + r * vec2(cos(a), sin(a)) / n, 0.);
+    if (lum(c.rgb) < lum(dark.rgb) && c.b - c.r < .06) dark = c; }
+  pic = mix(pic, dark, on); }
 // a line w pixels wide where v crosses a multiple of s; under one pixel it gets fainter instead
 float line(float v, float s, float d, float w) { float t = abs(fract(v / s - .5) - .5) * s / max(d, 1e-9); return clamp(max(w, 1.) * .5 + .5 - t, 0., 1.) * min(w, 1.); }
 // the width of the 20 m contours, in pixels: it follows the zoom, more slowly than the ground
@@ -257,7 +267,7 @@ vec4 season(sampler2D t, vec2 at) { vec2 n = vec2(textureSize(t, 0)), c = at * n
   return mix(mix(change(v0), change(v1), f.x), mix(change(v2), change(v3), f.x), f.y); }
 vec3 dye(vec3 c, vec4 t) { c = clamp(c * t.a + t.rgb, 0., 1.); return clamp(mix(vec3(lum(c)), c, uSat), 0., 1.); }
 void main() {
-  wKm = vKm + uFrom; vec2 uv = vKm / uKm; vec4 pic = texture(uBase, vUv); vec3 base = pic.rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
+  wKm = vKm + uFrom; vec2 uv = vKm / uKm; vec4 pic = texture(uBase, vUv); vec3 hg = heightAt(vKm); bold(pic, length(hg.yz)); vec3 base = pic.rgb; vec3 far = textureLod(uBase, vUv, uLod).rgb;
   vec4 tone = season(uSeason, vUv); base = dye(base, tone); far = dye(far, tone);
   // clarity: 1 big shapes, 2 map detail, 3 every symbol
   vec4 st = texture(uSight, uOnly > .5 ? uv + fray(wKm) / uKm : uv); vec2 cell = 1. / vec2(textureSize(uSight, 0)); float known = 3., edge = st.g;
@@ -276,7 +286,7 @@ void main() {
   vec2 text = texelFetch(uText, ivec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y), 0).rg;
   float clear_ = 1. - smoothstep(.08, .4, (1. - pic.a) * 255. / 200.);
   vec4 mask = texture(uMask, uv); { vec2 w = texture(uWoods, uv).rg; mask.r = mix(w.g, w.r, step(1.5, known)); } // forests along their drawn edge
-  vec3 hg = heightAt(vKm); vec3 col = base;
+  vec3 col = base;
   // still and running water keep their own colour on the map: read there, near water only
   float wat = (1. - smoothstep(.035, .09, distance(base, dye(vec3(.663, .816, .878), vec4(0., 0., 0., 1.))))) * step(.02, mask.g);
   col = base; float ice = texture(uSnow, uv).g * 255.; float lake = step(.5, mask.b);
@@ -307,7 +317,7 @@ void main() {
   if (uDeep > .1) { vec2 sky = texture(uDepth, uv).rg; float k = smoothstep(.10, .52, sky.r), high = smoothstep(.02, .22, sky.g - sky.r);
     float shaded = uSun.z > .5 && uSun.x > 0. ? smoothstep(-.05, .05, mix(texture(uShade, uv).r, texture(uShadeB, uv).r, uFade) - .5) : 0.;
     // (white ground darkens less: user, 26 Dec)
-    k *= 1. - .45 * max(snow, smoothstep(.02, .08, far.b - far.r) * smoothstep(.62, .78, lum(far)));
+    k *= 1. - .45 * max(snow, smoothstep(.02, .08, far.b - far.r) * smoothstep(-.04, -.01, far.b - far.g) * smoothstep(.62, .78, lum(far)));
     float part = uDeep * smoothstep(1.25, 1.85, known) * (1. - wat);
     col *= 1. - k * part * (uSun.z > .5 && uSun.x > 0. ? mix(.75, .5, shaded) : 1.) * mix(vec3(.38, .36, .31), vec3(.32, .30, .26), snow);
     col = min(col * (1. + .09 * high * part), max(col, vec3(.985))); }
@@ -317,16 +327,16 @@ void main() {
     float g20 = gs * dpr;
     float l20 = line(hg.x, .02, gs, pen()) * (1. - smoothstep(.0032, .0062, g20)), l100 = line(hg.x, .1, gs, pen() * 1.5) * (1. - smoothstep(.017, .034, g20));
     float sat = max(far.r, max(far.g, far.b)) - min(far.r, min(far.g, far.b));
-    float icy = max(smoothstep(.02, .08, far.b - far.r) * (1. - wat), snow), rocky = (1. - smoothstep(.05, .12, sat)) * (1. - icy);
+    float icy = max(smoothstep(.02, .08, far.b - far.r) * smoothstep(-.04, -.01, far.b - far.g) * (1. - wat), snow), rocky = (1. - smoothstep(.05, .12, sat)) * (1. - icy);
     open_ *= smoothstep(1.25, 1.85, known) * clear_;
     text *= smoothstep(1.5, 1.85, known); open_ *= 1. - text.r;
     // (the colours and strengths of the 20 m map: core/src/mapdraw/draw.rs)
-    vec3 thin = mix(mix(vec3(.769, .604, .439), vec3(.604, .580, .549), rocky), vec3(.498, .690, .824), icy), thick = mix(mix(vec3(.647, .463, .290), vec3(.467, .443, .416), rocky), vec3(.498, .690, .824), icy);
+    vec3 thin = mix(mix(vec3(.769, .604, .439), vec3(.580, .576, .561), rocky), vec3(.498, .690, .824), icy), thick = mix(mix(vec3(.647, .463, .290), vec3(.439, .435, .420), rocky), vec3(.498, .690, .824), icy);
     col = mix(col, thin, l20 * mix(.6, .5, icy) * open_); col = mix(col, thick, l100 * mix(.9, .8, icy) * open_);
     // the figures stand on the plain ground, before trees and stones, in the ink of their contour, darker
     vec3 plain = mix(far, vec3(.965, .975, .985), snow * (.86 + .14 * smoothstep(10., 60., cm)));
     col = mix(col, plain, .8 * text.r);
-    col = mix(col, mix(mix(vec3(.435, .271, .141), vec3(.29, .27, .25), rocky), vec3(.184, .424, .592), icy), text.g); }
+    col = mix(col, mix(mix(vec3(.435, .271, .141), vec3(.275, .27, .26), rocky), vec3(.184, .424, .592), icy), text.g); }
   // the plants, before the contours
   vec4 plant = texelFetch(uPlants, ivec2(gl_FragCoord.xy), 0) * (1. - .9 * text.r); plant.rgb = mix(vec3(lum(plant.rgb)), plant.rgb, uSat);
   col = col * (1. - plant.a) + plant.rgb; clear_ *= 1. - plant.a;

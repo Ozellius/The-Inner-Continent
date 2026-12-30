@@ -448,7 +448,7 @@ impl D<'_> {
         tk.at("forest trees");
         // mangrove: a crown over two arched stilt roots; mudflats dotted; the fringing reef
         {
-            let mg: Rgb = [63.0, 110.0, 74.0];
+            let mg: Rgb = [44.0, 92.0, 60.0];
             let u = sc * 0.5;
             let q = |pic: &mut Pic, ax: f64, ay: f64, cx: f64, cy: f64, bx: f64, by: f64| {
                 let (mut px0, mut py0) = (ax, ay);
@@ -560,7 +560,7 @@ impl D<'_> {
                         continue;
                     }
                     let hl = (0.01 / km_px).max(if pk > 1.0 { 1.5 } else { 0.0 });
-                    pic.line(px - hl, py, px + hl, py, [79.0, 134.0, 192.0], 0.6);
+                    pic.line(px - hl, py, px + hl, py, [56.0, 112.0, 176.0], 0.6);
                 }
             }
         }
@@ -650,7 +650,7 @@ impl D<'_> {
                 py - js::sin(a) * h,
                 px + js::cos(a) * h,
                 py + js::sin(a) * h,
-                [142.0, 133.0, 119.0],
+                [132.0, 130.0, 125.0],
                 0.75,
             );
         });
@@ -820,7 +820,7 @@ impl D<'_> {
         tk.at("polygons");
         // landforms: rocky crests, tor stacks, boulders
         if let Some(lf) = &cv.lf {
-            let lc: Rgb = [106.0, 98.0, 90.0];
+            let lc: Rgb = [100.0, 97.0, 91.0];
             let to_px = |p: [f64; 2]| (self.ptx(p[0]), self.pty(p[1]));
             // the rock strokes keep to the width of the crest: on a small-scale map they shrink
             // to a few broken touches
@@ -911,7 +911,7 @@ impl D<'_> {
             for &[x, y, r] in &lf.stacks {
                 let (cx, cy) = to_px([x, y]);
                 let rr = (1.8 * sc).max(r * 0.7 / km_px);
-                pic.disc(cx, cy, rr, [216.0, 210.0, 200.0], 1.0);
+                pic.disc(cx, cy, rr, [200.0, 197.0, 190.0], 1.0);
                 pic.ring(cx, cy, rr, [63.0, 58.0, 53.0], 0.9);
             }
             for &[x, y, s] in &lf.boulders {
@@ -1500,12 +1500,10 @@ impl D<'_> {
                 }
             });
         };
-        let ink = |k: usize| {
-            if cv.r[k] == 1 || cv.r[k] == 2 {
-                c::HATCH_LIME
-            } else {
-                c::HATCH
-            }
+        let ink = |k: usize| match cv.r[k] {
+            1 => c::HATCH_LIME,
+            2 => c::HATCH_SOFT,
+            _ => c::HATCH,
         };
         hatch(
             pic,
@@ -1542,18 +1540,18 @@ impl D<'_> {
         tk.at("  stones");
         // the cliff marks, "rock" style: the edges of a noise stretched down the fall line
         const ROCKS: [Rgb; 5] = [
-            [38.0, 34.0, 30.0],
-            [90.0, 62.0, 42.0],
-            [110.0, 74.0, 44.0],
+            [74.0, 63.0, 52.0],
+            [96.0, 95.0, 90.0],
+            [132.0, 68.0, 46.0],
             [52.0, 50.0, 60.0],
-            [46.0, 50.0, 56.0],
+            [82.0, 95.0, 112.0],
         ];
         const HI: [Rgb; 5] = [
-            [56.0, 52.0, 50.0],
-            [78.0, 62.0, 50.0],
-            [92.0, 70.0, 52.0],
+            [90.0, 78.0, 66.0],
+            [98.0, 95.0, 88.0],
+            [130.0, 78.0, 58.0],
             [52.0, 50.0, 60.0],
-            [54.0, 58.0, 64.0],
+            [92.0, 104.0, 120.0],
         ];
         let ink_of = |k: usize| {
             let lith = cv.r[k].min(4) as usize;
