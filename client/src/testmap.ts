@@ -15,8 +15,8 @@ import { drawGrid, gridRef } from "./grid";
 import { gameKey, toolChip, toolKey } from "./keys";
 import { legend } from "./legend";
 import { type Live, livePanel, rowAt } from "./live";
-import { tape } from "./look";
-import { looks } from "./looks";
+import { rgb, tape } from "./look";
+import { EDGE, looks } from "./looks";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { ridgeHover } from "./ridges";
 import { scenarios } from "./scenarios";
@@ -363,6 +363,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     };
     g.lineJoin = g.lineCap = "round";
     const r = MARK;
+    // (the whole sheet is made brighter at night: the edge is dimmed by as much first)
+    const edge = lit === 1 ? EDGE.day : `rgb(${rgb(EDGE.night).map((v) => Math.round(v / lit)).join(" ")})`;
     const foggy = table !== null && table.veil >= 1;
     for (const k of KINDS) {
       if (!on.has(k.kind)) continue;
@@ -405,7 +407,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         // a pale edge, as the signs of the places found: a dark symbol reads on dark ground too
         const open = k.shape === "ring" || k.shape === "cross";
         g.lineWidth = open ? 4.5 : 2.6;
-        g.strokeStyle = "#f7f4ea";
+        g.strokeStyle = edge;
         g.stroke();
         if (open) {
           g.lineWidth = 2;

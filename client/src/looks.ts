@@ -51,8 +51,12 @@ const CLARITY = ["", "far", "rough", "well"];
 const STAYS = 4000;
 const PER_LETTER = 60;
 
+/** The pale edge of the symbols laid over the map, by day and at night: dim enough not to shine
+ * (user, 30 Dec). */
+export const EDGE = { day: "#dedbcf", night: "#8f8e88" };
+
 /** The sign of a hidden place that was found, as topographic maps draw it, on a pale edge. */
-export function findSign(g: CanvasRenderingContext2D, kind: string, x: number, y: number): void {
+export function findSign(g: CanvasRenderingContext2D, kind: string, x: number, y: number, edge = EDGE.day): void {
   const sign = new Path2D();
   let colour = "#2b2622";
   let full = false;
@@ -86,7 +90,7 @@ export function findSign(g: CanvasRenderingContext2D, kind: string, x: number, y
     }
   } else sign.rect(x - 4, y - 4, 8, 8);
   g.lineJoin = g.lineCap = "round";
-  g.strokeStyle = "#f7f4ea";
+  g.strokeStyle = edge;
   g.lineWidth = full ? 3 : 5;
   g.stroke(sign);
   if (full) {
@@ -270,7 +274,7 @@ export function looks(host: LooksHost): Looks {
     draw(g, at, lit) {
       g.save();
       if (lit !== 1) g.filter = `brightness(${1 / lit})`;
-      for (const f of finds) findSign(g, f.kind, ...at(f.x, f.y));
+      for (const f of finds) findSign(g, f.kind, ...at(f.x, f.y), lit === 1 ? EDGE.day : EDGE.night);
       g.restore();
       const put = (e: HTMLElement, p: [number, number], below: number) => {
         const [x, y] = at(...p);
