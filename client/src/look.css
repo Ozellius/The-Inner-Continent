@@ -183,7 +183,8 @@ input[type="range"]:disabled {
 .set-aside {
   color: var(--dim);
 }
-.set-note {
+.set-note,
+.set-sample {
   margin: 0.4rem 0;
 }
 .set-keys {

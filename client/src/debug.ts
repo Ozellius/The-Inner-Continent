@@ -2,6 +2,7 @@
 // its IDs, its values and its row of game data; the texts that go with a place or a ground, each
 // with a button that copies its ID (NA11); and how long the frames take.
 import { api, type LegendRow } from "./api";
+import { plain, rich } from "./keywords";
 import { el, fmt } from "./places";
 
 export type Row = Record<string, unknown>;
@@ -108,13 +109,15 @@ export function textsBox(texts: TextRow[]): HTMLElement {
     copy.type = "button";
     copy.title = "Copy the ID and the text";
     copy.addEventListener("click", () => {
-      void navigator.clipboard.writeText(`${t.id}\t${t.text}`).then(
+      void navigator.clipboard.writeText(`${t.id}\t${plain(t.text)}`).then(
         () => (copy.textContent = "Copied"),
         () => (copy.textContent = "Could not copy"),
       );
       window.setTimeout(() => (copy.textContent = t.id), 1500);
     });
-    b.append(copy, el("span", "count", ` ${[t.kind, t.clarity].filter(Boolean).join(", ")}`), el("div", undefined, t.text));
+    const said = el("div");
+    said.append(rich(t.text));
+    b.append(copy, el("span", "count", ` ${[t.kind, t.clarity].filter(Boolean).join(", ")}`), said);
     box.append(b);
   }
   if (!texts.length) box.append(el("span", "count", "none of this name yet"));

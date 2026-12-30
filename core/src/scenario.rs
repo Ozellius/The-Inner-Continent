@@ -9,6 +9,7 @@
 
 use crate::game::{Act, Game};
 use crate::land::{Land, STEPS};
+use crate::look::unmarked;
 use crate::testmap::{self, State};
 use crate::walk::{Stop, table};
 use serde::Serialize;
@@ -183,6 +184,7 @@ impl Play {
 
     /// Lets the hours pass where the explorer stands.
     fn pass(&mut self, hours: f64) -> Result<(), String> {
+        self.game.rest(hours * 3600.0 / self.game.pace());
         self.set(|st| {
             let h = st.hour + hours;
             let days = (h / 24.0).floor();
@@ -201,7 +203,8 @@ impl Play {
         self.game.arrive()?;
         // (lost on the way: the point is given up)
         while self.game.back()? {}
-        Ok(())
+        // (the end of the walk is listened to as well)
+        self.game.settle(true)
     }
 
     /// An Observe or an Analyse, to its end; what it said, with the IDs of the lines.
@@ -211,7 +214,7 @@ impl Play {
         self.game.advance(1.0)?;
         let said = self.game.statements().iter().skip(from);
         Ok(said
-            .map(|s| format!("{} ({})", s.text, s.id))
+            .map(|s| format!("{} ({})", unmarked(&s.text), s.id))
             .collect::<Vec<_>>()
             .join(" "))
     }
@@ -244,6 +247,15 @@ impl Play {
             "hour" => return Ok(at.hour),
             "day" => return Ok(at.day),
             "places_found" => return Ok(self.game.found_places() as f64),
+            "thoughts" | "status_popups" => {
+                let what = if id == "thoughts" {
+                    "thought"
+                } else {
+                    "status"
+                };
+                let of = self.game.heard().iter().filter(|h| h.what == what);
+                return Ok(of.count() as f64);
+            }
             _ => {}
         }
         let d = self.land.day(at, 0.0)?;
@@ -311,10 +323,11 @@ fn replay(land: &Arc<Land>, s: &Scenario, names: &HashMap<String, (String, Strin
         ..land.start.clone()
     };
     p.game.equip(s.skill, s.rig, s.lamp);
-    let placed = p.game.set(start);
+    let placed = p.game.set(start).and_then(|()| p.game.settle(true));
     let mut done = Vec::new();
     for st in &s.steps {
         let (mut found, mut want, mut line) = (None, None, Vec::new());
+        let before = p.game.heard().len();
         let mut go = || -> Result<bool, String> {
             placed.clone()?;
             match &st.act {
@@ -335,7 +348,8 @@ fn replay(land: &Arc<Land>, s: &Scenario, names: &HashMap<String, (String, Strin
                 Do::Look(at) => {
                     let v = p.game.look_at(*at)?;
                     let id = v["id"].as_str().ok_or("nothing to say of it")?;
-                    found = Some(format!("{} ({id})", v["text"].as_str().unwrap_or("")));
+                    let text = unmarked(v["text"].as_str().unwrap_or(""));
+                    found = Some(format!("{text} ({id})"));
                 }
                 Do::Observe => found = Some(p.work(Act::Observe, None)?),
                 Do::Analyse(at) => found = Some(p.work(Act::Analyse, Some(*at))?),
@@ -369,6 +383,11 @@ fn replay(land: &Arc<Land>, s: &Scenario, names: &HashMap<String, (String, Strin
             found = Some(e);
             false
         });
+        // (and what it made the explorer think)
+        let heard = p.game.heard().iter().skip(before);
+        let told = heard.map(|h| format!("{}: {} ({})", h.what, unmarked(&h.text), h.id));
+        let all: Vec<String> = found.into_iter().chain(told).collect();
+        let found = (!all.is_empty()).then(|| all.join("; "));
         done.push(Done {
             id: st.id.clone(),
             text: st.text.clone(),

@@ -63,6 +63,10 @@
       "stream"
     ]
   },
+  "levels": {
+    "source": "Design, Game UI (user, 23 Dec): the scale shared by statuses and needs, drawn by client/src/gameui.ts",
+    "values": ["strong", "help", "info", "watch", "hinder", "harm", "crit"]
+  },
   "look_kinds": {
     "source": "Design, OA1 to OA3",
     "values": [

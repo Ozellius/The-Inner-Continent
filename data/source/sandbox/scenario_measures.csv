@@ -27,3 +27,5 @@ stopped_gorge,stopped by a gorge,yes or no,The last walk.
 stopped_river,stopped by a strong river,yes or no,The last walk.
 stopped_ice,stopped by thin ice,yes or no,The last walk.
 places_found,hidden places found,,"Caves, springs and other hidden places the explorer has found so far."
+thoughts,thoughts told,,Passing thoughts so far (the last 20 at most).
+status_popups,status changes told,,Status pop-ups so far (the last 40 at most).

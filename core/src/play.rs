@@ -17,7 +17,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The walk goes on this often.
 const TICK: Duration = Duration::from_millis(30);
@@ -103,6 +103,7 @@ impl Server {
                     g.enter_at(land.ok_or("the ground of the start is missing")?, s.clone())?;
                 }
                 g.wear(Default::default());
+                g.quiet();
                 g.set(s.clone())?;
             }
             // a situation: a state, a skill and gear, nothing before it
@@ -125,7 +126,13 @@ impl Server {
                 let at = (!v["x"].is_null()).then(|| Ok::<_, String>([num("x")?, num("y")?]));
                 g.start(act, at.transpose()?)?;
             }
-            "speed" => self.speed = num("speed")?.clamp(0.0, FASTEST),
+            "speed" => {
+                self.speed = num("speed")?.clamp(0.0, FASTEST);
+                g.hurry(self.speed);
+            }
+            "voices" => g.listen(
+                serde_json::from_value(v["often"].clone()).map_err(|e| format!("often: {e}"))?,
+            ),
             "again" => g.again(num("times")? as usize)?,
             "forget" => g.forget(),
             "hash" => return Ok(json!(g.hash()?)),
@@ -226,6 +233,13 @@ impl Server {
             if passed < TICK && walked && self.game.busy() && !over {
                 continue;
             }
+            // (real time goes on while the explorer stands)
+            if !walked {
+                self.game.rest(last.elapsed().as_secs_f64());
+            }
+            let now = SystemTime::now().duration_since(UNIX_EPOCH);
+            self.game
+                .today(now.map_or(0.0, |d| d.as_secs_f64() / 86400.0));
             last = Instant::now();
             let all = looked.elapsed() >= LOOK;
             if all {

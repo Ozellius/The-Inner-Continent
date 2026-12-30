@@ -1,0 +1,14 @@
+[
+ {
+  "id": "exposed",
+  "name": "Exposed",
+  "level": "harm",
+  "needs": "!sheltered"
+ },
+ {
+  "id": "sheltered",
+  "name": "Sheltered",
+  "level": "help",
+  "needs": "sheltered"
+ }
+]

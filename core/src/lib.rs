@@ -19,6 +19,7 @@ pub mod see;
 pub mod sites;
 pub mod sky;
 pub mod testmap;
+pub mod voice;
 pub mod walk;
 pub mod worldgen;
 

@@ -11,7 +11,7 @@
  },
  {
   "id": "LK-0002",
-  "text": "It's a scree slope, loose and steep. Walking on it will be slow.",
+  "text": "It's a scree slope, {bad:loose} and steep. Walking on it will be {bad:slow}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Scree",
@@ -31,7 +31,7 @@
  },
  {
   "id": "LK-0004",
-  "text": "The cliff is sheer, about the height of a tall tree or more.",
+  "text": "The cliff is {bad:sheer}, about the height of a tall tree or more.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cliff",
@@ -41,7 +41,7 @@
  },
  {
   "id": "LK-0005",
-  "text": "There's a line of holds running up the face.",
+  "text": "There's a {imp:line of holds} running up the face.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cliff, climbing way",
@@ -62,7 +62,7 @@
  },
  {
   "id": "LK-0007",
-  "text": "The river is brown and swollen, carrying branches.",
+  "text": "The river is {bad:brown and swollen}, carrying branches.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "River, flood",
@@ -72,7 +72,7 @@
  },
  {
   "id": "LK-0008",
-  "text": "The water spreads out over gravel here. It looks shallow.",
+  "text": "The water spreads out over gravel here. It looks {good:shallow}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "River, fordable",
@@ -93,7 +93,7 @@
  },
  {
   "id": "LK-0010",
-  "text": "The lake is frozen over. The ice looks grey near the inflow.",
+  "text": "The lake is frozen over. The ice looks {bad:grey near the inflow}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Lake, frozen",
@@ -113,7 +113,7 @@
  },
  {
   "id": "LK-0012",
-  "text": "The ice is split by crevasses, some hidden under snow.",
+  "text": "The ice is split by {bad:crevasses}, some hidden under snow.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Glacier, crevasses",
@@ -133,7 +133,7 @@
  },
  {
   "id": "LK-0014",
-  "text": "It's a bog. The moss is wet and gives underfoot.",
+  "text": "It's a bog. The moss is {bad:wet} and gives underfoot.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Bog",
@@ -143,7 +143,7 @@
  },
  {
   "id": "LK-0015",
-  "text": "A dark wall of conifers. The undergrowth looks thick.",
+  "text": "A dark wall of conifers. The undergrowth looks {bad:thick}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Dense forest",
@@ -173,7 +173,7 @@
  },
  {
   "id": "LK-0018",
-  "text": "A dark opening at the foot of the rock. Cold air flows out of it.",
+  "text": "A {imp:dark opening} at the foot of the rock. Cold air flows out of it.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cave mouth",
@@ -183,7 +183,7 @@
  },
  {
   "id": "LK-0019",
-  "text": "A pool steams among yellow crusts. The water is clear and warm.",
+  "text": "A pool steams among yellow crusts. The water is {good:clear and warm}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Hot spring",
@@ -193,7 +193,7 @@
  },
  {
   "id": "LK-0020",
-  "text": "The water is boiling, and the crust around it looks thin.",
+  "text": "The water is {bad:boiling}, and the crust around it looks {bad:thin}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Boiling pool",
@@ -213,7 +213,7 @@
  },
  {
   "id": "LK-0022",
-  "text": "The rock juts out here. There's dry ground underneath.",
+  "text": "The rock juts out here. There's {good:dry ground} underneath.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Overhang",
@@ -243,7 +243,7 @@
  },
  {
   "id": "LK-0025",
-  "text": "A roaring stag, alone. In autumn they call all night.",
+  "text": "A {imp:roaring stag}, alone. In autumn they call all night.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Roaring stag",
@@ -273,7 +273,7 @@
  },
  {
   "id": "LK-0028",
-  "text": "Moss deer, about a dozen. They follow the moss between forest and tundra.",
+  "text": "{imp:Moss deer}, about a dozen. They follow the moss between forest and tundra.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Moss deer",
@@ -303,7 +303,7 @@
  },
  {
   "id": "LK-0031",
-  "text": "A scree antelope. They run uphill when frightened.",
+  "text": "A {imp:scree antelope}. They run uphill when frightened.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Scree antelope",
@@ -333,7 +333,7 @@
  },
  {
   "id": "LK-0034",
-  "text": "A whistle marmot, on watch. The whistle means something has been seen.",
+  "text": "A {imp:whistle marmot}, on watch. The whistle means something has been seen.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Whistle marmot",
@@ -353,7 +353,7 @@
  },
  {
   "id": "LK-0036",
-  "text": "A great forest grouse. It sits tight until the last moment.",
+  "text": "A {imp:great forest grouse}. It sits tight until the last moment.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Great forest grouse",
@@ -383,7 +383,7 @@
  },
  {
   "id": "LK-0039",
-  "text": "A ravager. They raid snares, caches and unguarded camps.",
+  "text": "A {imp:ravager}. They {bad:raid} snares, caches and unguarded camps.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Ravager",
@@ -403,7 +403,7 @@
  },
  {
   "id": "LK-0041",
-  "text": "A camp jay. Any food left out will be gone.",
+  "text": "A {imp:camp jay}. Any food left out will be gone.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Camp jay",
@@ -433,7 +433,7 @@
  },
  {
   "id": "LK-0044",
-  "text": "A snow fox, thin from the summer. It follows bears for scraps.",
+  "text": "A {imp:snow fox}, thin from the summer. It follows bears for scraps.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Snow fox",
@@ -453,7 +453,7 @@
  },
  {
   "id": "LK-0046",
-  "text": "Cycle lemmings, everywhere this year. Their numbers rise and crash.",
+  "text": "{imp:Cycle lemmings}, everywhere this year. Their numbers rise and crash.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Cycle lemming",
@@ -473,7 +473,7 @@
  },
  {
   "id": "LK-0048",
-  "text": "Circle vultures. Something has died below them.",
+  "text": "{imp:Circle vultures}. Something has died below them.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Circle vulture",
@@ -493,7 +493,7 @@
  },
  {
   "id": "LK-0050",
-  "text": "It's a large cat, and it has seen you.",
+  "text": "It's a large cat, and {bad:it has seen you}.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Mane lion",
@@ -503,7 +503,7 @@
  },
  {
   "id": "LK-0051",
-  "text": "A mane lion, resting. They hunt at dusk and at night.",
+  "text": "A {imp:mane lion}, resting. They {bad:hunt} at dusk and at night.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Mane lion",
@@ -523,7 +523,7 @@
  },
  {
   "id": "LK-0053",
-  "text": "A river crocodile, bigger than it first seemed. The crossing here is dangerous.",
+  "text": "A {imp:river crocodile}, bigger than it first seemed. The crossing here is {bad:dangerous}.",
   "kind": "Look",
   "target_type": "Species",
   "target": "River crocodile",
@@ -543,7 +543,7 @@
  },
  {
   "id": "LK-0055",
-  "text": "It's a bear, a big pale one.",
+  "text": "It's a {bad:bear}, a big pale one.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Ice bear",
@@ -553,7 +553,7 @@
  },
  {
   "id": "LK-0056",
-  "text": "An ice bear. They follow scent trails for kilometres.",
+  "text": "An {imp:ice bear}. They follow scent trails for kilometres.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Ice bear",
@@ -563,7 +563,7 @@
  },
  {
   "id": "LK-0057",
-  "text": "Leeches in the warm shallows. They wait for anything that wades.",
+  "text": "{bad:Leeches} in the warm shallows. They wait for anything that wades.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Bleed leech",
@@ -573,7 +573,7 @@
  },
  {
   "id": "LK-0058",
-  "text": "A silver beech, smooth grey bark. Good dry wood lies beneath it.",
+  "text": "A {imp:silver beech}, smooth grey bark. {good:Good dry wood} lies beneath it.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Silver beech",
@@ -593,7 +593,7 @@
  },
  {
   "id": "LK-0060",
-  "text": "Leek leaf. The leaves smell of garlic when crushed.",
+  "text": "{imp:Leek leaf}. The leaves smell of garlic when crushed.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Leek leaf",
@@ -604,7 +604,7 @@
  },
  {
   "id": "LK-0061",
-  "text": "Sleeping bells. Deadly, and easy to mistake for leek leaf.",
+  "text": "{imp:Sleeping bells}. {bad:Deadly}, and easy to mistake for leek leaf.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Sleeping bells",
@@ -625,7 +625,7 @@
  },
  {
   "id": "LK-0063",
-  "text": "A bread bolete, firm and pale underneath. Good eating.",
+  "text": "A {imp:bread bolete}, firm and pale underneath. {good:Good} eating.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Bread bolete",
@@ -636,7 +636,7 @@
  },
  {
   "id": "LK-0064",
-  "text": "A false bread bolete. The pinkish pores give it away. Too bitter to eat.",
+  "text": "A {imp:false bread bolete}. The pinkish pores give it away. {bad:Too bitter} to eat.",
   "kind": "Look",
   "target_type": "Species",
   "target": "False bread bolete",
@@ -647,7 +647,7 @@
  },
  {
   "id": "LK-0065",
-  "text": "Amber cloudberries, ripe and orange. Rich in sugar.",
+  "text": "{imp:Amber cloudberries}, ripe and orange. {good:Rich} in sugar.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Amber cloudberry",
@@ -677,7 +677,7 @@
  },
  {
   "id": "LK-0068",
-  "text": "Large prints sit on top of your own footprints.",
+  "text": "Large prints sit {bad:on top of your own footprints}.",
   "kind": "Look",
   "target_type": "Sign",
   "target": "Tracks over own trail",
@@ -708,7 +708,7 @@
  },
  {
   "id": "LK-0071",
-  "text": "A carcass, half eaten. Whatever killed it may come back.",
+  "text": "A carcass, half eaten. Whatever killed it {bad:may come back}.",
   "kind": "Look",
   "target_type": "Sign",
   "target": "Carcass",
@@ -758,7 +758,7 @@
  },
  {
   "id": "LK-0076",
-  "text": "The clouds are building tall and dark. A storm by afternoon.",
+  "text": "The clouds are building tall and dark. A {bad:storm} by afternoon.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Clouds building",
@@ -769,7 +769,7 @@
  },
  {
   "id": "LK-0077",
-  "text": "Thin high cloud is spreading in from the west. Rain within a day.",
+  "text": "Thin high cloud is spreading in from the west. {bad:Rain} within a day.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "High thin cloud",
@@ -790,7 +790,7 @@
  },
  {
   "id": "LK-0079",
-  "text": "The sky is clear. It will freeze hard tonight.",
+  "text": "The sky is clear. It will {bad:freeze hard} tonight.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Clear cold night",
@@ -800,7 +800,7 @@
  },
  {
   "id": "LK-0080",
-  "text": "Snow is blowing off the ridge in long plumes. The wind is strong up there.",
+  "text": "Snow is blowing off the ridge in long plumes. The wind is {bad:strong} up there.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Wind on the ridge",
@@ -820,7 +820,7 @@
  },
  {
   "id": "LK-0082",
-  "text": "A grey wall of rain is moving up the valley. About an hour away.",
+  "text": "A grey wall of {bad:rain} is moving up the valley. About an hour away.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Rain front",
@@ -871,7 +871,7 @@
  },
  {
   "id": "LK-0087",
-  "text": "There's something edible at the edge of the trees.",
+  "text": "There's something {good:edible} at the edge of the trees.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Forage found",
@@ -882,7 +882,7 @@
  },
  {
   "id": "LK-0088",
-  "text": "The river seems to widen and slow down further {stream}.",
+  "text": "The river seems to {good:widen and slow down} further {stream}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Crossing hint",
@@ -904,7 +904,7 @@
  },
  {
   "id": "LK-0090",
-  "text": "The rocks to the north look like they'd give some shelter.",
+  "text": "The rocks to the north look like they'd give some {good:shelter}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Shelter",
@@ -915,7 +915,7 @@
  },
  {
   "id": "LK-0091",
-  "text": "A rockfall has covered part of the slope since you last came by.",
+  "text": "A {bad:rockfall} has covered part of the slope since you last came by.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Changed since last seen",
@@ -926,7 +926,7 @@
  },
  {
   "id": "LK-0092",
-  "text": "The river is higher than this morning.",
+  "text": "The river is {bad:higher} than this morning.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Water level",
@@ -936,7 +936,7 @@
  },
  {
   "id": "LK-0093",
-  "text": "The wind is turning south. Warmer weather is coming.",
+  "text": "The wind is turning south. {good:Warmer} weather is coming.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Sky reading",
@@ -947,7 +947,7 @@
  },
  {
   "id": "LK-0094",
-  "text": "Ice about {cm} cm thick. It holds a person.",
+  "text": "Ice about {cm} cm thick. It {good:holds} a person.",
   "kind": "Analyse",
   "target_type": "Ice",
   "target": "Ice thickness",
@@ -958,7 +958,7 @@
  },
  {
   "id": "LK-0095",
-  "text": "Ice about {cm} cm thick. It won't hold a person.",
+  "text": "Ice about {cm} cm thick. It {bad:won't hold} a person.",
   "kind": "Analyse",
   "target_type": "Ice",
   "target": "Ice thickness, thin",
@@ -991,7 +991,7 @@
  },
  {
   "id": "LK-0098",
-  "text": "Depth about {cm} cm at the centre. The current is strong.",
+  "text": "Depth about {cm} cm at the centre. The current is {bad:strong}.",
   "kind": "Analyse",
   "target_type": "River",
   "target": "Crossing depth",
@@ -1002,7 +1002,7 @@
  },
  {
   "id": "LK-0099",
-  "text": "Slope about 38 degrees, fresh wind slab on top. Avalanche risk is high.",
+  "text": "Slope about 38 degrees, fresh wind slab on top. Avalanche risk is {bad:high}.",
   "kind": "Analyse",
   "target_type": "Snow",
   "target": "Avalanche slope",
@@ -1013,7 +1013,7 @@
  },
  {
   "id": "LK-0100",
-  "text": "The snow bridge is thin, about 40 cm. It may not hold after noon.",
+  "text": "The snow bridge is {bad:thin}, about 40 cm. It {bad:may not hold} after noon.",
   "kind": "Analyse",
   "target_type": "Glacier",
   "target": "Snow bridge",
@@ -1024,7 +1024,7 @@
  },
  {
   "id": "LK-0101",
-  "text": "Good camp spot: flat, sheltered from the west, water 50 m away.",
+  "text": "Good camp spot: {good:flat, sheltered} from the west, water 50 m away.",
   "kind": "Analyse",
   "target_type": "Camp",
   "target": "Camp spot",
@@ -1035,7 +1035,7 @@
  },
  {
   "id": "LK-0102",
-  "text": "Pool at about {degrees} °C. Safe for bathing.",
+  "text": "Pool at about {degrees} °C. {good:Safe} for bathing.",
   "kind": "Analyse",
   "target_type": "Geothermal",
   "target": "Pool class",
@@ -1046,7 +1046,7 @@
  },
  {
   "id": "LK-0103",
-  "text": "The pool below is about 3 m deep. Deep enough to jump.",
+  "text": "The pool below is about 3 m deep. {good:Deep enough} to jump.",
   "kind": "Analyse",
   "target_type": "Canyon",
   "target": "Jump depth",
@@ -1088,7 +1088,7 @@
  },
  {
   "id": "LK-0107",
-  "text": "It's a boulder field, too rough to cross safely for now.",
+  "text": "It's a boulder field, {bad:too rough} to cross safely for now.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Boulder chaos",
@@ -1099,7 +1099,7 @@
  },
  {
   "id": "LK-0108",
-  "text": "Bare limestone, cut into blocks by deep cracks. Every step needs care.",
+  "text": "Bare limestone, cut into blocks by {bad:deep cracks}. Every step needs care.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Karst pavement",
@@ -1110,7 +1110,7 @@
  },
  {
   "id": "LK-0109",
-  "text": "Black lava, sharp and broken. It would cut boots to pieces.",
+  "text": "Black lava, sharp and broken. It would {bad:cut} boots to pieces.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Rough lava",
@@ -1140,7 +1140,7 @@
  },
  {
   "id": "LK-0112",
-  "text": "The crater walls drop steeply to a floor of steaming rubble.",
+  "text": "The crater walls {bad:drop steeply} to a floor of steaming rubble.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Crater",
@@ -1200,7 +1200,7 @@
  },
  {
   "id": "LK-0118",
-  "text": "Water runs down the face. The rock looks slick.",
+  "text": "Water runs down the face. The rock looks {bad:slick}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cliff, wet",
@@ -1231,7 +1231,7 @@
  },
  {
   "id": "LK-0121",
-  "text": "It's a narrow ridge, with steep drops on both sides.",
+  "text": "It's a narrow ridge, with {bad:steep drops} on both sides.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Ridge",
@@ -1272,7 +1272,7 @@
  },
  {
   "id": "LK-0125",
-  "text": "The snow overhangs the edge here. The solid line is further back.",
+  "text": "The snow {bad:overhangs} the edge here. The solid line is further back.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cornice",
@@ -1294,7 +1294,7 @@
  },
  {
   "id": "LK-0127",
-  "text": "Fresh snow on an open slope. It looks loaded and unstable.",
+  "text": "Fresh snow on an open slope. It looks {bad:loaded and unstable}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Avalanche slope",
@@ -1325,7 +1325,7 @@
  },
  {
   "id": "LK-0130",
-  "text": "Towers of ice lean over the icefall. Some have already fallen.",
+  "text": "Towers of ice {bad:lean over} the icefall. Some have already fallen.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Glacier, seracs",
@@ -1376,7 +1376,7 @@
  },
  {
   "id": "LK-0135",
-  "text": "White water crashes between boulders. Nobody could cross here.",
+  "text": "White water crashes between boulders. {bad:Nobody} could cross here.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "River, torrent",
@@ -1396,7 +1396,7 @@
  },
  {
   "id": "LK-0137",
-  "text": "The water is milky grey and freezing cold.",
+  "text": "The water is milky grey and {bad:freezing cold}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "River, glacier stream",
@@ -1406,7 +1406,7 @@
  },
  {
   "id": "LK-0138",
-  "text": "The river is low. Stones show all across it.",
+  "text": "The river is {good:low}. Stones show all across it.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "River, low",
@@ -1416,7 +1416,7 @@
  },
  {
   "id": "LK-0139",
-  "text": "The river is frozen, but water can be heard under the ice.",
+  "text": "The river is frozen, but {bad:water can be heard} under the ice.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "River, frozen",
@@ -1446,7 +1446,7 @@
  },
  {
   "id": "LK-0142",
-  "text": "White water ahead, over a ledge of rock.",
+  "text": "{bad:White water} ahead, over a ledge of rock.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Rapid",
@@ -1457,7 +1457,7 @@
  },
  {
   "id": "LK-0143",
-  "text": "The river runs deep between rock walls. There's no bank at all.",
+  "text": "The river runs deep between rock walls. There's {bad:no bank at all}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Gorge",
@@ -1507,7 +1507,7 @@
  },
  {
   "id": "LK-0148",
-  "text": "Water bubbles up from the ground here, clear and cold.",
+  "text": "Water {imp:bubbles up} from the ground here, {good:clear} and cold.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Spring",
@@ -1517,7 +1517,7 @@
  },
  {
   "id": "LK-0149",
-  "text": "Reeds and standing water stretch out. The ground looks soft.",
+  "text": "Reeds and standing water stretch out. The ground looks {bad:soft}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Marsh",
@@ -1537,7 +1537,7 @@
  },
  {
   "id": "LK-0151",
-  "text": "The vegetation floats on water here. It would sink underfoot.",
+  "text": "The vegetation floats on water here. It would {bad:sink} underfoot.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Floating mat",
@@ -1618,7 +1618,7 @@
  },
  {
   "id": "LK-0159",
-  "text": "Thorny scrub, tangled and knee-high. Pushing through it is slow work.",
+  "text": "Thorny scrub, tangled and knee-high. Pushing through it is {bad:slow work}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Scrub",
@@ -1688,7 +1688,7 @@
  },
  {
   "id": "LK-0166",
-  "text": "Dense bamboo, a green wall with no way through.",
+  "text": "Dense bamboo, a green wall with {bad:no way through}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Bamboo thicket",
@@ -1748,7 +1748,7 @@
  },
  {
   "id": "LK-0172",
-  "text": "A patch of green in the sand. There must be water there.",
+  "text": "A patch of green in the sand. There must be {good:water} there.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Oasis",
@@ -1778,7 +1778,7 @@
  },
  {
   "id": "LK-0175",
-  "text": "A dry riverbed of sand and stones. It can flood without warning.",
+  "text": "A dry riverbed of sand and stones. It can {bad:flood without warning}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Dry riverbed",
@@ -1898,7 +1898,7 @@
  },
  {
   "id": "LK-0187",
-  "text": "A dark patch at the foot of the rock. It could be a cave.",
+  "text": "A dark patch at the foot of the rock. It could be a {imp:cave}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cave mouth",
@@ -1908,7 +1908,7 @@
  },
  {
   "id": "LK-0188",
-  "text": "The ground falls into a round hollow with a hole at its bottom.",
+  "text": "The ground falls into a round hollow with a {imp:hole} at its bottom.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cave mouth, doline",
@@ -1928,7 +1928,7 @@
  },
  {
   "id": "LK-0190",
-  "text": "The stream disappears into a hole in the rock.",
+  "text": "The stream {imp:disappears} into a hole in the rock.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cave mouth, swallet",
@@ -1938,7 +1938,7 @@
  },
  {
   "id": "LK-0191",
-  "text": "A vent hisses and gurgles. It looks ready to blow.",
+  "text": "A vent hisses and gurgles. It looks {bad:ready to blow}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Geyser",
@@ -1948,7 +1948,7 @@
  },
  {
   "id": "LK-0192",
-  "text": "Grey mud bubbles and plops. The ground around it is soft and hot.",
+  "text": "Grey mud bubbles and plops. The ground around it is {bad:soft and hot}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Hot mud",
@@ -1958,7 +1958,7 @@
  },
  {
   "id": "LK-0193",
-  "text": "Steam and yellow crystals around a vent. The air stings.",
+  "text": "Steam and yellow crystals around a vent. The air {bad:stings}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Fumarole",
@@ -1968,7 +1968,7 @@
  },
  {
   "id": "LK-0194",
-  "text": "Dead insects lie in this hollow. Nothing grows here.",
+  "text": "Dead insects lie in this hollow. {bad:Nothing} grows here.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Gas hollow",
@@ -1979,7 +1979,7 @@
  },
  {
   "id": "LK-0195",
-  "text": "The roots of a fallen tree leave a dry hollow beneath them.",
+  "text": "The roots of a fallen tree leave a {good:dry} hollow beneath them.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Root hollow",
@@ -1990,7 +1990,7 @@
  },
  {
   "id": "LK-0196",
-  "text": "A deep crack in the rock, dry inside.",
+  "text": "A deep crack in the rock, {good:dry} inside.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Crevice",
@@ -2010,7 +2010,7 @@
  },
  {
   "id": "LK-0198",
-  "text": "A small pile of stones stands on the skyline.",
+  "text": "A small {imp:pile of stones} stands on the skyline.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Cairn",
@@ -2020,7 +2020,7 @@
  },
  {
   "id": "LK-0199",
-  "text": "It's a cairn, stones stacked by hand.",
+  "text": "It's a {imp:cairn}, stones stacked by hand.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Cairn",
@@ -2030,7 +2030,7 @@
  },
  {
   "id": "LK-0200",
-  "text": "Your own cairn, still standing.",
+  "text": "Your own cairn, {good:still standing}.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Own cairn",
@@ -2040,7 +2040,7 @@
  },
  {
   "id": "LK-0201",
-  "text": "A path, worn into the ground by feet.",
+  "text": "A {good:path}, worn into the ground by feet.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Path",
@@ -2050,7 +2050,7 @@
  },
  {
   "id": "LK-0202",
-  "text": "A faint path, barely more than a line in the grass.",
+  "text": "A faint {good:path}, barely more than a line in the grass.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Path, faint",
@@ -2080,7 +2080,7 @@
  },
  {
   "id": "LK-0205",
-  "text": "Something regular in shape. It doesn't look natural.",
+  "text": "Something regular in shape. It {imp:doesn't look natural}.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, far",
@@ -2090,7 +2090,7 @@
  },
  {
   "id": "LK-0206",
-  "text": "A rotted tent, collapsed under years of weather.",
+  "text": "A {imp:rotted tent}, collapsed under years of weather.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, tent",
@@ -2100,7 +2100,7 @@
  },
  {
   "id": "LK-0207",
-  "text": "The wreck of a helicopter, overgrown with moss.",
+  "text": "The {imp:wreck of a helicopter}, overgrown with moss.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, helicopter",
@@ -2110,7 +2110,7 @@
  },
  {
   "id": "LK-0208",
-  "text": "A field lab, its windows broken, its door hanging open.",
+  "text": "A {imp:field lab}, its windows broken, its door hanging open.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, lab",
@@ -2120,7 +2120,7 @@
  },
  {
   "id": "LK-0209",
-  "text": "A boat wreck lies on its side, half buried in sand.",
+  "text": "A {imp:boat wreck} lies on its side, half buried in sand.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, boat",
@@ -2130,7 +2130,7 @@
  },
  {
   "id": "LK-0210",
-  "text": "A supply depot. Crates, mostly broken open by animals.",
+  "text": "A {imp:supply depot}. Crates, mostly broken open by animals.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, depot",
@@ -2140,7 +2140,7 @@
  },
  {
   "id": "LK-0211",
-  "text": "A survey post, a metal pole with a faded number plate.",
+  "text": "A {imp:survey post}, a metal pole with a faded number plate.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, survey post",
@@ -2150,7 +2150,7 @@
  },
  {
   "id": "LK-0212",
-  "text": "A low cairn with a plank at its head. Someone was buried here.",
+  "text": "A low cairn with a plank at its head. Someone was {imp:buried here}.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, grave",
@@ -2160,7 +2160,7 @@
  },
  {
   "id": "LK-0213",
-  "text": "Stones arranged with care, around a flat slab.",
+  "text": "Stones {imp:arranged with care}, around a flat slab.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, altar",
@@ -2170,7 +2170,7 @@
  },
  {
   "id": "LK-0214",
-  "text": "An empty military camp. The racks are empty, every one.",
+  "text": "An {imp:empty military camp}. The racks are empty, every one.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, military camp",
@@ -2180,7 +2180,7 @@
  },
  {
   "id": "LK-0215",
-  "text": "An explorer's rig, gone to moss and lichen. Something is still inside.",
+  "text": "An {imp:explorer's rig}, gone to moss and lichen. Something is still inside.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Death monument",
@@ -2190,7 +2190,7 @@
  },
  {
   "id": "LK-0216",
-  "text": "Human remains, mostly scattered. A journal lies nearby.",
+  "text": "{imp:Human remains}, mostly scattered. A journal lies nearby.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Remains",
@@ -2200,7 +2200,7 @@
  },
  {
   "id": "LK-0217",
-  "text": "A patch of orange, caught on the ground or in a tree.",
+  "text": "A {imp:patch of orange}, caught on the ground or in a tree.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Balloon envelope",
@@ -2210,7 +2210,7 @@
  },
  {
   "id": "LK-0218",
-  "text": "A drop crate, sealed. It's fixed to the ground now.",
+  "text": "A {imp:drop crate}, sealed. It's fixed to the ground now.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Drop crate",
@@ -2220,7 +2220,7 @@
  },
  {
   "id": "LK-0219",
-  "text": "A drop crate, locked to its owner.",
+  "text": "A {imp:drop crate}, locked to its owner.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Drop crate, locked",
@@ -2230,7 +2230,7 @@
  },
  {
   "id": "LK-0220",
-  "text": "An exploration computer, half buried, its solar panel cracked.",
+  "text": "An {imp:exploration computer}, half buried, its solar panel cracked.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Exploration computer",
@@ -2240,7 +2240,7 @@
  },
  {
   "id": "LK-0221",
-  "text": "An automated distributor. A light blinks on its front.",
+  "text": "An {imp:automated distributor}. A light blinks on its front.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Distributor",
@@ -2250,7 +2250,7 @@
  },
  {
   "id": "LK-0222",
-  "text": "Bolts run up the face. Someone has equipped this way.",
+  "text": "Bolts run up the face. Someone has {good:equipped} this way.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Equipped climbing way",
@@ -2260,7 +2260,7 @@
  },
  {
   "id": "LK-0223",
-  "text": "A rope is fixed here, weathered but still in place.",
+  "text": "A {good:rope} is fixed here, weathered but still in place.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Fixed rope",
@@ -2280,7 +2280,7 @@
  },
  {
   "id": "LK-0225",
-  "text": "A figure, far off. Another explorer.",
+  "text": "A figure, far off. {imp:Another explorer}.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Other explorer",
@@ -2412,7 +2412,7 @@
  },
  {
   "id": "LK-0238",
-  "text": "The birds have gone quiet. Something is moving nearby.",
+  "text": "The birds have gone {bad:quiet}. Something is moving nearby.",
   "kind": "Look",
   "target_type": "Sign",
   "target": "Silence",
@@ -2463,7 +2463,7 @@
  },
  {
   "id": "LK-0243",
-  "text": "Heavy rain, bouncing off the ground.",
+  "text": "{bad:Heavy} rain, bouncing off the ground.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Downpour",
@@ -2483,7 +2483,7 @@
  },
  {
   "id": "LK-0245",
-  "text": "The snow is driven sideways. There's almost nothing to see.",
+  "text": "The snow is driven sideways. There's {bad:almost nothing to see}.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Blizzard",
@@ -2493,7 +2493,7 @@
  },
  {
   "id": "LK-0246",
-  "text": "Sky and ground are the same white. There's no horizon.",
+  "text": "Sky and ground are the same white. There's {bad:no horizon}.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Whiteout",
@@ -2513,7 +2513,7 @@
  },
  {
   "id": "LK-0248",
-  "text": "Black clouds and flashes of lightning to the west.",
+  "text": "Black clouds and flashes of {bad:lightning} to the west.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Thunderstorm",
@@ -2523,7 +2523,7 @@
  },
  {
   "id": "LK-0249",
-  "text": "Lightning flickers far to the south. The storm is moving away.",
+  "text": "Lightning flickers far to the south. The storm is {good:moving away}.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Distant lightning",
@@ -2554,7 +2554,7 @@
  },
  {
   "id": "LK-0252",
-  "text": "A thin skin of ice glazes the rock.",
+  "text": "A {bad:thin skin of ice} glazes the rock.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Verglas",
@@ -2565,7 +2565,7 @@
  },
  {
   "id": "LK-0253",
-  "text": "A brown wall of dust is rolling across the plain.",
+  "text": "A brown {bad:wall of dust} is rolling across the plain.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Dust storm",
@@ -2585,7 +2585,7 @@
  },
  {
   "id": "LK-0255",
-  "text": "The wind is strong, bending the trees.",
+  "text": "The wind is {bad:strong}, bending the trees.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Strong wind",
@@ -2635,7 +2635,7 @@
  },
  {
   "id": "LK-0260",
-  "text": "No moon tonight. The darkness is total under the trees.",
+  "text": "No moon tonight. The {bad:darkness} is total under the trees.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "New moon",
@@ -2655,7 +2655,7 @@
  },
  {
   "id": "LK-0262",
-  "text": "Lens-shaped clouds sit over the peaks. Strong wind up high.",
+  "text": "Lens-shaped clouds sit over the peaks. {bad:Strong wind} up high.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Lenticular clouds",
@@ -2677,7 +2677,7 @@
  },
  {
   "id": "LK-0264",
-  "text": "There are berries on the bushes to the west.",
+  "text": "There are {good:berries} on the bushes to the west.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Forage, several",
@@ -2688,7 +2688,7 @@
  },
  {
   "id": "LK-0265",
-  "text": "Mushrooms have come up under the conifers since the rain.",
+  "text": "{good:Mushrooms} have come up under the conifers since the rain.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Fungi after rain",
@@ -2709,7 +2709,7 @@
  },
  {
   "id": "LK-0267",
-  "text": "A large predator is resting in the shade, not far off.",
+  "text": "A {bad:large predator} is resting in the shade, not far off.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Animal, danger",
@@ -2719,7 +2719,7 @@
  },
  {
   "id": "LK-0268",
-  "text": "There are fresh tracks crossing the path ahead.",
+  "text": "There are {imp:fresh tracks} crossing the path ahead.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Tracks found",
@@ -2741,7 +2741,7 @@
  },
  {
   "id": "LK-0270",
-  "text": "The wind is blowing from the animals towards you, which is good.",
+  "text": "The wind is blowing from the animals towards you, which is {good:good}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Wind direction",
@@ -2752,7 +2752,7 @@
  },
  {
   "id": "LK-0271",
-  "text": "There's a seep at the foot of the rocks. Water, maybe.",
+  "text": "There's a seep at the foot of the rocks. {good:Water}, maybe.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Water source",
@@ -2763,7 +2763,7 @@
  },
  {
   "id": "LK-0272",
-  "text": "There's a climbable line on the cliff to the {DIR}.",
+  "text": "There's a {imp:climbable line} on the cliff to the {DIR}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Climbing way found",
@@ -2774,7 +2774,7 @@
  },
  {
   "id": "LK-0273",
-  "text": "The overhang to the east would keep the rain off.",
+  "text": "The overhang to the east would {good:keep the rain off}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Shelter, overhang",
@@ -2785,7 +2785,7 @@
  },
  {
   "id": "LK-0274",
-  "text": "Fresh stones lie at the foot of the cliff. Rockfall is common here.",
+  "text": "Fresh stones lie at the foot of the cliff. {bad:Rockfall} is common here.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Hazard, rockfall",
@@ -2796,7 +2796,7 @@
  },
  {
   "id": "LK-0275",
-  "text": "The ice looks darker near the stream mouth. Thinner there.",
+  "text": "The ice looks darker near the stream mouth. {bad:Thinner} there.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Hazard, thin ice",
@@ -2807,7 +2807,7 @@
  },
  {
   "id": "LK-0276",
-  "text": "Debris is caught high in the bushes. This valley floods.",
+  "text": "Debris is caught high in the bushes. This valley {bad:floods}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Hazard, flood signs",
@@ -2818,7 +2818,7 @@
  },
  {
   "id": "LK-0277",
-  "text": "A cairn stands on the ridge to the north.",
+  "text": "A {imp:cairn} stands on the ridge to the north.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Cairn seen",
@@ -2839,7 +2839,7 @@
  },
  {
   "id": "LK-0279",
-  "text": "Clouds are thickening from the west. Rain by evening.",
+  "text": "Clouds are thickening from the west. {bad:Rain} by evening.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Weather trend",
@@ -2850,7 +2850,7 @@
  },
  {
   "id": "LK-0280",
-  "text": "Fish are rising in the pool below the rapids.",
+  "text": "{good:Fish} are rising in the pool below the rapids.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Fish spot",
@@ -2872,7 +2872,7 @@
  },
  {
   "id": "LK-0282",
-  "text": "The old path is overgrown now.",
+  "text": "The old path is {bad:overgrown} now.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Changed, path overgrown",
@@ -2883,7 +2883,7 @@
  },
  {
   "id": "LK-0283",
-  "text": "The fallen tree that spanned the stream is gone.",
+  "text": "The fallen tree that spanned the stream is {bad:gone}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Changed, bridge gone",
@@ -2905,7 +2905,7 @@
  },
  {
   "id": "LK-0285",
-  "text": "Air flows out of the cave. It goes deep.",
+  "text": "Air flows out of the cave. It {imp:goes deep}.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Cave draught",
@@ -2916,7 +2916,7 @@
  },
  {
   "id": "LK-0286",
-  "text": "The fog hides everything beyond a few metres.",
+  "text": "The fog {bad:hides everything} beyond a few metres.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Nothing, fog",
@@ -2926,7 +2926,7 @@
  },
  {
   "id": "LK-0287",
-  "text": "It's too dark to see anything beyond the lamp.",
+  "text": "It's {bad:too dark} to see anything beyond the lamp.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Nothing, dark",
@@ -2936,7 +2936,7 @@
  },
  {
   "id": "LK-0288",
-  "text": "Depth over a metre and a strong current. Not crossable here.",
+  "text": "Depth over a metre and a strong current. {bad:Not crossable} here.",
   "kind": "Analyse",
   "target_type": "River",
   "target": "Crossing, not possible",
@@ -2947,7 +2947,7 @@
  },
  {
   "id": "LK-0289",
-  "text": "The river is rising, about {cm} cm in the last hour.",
+  "text": "The river is {bad:rising}, about {cm} cm in the last hour.",
   "kind": "Analyse",
   "target_type": "River",
   "target": "Flow trend",
@@ -2958,7 +2958,7 @@
  },
  {
   "id": "LK-0290",
-  "text": "Rain upstream will reach this canyon in about two hours.",
+  "text": "Rain upstream will {bad:reach this canyon} in about two hours.",
   "kind": "Analyse",
   "target_type": "River",
   "target": "Catchment",
@@ -2980,7 +2980,7 @@
  },
  {
   "id": "LK-0292",
-  "text": "Sound rock for a spit here. A sling would also work on that spike.",
+  "text": "{good:Sound rock} for a spit here. A sling would also work on that spike.",
   "kind": "Analyse",
   "target_type": "Cave",
   "target": "Anchor spot",
@@ -2991,7 +2991,7 @@
  },
  {
   "id": "LK-0293",
-  "text": "Foam marks on the walls, 4 m above the floor. This passage floods.",
+  "text": "Foam marks on the walls, 4 m above the floor. This passage {bad:floods}.",
   "kind": "Analyse",
   "target_type": "Cave",
   "target": "Flood signs",
@@ -3013,7 +3013,7 @@
  },
  {
   "id": "LK-0295",
-  "text": "The crevasse is about 1.2 m wide here. It can be jumped.",
+  "text": "The crevasse is about 1.2 m wide here. It {good:can be jumped}.",
   "kind": "Analyse",
   "target_type": "Glacier",
   "target": "Crevasse width",
@@ -3024,7 +3024,7 @@
  },
  {
   "id": "LK-0296",
-  "text": "Firm snow, good for crampons until about ten.",
+  "text": "{good:Firm} snow, good for crampons until about ten.",
   "kind": "Analyse",
   "target_type": "Snow",
   "target": "Snow state",
@@ -3035,7 +3035,7 @@
  },
  {
   "id": "LK-0297",
-  "text": "The cornice overhangs about 3 m. The safe line runs 5 m back.",
+  "text": "The cornice {bad:overhangs} about 3 m. The safe line runs 5 m back.",
   "kind": "Analyse",
   "target_type": "Snow",
   "target": "Cornice line",
@@ -3057,7 +3057,7 @@
  },
  {
   "id": "LK-0299",
-  "text": "The rock above is sound, with good holds for about 10 m.",
+  "text": "The rock above is {good:sound}, with good holds for about 10 m.",
   "kind": "Analyse",
   "target_type": "Climb",
   "target": "Rock reading",
@@ -3068,7 +3068,7 @@
  },
  {
   "id": "LK-0300",
-  "text": "Pool at about {degrees} °C. Too hot to enter.",
+  "text": "Pool at about {degrees} °C. {bad:Too hot} to enter.",
   "kind": "Analyse",
   "target_type": "Geothermal",
   "target": "Pool class, hot",
@@ -3079,7 +3079,7 @@
  },
  {
   "id": "LK-0301",
-  "text": "The air in the hollow is bad. A gas mask is needed.",
+  "text": "The air in the hollow is {bad:bad}. A gas mask is needed.",
   "kind": "Analyse",
   "target_type": "Geothermal",
   "target": "Gas",
@@ -3090,7 +3090,7 @@
  },
  {
   "id": "LK-0302",
-  "text": "Poor camp spot: exposed to the north wind, no water nearby.",
+  "text": "{bad:Poor} camp spot: exposed to the north wind, no water nearby.",
   "kind": "Analyse",
   "target_type": "Camp",
   "target": "Camp spot, poor",
@@ -3101,7 +3101,7 @@
  },
  {
   "id": "LK-0303",
-  "text": "Rain tonight, clearing tomorrow morning. Wind from the west.",
+  "text": "{bad:Rain} tonight, {good:clearing} tomorrow morning. Wind from the west.",
   "kind": "Analyse",
   "target_type": "Weather",
   "target": "Forecast",
@@ -3122,7 +3122,7 @@
  },
  {
   "id": "LK-0305",
-  "text": "Soft sandstone. The next layer is hot: a part is close.",
+  "text": "Soft sandstone. The next layer is hot: {imp:a part is close}.",
   "kind": "Analyse",
   "target_type": "Fossil",
   "target": "Dirt, hot",
@@ -3132,7 +3132,7 @@
  },
  {
   "id": "LK-0306",
-  "text": "Ice 20 cm in the bay, thinning to 5 cm near the inflow.",
+  "text": "Ice 20 cm in the bay, {bad:thinning} to 5 cm near the inflow.",
   "kind": "Analyse",
   "target_type": "Ice",
   "target": "Lake ice",
@@ -3263,7 +3263,7 @@
  },
  {
   "id": "LK-0319",
-  "text": "Something glistens on the ground. It could be water.",
+  "text": "Something {imp:glistens} on the ground. It could be water.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Spring",
@@ -3273,7 +3273,7 @@
  },
  {
   "id": "LK-0320",
-  "text": "A line of cracks and ledges runs up the cliff.",
+  "text": "A line of {imp:cracks and ledges} runs up the cliff.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cliff, climbing way",
@@ -3284,7 +3284,7 @@
  },
  {
   "id": "LK-0321",
-  "text": "A round hollow breaks the ground. Its bottom is out of sight.",
+  "text": "A {imp:round hollow} breaks the ground. Its bottom is out of sight.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cave mouth, doline",
@@ -3294,7 +3294,7 @@
  },
  {
   "id": "LK-0322",
-  "text": "The stream seems to end all at once.",
+  "text": "The stream seems to {imp:end all at once}.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cave mouth, swallet",
@@ -3304,7 +3304,7 @@
  },
  {
   "id": "LK-0323",
-  "text": "A river begins all at once at the foot of the rock.",
+  "text": "A river {imp:begins all at once} at the foot of the rock.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Cave mouth, resurgence",
@@ -3314,7 +3314,7 @@
  },
  {
   "id": "LK-0324",
-  "text": "The ground is stained pale and yellow there. Nothing grows on it.",
+  "text": "The ground is stained pale and yellow there. {bad:Nothing} grows on it.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Geothermal place",

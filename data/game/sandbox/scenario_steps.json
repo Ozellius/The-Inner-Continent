@@ -1089,5 +1089,93 @@
   "scenario": "looking",
   "do": "observe",
   "text": "An Observe in the fog"
+ },
+ {
+  "id": "voices-01",
+  "scenario": "voices",
+  "do": "check",
+  "measure": "thoughts",
+  "most": 0,
+  "text": "Nothing has just happened"
+ },
+ {
+  "id": "voices-02",
+  "scenario": "voices",
+  "do": "weather",
+  "weather": "rain",
+  "text": "It starts to rain"
+ },
+ {
+  "id": "voices-03",
+  "scenario": "voices",
+  "do": "check",
+  "measure": "thoughts",
+  "least": 1,
+  "most": 1,
+  "text": "The rain sets off a thought"
+ },
+ {
+  "id": "voices-04",
+  "scenario": "voices",
+  "do": "weather",
+  "weather": "fog",
+  "text": "Fog at once after it"
+ },
+ {
+  "id": "voices-05",
+  "scenario": "voices",
+  "do": "check",
+  "measure": "thoughts",
+  "least": 1,
+  "most": 1,
+  "text": "Too soon for another one"
+ },
+ {
+  "id": "voices-06",
+  "scenario": "voices",
+  "do": "weather",
+  "weather": "clear",
+  "text": "The sky clears"
+ },
+ {
+  "id": "voices-07",
+  "scenario": "voices",
+  "do": "walk",
+  "x": 77.77,
+  "y": 81.05,
+  "text": "Up to a summit"
+ },
+ {
+  "id": "voices-08",
+  "scenario": "voices",
+  "do": "check",
+  "measure": "status_popups",
+  "least": 1,
+  "text": "The wind is felt where nothing shelters"
+ },
+ {
+  "id": "voices-09",
+  "scenario": "voices",
+  "do": "check",
+  "measure": "thoughts",
+  "least": 2,
+  "most": 4,
+  "text": "The way up or the summit sets off another"
+ },
+ {
+  "id": "voices-10",
+  "scenario": "voices",
+  "do": "hour",
+  "value": 23,
+  "text": "The night comes"
+ },
+ {
+  "id": "voices-11",
+  "scenario": "voices",
+  "do": "check",
+  "measure": "thoughts",
+  "least": 2,
+  "most": 2,
+  "text": "At the setting Sometimes nothing is said of the light"
  }
 ]

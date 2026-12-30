@@ -2257,6 +2257,129 @@ select.live-name option {
   color: var(--dim);
   font-size: 10px;
 }
+/* keywords (design, KW1 to KW6): softened, never underlined */
+.kw-on {
+  --kw-bad: color-mix(in srgb, #e8632b 80%, var(--text));
+  --kw-good: color-mix(in srgb, #8fc46b 85%, var(--text));
+  --kw-imp: #efe6d2;
+}
+.kw-on.kw-lime {
+  --kw-good: #c9e48a;
+}
+.kw-on .kw-bad {
+  color: var(--kw-bad);
+}
+.kw-on .kw-good {
+  color: var(--kw-good);
+}
+.kw-on .kw-imp {
+  color: var(--kw-imp);
+  font-weight: 600;
+}
+.kw-signs .kw::before {
+  margin-right: 0.2em;
+  font-size: 0.75em;
+  font-style: normal;
+}
+.kw-signs .kw-bad::before {
+  content: "▼";
+}
+.kw-signs .kw-good::before {
+  content: "▲";
+}
+.kw-signs .kw-imp::before {
+  content: "◆";
+}
+/* over the cross: a passing thought, and beside it a status that changes (voices.ts) */
+.voices {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.thought,
+.status-pop {
+  position: absolute;
+  white-space: nowrap;
+  -webkit-text-stroke: 4.6px #14120a;
+  paint-order: stroke fill;
+  stroke-linejoin: round;
+  animation: said var(--ms, 5000ms) ease-out both;
+}
+.thought {
+  color: color-mix(in srgb, var(--text) 70%, #fff);
+  font: italic 500 13.5px/1.3 var(--ui);
+}
+.status-pop {
+  color: var(--level);
+  font: 600 12.5px/1.2 var(--ui);
+}
+.status-pop small {
+  margin-left: 5px;
+  font-size: 9px;
+  letter-spacing: -1px;
+}
+@keyframes said {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+/* the Log, over the ten buttons */
+.gui .gui-log {
+  right: -4px;
+  bottom: calc(100% + 9px);
+  width: 384px;
+}
+.gui-log .well {
+  max-height: 260px;
+  overflow-y: auto;
+  user-select: text;
+}
+.gui-title .small {
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+.gui-log h4 {
+  margin: 4px 0 1px;
+  color: var(--dim);
+  font: 400 10px/1.4 var(--ui);
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 38px 1fr max-content;
+  gap: 6px;
+  padding: 1px 0;
+}
+.log-row time,
+.log-row small {
+  color: var(--dim);
+}
+.log-row small {
+  font-size: 10px;
+}
+.log-thought > span {
+  font-style: italic;
+}
+.log-status > span {
+  color: var(--level);
+}
+.log-status i {
+  font-size: 9px;
+  letter-spacing: -1px;
+}
 .gui-fold {
   width: 24px;
   height: 20px;

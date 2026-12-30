@@ -1,0 +1,816 @@
+[
+ {
+  "id": "VL-001",
+  "trigger": "S03",
+  "lines": "PT-0029; PT-0030; PT-0223; PT-0703",
+  "when": "wet weather",
+  "needs": "weather:rain"
+ },
+ {
+  "id": "VL-002",
+  "trigger": "S03",
+  "lines": "PT-0704",
+  "when": "wet weather",
+  "needs": "weather:rain; trees"
+ },
+ {
+  "id": "VL-003",
+  "trigger": "S03",
+  "lines": "PT-0225; PT-0226",
+  "when": "weather:storm"
+ },
+ {
+  "id": "VL-004",
+  "trigger": "S03",
+  "lines": "PT-0227",
+  "when": "!wet weather",
+  "needs": "!weather:snow"
+ },
+ {
+  "id": "VL-005",
+  "trigger": "S03",
+  "lines": "PT-0033; PT-0234; PT-0711",
+  "when": "weather:fog"
+ },
+ {
+  "id": "VL-006",
+  "trigger": "S03",
+  "lines": "PT-0980",
+  "when": "weather:fog",
+  "needs": "near sea; cliff"
+ },
+ {
+  "id": "VL-007",
+  "trigger": "S03",
+  "lines": "PT-0235; PT-0712",
+  "when": "!weather:fog",
+  "needs": "weather:clear; day; mountains"
+ },
+ {
+  "id": "VL-008",
+  "trigger": "S03",
+  "lines": "PT-0034; PT-0236; PT-0713",
+  "when": "weather:snow"
+ },
+ {
+  "id": "VL-009",
+  "trigger": "S03",
+  "lines": "PT-0035",
+  "when": "weather:clear"
+ },
+ {
+  "id": "VL-010",
+  "trigger": "S03",
+  "lines": "PT-0240",
+  "when": "weather:clear",
+  "needs": "day"
+ },
+ {
+  "id": "VL-011",
+  "trigger": "S03",
+  "lines": "PT-0715",
+  "when": "weather:clear",
+  "needs": "night"
+ },
+ {
+  "id": "VL-012",
+  "trigger": "S03",
+  "lines": "PT-0036; PT-0037; PT-0242; PT-0244; PT-0716; PT-0717",
+  "when": "weather:storm"
+ },
+ {
+  "id": "VL-013",
+  "trigger": "S03",
+  "lines": "PT-0243",
+  "when": "weather:storm",
+  "needs": "!sheltered; !trees"
+ },
+ {
+  "id": "VL-014",
+  "trigger": "S03",
+  "lines": "PT-0245",
+  "when": "!weather:storm"
+ },
+ {
+  "id": "VL-015",
+  "trigger": "S03",
+  "lines": "PT-0718",
+  "when": "!weather:storm",
+  "needs": "wind:west"
+ },
+ {
+  "id": "VL-016",
+  "trigger": "S03",
+  "lines": "PT-0723",
+  "when": "whiteout"
+ },
+ {
+  "id": "VL-017",
+  "trigger": "S04",
+  "lines": "PT-0039; PT-0040; PT-0251",
+  "when": "dawn"
+ },
+ {
+  "id": "VL-018",
+  "trigger": "S04",
+  "lines": "PT-0250",
+  "when": "dawn",
+  "needs": "!winter; !snow"
+ },
+ {
+  "id": "VL-019",
+  "trigger": "S04",
+  "lines": "PT-0252",
+  "when": "dawn",
+  "needs": "frost"
+ },
+ {
+  "id": "VL-020",
+  "trigger": "S04",
+  "lines": "PT-0724",
+  "when": "dawn",
+  "needs": "weather:clear; mountains"
+ },
+ {
+  "id": "VL-021",
+  "trigger": "S04",
+  "lines": "PT-0042; PT-0255",
+  "when": "dusk"
+ },
+ {
+  "id": "VL-022",
+  "trigger": "S04",
+  "lines": "PT-0256; PT-0257",
+  "when": "dusk",
+  "needs": "weather:clear"
+ },
+ {
+  "id": "VL-023",
+  "trigger": "S04",
+  "lines": "PT-0728",
+  "when": "dusk",
+  "needs": "mountains"
+ },
+ {
+  "id": "VL-024",
+  "trigger": "S04",
+  "lines": "PT-0983",
+  "when": "dusk",
+  "needs": "dunes"
+ },
+ {
+  "id": "VL-025",
+  "trigger": "S04",
+  "lines": "PT-0261; PT-0262",
+  "when": "night"
+ },
+ {
+  "id": "VL-026",
+  "trigger": "S04",
+  "lines": "PT-0260",
+  "when": "night",
+  "needs": "!moon up"
+ },
+ {
+  "id": "VL-027",
+  "trigger": "S04",
+  "lines": "PT-0044",
+  "when": "night",
+  "needs": "lamp"
+ },
+ {
+  "id": "VL-028",
+  "trigger": "S04",
+  "lines": "PT-0731",
+  "when": "night",
+  "needs": "weather:clear"
+ },
+ {
+  "id": "VL-029",
+  "trigger": "S04",
+  "lines": "PT-0984",
+  "when": "night",
+  "needs": "trees"
+ },
+ {
+  "id": "VL-030",
+  "trigger": "S04",
+  "lines": "PT-0048; PT-0266",
+  "when": "full moon"
+ },
+ {
+  "id": "VL-031",
+  "trigger": "S04",
+  "lines": "PT-0734",
+  "when": "full moon",
+  "needs": "snow"
+ },
+ {
+  "id": "VL-032",
+  "trigger": "S04",
+  "lines": "PT-0267",
+  "when": "crescent moon"
+ },
+ {
+  "id": "VL-033",
+  "trigger": "S04",
+  "lines": "PT-0049; PT-0268",
+  "when": "no moon"
+ },
+ {
+  "id": "VL-034",
+  "trigger": "S04",
+  "lines": "PT-0269; PT-0736",
+  "when": "night; weather:clear",
+  "needs": "freezing"
+ },
+ {
+  "id": "VL-035",
+  "trigger": "S04",
+  "lines": "PT-0737",
+  "when": "sun overhead",
+  "needs": "weather:clear; heat"
+ },
+ {
+  "id": "VL-036",
+  "trigger": "S04",
+  "lines": "PT-0270",
+  "when": "sun overhead",
+  "needs": "weather:clear; heat; !trees"
+ },
+ {
+  "id": "VL-037",
+  "trigger": "S10",
+  "lines": "PT-0082; PT-0387",
+  "when": "drift:forest",
+  "needs": "!landmark"
+ },
+ {
+  "id": "VL-038",
+  "trigger": "S10",
+  "lines": "PT-0388",
+  "when": "drift:dense forest"
+ },
+ {
+  "id": "VL-039",
+  "trigger": "S10",
+  "lines": "PT-0081; PT-0391",
+  "when": "drift:sand",
+  "needs": "dunes"
+ },
+ {
+  "id": "VL-040",
+  "trigger": "S10",
+  "lines": "PT-0080",
+  "when": "drift:open plain",
+  "needs": "!landmark"
+ },
+ {
+  "id": "VL-041",
+  "trigger": "S10",
+  "lines": "PT-0384; PT-0829",
+  "when": "drift:open plain",
+  "needs": "plants:steppe"
+ },
+ {
+  "id": "VL-042",
+  "trigger": "S10",
+  "lines": "PT-0385",
+  "when": "drift:open plain",
+  "needs": "plants:tundra"
+ },
+ {
+  "id": "VL-043",
+  "trigger": "S10",
+  "lines": "PT-0986",
+  "when": "drift:open plain",
+  "needs": "plants:tundra; ground:polygons"
+ },
+ {
+  "id": "VL-044",
+  "trigger": "S10",
+  "lines": "PT-0386; PT-0828",
+  "when": "drift:snow and ice"
+ },
+ {
+  "id": "VL-045",
+  "trigger": "S10",
+  "lines": "PT-0389",
+  "when": "drift:bog and marsh"
+ },
+ {
+  "id": "VL-046",
+  "trigger": "S10",
+  "lines": "PT-0390",
+  "when": "drift:bare flats",
+  "needs": "ground:salt; !weather:clear"
+ },
+ {
+  "id": "VL-047",
+  "trigger": "S10",
+  "lines": "PT-0392",
+  "when": "drift:darkness"
+ },
+ {
+  "id": "VL-048",
+  "trigger": "S10",
+  "lines": "PT-0831",
+  "when": "drift:darkness",
+  "needs": "lamp"
+ },
+ {
+  "id": "VL-049",
+  "trigger": "S10",
+  "lines": "PT-0393; PT-0830",
+  "when": "drift:fog"
+ },
+ {
+  "id": "VL-050",
+  "trigger": "S10",
+  "lines": "PT-0083",
+  "when": "whiteout; walking"
+ },
+ {
+  "id": "VL-051",
+  "trigger": "S12",
+  "lines": "PT-0094",
+  "when": "frost; autumn; morning"
+ },
+ {
+  "id": "VL-052",
+  "trigger": "S12",
+  "lines": "PT-0845",
+  "when": "frost; autumn; morning",
+  "needs": "plants:heath"
+ },
+ {
+  "id": "VL-053",
+  "trigger": "S12",
+  "lines": "PT-0095; PT-0411",
+  "when": "thaw"
+ },
+ {
+  "id": "VL-054",
+  "trigger": "S12",
+  "lines": "PT-0977",
+  "when": "thaw",
+  "needs": "plants:tundra"
+ },
+ {
+  "id": "VL-055",
+  "trigger": "S12",
+  "lines": "PT-0096",
+  "when": "leaves turning"
+ },
+ {
+  "id": "VL-056",
+  "trigger": "S12",
+  "lines": "PT-0849",
+  "when": "leaves turning",
+  "needs": "mountains"
+ },
+ {
+  "id": "VL-057",
+  "trigger": "S12",
+  "lines": "PT-0097",
+  "when": "snow above",
+  "needs": "autumn"
+ },
+ {
+  "id": "VL-058",
+  "trigger": "S12",
+  "lines": "PT-0412",
+  "when": "flowering",
+  "needs": "spring; plants:grass"
+ },
+ {
+  "id": "VL-059",
+  "trigger": "S12",
+  "lines": "PT-0413",
+  "when": "summer",
+  "needs": "heat"
+ },
+ {
+  "id": "VL-060",
+  "trigger": "S12",
+  "lines": "PT-0848",
+  "when": "summer; long days"
+ },
+ {
+  "id": "VL-061",
+  "trigger": "S12",
+  "lines": "PT-0978",
+  "when": "midnight sun"
+ },
+ {
+  "id": "VL-062",
+  "trigger": "S12",
+  "lines": "PT-0414; PT-0850",
+  "when": "weather:storm",
+  "needs": "autumn"
+ },
+ {
+  "id": "VL-063",
+  "trigger": "S12",
+  "lines": "PT-0415; PT-0851",
+  "when": "snow",
+  "needs": "winter; mountains"
+ },
+ {
+  "id": "VL-064",
+  "trigger": "S12",
+  "lines": "PT-0416",
+  "when": "winter; short days"
+ },
+ {
+  "id": "VL-065",
+  "trigger": "S12",
+  "lines": "PT-0852",
+  "when": "bitter cold",
+  "needs": "snow"
+ },
+ {
+  "id": "VL-066",
+  "trigger": "S12",
+  "lines": "PT-0979",
+  "when": "snow",
+  "needs": "winter; trees"
+ },
+ {
+  "id": "VL-067",
+  "trigger": "S12",
+  "lines": "PT-0417",
+  "when": "by river; river:frozen"
+ },
+ {
+  "id": "VL-068",
+  "trigger": "S12",
+  "lines": "PT-0418",
+  "when": "lake:thawing"
+ },
+ {
+  "id": "VL-069",
+  "trigger": "N02",
+  "lines": "PT-0107; PT-0878",
+  "when": "by river; river:flood"
+ },
+ {
+  "id": "VL-070",
+  "trigger": "N02",
+  "lines": "PT-0108",
+  "when": "by river",
+  "needs": "river:strong current; !river:too deep; !river:torrent"
+ },
+ {
+  "id": "VL-071",
+  "trigger": "N02",
+  "lines": "PT-0109",
+  "when": "by river",
+  "needs": "river:too deep"
+ },
+ {
+  "id": "VL-072",
+  "trigger": "N02",
+  "lines": "PT-0440",
+  "when": "by river",
+  "needs": "river:strong current"
+ },
+ {
+  "id": "VL-073",
+  "trigger": "N02",
+  "lines": "PT-0441",
+  "when": "by river",
+  "needs": "river:wide; river:running water"
+ },
+ {
+  "id": "VL-074",
+  "trigger": "N02",
+  "lines": "PT-0442",
+  "when": "by river",
+  "needs": "river:shallow; !river:strong current"
+ },
+ {
+  "id": "VL-075",
+  "trigger": "N02",
+  "lines": "PT-0443",
+  "when": "by river",
+  "needs": "river:torrent"
+ },
+ {
+  "id": "VL-076",
+  "trigger": "N02",
+  "lines": "PT-0444",
+  "when": "by river",
+  "needs": "river:glacier water; afternoon"
+ },
+ {
+  "id": "VL-077",
+  "trigger": "N02",
+  "lines": "PT-0876",
+  "when": "by river",
+  "needs": "river:running water; !river:shallow; !river:torrent"
+ },
+ {
+  "id": "VL-078",
+  "trigger": "N02",
+  "lines": "PT-0877",
+  "when": "by river",
+  "needs": "river:running water; !river:flood; !river:glacier water; !river:strong current; !wet weather"
+ },
+ {
+  "id": "VL-079",
+  "trigger": "N03",
+  "lines": "PT-0111; PT-0447; PT-0880",
+  "when": "place:way",
+  "needs": "!wet weather"
+ },
+ {
+  "id": "VL-080",
+  "trigger": "N03",
+  "lines": "PT-0449; PT-0882",
+  "when": "place:way",
+  "needs": "wet weather"
+ },
+ {
+  "id": "VL-081",
+  "trigger": "N04",
+  "lines": "PT-0115; PT-0454; PT-0883",
+  "when": "on a summit"
+ },
+ {
+  "id": "VL-082",
+  "trigger": "N04",
+  "lines": "PT-0114",
+  "when": "on a summit",
+  "needs": "weather:clear"
+ },
+ {
+  "id": "VL-083",
+  "trigger": "N04",
+  "lines": "PT-0452; PT-0453",
+  "when": "on a summit",
+  "needs": "weather:clear; day"
+ },
+ {
+  "id": "VL-084",
+  "trigger": "N04",
+  "lines": "PT-0459",
+  "when": "on a summit",
+  "needs": "weather:fog"
+ },
+ {
+  "id": "VL-085",
+  "trigger": "N05",
+  "lines": "PT-0460; PT-0888",
+  "when": "by lake",
+  "needs": "!lake:frozen"
+ },
+ {
+  "id": "VL-086",
+  "trigger": "N05",
+  "lines": "PT-0118",
+  "when": "by lake",
+  "needs": "!lake:frozen; sheltered; weather:clear"
+ },
+ {
+  "id": "VL-087",
+  "trigger": "N05",
+  "lines": "PT-0119",
+  "when": "by lake",
+  "needs": "!lake:frozen; !sheltered; weather:storm"
+ },
+ {
+  "id": "VL-088",
+  "trigger": "N05",
+  "lines": "PT-0461; PT-0890",
+  "when": "by lake; lake:frozen"
+ },
+ {
+  "id": "VL-089",
+  "trigger": "N06",
+  "lines": "PT-0121",
+  "when": "ground:ice"
+ },
+ {
+  "id": "VL-090",
+  "trigger": "N06",
+  "lines": "PT-0463",
+  "when": "ground:ice",
+  "needs": "!snow"
+ },
+ {
+  "id": "VL-091",
+  "trigger": "N06",
+  "lines": "PT-0893",
+  "when": "ground:ice",
+  "needs": "snow; morning"
+ },
+ {
+  "id": "VL-092",
+  "trigger": "N06",
+  "lines": "PT-0466; PT-0894",
+  "when": "ground:ice",
+  "needs": "snow; afternoon; !freezing"
+ },
+ {
+  "id": "VL-093",
+  "trigger": "N07",
+  "lines": "PT-0122; PT-0467",
+  "when": "found:lore"
+ },
+ {
+  "id": "VL-094",
+  "trigger": "N07",
+  "lines": "PT-0124; PT-0469; PT-0470",
+  "when": "place:lore"
+ },
+ {
+  "id": "VL-095",
+  "trigger": "N07",
+  "lines": "PT-0122; PT-0467",
+  "when": "found:remains"
+ },
+ {
+  "id": "VL-096",
+  "trigger": "N07",
+  "lines": "PT-0123",
+  "when": "site:Scientists' last camp"
+ },
+ {
+  "id": "VL-097",
+  "trigger": "N07",
+  "lines": "PT-0124; PT-0469",
+  "when": "place:remains"
+ },
+ {
+  "id": "VL-098",
+  "trigger": "N07",
+  "lines": "PT-0471",
+  "when": "site:Field lab"
+ },
+ {
+  "id": "VL-099",
+  "trigger": "N07",
+  "lines": "PT-0474",
+  "when": "site:An altar or crafted temple"
+ },
+ {
+  "id": "VL-100",
+  "trigger": "N07",
+  "lines": "PT-0476",
+  "when": "site:A military camp left empty"
+ },
+ {
+  "id": "VL-101",
+  "trigger": "N07",
+  "lines": "PT-0898",
+  "when": "site:Crashed rescue helicopter"
+ },
+ {
+  "id": "VL-102",
+  "trigger": "N12",
+  "lines": "PT-0141",
+  "when": "place:geothermal"
+ },
+ {
+  "id": "VL-103",
+  "trigger": "N12",
+  "lines": "PT-0916",
+  "when": "mark:pool"
+ },
+ {
+  "id": "VL-104",
+  "trigger": "N12",
+  "lines": "PT-0142",
+  "when": "mark:pool",
+  "needs": "!hot; !boiling"
+ },
+ {
+  "id": "VL-105",
+  "trigger": "N12",
+  "lines": "PT-0502",
+  "when": "mark:pool",
+  "needs": "boiling"
+ },
+ {
+  "id": "VL-106",
+  "trigger": "N12",
+  "lines": "PT-0501; PT-0918",
+  "when": "mark:geyser"
+ },
+ {
+  "id": "VL-107",
+  "trigger": "N12",
+  "lines": "PT-0503",
+  "when": "mark:mud pot"
+ },
+ {
+  "id": "VL-108",
+  "trigger": "N12",
+  "lines": "PT-0504",
+  "when": "mark:gas hollow"
+ },
+ {
+  "id": "VL-109",
+  "trigger": "N13",
+  "lines": "PT-0143; PT-0144; PT-0506",
+  "when": "place:cave"
+ },
+ {
+  "id": "VL-110",
+  "trigger": "N14",
+  "lines": "PT-0146",
+  "when": "own trail; walking"
+ },
+ {
+  "id": "VL-111",
+  "trigger": "N14",
+  "lines": "PT-0511",
+  "when": "path:worn"
+ },
+ {
+  "id": "VL-112",
+  "trigger": "N16",
+  "lines": "PT-0149",
+  "when": "sea in sight"
+ },
+ {
+  "id": "VL-113",
+  "trigger": "N16",
+  "lines": "PT-0926",
+  "when": "near sea"
+ },
+ {
+  "id": "VL-114",
+  "trigger": "N16",
+  "lines": "PT-0515",
+  "when": "near sea",
+  "needs": "!weather:clear"
+ },
+ {
+  "id": "VL-115",
+  "trigger": "N16",
+  "lines": "PT-0150",
+  "when": "sea in sight",
+  "needs": "!weather:clear; day"
+ },
+ {
+  "id": "VL-116",
+  "trigger": "N16",
+  "lines": "PT-0516",
+  "when": "sea in sight",
+  "needs": "weather:clear; sheltered; day"
+ },
+ {
+  "id": "VL-117",
+  "trigger": "N16",
+  "lines": "PT-0927",
+  "when": "near sea",
+  "needs": "weather:storm; cliff"
+ },
+ {
+  "id": "VL-118",
+  "trigger": "N17",
+  "lines": "PT-0519; PT-0929",
+  "when": "place:col",
+  "needs": "!weather:fog"
+ },
+ {
+  "id": "VL-119",
+  "trigger": "N17",
+  "lines": "PT-0520",
+  "when": "place:col",
+  "needs": "weather:fog"
+ },
+ {
+  "id": "VL-120",
+  "trigger": "S05",
+  "lines": "PT-0316",
+  "when": "observing"
+ },
+ {
+  "id": "VL-121",
+  "trigger": "S05",
+  "lines": "PT-0060; PT-0314",
+  "when": "analysing"
+ },
+ {
+  "id": "VL-122",
+  "trigger": "S05",
+  "lines": "PT-0058; PT-0307",
+  "when": "crossing"
+ },
+ {
+  "id": "VL-123",
+  "trigger": "S05",
+  "lines": "PT-0308",
+  "when": "crossing:deep"
+ },
+ {
+  "id": "VL-124",
+  "trigger": "S05",
+  "lines": "PT-0761",
+  "when": "crossing:deep",
+  "needs": "river:strong current"
+ }
+]

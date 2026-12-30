@@ -133,3 +133,14 @@ looking-14,looking,check,,,,,lake_ice,30,100,Thick ice
 looking-15,looking,analyse,81.39,77.41,,,,,,Its thickness is measured
 looking-16,looking,weather,,,,fog,,,,Fog
 looking-17,looking,observe,,,,,,,,An Observe in the fog
+voices-01,voices,check,,,,,thoughts,,0,Nothing has just happened
+voices-02,voices,weather,,,,rain,,,,It starts to rain
+voices-03,voices,check,,,,,thoughts,1,1,The rain sets off a thought
+voices-04,voices,weather,,,,fog,,,,Fog at once after it
+voices-05,voices,check,,,,,thoughts,1,1,Too soon for another one
+voices-06,voices,weather,,,,clear,,,,The sky clears
+voices-07,voices,walk,77.77,81.05,,,,,,Up to a summit
+voices-08,voices,check,,,,,status_popups,1,,The wind is felt where nothing shelters
+voices-09,voices,check,,,,,thoughts,2,4,The way up or the summit sets off another
+voices-10,voices,hour,,,23,,,,,The night comes
+voices-11,voices,check,,,,,thoughts,2,2,At the setting Sometimes nothing is said of the light

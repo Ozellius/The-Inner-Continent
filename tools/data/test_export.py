@@ -5,7 +5,7 @@
 
 import unittest
 
-from export import lint_text, rate_checks, snake, split_values
+from export import lint_text, rate_checks, snake, split_values, unmarked, words
 
 PLACEHOLDERS = {"place", "species", "day"}
 
@@ -50,6 +50,17 @@ class WritingLint(unittest.TestCase):
     def test_look(self):
         self.assertEqual(self.check("It's a marmot, fat for winter.", "look", {"Kind": "Look"}), [])
         self.assertTrue(self.check("I see a marmot.", "look", {"Kind": "Look"}))
+
+    def test_marked_keywords(self):
+        lint = lambda t, l="look": lint_text(t, l, {"Kind": "Look"}, {"cm"})
+        self.assertEqual(lint("The ice is {bad:thin} here, {good:dry} there. About {cm} cm."), [])
+        self.assertEqual(len(words(unmarked("The ice is {bad:very thin} here."))), 6)
+        self.assertTrue(lint("The {bad:ice} is {bad:thin} and {bad:wet}."))
+        self.assertTrue(lint("{bad:The ice is thin}. Beware of it."))
+        self.assertEqual(lint("{imp:Leek leaf}. It smells of garlic."), [])
+        self.assertTrue(lint("The {bad:} ice is thin."))
+        self.assertTrue(lint("The {worse:ice} is thin."))
+        self.assertTrue(lint("The {bad:ice} is wet. My {good:lamp} is on.", "thoughts"))
 
     def test_journal(self):
         good = "I walked along the river all morning and found a dry place to sleep."

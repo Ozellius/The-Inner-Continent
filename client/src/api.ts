@@ -318,8 +318,37 @@ export interface Update {
   doing?: Doing | null;
   seen?: Statement[];
   finds?: Find[];
+  /** The thoughts and the statuses told: the new ones, and all that the Log keeps; the last events
+   * of the walks. */
+  heard?: { new: Heard[]; kept: Heard[] };
+  log?: LogEntry[];
   /** `skills`: those besides Hiking, by name. */
   gear?: { skill: number; skills: Record<string, number>; rig: boolean; lamp: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean };
+}
+/** A thought, by its line in data/source/text/thoughts.csv, or a status, by its row in
+ * data/source/voice/statuses.csv. */
+export interface Heard {
+  what: "thought" | "status";
+  id: string;
+  text: string;
+  /** How much a status helps or harms. */
+  level?: Level;
+  day: number;
+  hour: number;
+  /** Its place in the Log, among the events too. */
+  n: number;
+}
+/** The scale shared by statuses and needs (gameui.ts, LEVELS). */
+export type Level = "strong" | "help" | "info" | "watch" | "hinder" | "harm" | "crit";
+/** The end of a walk (core/src/game.rs, Entry): what stopped it, and its metres. */
+export interface LogEntry {
+  day: number;
+  hour: number;
+  /** Its place in the Log, among the others. */
+  n: number;
+  what: string;
+  why?: string;
+  m: number;
 }
 /** Look, Observe and Analyse (core/src/game/looking.rs). Hours of the game's clock. */
 export interface Doing {
@@ -386,6 +415,7 @@ export type Intent =
   | { do: "observe" | "analyse"; x?: number; y?: number }
   | { do: "choose"; straight: boolean; own_map: boolean }
   | { do: "speed"; speed: number }
+  | { do: "voices"; often: "often" | "sometimes" | "rare" | "off" }
   | { do: "again"; times: number };
 
 /** The paths worn on a map (core/src/paths.rs): for each cell its number, where the path runs in

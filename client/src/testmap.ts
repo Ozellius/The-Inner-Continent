@@ -22,6 +22,7 @@ import { ridgeHover } from "./ridges";
 import { scenarios } from "./scenarios";
 import { type Play, play } from "./play";
 import { settings } from "./settings";
+import { voices } from "./voices";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
 import { type Walker, walker } from "./walk";
 import { worldMap } from "./worldmap";
@@ -156,7 +157,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   aboutBox.append(sceneBtn);
   if (at) tools.append(btn("B", "Back to the test map", leave));
   const box = el("div", "test-map");
-  const gui = gameUi({ move: () => walk?.go(), observe: () => looking.observe(), actions: (b) => looking.actions(over(b)), map: () => world?.toggle(), settings: openSettings, centre: () => (world?.isOpen() ? world.centre() : centre()), zoom: (closer) => (world?.isOpen() ? world.zoom(closer) : zoomMiddle(closer)), legend: () => keyed?.refresh() });
+  const gui = gameUi({ move: () => walk?.go(), observe: () => looking.observe(), actions: (b) => looking.actions(over(b)), map: () => world?.toggle(), settings: openSettings, centre: () => (world?.isOpen() ? world.centre() : centre()), zoom: (closer) => (world?.isOpen() ? world.zoom(closer) : zoomMiddle(closer)), legend: () => keyed?.refresh(), log: () => talk.toggle() }, true);
   // the sandbox's own parts fold away, by X or by the small key beside Surroundings
   const foldBtn = el("button", "small test-fold");
   foldBtn.type = "button";
@@ -197,10 +198,21 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     feet: () => (now ? [now.x, now.y] : null),
     centre: (x, y) => centreOn(x, y),
     said: gui.said,
+    ids: true,
     observing: gui.observing,
     redraw: () => drawMarks(),
   });
-  box.append(port, looking.box, gui.box, wait, halt);
+  const talk = voices({
+    cross: () => crossAt,
+    bar: looking.bar,
+    menu: looking.isOpen,
+    redraw: () => drawMarks(),
+    often: (often) => void game?.do({ do: "voices", often }),
+    shown: gui.logOpen,
+    ids: true,
+  });
+  gui.log(talk.log);
+  box.append(port, looking.box, gui.box, talk.box, wait, halt);
   host.append(side, box);
 
   let map: TestMap | null = null;
@@ -231,6 +243,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   };
   let walk: Walker | null = null;
   let walks = false;
+  /** Where the explorer's cross is on the map, px; null under the paper map. */
+  let crossAt: [number, number] | null = null;
   /** The lines a scenario walked, km. */
   let sceneLines: [number, number][][] = [];
   // the explorer's state as the panel leaves it, and the light of its day
@@ -411,6 +425,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     walk?.draw(g, at, lit);
     const who = now ?? map.state;
     const [ex, ey] = at(who.x, who.y);
+    crossAt = world?.isOpen() ? null : [ex, ey];
+    talk.place();
     // (for the window tests)
     marks.dataset.at = `${who.x} ${who.y}`;
     for (const [width, colour] of [[6, "#f7f4ea"], [2.5, "#c0182a"]] as const) {
@@ -819,7 +835,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     if (!p) return;
     const broken = map.hash !== map.expected;
     p.className = broken ? "confirm" : "count";
-    p.textContent = broken ? `This world has changed: ${map.expected} was expected.` : start ? "The same world as at every launch." : "The same world, in another state than the start.";
+    p.textContent = broken ? `This world has changed: ${map.expected} was expected.` : start ? "The same world as at every launch." : "The same world, in another state.";
   };
   /** What the explorer knows, on the map. */
   const showKnown = () => {
@@ -906,6 +922,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     } else if (u.day && now) place(now);
     walk?.hear(u);
     looking.hear(u);
+    talk.hear(u);
     world?.moved();
     if (walks && old && now && u.state) follows(old, now);
     else drawMarks();
@@ -1207,6 +1224,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       shown(open) {
         gui.mapOpen(open);
         if (!open) apply();
+        else drawMarks();
       },
     });
     port.after(world.box);
@@ -1265,6 +1283,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       const [k, tool, act] = [ev.key, toolKey(ev), gameKey(ev)];
       if (world?.onKey(ev)) return ev.preventDefault(), true;
       if (k === "Escape" && (chosen || point)) show(null);
+      else if (k === "Escape" && talk.back()) return ev.preventDefault(), true;
       else if (k === "Escape" && looking.back()) return ev.preventDefault(), true;
       else if (k === "Escape" && walk?.back()) return ev.preventDefault(), true;
       else if (tool === "X" || (k === "Escape" && host.classList.contains("folded"))) setFold(!host.classList.contains("folded"));
@@ -1292,6 +1311,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       window.clearTimeout(later);
       window.clearTimeout(keyLater);
       gui.boxes.dispose();
+      talk.dispose();
       live?.dispose();
       game?.dispose();
       stopFrames();

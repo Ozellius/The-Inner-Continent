@@ -10,6 +10,7 @@ import { keyChip } from "./keys";
 import { clock, dateOf, metres, rowAt, seasonOf } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
+import { copyIds } from "./keywords";
 
 /** The line icons of the buttons and statuses (24 by 24). */
 const ICONS: Record<string, string> = {
@@ -43,7 +44,7 @@ const icon = (name: string): SVGSVGElement => {
 
 /** The scale shared by statuses and needs (design, 23 Dec): a class for the colour, and marks so
  * that the colour is never the only sign. */
-const LEVELS = {
+export const LEVELS = {
   strong: { marks: "▲▲", means: "helps a lot" },
   help: { marks: "▲", means: "helps" },
   info: { marks: "■", means: "neutral" },
@@ -86,15 +87,18 @@ export interface GameUi {
   /** The Legend: its list; whether it is open. */
   readonly key: { list: HTMLElement; isOpen(): boolean };
   /** What Look, Observe and Analyse said, the newest first; whether an Observe is under way. */
-  said(rows: HTMLElement[]): void;
+  said(rows: HTMLElement[], texts: { id: string; text: string }[]): void;
   observing(on: boolean): void;
+  /** Puts the Log over the ten buttons; whether it is open. */
+  log(box: HTMLElement): void;
+  logOpen(on: boolean): void;
   /** Puts the Route box among the others. */
   route(box: HTMLElement): void;
   /** Where the boxes lie, and moving them. */
   readonly boxes: ReturnType<typeof boxes>;
 }
 
-export function gameUi(act: { move(): void; observe(): void; actions(button: HTMLElement): void; map(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void }): GameUi {
+export function gameUi(act: { move(): void; observe(): void; actions(button: HTMLElement): void; map(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void; log(): void }, ids = false): GameUi {
   const box = el("div", "gui");
   const button = (b: Button): HTMLButtonElement => {
     const e = el("button", "key-btn gui-btn");
@@ -210,7 +214,16 @@ export function gameUi(act: { move(): void; observe(): void; actions(button: HTM
   };
   fold.addEventListener("click", () => setFold(!seen.classList.contains("folded")));
   setFold(false);
-  seen.querySelector(".gui-title")?.append(fold);
+  const title = seen.querySelector(".gui-title");
+  let shown: { id: string; text: string }[] = [];
+  if (ids) {
+    const copy = el("button", "small", "Copy IDs");
+    copy.type = "button";
+    copy.title = "Copies the IDs of these lines with their texts";
+    copyIds(copy, () => shown);
+    title?.append(copy);
+  }
+  title?.append(fold);
   const lines = el("div", "well");
   lines.append(el("span", "count", "none yet"));
   seen.append(lines);
@@ -228,10 +241,10 @@ export function gameUi(act: { move(): void; observe(): void; actions(button: HTM
       { id: "note", label: "Note", later: "M3" },
       { id: "map", label: "Map", title: "The big paper map: the ground discovered so far", run: act.map }],
   );
-  const btns = keys("btns", [
+  const btnsBox = keys("btns", [
     ...["Stats", "Rig", "Wear", "Hands", "Bags"].map((label) => ({ id: label.toLowerCase(), label, later: "M4" })),
     { id: "book", label: "Book", later: "M7" },
-    { id: "log", label: "Log", later: "M3" },
+    { id: "log", label: "Log", title: "The last events and thoughts", run: act.log },
     { id: "settings", label: "Settings", run: act.settings },
     { id: "centre", label: "Centre", title: "The explorer in the middle of the map", run: act.centre },
     { id: "closer", label: "Zoom", title: "Closer; with a right click, farther", run: () => act.zoom(true) },
@@ -242,11 +255,17 @@ export function gameUi(act: { move(): void; observe(): void; actions(button: HTM
   });
 
   const places = boxes(box);
-  for (const [id, b] of [["env", env], ["legend", legend], ["status", statuses], ["cond", cond], ["seen", seen], ["act", acts], ["btns", btns]] as const) places.add(id, b);
+  for (const [id, b] of [["env", env], ["legend", legend], ["status", statuses], ["cond", cond], ["seen", seen], ["act", acts], ["btns", btnsBox]] as const) places.add(id, b);
 
   return {
     box,
     boxes: places,
+    log(b) {
+      btnsBox.append(b);
+    },
+    logOpen(on) {
+      box.querySelector("[data-button='Log']")?.setAttribute("aria-pressed", String(on));
+    },
     route(b) {
       box.append(b);
       places.add("route", b);
@@ -276,7 +295,8 @@ export function gameUi(act: { move(): void; observe(): void; actions(button: HTM
       bar.style.width = `calc(${px}px / var(--fit, 1))`;
       barText.textContent = text;
     },
-    said(rows) {
+    said(rows, texts) {
+      shown = texts;
       lines.replaceChildren(...(rows.length ? rows : [el("span", "count", "none yet")]));
       lines.scrollTop = 0;
     },

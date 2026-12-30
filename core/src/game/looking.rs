@@ -43,7 +43,7 @@ impl Act {
 /// An Observe or an Analyse under way.
 #[derive(Clone, Debug, Serialize)]
 pub(super) struct Doing {
-    act: Act,
+    pub(super) act: Act,
     /// What it is about; none: all in sight.
     at: Option<At>,
     /// Hours of the game's clock it has taken, and takes.
@@ -98,7 +98,7 @@ impl Game {
     }
 
     /// How clearly a cell shows now, and at its best so far (all, where nobody looks).
-    fn clarity(&self, k: usize) -> (u8, u8) {
+    pub(super) fn clarity(&self, k: usize) -> (u8, u8) {
         (self.know.as_ref()).map_or((3, 3), |w| (level(w.now[k]), level(w.best[k])))
     }
 
@@ -117,7 +117,7 @@ impl Game {
     }
 
     /// What is true at a point, as far as the explorer can tell.
-    fn facts(&self, p: At, now: bool) -> Result<Facts, String> {
+    pub(super) fn facts(&self, p: At, now: bool) -> Result<Facts, String> {
         let mut f = self.land.facts(&self.at, p, now, &|q| self.found(q))?;
         let near = self.land.library.rule("own_trail");
         let line =
@@ -256,7 +256,7 @@ impl Game {
             hours,
         });
         self.fresh.doing = true;
-        Ok(())
+        self.hear()
     }
 
     /// Leaves an Observe or an Analyse without its result.
@@ -281,6 +281,7 @@ impl Game {
                 (_, at) => self.observed(at)?,
             };
             self.told_now(all);
+            self.hear()?;
         }
         Ok(took)
     }
@@ -463,6 +464,7 @@ mod tests {
     use crate::ford::is_stream;
     use crate::land::Land;
     use crate::land::tests::on_the_test_map;
+    use crate::look::unmarked;
     use crate::testmap::State;
     use crate::worldgen::tile::{LAKE, POND};
     use std::sync::Arc;
@@ -711,7 +713,7 @@ mod tests {
             let said = done(&mut g, Act::Analyse, Some(lake));
             assert_eq!(said[0].id, "LK-0094");
             assert_eq!(
-                said[0].text,
+                unmarked(&said[0].text),
                 format!("Ice about {thick:.0} cm thick. It holds a person.")
             );
             // in summer there is no ice to measure
@@ -731,7 +733,7 @@ mod tests {
             } else {
                 format!("Depth about {} cm at the centre.", water.slots["cm"])
             };
-            assert!(said[0].text.starts_with(&want), "{said:?}");
+            assert!(unmarked(&said[0].text).starts_with(&want), "{said:?}");
             let strong = said[0].text.contains("strong");
             assert_eq!(strong, water.is.contains("strong current"));
         });

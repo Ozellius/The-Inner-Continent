@@ -2,6 +2,7 @@
 // changes them, opened from the title screen and from the sandbox. Only what already works is
 // shown (user, 23 Dec, TRANSMISSION 492).
 import { api } from "./api";
+import { rich } from "./keywords";
 import { KEYS, keyChip, readKeys, rebind } from "./keys";
 import { applyLook, BORDER_COLOURS, borderSwatch, DEFAULT_LOOK, tape, TAPE_COLOURS, TEXT_COLOURS, type Look } from "./look";
 import type { DepthStyle, FogPattern, ShadowStyle } from "./skymap";
@@ -36,6 +37,12 @@ export interface Settings extends Look {
   fog: string;
   fogPattern: FogPattern;
   fogInk: string;
+  /** How many triggers may set off a passing thought; the pop-ups of the statuses; the keywords
+   * in colour, and the signs that go with them. */
+  thoughts: "often" | "sometimes" | "rare" | "off";
+  popups: "on" | "off";
+  keywords: "on" | "off";
+  glyphs: "on" | "off";
   /** The boxes moved by hand (boxes.ts); the others keep the place they have at first. */
   places: BoxPlaces;
   /** The keys changed by the player, by action (keys.ts). */
@@ -49,7 +56,13 @@ const SHADOWS: [string, ShadowStyle][] = [
   ["Flat", "flat"],
   ["Cast", "cast"],
 ];
-const SUNLIT: [string, Settings["sunlit"]][] = [
+const THOUGHTS: [string, Settings["thoughts"]][] = [
+  ["Often", "often"],
+  ["Sometimes", "sometimes"],
+  ["Rare", "rare"],
+  ["Off", "off"],
+];
+const ON_OFF: [string, "on" | "off"][] = [
   ["On", "on"],
   ["Off", "off"],
 ];
@@ -84,15 +97,17 @@ const FOG_INKS: [string, string][] = [
 ];
 const SIZE = { min: 70, max: 130, step: 5 };
 const VIVID = { min: 0, max: 200, step: 10 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, font: FONTS[0], size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2", places: {}, keys: {} };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, font: FONTS[0], size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2", thoughts: "sometimes", popups: "on", keywords: "on", glyphs: "off", places: {}, keys: {} };
 /** The pages of the window, and what the default values of each bring back. */
 const PAGES = {
   Interface: ["text", "border", "tape", "font", "size", "places"],
   Map: ["shadows", "sunlit", "skyShade", "saturation", "fog", "fogPattern", "fogInk"],
+  Texts: ["thoughts", "popups", "keywords", "glyphs"],
   Keys: ["keys"],
 } as const satisfies Record<string, readonly (keyof Settings)[]>;
 type Page = keyof typeof PAGES;
 const STORE = "settings";
+const GREEN = TEXT_COLOURS.find(([name]) => name === "Green")?.[1];
 
 function readPlaces(raw: unknown): BoxPlaces {
   const out: BoxPlaces = {};
@@ -121,7 +136,8 @@ function read(text: string | null): Settings {
   }
   if (typeof raw.size === "number" && raw.size >= SIZE.min && raw.size <= SIZE.max) out.size = raw.size;
   if (SHADOWS.some(([, id]) => id === raw.shadows)) out.shadows = raw.shadows as ShadowStyle;
-  if (SUNLIT.some(([, id]) => id === raw.sunlit)) out.sunlit = raw.sunlit as Settings["sunlit"];
+  for (const k of ["sunlit", "popups", "keywords", "glyphs"] as const) if (raw[k] === "on" || raw[k] === "off") out[k] = raw[k];
+  if (THOUGHTS.some(([, id]) => id === raw.thoughts)) out.thoughts = raw.thoughts as Settings["thoughts"];
   if (DEPTHS.some(([, id]) => id === raw.skyShade)) out.skyShade = raw.skyShade as DepthStyle;
   if (typeof raw.saturation === "number" && raw.saturation >= VIVID.min && raw.saturation <= VIVID.max) out.saturation = raw.saturation;
   if (FOG_PATTERNS.some(([, id]) => id === raw.fogPattern)) out.fogPattern = raw.fogPattern as FogPattern;
@@ -142,6 +158,11 @@ function apply(): void {
   // (the big paper map: style.css)
   document.documentElement.style.setProperty("--vivid", String(current.saturation / 100));
   document.documentElement.style.setProperty("--ui", `"${current.font}", ui-monospace, monospace`);
+  // (the marked keywords: keywords.ts)
+  document.documentElement.classList.toggle("kw-on", current.keywords === "on");
+  document.documentElement.classList.toggle("kw-signs", current.glyphs === "on");
+  // (beside green text, what helps is a pale lime: design, KW1)
+  document.documentElement.classList.toggle("kw-lime", current.text === GREEN);
   window.dispatchEvent(new Event("settings"));
 }
 
@@ -331,7 +352,7 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
   refresh.push(() => (resetBtn.ariaDisabled = String(!Object.keys(current.places).length)));
 
   // a choice between a few named keys
-  const choice = <K extends "shadows" | "sunlit" | "skyShade" | "fogPattern">(key: K, name: string, list: [string, Settings[K]][]) => {
+  const choice = <K extends "shadows" | "sunlit" | "skyShade" | "fogPattern" | "thoughts" | "popups" | "keywords" | "glyphs">(key: K, name: string, list: [string, Settings[K]][]) => {
     const wrap = el("div", "swatches");
     wrap.dataset.set = key;
     const buttons = list.map(([label, id]) => {
@@ -352,7 +373,7 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
   page("Map");
   refresh.push(
     choice("shadows", "Map shadows", SHADOWS),
-    choice("sunlit", "Sunlit slopes", SUNLIT),
+    choice("sunlit", "Sunlit slopes", ON_OFF),
     choice("skyShade", "Depth shading", DEPTHS),
   );
   row("Ground colours", vividBox);
@@ -362,6 +383,17 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
     swatches("fogInk", "Pattern colour", FOG_INKS, (c) => c),
   );
   const inkRow = rows.lastElementChild as HTMLElement;
+
+  page("Texts");
+  refresh.push(
+    choice("thoughts", "Passing thoughts", THOUGHTS),
+    choice("popups", "Status pop-ups", ON_OFF),
+    choice("keywords", "Keyword colours", ON_OFF),
+    choice("glyphs", "Keyword signs", ON_OFF),
+  );
+  const sample = el("p", "set-sample");
+  sample.append(rich("Some words stand out: {bad:danger}, {good:help}, {imp:something new}."));
+  rows.append(sample);
 
   // the keys: a click on one, then the new key; an action whose key is taken gets the old one
   page("Keys");

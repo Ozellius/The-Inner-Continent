@@ -11,6 +11,7 @@ use crate::paths::{Paths, Why};
 use crate::see;
 use crate::sky::{self, Climate, Ranges, Sky, Weather};
 use crate::testmap::{self, PER_KM, State, cell_of, wooded};
+use crate::voice::Voices;
 use crate::walk::{Ask, Now, Rules, Way, gullies, way};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -45,6 +46,8 @@ pub struct Land {
     flow: Vec<f32>,
     /// What Look, Observe and Analyse may say, and the places there are to see.
     pub library: Library,
+    /// The passing thoughts and the statuses.
+    pub voices: Voices,
     pub(crate) places: Vec<Place>,
     /// The hash of its files.
     files: u64,
@@ -118,6 +121,7 @@ impl Land {
                 .map(|b| f32::from_le_bytes(*b))
                 .collect(),
             places: places(&index, &library),
+            voices: Voices::load(root, &sky, &library)?,
             library,
             files: testmap::hash_files(dir)?,
             year_dir: year_dir.into(),
@@ -296,6 +300,13 @@ impl Land {
         let q = (k / n / 2) * (n / 2) + (k % n) / 2;
         let at = |f: &str| Ok::<u8, String>(of_day(&self.year_dir, f, day, n / 2)?[q]);
         Ok((sky::snow_cm(at("snow.u8")?), at("ice.u8")?))
+    }
+
+    /// The snow of a day at a cell, cm, for one who asks of many.
+    pub(crate) fn snow_day(&self, day: f64) -> Result<impl Fn(usize) -> f64, String> {
+        let n = self.cv.n;
+        let all = of_day(&self.year_dir, "snow.u8", day, n / 2)?;
+        Ok(move |k: usize| sky::snow_cm(all[(k / n / 2) * (n / 2) + (k % n) / 2]))
     }
 
     /// The light where the explorer stands, now.

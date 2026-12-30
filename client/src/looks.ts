@@ -3,6 +3,7 @@
 // the spot; the time an Observe or an Analyse takes, under the explorer's cross; the marks of the
 // hidden places found. What is said, and whether it can be, is the core's (core/src/game/looking.rs).
 import type { Aim, Doing, Find, Intent, Statement, Update } from "./api";
+import { plain, rich } from "./keywords";
 import { clock, metres } from "./live";
 import { el } from "./places";
 
@@ -13,9 +14,11 @@ export interface LooksHost {
   /** The map moves to a point. */
   centre(x: number, y: number): void;
   /** Shows what was said, the newest first, in the Observations box. */
-  said(rows: HTMLElement[]): void;
+  said(rows: HTMLElement[], texts: { id: string; text: string }[]): void;
   /** Draws what lies over the map again. */
   redraw(): void;
+  /** The IDs of the lines are shown (sandbox). */
+  ids: boolean;
   /** Whether an Observe of all in sight is under way. */
   observing(on: boolean): void;
 }
@@ -24,6 +27,9 @@ type At = (x: number, y: number) => [number, number];
 export interface Looks {
   /** The menu, the text and the progress, laid over the map. */
   readonly box: HTMLElement;
+  /** The bar of the action under way, if any; whether the menu is open. */
+  bar(): HTMLElement | null;
+  isOpen(): boolean;
   /** Opens the menu of a point (km) at a place of the box, px. */
   menu(p: { x: number; y: number }, at: [number, number]): Promise<void>;
   /** The Observe button: all in sight, or leaves the one under way. */
@@ -128,11 +134,11 @@ export function looks(host: LooksHost): Looks {
     hideTip();
     about = p;
     tip.className = `box look-tip look-${CLARITY[clarity]}`;
-    tip.textContent = text;
+    tip.replaceChildren(rich(text));
     tip.hidden = false;
     // (its place is worked out with the drawing)
     host.redraw();
-    timer = window.setTimeout(hideTip, STAYS + PER_LETTER * text.length);
+    timer = window.setTimeout(hideTip, STAYS + PER_LETTER * plain(text).length);
   };
   const failed = (p: [number, number]) => (e: unknown) => say(p, e instanceof Error ? e.message : String(e), 2);
   const closeMenu = () => {
@@ -203,7 +209,9 @@ export function looks(host: LooksHost): Looks {
     row.type = "button";
     row.dataset.id = s.id;
     const where = s.at && s.m >= 1 ? `, ${metres(s.m)} ${s.side}` : "";
-    row.append(el("time", undefined, clock(s.hour)), el("span", undefined, s.text), el("small", undefined, `${NAMES[s.act]}${where} · ${s.id}`));
+    const said = el("span");
+    said.append(rich(s.text));
+    row.append(el("time", undefined, clock(s.hour)), said, el("small", undefined, `${NAMES[s.act]}${where}${host.ids ? ` · ${s.id}` : ""}`));
     const at = s.at;
     if (at) {
       row.title = "Shows it on the map";
@@ -214,6 +222,8 @@ export function looks(host: LooksHost): Looks {
 
   return {
     box,
+    bar: () => (doing ? bar : null),
+    isOpen: () => !menuBox.hidden,
     menu,
     observe() {
       closeMenu();
@@ -256,7 +266,8 @@ export function looks(host: LooksHost): Looks {
           if (last && last.act === s.act && last.day === s.day && last.hour === s.hour && s.act !== "look") rows.at(-1)?.push(s);
           else rows.push([s]);
         }
-        host.said(rows.reverse().flat().map(written));
+        const all = rows.reverse().flat();
+        host.said(all.map(written), all);
       }
     },
     draw(g, at, lit) {

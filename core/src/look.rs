@@ -82,6 +82,8 @@ const KINDS: [&str; 14] = [
     "path", "site", "mark", "cave", "place", "water", "bank", "coast", "rock", "ground", "stand",
     "plants", "shrub", "tree",
 ];
+/// How the marks of the keywords begin (KW3): bad, good, important.
+const MARKS: [&str; 3] = ["{bad:", "{good:", "{imp:"];
 /// The kinds of facts that are of a place, not of the ground.
 const OF_PLACES: [&str; 4] = ["site", "mark", "cave", "place"];
 
@@ -199,7 +201,41 @@ fn clarity(s: &str) -> Option<u8> {
     Some(i as u8 + 1)
 }
 
+/// Whether a fact of the ground or of a place has this name.
+fn known(f: &str, kinds: &HashMap<String, Kind>, names: &[Vec<(String, String)>; 4]) -> bool {
+    match f.split_once(':') {
+        None => FACTS.contains(&f),
+        Some(("place", k)) => kinds.contains_key(k),
+        Some((kind, v)) => {
+            let table = ["ground", "plants", "stand", "shrub"];
+            match table.iter().position(|t| *t == kind) {
+                Some(t) => names[t].iter().any(|n| n.0 == v),
+                None => KINDS.contains(&kind) && !v.is_empty(),
+            }
+        }
+    }
+}
+
+/// A text without the marks of its keywords: `{bad:thin ice}` is read "thin ice".
+pub fn unmarked(text: &str) -> String {
+    let mut out = String::new();
+    let mut left = text;
+    while let Some(i) = MARKS.iter().filter_map(|m| left.find(m)).min() {
+        out += &left[..i];
+        let (word, rest) = left[i + 1..]
+            .split_once('}')
+            .unwrap_or((&left[i + 1..], ""));
+        out += word.split_once(':').map_or(word, |w| w.1);
+        left = rest;
+    }
+    out + left
+}
+
 impl Library {
+    pub fn knows(&self, f: &str) -> bool {
+        known(f, &self.kinds, &self.names)
+    }
+
     pub fn load(root: &Path) -> Result<Library, String> {
         let named = |t: &str| -> Result<Vec<(String, String)>, String> {
             let row = |v: &Value| (text(v, "id").into(), text(v, "name").into());
@@ -228,17 +264,7 @@ impl Library {
                 Ok((text(v, "id").into(), kind))
             })
             .collect::<Result<_, String>>()?;
-        let known = |f: &str| match f.split_once(':') {
-            None => FACTS.contains(&f),
-            Some(("place", k)) => kinds.contains_key(k),
-            Some((kind, v)) => {
-                let table = ["ground", "plants", "stand", "shrub"];
-                match table.iter().position(|t| *t == kind) {
-                    Some(t) => names[t].iter().any(|n| n.0 == v),
-                    None => KINDS.contains(&kind) && !v.is_empty(),
-                }
-            }
-        };
+        let known = |f: &str| known(f, &kinds, &names);
         let rows = table(root, "text/look.json")?;
         let mut links = table(root, "look/look_links.json")?;
         links.sort_by_key(|v| -v["rank"].as_i64().unwrap_or(0));
@@ -327,7 +353,7 @@ impl Library {
                     text = text.replace(&format!("{{{slot}}}"), v);
                 }
                 // (a value that is missing: the line cannot be true)
-                (!text.contains('{')).then(|| Told {
+                (!unmarked(&text).contains('{')).then(|| Told {
                     id: best.id.clone(),
                     text,
                 })
@@ -786,8 +812,15 @@ mod tests {
         f.slots.insert("cm", "35".into());
         assert_eq!(say(&f)[0].text, "Depth about 35 cm at the centre.");
         f.add("strong current");
-        let all = "Depth about 35 cm at the centre. The current is strong.";
+        let all = "Depth about 35 cm at the centre. The current is {bad:strong}.";
         assert_eq!(say(&f)[0].text, all);
+    }
+
+    #[test]
+    fn a_text_without_its_marks() {
+        let t = "The {bad:thin ice} may {good:hold}, {cm} cm.";
+        assert_eq!(unmarked(t), "The thin ice may hold, {cm} cm.");
+        assert_eq!(unmarked("Nothing here."), "Nothing here.");
     }
 
     #[test]

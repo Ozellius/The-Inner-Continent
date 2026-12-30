@@ -253,6 +253,24 @@
       "columns": ["ID", "Kind", "Target", "Needs", "Rank", "Clarity", "Sentences"],
       "refs": [{"column": "Kind", "vocab": "look_kinds"}, {"column": "Clarity", "vocab": "clarities", "split": ";\\s*"}]
     },
+    "voice_rules": {
+      "source": "data/source/voice/voice_rules.csv", "out": "voice/voice_rules.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Value", "Meaning"]
+    },
+    "thought_links": {
+      "source": "data/source/voice/thought_links.csv", "out": "voice/thought_links.json",
+      "id": "ID", "id_pattern": "^VL-\\d{3}$",
+      "columns": ["ID", "Trigger", "Lines", "When", "Needs", "Note"],
+      "drop": ["Note"],
+      "refs": [{"column": "Trigger", "to": ["triggers"]}, {"column": "Lines", "to": ["thoughts"], "split": ";\\s*"}]
+    },
+    "statuses": {
+      "source": "data/source/voice/statuses.csv", "out": "voice/statuses.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Name", "Level", "Needs"],
+      "refs": [{"column": "Level", "vocab": "levels"}]
+    },
     "scenarios": {
       "source": "data/source/sandbox/scenarios.csv", "out": "sandbox/scenarios.json",
       "id": "ID", "id_pattern": "^[a-z_]+$",

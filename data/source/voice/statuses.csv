@@ -1,0 +1,3 @@
+ID,Name,Level,Needs
+exposed,Exposed,harm,!sheltered
+sheltered,Sheltered,help,sheltered

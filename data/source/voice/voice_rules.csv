@@ -1,0 +1,39 @@
+ID,Value,Meaning
+gap_least,45,"After a thought, the next one waits at least so many real seconds (decided, PT3)."
+gap_most,90,"And at most so many: a new number is drawn each time (decided, PT3)."
+wait_most,20,A thought held back this way is dropped after so many real seconds; it must still be true when it comes.
+again_days,30,"A line does not come back for so many real days (decided, PT8)."
+thoughts_kept,20,"The Log keeps so many thoughts (decided, PT7)."
+events_kept,40,And so many events and status changes.
+status_gap,30,"After a status pop-up, the next one waits so many real seconds; it is dropped when the status is back to what it was."
+dusk_from,4,"Dawn and dusk: the sun lower than this, degrees."
+night_from,-6,"Night: the sun lower than this, degrees."
+overhead_from,65,"The sun is overhead from this height, degrees."
+morning_to,11,"The morning ends at this hour, and begins when the sun is up."
+afternoon_from,13,"The afternoon begins at this hour, and ends when the sun sets."
+full_moon,0.95,The moon is called full from this lit share.
+crescent,0.25,And a crescent up to this one.
+heat,24,Heat: the mean of the day from this many °C.
+freezing,0,It freezes: the mean of the day at this many °C or colder.
+bitter_cold,-10,Bitter cold: the mean of the day at this many °C or colder.
+frost,2,"Frost at dawn: the mean of the day at this many °C or colder, without lying snow."
+seasons_below,17,Lines about the seasons are for country whose mean of the year is under this many °C.
+leaves_below,13,The leaves turn where the mean of the year is under this many °C.
+leaves_from,275,"The leaves are turning from this day of the year, at the reference warmth of the calendars (season_rules.csv)..."
+leaves_to,305,"... to this one; earlier in colder places, later in warmer ones, as the map draws them."
+spring_from,60,First day of spring (1 March).
+summer_from,152,First day of summer (1 June).
+autumn_from,244,First day of autumn (1 September).
+winter_from,335,First day of winter (1 December).
+long_day,16,A long day: so many hours of daylight or more.
+short_day,9,A short day: so many hours of daylight or fewer.
+thaw_days,7,The snow or the ice is melting when there was more of it so many days before...
+thaw_cm,5,... by at least so many cm.
+bank_near,40,"By a river or a lake: up to this far from the water, m."
+river_from,4,"A stream is called a river from this width, m."
+river_wide,25,"And a wide one from this width, m."
+mountains_near,3000,Heights around: ground within so many metres...
+mountains_rise,400,"... that stands at least so much higher, m."
+snow_above,200,"Snow on the heights: seen on ground at least so much higher, m."
+drift_from,0.02,"Ground, dark or weather that makes the line hard to hold from this share of the distance on."
+waist,0.7,"A crossing is up to the waist from this depth, m."

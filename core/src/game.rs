@@ -19,7 +19,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 mod looking;
+mod speaking;
 pub use looking::{Act, Find, Statement};
+pub use speaking::Heard;
 
 type At = [f64; 2];
 
@@ -274,8 +276,14 @@ pub struct Entry {
     pub x: f64,
     pub y: f64,
     pub what: String,
+    /// What stopped the walk, if anything did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<Stop>,
     /// Metres walked.
     pub m: f64,
+    /// Its place in the Log, among the thoughts and the statuses.
+    #[serde(default)]
+    pub n: u64,
 }
 
 /// What the window has not been told yet.
@@ -299,6 +307,7 @@ struct Fresh {
     doing: bool,
     seen: bool,
     finds: bool,
+    log: bool,
 }
 
 /// A game as it is kept in a file. What an older file does not have is left as it was.
@@ -336,6 +345,8 @@ pub struct Kept {
     pub seen: Vec<Statement>,
     #[serde(default)]
     pub finds: Vec<Find>,
+    #[serde(default)]
+    pub voice: speaking::KeptVoice,
 }
 
 pub struct Game {
@@ -385,7 +396,9 @@ pub struct Game {
     /// What Look, Observe and Analyse said, the last at the end, and the hidden places found.
     seen: Vec<Statement>,
     finds: Vec<Find>,
+    voice: speaking::Voice,
     // what waits for `settle`
+    hear: bool,
     replan: bool,
     stand: bool,
     light: bool,
@@ -428,6 +441,8 @@ impl Game {
             doing: None,
             seen: Vec::new(),
             finds: Vec::new(),
+            voice: Default::default(),
+            hear: true,
             replan: false,
             stand: true,
             light: false,
@@ -640,7 +655,7 @@ impl Game {
         let s = &self.at;
         let moved = (old.x, old.y) != (s.x, s.y);
         let other = old.day != s.day || old.weather != s.weather;
-        self.fresh.state = true;
+        (self.fresh.state, self.hear) = (true, true);
         self.fresh.day |= moved || other;
         self.light |= moved || other || old.hour != s.hour;
         self.stand |= moved;
@@ -690,6 +705,7 @@ impl Game {
         self.set_aimed(None);
         self.say(None);
         self.wear(Paths::default());
+        self.quiet();
         Ok(())
     }
 
@@ -861,6 +877,7 @@ impl Game {
             skills: self.skills.clone(),
             seen: self.seen.clone(),
             finds: self.finds.clone(),
+            voice: self.voice.keep(),
         })
     }
 
@@ -894,9 +911,10 @@ impl Game {
             let gear = (k.rig.unwrap_or(self.rig), k.lamp.unwrap_or(self.lamp));
             self.equip(skill, gear.0, gear.1);
             (self.trail, self.log) = (k.trail, k.log);
-            self.fresh.trail = true;
+            (self.fresh.trail, self.fresh.log) = (true, true);
             (self.skills, self.seen, self.finds) = (k.skills, k.seen, k.finds);
             (self.fresh.finds, self.fresh.seen, self.light) = (true, true, true);
+            self.recall_voice(k.voice);
         }
         Ok(same)
     }
@@ -950,6 +968,9 @@ impl Game {
         if self.stand || (all && self.light) {
             self.look()?;
         }
+        if self.hear && !self.light {
+            self.hear()?;
+        }
         if std::mem::take(&mut self.replan) && self.walk.is_none() {
             if self.points.is_empty() {
                 if self.way.is_some() {
@@ -973,7 +994,7 @@ impl Game {
 
     /// Whether `settle(true)` has something to do.
     pub fn waits(&self) -> bool {
-        self.stand || self.light || self.replan
+        self.stand || self.light || self.replan || self.hear
     }
 
     /// Looks round from where the explorer stands, in the light of the moment.
@@ -1059,7 +1080,18 @@ impl Game {
         let leg = r.ends.first().map_or(end, |&e| r.steps[e].m);
         // (the line behind has a point every few metres)
         let point = (w.metres() / TRAIL + 1e-6).floor() * TRAIL + TRAIL - w.before;
-        let next = [w.plan_at, w.look_at, leg, notice.unwrap_or(end), point];
+        // (and at each water waded)
+        let waded = (r.steps.iter())
+            .find(|s| s.ford.is_some() && s.m > here.m)
+            .map_or(end, |s| s.m);
+        let next = [
+            w.plan_at,
+            w.look_at,
+            leg,
+            notice.unwrap_or(end),
+            point,
+            waded,
+        ];
         // exactly there, so that the walk is the same however the time is cut
         let m = next.into_iter().fold(end, f64::min).max(w.gone);
         let mut to = Step { m, ..r.at_m(m) };
@@ -1073,9 +1105,9 @@ impl Game {
         self.walked.m += on;
         self.walked.hours += took;
         self.walked.effort += to.effort - here.effort;
-        self.walked.fords += (r.steps.iter())
-            .filter(|s| s.ford.is_some() && s.m > here.m && s.m <= to.m)
-            .count();
+        let fords = (r.steps.iter()).filter(|s| s.m > here.m && s.m <= to.m);
+        let waded: Vec<f64> = fords.filter_map(|s| Some(s.ford?.depth)).collect();
+        self.walked.fords += waded.len();
         w.gone = to.m;
         let gone = to.m;
         let off = far(w.off_at(gone), [0.0; 2]);
@@ -1083,6 +1115,9 @@ impl Game {
         [self.at.x, self.at.y] = to.at;
         self.pass(took);
         self.fresh.state = true;
+        if let Some(deep) = waded.into_iter().reduce(f64::max) {
+            self.hear_crossing(deep)?;
+        }
         if gone >= point {
             self.walked.line.push(to.at);
             self.mark();
@@ -1105,6 +1140,7 @@ impl Game {
                 self.stand = true;
                 self.fresh.day = true;
                 self.look()?;
+                self.hear()?;
             }
             if plan {
                 self.plan_on()?;
@@ -1115,6 +1151,7 @@ impl Game {
 
     /// Lets the clock run.
     fn pass(&mut self, hours: f64) {
+        self.rest(hours * 3600.0 / self.pace() / self.voice.speed);
         let h = self.at.hour + hours;
         if h < 24.0 {
             self.at.hour = h;
@@ -1243,14 +1280,18 @@ impl Game {
 
     fn said_end(&mut self, what: &str, s: Option<Said>) {
         self.say(s);
+        let n = self.count();
         self.log.push(Entry {
+            n,
             day: self.at.day,
             hour: self.at.hour,
             x: self.at.x,
             y: self.at.y,
             what: what.into(),
+            why: self.walked.stop,
             m: self.walked.m,
         });
+        self.fresh.log = true;
     }
 
     /// The walk ends here; what is left of the way starts again from here, and the trip leaves
@@ -1275,7 +1316,7 @@ impl Game {
             t.to.push(end);
         }
         self.leave_wear()?;
-        self.replan = true;
+        (self.replan, self.hear) = (true, true);
         Ok(())
     }
 
@@ -1377,6 +1418,16 @@ impl Game {
         }
         if f.finds {
             put("finds", told(&self.finds)?);
+        }
+        if let Some(h) = self.voice.news() {
+            put("heard", h);
+        }
+        if f.log {
+            let kept = self.land.voices.rule("events_kept") as usize;
+            put(
+                "log",
+                told(&self.log[self.log.len().saturating_sub(kept)..])?,
+            );
         }
         if f.state {
             self.wanted = wants;

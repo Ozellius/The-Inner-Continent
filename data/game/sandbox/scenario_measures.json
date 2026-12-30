@@ -162,5 +162,15 @@
   "id": "places_found",
   "name": "hidden places found",
   "meaning": "Caves, springs and other hidden places the explorer has found so far."
+ },
+ {
+  "id": "thoughts",
+  "name": "thoughts told",
+  "meaning": "Passing thoughts so far (the last 20 at most)."
+ },
+ {
+  "id": "status_popups",
+  "name": "status changes told",
+  "meaning": "Status pop-ups so far (the last 40 at most)."
  }
 ]

@@ -368,7 +368,9 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await key("Right");
   const second = await pageShown();
   await key("Right");
-  check("the arrows turn the pages", second === "Map" && (await pageShown()) === "Keys");
+  const third = await pageShown();
+  await key("Right");
+  check("the arrows turn the pages", second === "Map" && third === "Texts" && (await pageShown()) === "Keys");
   const rigKey = () => js("document.querySelector('[data-rebind=rig]').textContent");
   check("Tab reaches a key", await reach("Tab", "Key of Rig"));
   await enter();
@@ -423,7 +425,7 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await js("(() => { const i = document.querySelector('[data-set=text] input'); i.value = '#202020'; i.dispatchEvent(new Event('change')); })()");
   check("a text colour too dark is made lighter", (await css("text")) !== "#202020");
   // the keys: Stats takes O, so Observe takes C; Escape leaves a key as it is
-  await turn(3);
+  await turn(4);
   const keys = () => js("[...document.querySelectorAll('.set-key .key-btn')].map((b) => b.textContent).join(' ')").then(String);
   const first3 = await keys();
   await click("[data-rebind=stats]");
@@ -458,7 +460,7 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await key("s");
   check("the changed keys are kept", (await keys()) === mine);
   const inside2 = [];
-  for (const n of [1, 2, 3]) {
+  for (const n of [1, 2, 3, 4]) {
     await turn(n);
     inside2.push(await js("(() => { const r = document.querySelector('.settings').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"));
   }
@@ -466,7 +468,7 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await turn(1);
   await click(".set-foot button");
   check("Default values keeps to its page", (await css("text")) === gold && (await cast()) && (await keys()) === mine);
-  for (const n of [2, 3]) {
+  for (const n of [2, 3, 4]) {
     await turn(n);
     await click(".set-foot button");
   }
@@ -1177,6 +1179,122 @@ async function checkLook(win: BrowserWindow, file: string): Promise<number> {
   return bad ? 1 : 0;
 }
 
+/** The thoughts, the status pop-ups, the Log and the marked keywords (--shot-test-voices). A
+ * picture of each step is kept beside the one of --shot. */
+async function checkVoices(win: BrowserWindow, file: string): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${more ? ` (${more})` : ""}`);
+  };
+  const until = async (test: string, s: number) => {
+    for (let i = 0; i < 20 * s; i++) {
+      if ((await js(test)) === true) return true;
+      await pause(50);
+    }
+    return false;
+  };
+  const key = async (k: string) => {
+    await js(pressKey(k));
+    await pause(300);
+  };
+  const picture = async (name: string) => fs.writeFileSync(file.replace(/\.png$/, `_${name}.png`), (await win.webContents.capturePage()).toPNG());
+  const put = async (x: number, y: number) => {
+    await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('put', { detail: [${x}, ${y}] }))`);
+    await pause(700);
+    await js(pressKey("f"));
+  };
+  const weather = (w: string) => js(`document.querySelector('[data-weather=${w}]').click()`);
+  const slider = (i: number, v: number) => js(`(() => { const e = document.querySelectorAll('.live input[type=range]')[${i}]; e.value = ${v}; e.dispatchEvent(new Event('input')); })()`);
+  const thinks = "!document.querySelector('.thought').hidden";
+  const pops = "!document.querySelector('.status-pop').hidden";
+  /** Where it is from the middle of the map, where the explorer is: middle, top, bottom, left. */
+  const from = async (what: string) => (await js(`(() => { const t = document.querySelector('${what}').getBoundingClientRect(), r = document.querySelector('.test-port').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return [t.left + t.width / 2 - x, t.top - y, t.bottom - y, t.left - x].map(Math.round); })()`)) as number[];
+  const set = async (name: string, label: string) => {
+    await key("s");
+    await js("[...document.querySelectorAll('.settings .tab')].find((b) => b.textContent === 'Texts').click()");
+    await js(`[...document.querySelectorAll('[data-set=${name}] button')].find((b) => b.textContent === '${label}').click()`);
+    await pause(200);
+  };
+  const rows = (cls: string) => js(`document.querySelectorAll('.gui-log ${cls}').length`).then(Number);
+  win.setContentSize(1600, 900);
+  win.webContents.focus();
+  await slider(0, 196);
+  await slider(1, 12);
+  await put(77.77, 81.5);
+  await pause(1500);
+  await key("l");
+  check("L opens the Log, still empty", (await js("document.querySelector('.gui-log').offsetHeight > 0 && document.querySelector('.gui-log .well').textContent === 'nothing yet'")) === true, String(await js("document.querySelector('.gui-log .well').textContent")));
+  await key("l");
+  check("and closes it", (await js("document.querySelector('.gui-log').offsetHeight")) === 0);
+
+  // the start of an action: under its bar
+  await set("thoughts", "Often");
+  await key("Escape");
+  await key("o");
+  check("an Observe sets off a thought", await until(thinks, 5));
+  await pause(600);
+  const bar = await from(".look-doing");
+  const below = await from(".thought");
+  check("under the bar of the action", Math.abs(below[0] - bar[0]) < 4 && below[1] >= bar[2], `${bar}; ${below}`);
+  await picture("action");
+  await until(`document.querySelector('.look-doing').hidden && !(${thinks})`, 15);
+  await set("thoughts", "Sometimes");
+  await key("Escape");
+  // (a new game: nothing said yet)
+  await js("[...document.querySelectorAll('.live button')].find((b) => b.textContent === 'Back to the start').click()");
+  await pause(1500);
+  await put(77.77, 81.5);
+
+  // rain: a thought over the cross, in 4 to 6 seconds
+  await weather("rain");
+  const t = Date.now();
+  check("the rain sets off a thought", await until(thinks, 5));
+  const line = String(await js("document.querySelector('.thought').textContent"));
+  await pause(900);
+  const [mid, , under] = await from(".thought");
+  check("over the cross", Math.abs(mid) < 6 && under < -8 && under > -40, `${mid}, ${under}, ${line}`);
+  check("without the marks of its keywords", !/[{}]/.test(line));
+  await picture("thought");
+  await until(`!(${thinks})`, 9);
+  const took = (Date.now() - t) / 1000;
+  check("it lasts 4 to 6 seconds", took > 3.8 && took < 7, `${took.toFixed(1)} s`);
+
+  // off the lee of the forest onto a summit: a status, beside the cross
+  await put(77.77, 81.05);
+  check("a status that changes is told", await until(pops, 5));
+  await pause(500);
+  const [, top, bottom, left] = await from(".status-pop");
+  check("beside the cross", left > 8 && left < 30 && top < 0 && bottom > 0, `${left}, ${top}, ${bottom}, ${await js("document.querySelector('.status-pop').textContent")}`);
+  await picture("status");
+  check("and no thought so soon", (await js(thinks)) === false);
+  await key("l");
+  check("the Log keeps both, with the ID of the thought", (await rows(".log-thought")) === 1 && (await rows(".log-status")) === 1 && /^PT-\d{4}$/.test(String(await js("document.querySelector('.log-thought small').textContent"))));
+  check("the newest first", (await js("document.querySelector('.log-row').classList.contains('log-status')")) === true);
+  check("the Log stays in the map", (await js("(() => { const l = document.querySelector('.gui-log').getBoundingClientRect(), r = document.querySelector('.test-port').getBoundingClientRect(); return l.left >= r.left && l.top >= r.top && l.right <= r.right && l.bottom <= r.bottom; })()")) === true);
+  await picture("log");
+  check("the column still fits, in another state", (await js("(() => { const c = document.querySelector('.test-box > .side'); return c.scrollHeight <= c.clientHeight + 2; })()")) === true);
+  await key("Escape");
+  check("Escape closes it", (await js("document.querySelector('.gui-log').hidden")) === true);
+
+  // the keywords, in a line of Observe
+  await key("o");
+  await until("document.querySelectorAll('.seen-row').length > 0", 12);
+  const kw = "document.querySelector('.kw')";
+  const colours = async () => JSON.parse(String(await js(`JSON.stringify([...document.querySelectorAll('.seen-row .kw, .settings .kw')].map((e) => [e.className, getComputedStyle(e).color, getComputedStyle(e).textDecorationLine, getComputedStyle(e, '::before').content]))`))) as string[][];
+  await set("glyphs", "On");
+  const on = await colours();
+  check("keywords have their colours and signs, no underline", on.length >= 3 && new Set(on.map((k) => k[1])).size >= 3 && on.every((k) => k[2] === "none" && k[3] !== "none"), JSON.stringify(on.slice(0, 3)));
+  await picture("settings");
+  await set("keywords", "Off").catch(() => {});
+  const off = await colours();
+  check("and none once turned off", new Set(off.map((k) => k[1])).size <= 2 && (await js(`${kw} !== null`)) === true, JSON.stringify(off.map((k) => k[1])));
+  console.log(bad ? `${bad} failed` : "all as expected");
+  return bad ? 1 : 0;
+}
+
 // --shot-test-ui (with --shot-test): the game's interface over the test map at several window
 // sizes: no box may cover another nor leave the map, and its keys must do what they say.
 async function checkGameUi(win: BrowserWindow): Promise<number> {
@@ -1276,7 +1394,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
   const p1 = await place();
   const later = Number(await js("(() => { const l = [...document.querySelectorAll('.gui [aria-disabled=true]')]; l.forEach((b) => b.click()); return l.filter((b) => /^Comes with M/.test(b.title)).length; })()"));
   await pause();
-  check("the greyed buttons do nothing and say when they come", later === 8 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
+  check("the greyed buttons do nothing and say when they come", later === 7 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
   await key("X");
   check("X folds the column and the tabs", (await folded()) === true && (await js("document.querySelector('.sb-tabs').offsetHeight + document.querySelector('.test-box > .side').offsetHeight")) === 0);
   await key("Escape");
@@ -1445,6 +1563,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       }
       if (process.argv.includes("--shot-test-look")) {
         app.exit(await checkLook(win, argValue("shot") ?? "look.png"));
+        return;
+      }
+      if (process.argv.includes("--shot-test-voices")) {
+        app.exit(await checkVoices(win, argValue("shot") ?? "voices.png"));
         return;
       }
       if (process.argv.includes("--shot-test-debug")) {

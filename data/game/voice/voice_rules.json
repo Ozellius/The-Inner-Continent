@@ -1,0 +1,192 @@
+[
+ {
+  "id": "gap_least",
+  "value": 45,
+  "meaning": "After a thought, the next one waits at least so many real seconds (decided, PT3)."
+ },
+ {
+  "id": "gap_most",
+  "value": 90,
+  "meaning": "And at most so many: a new number is drawn each time (decided, PT3)."
+ },
+ {
+  "id": "wait_most",
+  "value": 20,
+  "meaning": "A thought held back this way is dropped after so many real seconds; it must still be true when it comes."
+ },
+ {
+  "id": "again_days",
+  "value": 30,
+  "meaning": "A line does not come back for so many real days (decided, PT8)."
+ },
+ {
+  "id": "thoughts_kept",
+  "value": 20,
+  "meaning": "The Log keeps so many thoughts (decided, PT7)."
+ },
+ {
+  "id": "events_kept",
+  "value": 40,
+  "meaning": "And so many events and status changes."
+ },
+ {
+  "id": "status_gap",
+  "value": 30,
+  "meaning": "After a status pop-up, the next one waits so many real seconds; it is dropped when the status is back to what it was."
+ },
+ {
+  "id": "dusk_from",
+  "value": 4,
+  "meaning": "Dawn and dusk: the sun lower than this, degrees."
+ },
+ {
+  "id": "night_from",
+  "value": -6,
+  "meaning": "Night: the sun lower than this, degrees."
+ },
+ {
+  "id": "overhead_from",
+  "value": 65,
+  "meaning": "The sun is overhead from this height, degrees."
+ },
+ {
+  "id": "morning_to",
+  "value": 11,
+  "meaning": "The morning ends at this hour, and begins when the sun is up."
+ },
+ {
+  "id": "afternoon_from",
+  "value": 13,
+  "meaning": "The afternoon begins at this hour, and ends when the sun sets."
+ },
+ {
+  "id": "full_moon",
+  "value": 0.95,
+  "meaning": "The moon is called full from this lit share."
+ },
+ {
+  "id": "crescent",
+  "value": 0.25,
+  "meaning": "And a crescent up to this one."
+ },
+ {
+  "id": "heat",
+  "value": 24,
+  "meaning": "Heat: the mean of the day from this many °C."
+ },
+ {
+  "id": "freezing",
+  "value": 0,
+  "meaning": "It freezes: the mean of the day at this many °C or colder."
+ },
+ {
+  "id": "bitter_cold",
+  "value": -10,
+  "meaning": "Bitter cold: the mean of the day at this many °C or colder."
+ },
+ {
+  "id": "frost",
+  "value": 2,
+  "meaning": "Frost at dawn: the mean of the day at this many °C or colder, without lying snow."
+ },
+ {
+  "id": "seasons_below",
+  "value": 17,
+  "meaning": "Lines about the seasons are for country whose mean of the year is under this many °C."
+ },
+ {
+  "id": "leaves_below",
+  "value": 13,
+  "meaning": "The leaves turn where the mean of the year is under this many °C."
+ },
+ {
+  "id": "leaves_from",
+  "value": 275,
+  "meaning": "The leaves are turning from this day of the year, at the reference warmth of the calendars (season_rules.csv)..."
+ },
+ {
+  "id": "leaves_to",
+  "value": 305,
+  "meaning": "... to this one; earlier in colder places, later in warmer ones, as the map draws them."
+ },
+ {
+  "id": "spring_from",
+  "value": 60,
+  "meaning": "First day of spring (1 March)."
+ },
+ {
+  "id": "summer_from",
+  "value": 152,
+  "meaning": "First day of summer (1 June)."
+ },
+ {
+  "id": "autumn_from",
+  "value": 244,
+  "meaning": "First day of autumn (1 September)."
+ },
+ {
+  "id": "winter_from",
+  "value": 335,
+  "meaning": "First day of winter (1 December)."
+ },
+ {
+  "id": "long_day",
+  "value": 16,
+  "meaning": "A long day: so many hours of daylight or more."
+ },
+ {
+  "id": "short_day",
+  "value": 9,
+  "meaning": "A short day: so many hours of daylight or fewer."
+ },
+ {
+  "id": "thaw_days",
+  "value": 7,
+  "meaning": "The snow or the ice is melting when there was more of it so many days before..."
+ },
+ {
+  "id": "thaw_cm",
+  "value": 5,
+  "meaning": "... by at least so many cm."
+ },
+ {
+  "id": "bank_near",
+  "value": 40,
+  "meaning": "By a river or a lake: up to this far from the water, m."
+ },
+ {
+  "id": "river_from",
+  "value": 4,
+  "meaning": "A stream is called a river from this width, m."
+ },
+ {
+  "id": "river_wide",
+  "value": 25,
+  "meaning": "And a wide one from this width, m."
+ },
+ {
+  "id": "mountains_near",
+  "value": 3000,
+  "meaning": "Heights around: ground within so many metres..."
+ },
+ {
+  "id": "mountains_rise",
+  "value": 400,
+  "meaning": "... that stands at least so much higher, m."
+ },
+ {
+  "id": "snow_above",
+  "value": 200,
+  "meaning": "Snow on the heights: seen on ground at least so much higher, m."
+ },
+ {
+  "id": "drift_from",
+  "value": 0.02,
+  "meaning": "Ground, dark or weather that makes the line hard to hold from this share of the distance on."
+ },
+ {
+  "id": "waist",
+  "value": 0.7,
+  "meaning": "A crossing is up to the waist from this depth, m."
+ }
+]
