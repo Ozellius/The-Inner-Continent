@@ -1179,7 +1179,7 @@ async function checkLook(win: BrowserWindow, file: string): Promise<number> {
   return bad ? 1 : 0;
 }
 
-/** The thoughts, the status pop-ups, the Log and the marked keywords (--shot-test-voices). A
+/** The thoughts, the status pop-ups and the Log (--shot-test-voices). A
  * picture of each step is kept beside the one of --shot. */
 async function checkVoices(win: BrowserWindow, file: string): Promise<number> {
   const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
@@ -1256,7 +1256,7 @@ async function checkVoices(win: BrowserWindow, file: string): Promise<number> {
   await pause(900);
   const [mid, , under] = await from(".thought");
   check("over the cross", Math.abs(mid) < 6 && under < -8 && under > -40, `${mid}, ${under}, ${line}`);
-  check("without the marks of its keywords", !/[{}]/.test(line));
+  check("without anything to fill in", !/[{}]/.test(line));
   await picture("thought");
   await until(`!(${thinks})`, 9);
   const took = (Date.now() - t) / 1000;
@@ -1279,18 +1279,16 @@ async function checkVoices(win: BrowserWindow, file: string): Promise<number> {
   await key("Escape");
   check("Escape closes it", (await js("document.querySelector('.gui-log').hidden")) === true);
 
-  // the keywords, in a line of Observe
-  await key("o");
-  await until("document.querySelectorAll('.seen-row').length > 0", 12);
-  const kw = "document.querySelector('.kw')";
-  const colours = async () => JSON.parse(String(await js(`JSON.stringify([...document.querySelectorAll('.seen-row .kw, .settings .kw')].map((e) => [e.className, getComputedStyle(e).color, getComputedStyle(e).textDecorationLine, getComputedStyle(e, '::before').content]))`))) as string[][];
-  await set("glyphs", "On");
-  const on = await colours();
-  check("keywords have their colours and signs, no underline", on.length >= 3 && new Set(on.map((k) => k[1])).size >= 3 && on.every((k) => k[2] === "none" && k[3] !== "none"), JSON.stringify(on.slice(0, 3)));
+  // the outline and the letters
+  const look = async () => String(await js("(() => { const c = getComputedStyle(document.querySelector('.set-thought .thought')); return [c.webkitTextStrokeWidth, c.fontWeight, c.fontStyle, c.fontSize, c.backgroundColor].join(' '); })()"));
+  await set("popups", "On");
+  const first = await look();
+  check("a thick outline and medium italics at first", first.startsWith("4.6px 500 italic 13.5px"), first);
   await picture("settings");
-  await set("keywords", "Off").catch(() => {});
-  const off = await colours();
-  check("and none once turned off", new Set(off.map((k) => k[1])).size <= 2 && (await js(`${kw} !== null`)) === true, JSON.stringify(off.map((k) => k[1])));
+  const all = [];
+  for (const o of ["Thin", "Shade", "Strip", "Cream", "Tape", "Thick"]) all.push((await set("outline", o), await look()));
+  for (const l of ["Upright", "Italic", "Light", "Bold", "Large"]) all.push((await set("letters", l), await look()));
+  check("each choice changes them", new Set(all).size >= 9, all.join(" | "));
   console.log(bad ? `${bad} failed` : "all as expected");
   return bad ? 1 : 0;
 }

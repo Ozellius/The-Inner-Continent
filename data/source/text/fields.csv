@@ -10,7 +10,7 @@ Thoughts: Slots,"Slots used: place (generated or first-player name), species (co
 Thoughts: Words,"Word count, slots counted as one word."
 Thoughts: Status,"draft = written, waiting for the user's review."
 Triggers: Priority,"When several triggers fire inside the 45-90 real second debounce, the higher priority speaks; the others wait or drop (PT3)."
-Triggers: Speaks from setting,"Trigger sensitivity setting (PT3): Rare lets only priority 3 speak, Sometimes (default) lets 2 and 3, Often lets all. Off: none."
+Triggers: Speaks from setting,"Trigger sensitivity setting (PT3): Rare lets only priority 3 speak, Sometimes lets 2 and 3, Often (default) lets all. Off: none."
 Line cooldown,A line does not come back for about 30 real days (PT8).
 Style check,"thoughts.py refuses a line over 12 words, a sentence that starts with an order to oneself (find, stay, check, watch, eat, stop, look...), or a one-word sentence ending in a full stop (interjections such as Wow or Damn allowed); ""then"", ""than"" and ""as if"" are counted and kept very rare (about 1 line in 30 at most, ""then"" never as a sentence opener)."
 Look: style,"Field unit's voice (LO1), with the user's style (26 Nov): full natural sentences in the manner of Fallout observations (""It's a..."", ""Looks like..."", ""They're..."", ""The ... is...""), never choppy; no ""I"", no self-orders; Look 16 words at most, Observe and Analyse 20."

@@ -2,7 +2,6 @@
 // changes them, opened from the title screen and from the sandbox. Only what already works is
 // shown (user, 23 Dec, TRANSMISSION 492).
 import { api } from "./api";
-import { rich } from "./keywords";
 import { KEYS, keyChip, readKeys, rebind } from "./keys";
 import { applyLook, BORDER_COLOURS, borderSwatch, DEFAULT_LOOK, tape, TAPE_COLOURS, TEXT_COLOURS, type Look } from "./look";
 import type { DepthStyle, FogPattern, ShadowStyle } from "./skymap";
@@ -37,12 +36,12 @@ export interface Settings extends Look {
   fog: string;
   fogPattern: FogPattern;
   fogInk: string;
-  /** How many triggers may set off a passing thought; the pop-ups of the statuses; the keywords
-   * in colour, and the signs that go with them. */
+  /** How many triggers may set off a passing thought, and how it is written over the map; the
+   * pop-ups of the statuses. */
   thoughts: "often" | "sometimes" | "rare" | "off";
   popups: "on" | "off";
-  keywords: "on" | "off";
-  glyphs: "on" | "off";
+  outline: "thin" | "thick" | "shade" | "strip" | "cream" | "tape";
+  letters: "upright" | "italic" | "light" | "medium" | "bold" | "large";
   /** The boxes moved by hand (boxes.ts); the others keep the place they have at first. */
   places: BoxPlaces;
   /** The keys changed by the player, by action (keys.ts). */
@@ -61,6 +60,23 @@ const THOUGHTS: [string, Settings["thoughts"]][] = [
   ["Sometimes", "sometimes"],
   ["Rare", "rare"],
   ["Off", "off"],
+];
+/** (style.css draws them; user, 30 Dec: thick outline, medium italic at first) */
+const OUTLINES: [string, Settings["outline"]][] = [
+  ["Thin", "thin"],
+  ["Thick", "thick"],
+  ["Shade", "shade"],
+  ["Strip", "strip"],
+  ["Cream", "cream"],
+  ["Tape", "tape"],
+];
+const LETTERS: [string, Settings["letters"]][] = [
+  ["Upright", "upright"],
+  ["Italic", "italic"],
+  ["Light", "light"],
+  ["Medium", "medium"],
+  ["Bold", "bold"],
+  ["Large", "large"],
 ];
 const ON_OFF: [string, "on" | "off"][] = [
   ["On", "on"],
@@ -97,17 +113,16 @@ const FOG_INKS: [string, string][] = [
 ];
 const SIZE = { min: 70, max: 130, step: 5 };
 const VIVID = { min: 0, max: 200, step: 10 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, font: FONTS[0], size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2", thoughts: "sometimes", popups: "on", keywords: "on", glyphs: "off", places: {}, keys: {} };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, font: FONTS[0], size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2", thoughts: "often", outline: "thick", letters: "medium", popups: "on", places: {}, keys: {} };
 /** The pages of the window, and what the default values of each bring back. */
 const PAGES = {
   Interface: ["text", "border", "tape", "font", "size", "places"],
   Map: ["shadows", "sunlit", "skyShade", "saturation", "fog", "fogPattern", "fogInk"],
-  Texts: ["thoughts", "popups", "keywords", "glyphs"],
+  Texts: ["thoughts", "outline", "letters", "popups"],
   Keys: ["keys"],
 } as const satisfies Record<string, readonly (keyof Settings)[]>;
 type Page = keyof typeof PAGES;
 const STORE = "settings";
-const GREEN = TEXT_COLOURS.find(([name]) => name === "Green")?.[1];
 
 function readPlaces(raw: unknown): BoxPlaces {
   const out: BoxPlaces = {};
@@ -136,8 +151,10 @@ function read(text: string | null): Settings {
   }
   if (typeof raw.size === "number" && raw.size >= SIZE.min && raw.size <= SIZE.max) out.size = raw.size;
   if (SHADOWS.some(([, id]) => id === raw.shadows)) out.shadows = raw.shadows as ShadowStyle;
-  for (const k of ["sunlit", "popups", "keywords", "glyphs"] as const) if (raw[k] === "on" || raw[k] === "off") out[k] = raw[k];
+  for (const k of ["sunlit", "popups"] as const) if (raw[k] === "on" || raw[k] === "off") out[k] = raw[k];
   if (THOUGHTS.some(([, id]) => id === raw.thoughts)) out.thoughts = raw.thoughts as Settings["thoughts"];
+  if (OUTLINES.some(([, id]) => id === raw.outline)) out.outline = raw.outline as Settings["outline"];
+  if (LETTERS.some(([, id]) => id === raw.letters)) out.letters = raw.letters as Settings["letters"];
   if (DEPTHS.some(([, id]) => id === raw.skyShade)) out.skyShade = raw.skyShade as DepthStyle;
   if (typeof raw.saturation === "number" && raw.saturation >= VIVID.min && raw.saturation <= VIVID.max) out.saturation = raw.saturation;
   if (FOG_PATTERNS.some(([, id]) => id === raw.fogPattern)) out.fogPattern = raw.fogPattern as FogPattern;
@@ -158,11 +175,9 @@ function apply(): void {
   // (the big paper map: style.css)
   document.documentElement.style.setProperty("--vivid", String(current.saturation / 100));
   document.documentElement.style.setProperty("--ui", `"${current.font}", ui-monospace, monospace`);
-  // (the marked keywords: keywords.ts)
-  document.documentElement.classList.toggle("kw-on", current.keywords === "on");
-  document.documentElement.classList.toggle("kw-signs", current.glyphs === "on");
-  // (beside green text, what helps is a pale lime: design, KW1)
-  document.documentElement.classList.toggle("kw-lime", current.text === GREEN);
+  // (the thoughts over the map: style.css)
+  document.documentElement.dataset.outline = current.outline;
+  document.documentElement.dataset.letters = current.letters;
   window.dispatchEvent(new Event("settings"));
 }
 
@@ -251,6 +266,9 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
     rows.append(r);
   };
 
+  /** A title over the rows that go together. */
+  const part = (name: string) => rows.append(el("h4", undefined, name));
+
   // a colour: the proposed ones, or any other
   const swatches = (key: Colour, name: string, list: [string, string][], shown: (c: string) => string) => {
     const wrap = el("div", "swatches");
@@ -285,6 +303,7 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
     };
   };
   page("Interface");
+  part("Colours");
   const refresh = [
     swatches("text", "Text colour", TEXT_COLOURS, (c) => c),
     swatches("border", "Border colour", BORDER_COLOURS, borderSwatch),
@@ -327,6 +346,7 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
       b.setAttribute("aria-pressed", String(f === current.font));
     });
   }
+  part("Text and boxes");
   row("Interface font", fonts);
   if (api()) row("Interface size", sizeBox);
 
@@ -352,7 +372,7 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
   refresh.push(() => (resetBtn.ariaDisabled = String(!Object.keys(current.places).length)));
 
   // a choice between a few named keys
-  const choice = <K extends "shadows" | "sunlit" | "skyShade" | "fogPattern" | "thoughts" | "popups" | "keywords" | "glyphs">(key: K, name: string, list: [string, Settings[K]][]) => {
+  const choice = <K extends "shadows" | "sunlit" | "skyShade" | "fogPattern" | "thoughts" | "popups" | "outline" | "letters">(key: K, name: string, list: [string, Settings[K]][]) => {
     const wrap = el("div", "swatches");
     wrap.dataset.set = key;
     const buttons = list.map(([label, id]) => {
@@ -371,12 +391,14 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
     };
   };
   page("Map");
+  part("Light and colours");
   refresh.push(
     choice("shadows", "Map shadows", SHADOWS),
     choice("sunlit", "Sunlit slopes", ON_OFF),
     choice("skyShade", "Depth shading", DEPTHS),
   );
   row("Ground colours", vividBox);
+  part("Fog of war");
   refresh.push(
     swatches("fog", "Fog of war", FOGS, (c) => c),
     choice("fogPattern", "Fog pattern", FOG_PATTERNS),
@@ -385,15 +407,13 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
   const inkRow = rows.lastElementChild as HTMLElement;
 
   page("Texts");
-  refresh.push(
-    choice("thoughts", "Passing thoughts", THOUGHTS),
-    choice("popups", "Status pop-ups", ON_OFF),
-    choice("keywords", "Keyword colours", ON_OFF),
-    choice("glyphs", "Keyword signs", ON_OFF),
-  );
-  const sample = el("p", "set-sample");
-  sample.append(rich("Some words stand out: {bad:danger}, {good:help}, {imp:something new}."));
-  rows.append(sample);
+  part("Thoughts");
+  refresh.push(choice("thoughts", "How often", THOUGHTS), choice("outline", "Outline", OUTLINES), choice("letters", "Letters", LETTERS));
+  const sample = el("div", "set-thought");
+  sample.append(el("div", "thought", "Rain on the hood. That drumming sound."));
+  row("Over the map", sample);
+  part("Statuses");
+  refresh.push(choice("popups", "Pop-ups", ON_OFF));
 
   // the keys: a click on one, then the new key; an action whose key is taken gets the old one
   page("Keys");

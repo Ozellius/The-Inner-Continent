@@ -3,7 +3,6 @@
 // the spot; the time an Observe or an Analyse takes, under the explorer's cross; the marks of the
 // hidden places found. What is said, and whether it can be, is the core's (core/src/game/looking.rs).
 import type { Aim, Doing, Find, Intent, Statement, Update } from "./api";
-import { plain, rich } from "./keywords";
 import { clock, metres } from "./live";
 import { el } from "./places";
 
@@ -134,11 +133,11 @@ export function looks(host: LooksHost): Looks {
     hideTip();
     about = p;
     tip.className = `box look-tip look-${CLARITY[clarity]}`;
-    tip.replaceChildren(rich(text));
+    tip.textContent = text;
     tip.hidden = false;
     // (its place is worked out with the drawing)
     host.redraw();
-    timer = window.setTimeout(hideTip, STAYS + PER_LETTER * plain(text).length);
+    timer = window.setTimeout(hideTip, STAYS + PER_LETTER * text.length);
   };
   const failed = (p: [number, number]) => (e: unknown) => say(p, e instanceof Error ? e.message : String(e), 2);
   const closeMenu = () => {
@@ -209,9 +208,7 @@ export function looks(host: LooksHost): Looks {
     row.type = "button";
     row.dataset.id = s.id;
     const where = s.at && s.m >= 1 ? `, ${metres(s.m)} ${s.side}` : "";
-    const said = el("span");
-    said.append(rich(s.text));
-    row.append(el("time", undefined, clock(s.hour)), said, el("small", undefined, `${NAMES[s.act]}${where}${host.ids ? ` · ${s.id}` : ""}`));
+    row.append(el("time", undefined, clock(s.hour)), el("span", undefined, s.text), el("small", undefined, `${NAMES[s.act]}${where}${host.ids ? ` · ${s.id}` : ""}`));
     const at = s.at;
     if (at) {
       row.title = "Shows it on the map";

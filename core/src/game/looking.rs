@@ -464,7 +464,6 @@ mod tests {
     use crate::ford::is_stream;
     use crate::land::Land;
     use crate::land::tests::on_the_test_map;
-    use crate::look::unmarked;
     use crate::testmap::State;
     use crate::worldgen::tile::{LAKE, POND};
     use std::sync::Arc;
@@ -713,7 +712,7 @@ mod tests {
             let said = done(&mut g, Act::Analyse, Some(lake));
             assert_eq!(said[0].id, "LK-0094");
             assert_eq!(
-                unmarked(&said[0].text),
+                said[0].text,
                 format!("Ice about {thick:.0} cm thick. It holds a person.")
             );
             // in summer there is no ice to measure
@@ -733,7 +732,7 @@ mod tests {
             } else {
                 format!("Depth about {} cm at the centre.", water.slots["cm"])
             };
-            assert!(unmarked(&said[0].text).starts_with(&want), "{said:?}");
+            assert!(said[0].text.starts_with(&want), "{said:?}");
             let strong = said[0].text.contains("strong");
             assert_eq!(strong, water.is.contains("strong current"));
         });

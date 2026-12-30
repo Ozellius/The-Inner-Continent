@@ -10,7 +10,7 @@ import { keyChip } from "./keys";
 import { clock, dateOf, metres, rowAt, seasonOf } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
-import { copyIds } from "./keywords";
+import { copyIds } from "./ids";
 
 /** The line icons of the buttons and statuses (24 by 24). */
 const ICONS: Record<string, string> = {

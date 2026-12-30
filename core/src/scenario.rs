@@ -9,7 +9,6 @@
 
 use crate::game::{Act, Game};
 use crate::land::{Land, STEPS};
-use crate::look::unmarked;
 use crate::testmap::{self, State};
 use crate::walk::{Stop, table};
 use serde::Serialize;
@@ -214,7 +213,7 @@ impl Play {
         self.game.advance(1.0)?;
         let said = self.game.statements().iter().skip(from);
         Ok(said
-            .map(|s| format!("{} ({})", unmarked(&s.text), s.id))
+            .map(|s| format!("{} ({})", s.text, s.id))
             .collect::<Vec<_>>()
             .join(" "))
     }
@@ -348,7 +347,7 @@ fn replay(land: &Arc<Land>, s: &Scenario, names: &HashMap<String, (String, Strin
                 Do::Look(at) => {
                     let v = p.game.look_at(*at)?;
                     let id = v["id"].as_str().ok_or("nothing to say of it")?;
-                    let text = unmarked(v["text"].as_str().unwrap_or(""));
+                    let text = v["text"].as_str().unwrap_or("");
                     found = Some(format!("{text} ({id})"));
                 }
                 Do::Observe => found = Some(p.work(Act::Observe, None)?),
@@ -385,7 +384,7 @@ fn replay(land: &Arc<Land>, s: &Scenario, names: &HashMap<String, (String, Strin
         });
         // (and what it made the explorer think)
         let heard = p.game.heard().iter().skip(before);
-        let told = heard.map(|h| format!("{}: {} ({})", h.what, unmarked(&h.text), h.id));
+        let told = heard.map(|h| format!("{}: {} ({})", h.what, h.text, h.id));
         let all: Vec<String> = found.into_iter().chain(told).collect();
         let found = (!all.is_empty()).then(|| all.join("; "));
         done.push(Done {

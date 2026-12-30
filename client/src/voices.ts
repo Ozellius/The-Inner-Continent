@@ -3,7 +3,7 @@
 // (core/src/game/speaking.rs); a status always comes first and a thought waits for it.
 import type { Heard, LogEntry, Update } from "./api";
 import { LEVELS } from "./gameui";
-import { copyIds, plain, rich } from "./keywords";
+import { copyIds } from "./ids";
 import { clock, dateOf, metres } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
@@ -41,7 +41,7 @@ export interface Voices {
 
 /** A status rises and fades in so many ms; a thought in 4 to 6 seconds, by its length. */
 const STATUS_MS = 2600;
-const thoughtMs = (text: string) => Math.min(6000, 4000 + 40 * plain(text).length);
+const thoughtMs = (text: string) => Math.min(6000, 4000 + 40 * text.length);
 /** A thought that cannot be shown is dropped after so long, ms. */
 const PATIENCE = 10000;
 
@@ -87,7 +87,7 @@ export function voices(host: VoicesHost): Voices {
     if (now - line.since > PATIENCE) line = null;
     else if (now < popUntil || host.menu()) timer = window.setTimeout(next, 200);
     else {
-      thought.replaceChildren(rich(line.h.text));
+      thought.textContent = line.h.text;
       thought.dataset.id = line.h.id;
       show(thought, thoughtMs(line.h.text));
       line = null;
@@ -124,7 +124,7 @@ export function voices(host: VoicesHost): Voices {
     };
     for (const e of events) add(e, "log-event", [event(e)]);
     for (const h of heard) {
-      if (h.what === "thought") add(h, "log-thought", [rich(h.text)], h.id);
+      if (h.what === "thought") add(h, "log-thought", [h.text], h.id);
       else add(h, `log-status lv-${h.level}`, [h.text, el("i", undefined, ` ${LEVELS[h.level ?? "info"].marks}`)]);
     }
     // the newest first, under its day

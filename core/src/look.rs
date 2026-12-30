@@ -82,8 +82,6 @@ const KINDS: [&str; 14] = [
     "path", "site", "mark", "cave", "place", "water", "bank", "coast", "rock", "ground", "stand",
     "plants", "shrub", "tree",
 ];
-/// How the marks of the keywords begin (KW3): bad, good, important.
-const MARKS: [&str; 3] = ["{bad:", "{good:", "{imp:"];
 /// The kinds of facts that are of a place, not of the ground.
 const OF_PLACES: [&str; 4] = ["site", "mark", "cave", "place"];
 
@@ -216,21 +214,6 @@ fn known(f: &str, kinds: &HashMap<String, Kind>, names: &[Vec<(String, String)>;
     }
 }
 
-/// A text without the marks of its keywords: `{bad:thin ice}` is read "thin ice".
-pub fn unmarked(text: &str) -> String {
-    let mut out = String::new();
-    let mut left = text;
-    while let Some(i) = MARKS.iter().filter_map(|m| left.find(m)).min() {
-        out += &left[..i];
-        let (word, rest) = left[i + 1..]
-            .split_once('}')
-            .unwrap_or((&left[i + 1..], ""));
-        out += word.split_once(':').map_or(word, |w| w.1);
-        left = rest;
-    }
-    out + left
-}
-
 impl Library {
     pub fn knows(&self, f: &str) -> bool {
         known(f, &self.kinds, &self.names)
@@ -353,7 +336,7 @@ impl Library {
                     text = text.replace(&format!("{{{slot}}}"), v);
                 }
                 // (a value that is missing: the line cannot be true)
-                (!unmarked(&text).contains('{')).then(|| Told {
+                (!text.contains('{')).then(|| Told {
                     id: best.id.clone(),
                     text,
                 })
@@ -812,15 +795,8 @@ mod tests {
         f.slots.insert("cm", "35".into());
         assert_eq!(say(&f)[0].text, "Depth about 35 cm at the centre.");
         f.add("strong current");
-        let all = "Depth about 35 cm at the centre. The current is {bad:strong}.";
+        let all = "Depth about 35 cm at the centre. The current is strong.";
         assert_eq!(say(&f)[0].text, all);
-    }
-
-    #[test]
-    fn a_text_without_its_marks() {
-        let t = "The {bad:thin ice} may {good:hold}, {cm} cm.";
-        assert_eq!(unmarked(t), "The thin ice may hold, {cm} cm.");
-        assert_eq!(unmarked("Nothing here."), "Nothing here.");
     }
 
     #[test]

@@ -116,8 +116,8 @@ impl Link {
 pub enum Often {
     Off,
     Rare,
-    #[default]
     Sometimes,
+    #[default]
     Often,
 }
 

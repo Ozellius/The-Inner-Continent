@@ -256,7 +256,7 @@
  },
  {
   "id": "PT-0029",
-  "text": "{bad:Rain}'s coming.",
+  "text": "Rain's coming.",
   "trigger": "S03",
   "conditions": "Rain starts",
   "register": "Plain",
@@ -292,7 +292,7 @@
  },
  {
   "id": "PT-0033",
-  "text": "Fog's rolling in. I {bad:can't see far}.",
+  "text": "Fog's rolling in. I can't see far.",
   "trigger": "S03",
   "conditions": "Fog closes in",
   "register": "Plain",
@@ -310,7 +310,7 @@
  },
  {
   "id": "PT-0035",
-  "text": "The sky's {good:clearing}.",
+  "text": "The sky's clearing.",
   "trigger": "S03",
   "conditions": "Sky clears",
   "register": "Plain",
@@ -319,7 +319,7 @@
  },
  {
   "id": "PT-0036",
-  "text": "Lightning, {bad:close}. Too close.",
+  "text": "Lightning, close. Too close.",
   "trigger": "S03",
   "conditions": "Storm near",
   "situation_or_trait": "Weather 20+",
@@ -329,7 +329,7 @@
  },
  {
   "id": "PT-0037",
-  "text": "{bad:Thunder}, but I can't tell where.",
+  "text": "Thunder, but I can't tell where.",
   "trigger": "S03",
   "conditions": "Storm near",
   "situation_or_trait": "Weather <20",
@@ -376,7 +376,7 @@
  },
  {
   "id": "PT-0042",
-  "text": "It's {bad:getting dark}, I need to find a spot.",
+  "text": "It's getting dark, I need to find a spot.",
   "trigger": "S04",
   "conditions": "Dusk",
   "register": "Plain",
@@ -434,7 +434,7 @@
  },
  {
   "id": "PT-0048",
-  "text": "Full moon. I {good:can see} the ground.",
+  "text": "Full moon. I can see the ground.",
   "trigger": "S04",
   "conditions": "Moonrise: full",
   "register": "Plain",
@@ -756,7 +756,7 @@
  },
  {
   "id": "PT-0083",
-  "text": "I {bad:can't see} a thing.",
+  "text": "I can't see a thing.",
   "trigger": "S10",
   "conditions": "Whiteout",
   "register": "Plain",
@@ -860,7 +860,7 @@
  },
  {
   "id": "PT-0094",
-  "text": "Frost this morning. The {bad:cold}'s coming.",
+  "text": "Frost this morning. The cold's coming.",
   "trigger": "S12",
   "conditions": "First frost",
   "register": "Plain",
@@ -869,7 +869,7 @@
  },
  {
   "id": "PT-0095",
-  "text": "The snow's {good:melting} everywhere.",
+  "text": "The snow's melting everywhere.",
   "trigger": "S12",
   "conditions": "Spring melt",
   "register": "Plain",
@@ -982,7 +982,7 @@
  },
  {
   "id": "PT-0107",
-  "text": "{bad:Too high} to cross today.",
+  "text": "Too high to cross today.",
   "trigger": "N02",
   "conditions": "Flood",
   "register": "Plain",
@@ -991,7 +991,7 @@
  },
  {
   "id": "PT-0108",
-  "text": "{bad:Fast} water. I'll be careful.",
+  "text": "Fast water. I'll be careful.",
   "trigger": "N02",
   "conditions": "Clear, fast",
   "register": "Plain",
@@ -1019,7 +1019,7 @@
  },
  {
   "id": "PT-0111",
-  "text": "{good:Good rock} here.",
+  "text": "Good rock here.",
   "trigger": "N03",
   "conditions": "Good rock",
   "register": "Plain",
@@ -1047,7 +1047,7 @@
  },
  {
   "id": "PT-0114",
-  "text": "The {imp:top}. Nothing above me but sky.",
+  "text": "The top. Nothing above me but sky.",
   "trigger": "N04",
   "conditions": "Any",
   "register": "Plain",
@@ -1056,7 +1056,7 @@
  },
  {
   "id": "PT-0115",
-  "text": "I {good:made it}.",
+  "text": "I made it.",
   "trigger": "N04",
   "conditions": "Any",
   "register": "Plain",
@@ -1093,7 +1093,7 @@
  },
  {
   "id": "PT-0119",
-  "text": "The lake's {bad:rough} today.",
+  "text": "The lake's rough today.",
   "trigger": "N05",
   "conditions": "Windy",
   "register": "Plain",
@@ -1111,7 +1111,7 @@
  },
  {
   "id": "PT-0121",
-  "text": "{bad:Crevasses} around here, somewhere.",
+  "text": "Crevasses around here, somewhere.",
   "trigger": "N06",
   "conditions": "Any",
   "register": "Plain",
@@ -1120,7 +1120,7 @@
  },
  {
   "id": "PT-0122",
-  "text": "Something {imp:man-made}. Out here?",
+  "text": "Something man-made. Out here?",
   "trigger": "N07",
   "conditions": "In sight",
   "register": "Plain",
@@ -1129,7 +1129,7 @@
  },
  {
   "id": "PT-0123",
-  "text": "Someone {imp:camped here}, long ago.",
+  "text": "Someone camped here, long ago.",
   "trigger": "N07",
   "conditions": "Entered, camp kind",
   "register": "Plain",
@@ -1305,7 +1305,7 @@
  },
  {
   "id": "PT-0142",
-  "text": "{good:Warm} water. Oh yes.",
+  "text": "Warm water. Oh yes.",
   "trigger": "N12",
   "conditions": "Warm pool",
   "register": "Plain",
@@ -1314,7 +1314,7 @@
  },
  {
   "id": "PT-0143",
-  "text": "Cold air coming out of the rock. A {imp:cave}.",
+  "text": "Cold air coming out of the rock. A cave.",
   "trigger": "N13",
   "conditions": "Draught out",
   "register": "Plain",
@@ -1323,7 +1323,7 @@
  },
  {
   "id": "PT-0144",
-  "text": "A {imp:cave mouth}, breathing cold.",
+  "text": "A cave mouth, breathing cold.",
   "trigger": "N13",
   "conditions": "Any",
   "register": "Plain",
@@ -1341,7 +1341,7 @@
  },
  {
   "id": "PT-0146",
-  "text": "My own tracks. Am I going in {bad:circles}?",
+  "text": "My own tracks. Am I going in circles?",
   "trigger": "N14",
   "conditions": "Own trail",
   "register": "Plain",
@@ -1368,7 +1368,7 @@
  },
  {
   "id": "PT-0149",
-  "text": "There's the {imp:sea}.",
+  "text": "There's the sea.",
   "trigger": "N16",
   "conditions": "Any",
   "register": "Plain",
@@ -2046,7 +2046,7 @@
   "conditions": "Rain starts",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0224",
@@ -2059,12 +2059,12 @@
  },
  {
   "id": "PT-0225",
-  "text": "It's {bad:pouring} now.",
+  "text": "It's pouring now.",
   "trigger": "S03",
   "conditions": "Rain heavy",
   "register": "Plain",
   "words": 3,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0226",
@@ -2073,16 +2073,16 @@
   "conditions": "Rain heavy",
   "register": "Plain",
   "words": 9,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0227",
-  "text": "The rain's finally {good:stopped}.",
+  "text": "The rain's finally stopped.",
   "trigger": "S03",
   "conditions": "Rain stops",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0228",
@@ -2140,21 +2140,21 @@
  },
  {
   "id": "PT-0234",
-  "text": "The fog's so thick I {bad:can't see my feet}.",
+  "text": "The fog's so thick I can't see my feet.",
   "trigger": "S03",
   "conditions": "Fog closes in",
   "register": "Plain",
   "words": 9,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0235",
-  "text": "The fog's {good:lifting}. There's the valley.",
+  "text": "The fog's lifting. There's the valley.",
   "trigger": "S03",
   "conditions": "Fog lifts",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0236",
@@ -2163,7 +2163,7 @@
   "conditions": "Snow starts",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0237",
@@ -2194,12 +2194,12 @@
  },
  {
   "id": "PT-0240",
-  "text": "{good:Blue} sky. I'd forgotten what it looks like.",
+  "text": "Blue sky. I'd forgotten what it looks like.",
   "trigger": "S03",
   "conditions": "Sky clears",
   "register": "Plain",
   "words": 8,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0241",
@@ -2212,40 +2212,40 @@
  },
  {
   "id": "PT-0242",
-  "text": "The air's heavy. A {bad:storm}'s coming.",
+  "text": "The air's heavy. A storm's coming.",
   "trigger": "S03",
   "conditions": "Storm near",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0243",
-  "text": "{bad:Lightning}, and I'm the tallest thing here.",
+  "text": "Lightning, and I'm the tallest thing here.",
   "trigger": "S03",
   "conditions": "Storm near, exposed",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0244",
-  "text": "The flash and the thunder are {bad:almost together}.",
+  "text": "The flash and the thunder are almost together.",
   "trigger": "S03",
   "conditions": "Storm near",
   "situation_or_trait": "Weather 20+",
   "register": "Plain",
   "words": 8,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0245",
-  "text": "The storm's {good:moving off}.",
+  "text": "The storm's moving off.",
   "trigger": "S03",
   "conditions": "Storm passes",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0246",
@@ -2292,7 +2292,7 @@
   "conditions": "Dawn",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0251",
@@ -2301,16 +2301,16 @@
   "conditions": "Dawn",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0252",
-  "text": "{bad:Cold} morning. Frost on everything.",
+  "text": "Cold morning. Frost on everything.",
   "trigger": "S04",
   "conditions": "Dawn, cold",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0253",
@@ -2339,16 +2339,16 @@
   "conditions": "Dusk",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0256",
-  "text": "Long shadows. {bad:Not much light} left.",
+  "text": "Long shadows. Not much light left.",
   "trigger": "S04",
   "conditions": "Dusk",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0257",
@@ -2357,7 +2357,7 @@
   "conditions": "Dusk",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0258",
@@ -2381,12 +2381,12 @@
  },
  {
   "id": "PT-0260",
-  "text": "{bad:Pitch dark} out there.",
+  "text": "Pitch dark out there.",
   "trigger": "S04",
   "conditions": "Nightfall",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0261",
@@ -2395,7 +2395,7 @@
   "conditions": "Nightfall",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0262",
@@ -2404,7 +2404,7 @@
   "conditions": "Nightfall",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0263",
@@ -2442,7 +2442,7 @@
   "conditions": "Moonrise: full",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0267",
@@ -2451,7 +2451,7 @@
   "conditions": "Moonrise: crescent",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0268",
@@ -2460,26 +2460,26 @@
   "conditions": "Clear night, no moon",
   "register": "Plain",
   "words": 8,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0269",
-  "text": "Clear sky. It's going to {bad:freeze} tonight.",
+  "text": "Clear sky. It's going to freeze tonight.",
   "trigger": "S04",
   "conditions": "Night, cold, clear",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0270",
-  "text": "The sun's right overhead. {bad:No shade} anywhere.",
+  "text": "The sun's right overhead. No shade anywhere.",
   "trigger": "S04",
   "conditions": "Midday heat",
   "situation_or_trait": "Biomes 7, 10",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0271",
@@ -2815,21 +2815,21 @@
  },
  {
   "id": "PT-0307",
-  "text": "The water's {bad:colder} than I thought.",
+  "text": "The water's colder than I thought.",
   "trigger": "S05",
   "conditions": "Cross river",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0308",
-  "text": "It's {bad:up to my waist} now.",
+  "text": "It's up to my waist now.",
   "trigger": "S05",
   "conditions": "Cross river, deep",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0309",
@@ -2884,7 +2884,7 @@
   "conditions": "Analyse",
   "register": "Plain",
   "words": 8,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0315",
@@ -2902,7 +2902,7 @@
   "conditions": "Observe",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0317",
@@ -3527,16 +3527,16 @@
   "conditions": "Steppe",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0385",
-  "text": "Flat and empty. Easy to get {bad:lost}.",
+  "text": "Flat and empty. Easy to get lost.",
   "trigger": "S10",
   "conditions": "Tundra",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0386",
@@ -3545,7 +3545,7 @@
   "conditions": "Snowfield",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0387",
@@ -3554,25 +3554,25 @@
   "conditions": "Forest",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0388",
-  "text": "I {bad:can't see ten metres} in here.",
+  "text": "I can't see ten metres in here.",
   "trigger": "S10",
   "conditions": "Forest, dense",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0389",
-  "text": "Every step {bad:sinks} a little.",
+  "text": "Every step sinks a little.",
   "trigger": "S10",
   "conditions": "Bog",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0390",
@@ -3581,7 +3581,7 @@
   "conditions": "Salt flat",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0391",
@@ -3590,16 +3590,16 @@
   "conditions": "Dunes",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0392",
-  "text": "I'm {bad:not sure} I'm going straight.",
+  "text": "I'm not sure I'm going straight.",
   "trigger": "S10",
   "conditions": "Night",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0393",
@@ -3608,7 +3608,7 @@
   "conditions": "Fog",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0394",
@@ -3775,12 +3775,12 @@
  },
  {
   "id": "PT-0411",
-  "text": "Water running everywhere. {good:Spring}'s here.",
+  "text": "Water running everywhere. Spring's here.",
   "trigger": "S12",
   "conditions": "Spring melt",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0412",
@@ -3789,7 +3789,7 @@
   "conditions": "Spring, first flowers",
   "register": "Plain",
   "words": 9,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0413",
@@ -3798,7 +3798,7 @@
   "conditions": "Summer",
   "register": "Plain",
   "words": 10,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0414",
@@ -3807,25 +3807,25 @@
   "conditions": "Autumn, first storms",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0415",
-  "text": "Snow down to the valley. {bad:Winter}'s here.",
+  "text": "Snow down to the valley. Winter's here.",
   "trigger": "S12",
   "conditions": "Winter, first snow low",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0416",
-  "text": "Short days. Long, {bad:cold} nights.",
+  "text": "Short days. Long, cold nights.",
   "trigger": "S12",
   "conditions": "Winter, deep",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0417",
@@ -3834,16 +3834,16 @@
   "conditions": "Rivers freeze",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0418",
-  "text": "The ice is {bad:breaking}. I can hear it.",
+  "text": "The ice is breaking. I can hear it.",
   "trigger": "S12",
   "conditions": "Ice breaks up",
   "register": "Plain",
   "words": 8,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0419",
@@ -4053,43 +4053,43 @@
   "conditions": "Any",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0441",
-  "text": "Wide river. This {bad:won't be easy}.",
+  "text": "Wide river. This won't be easy.",
   "trigger": "N02",
   "conditions": "Wide",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0442",
-  "text": "{good:Shallow} and slow. I can wade this.",
+  "text": "Shallow and slow. I can wade this.",
   "trigger": "N02",
   "conditions": "Calm, shallow",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0443",
-  "text": "That's a torrent. {bad:No way across} here.",
+  "text": "That's a torrent. No way across here.",
   "trigger": "N02",
   "conditions": "Torrent",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0444",
-  "text": "Milky water. It's {bad:higher} this afternoon.",
+  "text": "Milky water. It's higher this afternoon.",
   "trigger": "N02",
   "conditions": "Glacier stream, afternoon",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0445",
@@ -4113,12 +4113,12 @@
  },
  {
   "id": "PT-0447",
-  "text": "A wall of rock. There's a {good:way up}.",
+  "text": "A wall of rock. There's a way up.",
   "trigger": "N03",
   "conditions": "Any",
   "register": "Plain",
   "words": 8,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0448",
@@ -4131,12 +4131,12 @@
  },
  {
   "id": "PT-0449",
-  "text": "The rock's {bad:wet}. Not today.",
+  "text": "The rock's wet. Not today.",
   "trigger": "N03",
   "conditions": "Wet rock",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0450",
@@ -4164,7 +4164,7 @@
   "conditions": "Any",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0453",
@@ -4173,16 +4173,16 @@
   "conditions": "Any",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0454",
-  "text": "The {imp:top}. Worth every step.",
+  "text": "The top. Worth every step.",
   "trigger": "N04",
   "conditions": "Any",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0455",
@@ -4226,21 +4226,21 @@
  },
  {
   "id": "PT-0459",
-  "text": "The summit, in a {bad:cloud}. Typical luck.",
+  "text": "The summit, in a cloud. Typical luck.",
   "trigger": "N04",
   "conditions": "Bad weather",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0460",
-  "text": "A lake. Good {good:water}.",
+  "text": "A lake. Good water.",
   "trigger": "N05",
   "conditions": "Any",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0461",
@@ -4249,7 +4249,7 @@
   "conditions": "Frozen",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0462",
@@ -4263,12 +4263,12 @@
  },
  {
   "id": "PT-0463",
-  "text": "Blue ice. Beautiful and {bad:dangerous}.",
+  "text": "Blue ice. Beautiful and dangerous.",
   "trigger": "N06",
   "conditions": "Any",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0464",
@@ -4290,21 +4290,21 @@
  },
  {
   "id": "PT-0466",
-  "text": "The snow's soft. Bridges will be {bad:weak}.",
+  "text": "The snow's soft. Bridges will be weak.",
   "trigger": "N06",
   "conditions": "Afternoon, soft snow",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0467",
-  "text": "A shape {imp:too straight} for nature.",
+  "text": "A shape too straight for nature.",
   "trigger": "N07",
   "conditions": "In sight",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0468",
@@ -4322,7 +4322,7 @@
   "conditions": "Entered",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0470",
@@ -4331,16 +4331,16 @@
   "conditions": "Entered",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0471",
-  "text": "Broken glass. Some kind of {imp:lab}.",
+  "text": "Broken glass. Some kind of lab.",
   "trigger": "N07",
   "conditions": "Entered, lab",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0472",
@@ -4362,12 +4362,12 @@
  },
  {
   "id": "PT-0474",
-  "text": "Someone {imp:built this}. With care.",
+  "text": "Someone built this. With care.",
   "trigger": "N07",
   "conditions": "Entered, altar",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0475",
@@ -4381,12 +4381,12 @@
  },
  {
   "id": "PT-0476",
-  "text": "An empty {imp:military camp}. No weapons anywhere.",
+  "text": "An empty military camp. No weapons anywhere.",
   "trigger": "N07",
   "conditions": "Entered, military camp",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0477",
@@ -4618,16 +4618,16 @@
   "conditions": "Geyser",
   "register": "Plain",
   "words": 3,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0502",
-  "text": "That water's {bad:boiling}. I'll keep back.",
+  "text": "That water's boiling. I'll keep back.",
   "trigger": "N12",
   "conditions": "Boiling pool",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0503",
@@ -4636,16 +4636,16 @@
   "conditions": "Hot mud",
   "register": "Plain",
   "words": 3,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0504",
-  "text": "Something smells {bad:wrong} here.",
+  "text": "Something smells wrong here.",
   "trigger": "N12",
   "conditions": "Gas hollow",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0505",
@@ -4659,12 +4659,12 @@
  },
  {
   "id": "PT-0506",
-  "text": "A {imp:cave}. I wonder how deep it goes.",
+  "text": "A cave. I wonder how deep it goes.",
   "trigger": "N13",
   "conditions": "Cave mouth",
   "register": "Plain",
   "words": 8,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0507",
@@ -4705,12 +4705,12 @@
  },
  {
   "id": "PT-0511",
-  "text": "My own path. It's getting {good:clearer}.",
+  "text": "My own path. It's getting clearer.",
   "trigger": "N14",
   "conditions": "Own path",
   "register": "Plain",
   "words": 6,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0512",
@@ -4746,7 +4746,7 @@
   "conditions": "Any",
   "register": "Plain",
   "words": 4,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0516",
@@ -4755,7 +4755,7 @@
   "conditions": "Calm",
   "register": "Plain",
   "words": 5,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0517",
@@ -4778,21 +4778,21 @@
  },
  {
   "id": "PT-0519",
-  "text": "A col. The other side's all {imp:new}.",
+  "text": "A col. The other side's all new.",
   "trigger": "N17",
   "conditions": "Any",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0520",
-  "text": "A col in the {bad:fog}. No view.",
+  "text": "A col in the fog. No view.",
   "trigger": "N17",
   "conditions": "Fog",
   "register": "Plain",
   "words": 7,
-  "status": "draft, batch 2"
+  "status": "accepted, batch 2"
  },
  {
   "id": "PT-0521",
@@ -6599,7 +6599,7 @@
  },
  {
   "id": "PT-0717",
-  "text": "Ten seconds between flash and thunder. Getting {bad:closer}.",
+  "text": "Ten seconds between flash and thunder. Getting closer.",
   "trigger": "S03",
   "conditions": "Storm near",
   "situation_or_trait": "Weather 20+",
@@ -7016,7 +7016,7 @@
  },
  {
   "id": "PT-0761",
-  "text": "The current's leaning on my legs {bad:hard}.",
+  "text": "The current's leaning on my legs hard.",
   "trigger": "S05",
   "conditions": "Cross river, deep",
   "register": "Plain",
@@ -7657,7 +7657,7 @@
  },
  {
   "id": "PT-0829",
-  "text": "The grass hides the ground. I keep {bad:stumbling}.",
+  "text": "The grass hides the ground. I keep stumbling.",
   "trigger": "S10",
   "conditions": "Steppe",
   "register": "Plain",
@@ -7871,7 +7871,7 @@
  },
  {
   "id": "PT-0852",
-  "text": "{bad:Ice} on everything. Even my eyelashes.",
+  "text": "Ice on everything. Even my eyelashes.",
   "trigger": "S12",
   "conditions": "Winter, deep",
   "register": "Plain",
@@ -8109,7 +8109,7 @@
  },
  {
   "id": "PT-0877",
-  "text": "{good:Clear} water. I can see every stone.",
+  "text": "Clear water. I can see every stone.",
   "trigger": "N02",
   "conditions": "Clear, slow",
   "register": "Plain",
@@ -8118,7 +8118,7 @@
  },
  {
   "id": "PT-0878",
-  "text": "Brown water, {bad:logs in it}. Not today.",
+  "text": "Brown water, logs in it. Not today.",
   "trigger": "N02",
   "conditions": "Flood",
   "register": "Plain",
@@ -8137,7 +8137,7 @@
  },
  {
   "id": "PT-0880",
-  "text": "{good:Good holds} on that face.",
+  "text": "Good holds on that face.",
   "trigger": "N03",
   "conditions": "Any",
   "register": "Plain",
@@ -8156,7 +8156,7 @@
  },
  {
   "id": "PT-0882",
-  "text": "Streaks of water down the face. It'll be {bad:slippery}.",
+  "text": "Streaks of water down the face. It'll be slippery.",
   "trigger": "N03",
   "conditions": "Wet rock",
   "register": "Plain",
@@ -8259,7 +8259,7 @@
  },
  {
   "id": "PT-0893",
-  "text": "The snow's still hard. {good:Good time} to cross.",
+  "text": "The snow's still hard. Good time to cross.",
   "trigger": "N06",
   "conditions": "Glacier, morning",
   "register": "Plain",
@@ -8268,7 +8268,7 @@
  },
  {
   "id": "PT-0894",
-  "text": "{bad:Soft snow} now. I should have come earlier.",
+  "text": "Soft snow now. I should have come earlier.",
   "trigger": "N06",
   "conditions": "Glacier, afternoon",
   "register": "Plain",
@@ -8482,7 +8482,7 @@
  },
  {
   "id": "PT-0916",
-  "text": "Steam rising. That's {good:warm water}.",
+  "text": "Steam rising. That's warm water.",
   "trigger": "N12",
   "conditions": "Any",
   "register": "Plain",
@@ -8501,7 +8501,7 @@
  },
  {
   "id": "PT-0918",
-  "text": "It's {bad:building}. Any second now.",
+  "text": "It's building. Any second now.",
   "trigger": "N12",
   "conditions": "Geyser",
   "register": "Plain",
@@ -8587,7 +8587,7 @@
  },
  {
   "id": "PT-0927",
-  "text": "The sea's {bad:angry}. Spray up the cliffs.",
+  "text": "The sea's angry. Spray up the cliffs.",
   "trigger": "N16",
   "conditions": "Storm",
   "register": "Plain",
@@ -8606,7 +8606,7 @@
  },
  {
   "id": "PT-0929",
-  "text": "A col. Somewhere {imp:new} on the other side.",
+  "text": "A col. Somewhere new on the other side.",
   "trigger": "N17",
   "conditions": "Any",
   "register": "Plain",

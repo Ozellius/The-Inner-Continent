@@ -183,8 +183,7 @@ input[type="range"]:disabled {
 .set-aside {
   color: var(--dim);
 }
-.set-note,
-.set-sample {
+.set-note {
   margin: 0.4rem 0;
 }
 .set-keys {
@@ -214,6 +213,10 @@ input[type="range"]:disabled {
 .set-key .key-btn:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 1px;
+}
+.set-page > h4 {
+  margin: 0.5rem 0 0;
+  color: var(--dim);
 }
 .set-row {
   display: grid;

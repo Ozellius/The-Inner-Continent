@@ -7,6 +7,7 @@ import "pixi.js/unsafe-eval";
 // names), bundled with the game so it runs offline.
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/600.css";
+import "@fontsource/ibm-plex-mono/300-italic.css";
 import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/500-italic.css";
 import "@fontsource/ibm-plex-mono/600-italic.css";

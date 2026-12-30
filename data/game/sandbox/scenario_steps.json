@@ -1174,8 +1174,8 @@
   "scenario": "voices",
   "do": "check",
   "measure": "thoughts",
-  "least": 2,
-  "most": 2,
-  "text": "At the setting Sometimes nothing is said of the light"
+  "least": 3,
+  "most": 6,
+  "text": "The night sets off its own"
  }
 ]

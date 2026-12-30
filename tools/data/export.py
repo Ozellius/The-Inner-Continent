@@ -111,35 +111,6 @@ def sentences(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
 
 
-# A keyword marked in a text: {bad:thin ice} (design, KW3).
-MARK = re.compile(r"\{(bad|good|imp):([^{}]*)\}")
-
-
-def unmarked(text: str) -> str:
-    """The text as it is read, without the marks of its keywords."""
-    return MARK.sub(r"\2", text)
-
-
-def mark_problems(text: str, most: int) -> list[str]:
-    """What is wrong with the marks: at most two a sentence, never a whole one, none empty (KW4);
-    `most`: how many the whole text may have."""
-    problems = []
-    if any(not m[1].strip() for m in MARK.findall(text)):
-        problems.append("a mark without a word")
-    if len(MARK.findall(text)) > most:
-        problems.append(f"{len(MARK.findall(text))} marked keywords ({most} at most)")
-    for s in sentences(text):
-        marks = MARK.findall(s)
-        if len(marks) > 2:
-            problems.append(f"{len(marks)} marked keywords in a sentence (2 at most): {s}")
-        # (the name of what is new may stand alone: "Leek leaf.")
-        if any(k != "imp" for k, _ in marks) and not words(MARK.sub("", s)):
-            problems.append(f"a whole sentence is marked: {s}")
-    if any(re.search(r"[.!?]\s", m[1]) for m in MARK.findall(text)):
-        problems.append("a mark over two sentences")
-    return problems
-
-
 def words(text: str) -> list[str]:
     """Words, with a {slot} counted as one word."""
     return re.findall(r"\{[^}]*\}|[A-Za-z0-9'’-]+", text)
@@ -147,8 +118,7 @@ def words(text: str) -> list[str]:
 
 def lint_text(text: str, lint: str | None, row: dict, placeholders: set[str]) -> list[str]:
     """Problems in one text. Rules every library shares, then the library's own."""
-    problems = mark_problems(text, 1 if lint == "thoughts" else 99)
-    text = unmarked(text)
+    problems = []
     for slot in re.findall(r"\{([^}]*)\}", text):
         if slot not in placeholders:
             problems.append(f"unknown placeholder {{{slot}}}")
@@ -321,7 +291,7 @@ def run(write: bool) -> int:
                 text = row.get(col)
                 if not isinstance(text, str):
                     continue
-                all_texts.append(unmarked(text))
+                all_texts.append(text)
                 for problem in lint_text(text, t.get("lint"), row, vocab["placeholders"]):
                     report.error(f'{where} "{col}"', problem)
         flag = report.error if t.get("lint") in ("thoughts", "journal") else report.warning
