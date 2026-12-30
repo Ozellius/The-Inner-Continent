@@ -1637,6 +1637,14 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         })()`);
         await new Promise((r) => setTimeout(r, 2000));
       }
+      // --shot-test-layers: every layer of the live map on
+      if (process.argv.includes("--shot-test-layers")) await js("document.querySelectorAll('.test-page .layer input, .layers .layer input').forEach((b) => { if (b.offsetParent && !b.checked) b.click(); })");
+      // --shot-test-keep=<name>: saves the state under that name (in target/sandbox/_states)
+      const keep = argValue("shot-test-keep");
+      if (keep) {
+        await js(`window.game.testSave(${JSON.stringify(keep)})`);
+        await new Promise((r) => setTimeout(r, 500));
+      }
       // --shot-test-route=76.5,82.4;78.0,79.3: draws the way through these points; with
       // --shot-test-go=<speed>[,<seconds>] the explorer walks it, for so long (else to its end)
       const route = argValue("shot-test-route")?.split(";") ?? [];

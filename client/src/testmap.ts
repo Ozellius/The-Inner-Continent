@@ -37,6 +37,8 @@ const DEFAULT_STEP = 1;
 const FULL = 1000;
 /** The marks stand out of the night's dark ground: brightened this much. */
 const NIGHT_LIT = 2.1;
+/** The dark marks of hot ground, made lighter at night within sight (user, 30 Dec). */
+const HOT_DARK = ["fumarole", "mud pot", "gas hollow"];
 /** The sheets are shown once a km is this wide on screen, px. */
 const SHEETS_FROM = 380;
 /** On the explorer's map, the sheets without symbols are shown from this width on: the ground
@@ -400,7 +402,12 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
           g.moveTo(x - r, y + r);
           g.lineTo(x + r, y - r);
         } else g.arc(x, y, k.shape === "ring" ? Math.max(r, (p.m.radius_km ?? 0) * zoom) : r * 0.75, 0, 2 * Math.PI);
-        if (k.shape === "ring" || k.shape === "cross") {
+        // a pale edge, as the signs of the places found: a dark symbol reads on dark ground too
+        const open = k.shape === "ring" || k.shape === "cross";
+        g.lineWidth = open ? 4.5 : 2.6;
+        g.strokeStyle = "#f7f4ea";
+        g.stroke();
+        if (open) {
           g.lineWidth = 2;
           g.strokeStyle = col;
           g.stroke();
@@ -1010,6 +1017,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       to.plants(plants);
       to.numbers(numbers);
       to.ground(ground.n, km, [q.x0, q.y0], new Float32Array(ground.heights.slice().buffer), ground.veg, ground.water);
+      to.hot(q.places.flatMap((p) => p.marks ?? []).filter(([kind]) => HOT_DARK.includes(kind)).map(([, x, y]) => [x, y]));
     };
     if (q.sky) q.lay(q.sky);
   };

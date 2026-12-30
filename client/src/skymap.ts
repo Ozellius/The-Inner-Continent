@@ -58,6 +58,9 @@ export interface SkyMap {
   /** The ground: heights (km) and masks of `n` x `n` cells, over `km` km; `corner`: where the
    * square begins in the world, km. */
   ground(n: number, km: number, corner: [number, number], heights: Float32Array, veg: Uint8Array, water: Uint8Array): void;
+  /** Where dark marks of hot ground are painted, km in the world: at night they are drawn light
+   * where the explorer sees. After `ground`. */
+  hot(at: [number, number][]): void;
   /** Snow and ice of a day, `n` x `n` cells. */
   day(n: number, snow: Uint8Array, ice: Uint8Array): void;
   /** Every plant of the map (core/src/mapdraw/draw.rs, `plants`). */
@@ -369,6 +372,9 @@ void main() {
     dark = mix(dark, uOnly > .5 ? vec3(.150, .262, .392) : vec3(.118, .204, .306), wat * (1. - .5 * frozen));
     float b = max(.27, .42 * uSun.y * uSun.w + .2); // never black: the ground close by stays readable (NL5)
     vec3 near = mix(vec3(lum(col)), col, .6) * vec3(1.35, 1.6, 1.8) * b + vec3(.03, .05, .09); near += glow * max(clear_, text.g) * vec3(.06, .11, .16) * (1. + 4. * text.g);
+    // the vents, mud pots and gas hollows, dark by day, stand light on the dark ground (user, 30 Dec)
+    float hot = mask.a * smoothstep(.10, .28, lum(far) - lum(base)) * (1. - plant.a) * (1. - .6 * snow);
+    if (hot > 0.) near = mix(near, mix(vec3(1.), base / max(max(base.r, max(base.g, base.b)), .05), .6) * .52, hot);
     col = mix(col, mix(dark, near, in_), night);
   }
   if (uVeil > 0.) { vec3 v = mix(vec3(.89, .90, .885), vec3(.17, .19, .215), night); col = mix(col, v, uVeil * (1. - in_)); }
@@ -491,6 +497,8 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
   let only = false;
   let mapped: { n: number; cover: Uint8Array; detail: Uint8Array } | null = null;
   let coloured = false;
+  /** The masks of the ground as last sent. */
+  let masks: { n: number; km: number; corner: [number, number]; m: Uint8Array } | null = null;
   // the shade, at 10 m: traced, then smoothed across and down
   const SHADE_N = 1000;
   const SHARE_N = 500;
@@ -850,6 +858,19 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
           }
         }
       }
+      g.bindTexture(g.TEXTURE_2D, maskT);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, n, n, 0, g.RGBA, g.UNSIGNED_BYTE, m);
+      masks = { n, km, corner, m };
+      ask();
+    },
+    hot(at) {
+      if (!masks || !at.length) return;
+      const { n, km, corner, m } = masks;
+      for (const [x, y] of at) {
+        const [i, j] = [Math.floor(((x - corner[0]) / km) * n), Math.floor(((y - corner[1]) / km) * n)];
+        for (let b = Math.max(0, j - 2); b <= Math.min(n - 1, j + 2); b++) for (let a = Math.max(0, i - 2); a <= Math.min(n - 1, i + 2); a++) m[4 * (b * n + a) + 3] = 255;
+      }
+      g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, maskT);
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, n, n, 0, g.RGBA, g.UNSIGNED_BYTE, m);
       ask();

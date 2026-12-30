@@ -44,6 +44,8 @@ export interface Place {
   m: Record<string, number>;
   line?: [number, number][][];
   links?: number[];
+  /** Hot ground: each of its pools, vents, mud pots..., with its place, km. */
+  marks?: [string, number, number][];
   /** Exact, so as text: it is longer than a number holds. */
   seed: string;
   why: string;

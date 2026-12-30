@@ -502,6 +502,8 @@ Four mountain sheets were added to give the model more variety: structured chaos
 
 **Map colours reviewed (user, 30 Dec, TRANSMISSION 594 to 596; a try).** Rock is a classic grey, dry-country rock brown grey; cliff lines are grey brown on granite, grey on limestone, red on sandstone, light and bluish on schist, dark violet grey on volcanic rock, and get fuller as the live map comes closer; bog and heath are a light olive brown, meadows and forests green, dense forest and conifers a little blue, rainforest dark. This replaces the cliff colours below. The values are in `core/src/mapdraw` (`draw.rs`, `marks.rs`, `tint.rs`, `season.rs`).
 
+**Symbols on dark ground (user, 30 Dec, TRANSMISSION 597).** Every symbol laid over the live map has a thin pale edge, so a dark one reads on lava, jungle in the shade and at night. Vents, mud pots and gas hollows, dark by day, are light at night where the explorer sees them; beyond the sight they stay hidden.
+
 **New drawing rule: rock hatching.** Steep rock is drawn the survey way: short strokes down the fall line, denser and longer where the rock is steeper, with a few cross-ticks. Each sheet sets the ink colour (brown on limestone and schist, near-black on granite). Older sheets keep their cliff lines and could adopt hatching later.
 
 **Lessons from the references.** Rock is mapped by structure, not just by altitude: cliff bands follow the beds, outcrops follow convex spurs. Big valleys need deep, wide floors, or drainage turns into parallel gullies. A uniformly tilted surface makes hillshade banding, so keep dip slopes gentle. Lakes are carved after erosion, because erosion fills hollows.
