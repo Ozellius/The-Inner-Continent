@@ -185,7 +185,7 @@ fn mixes(root: &Path, calendar: &str, file: &str) -> Result<Mixes, String> {
 /// The needles of the conifers are drawn a bluer green than their calendar says (user, 30 Dec).
 /// Kept here with the other colours of the map: the calendar's file is one of the terrain's.
 fn conifer(t: &mut Plant) {
-    const BLUER: ([f64; 3], f64) = ([23.0, 102.0, 136.0], 0.25);
+    const BLUER: ([f64; 3], f64) = ([23.0, 102.0, 136.0], 0.17);
     if t.form == CONIFER {
         t.summer = mix(t.summer, BLUER.0, BLUER.1);
         if t.ever {

@@ -12,22 +12,22 @@ pub(super) type Rgb = [f64; 3];
 pub(super) mod c {
     use super::Rgb;
     pub const PAPER: Rgb = [242.0, 238.0, 227.0];
-    pub const MEADOW: Rgb = [209.0, 232.0, 178.0];
+    pub const MEADOW: Rgb = [215.0, 234.0, 186.0];
     pub const STEPPE: Rgb = [236.0, 226.0, 168.0];
     pub const STEPPE_DARK: Rgb = [230.0, 217.0, 151.0];
     pub const STEPPE_LIGHT: Rgb = [242.0, 236.0, 188.0];
-    pub const TUNDRA: Rgb = [219.0, 226.0, 203.0];
+    pub const TUNDRA: Rgb = [222.0, 227.0, 208.0];
     pub const SAND: Rgb = [243.0, 228.0, 190.0];
     pub const SALT: Rgb = [236.0, 234.0, 226.0];
-    pub const MARSH: Rgb = [213.0, 230.0, 206.0];
-    pub const BOG: Rgb = [214.0, 200.0, 164.0];
-    pub const SCRUB: Rgb = [201.0, 214.0, 150.0];
-    pub const FOREST: Rgb = [178.0, 214.0, 147.0];
-    pub const FOREST_DENSE: Rgb = [152.0, 200.0, 140.0];
-    pub const FOREST_OPEN: Rgb = [197.0, 225.0, 167.0];
-    pub const FOREST_EDGE: Rgb = [118.0, 166.0, 111.0];
-    pub const RAIN: Rgb = [139.0, 185.0, 115.0];
-    pub const RAIN_DEEP: Rgb = [127.0, 175.0, 103.0];
+    pub const MARSH: Rgb = [215.0, 230.0, 207.0];
+    pub const BOG: Rgb = [197.0, 177.0, 141.0];
+    pub const SCRUB: Rgb = [205.0, 218.0, 159.0];
+    pub const FOREST: Rgb = [186.0, 217.0, 157.0];
+    pub const FOREST_DENSE: Rgb = [162.0, 204.0, 145.0];
+    pub const FOREST_OPEN: Rgb = [205.0, 228.0, 178.0];
+    pub const FOREST_EDGE: Rgb = [130.0, 173.0, 119.0];
+    pub const RAIN: Rgb = [148.0, 191.0, 123.0];
+    pub const RAIN_DEEP: Rgb = [136.0, 182.0, 111.0];
     pub const ROCK: Rgb = [217.0, 216.0, 212.0];
     pub const WATER: Rgb = [169.0, 208.0, 224.0];
     pub const WATER_LINE: Rgb = [79.0, 143.0, 192.0];
@@ -617,9 +617,9 @@ impl<'a> D<'a> {
         let (wp, wk) = (self.wet_part(k0), self.wet_kind(k0));
         if wp == 3 {
             return if wk == 2 {
-                [190.0, 206.0, 152.0]
+                [194.0, 209.0, 160.0]
             } else {
-                [180.0, 209.0, 150.0]
+                [183.0, 210.0, 154.0]
             };
         }
         if wp == 2 && wk == 7 {
@@ -630,11 +630,11 @@ impl<'a> D<'a> {
         }
         if wp == 1 {
             return if wk == 2 {
-                [214.0, 200.0, 164.0]
+                [197.0, 177.0, 141.0]
             } else if wk == 1 {
-                [213.0, 230.0, 206.0]
+                [215.0, 230.0, 207.0]
             } else {
-                [208.0, 228.0, 198.0]
+                [210.0, 228.0, 200.0]
             };
         }
         if v == V_SWAMP && cv.f[k] == F_TROPICAL {
@@ -651,7 +651,7 @@ impl<'a> D<'a> {
             };
         }
         if v == V_MANG {
-            return [142.0, 188.0, 150.0];
+            return [151.0, 193.0, 155.0];
         }
         if g == 0 && v == 0 {
             return [227.0, 215.0, 190.0];
@@ -667,7 +667,7 @@ impl<'a> D<'a> {
             };
         }
         if cv.f[k] == F_THORN && cv.t[k] > 38 && (v == V_STEPPE || v == V_GRASS || v == V_SCRUB) {
-            return [217.0, 222.0, 150.0];
+            return [219.0, 223.0, 159.0];
         }
         if v == V_STEPPE {
             if fbm_near(&mut gr.steppe[0], wx / 0.45, wy / 0.45, 110.0) > 0.56 {

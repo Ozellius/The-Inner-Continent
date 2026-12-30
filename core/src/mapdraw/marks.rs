@@ -448,7 +448,7 @@ impl D<'_> {
         tk.at("forest trees");
         // mangrove: a crown over two arched stilt roots; mudflats dotted; the fringing reef
         {
-            let mg: Rgb = [44.0, 92.0, 60.0];
+            let mg: Rgb = [50.0, 98.0, 65.0];
             let u = sc * 0.5;
             let q = |pic: &mut Pic, ax: f64, ay: f64, cx: f64, cy: f64, bx: f64, by: f64| {
                 let (mut px0, mut py0) = (ax, ay);
