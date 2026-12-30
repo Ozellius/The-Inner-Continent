@@ -20,7 +20,7 @@ pub(super) mod c {
     pub const SAND: Rgb = [243.0, 228.0, 190.0];
     pub const SALT: Rgb = [236.0, 234.0, 226.0];
     pub const MARSH: Rgb = [215.0, 230.0, 207.0];
-    pub const BOG: Rgb = [197.0, 177.0, 141.0];
+    pub const BOG: Rgb = [202.0, 197.0, 149.0];
     pub const SCRUB: Rgb = [205.0, 218.0, 159.0];
     pub const FOREST: Rgb = [186.0, 217.0, 157.0];
     pub const FOREST_DENSE: Rgb = [162.0, 204.0, 145.0];
@@ -630,7 +630,7 @@ impl<'a> D<'a> {
         }
         if wp == 1 {
             return if wk == 2 {
-                [197.0, 177.0, 141.0]
+                [202.0, 197.0, 149.0]
             } else if wk == 1 {
                 [215.0, 230.0, 207.0]
             } else {
