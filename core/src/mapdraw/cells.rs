@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::sites::par::par_map;
+use crate::worldgen::cover::lin;
 
 /// The files of a square, by name.
 #[derive(Default)]
@@ -722,16 +723,4 @@ fn write_landforms(
             bl.join(",")
         ),
     )
-}
-
-/// `worldgen::cover::lin` (private there): a grid read between its nodes.
-fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
-    let fx = fx.clamp(0.0, n as f64 - 1.0);
-    let fy = fy.clamp(0.0, n as f64 - 1.0);
-    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
-    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
-    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
-    let a = f64::from(v[y0 * n + x0]) * (1.0 - tx) + f64::from(v[y0 * n + x1]) * tx;
-    let b = f64::from(v[y1 * n + x0]) * (1.0 - tx) + f64::from(v[y1 * n + x1]) * tx;
-    a * (1.0 - ty) + b * ty
 }

@@ -24,6 +24,7 @@
 
 use super::climate;
 use super::global::{Global, cubic};
+use super::grid::{cell_of, grad, height, mark, tile_of};
 use super::js::{atan2, cos, hypot, sin, smoothc};
 use super::landforms::stream_distance;
 use super::near::{Near, Reaching};
@@ -286,25 +287,6 @@ fn field(g: &Global, v: &[f32], x: f64, y: f64) -> f64 {
     cubic(v, g.n, x / gk - 0.5, y / gk - 0.5)
 }
 
-fn height(g: &Global, x: f64, y: f64) -> f64 {
-    let gk = g.m / 1000.0;
-    cubic(&g.e, g.n, x / gk - 0.5, y / gk - 0.5)
-}
-
-fn grad(g: &Global, x: f64, y: f64, h: f64) -> (f64, f64) {
-    (
-        (height(g, x + h, y) - height(g, x - h, y)) / (2.0 * h),
-        (height(g, x, y + h) - height(g, x, y - h)) / (2.0 * h),
-    )
-}
-
-fn cell_of(g: &Global, x: f64, y: f64) -> usize {
-    let gk = g.m / 1000.0;
-    let i = ((x / gk).max(0.0) as usize).min(g.n - 1);
-    let j = ((y / gk).max(0.0) as usize).min(g.n - 1);
-    j * g.n + i
-}
-
 fn water_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
     let mut hit = false;
     for a in 0..8 {
@@ -379,18 +361,6 @@ fn relax(p: &mut [RPoint], r: usize) {
     }
 }
 
-fn mark(index: &mut [Vec<u32>], nt: usize, q: u32, b: [f64; 4]) {
-    let c = |v: f64| (v.max(0.0) as usize).min(nt - 1);
-    for tj in c(b[1])..=c(b[3]) {
-        for ti in c(b[0])..=c(b[2]) {
-            let l = &mut index[tj * nt + ti];
-            if l.last() != Some(&q) {
-                l.push(q);
-            }
-        }
-    }
-}
-
 /// Today's tongue at a flux (km²): half-width and thickness, km (Atlas: 4 + 2 I^0.4 px and
 /// min(4 + 3.2 I^0.35, 120) m, I in cells).
 /// How far a glacier runs below its snow line, km, from the most ice it carried (km² of
@@ -461,12 +431,6 @@ impl Cold {
             bindex: vec![Vec::new(); nt * nt],
             near: Near::default(),
         }
-    }
-
-    fn tile(&self, x: f64, y: f64) -> usize {
-        let ti = (x.max(0.0) as usize).min(self.nt - 1);
-        let tj = (y.max(0.0) as usize).min(self.nt - 1);
-        tj * self.nt + ti
     }
 
     /// The stretches of glacier of a tile, each with the box it reaches (`Near::at`).
@@ -1753,7 +1717,7 @@ pub fn build(g: &Global, net: &Network, sd: f64) -> Cold {
                     && [(-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)]
                         .iter()
                         .any(|&(u, v)| {
-                            c.bindex[c.tile(x + u, y + v)].iter().any(|&o| {
+                            c.bindex[tile_of(c.nt, x + u, y + v)].iter().any(|&o| {
                                 let o = &c.basins[o as usize];
                                 hypot(o.x - x, o.y - y) < 1.25 * (o.a + a)
                             })
@@ -2122,7 +2086,7 @@ pub fn at(
     if c.hol.is_empty() {
         return o;
     }
-    let t = c.tile(x, y);
+    let t = tile_of(c.nt, x, y);
     // cirque bowls cut the ground
     for &q in &c.cindex[t] {
         let ci = &c.cirques[q as usize];

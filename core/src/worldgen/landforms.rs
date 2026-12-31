@@ -19,6 +19,7 @@
 //! Tiles only read the list, so they stay seamless.
 
 use super::global::Global;
+use super::grid::{cell_of, linear, tile_of, water_near};
 use super::js::{atan2, cos, exp, farther, hypot, pow, sin, smoothc, sqrt};
 use super::noise::{fbm, h2};
 use super::rivers::Network;
@@ -172,44 +173,6 @@ impl Landforms {
     pub fn near(&self, ti: usize, tj: usize) -> &[u32] {
         &self.index[tj.min(self.nt - 1) * self.nt + ti.min(self.nt - 1)]
     }
-
-    fn tile_of(&self, x: f64, y: f64) -> usize {
-        let ti = (x.max(0.0) as usize).min(self.nt - 1);
-        let tj = (y.max(0.0) as usize).min(self.nt - 1);
-        tj * self.nt + ti
-    }
-}
-
-/// Bilinear read of a 100 m field at a point in km.
-fn field(g: &Global, v: &[f32], x: f64, y: f64) -> f64 {
-    let n = g.n;
-    let gk = g.m / 1000.0;
-    let fx = (x / gk - 0.5).clamp(0.0, n as f64 - 1.0);
-    let fy = (y / gk - 0.5).clamp(0.0, n as f64 - 1.0);
-    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
-    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
-    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
-    let a = f64::from(v[y0 * n + x0]) * (1.0 - tx) + f64::from(v[y0 * n + x1]) * tx;
-    let b = f64::from(v[y1 * n + x0]) * (1.0 - tx) + f64::from(v[y1 * n + x1]) * tx;
-    a * (1.0 - ty) + b * ty
-}
-
-/// The 100 m cell under a point.
-fn cell_of(g: &Global, x: f64, y: f64) -> usize {
-    let gk = g.m / 1000.0;
-    let i = ((x / gk).max(0.0) as usize).min(g.n - 1);
-    let j = ((y / gk).max(0.0) as usize).min(g.n - 1);
-    j * g.n + i
-}
-
-/// Water (sea or lake) within `r` km of a point, at the 100 m cells.
-pub fn water_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
-    [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
-        .iter()
-        .any(|&(dx, dy)| {
-            let k = cell_of(g, x + dx, y + dy);
-            g.sea[k] != 0 || g.lake[k] != 0
-        })
 }
 
 /// Distance from a point to the nearest stream line, beyond its half-width, km (searched over
@@ -328,16 +291,16 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
     };
     let slope = |x: f64, y: f64| {
         let h = 0.1;
-        let ex = (field(g, &g.e, x + h, y) - field(g, &g.e, x - h, y)) / (2.0 * h);
-        let ey = (field(g, &g.e, x, y + h) - field(g, &g.e, x, y - h)) / (2.0 * h);
+        let ex = (linear(g, &g.e, x + h, y) - linear(g, &g.e, x - h, y)) / (2.0 * h);
+        let ey = (linear(g, &g.e, x, y + h) - linear(g, &g.e, x, y - h)) / (2.0 * h);
         hypot(ex, ey)
     };
-    let strike = |x: f64, y: f64| 0.5 * atan2(field(g, &g.fab_s, x, y), field(g, &g.fab_c, x, y));
+    let strike = |x: f64, y: f64| 0.5 * atan2(linear(g, &g.fab_s, x, y), linear(g, &g.fab_c, x, y));
     let lith = |x: f64, y: f64| g.lith[cell_of(g, x, y)];
     // cold country, now or in the last cold age (prototype: cold sheets and cirques)
     let cold = |x: f64, y: f64| {
-        smoothc(7.0, 2.0, field(g, &g.t, x, y)) * smoothc(0.25, 0.6, field(g, &g.relief, x, y))
-            + 0.5 * field(g, &g.ice, x, y)
+        smoothc(7.0, 2.0, linear(g, &g.t, x, y)) * smoothc(0.25, 0.6, linear(g, &g.relief, x, y))
+            + 0.5 * linear(g, &g.ice, x, y)
     };
     // a hashed grid: cell size km, seed; yields (i, j, x, y) at a jittered point of each cell
     let grid = |l: f64, s: f64| {
@@ -359,7 +322,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         if h2(i, j, s + 2.0) > 0.25 || !land(x, y) || lith(x, y) != 0 {
             continue;
         }
-        if field(g, &g.relief, x, y) > 0.45 || slope(x, y) > 0.25 {
+        if linear(g, &g.relief, x, y) > 0.45 || slope(x, y) > 0.25 {
             continue;
         }
         if stream_distance(net, x, y, 0.3) < 0.3 || drainage_distance(g, x, y) < 0.15 {
@@ -401,7 +364,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         if h2(i, j, s + 2.0) > 0.5 || !land(x, y) || lith(x, y) != 0 {
             continue;
         }
-        if field(g, &g.relief, x, y) > 0.25 || field(g, &g.p_eff, x, y) > 1000.0 {
+        if linear(g, &g.relief, x, y) > 0.25 || linear(g, &g.p_eff, x, y) > 1000.0 {
             continue;
         }
         if stream_distance(net, x, y, 0.4) < 0.4 {
@@ -432,17 +395,17 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         if h2(i, j, s + 2.0) > 0.45 || !land(x, y) {
             continue;
         }
-        let rel = field(g, &g.relief, x, y);
-        if field(g, &g.t, x, y) < 20.0 || field(g, &g.p_eff, x, y) < 1500.0 || rel < 0.06 {
+        let rel = linear(g, &g.relief, x, y);
+        if linear(g, &g.t, x, y) < 20.0 || linear(g, &g.p_eff, x, y) < 1500.0 || rel < 0.06 {
             continue;
         }
         let el = 1.0 + 1.2 * h2(i, j, s + 4.0);
         let r = 0.9 + 1.4 * h2(i, j, s + 3.0);
-        let mid = field(g, &g.e, x, y);
+        let mid = linear(g, &g.e, x, y);
         let ring = (0..8)
             .map(|q| {
                 let a = q as f64 * std::f64::consts::FRAC_PI_4;
-                field(g, &g.e, x + r * 1.4 * cos(a), y + r * 1.4 * sin(a))
+                linear(g, &g.e, x + r * 1.4 * cos(a), y + r * 1.4 * sin(a))
             })
             .sum::<f64>()
             / 8.0;
@@ -494,7 +457,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             .vents
             .iter()
             .any(|v| hypot(v.x - x, v.y - y) < v.r + 9.0);
-        let old = smoothc(0.35, 0.7, field(g, &g.age, x, y));
+        let old = smoothc(0.35, 0.7, linear(g, &g.age, x, y));
         if r(2.0) > if near { 0.85 } else { 0.12 + 0.45 * old } {
             continue;
         }
@@ -524,7 +487,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         // (near relief: the more there is around, the likelier)
         let near = [(0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)]
             .iter()
-            .map(|&(a, b)| field(g, &g.relief, x + a, y + b))
+            .map(|&(a, b)| linear(g, &g.relief, x + a, y + b))
             .fold(0.0, f64::max);
         if r(2.0) > 0.7 * smoothc(0.1, 0.35, near) {
             continue;
@@ -634,7 +597,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
                 let mut best = (f64::MIN, 0.0);
                 for o in -10..=10 {
                     let o = f64::from(o) * 0.02;
-                    let z = field(g, &g.e, line[k][0] + nx * o, line[k][1] + ny * o);
+                    let z = linear(g, &g.e, line[k][0] + nx * o, line[k][1] + ny * o);
                     if z > best.0 {
                         best = (z, o);
                     }
@@ -677,14 +640,14 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             if h2(i, j, s + 2.0) > p_keep || !land(x, y) {
                 continue;
             }
-            let rel = field(g, &g.relief, x, y);
-            let fr = field(g, &g.front, x, y);
+            let rel = linear(g, &g.relief, x, y);
+            let fr = linear(g, &g.front, x, y);
             {
                 // the belt from about 2 to 20 km off the massif's front, thinning out
                 let belt = smoothc(1.0, 3.0, fr) * smoothc(22.0, 10.0, fr);
                 if !matches!(lith(x, y), 1 | 2)
                     || !(0.08..=0.6).contains(&rel)
-                    || field(g, &g.flat, x, y) > 0.5
+                    || linear(g, &g.flat, x, y) > 0.5
                     || h2(i, j, s + 8.0) > belt
                 {
                     continue;
@@ -693,8 +656,8 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             let mut lf = blank(kind, x, y);
             lf.ang = {
                 // along the front: across the way its distance grows
-                let gx = field(g, &g.front, x + 0.5, y) - field(g, &g.front, x - 0.5, y);
-                let gy = field(g, &g.front, x, y + 0.5) - field(g, &g.front, x, y - 0.5);
+                let gx = linear(g, &g.front, x + 0.5, y) - linear(g, &g.front, x - 0.5, y);
+                let gy = linear(g, &g.front, x, y + 0.5) - linear(g, &g.front, x, y - 0.5);
                 atan2(gy, gx) + std::f64::consts::FRAC_PI_2
             } + (h2(i, j, s + 3.0) - 0.5) * 0.3;
             let len = 2.5 + 2.5 * h2(i, j, s + 4.0);
@@ -781,9 +744,9 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         if r(2.0) > 0.12 + 0.7 * crowd || !land(x, y) || lith(x, y) == 3 {
             continue;
         }
-        let (sl, rel) = (slope(x, y), field(g, &g.relief, x, y));
+        let (sl, rel) = (slope(x, y), linear(g, &g.relief, x, y));
         let sand = super::dry::Dry::fields(&dry, g, x, y).1;
-        let k = smoothc(320.0, 220.0, field(g, &g.p_eff, x, y))
+        let k = smoothc(320.0, 220.0, linear(g, &g.p_eff, x, y))
             * smoothc(0.05, 0.1, sl)
             * smoothc(0.6, 0.45, sl)
             * smoothc(0.1, 0.25, rel)
@@ -822,7 +785,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
             continue;
         }
         let soft = if lith(cx, cy) == 2 { 1.0 } else { 0.0 };
-        let rk = smoothc(250.0, 120.0, field(g, &g.p_eff, cx, cy)) * (1.0 - 0.6 * soft);
+        let rk = smoothc(250.0, 120.0, linear(g, &g.p_eff, cx, cy)) * (1.0 - 0.6 * soft);
         if rk <= 0.3 {
             continue;
         }
@@ -923,7 +886,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
                 }) {
                     continue;
                 }
-                let rel = field(g, &g.relief, px, py);
+                let rel = linear(g, &g.relief, px, py);
                 if rel < best {
                     (rx, ry, best) = (px, py, rel);
                 }
@@ -970,8 +933,8 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         lf.h = 0.010 + 0.016 * h2(i, j, s + 4.0);
         // the old ice flowed down the land (the 100 m surface, smoothed over 0.5 km)
         let hh = 0.5;
-        let gx = field(g, &g.e, x + hh, y) - field(g, &g.e, x - hh, y);
-        let gy = field(g, &g.e, x, y + hh) - field(g, &g.e, x, y - hh);
+        let gx = linear(g, &g.e, x + hh, y) - linear(g, &g.e, x - hh, y);
+        let gy = linear(g, &g.e, x, y + hh) - linear(g, &g.e, x, y - hh);
         lf.ang = atan2(-gy, -gx) + (h2(i, j, s + 5.0) - 0.5) * 0.6;
         let reach = lf.r * 4.0;
         lf.bbox = [x - reach, y - reach, x + reach, y + reach];
@@ -1074,7 +1037,7 @@ pub fn place(g: &Global, net: &mut Network, sd: f64) -> Landforms {
         .collect();
     lfs.boulders = keep;
     for (q, b) in lfs.boulders.iter().enumerate() {
-        let t = lfs.tile_of(b[0], b[1]);
+        let t = tile_of(lfs.nt, b[0], b[1]);
         lfs.bindex[t].push(q as u32);
     }
     tm.tick("index, boulders");
@@ -1383,7 +1346,7 @@ pub fn at(lfs: &Landforms, g: &Global, net: &Network, x: f64, y: f64, sd: f64) -
     add = add.max(tep);
     rock = rock.max(trock);
     let half = 0.01;
-    let boulder = lfs.bindex[lfs.tile_of(x, y)].iter().any(|&q| {
+    let boulder = lfs.bindex[tile_of(lfs.nt, x, y)].iter().any(|&q| {
         let b = lfs.boulders[q as usize];
         (b[0] - x).abs() <= half && (b[1] - y).abs() <= half
     });

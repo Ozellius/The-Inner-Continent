@@ -18,7 +18,8 @@
 //! just above the water, except gorge walls and fans, which raise it; the raise fades on every
 //! side drainage line, and channels are cut after it (in `tile::cell`), so no water is blocked.
 
-use super::global::{Global, cubic};
+use super::global::Global;
+use super::grid::{cell_of, height, linear, mark, tile_of, water_near};
 use super::js::{cos, farther, hypot, sin, smoothc};
 use super::near::{Near, Reaching};
 use super::noise::{fbm, h2};
@@ -213,25 +214,6 @@ impl Valleys {
         }
     }
 
-    fn tile(&self, x: f64, y: f64) -> usize {
-        let ti = (x.max(0.0) as usize).min(self.nt - 1);
-        let tj = (y.max(0.0) as usize).min(self.nt - 1);
-        tj * self.nt + ti
-    }
-
-    /// Lists item q in every tile its box [x0, y0, x1, y1] touches.
-    fn mark(index: &mut [Vec<u32>], nt: usize, q: u32, b: [f64; 4]) {
-        let c = |v: f64| (v.max(0.0) as usize).min(nt - 1);
-        for tj in c(b[1])..=c(b[3]) {
-            for ti in c(b[0])..=c(b[2]) {
-                let l = &mut index[tj * nt + ti];
-                if l.last() != Some(&q) {
-                    l.push(q);
-                }
-            }
-        }
-    }
-
     /// Length of river (km) in each style, for the command line and tests.
     pub fn lengths(&self) -> [f64; 5] {
         let mut l = [0.0; 5];
@@ -264,7 +246,7 @@ pub fn gorge_depth(v: &Valleys, g: &Global, ri: usize, i: usize, q: &super::rive
         return 0.0;
     }
     let k = f64::from(o.k);
-    let rel = 1000.0 * field(g, &g.relief, q.x, q.y);
+    let rel = 1000.0 * linear(g, &g.relief, q.x, q.y);
     k * (0.6 + 0.4 * k) * (0.6 * rel).clamp(180.0, 450.0) / 1000.0
 }
 
@@ -274,46 +256,11 @@ pub fn gorge_rare(v: &Valleys, x: f64, y: f64) -> f64 {
     smoothc(0.52, 0.6, fbm(x / 9.0, y / 9.0, v.sd + 3869.0, 2))
 }
 
-/// Bilinear read of a 100 m field at a point in km.
-fn field(g: &Global, v: &[f32], x: f64, y: f64) -> f64 {
-    let n = g.n;
-    let gk = g.m / 1000.0;
-    let fx = (x / gk - 0.5).clamp(0.0, n as f64 - 1.0);
-    let fy = (y / gk - 0.5).clamp(0.0, n as f64 - 1.0);
-    let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
-    let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
-    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
-    let a = f64::from(v[y0 * n + x0]) * (1.0 - tx) + f64::from(v[y0 * n + x1]) * tx;
-    let b = f64::from(v[y1 * n + x0]) * (1.0 - tx) + f64::from(v[y1 * n + x1]) * tx;
-    a * (1.0 - ty) + b * ty
-}
-
-fn height(g: &Global, x: f64, y: f64) -> f64 {
-    let gk = g.m / 1000.0;
-    cubic(&g.e, g.n, x / gk - 0.5, y / gk - 0.5)
-}
-
 fn slope100(g: &Global, x: f64, y: f64) -> f64 {
     let h = 0.15;
     let sx = (height(g, x + h, y) - height(g, x - h, y)) / (2.0 * h);
     let sy = (height(g, x, y + h) - height(g, x, y - h)) / (2.0 * h);
     hypot(sx, sy)
-}
-
-fn cell_of(g: &Global, x: f64, y: f64) -> usize {
-    let gk = g.m / 1000.0;
-    let i = ((x / gk).max(0.0) as usize).min(g.n - 1);
-    let j = ((y / gk).max(0.0) as usize).min(g.n - 1);
-    j * g.n + i
-}
-
-fn water_near(g: &Global, x: f64, y: f64, r: f64) -> bool {
-    [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]
-        .iter()
-        .any(|&(dx, dy)| {
-            let k = cell_of(g, x + dx, y + dy);
-            g.sea[k] != 0 || g.lake[k] != 0
-        })
 }
 
 /// Box average along a line, over ±r points.
@@ -343,9 +290,9 @@ fn normal(p: &[super::rivers::RPoint], i: usize) -> (f64, f64) {
 /// on a steady gradient in an open valley, fed by cold or ice, or in dry country. Also read by
 /// the river tracing, which switches the wander off on braided beds (design: braided rivers).
 pub fn braid_score(g: &Global, x: f64, y: f64, w: f64, grad: f64) -> f64 {
-    let feed = smoothc(5.0, 1.0, field(g, &g.t, x, y))
-        .max(smoothc(0.1, 0.3, field(g, &g.ice, x, y)))
-        .max(smoothc(500.0, 300.0, field(g, &g.p_eff, x, y)));
+    let feed = smoothc(5.0, 1.0, linear(g, &g.t, x, y))
+        .max(smoothc(0.1, 0.3, linear(g, &g.ice, x, y)))
+        .max(smoothc(500.0, 300.0, linear(g, &g.p_eff, x, y)));
     smoothc(6.0, 15.0, w)
         * smoothc(0.0015, 0.004, grad)
         * smoothc(0.03, 0.012, grad)
@@ -383,8 +330,8 @@ pub fn build(
             let q = p[i];
             let (a, b) = (i.saturating_sub(10), (i + 10).min(n - 1));
             let grad = (p[a].z - p[b].z) / (s_at[b] - s_at[a]).max(0.02);
-            let relief = field(g, &g.relief, q.x, q.y);
-            let ice = field(g, &g.ice, q.x, q.y);
+            let relief = linear(g, &g.relief, q.x, q.y);
+            let ice = linear(g, &g.ice, q.x, q.y);
             let open = smoothc(0.06, 0.02, slope100(g, q.x, q.y));
             let rock = match g.lith[cell_of(g, q.x, q.y)] {
                 v2::LIMESTONE => 1.0,
@@ -1115,7 +1062,7 @@ pub fn build(
                 + f64::from(o.fl.max(o.fr))
                 + reach_out(o.style, g.version)
                 + f64::from(o.wv);
-            Valleys::mark(
+            mark(
                 &mut v.rindex,
                 nt,
                 ri as u32,
@@ -1125,7 +1072,7 @@ pub fn build(
     }
     for (q, o) in v.oxbows.iter().enumerate() {
         let e = o.r + o.ext + o.hw + 0.02;
-        Valleys::mark(
+        mark(
             &mut v.oindex,
             nt,
             q as u32,
@@ -1134,7 +1081,7 @@ pub fn build(
     }
     for (q, f) in v.fans.iter().enumerate() {
         let e = f.r + 0.02;
-        Valleys::mark(
+        mark(
             &mut v.findex,
             nt,
             q as u32,
@@ -1148,7 +1095,7 @@ pub fn build(
             b0 = [b0[0].min(p[0]), b0[1].min(p[1])];
             b1 = [b1[0].max(p[0]), b1[1].max(p[1])];
         }
-        Valleys::mark(
+        mark(
             &mut v.tindex,
             nt,
             q as u32,
@@ -1162,7 +1109,7 @@ pub fn build(
             b0 = [b0[0].min(p[0] - e), b0[1].min(p[1] - e)];
             b1 = [b1[0].max(p[0] + e), b1[1].max(p[1] + e)];
         }
-        Valleys::mark(&mut v.iindex, nt, q as u32, [b0[0], b0[1], b1[0], b1[1]]);
+        mark(&mut v.iindex, nt, q as u32, [b0[0], b0[1], b1[0], b1[1]]);
     }
     // the valleys' own lines: the courses averaged over 0.7 km each way, less near the ends
     v.axis = net
@@ -1332,7 +1279,7 @@ impl Valleys {
     /// Whether (x, y), km, lies on the land of a river island (C11): side streams stop at its
     /// shore.
     pub fn on_island(&self, x: f64, y: f64) -> bool {
-        let Some(list) = self.iindex.get(self.tile(x, y)) else {
+        let Some(list) = self.iindex.get(tile_of(self.nt, x, y)) else {
             return false;
         };
         list.iter().any(|&q| {
@@ -1476,7 +1423,7 @@ pub fn at(v: &Valleys, g: &Global, net: &Network, x: f64, y: f64, e: f64) -> VAt
     if v.at.is_empty() {
         return out;
     }
-    let tk = v.tile(x, y);
+    let tk = tile_of(v.nt, x, y);
     // lower bound (raises: gorge rims, fans) and upper bound (cuts: floors and walls)
     let (mut lo, mut hi) = (f64::MIN, f64::MAX);
     let mut drain: Option<f64> = None;

@@ -56,6 +56,7 @@ pub mod fronts;
 pub mod geology;
 pub mod glacial;
 pub mod global;
+mod grid;
 pub mod ground;
 pub mod js;
 pub mod karst;
@@ -117,5 +118,27 @@ mod tests {
         let e = r.unwrap_err();
         assert!(e.contains("cell 2 40 broke"), "{e}");
         assert_eq!(super::guarded(|| Ok(7)), Ok(7));
+    }
+
+    /// The stamp of the kept worlds (`build.rs`) counts every table of the game data that the
+    /// generator names in its code, and no other.
+    #[test]
+    fn the_stamp_covers_the_data_read() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let names = |dir: &str| -> Vec<std::path::PathBuf> {
+            let all = std::fs::read_dir(root.join(dir)).unwrap();
+            all.map(|e| e.unwrap().path()).collect()
+        };
+        let code: String = (names("src/worldgen").iter())
+            .map(|p| std::fs::read_to_string(p).unwrap())
+            .collect();
+        let mut read: Vec<String> = (names("../data/game/world").iter())
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .filter(|f| {
+                code.contains(&format!("\"{f}\"")) || code.contains(&format!("world/{f}\""))
+            })
+            .collect();
+        read.sort();
+        assert_eq!(read.join(" "), env!("TERRAIN_DATA"));
     }
 }

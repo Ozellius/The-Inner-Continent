@@ -26,8 +26,9 @@
 
 use super::geology::{Feature, allow};
 use super::global::{Global, cubic};
+use super::grid::water_near;
 use super::js::{cos, hypot, pow, sin, smoothc};
-use super::landforms::{GAP_IN, stream_distance, water_near};
+use super::landforms::{GAP_IN, stream_distance};
 use super::noise::{fbm, h2, rid};
 use super::rivers::Network;
 use super::v2;

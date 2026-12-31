@@ -954,11 +954,25 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
         // under forest)
         let d = if s.fan { d * 0.55 } else { d };
         let d = d * (1.0 - 0.5 * smoothc(-0.15, 0.0, glade_m));
+        // the last trees under the tree line are a low thicket of dwarf pine, on mountains only.
+        // v8 (user, 31 Dec): a mountain is known by its relief, as in the prototype (250 m and
+        // more). Read against the warmth of the sheet's ground, which is already the
+        // mountain's own, the thicket hardly ever grew. Its belt keeps the ragged line of the
+        // trees and swells and shrinks along it, from 30 to 200 m; in hot lands the cloud
+        // forest reaches the tree line instead
+        let thicket = if g.version >= 8 {
+            let wide = 0.2 + 1.2 * smoothc(0.3, 0.7, fbm(x / 1.4, y / 1.4, sd + 3890.0, 3));
+            t - tl + fray < wide
+                && t_sea < super::stands::HOT_LAND
+                && at(&g.relief) > 0.25 + 0.15 * (fbm(x / 0.8, y / 0.8, sd + 3891.0, 3) - 0.5)
+        } else {
+            t - tl < 0.7 && t0 - t > 3.0
+        };
         let v = if matches!(ground, G_MARSH | G_BOG) {
             V_SWAMPFOREST
         } else if rain_m > 0.0 {
             V_RAINFOREST
-        } else if t - tl < 0.7 && t0 - t > 3.0 {
+        } else if thicket {
             V_KRUMMHOLZ
         } else {
             V_FOREST
@@ -1086,7 +1100,7 @@ pub fn cover(g: &Global, s: &Site, sd: f64) -> Cover {
 }
 
 /// Bilinear read of a grid of the global pass.
-pub(super) fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
+pub(crate) fn lin(v: &[f32], n: usize, fx: f64, fy: f64) -> f64 {
     let fx = fx.clamp(0.0, n as f64 - 1.0);
     let fy = fy.clamp(0.0, n as f64 - 1.0);
     let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);

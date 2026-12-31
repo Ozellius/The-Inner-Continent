@@ -143,6 +143,34 @@ pub fn warmth(g: &Global, x: f64, y: f64, e: f64, ey: f64) -> f64 {
     at(&g.t) - 6.5 * (e - at(&g.t_at)) + 3.5 * (-ey).clamp(-0.6, 0.6)
 }
 
+/// Mean yearly temperature at sea level from which a land is a hot one, whose mountains carry
+/// cloud forest and highland shrubs, °C (Proposed).
+pub const HOT_LAND: f64 = 20.0;
+
+/// How far below the warmth of the sea shore the high country of a hot land begins, °C (some
+/// 770 m up).
+const HIGH_UP: f64 = 5.0;
+
+/// Whether a place lies in the fog belt of a hot land's mountains: high enough, cooler than
+/// 19 °C, rainy, among real relief. v8 (user, 31 Dec): the height is told by the warmth of the
+/// sea shore; before, by that of the world sheet's ground, which is the mountain's own, so
+/// cloud forest never grew. All its limits waver, so it comes in ragged tongues.
+fn fog_belt(g: &Global, x: f64, y: f64, t: f64, p: f64, sd: f64) -> bool {
+    let gk = g.m / 1000.0;
+    let at = |v: &[f32]| lin(v, g.n, x / gk - 0.5, y / gk - 0.5);
+    let t0 = at(&g.t);
+    if g.version < 8 {
+        return t0 > 16.0 && t0 - t > 5.0 && p > 1300.0;
+    }
+    let sea = t0 + 6.5 * at(&g.t_at);
+    let wide = fbm(x / 0.9, y / 0.9, sd + 3892.0, 4) - 0.5;
+    let fine = fbm(x / 0.14, y / 0.14, sd + 3893.0, 3) - 0.5;
+    sea > HOT_LAND
+        && t < (sea - HIGH_UP).min(19.0) + 2.4 * wide + 1.4 * fine
+        && p > 1300.0 + 500.0 * wide
+        && at(&g.relief) > 0.3 + 0.3 * wide
+}
+
 /// The stand of a cell whose cover is `cv` (`NONE` where no tree grows).
 pub fn stand(g: &Global, s: &Site, cv: &Cover, sd: f64) -> u8 {
     let forest = matches!(
@@ -173,7 +201,7 @@ pub fn stand(g: &Global, s: &Site, cv: &Cover, sd: f64) -> u8 {
         cover::V_SWAMPFOREST => Ground::Wet,
         _ if s.ice_d < 0.35 && !forest => Ground::Foreland,
         cover::V_FOREST if sav && (s.seas_d < 0.35 || s.perm_d < 0.35) => Ground::Gallery,
-        _ if t0 > 16.0 && t0 - t > 5.0 && p > 1300.0 => Ground::Fog,
+        _ if fog_belt(g, x, y, t, p, sd) => Ground::Fog,
         _ if bank => Ground::Wet,
         _ => Ground::Upland,
     };
@@ -202,11 +230,13 @@ pub fn shrub(g: &Global, s: &Site, cv: &Cover, sd: f64) -> u8 {
     let t0 = at(&g.t);
     let t = warmth(g, x, y, s.e, s.ey);
     let p = at(&g.p) * (1.0 + 0.3 * s.ey.clamp(-0.6, 0.6));
-    let want = if t0 > 16.0 && t0 - t > 5.0 {
-        Ground::Highland
+    let high = if g.version >= 8 {
+        let sea = t0 + 6.5 * at(&g.t_at);
+        sea > HOT_LAND && t < sea - HIGH_UP
     } else {
-        want
+        t0 > 16.0 && t0 - t > 5.0
     };
+    let want = if high { Ground::Highland } else { want };
     choose(shrubs(), x, y, t, p, sd + SHRUB_SEED, |st| {
         st.ground == want || st.ground == Ground::Volcanic && s.rock == 3
     })

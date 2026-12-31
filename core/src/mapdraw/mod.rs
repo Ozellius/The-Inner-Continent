@@ -109,11 +109,11 @@ pub fn write_webp(path: &std::path::Path, w: usize, h: usize, rgb: &[u8]) -> Res
     std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Lossless WebP through libwebp at its default effort (method 4): about a
-/// third smaller than the pure-Rust encoder on map tiles.
 /// The largest side WebP holds, in pixels.
 pub const WEBP_MAX: usize = 16383;
 
+/// Lossless WebP through libwebp at its default effort (method 4): about a
+/// third smaller than the pure-Rust encoder on map tiles.
 pub fn encode_webp(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
     assert_eq!(rgb.len(), w * h * 3);
     if w > WEBP_MAX || h > WEBP_MAX {

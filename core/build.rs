@@ -6,7 +6,21 @@
 
 use std::path::{Path, PathBuf};
 
+/// The game data the generator reads (`worldgen::tests::the_stamp_covers_the_data_read` checks
+/// that none is missing).
+const TERRAIN_DATA: [&str; 6] = [
+    "atlas_biomes.json",
+    "forest_stands.json",
+    "ground_types.json",
+    "shrub_stands.json",
+    "tree_calendar.json",
+    "vegetation_types.json",
+];
+
 fn files(dir: &Path, out: &mut Vec<PathBuf>) {
+    if dir.is_file() {
+        return out.push(dir.to_path_buf());
+    }
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
@@ -25,11 +39,14 @@ fn main() {
     // repository since deleted, and the stamp was that of no file at all, 28 Dec)
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = root.as_path();
-    let terrain = [
-        root.join("src/worldgen"),
-        root.join("../data/game/world"),
-        root.join("../data/source/world"),
-    ];
+    // (the texts of the encyclopedia lie in the same folder: rewriting one makes no other world)
+    let mut terrain = vec![root.join("src/worldgen")];
+    for f in TERRAIN_DATA {
+        let p = root.join("../data/game/world").join(f);
+        assert!(p.is_file(), "no {}", p.display());
+        terrain.push(p);
+    }
+    println!("cargo:rustc-env=TERRAIN_DATA={}", TERRAIN_DATA.join(" "));
     let sources = format!("{:016x}", stamp(&terrain));
     println!("cargo:rustc-env=TERRAIN_SOURCES={sources}");
     println!(

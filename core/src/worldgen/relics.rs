@@ -11,9 +11,10 @@
 //!
 //! Everything is placed once for the world; the cells only read it, so no tile edge shows.
 
-use super::global::{Global, cubic};
+use super::global::Global;
+use super::grid::{cell_of, grad, height, linear, water_near};
 use super::js::{atan2, cos, hypot, sin, smoothc};
-use super::landforms::{Landform, stream_distance, water_near};
+use super::landforms::{Landform, stream_distance};
 use super::noise::{fbm, fbm_free, h2};
 use super::rivers::Network;
 use super::v2;
@@ -127,31 +128,6 @@ pub struct Relics {
     terr_ix: Vec<Vec<u32>>,
 }
 
-fn height(g: &Global, x: f64, y: f64) -> f64 {
-    let gk = g.m / 1000.0;
-    cubic(&g.e, g.n, x / gk - 0.5, y / gk - 0.5)
-}
-
-/// Which way the ground rises, over `h` km.
-fn grad(g: &Global, x: f64, y: f64, h: f64) -> (f64, f64) {
-    (
-        (height(g, x + h, y) - height(g, x - h, y)) / (2.0 * h),
-        (height(g, x, y + h) - height(g, x, y - h)) / (2.0 * h),
-    )
-}
-
-fn field(g: &Global, v: &[f32], x: f64, y: f64) -> f64 {
-    let gk = g.m / 1000.0;
-    super::cover::lin(v, g.n, x / gk - 0.5, y / gk - 0.5)
-}
-
-fn cell_of(g: &Global, x: f64, y: f64) -> usize {
-    let gk = g.m / 1000.0;
-    let i = ((x / gk).max(0.0) as usize).min(g.n - 1);
-    let j = ((y / gk).max(0.0) as usize).min(g.n - 1);
-    j * g.n + i
-}
-
 /// Lists `q` in every tile its box touches.
 fn mark(ix: &mut [Vec<u32>], nt: usize, q: usize, b: [f64; 4]) {
     let c = |v: f64| (v.max(0.0) as usize).min(nt - 1);
@@ -165,8 +141,8 @@ fn mark(ix: &mut [Vec<u32>], nt: usize, q: usize, b: [f64; 4]) {
 /// How much a place is a plain once under the ice, 0 to 1, in the third or so of them the ice
 /// left marked.
 pub fn ice_plain(g: &Global, x: f64, y: f64, sd: f64) -> f64 {
-    let iced = field(g, &g.ice, x, y).max(smoothc(6.0, 1.0, field(g, &g.t, x, y)));
-    let k = smoothc(0.35, 0.7, iced) * smoothc(0.4, 0.2, field(g, &g.relief, x, y));
+    let iced = linear(g, &g.ice, x, y).max(smoothc(6.0, 1.0, linear(g, &g.t, x, y)));
+    let k = smoothc(0.35, 0.7, iced) * smoothc(0.4, 0.2, linear(g, &g.relief, x, y));
     if k <= 0.0 {
         return 0.0;
     }
@@ -239,7 +215,7 @@ pub fn glacial(g: &Global, net: &Network, sd: f64) -> Vec<Landform> {
         let (mut x, mut y, mut a) = (x0, y0, 0.0);
         let mut line = Vec::new();
         while a < long {
-            if !land(x, y, 0.06) || field(g, &g.relief, x, y) > 0.45 {
+            if !land(x, y, 0.06) || linear(g, &g.relief, x, y) > 0.45 {
                 break;
             }
             line.push([x, y, a]);
@@ -793,7 +769,7 @@ fn tracks(r: &mut Relics, g: &Global, cold: &super::cold::Cold, size: f64) {
     let l = 0.45;
     let m = (size / l).floor() as i64;
     let temp = |x: f64, y: f64| {
-        field(g, &g.t, x, y) - 6.5 * (height(g, x, y) - field(g, &g.t_at, x, y)).max(0.0)
+        linear(g, &g.t, x, y) - 6.5 * (height(g, x, y) - linear(g, &g.t_at, x, y)).max(0.0)
     };
     for q in 0..m * m {
         let (i, j) = ((q % m) as f64, (q / m) as f64);
@@ -801,10 +777,10 @@ fn tracks(r: &mut Relics, g: &Global, cold: &super::cold::Cold, size: f64) {
         if h2(i, j, s + 2.0) > 0.5 || x < 0.5 || y < 0.5 || x > size - 0.5 || y > size - 0.5 {
             continue;
         }
-        let tl = super::climate::tree_line(field(g, &g.t, x, y));
+        let tl = super::climate::tree_line(linear(g, &g.t, x, y));
         let t0 = temp(x, y);
         // (starting at the last trees or in the upper forest: higher up nothing shows)
-        if !(tl - 0.6..tl + 2.2).contains(&t0) || field(g, &g.p_snow, x, y) < 400.0 {
+        if !(tl - 0.6..tl + 2.2).contains(&t0) || linear(g, &g.p_snow, x, y) < 400.0 {
             continue;
         }
         let (gx, gy) = grad(g, x, y, 0.1);
@@ -988,7 +964,7 @@ impl Relics {
         let k = gentle
             * smoothc(BEACH_IN, 0.6 * BEACH_IN, ds)
             * smoothc(0.002, 0.004, e)
-            * smoothc(9.0, 6.0, field(g, &g.t, x, y))
+            * smoothc(9.0, 6.0, linear(g, &g.t, x, y))
             * steps_k(x + 500.0, y, sd);
         if k <= 0.0 {
             return (e, false);
