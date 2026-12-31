@@ -60,6 +60,14 @@ const SIGNS: Record<string, Sign> = {
 /** The sign of a cairn of the explorer, and its size. */
 export const cairnSign = (c: Cairn): string => (c.state === "whole" ? "cairn" : `${c.state} cairn`);
 export const cairnSize = (c: Cairn): number => (c.kind === "large" ? 1.15 : 0.85);
+/** Where the sign of a cairn shows: beside the explorer's cross while that would cover it. */
+export function cairnAt([x, y]: [number, number], cross: [number, number]): [number, number] {
+  const [dx, dy] = [x - cross[0], y - cross[1]];
+  const far = Math.hypot(dx, dy);
+  const least = 19;
+  if (far >= least) return [x, y];
+  return far < 0.5 ? [cross[0] + least, cross[1]] : [cross[0] + (dx / far) * least, cross[1] + (dy / far) * least];
+}
 const OTHER: Sign = { d: "M-4 -4H4V4H-4Z", colour: INK };
 /** The marks of a place used, and of one that is done (user, 31 Dec): where, from its middle. */
 const MARKS: Record<Progress, Sign & { at: [number, number] }> = {

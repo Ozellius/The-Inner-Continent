@@ -24,7 +24,7 @@ import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { scenarios } from "./scenarios";
 import { type Play, play } from "./play";
 import { settings } from "./settings";
-import { cairnSign, cairnSize, drawPlace, drawSign, EDGE, hasSign, keyOf, Seats, signIcon, signOf, stageOf, twins } from "./signs";
+import { cairnAt, cairnSign, cairnSize, drawPlace, drawSign, EDGE, hasSign, keyOf, Seats, signIcon, signOf, stageOf, twins } from "./signs";
 import { voices } from "./voices";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
 import { drawTrails, type Walker, walker } from "./walk";
@@ -526,8 +526,9 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     }
     // (what was found on another square and lies in view)
     for (const f of found.values()) drawPlace(g, f, ...at(f.x, f.y), { ...look, progress: progress[stageOf(f)] });
+    const me = now ?? map.state;
     for (const c of cairns) {
-      const [x, y] = at(c.x, c.y);
+      const [x, y] = cairnAt(at(c.x, c.y), at(me.x, me.y));
       if (off(x, y)) continue;
       drawSign(g, cairnSign(c), x, y, { ...look, size: cairnSize(c) });
       shown.add("cairn");

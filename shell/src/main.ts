@@ -1420,6 +1420,21 @@ async function checkNotes(win: BrowserWindow, file: string): Promise<number> {
   await key("Escape");
   await key("k");
   await pause(600);
+  // (its sign shows beside the explorer's cross, which would cover it)
+  const [area, dark] = JSON.parse(
+    String(
+      await js(`(() => {
+        const c = document.querySelector('.test-port .paper-grid');
+        const box = c.getBoundingClientRect();
+        const [k, x, y] = [c.width / box.width, c.width / 2, c.height / 2];
+        const d = c.getContext('2d').getImageData(x + 10 * k, y - 8 * k, 18 * k, 16 * k).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] < 70 && d[i + 1] < 70 && d[i + 2] < 70) n++;
+        return JSON.stringify([d.length / 4, n]);
+      })()`),
+    ),
+  ) as [number, number];
+  check("its sign stands beside the cross", dark / area > 0.08, `${dark} dark of ${area}`);
   check("the Legend has it", (await js("[...document.querySelectorAll('.legend-row')].some((r) => r.textContent === 'your own cairn')")) === true);
   await key("k");
   await picture("cairn");

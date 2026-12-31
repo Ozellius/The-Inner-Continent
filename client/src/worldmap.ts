@@ -10,7 +10,7 @@ import { INKS } from "./paper";
 import type { MenuRow, Pen, Surface } from "./pen";
 import { el } from "./places";
 import { settings } from "./settings";
-import { cairnSign, cairnSize, drawPlace, drawSign, EDGE, keyOf, stageOf } from "./signs";
+import { cairnAt, cairnSign, cairnSize, drawPlace, drawSign, EDGE, keyOf, stageOf } from "./signs";
 import { drawPaths, drawTrails } from "./walk";
 
 /** Pixels a km of the paper map; cells of a tile of 1 km (the same); pixels of a far cell. */
@@ -289,7 +289,7 @@ export function worldMap(host: WorldMapHost) {
         if (on(q)) drawPlace(g, f, ...q, { ...look, progress: stages[stageOf(f)] });
       }
       for (const c of host.cairns()) {
-        const q = at(c.x, c.y);
+        const q = cairnAt(at(c.x, c.y), at(s.x, s.y));
         if (on(q)) drawSign(g, cairnSign(c), ...q, { ...look, size: cairnSize(c) * look.size });
       }
     }
