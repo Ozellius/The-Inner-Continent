@@ -1573,7 +1573,7 @@ async function checkNews(win: BrowserWindow, file: string, finds = false): Promi
     }
 
     // an Observe that finds something far off the screen tells it just the same (user, 31 Dec)
-    for (const [name, x, y, closer] of [["wall", 75.732, 78.615, 0], ["hot spring", 73.798, 76.909, 0], ["cave", 79.96, 85.31, 1]] as const) {
+    for (const [name, x, y, closer] of [["wall", 75.732, 78.615, 0], ["hot spring", 73.798, 76.909, 0], ["cave", 79.96, 85.31, 1], ["crystal", 73.01, 76.51, 2]] as const) {
       await put(x, y);
       for (let i = 0; i < closer; i++) await key("+");
       await pause(600);
@@ -1596,6 +1596,8 @@ async function checkNews(win: BrowserWindow, file: string, finds = false): Promi
       for (let i = 0; i < closer; i++) await key("-");
       await until(`!(${pops})`, 8);
     }
+    // (what was found has its sign on the map from then on)
+    await picture("found_crystal");
     return done();
   }
   await put(78.2, 84.44);

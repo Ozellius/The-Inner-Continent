@@ -89,5 +89,19 @@
   "seen_from": 100,
   "observed_from": 500,
   "height": 1
+ },
+ {
+  "id": "crystal",
+  "reach": 40,
+  "seen_from": 0,
+  "observed_from": 300,
+  "height": 1
+ },
+ {
+  "id": "fossil",
+  "reach": 40,
+  "seen_from": 0,
+  "observed_from": 200,
+  "height": 1
  }
 ]

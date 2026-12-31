@@ -3,14 +3,19 @@
 //! next waits 45 to 90 real seconds; the same does not come back for 30 real days. A status that
 //! changes is told by a pop-up. Both are read again in the Log.
 
-use super::{Game, looking::Act};
-use crate::voice::{Moment, Often};
+use super::{At, Game, looking::Act};
+use crate::look::metres;
+use crate::voice::{LASTING, Moment, Often};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const THOUGHT: &str = "thought";
 const STATUS: &str = "status";
+/// The walker listens every 20 m: from one time to the next, farther than this is no walk (the
+/// sandbox put them elsewhere), and nearer than that is standing still, m.
+const LEAP: f64 = 60.0;
+const STILL: f64 = 0.5;
 
 /// A thought or a status, as it was told.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -40,6 +45,60 @@ pub struct KeptVoice {
     count: u64,
 }
 
+/// Which facts of the ground last underfoot: one that changes counts once it has been so for a
+/// while on the way. What changes while the explorer stands (snow that falls) is not the land's.
+#[derive(Default)]
+struct Lasting {
+    at: Option<At>,
+    /// True the last time, and true for long.
+    was: BTreeSet<String>,
+    holds: BTreeSet<String>,
+    /// How far each has been otherwise than it is said to be, m.
+    other: BTreeMap<String, f64>,
+}
+
+impl Lasting {
+    /// The next moment, at `feet`; the facts that changed without being news.
+    fn walk(&mut self, feet: At, is: BTreeSet<String>, least: f64) -> Vec<String> {
+        let on = self.at.map_or(f64::MAX, |p| metres(p, feet));
+        self.at = Some(feet);
+        let mut silent = Vec::new();
+        let all: BTreeSet<String> = (self.was.iter().chain(&is).chain(&self.holds))
+            .cloned()
+            .collect();
+        for f in all {
+            let now = is.contains(&f);
+            if now == self.holds.contains(&f) {
+                self.other.remove(&f);
+                continue;
+            }
+            let stood = on < STILL && now != self.was.contains(&f);
+            if on <= LEAP && !stood {
+                let far = self.other.entry(f.clone()).or_default();
+                // (since it was first otherwise)
+                *far += if now == self.was.contains(&f) {
+                    on
+                } else {
+                    0.0
+                };
+                if *far < least - STILL {
+                    continue;
+                }
+            } else {
+                silent.push(f.clone());
+            }
+            self.other.remove(&f);
+            if now {
+                self.holds.insert(f);
+            } else {
+                self.holds.remove(&f);
+            }
+        }
+        self.was = is;
+        silent
+    }
+}
+
 pub(super) struct Voice {
     kept: KeptVoice,
     often: Often,
@@ -50,6 +109,7 @@ pub(super) struct Voice {
     today: f64,
     /// What was true the last time; none: nothing is news yet.
     before: Option<Moment>,
+    lasting: Lasting,
     found: usize,
     /// The next thought comes no sooner than this; the links that wait, and until when.
     free_at: f64,
@@ -72,6 +132,7 @@ impl Default for Voice {
             clock: 0.0,
             today: 0.0,
             before: None,
+            lasting: Lasting::default(),
             found: 0,
             free_at: 0.0,
             waiting: Vec::new(),
@@ -228,7 +289,26 @@ impl Game {
         now.extend(more.iter().map(|f| f.to_string()));
         self.voice.found = self.finds.len();
         self.tell_status(&now);
-        if let Some(before) = self.voice.before.take() {
+        // (what the land has been for a while)
+        let voices = &self.land.voices;
+        let is = voices.lasting.intersection(&now).cloned().collect();
+        let least = voices.rule("land_lasts");
+        let silent = (self.voice.lasting).walk([self.at.x, self.at.y], is, least);
+        now.extend(
+            self.voice
+                .lasting
+                .holds
+                .iter()
+                .map(|f| format!("{LASTING}{f}")),
+        );
+        if let Some(mut before) = self.voice.before.take() {
+            for f in silent.iter().map(|f| format!("{LASTING}{f}")) {
+                if now.contains(&f) {
+                    before.insert(f);
+                } else {
+                    before.remove(&f);
+                }
+            }
             self.think(&before, &now);
         }
         self.voice.before = Some(now);
@@ -463,6 +543,59 @@ mod tests {
             change(&mut g, |s| s.hour = 13.0);
             assert_eq!(names(&g), ["Exposed", "Sheltered"]);
             assert_eq!(g.heard()[0].level.as_deref(), Some("harm"));
+        });
+    }
+
+    #[test]
+    fn the_land_is_news_once_it_lasts() {
+        let is = |all: &[&str]| all.iter().map(|f| f.to_string()).collect::<BTreeSet<_>>();
+        let mut l = Lasting::default();
+        let mut at = 0.0;
+        // steps of so many metres on a ground; what holds, and what changed without being news
+        let mut go = |l: &mut Lasting, m: f64, times: usize, on: &[&str]| {
+            let mut silent = Vec::new();
+            for _ in 0..times {
+                at += m / 1000.0;
+                silent = l.walk([at, 0.0], is(on), 100.0);
+            }
+            (l.holds.clone(), silent)
+        };
+        assert_eq!(
+            go(&mut l, 0.0, 1, &["trees"]),
+            (is(&["trees"]), vec!["trees".into()])
+        );
+        // a glade: still the forest; then the open country, 100 m after its edge
+        assert_eq!(go(&mut l, 20.0, 5, &[]).0, is(&["trees"]));
+        assert_eq!(go(&mut l, 20.0, 1, &["trees"]).0, is(&["trees"]));
+        assert_eq!(go(&mut l, 20.0, 5, &[]).0, is(&["trees"]));
+        assert_eq!(go(&mut l, 20.0, 1, &[]), (is(&[]), vec![]));
+        // snow that falls on someone standing, and a place the sandbox leaps to, are no news
+        let snow = vec!["snow".to_string()];
+        assert_eq!(go(&mut l, 0.0, 1, &["snow"]), (is(&["snow"]), snow));
+        let scree = vec!["scree".to_string(), "snow".to_string()];
+        assert_eq!(go(&mut l, 900.0, 1, &["scree"]), (is(&["scree"]), scree));
+        assert_eq!(go(&mut l, 20.0, 5, &["scree"]).1, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_walk_tells_the_land_it_goes_through() {
+        on_the_test_map("lands", |land| {
+            let of_land = |id: &str| (1015..=1072).any(|n| id == format!("PT-{n}"));
+            let mut told = Vec::new();
+            for to in [[76.2, 82.9], [79.0, 84.0], [74.0, 80.0]] {
+                let mut g = game(&land, Often::Often);
+                g.hurry(60.0);
+                g.add(to).unwrap();
+                g.go().unwrap();
+                while g.walking() {
+                    g.rest(0.5);
+                    let from = g.heard().len();
+                    g.advance(0.05).unwrap();
+                    let new = g.heard()[from..].iter().filter(|h| of_land(&h.id));
+                    told.extend(new.map(|h| h.id.clone()));
+                }
+            }
+            assert!(told.len() >= 2, "{told:?}");
         });
     }
 

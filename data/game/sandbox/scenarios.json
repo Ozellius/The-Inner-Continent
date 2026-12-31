@@ -96,5 +96,33 @@
   "rig": true,
   "lamp": true,
   "blank": true
+ },
+ {
+  "id": "land_thoughts",
+  "name": "Thoughts about the land",
+  "shows": "A walk out of a leafy forest: the explorer thinks about the land once it has changed for 100 m.",
+  "x": 77.19,
+  "y": 84.71,
+  "day": 196,
+  "hour": 11,
+  "weather": "clear",
+  "hiking": 0,
+  "rig": true,
+  "lamp": true,
+  "blank": true
+ },
+ {
+  "id": "crystals",
+  "name": "Crystals",
+  "shows": "They never show by themselves. By day, an Observe catches their glint up to 300 m away.",
+  "x": 73.01,
+  "y": 76.51,
+  "day": 196,
+  "hour": 22,
+  "weather": "clear",
+  "hiking": 0,
+  "rig": true,
+  "lamp": false,
+  "blank": true
  }
 ]

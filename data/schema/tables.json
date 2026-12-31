@@ -268,6 +268,13 @@
       "id": "ID", "id_pattern": "^[a-z]+$",
       "columns": ["ID", "Reach (m)", "Seen from (m)", "Observed from (m)", "Height (m)", "First sight"]
     },
+    "look_finds": {
+      "source": "data/source/look/look_finds.csv", "out": "look/look_finds.json",
+      "id": "ID", "id_pattern": "^(CR|FS)-\\d{3}$",
+      "columns": ["ID", "Shows as", "Name"],
+      "drop": ["Name"],
+      "refs": [{"column": "ID", "to": ["crystals", "fossils"]}, {"column": "Shows as", "vocab": "find_hints"}]
+    },
     "look_links": {
       "source": "data/source/look/look_links.csv", "out": "look/look_links.json",
       "id": "ID", "id_pattern": "^LL-\\d{3}$",

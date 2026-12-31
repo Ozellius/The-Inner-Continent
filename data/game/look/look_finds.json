@@ -1,0 +1,190 @@
+[
+ {
+  "id": "CR-003",
+  "shows_as": "vein"
+ },
+ {
+  "id": "CR-012",
+  "shows_as": "vein"
+ },
+ {
+  "id": "CR-029",
+  "shows_as": "vein"
+ },
+ {
+  "id": "CR-033",
+  "shows_as": "vein"
+ },
+ {
+  "id": "CR-035",
+  "shows_as": "vein"
+ },
+ {
+  "id": "CR-048",
+  "shows_as": "vein"
+ },
+ {
+  "id": "FS-001",
+  "shows_as": "shape"
+ },
+ {
+  "id": "FS-002",
+  "shows_as": "shell"
+ },
+ {
+  "id": "FS-003",
+  "shows_as": "shell"
+ },
+ {
+  "id": "FS-004",
+  "shows_as": "leaf"
+ },
+ {
+  "id": "FS-005",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-006",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-007",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-008",
+  "shows_as": "shape"
+ },
+ {
+  "id": "FS-009",
+  "shows_as": "shape"
+ },
+ {
+  "id": "FS-010",
+  "shows_as": "track"
+ },
+ {
+  "id": "FS-011",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-012",
+  "shows_as": "shell"
+ },
+ {
+  "id": "FS-013",
+  "shows_as": "shell"
+ },
+ {
+  "id": "FS-014",
+  "shows_as": "shell"
+ },
+ {
+  "id": "FS-015",
+  "shows_as": "shape"
+ },
+ {
+  "id": "FS-016",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-017",
+  "shows_as": "shell"
+ },
+ {
+  "id": "FS-018",
+  "shows_as": "leaf"
+ },
+ {
+  "id": "FS-019",
+  "shows_as": "leaf"
+ },
+ {
+  "id": "FS-020",
+  "shows_as": "track"
+ },
+ {
+  "id": "FS-021",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-022",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-023",
+  "shows_as": "leaf"
+ },
+ {
+  "id": "FS-024",
+  "shows_as": "track"
+ },
+ {
+  "id": "FS-025",
+  "shows_as": "leaf"
+ },
+ {
+  "id": "FS-026",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-027",
+  "shows_as": "track"
+ },
+ {
+  "id": "FS-028",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-029",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-030",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-031",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-032",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-033",
+  "shows_as": "leaf"
+ },
+ {
+  "id": "FS-034",
+  "shows_as": "leaf"
+ },
+ {
+  "id": "FS-035",
+  "shows_as": "shape"
+ },
+ {
+  "id": "FS-036",
+  "shows_as": "shape"
+ },
+ {
+  "id": "FS-037",
+  "shows_as": "track"
+ },
+ {
+  "id": "FS-038",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-039",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-040",
+  "shows_as": "bone"
+ },
+ {
+  "id": "FS-041",
+  "shows_as": "bone"
+ }
+]

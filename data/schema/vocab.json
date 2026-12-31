@@ -67,6 +67,10 @@
     "source": "Design, Game UI (user, 23 Dec): the scale shared by statuses and needs, drawn by client/src/gameui.ts",
     "values": ["strong", "help", "info", "watch", "hinder", "harm", "crit"]
   },
+  "find_hints": {
+    "source": "What of a crystal or a fossil catches the eye (TRANSMISSION 613), read by core/src/look.rs",
+    "values": ["vein", "bone", "shell", "leaf", "track", "shape"]
+  },
   "look_kinds": {
     "source": "Design, OA1 to OA3",
     "values": [

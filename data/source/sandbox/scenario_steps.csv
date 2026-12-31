@@ -144,3 +144,11 @@ voices-08,voices,check,,,,,status_popups,1,,The wind is felt where nothing shelt
 voices-09,voices,check,,,,,thoughts,2,4,The way up or the summit sets off another
 voices-10,voices,hour,,,23,,,,,The night comes
 voices-11,voices,check,,,,,thoughts,3,6,The night sets off its own
+land_thoughts-01,land_thoughts,walk,76.2,82.9,,,,,,Through the forest and out of it
+land_thoughts-02,land_thoughts,check,,,,,thoughts,2,8,The forest and the open country set off thoughts
+crystals-01,crystals,check,,,,,places_found,1,1,Only the hot ground beside them shows by itself
+crystals-02,crystals,observe,,,,,,,,At night
+crystals-03,crystals,check,,,,,places_found,1,1,Nothing glints in the dark
+crystals-04,crystals,hour,,,12,,,,,Noon
+crystals-05,crystals,observe,,,,,,,,By day
+crystals-06,crystals,check,,,,,places_found,2,2,The crystals are found

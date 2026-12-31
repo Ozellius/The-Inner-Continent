@@ -71,6 +71,10 @@ const FACTS: [&str; 49] = [
     "on a summit",
 ];
 
+/// Before a fact of the ground: it has held underfoot, or been gone, for some metres of walking
+/// (`land_lasts`), so that a strip of trees is no forest.
+pub const LASTING: &str = "lasting:";
+
 /// Something that must be true, or must not.
 type Need = (String, bool);
 
@@ -95,10 +99,19 @@ fn holds(needs: &[Need], m: &Moment) -> bool {
     needs.iter().all(|(n, yes)| m.contains(n) == *yes)
 }
 
+/// Whether what has lasted is so at this very step too (a thought about firs is not said in the
+/// glade between them).
+fn still(needs: &[Need], m: &Moment) -> bool {
+    let lasting = needs
+        .iter()
+        .filter_map(|(n, yes)| Some((n.strip_prefix(LASTING)?, yes)));
+    lasting.into_iter().all(|(f, yes)| m.contains(f) == *yes)
+}
+
 impl Link {
     /// Whether it can be said now.
     pub fn fits(&self, now: &Moment) -> bool {
-        holds(&self.when, now) && holds(&self.needs, now)
+        holds(&self.when, now) && holds(&self.needs, now) && still(&self.when, now)
     }
     /// Whether it can be said now and what sets it off has just happened.
     pub fn fires(&self, before: &Moment, now: &Moment) -> bool {
@@ -110,6 +123,7 @@ impl Link {
         when.filter(|(n, _)| !n.starts_with("found:"))
             .chain(&self.needs)
             .all(|(n, yes)| now.contains(n) == *yes)
+            && still(&self.when, now)
     }
 }
 
@@ -139,6 +153,8 @@ pub struct Voices {
     rules: HashMap<String, f64>,
     lines: Vec<Line>,
     pub links: Vec<Link>,
+    /// The facts of the ground that are news only once they last (`LASTING`).
+    pub lasting: BTreeSet<String>,
     pub statuses: Vec<Status>,
 }
 
@@ -157,6 +173,7 @@ impl Voices {
                 sky.weather(d).is_ok() || drifts.iter().any(|r| text(r, "name") == d)
             }
             Some(("found", k)) => lib.kinds.contains_key(k),
+            Some(("lasting", f)) => lib.knows(f),
             Some(("wind", _)) => true,
             _ => lib.knows(f),
         };
@@ -228,10 +245,15 @@ impl Voices {
                 rules.insert(text(&v, "id").to_string(), x);
             }
         }
+        let lasting = (links.iter())
+            .flat_map(|l| l.when.iter().chain(&l.needs))
+            .filter_map(|(n, _)| Some(n.strip_prefix(LASTING)?.to_string()))
+            .collect();
         Ok(Voices {
             rules,
             lines,
             links,
+            lasting,
             statuses,
         })
     }

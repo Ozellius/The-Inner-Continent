@@ -193,5 +193,10 @@
   "id": "fast_gap",
   "value": 8,
   "meaning": "In the sandbox, where the time can go faster, these waits get as much shorter, but never under so many real seconds."
+ },
+ {
+  "id": "land_lasts",
+  "value": 100,
+  "meaning": "The land has changed once its ground or plants have been others for so many metres of walking (user, 31 Dec)."
  }
 ]

@@ -35,3 +35,4 @@ N19,Balloon crate,Near,A drop crate or its envelope comes into sight.,BD7,2,Some
 N20,Exploration computer,Near,An exploration computer or distributor wakes.,L4 mercantile,2,Sometimes
 S15,Detail map entered,Situation,"A detail map opens: cave, canyon, glacier, ridge, climbing way, geothermal field, lore place, camp.",HO1-HO2,2,Sometimes
 S16,Night event at camp,Situation,"An event of the camp night wakes the character or is heard: wind change, smoke, animal, raid, flood, rising water, tide, rockfall, branch, insects, gas, crevasse, drift, a cold night, or a quiet night at dawn.","CS7, CS8, CS13",2,Sometimes
+S17,Land changes,Situation,"The ground or the plants underfoot are others, and have been for about 100 m of walking.",Ground and plants of the map,1,Often

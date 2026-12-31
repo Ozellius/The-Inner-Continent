@@ -404,6 +404,9 @@ impl Game {
     fn told_of(&self, act: Act, q: &Place, read: u8) -> Result<Option<Statement>, String> {
         let mut f = (self.land).facts(&self.at, q.at, true, &|o| std::ptr::eq(o, q))?;
         f.slots.insert("DIR", side(self.feet(), q.at).into());
+        // (some show only in good light)
+        let light = self.land.light_now(&self.at, self.skill_of(OBSERVATION))?;
+        (self.land).blind(&mut f, &self.at, light.light, self.lamp)?;
         // (a kind without a line for things seen from afar says its own)
         let line = [
             (act, read),
@@ -457,8 +460,9 @@ impl Game {
         self.find_trails();
         let feet = self.feet();
         let near = |q: &Place| {
+            // (0: never by itself, not even from its foot)
             let from = self.land.library.kinds[&q.kind].seen_from;
-            from.is_some_and(|m| metres(feet, q.at) <= m)
+            from.is_some_and(|m| metres(feet, q.at) < m)
         };
         let (mut told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Seen, &near)?.into_iter().unzip();
         let (more, seen) = self.first_seen(Act::Seen)?;
@@ -839,6 +843,48 @@ mod tests {
     }
 
     /// Fog and thin plants hide less from an Observe; thick forest still hides all.
+    #[test]
+    fn a_crystal_glints_to_an_observe_by_day_only() {
+        on_the_test_map("glint", |land| {
+            let c = land.places.iter().find(|p| p.kind == "crystal").unwrap();
+            let kind = &land.library.kinds["crystal"];
+            let far = kind.observed_from.unwrap();
+            let spot = |from: f64, to: f64| {
+                let near = |k: &usize| (from..to).contains(&metres(land.middle(*k), c.at));
+                let dry = |k: &usize| land.cv.w[*k] == 0 && land.cliffs[*k] == 0;
+                let shows = |k: &usize| {
+                    let [x, y] = land.middle(*k);
+                    let st = State {
+                        x,
+                        y,
+                        ..land.start.clone()
+                    };
+                    land.shows(&st, c.at, kind.height, None)
+                };
+                let k = (0..land.cv.n * land.cv.n).filter(near).filter(dry);
+                land.middle(k.into_iter().find(shows).unwrap())
+            };
+            let found = |g: &Game| g.finds.iter().filter(|f| f.kind == "crystal").count();
+            let glints = |all: &[Statement]| all.iter().any(|s| s.id == "LK-0325");
+            // it never shows by itself, even from its foot
+            let mut g = at(&land, c.at, 196.0, 12.0);
+            assert_eq!(found(&g), 0);
+            // an Observe tells it, up to its limit, and not at night
+            let near = spot(120.0, far - 40.0);
+            g = at(&land, near, 196.0, 0.0);
+            g.lamp = false;
+            assert!(!glints(&done(&mut g, Act::Observe, None)) && found(&g) == 0);
+            g = at(&land, near, 196.0, 12.0);
+            assert_eq!(found(&g), 0);
+            let said = done(&mut g, Act::Observe, None);
+            assert!(glints(&said), "{said:?}");
+            assert!(said.iter().any(|s| s.text.contains(side(near, c.at))));
+            assert_eq!(found(&g), 1, "the crystals of one spot are one find");
+            g = at(&land, spot(far + 10.0, far + 200.0), 196.0, 12.0);
+            assert!(!glints(&done(&mut g, Act::Observe, None)));
+        });
+    }
+
     #[test]
     fn an_observe_sees_through_fog_and_thin_plants() {
         on_the_test_map("through", |land| {

@@ -323,3 +323,7 @@ LK-0321,A round hollow breaks the ground. Its bottom is out of sight.,Look,Featu
 LK-0322,The stream seems to end all at once.,Look,Feature,"Cave mouth, swallet",Far,,8,"accepted, batch 3"
 LK-0323,A river begins all at once at the foot of the rock.,Look,Feature,"Cave mouth, resurgence",Far,,12,"accepted, batch 3"
 LK-0324,The ground is stained pale and yellow there. Nothing grows on it.,Look,Feature,Geothermal place,Far,,12,"accepted, batch 3"
+LK-0325,There's something glinting in the rock to the {DIR}.,Observe,Area,Crystal found,Well,,9,"accepted, batch 4"
+LK-0326,The rock to the {DIR} has a vein that catches the light.,Observe,Area,"Crystal found, vein",Well,,12,"accepted, batch 4"
+LK-0327,"It looks like a bone fragment, half out of the ground to the {DIR}.",Observe,Area,"Fossil found, bone",Well,,14,"accepted, batch 4"
+LK-0328,There's a shell imprint in the rock to the {DIR}.,Observe,Area,"Fossil found, shell",Well,,10,"accepted, batch 4"

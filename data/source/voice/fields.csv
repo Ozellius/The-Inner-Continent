@@ -3,7 +3,7 @@ voice_rules.csv,"The numbers of the passing thoughts and the status pop-ups (des
 thought_links.csv,"Ties the passing thoughts (text/thoughts.csv) to what the game knows. A thought with no row here stays silent, and so does one for a situation or a trait, until characters have them. Proposed (Claude, 30 Dec, TRANSMISSION 592)."
 Trigger,The trigger of all its lines (text/triggers.csv): it gives the priority and the setting it speaks from.
 Lines,"The thoughts, one of which is drawn; a line may be in several rows."
-When,"What must just have become true, all together, separated by semicolons; an exclamation mark: must have stopped being true. The facts are worked out in core/src/voice.rs and core/src/look.rs, which refuse a name they do not know."
+When,"What must just have become true, all together, separated by semicolons; an exclamation mark: must have stopped being true. lasting: before a fact of the ground: it has held underfoot, or been gone, for land_lasts metres of walking (user, 31 Dec, TRANSMISSION 613). The facts are worked out in core/src/voice.rs and core/src/look.rs, which refuse a name they do not know."
 Needs,What must also be true at that moment.
 Note,For the reader; not exported.
 statuses.csv,"The statuses told by a pop-up beside the explorer (design, Game UI). The body and the rest come with M4."

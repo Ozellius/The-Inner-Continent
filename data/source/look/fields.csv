@@ -2,7 +2,7 @@ Field,Meaning
 look_rules.csv,"The numbers of Look, Observe and Analyse (design, OA1 to OA5 and OB2). Values marked decided are the design's; the others are Proposed (Claude, 29 Dec, TRANSMISSION 588)."
 look_places.csv,"Which places of the land index can be looked at. Proposed (Claude, TRANSMISSION 588)."
 Reach (m),"A click this near the place, or its line, is on it."
-Seen from (m),"Empty: big enough to show from afar. A number: it shows by itself only this near, in the line of sight (user, 29 Dec, TRANSMISSION 589; the distances accepted, 590). Found, it stays on the map."
+Seen from (m),"Empty: big enough to show from afar. A number: it shows by itself only this near, in the line of sight (user, 29 Dec, TRANSMISSION 589; the distances accepted, 590). Found, it stays on the map. 0: never by itself, only an Observe finds it (crystals and fossils; user, 31 Dec, TRANSMISSION 613)."
 Observed from (m),"An Observe finds it up to this far, in the line of sight (that there is a limit: user, 29 Dec, TRANSMISSION 590; the distances accepted, 591)."
 Height (m),"How high it stands above the ground: it is seen only where the line of sight reaches it, and a closed forest higher than it hides it from above (user, 29 Dec, TRANSMISSION 591; the heights Proposed)."
 First sight,"For a kind that shows from afar: told, its first sight is a discovery, said over the explorer; told with a boat, only once a canoe or a kayak is on the rig. The kinds with a Seen from are always told when found (user, 31 Dec, TRANSMISSION 612)."
@@ -12,3 +12,6 @@ Target,The lines of text/look.csv with this Target and Kind.
 Needs,"What must be true there, separated by semicolons; an exclamation mark: must not be true. The facts are worked out in core/src/look.rs, which refuses a name it does not know."
 Rank,The highest that fits speaks first.
 Sentences,Only so many of the line's sentences are said (the others are not true there); empty for all.
+look_finds.csv,"What of a crystal or a fossil catches the eye in an Observe: it picks the line that is said. A crystal without a row just glints. Proposed (Claude, 31 Dec, TRANSMISSION 613)."
+Shows as,"vein, bone, shell, leaf, track or shape. No line exists yet for leaf, track and shape: those fossils cannot be found until one does."
+Name,For the reader; not exported.

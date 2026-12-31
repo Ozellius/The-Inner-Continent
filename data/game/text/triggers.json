@@ -322,5 +322,14 @@
   "points_to": "CS7, CS8, CS13",
   "priority": 2,
   "speaks_from_setting": "Sometimes"
+ },
+ {
+  "id": "S17",
+  "trigger": "Land changes",
+  "kind": "Situation",
+  "fires_when": "The ground or the plants underfoot are others, and have been for about 100 m of walking.",
+  "points_to": "Ground and plants of the map",
+  "priority": 1,
+  "speaks_from_setting": "Often"
  }
 ]

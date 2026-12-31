@@ -1177,5 +1177,68 @@
   "least": 3,
   "most": 6,
   "text": "The night sets off its own"
+ },
+ {
+  "id": "land_thoughts-01",
+  "scenario": "land_thoughts",
+  "do": "walk",
+  "x": 76.2,
+  "y": 82.9,
+  "text": "Through the forest and out of it"
+ },
+ {
+  "id": "land_thoughts-02",
+  "scenario": "land_thoughts",
+  "do": "check",
+  "measure": "thoughts",
+  "least": 2,
+  "most": 8,
+  "text": "The forest and the open country set off thoughts"
+ },
+ {
+  "id": "crystals-01",
+  "scenario": "crystals",
+  "do": "check",
+  "measure": "places_found",
+  "least": 1,
+  "most": 1,
+  "text": "Only the hot ground beside them shows by itself"
+ },
+ {
+  "id": "crystals-02",
+  "scenario": "crystals",
+  "do": "observe",
+  "text": "At night"
+ },
+ {
+  "id": "crystals-03",
+  "scenario": "crystals",
+  "do": "check",
+  "measure": "places_found",
+  "least": 1,
+  "most": 1,
+  "text": "Nothing glints in the dark"
+ },
+ {
+  "id": "crystals-04",
+  "scenario": "crystals",
+  "do": "hour",
+  "value": 12,
+  "text": "Noon"
+ },
+ {
+  "id": "crystals-05",
+  "scenario": "crystals",
+  "do": "observe",
+  "text": "By day"
+ },
+ {
+  "id": "crystals-06",
+  "scenario": "crystals",
+  "do": "check",
+  "measure": "places_found",
+  "least": 2,
+  "most": 2,
+  "text": "The crystals are found"
  }
 ]

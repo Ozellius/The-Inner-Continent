@@ -830,5 +830,362 @@
   "trigger": "N09",
   "lines": "PT-0481",
   "when": "animal trail"
+ },
+ {
+  "id": "VL-128",
+  "trigger": "S17",
+  "lines": "PT-1015",
+  "when": "lasting:trees; lasting:tree:broadleaf",
+  "needs": "day; summer"
+ },
+ {
+  "id": "VL-129",
+  "trigger": "S17",
+  "lines": "PT-1015",
+  "when": "lasting:trees; lasting:tree:broadleaf",
+  "needs": "day; spring; flowering"
+ },
+ {
+  "id": "VL-130",
+  "trigger": "S17",
+  "lines": "PT-1016",
+  "when": "lasting:trees",
+  "needs": "sheltered"
+ },
+ {
+  "id": "VL-131",
+  "trigger": "S17",
+  "lines": "PT-1017; PT-1018",
+  "when": "lasting:trees",
+  "needs": "!sparse"
+ },
+ {
+  "id": "VL-132",
+  "trigger": "S17",
+  "lines": "PT-1019",
+  "when": "lasting:trees; lasting:tree:conifer",
+  "needs": "!snow"
+ },
+ {
+  "id": "VL-133",
+  "trigger": "S17",
+  "lines": "PT-1020",
+  "when": "lasting:trees; lasting:tree:conifer",
+  "needs": "summer; day; weather:clear; !snow"
+ },
+ {
+  "id": "VL-134",
+  "trigger": "S17",
+  "lines": "PT-1021",
+  "when": "lasting:trees; lasting:tree:broadleaf",
+  "needs": "leaves turning; !snow; !wet weather"
+ },
+ {
+  "id": "VL-135",
+  "trigger": "S17",
+  "lines": "PT-1022",
+  "when": "lasting:trees",
+  "needs": "sparse; !steep; !snow"
+ },
+ {
+  "id": "VL-136",
+  "trigger": "S17",
+  "lines": "PT-1023; PT-1024",
+  "when": "!lasting:trees",
+  "needs": "day; !trees"
+ },
+ {
+  "id": "VL-137",
+  "trigger": "S17",
+  "lines": "PT-1025",
+  "when": "!lasting:trees",
+  "needs": "night; !trees"
+ },
+ {
+  "id": "VL-138",
+  "trigger": "S17",
+  "lines": "PT-1026; PT-1027",
+  "when": "lasting:plants:rainforest"
+ },
+ {
+  "id": "VL-139",
+  "trigger": "S17",
+  "lines": "PT-1028",
+  "when": "lasting:plants:rainforest",
+  "needs": "heat"
+ },
+ {
+  "id": "VL-140",
+  "trigger": "S17",
+  "lines": "PT-1029",
+  "when": "lasting:stand:cloudforest"
+ },
+ {
+  "id": "VL-141",
+  "trigger": "S17",
+  "lines": "PT-1030",
+  "when": "lasting:stand:crawlingpine",
+  "needs": "plants:krummholz"
+ },
+ {
+  "id": "VL-142",
+  "trigger": "S17",
+  "lines": "PT-1031",
+  "when": "lasting:plants:krummholz"
+ },
+ {
+  "id": "VL-143",
+  "trigger": "S17",
+  "lines": "PT-1032; PT-1033",
+  "when": "lasting:shrub:thornscrub",
+  "needs": "plants:scrub"
+ },
+ {
+  "id": "VL-144",
+  "trigger": "S17",
+  "lines": "PT-1032; PT-1033",
+  "when": "lasting:shrub:hookthorn",
+  "needs": "plants:scrub"
+ },
+ {
+  "id": "VL-145",
+  "trigger": "S17",
+  "lines": "PT-1033",
+  "when": "lasting:shrub:gorse",
+  "needs": "plants:scrub"
+ },
+ {
+  "id": "VL-146",
+  "trigger": "S17",
+  "lines": "PT-1034",
+  "when": "lasting:plants:swampforest",
+  "needs": "!snow; !hard frost"
+ },
+ {
+  "id": "VL-147",
+  "trigger": "S17",
+  "lines": "PT-1035",
+  "when": "lasting:ground:mud"
+ },
+ {
+  "id": "VL-148",
+  "trigger": "S17",
+  "lines": "PT-1035; PT-1036",
+  "when": "lasting:plants:mangrove"
+ },
+ {
+  "id": "VL-149",
+  "trigger": "S17",
+  "lines": "PT-1037; PT-1038; PT-1039",
+  "when": "lasting:ground:bog",
+  "needs": "!snow; !hard frost"
+ },
+ {
+  "id": "VL-150",
+  "trigger": "S17",
+  "lines": "PT-1038; PT-1040",
+  "when": "lasting:ground:marsh",
+  "needs": "!snow; !hard frost"
+ },
+ {
+  "id": "VL-151",
+  "trigger": "S17",
+  "lines": "PT-1041",
+  "when": "lasting:plants:reeds",
+  "needs": "day; !snow"
+ },
+ {
+  "id": "VL-152",
+  "trigger": "S17",
+  "lines": "PT-1042",
+  "when": "lasting:plants:grass",
+  "needs": "!snow; !ground:bog; !ground:marsh"
+ },
+ {
+  "id": "VL-153",
+  "trigger": "S17",
+  "lines": "PT-1043",
+  "when": "lasting:plants:grass",
+  "needs": "flowering; !snow"
+ },
+ {
+  "id": "VL-154",
+  "trigger": "S17",
+  "lines": "PT-1044",
+  "when": "lasting:plants:heath",
+  "needs": "!snow"
+ },
+ {
+  "id": "VL-155",
+  "trigger": "S17",
+  "lines": "PT-1045",
+  "when": "lasting:plants:steppe",
+  "needs": "!snow; !wet weather"
+ },
+ {
+  "id": "VL-156",
+  "trigger": "S17",
+  "lines": "PT-1046",
+  "when": "lasting:plants:tundra"
+ },
+ {
+  "id": "VL-157",
+  "trigger": "S17",
+  "lines": "PT-1047",
+  "when": "lasting:plants:tundra",
+  "needs": "!snow"
+ },
+ {
+  "id": "VL-158",
+  "trigger": "S17",
+  "lines": "PT-1048",
+  "when": "lasting:ground:scree",
+  "needs": "steep; !snow; !trees"
+ },
+ {
+  "id": "VL-159",
+  "trigger": "S17",
+  "lines": "PT-1049; PT-1050",
+  "when": "lasting:ground:scree",
+  "needs": "!snow; !trees"
+ },
+ {
+  "id": "VL-160",
+  "trigger": "S17",
+  "lines": "PT-1051; PT-1052",
+  "when": "lasting:ground:boulders",
+  "needs": "!snow; !trees"
+ },
+ {
+  "id": "VL-161",
+  "trigger": "S17",
+  "lines": "PT-1053",
+  "when": "lasting:ground:moraine",
+  "needs": "!snow; !trees"
+ },
+ {
+  "id": "VL-162",
+  "trigger": "S17",
+  "lines": "PT-1054",
+  "when": "lasting:ground:rock",
+  "needs": "!wet weather; !snow; !trees"
+ },
+ {
+  "id": "VL-163",
+  "trigger": "S17",
+  "lines": "PT-1055",
+  "when": "lasting:ground:rock",
+  "needs": "wet weather; !snow; !trees"
+ },
+ {
+  "id": "VL-164",
+  "trigger": "S17",
+  "lines": "PT-1056",
+  "when": "lasting:ground:lapiaz",
+  "needs": "!snow"
+ },
+ {
+  "id": "VL-165",
+  "trigger": "S17",
+  "lines": "PT-1057; PT-1058",
+  "when": "lasting:ground:lava",
+  "needs": "!snow; !trees"
+ },
+ {
+  "id": "VL-166",
+  "trigger": "S17",
+  "lines": "PT-1059",
+  "when": "lasting:ground:ash",
+  "needs": "!wet weather; !snow; !trees"
+ },
+ {
+  "id": "VL-167",
+  "trigger": "S17",
+  "lines": "PT-1060",
+  "when": "lasting:ground:badlands",
+  "needs": "!trees"
+ },
+ {
+  "id": "VL-168",
+  "trigger": "S17",
+  "lines": "PT-1061",
+  "when": "lasting:ground:badlands",
+  "needs": "wet weather; !snow"
+ },
+ {
+  "id": "VL-169",
+  "trigger": "S17",
+  "lines": "PT-1062",
+  "when": "lasting:ground:sand",
+  "needs": "!snow"
+ },
+ {
+  "id": "VL-170",
+  "trigger": "S17",
+  "lines": "PT-1063",
+  "when": "lasting:dunes"
+ },
+ {
+  "id": "VL-171",
+  "trigger": "S17",
+  "lines": "PT-1064",
+  "when": "lasting:ground:rock; lasting:plants:none",
+  "needs": "warm; !steep; day; !weather:fog"
+ },
+ {
+  "id": "VL-172",
+  "trigger": "S17",
+  "lines": "PT-1065",
+  "when": "lasting:ground:salt",
+  "needs": "!snow; !wet weather"
+ },
+ {
+  "id": "VL-173",
+  "trigger": "S17",
+  "lines": "PT-1066",
+  "when": "lasting:ground:gravel",
+  "needs": "!snow; !trees"
+ },
+ {
+  "id": "VL-174",
+  "trigger": "S17",
+  "lines": "PT-1067",
+  "when": "lasting:ground:beach",
+  "needs": "near sea; !snow"
+ },
+ {
+  "id": "VL-175",
+  "trigger": "S17",
+  "lines": "PT-1068",
+  "when": "lasting:snow",
+  "needs": "freezing"
+ },
+ {
+  "id": "VL-176",
+  "trigger": "S17",
+  "lines": "PT-1069",
+  "when": "lasting:snow",
+  "needs": "!weather:snow"
+ },
+ {
+  "id": "VL-177",
+  "trigger": "S17",
+  "lines": "PT-1070",
+  "when": "!lasting:snow",
+  "needs": "!snow; !ground:ice; !ground:snow"
+ },
+ {
+  "id": "VL-178",
+  "trigger": "S17",
+  "lines": "PT-1071; PT-1072",
+  "when": "lasting:place:ridge",
+  "needs": "day; !weather:fog; !trees"
+ },
+ {
+  "id": "VL-179",
+  "trigger": "S17",
+  "lines": "PT-1020",
+  "when": "lasting:trees; lasting:tree:conifer",
+  "needs": "heat; day; weather:clear"
  }
 ]

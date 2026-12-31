@@ -3321,5 +3321,45 @@
   "clarity": "Far",
   "words": 12,
   "status": "accepted, batch 3"
+ },
+ {
+  "id": "LK-0325",
+  "text": "There's something glinting in the rock to the {DIR}.",
+  "kind": "Observe",
+  "target_type": "Area",
+  "target": "Crystal found",
+  "clarity": "Well",
+  "words": 9,
+  "status": "accepted, batch 4"
+ },
+ {
+  "id": "LK-0326",
+  "text": "The rock to the {DIR} has a vein that catches the light.",
+  "kind": "Observe",
+  "target_type": "Area",
+  "target": "Crystal found, vein",
+  "clarity": "Well",
+  "words": 12,
+  "status": "accepted, batch 4"
+ },
+ {
+  "id": "LK-0327",
+  "text": "It looks like a bone fragment, half out of the ground to the {DIR}.",
+  "kind": "Observe",
+  "target_type": "Area",
+  "target": "Fossil found, bone",
+  "clarity": "Well",
+  "words": 14,
+  "status": "accepted, batch 4"
+ },
+ {
+  "id": "LK-0328",
+  "text": "There's a shell imprint in the rock to the {DIR}.",
+  "kind": "Observe",
+  "target_type": "Area",
+  "target": "Fossil found, shell",
+  "clarity": "Well",
+  "words": 10,
+  "status": "accepted, batch 4"
  }
 ]

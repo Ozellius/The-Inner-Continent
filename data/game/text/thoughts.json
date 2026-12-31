@@ -9449,5 +9449,527 @@
   "register": "Plain",
   "words": 7,
   "status": "accepted, batch 5"
+ },
+ {
+  "id": "PT-1015",
+  "text": "The light goes green under the trees.",
+  "trigger": "S17",
+  "conditions": "Leafy forest, by day, spring or summer",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1016",
+  "text": "The trees take the wind off me.",
+  "trigger": "S17",
+  "conditions": "Any forest, sheltered",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1017",
+  "text": "Dead branches everywhere. So much for walking quietly.",
+  "trigger": "S17",
+  "conditions": "Dense forest",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1018",
+  "text": "I can't see far in here.",
+  "trigger": "S17",
+  "conditions": "Dense forest",
+  "register": "Plain",
+  "words": 6,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1019",
+  "text": "Needles underfoot. My steps hardly make a sound.",
+  "trigger": "S17",
+  "conditions": "Conifers, no snow",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1020",
+  "text": "It smells of warm resin.",
+  "trigger": "S17",
+  "conditions": "Conifers, hot day",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1021",
+  "text": "Dry leaves up to my ankles. I sound like a crowd.",
+  "trigger": "S17",
+  "conditions": "Leafy forest, autumn, dry weather",
+  "register": "Plain",
+  "words": 11,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1022",
+  "text": "The trees stand well apart here. Easy walking.",
+  "trigger": "S17",
+  "conditions": "Open woodland",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1023",
+  "text": "Out of the trees. I'd missed the sky.",
+  "trigger": "S17",
+  "conditions": "Leaving a forest, by day",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1024",
+  "text": "So much space, all of a sudden.",
+  "trigger": "S17",
+  "conditions": "Leaving a forest, by day",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1025",
+  "text": "No more trees. I feel small out here.",
+  "trigger": "S17",
+  "conditions": "Leaving a forest, at night",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1026",
+  "text": "Everything in here grows on top of something else.",
+  "trigger": "S17",
+  "conditions": "Rainforest",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1027",
+  "text": "I can't find the ground. It's all roots.",
+  "trigger": "S17",
+  "conditions": "Rainforest",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1028",
+  "text": "My shirt's stuck to me already.",
+  "trigger": "S17",
+  "conditions": "Rainforest, hot",
+  "register": "Plain",
+  "words": 6,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1029",
+  "text": "Moss on every branch. Even the air is wet.",
+  "trigger": "S17",
+  "conditions": "Cloud forest",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1030",
+  "text": "These little pines fight back.",
+  "trigger": "S17",
+  "conditions": "Treeline thicket",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1031",
+  "text": "I'm not walking through these trees. I'm swimming.",
+  "trigger": "S17",
+  "conditions": "Treeline thicket",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1032",
+  "text": "This scrub has hooks, and it uses them.",
+  "trigger": "S17",
+  "conditions": "Thorny scrub",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1033",
+  "text": "My trousers won't like this.",
+  "trigger": "S17",
+  "conditions": "Thorny scrub",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1034",
+  "text": "Trees standing in black water. How lovely.",
+  "trigger": "S17",
+  "conditions": "Swamp forest",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1035",
+  "text": "The mud wants to keep my boots.",
+  "trigger": "S17",
+  "conditions": "Mangrove or tidal mud",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1036",
+  "text": "Roots, mud, and more roots.",
+  "trigger": "S17",
+  "conditions": "Mangrove",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1037",
+  "text": "The ground moves when I step on it.",
+  "trigger": "S17",
+  "conditions": "Bog, no frost",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1038",
+  "text": "Soft ground. I don't trust it.",
+  "trigger": "S17",
+  "conditions": "Bog or marsh, no frost",
+  "register": "Plain",
+  "words": 6,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1039",
+  "text": "One wrong tuft and I'm in to the knee.",
+  "trigger": "S17",
+  "conditions": "Bog, no frost",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1040",
+  "text": "It smells of mud and old water.",
+  "trigger": "S17",
+  "conditions": "Marsh, no frost",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1041",
+  "text": "Reeds over my head. I'm steering by the sky.",
+  "trigger": "S17",
+  "conditions": "Reeds, by day",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1042",
+  "text": "Short grass at last. My feet say thank you.",
+  "trigger": "S17",
+  "conditions": "Meadow, no snow",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1043",
+  "text": "Flowers everywhere. I'm walking around the big ones.",
+  "trigger": "S17",
+  "conditions": "Meadow in flower",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1044",
+  "text": "Heather up to my shins. It scratches at every step.",
+  "trigger": "S17",
+  "conditions": "Heath",
+  "register": "Plain",
+  "words": 10,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1045",
+  "text": "The dry grass hisses against my legs.",
+  "trigger": "S17",
+  "conditions": "Steppe, dry weather",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1046",
+  "text": "The tallest thing growing here is me.",
+  "trigger": "S17",
+  "conditions": "Tundra",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1047",
+  "text": "All tussocks and holes. My ankles hate this.",
+  "trigger": "S17",
+  "conditions": "Tundra, no snow",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1048",
+  "text": "The slope's moving under me.",
+  "trigger": "S17",
+  "conditions": "Steep scree",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1049",
+  "text": "Every step sets something rolling.",
+  "trigger": "S17",
+  "conditions": "Scree",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1050",
+  "text": "Loose stones all the way across. This will be slow.",
+  "trigger": "S17",
+  "conditions": "Scree",
+  "register": "Plain",
+  "words": 10,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1051",
+  "text": "One of these boulders will wobble. One always does.",
+  "trigger": "S17",
+  "conditions": "Boulders",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1052",
+  "text": "Big blocks. I need my hands for this.",
+  "trigger": "S17",
+  "conditions": "Boulders",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1053",
+  "text": "A glacier left this mess.",
+  "trigger": "S17",
+  "conditions": "Moraine",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1054",
+  "text": "Bare rock. My boots finally grip something.",
+  "trigger": "S17",
+  "conditions": "Rock slabs, dry weather, no snow",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1055",
+  "text": "Wet rock. I'm walking like someone twice my age.",
+  "trigger": "S17",
+  "conditions": "Rock slabs, wet weather",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1056",
+  "text": "This rock is full of cracks. I can't see the bottom.",
+  "trigger": "S17",
+  "conditions": "Karst pavement, no snow",
+  "register": "Plain",
+  "words": 11,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1057",
+  "text": "This lava eats boots.",
+  "trigger": "S17",
+  "conditions": "Rough lava",
+  "register": "Plain",
+  "words": 4,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1058",
+  "text": "Black rock, still sharp. It could've cooled yesterday.",
+  "trigger": "S17",
+  "conditions": "Rough lava",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1059",
+  "text": "Ash over my laces. It gets in everywhere.",
+  "trigger": "S17",
+  "conditions": "Volcanic ash, dry weather",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1060",
+  "text": "Gullies on both sides. Every way looks like the wrong one.",
+  "trigger": "S17",
+  "conditions": "Badlands",
+  "register": "Plain",
+  "words": 11,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1061",
+  "text": "Wet clay. I'm carrying half of it on my boots.",
+  "trigger": "S17",
+  "conditions": "Badlands, wet weather",
+  "register": "Plain",
+  "words": 10,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1062",
+  "text": "Sand in my socks already.",
+  "trigger": "S17",
+  "conditions": "Loose sand",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1063",
+  "text": "One dune up, one dune down.",
+  "trigger": "S17",
+  "conditions": "Dunes",
+  "register": "Plain",
+  "words": 6,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1064",
+  "text": "Flat stones as far as I can see.",
+  "trigger": "S17",
+  "conditions": "Desert pavement, by day",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1065",
+  "text": "White ground, and it crunches.",
+  "trigger": "S17",
+  "conditions": "Salt flat",
+  "register": "Plain",
+  "words": 5,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1066",
+  "text": "Round stones. They roll under my heels.",
+  "trigger": "S17",
+  "conditions": "River gravel, no snow",
+  "register": "Plain",
+  "words": 7,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1067",
+  "text": "Firm sand by the water. I could walk here all day.",
+  "trigger": "S17",
+  "conditions": "Beach",
+  "register": "Plain",
+  "words": 11,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1068",
+  "text": "The snow creaks at every step.",
+  "trigger": "S17",
+  "conditions": "Walking onto snow, freezing",
+  "register": "Plain",
+  "words": 6,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1069",
+  "text": "Snow from here on. My legs already know it.",
+  "trigger": "S17",
+  "conditions": "Walking onto snow",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1070",
+  "text": "Bare ground again. I'd forgotten the sound of it.",
+  "trigger": "S17",
+  "conditions": "Leaving the snow",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1071",
+  "text": "Air on both sides. I like it up here.",
+  "trigger": "S17",
+  "conditions": "A ridge, by day",
+  "register": "Plain",
+  "words": 9,
+  "status": "accepted, batch 6"
+ },
+ {
+  "id": "PT-1072",
+  "text": "It's a long way down on both sides.",
+  "trigger": "S17",
+  "conditions": "A ridge, by day",
+  "register": "Plain",
+  "words": 8,
+  "status": "accepted, batch 6"
  }
 ]

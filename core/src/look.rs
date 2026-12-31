@@ -42,7 +42,7 @@ const REEF: u8 = 3;
 /// A lake is walked round for its shore over so many cells at most.
 const SHORE: usize = 4000;
 /// The facts that are true or not; those of a kind are written `kind:value`.
-const FACTS: [&str; 35] = [
+const FACTS: [&str; 36] = [
     "own trail",
     "own cairn",
     "boiling",
@@ -73,15 +73,16 @@ const FACTS: [&str; 35] = [
     "dunes",
     "flowering",
     "fog",
+    "day",
     "dark",
     "lamp",
     "deep cave",
     "on a summit",
     "lake in sight",
 ];
-const KINDS: [&str; 14] = [
+const KINDS: [&str; 16] = [
     "path", "site", "mark", "cave", "place", "water", "bank", "coast", "rock", "ground", "stand",
-    "plants", "shrub", "tree",
+    "plants", "shrub", "tree", "crystal", "fossil",
 ];
 /// The kinds of facts that are of a place, not of the ground.
 const OF_PLACES: [&str; 4] = ["site", "mark", "cave", "place"];
@@ -206,6 +207,8 @@ pub struct Library {
     pub kinds: HashMap<String, Kind>,
     /// The kind of each remains, by its row.
     sites: Vec<String>,
+    /// What of each crystal and fossil catches the eye, by its ID.
+    hints: HashMap<String, String>,
     /// IDs and names of the grounds, the plants, the stands and the shrubs, by their codes.
     names: [Vec<(String, String)>; 4],
 }
@@ -320,11 +323,15 @@ impl Library {
         let sites = (table(root, "text/remains.json")?.iter())
             .map(|v| text(v, "kind").into())
             .collect();
+        let hints = (table(root, "look/look_finds.json")?.iter())
+            .map(|v| (text(v, "id").into(), text(v, "shows_as").into()))
+            .collect();
         Ok(Library {
             rules,
             links,
             kinds,
             sites,
+            hints,
             names,
         })
     }
@@ -571,6 +578,12 @@ impl Land {
                 f.on("boiling", warm >= lib.rule("boiling"));
                 f.slots.insert("degrees", warm.round().to_string());
             }
+            "crystal" | "fossil" => {
+                let id = q.why.split(' ').next().unwrap_or("");
+                if let Some(h) = lib.hints.get(id) {
+                    f.of(&q.kind, h);
+                }
+            }
             _ => {}
         }
     }
@@ -767,10 +780,12 @@ impl Land {
         self.library.plain(&self.cv, k, snow)
     }
 
-    /// Whether it is too dark, or foggy, to see far.
+    /// Whether it is day, or too dark, or foggy, to see far.
     pub fn blind(&self, f: &mut Facts, st: &State, light: f64, lamp: bool) -> Result<(), String> {
         let w = self.sky.weather(&st.weather)?;
         f.on("fog", w.id == "fog");
+        let sun = self.sky.sun(self.climate.lat, st.day, st.hour);
+        f.on("day", sun.height >= 0.0);
         f.on("dark", self.sky.sight(light).id == "dark");
         f.on("lamp", lamp);
         Ok(())
@@ -807,6 +822,28 @@ mod tests {
         assert_eq!(say(&["ground:boulders"], 3, 20.0), "LK-0106");
         // a river that no line can describe better keeps its own, never the ground's
         assert_eq!(say(&["water:river"], 3, 0.0), "LK-0006");
+    }
+
+    #[test]
+    fn what_catches_the_eye_picks_the_line() {
+        let lib = library();
+        let say = |f: &[&str]| {
+            let mut f = facts(f);
+            f.slots.insert("DIR", "north".into());
+            let t = lib.told("Observe", &f, 3, true, &|_| 0.0);
+            t.first().map(|t| t.id.clone()).unwrap_or_default()
+        };
+        assert_eq!(say(&["place:crystal", "day"]), "LK-0325");
+        assert_eq!(say(&["place:crystal", "crystal:vein", "day"]), "LK-0326");
+        assert_eq!(say(&["place:crystal"]), "", "only by day");
+        assert_eq!(say(&["place:fossil", "fossil:bone", "day"]), "LK-0327");
+        assert_eq!(say(&["place:fossil", "fossil:shell", "day"]), "LK-0328");
+        // (no line for it yet)
+        assert_eq!(say(&["place:fossil", "fossil:leaf", "day"]), "");
+        assert_eq!(
+            (lib.hints["FS-005"].as_str(), lib.hints["CR-003"].as_str()),
+            ("bone", "vein")
+        );
     }
 
     #[test]
