@@ -4,7 +4,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 
 /** The maps of an update by name: a byte a cell. */
-export type Maps = Record<string, Uint8Array>;
+type Maps = Record<string, Uint8Array>;
 interface Line {
   re?: number;
   ok?: unknown;

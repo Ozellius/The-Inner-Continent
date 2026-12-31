@@ -93,7 +93,7 @@ M3 makes the map walkable: you can cross the sandbox for a day, see it unfold an
 - **Voices:** the passing-thought engine with its triggers, and the log.
 - **Tutorial:** session 1. Session 3 moves to M4, with foraging (user, 29 Dec, TRANSMISSION 583).
 - **Weather drawn:** rain, fog and snowfall on the map, still set by hand until M5 (user, TRANSMISSION 583).
-- **Order (user, TRANSMISSION 583):** the explorer in the core; land without edges and the discovered map; Look, Observe, Analyse and the menus; voices and the Log; cairns, notes, names and trails; the tutorial and the day walked.
+- **Order (user, TRANSMISSION 583):** the explorer in the core; land without edges and the discovered map; Look, Observe, Analyse and the menus; voices and the Log; cairns, notes, names and trails; the tutorial and the day walked. The tutorial begins once everything before it is fixed, and is built with the user, one step of one session at a time (user, 31 Dec, TRANSMISSION 619).
 
 **Gate:** a game day walked in the sandbox, with every text shown carrying its ID.
 

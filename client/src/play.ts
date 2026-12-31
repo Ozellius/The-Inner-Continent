@@ -11,7 +11,7 @@ const FRAME = 20;
 /** Changes waiting to be shown at most (the window is hidden: no use drawing them). */
 const MOST = 60;
 
-export interface PlayHost {
+interface PlayHost {
   /** Game hours that pass in a real second of walking. */
   rate(): number;
   hear(u: Update, maps: Partial<Knowledge & WorldMaps>): void;

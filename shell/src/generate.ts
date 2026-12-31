@@ -1,13 +1,14 @@
 // The sandbox's Map generation tab, shell side: live previews of world settings, a queue of
 // worlds to make (one at a time, `worldgen make`, core/src/make.rs), their progress sent to the
 // page as it comes, cancelling, deleting a made world, and the disk space left.
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { type ChildProcess, type ChildProcessByStdio, execFile, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
+import { type Readable } from "node:stream";
 import { type BrowserWindow, ipcMain } from "electron";
 
-export interface GenDeps {
+interface GenDeps {
   root: string;
   sandbox: string;
   exe: () => string;
@@ -95,6 +96,9 @@ function remember(d: GenDeps, km: number, s: number) {
   fs.writeFileSync(f, JSON.stringify(h.slice(-20)));
 }
 
+/** Windows holds the files of a program for a moment after it was stopped. */
+const PATIENT = { maxRetries: 10, retryDelay: 100 };
+
 /** Removes what a world left behind (a cancelled or failed one, or one deleted). */
 function removeWorld(d: GenDeps, code: string) {
   for (const p of [
@@ -103,12 +107,12 @@ function removeWorld(d: GenDeps, code: string) {
     path.join(d.root, "target", "bakes", `${code}.part`),
     path.join(d.root, "target", "index", `${code}.json`),
   ]) {
-    fs.rmSync(p, { recursive: true, force: true });
+    fs.rmSync(p, { recursive: true, force: true, ...PATIENT });
   }
   // the terrain cache of the code (worldgen::cache, target/worlds)
   const wc = path.join(d.root, "target", "worlds");
   if (fs.existsSync(wc)) {
-    for (const f of fs.readdirSync(wc)) if (f.startsWith(`${code}.`)) fs.rmSync(path.join(wc, f), { force: true });
+    for (const f of fs.readdirSync(wc)) if (f.startsWith(`${code}.`)) fs.rmSync(path.join(wc, f), { force: true, ...PATIENT });
   }
 }
 
@@ -136,14 +140,47 @@ function pump(d: GenDeps) {
   job.started = Date.now();
   job.progress = 0;
   send(d);
-  const p = spawn(d.exe(), ["make", job.code, `--label=${job.label}`], {
-    cwd: d.root,
-    env: { ...process.env, WORLD_TIME: "1", DETAIL_TIME: "1" },
-  });
+  let errText = "";
+  // the end of the job, whichever way it comes: the next one starts
+  const finish = (failed?: string) => {
+    if (running !== job) return;
+    child = undefined;
+    running = undefined;
+    if (failed === undefined && job.state !== "cancelled") {
+      job.state = "done";
+      job.progress = 1;
+      job.seconds = ((Date.now() - (job.started ?? Date.now())) / 1000) | 0;
+      const km = Number(/_S([\d.]+)/.exec(job.code)?.[1] ?? 100);
+      remember(d, km, job.seconds);
+    } else {
+      if (job.state !== "cancelled") {
+        job.state = "failed";
+        job.error = errText.trim() || failed;
+      }
+      try {
+        removeWorld(d, job.code);
+      } catch (e) {
+        console.warn(`${job.code}: ${String(e)}`);
+      }
+    }
+    send(d);
+    pump(d);
+  };
+  let p: ChildProcessByStdio<null, Readable, Readable>;
+  try {
+    p = spawn(d.exe(), ["make", job.code, `--label=${job.label}`], {
+      cwd: d.root,
+      env: { ...process.env, WORLD_TIME: "1", DETAIL_TIME: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (e) {
+    finish(String(e));
+    return;
+  }
+  p.on("error", (e) => finish(e.message));
   child = p;
   behind(p);
   let subs = 0;
-  let errText = "";
   // the bar: the step's share, moved by its finished sub-steps and, between them, by the time
   // an average world takes (never past the step's end)
   const advance = () => {
@@ -201,25 +238,7 @@ function pump(d: GenDeps) {
       } else if (line.trim()) errText = (errText + "\n" + line).slice(-600);
     }
   });
-  p.on("close", (codeNum) => {
-    child = undefined;
-    running = undefined;
-    if (job.state === "cancelled") {
-      removeWorld(d, job.code);
-    } else if (codeNum === 0) {
-      job.state = "done";
-      job.progress = 1;
-      job.seconds = ((Date.now() - (job.started ?? Date.now())) / 1000) | 0;
-      const km = Number(/_S([\d.]+)/.exec(job.code)?.[1] ?? 100);
-      remember(d, km, job.seconds);
-    } else {
-      job.state = "failed";
-      job.error = errText.trim() || `worldgen stopped (exit ${String(codeNum)})`;
-      removeWorld(d, job.code);
-    }
-    send(d);
-    pump(d);
-  });
+  p.on("close", (codeNum) => finish(codeNum === 0 ? undefined : `worldgen stopped (exit ${String(codeNum)})`));
   // the time estimate moves the bar between sub-steps too
   const tick = setInterval(() => {
     if (job.state !== "running") {
@@ -265,7 +284,7 @@ export function registerGenerate(d: GenDeps): void {
     if (!c.ok || !c.code) return { error: c.error };
     const dir = path.join(d.sandbox, "_preview");
     fs.mkdirSync(dir, { recursive: true });
-    const f = path.join(dir, `p${previewN++ % 8}.png`);
+    const f = path.join(dir, `p${process.pid}_${previewN++ % 8}.png`);
     return new Promise((resolve) => {
       execFile(d.exe(), ["preview", c.code as string, f], { cwd: d.root }, (err, out, stderr) => {
         if (err) {
@@ -350,6 +369,11 @@ export function stopAll(d: GenDeps): void {
   for (const j of jobs) if (j.state === "waiting" || j.state === "running") j.state = "cancelled";
   if (running) {
     child?.kill();
-    removeWorld(d, running.code);
+    try {
+      removeWorld(d, running.code);
+    } catch (e) {
+      // (the window closes all the same; making this world again clears what is left)
+      console.warn(`${running.code}: ${String(e)}`);
+    }
   }
 }

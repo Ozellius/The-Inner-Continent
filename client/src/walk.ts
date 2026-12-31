@@ -9,7 +9,7 @@ import { tape } from "./look";
 import { el } from "./places";
 import { drawSign } from "./signs";
 
-export interface WalkHost {
+interface WalkHost {
   state(): TestState | null;
   /** Tells the core what the player wants. */
   do(intent: Intent): Promise<unknown>;

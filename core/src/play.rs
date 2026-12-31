@@ -501,4 +501,155 @@ mod tests {
             assert!(server.game.state().y0 == 80.0 && server.next.is_none());
         });
     }
+
+    /// A number from 0 to `n`, not included, of a fixed row of them.
+    fn draw(row: &mut u64, n: usize) -> usize {
+        *row ^= *row << 13;
+        *row ^= *row >> 7;
+        *row ^= *row << 17;
+        (*row % n.max(1) as u64) as usize
+    }
+
+    /// Damages one value somewhere in `v`, as a broken disk, another version or a player with a
+    /// text editor could; where, for the report.
+    fn damage(v: &mut Value, row: &mut u64) -> String {
+        const NUMBERS: [f64; 12] = [
+            -1.0, 0.0, 0.5, 1.0, 9.0, 77.5, 366.0, -1e-9, 1e9, -1e9, 1e300, -1e300,
+        ];
+        const TEXTS: [&str; 6] = [
+            "",
+            "x",
+            "cave 1 1",
+            "G8",
+            "\u{1f343}\u{e9}\n",
+            "0.1 0.2 0.3",
+        ];
+        let deeper = draw(row, 8) > 0;
+        match v {
+            Value::Object(o) if deeper && !o.is_empty() => {
+                let k = o.keys().nth(draw(row, o.len())).unwrap().clone();
+                format!(".{k}{}", damage(&mut o[&k], row))
+            }
+            Value::Array(a) if deeper && !a.is_empty() => {
+                let i = draw(row, a.len());
+                format!("[{i}]{}", damage(&mut a[i], row))
+            }
+            Value::Array(a) if !a.is_empty() && draw(row, 3) > 0 => {
+                let i = draw(row, a.len());
+                match draw(row, 3) {
+                    0 => a.truncate(i),
+                    1 => drop(a.remove(i)),
+                    _ => a.push(a[i].clone()),
+                }
+                format!(" now {} long", a.len())
+            }
+            _ => {
+                *v = match (draw(row, 10), &*v) {
+                    (0, _) => Value::Null,
+                    (1, _) => json!([]),
+                    (2, _) => json!({}),
+                    (3, _) => json!(TEXTS[draw(row, TEXTS.len())]),
+                    (_, Value::String(_)) => json!(TEXTS[draw(row, TEXTS.len())]),
+                    (_, Value::Bool(b)) => json!(!b),
+                    (4, _) => json!(draw(row, 1 << 20)),
+                    _ => json!(NUMBERS[draw(row, NUMBERS.len())]),
+                };
+                format!(" = {v}")
+            }
+        }
+    }
+
+    /// Damaged saved games and orders that make no sense are refused or lived with: the game goes
+    /// on, tells what changed and can be kept again (own rule of the review, 31 Dec).
+    #[test]
+    fn nothing_it_is_sent_stops_the_game() {
+        let times: usize = std::env::var("FUZZ").map_or(150, |n| n.parse().unwrap());
+        crate::land::tests::on_the_test_map("fuzz", |land| {
+            let (send, _lines) = channel();
+            let mut server = Server::new(Path::new("."), land, send);
+            let (x, y) = (server.start.x, server.start.y);
+            let at = |dx: f64, dy: f64| [x + dx, y + dy];
+            let note = json!({"kind": "note", "text": "water", "at": at(0.1, 0.1)});
+            let orders = [
+                json!({"do": "equip", "skill": 40, "rig": true, "lamp": true}),
+                json!({"do": "learn", "skill": "Observation", "level": 60}),
+                json!({"do": "boat", "on": true}),
+                json!({"do": "voices", "often": "often"}),
+                json!({"do": "write", "mark": note}),
+                json!({"do": "area", "line": [at(0.0, 0.0), at(0.2, 0.0), at(0.2, 0.2)]}),
+                json!({"do": "build", "cairn": "stone"}),
+                json!({"do": "progress", "place": "cave 79.510 85.310", "to": "used"}),
+                json!({"do": "aim", "x": x + 0.1, "y": y}),
+                json!({"do": "look", "x": x + 0.1, "y": y}),
+                json!({"do": "observe", "x": x + 0.3, "y": y}),
+                json!({"do": "analyse"}),
+                json!({"do": "add", "x": x + 0.2, "y": y + 0.1}),
+                json!({"do": "add", "x": x + 0.4, "y": y + 0.1}),
+                json!({"do": "speed", "speed": 100}),
+                json!({"do": "go"}),
+                json!({"do": "back"}),
+                json!({"do": "set", "day": 340, "hour": 2, "weather": "clear"}),
+                json!({"do": "again", "times": 2}),
+                json!({"do": "rewrite", "mark_id": 0, "mark": note}),
+                json!({"do": "rub", "ids": [0]}),
+                json!({"do": "unwrite"}),
+                json!({"do": "pause", "how": "slowed"}),
+                json!({"do": "choose", "straight": true, "own_map": false}),
+                json!({"do": "repair"}),
+                json!({"do": "start"}),
+                json!({"do": "world"}),
+                json!({"do": "forget"}),
+            ];
+            let goes_on = |server: &mut Server, order: &Value| -> bool {
+                let done = server.act(order).is_ok();
+                for _ in 0..4 {
+                    server.run(LONGEST, true);
+                }
+                server.tell(&mut std::io::sink()).unwrap();
+                done
+            };
+            for o in &orders[..16] {
+                goes_on(&mut server, o);
+            }
+            let kept = server.act(&json!({"do": "keep"})).unwrap();
+            let mut row = 0x1F2E_3D4C_5B6A_7988_u64;
+            let (mut taken, mut bad) = (0, Vec::new());
+            for i in 0..times {
+                let mut o = if i % 2 == 0 {
+                    json!({"do": "load", "kept": kept})
+                } else {
+                    orders[draw(&mut row, orders.len())].clone()
+                };
+                let what = o["do"].clone();
+                let on = if i % 2 == 0 { &mut o["kept"] } else { &mut o };
+                let mut wound: Vec<_> = (0..1 + draw(&mut row, 3))
+                    .map(|_| damage(on, &mut row))
+                    .collect();
+                wound.insert(0, what.to_string());
+                let begun = Instant::now();
+                let one = std::panic::AssertUnwindSafe(|| goes_on(&mut server, &o));
+                match std::panic::catch_unwind(one) {
+                    Ok(done) => taken += usize::from(done),
+                    Err(_) => {
+                        bad.push(format!("stopped by {}", wound.join(", ")));
+                        goes_on(&mut server, &json!({"do": "load", "kept": kept}));
+                    }
+                }
+                if begun.elapsed().as_secs() >= 5 {
+                    bad.push(format!("{:?} for {}", begun.elapsed(), wound.join(", ")));
+                }
+            }
+            assert!(
+                bad.is_empty(),
+                "{} of {times}:\n{}",
+                bad.len(),
+                bad.join("\n")
+            );
+            assert!(taken > times / 10, "only {taken} of {times} were taken");
+            // and the game kept before all that still opens as it was
+            server.act(&json!({"do": "load", "kept": kept})).unwrap();
+            let again = server.act(&json!({"do": "keep"})).unwrap();
+            assert_eq!(again["state"], kept["state"]);
+        });
+    }
 }

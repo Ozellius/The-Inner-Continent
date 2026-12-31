@@ -15,6 +15,7 @@
 //!   for a while downstream.
 
 use super::land::Land;
+use super::unit;
 use crate::worldgen::tile::{CELL_KM, LAKE, OXBOW, POND, SEA};
 use crate::worldgen::volcano::{Kind, Vent};
 use std::collections::BinaryHeap;
@@ -67,10 +68,6 @@ pub struct Input<'a> {
     pub bed: &'a [bool],
     pub cmask: &'a [bool],
     pub sd: f64,
-}
-
-fn unit(sd: f64, tag: &str, x: f64, y: f64) -> f64 {
-    (super::seed(sd, tag, x, y) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 fn lerp(a: [f64; 2], u: f64) -> f64 {

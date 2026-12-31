@@ -11,7 +11,9 @@ image-webp = "0.2"
 libm = "0.2.16"
 libwebp-sys = "0.14"
 png = "0.17"
-postcard = { version = "1", features = ["use-std"] }
+# (without its default "heapless": a package with known faults, for chips without an allocator)
+postcard = { version = "1", default-features = false, features = ["use-std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # (exact: a saved game reads back to the last digit)
-serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+# (1.0.157: a crafted file can no longer overflow the stack, RUSTSEC-2026-0650)
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }

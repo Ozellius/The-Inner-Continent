@@ -17,14 +17,6 @@ pub struct Glacier {
     pub length_km: f64,
 }
 
-fn find(p: &mut [u32], mut a: u32) -> u32 {
-    while p[a as usize] != a {
-        p[a as usize] = p[p[a as usize] as usize];
-        a = p[a as usize];
-    }
-    a
-}
-
 pub fn find_all(l: &Land, r: &super::rules::Glacier) -> Vec<Glacier> {
     split(l.side, &l.e, |k| l.ground[k] == 3, r)
 }
@@ -100,7 +92,10 @@ pub fn split(
                         * CELL_KM
                         * 1000.0;
                     if j != i && d <= r.snout_join_m {
-                        let (a, b) = (find(&mut parent, i as u32), find(&mut parent, j as u32));
+                        let (a, b) = (
+                            super::root(&mut parent, i as u32),
+                            super::root(&mut parent, j as u32),
+                        );
                         if a != b {
                             parent[a.max(b) as usize] = a.min(b);
                         }
@@ -117,7 +112,7 @@ pub fn split(
         .collect();
     for k in 0..n * n {
         if snout[k] != u32::MAX {
-            let g = find(&mut parent, idx[&(snout[k] as usize)]);
+            let g = super::root(&mut parent, idx[&(snout[k] as usize)]);
             group.entry(g).or_default().push(k);
         }
     }
@@ -137,7 +132,7 @@ pub fn split(
     order.sort_by_key(|&g| (groups[g].len(), g));
     let small = (r.merge_below_ha / ha) as usize;
     for g in order {
-        let root = find(&mut gp, g as u32) as usize;
+        let root = super::root(&mut gp, g as u32) as usize;
         if size[root] >= small {
             continue;
         }
@@ -154,7 +149,7 @@ pub fn split(
             .flatten()
             {
                 if lab[q] != u32::MAX {
-                    let o = find(&mut gp, lab[q]);
+                    let o = super::root(&mut gp, lab[q]);
                     if o as usize != root {
                         *edge.entry(o).or_default() += 1;
                     }
@@ -168,7 +163,7 @@ pub fn split(
     }
     let mut merged: std::collections::BTreeMap<u32, Vec<usize>> = Default::default();
     for (g, cells) in groups.iter_mut().enumerate() {
-        let o = find(&mut gp, g as u32);
+        let o = super::root(&mut gp, g as u32);
         merged.entry(o).or_default().extend(std::mem::take(cells));
     }
     merged

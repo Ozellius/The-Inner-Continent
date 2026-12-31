@@ -4,7 +4,7 @@
 import type { TestDay } from "./api";
 import { pointOf, rowAt } from "./live";
 
-export interface Compass {
+interface Compass {
   readonly dial: SVGSVGElement;
   show(d: TestDay, hour: number): void;
 }

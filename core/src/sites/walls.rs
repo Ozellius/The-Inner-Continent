@@ -13,6 +13,7 @@
 
 use super::land::Land;
 use super::par::par_map;
+use super::root;
 use crate::worldgen::tile::{CELL_KM, DRY};
 
 #[derive(Clone)]
@@ -46,14 +47,6 @@ pub struct Walls {
     pub good_km: f64,
     pub budget: usize,
     pub cap: f64,
-}
-
-fn root(p: &mut [u32], mut a: u32) -> u32 {
-    while p[a as usize] != a {
-        p[a as usize] = p[p[a as usize] as usize];
-        a = p[a as usize];
-    }
-    a
 }
 
 /// How far one walks from cell `a` to cell `b` over walkable ground, m; none when it is more than

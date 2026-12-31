@@ -5,7 +5,7 @@
 
 import unittest
 
-from export import lint_text, rate_checks, snake, split_values, words
+from export import lint_text, rate_checks, snake, split_values, width_fault, words
 
 PLACEHOLDERS = {"place", "species", "day"}
 
@@ -15,6 +15,14 @@ class ColumnKeys(unittest.TestCase):
         self.assertEqual(snake("Priority (3 wins)"), "priority")
         self.assertEqual(snake("Team's own name (LP7c, PN6)"), "teams_own_name")
         self.assertEqual(snake("Hunting / fishing"), "hunting_fishing")
+
+
+class Rows(unittest.TestCase):
+    def test_a_comma_without_quotes_is_seen(self):
+        header = ["ID", "Text", "Status"]
+        self.assertIsNone(width_fault(header, ["H10", "Grows high, by the snow.", ""]))
+        self.assertIn("H10", width_fault(header, ["H10", "Grows high", " by the snow.", ""]))
+        self.assertIsNotNone(width_fault(header, ["H10", "Grows high."]))
 
 
 class References(unittest.TestCase):

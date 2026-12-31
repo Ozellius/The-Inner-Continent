@@ -7,7 +7,7 @@ import { clock, metres } from "./live";
 import type { MenuRow } from "./pen";
 import { el } from "./places";
 
-export interface LooksHost {
+interface LooksHost {
   do(intent: Intent): Promise<unknown>;
   /** The explorer's place, km. */
   feet(): [number, number] | null;

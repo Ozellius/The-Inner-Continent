@@ -108,6 +108,20 @@ fn seed(sd: f64, kind: &str, x: f64, y: f64) -> u64 {
     h
 }
 
+/// A number in [0, 1) from the world seed, a tag and a position.
+fn unit(sd: f64, tag: &str, x: f64, y: f64) -> f64 {
+    (seed(sd, tag, x, y) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// The head of the group `a` belongs to, in a table of groups (union-find).
+fn root(p: &mut [u32], mut a: u32) -> u32 {
+    while p[a as usize] != a {
+        p[a as usize] = p[p[a as usize] as usize];
+        a = p[a as usize];
+    }
+    a
+}
+
 struct Builder<'a> {
     l: &'a land::Land,
     zones: bool,

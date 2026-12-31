@@ -8,7 +8,8 @@ after on the right, with a title and a scale bar.
 (x, y) is the window's top-left corner, km its side (whole km). Without --before, one picture per
 window from --after (or target/release). --item reads the windows saved for a review item in
 tools/parity/review_windows.tsv (item, world code, x, y, km, title). --draft renders at half size
-(450 px) for a quick look. --day=<day of the year> (196 by default). --out=<dir> (default
+(450 px) for a quick look. --before-bakes=<dir> and --after-bakes=<dir>: folders of kept bakes
+(target/bakes), each made by its own build, so no world is built again. --day=<day of the year> (196 by default). --out=<dir> (default
 target/parity/compare). Needs Pillow (review only, not part of the game).
 """
 import os
@@ -61,7 +62,17 @@ def windows():
 
 
 def build(label, exe, rows):
-    """Writes every window's tiles with one world build per code (worldgen tiles-batch)."""
+    """Writes every window's tiles with one world build per code (worldgen tiles-batch), or from
+    the kept bakes."""
+    bakes = OPT.get(f"{label}-bakes")
+    if bakes:
+        for code, x, y, km, _ in rows:
+            d = PARITY / f"cmp_{label}_{code}_{x}_{y}_{km}"
+            shutil.rmtree(d, ignore_errors=True)
+            subprocess.run([exe, "tiles", code, str(d), str(x), str(y), str(km)], check=True, cwd=ROOT,
+                           env=dict(os.environ, DETAIL="1", BAKE=str(Path(bakes) / code)),
+                           stdout=subprocess.DEVNULL)
+        return
     by_code = {}
     for code, x, y, km, _ in rows:
         by_code.setdefault(code, []).append((x, y, km))

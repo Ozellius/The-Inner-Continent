@@ -72,7 +72,7 @@ interface Button {
   later?: string;
 }
 
-export interface GameUi {
+interface GameUi {
   readonly box: HTMLElement;
   /** The moment and the place, with the day table where the explorer stands. */
   show(s: TestState, d: TestDay): void;

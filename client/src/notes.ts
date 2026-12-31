@@ -38,7 +38,7 @@ interface Spot {
   boxes: [number, number, number, number][];
   line?: Pt[];
 }
-export interface Hit {
+interface Hit {
   mark?: Mark;
   place?: Named;
 }
@@ -54,7 +54,7 @@ const NAMES = '"EB Garamond", Georgia, serif';
 const NOTES = '"IBM Plex Mono", monospace';
 /** The font of a name, of a note. */
 export const fontOf = (kind: Mark["kind"], px: number): string => (kind === "name" ? `500 ${px}px ${NAMES}` : `400 ${px}px ${NOTES}`);
-export const LEADING = { name: 1.02, note: 1.24 };
+const LEADING = { name: 1.02, note: 1.24 };
 /** The sizes of the name of an area by how wide it is on screen, px. */
 const AREA = { least: 15, most: 34, share: 0.15, hidden: 34 };
 /** The ground of the areas already named, while another is drawn (user, 31 Dec). */
@@ -71,7 +71,7 @@ const middle = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const away = (a: Pt, b: Pt): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** How far a point is from a line. */
-export function toLine(line: Pt[], p: Pt): number {
+function toLine(line: Pt[], p: Pt): number {
   let best = Infinity;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]];

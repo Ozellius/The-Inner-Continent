@@ -16,7 +16,7 @@ const COVERED = 38;
 /** What covers less than this share of the view is left out. */
 const LEAST = 0.002;
 
-export interface LegendHost {
+interface LegendHost {
   sky(): SkyMap | null;
   /** The view, km from the map's corner. */
   view(): { x: number; y: number; width: number; height: number };

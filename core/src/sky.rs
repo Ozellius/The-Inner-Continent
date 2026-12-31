@@ -2,6 +2,7 @@
 //! to NL5), ported from the Sun and Season prototype. Numbers in `data/source/sky`. Everything
 //! follows from the world's code and the date, so the same day always looks the same.
 
+use crate::know::smooth;
 use crate::worldgen::world::{Season, WorldSettings};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -83,11 +84,6 @@ fn ranges(v: &Value) -> Result<Ranges, String> {
         num(v, "map_detail")?,
         num(v, "every_symbol")?,
     ])
-}
-
-fn smooth(a: f64, b: f64, v: f64) -> f64 {
-    let t = ((v - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// A number from 0 to 1 fixed for a whole number of a named stream.

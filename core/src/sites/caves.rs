@@ -21,6 +21,7 @@
 use super::land::Land;
 use super::par::par_map;
 use super::rules::Cave as Rules;
+use super::unit;
 use crate::worldgen::js::smoothc;
 use crate::worldgen::tile::{CELL_KM, DRY, SEA};
 use std::collections::HashMap;
@@ -121,11 +122,6 @@ pub struct Caves {
     pub shelters: Vec<Shelter>,
     /// Areas the densities were taken over, km².
     pub area: [f64; 4],
-}
-
-/// A number in [0, 1) from the world seed, a tag and a position.
-fn unit(sd: f64, tag: &str, x: f64, y: f64) -> f64 {
-    (super::seed(sd, tag, x, y) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// A normal number (mean 0, deviation 1) from two units.

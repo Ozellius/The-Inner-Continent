@@ -5,7 +5,7 @@
 import { api, type Replay, type Scenario, type TestState } from "./api";
 import { el } from "./places";
 
-export interface SceneHost {
+interface SceneHost {
   /** The situation a scenario starts from. */
   open(s: Scenario): void;
   /** The moment of a step. */

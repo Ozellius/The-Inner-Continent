@@ -118,7 +118,7 @@ export function signIcon(name: string): SVGSVGElement | null {
   return svg;
 }
 
-export interface SignLook {
+interface SignLook {
   /** The colour round it. */
   edge: string;
   turn?: number;

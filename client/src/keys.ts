@@ -4,7 +4,7 @@
 import table from "../../data/game/interface/keys.json";
 import { settings } from "./settings";
 
-export interface KeyRow {
+interface KeyRow {
   id: string;
   name: string;
   group: string;
@@ -23,7 +23,7 @@ const pressed = (ev: KeyboardEvent): string => (ev.key.length === 1 ? ev.key.toU
 
 /** The key of an action. */
 export const keyOf = (id: string): string => settings().keys[id] ?? KEYS.find((k) => k.id === id)?.key ?? "";
-export const keyName = (key: string): string => SHORT[key] ?? key;
+const keyName = (key: string): string => SHORT[key] ?? key;
 
 /** What the kept settings say of the keys, without what is not an action, not a key, or twice there. */
 export function readKeys(raw: unknown): Record<string, string> {

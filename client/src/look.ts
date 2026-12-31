@@ -69,7 +69,7 @@ function fromHsl(h: number, s: number, l: number): string {
   return toHex([f(0), f(8), f(4)]);
 }
 /** Relative luminance (WCAG), 0 to 1. */
-export function luminance(h: string): number {
+function luminance(h: string): number {
   const [r, g, b] = rgb(h).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }

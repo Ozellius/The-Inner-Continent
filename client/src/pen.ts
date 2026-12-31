@@ -20,7 +20,7 @@ export interface Surface {
   live: boolean;
   redraw(): void;
 }
-export interface PenHost {
+interface PenHost {
   do(intent: Intent): Promise<unknown>;
   rules: Record<string, number>;
   layer: NotesLayer;

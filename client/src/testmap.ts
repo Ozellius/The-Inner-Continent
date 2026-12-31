@@ -64,7 +64,7 @@ const holeSize = (zoom: number) => (zoom < 200 ? 0 : Math.min(1, 0.4 + zoom / 16
 const acts = (p: Place) => hasSign(signOf(p)) && !["summit", "col"].includes(p.kind);
 const css = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
-export interface TestView {
+interface TestView {
   shown(): void;
   /** true when the key was used */
   onKey(ev: KeyboardEvent): boolean;
@@ -230,7 +230,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     bar: looking.bar,
     menu: looking.isOpen,
     redraw: () => drawMarks(),
-    often: (often) => void game?.do({ do: "voices", often }),
+    // (it is sent again when a game opens: one that has just closed need not hear it)
+    often: (often) => void game?.do({ do: "voices", often }).catch(() => {}),
     shown: gui.logOpen,
     ids: true,
   });

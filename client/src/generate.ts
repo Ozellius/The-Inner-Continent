@@ -276,14 +276,14 @@ const EXAMPLES: Example[] = [
   },
 ];
 
-export interface GenContext {
+interface GenContext {
   /** Opens a world in the Map library tab. */
   openWorld(code: string): void;
   /** The library changed (a world made or deleted). */
   refresh(): void;
 }
 
-export interface GenTab {
+interface GenTab {
   /** Handles a key while the tab is shown; false when the sandbox should (Escape: back). */
   onKey(ev: KeyboardEvent): boolean;
   /** Called when the tab is shown. */

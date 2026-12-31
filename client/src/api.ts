@@ -3,7 +3,7 @@
 import type { DebugData } from "./debug";
 
 /** Whether a world's big paper map is drawn (`sandbox:paperState`). */
-export interface PaperState {
+interface PaperState {
   ready: boolean;
   baked: boolean;
   km: number;
@@ -53,14 +53,14 @@ export interface Place {
   hint?: string;
 }
 
-export interface Record_ {
+interface Record_ {
   what: string;
   id: number;
   value: number;
   unit: string;
 }
 
-export interface Index {
+interface Index {
   code: string;
   stamp: string;
   counts: Record<string, number>;
@@ -95,7 +95,7 @@ export interface World extends WorldInfo {
 }
 
 /** A code checked by the core: its usual spelling and size, or why it is refused. */
-export interface Checked {
+interface Checked {
   ok: boolean;
   code?: string;
   km?: number;
@@ -138,7 +138,7 @@ export interface Started {
   queued?: string;
 }
 
-export interface Detail {
+interface Detail {
   x0: number;
   y0: number;
   km: number;
@@ -312,7 +312,7 @@ export interface TestDay {
 /** A point of the way with what it took to come there from its start (core/src/game.rs): x, y,
  * height, metres, hours, metres of easy walking, on known ground or not (1 or 0), and why the
  * step to here is tiring (numbers in the way's `causes`, the main one first). */
-export type WayRow = [x: number, y: number, z: number, m: number, hours: number, effort: number, known: number, why: number[]];
+type WayRow = [x: number, y: number, z: number, m: number, hours: number, effort: number, known: number, why: number[]];
 /** A crossing on foot: metres, metres a second, difficulty from 0 (easy) to 1 (the limit). */
 export interface Ford {
   width: number;
@@ -322,7 +322,7 @@ export interface Ford {
   minutes: number;
 }
 export type Stop = "cliff" | "water" | "gorge" | "river" | "ice" | "edge";
-export interface Way {
+interface Way {
   points: WayRow[];
   /** The streams waded, by the number of the point they are on the step to. */
   fords: [number, Ford][];
@@ -522,7 +522,7 @@ export interface PathLine {
   points: [number, number][];
 }
 /** The pictures of the test map there so far; `ended` once the drawing has: "" or the error. */
-export interface TestPictures {
+interface TestPictures {
   names: string[];
   /** The column and row of its first sheet, by which the sheets are named. */
   first: [number, number];

@@ -107,7 +107,7 @@ export interface LineHover {
   move(x: number, y: number, kmPx: number): void;
   clear(): void;
 }
-export interface LineRules {
+interface LineRules {
   /** Whether the path of a place is shown; whether the ground at a point (km) is known. */
   shows(p: Place): boolean;
   knows(x: number, y: number): boolean;

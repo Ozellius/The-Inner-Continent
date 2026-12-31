@@ -88,15 +88,22 @@ def read_csv(path: Path):
         rows, start = [], reader.line_num + 1
         for cells in reader:
             if any(c.strip() for c in cells):
-                rows.append((start, cells + [""] * (len(header) - len(cells))))
+                rows.append((start, cells))
             start = reader.line_num + 1
     return header, rows
+
+
+def width_fault(header: list[str], cells: list[str]) -> str | None:
+    """A row with more or fewer cells than the header: a comma without quotes around its text
+    pushes every cell after it one column on, where it may still look right."""
+    if len(cells) == len(header):
+        return None
+    return f'"{cells[0]}" has {len(cells)} cells for {len(header)} columns (a text with a comma needs quotes)'
 
 
 # ---------------------------------------------------------------- text lint
 
 # Self-orders the thoughts and Look libraries refuse (Text Library, Fields: Style check).
-# Same list as tools/text_lint/thoughts_lint.py.
 IMPERATIVE = {
     "find", "stay", "check", "watch", "eat", "drink", "stop", "look", "take", "leave", "face",
     "keep", "go", "be", "breathe", "clean", "get", "move", "hold", "wait", "follow", "slow",
@@ -226,6 +233,8 @@ def run(write: bool) -> int:
                 report.error("data/schema/tables.json", f'{name}: two columns give the key "{key}"')
         tables[name] = []
         for line, cells in rows:
+            if fault := width_fault(header, cells):
+                report.error(f"{src} line {line}", fault)
             as_text = set(t.get("as_text", []))
             row = {h: (c.strip() or None) if h in as_text else clean(c) for h, c in zip(header, cells) if h}
             for col, factors in computed.items():

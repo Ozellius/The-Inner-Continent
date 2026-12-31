@@ -1,7 +1,7 @@
 // What the sandbox's maps share about the places of the land index: how each kind is drawn and
 // named, and the rules that chose it.
 
-export interface KindStyle {
+interface KindStyle {
   kind: string;
   name: string;
   colour: number;

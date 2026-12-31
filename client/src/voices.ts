@@ -11,7 +11,7 @@ import { el } from "./places";
 import { settings, type Settings } from "./settings";
 import { crossingBand } from "./walk";
 
-export interface VoicesHost {
+interface VoicesHost {
   /** The explorer's place, px of the box, also out of it; null before there is one. */
   cross(): [number, number] | null;
   /** What covers the map. */
@@ -30,7 +30,7 @@ export interface VoicesHost {
   ids: boolean;
 }
 
-export interface Voices {
+interface Voices {
   /** Laid over the map. */
   readonly box: HTMLElement;
   readonly log: HTMLElement;

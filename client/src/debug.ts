@@ -4,8 +4,8 @@
 import { api, type LegendRow } from "./api";
 import { el, fmt } from "./places";
 
-export type Row = Record<string, unknown>;
-export interface TextRow {
+type Row = Record<string, unknown>;
+interface TextRow {
   id: string;
   text: string;
   kind: string;
@@ -30,7 +30,7 @@ export interface Drawn {
   cliffs: Uint8Array | null;
 }
 /** What the core says of a cell (core/src/testmap.rs, cell). */
-export type Cell = Record<string, unknown> & { cell: [number, number] };
+type Cell = Record<string, unknown> & { cell: [number, number] };
 
 /** Cells a km. */
 const PER_KM = 50;
@@ -121,7 +121,7 @@ export function textsBox(texts: TextRow[]): HTMLElement {
   return box;
 }
 
-export interface Hover {
+interface Hover {
   readonly box: HTMLElement;
   /** The pointer at (sx, sy) on the map's box, over a point; `lines` say what else is there. */
   at(sx: number, sy: number, x: number, y: number, lines: string[]): void;

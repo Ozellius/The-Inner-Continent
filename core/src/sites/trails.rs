@@ -9,6 +9,7 @@
 //! them all. Rules in `data/game/sites/trails.json`.
 
 use super::land::Land;
+use super::unit;
 use crate::worldgen::tile::{CELL_KM, LAKE, OXBOW, POND, RIVER, SEA, STREAM};
 use serde::Deserialize;
 use std::cmp::Reverse;
@@ -80,10 +81,6 @@ pub struct Trail {
     pub km: f64,
     /// 1 where the trail runs in herd mountains.
     pub herd: bool,
-}
-
-fn unit(sd: f64, tag: &str, x: f64, y: f64) -> f64 {
-    (super::seed(sd, tag, x, y) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 const OPEN: u8 = 0;

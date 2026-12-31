@@ -11,7 +11,7 @@ import * as path from "node:path";
 import { Engine } from "./engine";
 import { behind } from "./generate";
 
-export interface TestDeps {
+interface TestDeps {
   root: string;
   /** target/sandbox */
   sandbox: string;
@@ -413,11 +413,19 @@ export function registerTestMap(d: TestDeps): void {
     const f = path.join(states()[0], path.basename(file(name)));
     const kept = await playing().ask({ do: "keep" });
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, `${JSON.stringify(kept)}\n`);
+    // written beside it, then put in its place: a crash never leaves half a saved game
+    const part = `${f}.part`;
+    fs.writeFileSync(part, `${JSON.stringify(kept)}\n`);
+    fs.renameSync(part, f);
   });
   // (whether it was saved on this same map)
   ipcMain.handle("test:load", async (_e, name: unknown) => {
-    const kept = JSON.parse(fs.readFileSync(file(name), "utf-8")) as { state?: { x0?: unknown; y0?: unknown } };
+    let kept: { state?: { x0?: unknown; y0?: unknown } };
+    try {
+      kept = JSON.parse(fs.readFileSync(file(name), "utf-8"));
+    } catch {
+      throw new Error("this saved game cannot be read: its file is damaged");
+    }
     const { x0, y0 } = kept.state ?? {};
     if (!square.world || typeof x0 !== "number" || typeof y0 !== "number" || key({ x0, y0 }) === key(square)) return playing().ask({ do: "load", kept });
     // (saved on another square of this world)

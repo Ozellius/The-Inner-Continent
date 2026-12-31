@@ -27,7 +27,7 @@ const SIGNS_FROM = 28;
 /** While it is open, what is known is asked for again after so many ms. */
 const AGAIN = 1500;
 
-export interface WorldMapHost {
+interface WorldMapHost {
   /** The world's side, km, and the part of it there is, km (the test map: its square). */
   km: number;
   square: { x0: number; y0: number; km: number } | null;

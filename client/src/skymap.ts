@@ -47,7 +47,7 @@ export interface Light {
 }
 
 /** How the ground never seen looks: its colour, its pattern and the pattern's colour. */
-export interface FogLook {
+interface FogLook {
   colour: string;
   pattern: FogPattern;
   ink: string;

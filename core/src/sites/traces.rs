@@ -11,6 +11,7 @@
 
 use super::Place;
 use super::land::Land;
+use super::unit;
 use crate::worldgen::tile::{CELL_KM, DRY, LAKE, OXBOW, POND, SEA};
 use crate::worldgen::volcano::{Kind, Vent};
 use serde::Deserialize;
@@ -204,10 +205,6 @@ pub struct Out {
     pub m: Vec<(&'static str, f64)>,
     pub line: Vec<Vec<[f32; 2]>>,
     pub hint: Option<String>,
-}
-
-fn unit(sd: f64, tag: &str, x: f64, y: f64) -> f64 {
-    (super::seed(sd, tag, x, y) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 #[derive(Clone, Copy, Debug)]
