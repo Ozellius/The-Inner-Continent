@@ -69,7 +69,7 @@ export async function checkCross(win: BrowserWindow): Promise<number> {
   await picture("before");
   const before = await ground();
   // the pace of the frames while the squares change
-  await js(`window.gaps = []; (() => { let last = performance.now(); const f = (t) => { window.gaps.push(t - last); last = t; if (window.gaps) requestAnimationFrame(f); }; requestAnimationFrame(f); })()`);
+  await js(`window.gaps = []; (() => { let last = performance.now(); const f = (t) => { if (!window.gaps) return; window.gaps.push(t - last); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); })()`);
   await key("Enter");
   check("the walk begins", await until(walking, 5));
   let track = [await at()];
