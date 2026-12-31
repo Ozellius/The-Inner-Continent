@@ -11,12 +11,14 @@ use crate::mapdraw::Cover;
 use crate::paths::{Paths, Why};
 use crate::see;
 use crate::sky::{self, Climate, Ranges, Sky, Weather};
+use crate::streams::Streams;
 use crate::testmap::{self, PER_KM, State, cell_of, wooded};
 use crate::voice::Voices;
 use crate::walk::{Ask, Now, Rules, Way, gullies, way};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub struct Land {
     /// Where `testmap::year` wrote its files.
@@ -48,6 +50,8 @@ pub struct Land {
     /// The square is a part of a world whose next grounds can be made: it follows the explorer.
     pub roams: bool,
     pub(crate) reaches: Vec<Option<Reach>>,
+    /// The streams as the map draws them.
+    streams: Arc<Streams>,
     /// The flow of the rivers each day, against the mean of the year.
     flow: Vec<f32>,
     /// What Look, Observe and Analyse may say, and the places there are to see.
@@ -146,6 +150,7 @@ impl Land {
             crags,
             deck,
             reaches: reaches(&cv, &walk),
+            streams: Arc::new(Streams::drawn(&cv)),
             gully: gullies(&cv, &walk),
             flow: (flow.as_chunks::<4>().0.iter())
                 .map(|b| f32::from_le_bytes(*b))
@@ -271,6 +276,7 @@ impl Land {
             gully: self.gully.clone(),
             edge: self.edge.clone(),
             deck: self.deck.clone(),
+            streams: self.streams.clone(),
         })
     }
 

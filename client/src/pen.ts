@@ -4,7 +4,7 @@
 // the pause of the world (core/src/game.rs). What is drawn is in notes.ts.
 import type { Ink, Intent, Mark, Named } from "./api";
 import { tape } from "./look";
-import { fontOf, heartOf, inkOf, NOTE_PX, type NotesLayer, type Sheet, stroke, thinned } from "./notes";
+import { fontOf, guide, heartOf, inkOf, NOTE_PX, type NotesLayer, type Sheet, stroke, thinned } from "./notes";
 import { el } from "./places";
 
 type Pt = [number, number];
@@ -58,6 +58,8 @@ export interface Pen {
   rows(x: number, y: number): MenuRow[];
   /** The marks that are not drawn now: edited, or being rubbed out. */
   but(): Set<number>;
+  /** An area is being drawn or named: those already there show. */
+  areas(): boolean;
   /** Draws the line under way, and puts the text at its place. */
   draw(): void;
   dispose(): void;
@@ -125,6 +127,10 @@ export function pen(host: PenHost): Pen {
   let edit: Edit | null = null;
   /** The line under way, km; what is being rubbed out. */
   let line: Pt[] | null = null;
+  /** An outline just drawn, until the core has said whether its ground is free. */
+  let held: Pt[] | null = null;
+  /** Leads an outline round the areas already there. */
+  let lead: ReturnType<typeof guide> | null = null;
   let rubbed: Set<number> | null = null;
 
   const say = (text: string) => {
@@ -158,7 +164,9 @@ export function pen(host: PenHost): Pen {
     const b = key(toolBox, name, title, () => {
       keep();
       tool = id;
+      say("");
       pressed();
+      redraw();
     });
     b.dataset.tool = id;
     return [b, id, title] as const;
@@ -312,7 +320,10 @@ export function pen(host: PenHost): Pen {
       if (!open || !map) return false;
       if (tool === "draw" || tool === "area") {
         keep();
-        line = [map.km(x, y)];
+        say("");
+        // (areas never overlap: over one that is there, the pen slides along its edge)
+        lead = tool === "area" ? guide(layer.areas()) : null;
+        line = lead ? lead(map.km(x, y)) : [map.km(x, y)];
         return true;
       }
       if (tool === "rub") {
@@ -331,9 +342,14 @@ export function pen(host: PenHost): Pen {
         rubbed.add(m.id);
         redraw();
       } else if (line) {
-        const q = s.at(...line[line.length - 1]);
-        if (Math.hypot(q[0] - x, q[1] - y) < 1.5) return;
-        line.push(map.km(x, y));
+        const next = lead ? lead(map.km(x, y)) : [map.km(x, y)];
+        const near = (p: Pt) => {
+          const [a, b] = [s.at(...(line as Pt[])[(line as Pt[]).length - 1]), s.at(...p)];
+          return Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.5;
+        };
+        const more = next.filter((p, i) => (i === next.length - 1 ? !near(p) : true));
+        if (!more.length) return;
+        line.push(...more);
         redraw();
       }
     },
@@ -354,7 +370,22 @@ export function pen(host: PenHost): Pen {
       if (tool === "area") {
         if (w < LEAST || h < LEAST || kept.length < 3) return redraw();
         const at = heartOf(kept);
-        start({ kind: "name", show: at, at, scale: scaleNow(), line: kept }, "", ink);
+        const scale = scaleNow();
+        const on = map;
+        held = kept;
+        host
+          .do({ do: "area", line: kept })
+          .then((taken) => {
+            held = null;
+            if (!open || map !== on) return;
+            if (typeof taken === "string") say(`It runs over "${taken}": areas cannot overlap`);
+            else start({ kind: "name", show: at, at, scale, line: kept }, "", ink);
+          })
+          .catch((e) => {
+            held = null;
+            failed(e);
+          })
+          .finally(redraw);
       } else if (w + h > 4 && kept.length > 1) {
         host.do({ do: "write", mark: { kind: "drawing", at: kept[0], line: kept, scale: scaleNow(), ink } }).catch(failed);
       }
@@ -390,11 +421,12 @@ export function pen(host: PenHost): Pen {
       else out.push({ id: "Name", name: "Name it", more: layer.row(p)?.label, run: async () => name(p, here) });
       return out;
     },
+    areas: () => open && (tool === "area" || !!edit?.line),
     but: () => new Set([...(rubbed ?? []), ...(edit?.old ? [edit.old.id] : [])]),
     draw() {
       const s = map?.sheet();
       if (!s) return;
-      const under = line ?? edit?.line;
+      const under = line ?? held ?? edit?.line;
       if (under && under.length > 1) {
         const { g } = s;
         const area = tool === "area" || !!edit?.line;

@@ -293,7 +293,7 @@ export function worldMap(host: WorldMapHost) {
         if (on(q)) drawSign(g, cairnSign(c), ...q, { ...look, size: cairnSize(c) * look.size });
       }
     }
-    host.notes.draw(drawn, host.pen.but());
+    host.notes.draw(drawn, host.pen.but(), host.pen.areas());
     host.pen.draw();
     const [ex, ey] = at(s.x, s.y);
     crossAt = [ex, ey];

@@ -1445,11 +1445,42 @@ async function checkNotes(win: BrowserWindow, file: string): Promise<number> {
   await pause(1500);
   await key("n");
   await tool("area");
+  /** The colours of points of the map, so far from its middle, without what is written. */
+  const colours = async (points: [number, number][]) => {
+    win.webContents.invalidate();
+    await pause(200);
+    const image = await win.webContents.capturePage();
+    const [b, size] = [image.toBitmap(), image.getSize()];
+    const [x, y] = await middle();
+    return points.map(([dx, dy]) => {
+      const o = 4 * (Math.round(((y + dy) * size.width) / 1600) * size.width + Math.round(((x + dx) * size.width) / 1600));
+      return [b[o + 2], b[o + 1], b[o]];
+    });
+  };
+  const ring = round(60, 40, 150, 95).filter((_, i) => i % 4 === 0);
+  const within: [number, number][] = [[-50, 60], [160, 60], [0, 95], [60, -30]];
+  const same = (a: number[][], b: number[][]) => a.every((c, i) => c.every((v, k) => Math.abs(v - b[i][k]) <= 3));
+  const bare = await colours([...ring, ...within]);
   await drag(round(60, 40, 150, 95));
   check("an outline asks for a name", (await js(writing)) === true);
   await type("Low Woods");
   all = await marks();
   check("the area has its name", all.at(-1)?.text === "Low Woods" && (all.at(-1)?.line?.length ?? 0) > 8, JSON.stringify(all.at(-1)).slice(0, 160));
+  // its name alone shows; its ground, in purple, while another is drawn: none may overlap
+  const purple = await colours(within);
+  check("while another is drawn, its ground shows in purple", purple.every((c, i) => c[1] < bare[ring.length + i][1] - 15 && c[2] > c[1]), `${JSON.stringify(purple)}, before ${JSON.stringify(bare.slice(ring.length))}`);
+  await tool("write");
+  check("else its name alone, no border", same(await colours([...ring, ...within]), bare));
+  await tool("area");
+  await drag(round(60, 40, 235, 170));
+  check("no area goes round another", (await js(writing)) === false && (await js("document.querySelector('.pen-said').textContent")) === 'It runs over "Low Woods": areas cannot overlap', String(await js("document.querySelector('.pen-said').textContent")));
+  await picture("refused");
+  await drag(round(270, 60, 130, 90));
+  await picture("beside");
+  check("one drawn over its border stops there", (await js(writing)) === true);
+  await type("High Meadows");
+  check("both have their names", (await marks()).filter((m) => m.line?.length && m.kind === "name").length === 2);
+  await picture("areas");
   await tool("write");
   await click(-160, -120);
   await type("what is up there?");
@@ -1468,8 +1499,10 @@ async function checkNotes(win: BrowserWindow, file: string): Promise<number> {
 }
 
 /** What happens is told, wherever the explorer is on the screen (--shot-test-news): a menu that a
- * click only closes, the Legend's symbols, a stream crossed, a discovery, the border arrow. */
-async function checkNews(win: BrowserWindow, file: string): Promise<number> {
+ * click only closes, the Legend's symbols, a stream crossed, a discovery, the border arrow.
+ * With --shot-test-finds: the marks of crossings are on the water drawn, and an Observe tells of
+ * what it finds out of the screen. */
+async function checkNews(win: BrowserWindow, file: string, finds = false): Promise<number> {
   const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   let bad = 0;
@@ -1509,6 +1542,62 @@ async function checkNews(win: BrowserWindow, file: string): Promise<number> {
   win.setContentSize(1600, 900);
   win.webContents.focus();
   await js("(() => { for (const [i, v] of [[0, 196], [1, 12]]) { const e = document.querySelectorAll('.live input[type=range]')[i]; e.value = v; e.dispatchEvent(new Event('input')); } })()");
+  const done = () => (console.log(bad ? `${bad} failed` : "all as expected"), bad ? 1 : 0);
+  if (finds) {
+    // the mark of a crossing is on the water that the map draws (user, 31 Dec)
+    /** How many of the pixels round a point of the map are water. */
+    const blue = (image: Electron.NativeImage, left: number, top: number, [x, y]: [number, number]) => {
+      const [b, size] = [image.toBitmap(), image.getSize()];
+      const k = size.width / 1600;
+      let n = 0;
+      for (let j = -2; j <= 2; j++)
+        for (let i = -2; i <= 2; i++) {
+          const o = 4 * (Math.round((top + y + j) * k) * size.width + Math.round((left + x + i) * k));
+          if (b[o] > b[o + 2] + 25 && b[o] > b[o + 1] + 4) n++;
+        }
+      return n;
+    };
+    for (const [name, x, y, dx, dy] of [["screen", 78.21, 84.45, 0.2, -0.06], ["second", 77.52, 82.57, 0.18, 0.01], ["third", 74.27, 84.97, 0.18, 0], ["fourth", 76.06, 85.1, 0.18, 0], ["fifth", 80.88, 77.12, 0.18, 0]] as const) {
+      await put(x, y);
+      await pause(700);
+      const [left, top] = (await js("(() => { const r = document.querySelector('.test-port .paper-grid').getBoundingClientRect(); return [r.left, r.top]; })()")) as [number, number];
+      win.webContents.invalidate();
+      const plain = await win.webContents.capturePage();
+      await send("route", x + dx, y + dy);
+      await pause(1200);
+      const fords = JSON.parse(String((await js("document.querySelector('.test-port .paper-grid').dataset.fords")) ?? "[]")) as [number, number][];
+      const wet = fords.map((c) => blue(plain, left, top, c));
+      check(`a crossing is marked on the water (${name})`, fords.length > 0 && wet.every((n) => n >= 5), `${fords.map((c) => c.map(Math.round).join()).join(" ")}: ${wet.join()} of 25`);
+      await picture(`ford_${name}`);
+      await key("Escape");
+    }
+
+    // an Observe that finds something far off the screen tells it just the same (user, 31 Dec)
+    for (const [name, x, y, closer] of [["wall", 75.732, 78.615, 0], ["hot spring", 73.798, 76.909, 0], ["cave", 79.96, 85.31, 1]] as const) {
+      await put(x, y);
+      for (let i = 0; i < closer; i++) await key("+");
+      await pause(600);
+      await until(`!(${pops})`, 8);
+      await key("o");
+      const told = await until(pops, 12);
+      const said = await text();
+      const row = String(await js("document.querySelector('.seen-row small')?.textContent"));
+      const m = Number(/, ([0-9.]+) k?m /.exec(row)?.[1]) * (/ km /.test(row) ? 1000 : 1);
+      // (its distance is over what the map shows on that side)
+      const half = (await js("(() => { const c = document.querySelector('.test-port .paper-grid'); return Math.max(c.clientWidth, c.clientHeight) / 2; })()")) as number;
+      const px = m * 0.833 * 2 ** closer;
+      check(`an Observe tells of a ${name} out of the screen`, told && /^Discovery! ×\d+$/.test(said) && px > half * 0.95, `${said}, ${row}, ${Math.round(px)} px away, the map ${Math.round(half)} px each way`);
+      // (it fades in: it must become plain to read, inside the map, and stay for a while)
+      const plain = "(() => { const e = document.querySelector('.news-pop'), r = e.getBoundingClientRect(), m = document.querySelector('.test-port').getBoundingClientRect(); return !e.hidden && +getComputedStyle(e).opacity > 0.95 && r.width > 60 && r.left >= m.left && r.right <= m.right && r.top >= m.top && r.bottom <= m.bottom; })()";
+      const read = await until(plain, 2);
+      await pause(1500);
+      check("and it can be read for a while", read && (await js(plain)) === true);
+      await picture(`observe_${name.replaceAll(" ", "_")}`);
+      for (let i = 0; i < closer; i++) await key("-");
+      await until(`!(${pops})`, 8);
+    }
+    return done();
+  }
   await put(78.2, 84.44);
   await pause(1200);
 
@@ -1980,6 +2069,10 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       }
       if (process.argv.includes("--shot-test-news")) {
         app.exit(await checkNews(win, file));
+        return;
+      }
+      if (process.argv.includes("--shot-test-finds")) {
+        app.exit(await checkNews(win, file, true));
         return;
       }
       if (process.argv.includes("--shot-test-notes")) {

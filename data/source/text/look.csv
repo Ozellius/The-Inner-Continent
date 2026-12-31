@@ -88,7 +88,7 @@ LK-0086,Nothing new in sight.,Observe,Area,Nothing new,Any,,4,"accepted, batch 1
 LK-0087,There's something edible at the edge of the trees.,Observe,Area,Forage found,Well,Foraging 0+,9,"accepted, batch 1"
 LK-0088,The river seems to widen and slow down further {stream}.,Observe,Area,Crossing hint,Well,Water 10+,10,"accepted, batch 1"
 LK-0089,The deer have stopped grazing. They're all looking the same way.,Observe,Area,Animal behaviour,Well,Tracking and hunting 10+,11,"accepted, batch 1"
-LK-0090,The rocks to the north look like they'd give some shelter.,Observe,Area,Shelter,Well,Camping 0+,11,"accepted, batch 1"
+LK-0090,The rocks to the {DIR} look like they'd give some shelter.,Observe,Area,Shelter,Well,Camping 0+,11,"accepted, batch 1"
 LK-0091,A rockfall has covered part of the slope since you last came by.,Observe,Area,Changed since last seen,Well,Observation 80+,13,"accepted, batch 1"
 LK-0092,The river is higher than this morning.,Observe,Area,Water level,Well,,7,"accepted, batch 1"
 LK-0093,The wind is turning south. Warmer weather is coming.,Observe,Area,Sky reading,Well,Weather 50+,9,"accepted, batch 1"

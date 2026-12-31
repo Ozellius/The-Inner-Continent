@@ -904,7 +904,7 @@
  },
  {
   "id": "LK-0090",
-  "text": "The rocks to the north look like they'd give some shelter.",
+  "text": "The rocks to the {DIR} look like they'd give some shelter.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Shelter",

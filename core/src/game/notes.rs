@@ -112,7 +112,75 @@ impl Notes {
     }
 }
 
+/// Whether a point lies in an outline.
+fn holds(outline: &[At], [x, y]: At) -> bool {
+    let next = outline.iter().skip(1).chain(outline.first());
+    let sides = outline.iter().zip(next);
+    let crossed = sides.filter(|(a, b)| {
+        (a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]
+    });
+    crossed.count() % 2 == 1
+}
+
+/// The share of the smaller of two areas that lies in the other, read on a grid.
+fn shared(a: &[At], b: &[At]) -> f64 {
+    const SIDE: usize = 64;
+    let of = |l: &[At], c: usize| {
+        let v = l.iter().map(|p| p[c]);
+        (
+            v.clone().fold(f64::MAX, f64::min),
+            v.fold(f64::MIN, f64::max),
+        )
+    };
+    let within = |x: (f64, f64), y: (f64, f64), all: &[&[At]]| -> f64 {
+        let (w, h) = ((x.1 - x.0) / SIDE as f64, (y.1 - y.0) / SIDE as f64);
+        if w <= 0.0 || h <= 0.0 {
+            return 0.0;
+        }
+        let at = |i: usize| {
+            [
+                x.0 + ((i % SIDE) as f64 + 0.5) * w,
+                y.0 + ((i / SIDE) as f64 + 0.5) * h,
+            ]
+        };
+        let on = (0..SIDE * SIDE).filter(|&i| all.iter().all(|l| holds(l, at(i))));
+        on.count() as f64 * w * h
+    };
+    let both = |c: usize| {
+        let (p, q) = (of(a, c), of(b, c));
+        (p.0.max(q.0), p.1.min(q.1))
+    };
+    let common = within(both(0), both(1), &[a, b]);
+    if common == 0.0 {
+        return 0.0;
+    }
+    let size = |l: &[At]| within(of(l, 0), of(l, 1), &[l]);
+    common / size(a).min(size(b)).max(1e-12)
+}
+
 impl Game {
+    /// The name of an area already on the map that an outline runs over (user, 31 Dec: two areas
+    /// named never overlap), but for the area `own`.
+    pub fn area_taken(&self, outline: &[At], own: Option<u64>) -> Option<String> {
+        let most = self.land.notes.get("area_overlap").copied().unwrap_or(0.0);
+        let areas = self
+            .notes
+            .all
+            .values()
+            .filter(|m| m.kind == Kind::Name && m.line.len() > 2);
+        let mut others = areas.filter(|m| Some(m.id) != own);
+        let over = others.find(|m| shared(outline, &m.line) > most)?;
+        Some(over.text.replace('\n', " "))
+    }
+
+    fn free(&self, m: &Mark, own: Option<u64>) -> Result<(), String> {
+        let area = m.kind == Kind::Name && !m.line.is_empty();
+        match self.area_taken(&m.line, own).filter(|_| area) {
+            Some(name) => Err(format!("it runs over \"{name}\"")),
+            None => Ok(()),
+        }
+    }
+
     /// What is written, as it may be kept: its spaces trimmed, within the limits.
     fn proper(&self, m: Mark) -> Result<Mark, String> {
         let rule = |id: &str| -> Result<usize, String> {
@@ -156,6 +224,7 @@ impl Game {
     /// place of the old.
     pub fn write(&mut self, m: Mark) -> Result<u64, String> {
         let mut m = self.proper(m)?;
+        self.free(&m, None)?;
         let most = self.land.notes.get("marks_most");
         if most.is_some_and(|&n| self.notes.all.len() >= n as usize) {
             return Err("the map is full".into());
@@ -173,13 +242,16 @@ impl Game {
 
     /// Changes one: what it says, its ink, where it stands.
     pub fn rewrite(&mut self, id: u64, m: Mark) -> Result<(), String> {
-        if !self.notes.all.contains_key(&id) {
-            return Err("no such note".into());
-        }
+        let old = self.notes.all.get(&id).ok_or("no such note")?;
+        let same = old.line == m.line;
         let m = Mark {
             id,
             ..self.proper(m)?
         };
+        // (renamed, an area stays where it is)
+        if !same {
+            self.free(&m, Some(id))?;
+        }
         self.step(vec![(id, Some(m))]);
         Ok(())
     }
@@ -278,6 +350,43 @@ mod tests {
             // forgetting what was seen leaves them
             g.forget();
             assert_eq!(texts(&g).len(), 3);
+        });
+    }
+
+    /// Two areas named never overlap; side by side, they may touch (user, 31 Dec).
+    #[test]
+    fn areas_do_not_overlap() {
+        on_the_test_map("areas", |land| {
+            let mut g = Game::new(land, true);
+            let area = |x: f64, y: f64, r: f64, t: &str| Mark {
+                line: (0..24)
+                    .map(|i| f64::from(i) / 24.0 * std::f64::consts::TAU)
+                    .map(|a| [x + r * a.cos(), y + r * a.sin()])
+                    .collect(),
+                ..mark(Kind::Name, t)
+            };
+            let first = g.write(area(77.0, 84.0, 0.5, "Low\nWoods")).unwrap();
+            let taken = |g: &Game, m: &Mark| g.area_taken(&m.line, None);
+            for (x, r) in [(77.7, 0.5), (77.1, 0.1), (77.0, 2.0)] {
+                let m = area(x, 84.0, r, "High Woods");
+                assert_eq!(taken(&g, &m).unwrap(), "Low Woods");
+                assert!(g.write(m).unwrap_err().contains("Low Woods"));
+            }
+            // beside it, a hair over the border
+            let m = area(77.995, 84.0, 0.5, "High Woods");
+            assert!(taken(&g, &m).is_none());
+            g.write(m).unwrap();
+            // renamed, it is not in its own way; a place inside it still has its name
+            g.rewrite(first, area(77.0, 84.0, 0.5, "Old Woods"))
+                .unwrap();
+            assert!(
+                g.rewrite(first, area(77.4, 84.0, 0.5, "Old Woods"))
+                    .is_err()
+            );
+            g.write(mark(Kind::Name, "Cold Hole")).unwrap();
+            // removed, its ground is free again
+            g.rub_out(&[first]);
+            g.write(area(77.1, 84.0, 0.1, "Glade")).unwrap();
         });
     }
 

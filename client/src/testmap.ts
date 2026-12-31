@@ -265,7 +265,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     return { lines: [...trails.values()].flat(), colour: r?.colour ?? "#000000", width: r?.width ?? 1 };
   };
   let paths: LineHover | null = null;
-  const on = new Set(KINDS.filter((k) => k.on || ON_WATER.includes(k.kind)).map((k) => k.kind));
+  // (and the canyons: they show by themselves, OA3c)
+  const on = new Set(KINDS.filter((k) => k.on || k.kind === "canyon" || ON_WATER.includes(k.kind)).map((k) => k.kind));
   /** A canoe or a kayak on the rig; the places used or done, by key. */
   let boat = false;
   let progress: Record<string, Progress> = {};
@@ -549,7 +550,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       named: here?.names ?? [],
     };
     if (!world?.isOpen()) {
-      notes?.draw(drawn, pen?.but());
+      notes?.draw(drawn, pen?.but(), pen?.areas());
       pen?.draw();
     }
     if (shown.size !== signsShown.size || [...shown].some((n) => !signsShown.has(n))) {

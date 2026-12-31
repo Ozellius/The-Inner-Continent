@@ -16,7 +16,7 @@ use crate::walk::{Ask, Stop, Way};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 mod cairns;
@@ -92,13 +92,21 @@ impl Route {
         for i in 1..p.len() {
             let four = [i.saturating_sub(2), i - 1, i, (i + 1).min(p.len() - 1)];
             let [a, b, c, d] = four.map(|k| step(&p[k]));
+            // (the points are not evenly spaced: each weighs by how far it is)
+            let long = [far(a.at, b.at), far(b.at, c.at), far(c.at, d.at)];
+            let turn = |a: f64, b: f64, c: f64, la: f64, lb: f64, own: f64| match la.min(lb) {
+                0.0 => own,
+                _ => long[1] * ((b - a) / la + (c - b) / lb - (c - a) / (la + lb)),
+            };
             for q in 1..=FINE {
                 let t = q as f64 / FINE as f64;
                 let mid = |f: fn(&Step) -> f64| f(&b) + (f(&c) - f(&b)) * t;
                 let at = [0, 1].map(|k| {
                     let [a, b, c, d] = [a.at[k], b.at[k], c.at[k], d.at[k]];
-                    let bend = 2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a);
-                    b + 0.5 * t * (c - a + t * bend)
+                    let on = c - b;
+                    let from = turn(a, b, c, long[0], long[1], on);
+                    let to = turn(b, c, d, long[1], long[2], on);
+                    b + t * (from + t * (3.0 * on - 2.0 * from - to + t * (from + to - 2.0 * on)))
                 });
                 steps.push(Step {
                     at,
@@ -386,6 +394,9 @@ pub struct Kept {
     pub seen: Vec<Statement>,
     #[serde(default)]
     pub finds: Vec<Find>,
+    /// None in a file of before 31 Dec: what is in view then is no discovery.
+    #[serde(default)]
+    pub met: Option<BTreeSet<String>>,
     #[serde(default)]
     pub progress: BTreeMap<String, Progress>,
     #[serde(default)]
@@ -450,6 +461,10 @@ pub struct Game {
     /// What Look, Observe and Analyse said, the last at the end, and the hidden places found.
     seen: Vec<Statement>,
     finds: Vec<Find>,
+    /// The places that show from afar and were seen once (canyons; with a boat rapids and
+    /// portages), by the same names as below; `quietly`: those in view now are not told.
+    met: BTreeSet<String>,
+    quietly: bool,
     /// The places used or done, by kind and point ("cave 79.510 85.310").
     progress: BTreeMap<String, Progress>,
     voice: speaking::Voice,
@@ -505,6 +520,8 @@ impl Game {
             doing: None,
             seen: Vec::new(),
             finds: Vec::new(),
+            met: BTreeSet::new(),
+            quietly: false,
             progress: BTreeMap::new(),
             voice: Default::default(),
             pause: Pause::default(),
@@ -778,10 +795,16 @@ impl Game {
         }
     }
 
-    /// A canoe or a kayak on the rig, or none.
-    pub fn load_boat(&mut self, yes: bool) {
-        self.boat = yes;
+    /// A canoe or a kayak on the rig, or none. The rapids and portages already in sight get their
+    /// signs, and are no discovery.
+    pub fn load_boat(&mut self, yes: bool) -> Result<(), String> {
         self.fresh.gear = true;
+        if yes && !std::mem::replace(&mut self.boat, yes) {
+            self.quietly = true;
+            self.first_seen(looking::Act::Seen)?;
+        }
+        self.boat = yes;
+        Ok(())
     }
 
     /// How far the player is with a place, by its key; none: not begun.
@@ -836,6 +859,7 @@ impl Game {
             self.stand = true;
         }
         self.finds.clear();
+        self.met.clear();
         self.seen.clear();
         self.progress.clear();
         self.trails.clear();
@@ -992,6 +1016,7 @@ impl Game {
             skills: self.skills.clone(),
             seen: self.seen.clone(),
             finds: self.finds.clone(),
+            met: Some(self.met.clone()),
             progress: self.progress.clone(),
             voice: self.voice.keep(),
             pause: self.pause,
@@ -1035,6 +1060,8 @@ impl Game {
             (self.skills, self.seen, self.finds) = (k.skills, k.seen, k.finds);
             (self.fresh.finds, self.fresh.seen, self.light) = (true, true, true);
             (self.boat, self.progress) = (k.boat, k.progress);
+            self.quietly = k.met.is_none();
+            self.met = k.met.unwrap_or_default();
             self.fresh.progress = true;
             self.recall_voice(k.voice);
         }
@@ -1210,14 +1237,13 @@ impl Game {
         let leg = r.ends.first().map_or(end, |&e| r.steps[e].m);
         // (the line behind has a point every few metres)
         let point = (w.metres() / TRAIL + 1e-6).floor() * TRAIL + TRAIL - w.before;
-        // (and at each water waded)
-        let waded = (r.steps.iter())
-            .find(|s| s.ford.is_some() && s.m > here.m)
-            .map_or(end, |s| s.m);
-        // (and at its edge)
-        let edge = (r.steps.windows(2))
-            .find(|s| s[1].ford.is_some() && s[0].m > here.m)
-            .map_or(end, |s| s[0].m);
+        // (and at each water waded, from its bank on)
+        let waters = || {
+            let all = r.steps.iter().enumerate().filter(|(_, s)| s.ford.is_some());
+            all.map(|(i, s)| (r.steps[i.saturating_sub(FINE)].m, s))
+        };
+        let waded = (waters().find(|w| w.1.m > here.m)).map_or(end, |w| w.1.m);
+        let edge = (waters().find(|w| w.0 > here.m)).map_or(end, |w| w.0);
         let next = [
             w.plan_at,
             w.look_at,
@@ -1248,8 +1274,8 @@ impl Game {
         let off = far(w.off_at(gone), [0.0; 2]);
         self.walked.off = off;
         [self.at.x, self.at.y] = to.at;
-        let ahead = (r.steps.windows(2)).find(|s| s[0].m <= gone && s[1].m > gone);
-        let ahead = ahead.and_then(|s| Some((s[1].ford?, s[1].at, s[1].m)));
+        let ahead = waters().find(|w| w.0 <= gone && w.1.m > gone);
+        let ahead = ahead.and_then(|(_, s)| Some((s.ford?, s.at, s.m)));
         let over = ahead.map(|a| a.2);
         self.pass(took);
         if let Some((f, to, _)) = ahead {

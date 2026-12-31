@@ -579,6 +579,8 @@ export function walker(rules: Record<string, number>, names: string[], others: s
         // where a stream is waded, by how hard it is
         const fords = p.slice(from).flatMap((q) => (q.ford ? [{ f: q.ford, c: at(q.x, q.y) }] : []));
         const put: [number, number][] = [];
+        // (for the window tests)
+        g.canvas.dataset.fords = JSON.stringify(fords.map(({ c }) => c));
         for (const { f, c } of fords.sort((a, b) => b.f.difficulty - a.f.difficulty)) {
           if (put.some((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) < APART)) continue;
           put.push(c);

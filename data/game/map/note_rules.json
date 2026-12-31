@@ -33,5 +33,10 @@
   "id": "note_shows",
   "value": 4,
   "meaning": "A note shows until the map is so many times smaller than where it was written."
+ },
+ {
+  "id": "area_overlap",
+  "value": 0.02,
+  "meaning": "Two areas named may share so much of the smaller one, for the unsteady hand; more is refused (user, 31 Dec: no overlap; the share Proposed)."
  }
 ]

@@ -118,11 +118,11 @@ impl Server {
                 g.check(&st)?;
                 g.clear()?;
                 g.equip(num("skill")?, yes("rig"), yes("lamp"));
-                g.load_boat(false);
+                g.load_boat(false)?;
                 g.set(st)?;
             }
             "equip" => g.equip(num("skill")?, yes("rig"), yes("lamp")),
-            "boat" => g.load_boat(yes("on")),
+            "boat" => g.load_boat(yes("on"))?,
             "progress" => {
                 let to = serde_json::from_value(v["to"].clone())
                     .map_err(|e| format!("progress: {e}"))?;
@@ -137,6 +137,12 @@ impl Server {
                 g.rub_out(&ids);
             }
             "unwrite" => return Ok(json!(g.take_back())),
+            // whether an outline is free to be named: the name of the area it runs over
+            "area" => {
+                let line: Vec<[f64; 2]> =
+                    serde_json::from_value(v["line"].clone()).map_err(|e| format!("line: {e}"))?;
+                return Ok(json!(g.area_taken(&line, None)));
+            }
             "writing" => g.writes(yes("on")),
             "pause" => g.set_pause(
                 serde_json::from_value(v["how"].clone()).map_err(|e| format!("pause: {e}"))?,
@@ -405,7 +411,7 @@ mod tests {
             let k: Kept = serde_json::from_value(kept.clone()).unwrap();
             let g = &mut server.game;
             g.forget();
-            g.load_boat(false);
+            g.load_boat(false).unwrap();
             assert!(g.keep().unwrap().progress.is_empty());
             g.open(k, None).unwrap();
             let again = g.keep().unwrap();

@@ -141,6 +141,14 @@ pub struct Told {
     pub text: String,
 }
 
+/// When the first sight of a place that shows from afar is a discovery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstSight {
+    Always,
+    /// With a canoe or a kayak on the rig: only then its signs show.
+    Afloat,
+}
+
 /// A kind of place that can be looked at.
 pub struct Kind {
     pub reach: f64,
@@ -151,6 +159,9 @@ pub struct Kind {
     pub observed_from: Option<f64>,
     /// How high it stands above the ground, m.
     pub height: f64,
+    /// Of a kind that shows from afar: whether its first sight is a discovery, and whether only
+    /// with a boat on the rig.
+    pub told: Option<FirstSight>,
 }
 
 /// A place of the land index.
@@ -163,9 +174,17 @@ pub struct Place {
     why: String,
     /// It is found again by this, whatever the square it is read from.
     pub key: String,
+    /// It does not show before it is found.
+    pub hidden: bool,
 }
 
 impl Place {
+    /// Where its sign stands: its point, or the ends of its line where it has a mark at each.
+    pub fn signs(&self) -> impl Iterator<Item = At> {
+        let ends = self.line.iter().flat_map(|l| [l.first(), l.last()]);
+        std::iter::once(self.at).chain(ends.flatten().copied())
+    }
+
     fn far(&self, p: At) -> f64 {
         let lines = self.line.iter().flat_map(|l| l.windows(2));
         lines.fold(metres(self.at, p), |d, w| d.min(to_line(p, w[0], w[1])))
@@ -239,6 +258,12 @@ impl Library {
                     seen_from: v["seen_from"].as_f64(),
                     observed_from: v["observed_from"].as_f64(),
                     height: v["height"].as_f64().unwrap_or(0.0),
+                    told: match text(v, "first_sight") {
+                        "" => None,
+                        "told" => Some(FirstSight::Always),
+                        "told with a boat" => Some(FirstSight::Afloat),
+                        o => return Err(format!("look_places: first sight {o:?}")),
+                    },
                 };
                 if kind.seen_from.is_some() != kind.observed_from.is_some()
                     || kind.seen_from.is_some() != (kind.height > 0.0)
@@ -407,12 +432,9 @@ pub fn places(all: &[Value], lib: &Library) -> Vec<Place> {
         Some(Place {
             kind: kind.into(),
             at: [x, y],
+            key: format!("{kind} {x:.3} {y:.3}"),
             // (what shows by itself needs no finding, nor a spring the map already draws)
-            key: if own.seen_from.is_none() || p["m"]["on_map"].as_f64() == Some(1.0) {
-                String::new()
-            } else {
-                format!("{kind} {x:.3} {y:.3}")
-            },
+            hidden: own.seen_from.is_some() && p["m"]["on_map"].as_f64() != Some(1.0),
             line,
             marks,
             m: p["m"].clone(),

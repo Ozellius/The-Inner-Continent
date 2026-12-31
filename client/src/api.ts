@@ -505,6 +505,8 @@ export type Intent =
   | { do: "write"; mark: Partial<Mark> }
   | { do: "rewrite"; mark_id: number; mark: Partial<Mark> }
   | { do: "rub"; ids: number[] }
+  /** The name of the area an outline runs over; null when it is free. */
+  | { do: "area"; line: [number, number][] }
   | { do: "unwrite" | "repair" }
   | { do: "writing"; on: boolean }
   | { do: "pause"; how: Pause }

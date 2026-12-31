@@ -17,11 +17,13 @@
  },
  {
   "id": "rapid",
-  "reach": 30
+  "reach": 30,
+  "first_sight": "told with a boat"
  },
  {
   "id": "portage",
-  "reach": 30
+  "reach": 30,
+  "first_sight": "told with a boat"
  },
  {
   "id": "gorge",
@@ -29,7 +31,8 @@
  },
  {
   "id": "canyon",
-  "reach": 40
+  "reach": 40,
+  "first_sight": "told"
  },
  {
   "id": "spring",
@@ -65,6 +68,13 @@
   "seen_from": 200,
   "observed_from": 2000,
   "height": 15
+ },
+ {
+  "id": "shelter",
+  "reach": 40,
+  "seen_from": 100,
+  "observed_from": 500,
+  "height": 2
  },
  {
   "id": "lore",

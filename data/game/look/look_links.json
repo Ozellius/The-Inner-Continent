@@ -1108,5 +1108,12 @@
   "needs": "own cairn",
   "rank": 98,
   "clarity": "Far"
+ },
+ {
+  "id": "LL-158",
+  "kind": "Observe",
+  "target": "Shelter",
+  "needs": "place:shelter",
+  "rank": 86
  }
 ]

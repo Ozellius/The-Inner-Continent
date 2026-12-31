@@ -7,9 +7,10 @@
 use super::{At, Game, OBSERVATION};
 use crate::know::level;
 use crate::land::farther;
-use crate::look::{Facts, Place, Told, metres, side, to_line};
+use crate::look::{Facts, FirstSight, Place, Told, metres, side, to_line};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 /// Statements shown in the window at most.
 pub(super) const SHOWN: usize = 30;
@@ -118,7 +119,7 @@ impl Game {
     }
 
     fn found(&self, p: &Place) -> bool {
-        p.key.is_empty() || self.finds.iter().any(|f| f.key == p.key)
+        !p.hidden || self.finds.iter().any(|f| f.key == p.key)
     }
 
     /// What is true at a point, as far as the explorer can tell.
@@ -380,22 +381,8 @@ impl Game {
             if from.is_some_and(|m| metres(feet, q.at) > m) {
                 read = read.min(EXACT - 1);
             }
-            let mut f = (self.land).facts(&self.at, q.at, true, &|o| std::ptr::eq(o, q))?;
-            f.slots.insert("DIR", side(feet, q.at).into());
-            // (a kind without a line for things seen from afar says its own)
-            let line = [
-                (act, read),
-                (Act::Look, read),
-                (Act::Look, EXACT),
-                (Act::Observe, EXACT),
-            ]
-            .into_iter()
-            .find_map(|(a, c)| {
-                let t = self.lines_for(a, &f, c, true).into_iter().next()?;
-                Some((t, c))
-            });
             // (only what can be told is found)
-            if let Some((t, c)) = line {
+            if let Some(told) = self.told_of(act, q, read)? {
                 let find = Find {
                     key: q.key.clone(),
                     kind: q.kind.clone(),
@@ -403,11 +390,66 @@ impl Game {
                     y: q.at[1],
                     day: self.at.day,
                 };
-                found.push((self.statement(act, t, Some(q.at), c), find));
+                found.push((told, find));
             }
         }
         found.sort_by(|a, b| a.0.m.total_cmp(&b.0.m));
+        // (two climbing ways from one foot are one place on the map)
+        let mut keys = BTreeSet::new();
+        found.retain(|(_, f)| keys.insert(f.key.clone()));
         Ok(found)
+    }
+
+    /// What is said of a place that shows this clearly.
+    fn told_of(&self, act: Act, q: &Place, read: u8) -> Result<Option<Statement>, String> {
+        let mut f = (self.land).facts(&self.at, q.at, true, &|o| std::ptr::eq(o, q))?;
+        f.slots.insert("DIR", side(self.feet(), q.at).into());
+        // (a kind without a line for things seen from afar says its own)
+        let line = [
+            (act, read),
+            (Act::Look, read),
+            (Act::Look, EXACT),
+            (Act::Observe, EXACT),
+        ]
+        .into_iter()
+        .find_map(|(a, c)| {
+            let t = self.lines_for(a, &f, c, true).into_iter().next()?;
+            Some((t, c))
+        });
+        Ok(line.map(|(t, c)| self.statement(act, t, Some(q.at), c)))
+    }
+
+    /// The places that show from afar and whose first sight is a discovery (canyons; rapids and
+    /// portages with a boat), where the explorer now sees one for the first time: how many, and
+    /// what is said of the nearest.
+    pub(super) fn first_seen(&mut self, act: Act) -> Result<(usize, Vec<Statement>), String> {
+        if self.know.is_none() {
+            return Ok((0, Vec::new()));
+        }
+        // (a sign shows once its ground was read)
+        let shows = |p: At| (self.land.cell(p[0], p[1])).is_ok_and(|k| self.clarity(k).1 >= 2);
+        let land = self.land.clone();
+        let new: Vec<&Place> = (land.places.iter())
+            .filter(|q| match land.library.kinds[&q.kind].told {
+                Some(FirstSight::Always) => true,
+                Some(FirstSight::Afloat) => self.boat,
+                None => false,
+            })
+            .filter(|q| !self.met.contains(&q.key) && q.signs().any(shows))
+            .collect();
+        let mut told = Vec::new();
+        if !self.quietly {
+            for q in &new {
+                let read = self.clarity(self.land.cell(q.at[0], q.at[1])?).0.max(1);
+                told.extend(self.told_of(act, q, read)?);
+            }
+        }
+        told.sort_by(|a, b| a.m.total_cmp(&b.m));
+        told.truncate(self.land.library.rule("statements") as usize);
+        let n = if self.quietly { 0 } else { new.len() };
+        self.met.extend(new.into_iter().map(|q| q.key.clone()));
+        self.quietly = false;
+        Ok((n, told))
     }
 
     /// The hidden places near enough to show by themselves (user, 29 Dec, TRANSMISSION 589).
@@ -418,11 +460,13 @@ impl Game {
             let from = self.land.library.kinds[&q.kind].seen_from;
             from.is_some_and(|m| metres(feet, q.at) <= m)
         };
-        let (told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Seen, &near)?.into_iter().unzip();
-        if !finds.is_empty() {
+        let (mut told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Seen, &near)?.into_iter().unzip();
+        let (more, seen) = self.first_seen(Act::Seen)?;
+        told.extend(seen);
+        if !told.is_empty() {
             self.told_now(told);
-            self.found_now(finds);
         }
+        self.found_now(finds, more);
         Ok(())
     }
 
@@ -432,6 +476,7 @@ impl Game {
         let feet = self.feet();
         let top = at.is_none() && self.land.on_summit(feet);
         self.scan(top)?;
+        let (more, seen) = self.first_seen(Act::Observe)?;
         let light = self.land.light_now(&self.at, self.skill_of(OBSERVATION))?;
         let none = self.lines_for(Act::Observe, &Facts::default(), EXACT, false);
         let none = none.into_iter().next().ok_or("no line for nothing new")?;
@@ -469,7 +514,10 @@ impl Game {
             from.is_some_and(|m| metres(feet, q.at) <= m)
                 && at.is_none_or(|p| metres(p, q.at) <= focus)
         };
-        let (told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Observe, &near)?.into_iter().unzip();
+        let (mut told, finds): (Vec<_>, Vec<_>) =
+            self.finds(Act::Observe, &near)?.into_iter().unzip();
+        told.extend(seen);
+        told.sort_by(|a, b| a.m.total_cmp(&b.m));
         // (what the fog or the dark hides is said when nothing shows through it)
         let mut news = if told.is_empty() {
             of(&veil, None)
@@ -481,16 +529,17 @@ impl Game {
         if news.is_empty() {
             news.push(self.statement(Act::Observe, none, at, EXACT));
         }
-        self.found_now(finds);
+        self.found_now(finds, more);
         Ok(news)
     }
 
-    /// Places found: they stay on the map, and the window says how many.
-    fn found_now(&mut self, finds: Vec<Find>) {
-        if finds.is_empty() {
+    /// Places found, with so many `more` that need no finding, seen for the first time: the window
+    /// says how many. Those found stay on the map.
+    fn found_now(&mut self, finds: Vec<Find>, more: usize) {
+        let n = finds.len() + more;
+        if n == 0 {
             return;
         }
-        let n = finds.len();
         self.fresh.happened.push(json!({"what": "found", "n": n}));
         self.fresh.finds = true;
         self.finds.extend(finds);
@@ -568,7 +617,7 @@ mod tests {
     /// Dry ground from which a cave shows at a distance (m) between two, no other hidden place
     /// being near; farther from the cave first.
     fn off_a_cave(land: &Arc<Land>, from: f64, to: f64) -> (At, At, String) {
-        let hidden = |q: &&Place| !q.key.is_empty();
+        let hidden = |q: &&Place| q.hidden;
         for cave in land.places.iter().filter(|p| p.kind == "cave") {
             let st = |p: At| State {
                 x: p[0],
@@ -637,6 +686,108 @@ mod tests {
                     .iter()
                     .any(|s| s.at == Some(cave) && s.act == Act::Seen)
             );
+        });
+    }
+
+    /// The first sight of a canyon is a discovery, once, from an Observe a few hundred metres away
+    /// as on the way; so are rapids and portages with a boat, but not those in sight when it is
+    /// put on the rig (user, 31 Dec).
+    #[test]
+    fn a_first_sight_from_afar_is_a_discovery() {
+        on_the_test_map("first", |land| {
+            let told = |g: &mut Game| -> i64 {
+                let v = g.news().unwrap().map_or(Value::Null, |n| n.told);
+                let all = v["happened"].as_array().cloned().unwrap_or_default();
+                let n = |h: &Value| h["n"].as_i64().filter(|_| h["what"] == "found");
+                all.iter().filter_map(n).sum()
+            };
+            // a place where an Observe shows a canyon that does not show by itself
+            let canyons: Vec<&Place> = (land.places.iter())
+                .filter(|p| p.kind == "canyon")
+                .collect();
+            let far = |m: f64| (200.0..3500.0).contains(&m);
+            let mut found = 0;
+            for c in &canyons {
+                let sees = land.look(
+                    &State {
+                        x: c.at[0],
+                        y: c.at[1],
+                        ..land.start.clone()
+                    },
+                    3500.0,
+                );
+                let spots = (0..sees.len()).filter(|&k| {
+                    sees[k] > 0 && land.cv.w[k] == 0 && far(metres(land.middle(k), c.at))
+                });
+                for k in spots.step_by(97).take(12) {
+                    let mut g = Game::new(land.clone(), true);
+                    let [x, y] = land.middle(k);
+                    let s = State {
+                        x,
+                        y,
+                        day: 196.0,
+                        hour: 12.0,
+                        weather: "fog".into(),
+                        ..land.start.clone()
+                    };
+                    g.set(s).unwrap();
+                    g.settle(true).unwrap();
+                    let before = g.met.contains(&c.key);
+                    told(&mut g);
+                    let said = done(&mut g, Act::Observe, None);
+                    let n = told(&mut g);
+                    if !before && g.met.contains(&c.key) {
+                        found += 1;
+                        assert!(n >= 1);
+                        assert!(said.iter().any(|s| s.at == Some(c.at)) || said.len() == 3);
+                    }
+                    done(&mut g, Act::Observe, None);
+                    assert_eq!(told(&mut g), 0, "once");
+                }
+            }
+            assert!(found > 0);
+
+            // two climbing ways from one foot are one discovery
+            let mut g = at(&land, [75.1, 80.87], 196.0, 12.0);
+            let ways = |k: &str| land.places.iter().filter(|p| p.key == k).count();
+            assert_eq!(ways("way 74.650 80.870"), 2);
+            told(&mut g);
+            done(&mut g, Act::Observe, None);
+            assert_eq!((told(&mut g), g.finds.len()), (1, 1));
+
+            // the water, with a boat
+            let mut g = at(&land, [land.start.x, land.start.y], 196.0, 12.0);
+            let water = |g: &Game| {
+                let on = |k: &&String| k.starts_with("rapid") || k.starts_with("portage");
+                g.met.iter().filter(on).count()
+            };
+            told(&mut g);
+            assert_eq!(water(&g), 0);
+            g.load_boat(true).unwrap();
+            let near = water(&g);
+            assert!(near > 0 && told(&mut g) == 0);
+            let mut more = 0;
+            for p in [[78.4, 83.6], [77.0, 81.0], [74.7, 80.5], [80.2, 81.6]] {
+                let s = State {
+                    x: p[0],
+                    y: p[1],
+                    ..g.state().clone()
+                };
+                g.set(s).unwrap();
+                g.settle(true).unwrap();
+                more += told(&mut g);
+            }
+            assert!(water(&g) > near && more >= (water(&g) - near) as i64);
+            // kept with the game; a file of before this has no first sights left to tell
+            let k = g.keep().unwrap();
+            let mut c = Game::new(land.clone(), true);
+            c.open(k, None).unwrap();
+            assert!(c.met == g.met);
+            let mut k = g.keep().unwrap();
+            k.met = None;
+            c.open(k, None).unwrap();
+            c.settle(true).unwrap();
+            assert!(!c.met.is_empty() && told(&mut c) == 0);
         });
     }
 

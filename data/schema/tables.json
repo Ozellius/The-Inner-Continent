@@ -266,7 +266,7 @@
     "look_places": {
       "source": "data/source/look/look_places.csv", "out": "look/look_places.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
-      "columns": ["ID", "Reach (m)", "Seen from (m)", "Observed from (m)", "Height (m)"]
+      "columns": ["ID", "Reach (m)", "Seen from (m)", "Observed from (m)", "Height (m)", "First sight"]
     },
     "look_links": {
       "source": "data/source/look/look_links.csv", "out": "look/look_links.json",

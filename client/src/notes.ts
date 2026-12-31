@@ -57,6 +57,8 @@ export const fontOf = (kind: Mark["kind"], px: number): string => (kind === "nam
 export const LEADING = { name: 1.02, note: 1.24 };
 /** The sizes of the name of an area by how wide it is on screen, px. */
 const AREA = { least: 15, most: 34, share: 0.15, hidden: 34 };
+/** The ground of the areas already named, while another is drawn (user, 31 Dec). */
+const TAKEN = "#7d3fc0";
 /** A sign takes so much room round its middle, px. */
 const SIGN = 9;
 
@@ -99,6 +101,42 @@ export function inside(outline: Pt[], [x, y]: Pt): boolean {
   }
   return yes;
 }
+/** The place on the edge of an outline nearest to a point: along it (a side and the share of it). */
+function edgeOf(outline: Pt[], p: Pt): { at: Pt; along: number } {
+  let best = { at: outline[0], along: 0 };
+  let far = Infinity;
+  for (let i = 0; i < outline.length; i++) {
+    const [a, b] = [outline[i], outline[(i + 1) % outline.length]];
+    const d: Pt = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1)));
+    const at: Pt = [a[0] + t * d[0], a[1] + t * d[1]];
+    if (away(at, p) < far) [far, best] = [away(at, p), { at, along: i + t }];
+  }
+  return best;
+}
+/** Leads a pen round the areas already there: inside one, it slides along its edge. */
+export function guide(areas: Pt[][]): (p: Pt) => Pt[] {
+  let last: { on: Pt[]; along: number } | null = null;
+  return (p) => {
+    const on = areas.find((a) => inside(a, p));
+    if (!on) {
+      last = null;
+      return [p];
+    }
+    const n = on.length;
+    const { at, along } = edgeOf(on, p);
+    const way: Pt[] = [];
+    if (last?.on === on) {
+      // the corners between, the shorter way round
+      const [from, share] = [Math.floor(last.along), last.along % 1];
+      const ahead = (along - last.along + n) % n;
+      if (ahead <= n / 2) for (let k = 1; k <= ahead + share; k++) way.push(on[(from + k) % n]);
+      else for (let k = 0; k <= n - ahead - share; k++) way.push(on[(from - k + n) % n]);
+    }
+    last = { on, along };
+    return [...way, at];
+  };
+}
 /** Where the name of an area goes: the middle of its widest level stretch near its middle height. */
 export function heartOf(outline: Pt[]): Pt {
   const ys = outline.map((p) => p[1]);
@@ -132,8 +170,8 @@ const covers = (p: Named, x: number, y: number): boolean => {
   return !!p.cells?.some((q) => q[0] === r && c >= q[1] && c <= q[2]);
 };
 
-/** A smooth pen stroke through these points, px. */
-export function stroke(g: CanvasRenderingContext2D, p: Pt[], closed = false): void {
+/** A smooth pen stroke through these points, px; `fill`: also what it goes round. */
+export function stroke(g: CanvasRenderingContext2D, p: Pt[], closed = false, fill = false): void {
   g.beginPath();
   if (closed && p.length > 2) {
     g.moveTo(...middle(p[p.length - 1], p[0]));
@@ -143,6 +181,7 @@ export function stroke(g: CanvasRenderingContext2D, p: Pt[], closed = false): vo
     for (let i = 1; i < p.length - 1; i++) g.quadraticCurveTo(...p[i], ...middle(p[i], p[i + 1]));
     g.lineTo(...p[p.length - 1]);
   }
+  if (fill) g.fill();
   g.stroke();
 }
 
@@ -152,8 +191,11 @@ export interface NotesLayer {
   marks(): Mark[];
   /** The name the player gave a place, by its key. */
   nameOf(key: string): Mark | undefined;
-  /** Draws all of it over a map; the mark being edited is left out. */
-  draw(s: Sheet, but?: Set<number>): void;
+  /** Draws all of it over a map; the mark being edited is left out. An area shows by its name
+   * alone, but for the pen that draws another (`areas`): then its ground is taken. */
+  draw(s: Sheet, but?: Set<number>, areas?: boolean): void;
+  /** The outlines of the areas named. */
+  areas(): Pt[][];
   /** What was drawn last at a point, px: first a mark, then the place whose name is there. */
   hit(x: number, y: number, reach?: number): Hit | null;
   /** The place under a point (km, px), among those shown on the map. */
@@ -189,7 +231,7 @@ export function notesLayer(rows: NameRow[], rules: Record<string, number>, redra
     return r.hidden ? s.found(p.key) : s.knows(...p.at) || s.knows(p.x, p.y, p.id === "summit");
   };
 
-  const draw = (s: Sheet, but: Set<number> = new Set()) => {
+  const draw = (s: Sheet, but: Set<number> = new Set(), areas = false) => {
     const { g, at, perKm, width: w, height: h, shade, night } = s;
     needs("name", "");
     needs("note", "");
@@ -223,25 +265,31 @@ export function notesLayer(rows: NameRow[], rules: Record<string, number>, redra
       lettered(ink, faint, px, (how) => lines.forEach((l, i) => g[how](l, x, y + (i - (lines.length - 1) / 2) * step + px * 0.31)));
     };
 
-    // ---- the lines drawn, the outlines of the areas ----
+    // ---- the lines drawn; the areas taken, while another is drawn ----
     for (const m of all.values()) {
-      if (!m.line?.length || but.has(m.id)) continue;
+      const area = m.kind === "name";
+      if (!m.line?.length || but.has(m.id) || (area && !areas)) continue;
       const p = m.line.map((q) => at(...q));
       const xs = p.map((q) => q[0]);
       const ys = p.map((q) => q[1]);
       if (Math.max(...xs) < -20 || Math.max(...ys) < -20 || Math.min(...xs) > w + 20 || Math.min(...ys) > h + 20) continue;
-      const area = m.kind === "name";
-      const wide = area ? 1.3 : LINE_PX;
-      g.lineWidth = wide + (area ? 1.6 : 2);
+      if (area) {
+        g.lineWidth = 1;
+        g.fillStyle = g.strokeStyle = shade(TAKEN);
+        g.globalAlpha = 0.3;
+        stroke(g, p, true, true);
+        g.globalAlpha = 1;
+        continue;
+      }
+      g.lineWidth = LINE_PX + 2;
       g.strokeStyle = halo(m.ink);
-      g.globalAlpha = area ? 0.25 : 0.45;
-      stroke(g, p, area);
-      g.lineWidth = wide;
+      g.globalAlpha = 0.45;
+      stroke(g, p);
+      g.lineWidth = LINE_PX;
       g.strokeStyle = colour(m.ink);
-      g.globalAlpha = area ? 0.6 : 1;
-      stroke(g, p, area);
       g.globalAlpha = 1;
-      if (!area) spots.push({ mark: m, boxes: [], line: p });
+      stroke(g, p);
+      spots.push({ mark: m, boxes: [], line: p });
     }
 
     // ---- the notes: down to a few times smaller than where they were written, then a dot ----
@@ -386,6 +434,7 @@ export function notesLayer(rows: NameRow[], rules: Record<string, number>, redra
       return true;
     },
     marks: () => [...all.values()],
+    areas: () => [...all.values()].filter((m) => m.kind === "name" && (m.line?.length ?? 0) > 2).map((m) => m.line as Pt[]),
     nameOf: (key) => [...all.values()].find((m) => m.kind === "name" && m.place === key),
     draw,
     hit(x, y, reach = 7) {

@@ -21,6 +21,7 @@ pub mod scenario;
 pub mod see;
 pub mod sites;
 pub mod sky;
+pub mod streams;
 pub mod testmap;
 pub mod voice;
 pub mod walk;

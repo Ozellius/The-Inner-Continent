@@ -199,6 +199,8 @@ pub struct Now {
     pub edge: Vec<bool>,
     /// The cells of the natural bridges one can cross (`bridges`).
     pub deck: Vec<usize>,
+    /// The streams as the map draws them, whatever the moment.
+    pub streams: std::sync::Arc<crate::streams::Streams>,
 }
 
 impl Now {
@@ -717,6 +719,21 @@ impl<'a> Ground<'a> {
         out
     }
 
+    /// The stream waded at a point where one is drawn: its cell, or the nearest beside it that
+    /// holds the hardest; none on a bridge, over ice, or where it is stepped over.
+    fn wades(&self, now: &Now, p: [f64; 2]) -> Option<(usize, Ford)> {
+        let own = self.cell(p);
+        if now.deck.contains(&own) {
+            return None;
+        }
+        let at = |k: usize| Some((k, now.fords[k].filter(|_| self.ford[k])?));
+        let found = at(own).or_else(|| {
+            let beside = crate::look::around(self.cv, own, 1).filter_map(at);
+            beside.max_by(|a, b| a.1.minutes.total_cmp(&b.1.minutes))
+        });
+        found.filter(|(_, f)| f.state != State::Over)
+    }
+
     /// Height at a point, m, read between the middles of the cells.
     fn height(&self, p: [f64; 2]) -> f64 {
         let n = self.n;
@@ -1090,6 +1107,37 @@ fn ease(g: &Ground, mut p: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
     p
 }
 
+/// The line walked, with the points where it meets a stream that has to be waded and the cell that
+/// says how. Before each a point at the bank, so that the time of the crossing goes by in the water.
+fn over_water(g: &Ground, now: &Now, line: &[[f64; 2]]) -> Vec<([f64; 2], Option<usize>)> {
+    /// Nearer than this is the same point, m.
+    const SAME: f64 = 0.01;
+    let mut out = vec![(line[0], None)];
+    for w in line.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        let long = (q[0] - p[0]).hypot(q[1] - p[1]) * CELL;
+        let on = |m: f64| [0, 1].map(|c| p[c] + (q[c] - p[c]) * m / long);
+        let mut last = 0.0;
+        for m in now.streams.met(p, q).into_iter().map(|t| t * long) {
+            // (at the very start: waded at the end of the step before)
+            let Some((k, f)) = g.wades(now, on(m)).filter(|_| m >= SAME) else {
+                continue;
+            };
+            let bank = m - (f.width / 2.0).max(1.0);
+            if bank > last + 1.0 {
+                out.push((on(bank), None));
+            }
+            let end = long - m < SAME;
+            out.push((if end { q } else { on(m) }, Some(k)));
+            last = if end { long } else { m };
+        }
+        if last < long || long == 0.0 {
+            out.push((q, None));
+        }
+    }
+    out
+}
+
 /// The way through the points asked for, over the ground known (`known`: above 0 where it is;
 /// none: all of it), at the moment `now`.
 pub fn way(
@@ -1150,16 +1198,16 @@ pub fn way(
     // the stream one is in, and the point where its crossing is counted (none for one stepped
     // over, or the water one already stands in)
     let mut wet: Option<(Option<usize>, f64)> = None;
-    if g.ford[g.cell(here)] {
+    if g.ford[g.cell(here)] && !now.streams.near(g.cell(here)) {
         wet = Some((None, f64::INFINITY));
     }
     for (i, &to) in ask.to.iter().enumerate() {
         let to = cells(to);
         let (line, stop) = leg(&g, ask, from, here, to, i == 0);
-        for w in line.windows(2) {
-            let (p, q) = (w[0], w[1]);
+        for w in over_water(&g, now, &line).windows(2) {
+            let ((p, _), (q, water)) = (w[0], w[1]);
             let m = (q[0] - p[0]).hypot(q[1] - p[1]) * CELL;
-            if m < 0.01 {
+            if m < 0.005 {
                 continue;
             }
             let k = g.cell(q);
@@ -1187,9 +1235,14 @@ pub fn way(
                     r.get("ford_cost") * (0.25 + 0.75 * f.difficulty)
                         + r.get("ford_effort") * f.width
                 };
-                for c in g.passed(p, q) {
+                // (where the map draws the stream, its line is what is waded, not its cells)
+                let cells = g.passed(p, q).into_iter().map(|c| (c, false));
+                for (c, line) in cells.chain(water.map(|c| (c, true))) {
                     if !g.ford[c] {
                         wet = None;
+                        continue;
+                    }
+                    if !line && now.streams.near(c) {
                         continue;
                     }
                     let (at, most) = wet.unwrap_or((None, 0.0));
@@ -1338,6 +1391,7 @@ pub(crate) mod tests {
             gully: gullies(cv, r),
             edge: Vec::new(),
             deck: Vec::new(),
+            streams: std::sync::Arc::new(crate::streams::Streams::drawn(cv)),
         }
     }
     fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way, String> {
@@ -1807,6 +1861,54 @@ pub(crate) mod tests {
         let (w, bank) = (go(&[[2.01, 3.61]]), go(&[[1.77, 2.01], [2.01, 3.61]]));
         assert!(w.stop.is_none() && w.fords == 2, "{}", w.fords);
         assert!(bank.stop.is_none() && bank.fords == 0, "{}", bank.fords);
+    }
+
+    /// Every crossing of a walk is on the water of a stream as the map draws it, and every stream
+    /// drawn that has to be waded is one (user, 31 Dec).
+    #[test]
+    fn a_crossing_is_on_the_water_drawn() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let cv = Cover::read(&root.join("data/sandbox/testmap"), None).unwrap();
+        let r = rules();
+        let now = plain(&cv, &r);
+        let (mut told, mut off, mut lost) = (0, 0, 0);
+        for i in 0..160 {
+            let at = [
+                72.6 + 0.55 * f64::from(i % 16),
+                76.6 + 0.9 * f64::from(i / 16),
+            ];
+            let to = [at[0] + 0.9, at[1] + 0.4 * f64::from(i % 3 - 1)];
+            let a = Ask {
+                at,
+                from: at,
+                ..ask(&[to])
+            };
+            let w = super::way(&cv, &now, &r, None, &a).unwrap();
+            let cells = |p: &Point| [(p.x - cv.x0) * 50.0, (p.y - cv.y0) * 50.0];
+            for s in w.points.windows(2) {
+                let (p, q) = (cells(&s[0]), cells(&s[1]));
+                let met = now.streams.met(p, q);
+                if s[1].ford.is_some() {
+                    told += 1;
+                    let long = (q[0] - p[0]).hypot(q[1] - p[1]);
+                    let on = met.last().is_some_and(|t| (1.0 - t) * long * CELL < 0.05);
+                    off += usize::from(!on);
+                } else {
+                    // (stepped over, dry, or of a run of water that has its crossing already)
+                    let k = (q[1] as usize) * cv.n + q[0] as usize;
+                    let deep = now.fords[k].is_some_and(|f| f.state == State::Wade);
+                    // (what is met at the very start was, at the end of the step before)
+                    lost += usize::from(met.iter().any(|&t| t > 1e-6) && deep);
+                }
+            }
+            assert_eq!(
+                w.fords,
+                w.points.iter().filter(|p| p.ford.is_some()).count()
+            );
+        }
+        assert!(told > 30, "{told}");
+        assert_eq!(off, 0, "of {told}");
+        assert!(lost * 10 <= told, "{lost} beside {told}");
     }
 
     /// Hills never seen are told about as they turn out to be, not as if they were flat.

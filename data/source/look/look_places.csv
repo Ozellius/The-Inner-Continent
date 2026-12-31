@@ -1,16 +1,17 @@
-ID,Reach (m),Seen from (m),Observed from (m),Height (m)
-summit,60,,,
-col,60,,,
-ridge,40,,,
-fall,40,,,
-rapid,30,,,
-portage,30,,,
-gorge,40,,,
-canyon,40,,,
-spring,40,80,400,1
-cave,40,150,1000,3
-geothermal,60,300,3000,5
-way,40,200,2000,30
-crag,40,200,2000,15
-lore,50,200,1500,3
-remains,50,100,500,1
+ID,Reach (m),Seen from (m),Observed from (m),Height (m),First sight
+summit,60,,,,
+col,60,,,,
+ridge,40,,,,
+fall,40,,,,
+rapid,30,,,,told with a boat
+portage,30,,,,told with a boat
+gorge,40,,,,
+canyon,40,,,,told
+spring,40,80,400,1,
+cave,40,150,1000,3,
+geothermal,60,300,3000,5,
+way,40,200,2000,30,
+crag,40,200,2000,15,
+shelter,40,100,500,2,
+lore,50,200,1500,3,
+remains,50,100,500,1,
