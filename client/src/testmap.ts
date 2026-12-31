@@ -8,7 +8,7 @@
 // sandbox's tools take Shift: F for the whole map, R for the grid, N to play the day, V for what
 // the explorer has seen, D for the debug layer, A for the scenarios, X to fold the sandbox's
 // column and tabs away and see the game's screen alone.
-import { api, type GroundCells, type Intent, type Knowledge, type Place, type TestDay, type TestMap, type TestState, type Update, type WorldMaps } from "./api";
+import { api, type GroundCells, type Intent, type Knowledge, type Place, type Progress, type TestDay, type TestMap, type TestState, type Update, type WorldMaps } from "./api";
 import { cellAt, type DebugData, type Drawn, frameTimes, hover, rowsBox, rowsOf, textsBox, textsOf } from "./debug";
 import { gameUi } from "./gameui";
 import { drawGrid, gridRef } from "./grid";
@@ -22,7 +22,7 @@ import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { scenarios } from "./scenarios";
 import { type Play, play } from "./play";
 import { settings } from "./settings";
-import { drawSign, EDGE, hasSign, signIcon } from "./signs";
+import { drawPlace, drawSign, EDGE, hasSign, keyOf, Seats, signIcon, signOf, stageOf, twins } from "./signs";
 import { voices } from "./voices";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
 import { type Walker, walker } from "./walk";
@@ -51,6 +51,15 @@ const KEEP = 14;
  * from afar, and where the forests are (core/src/testmap.rs). */
 const GROUND = ["whole", "masses", "far", "woods"];
 const NEAR_KM = 0.5;
+/** The places on the water: they show by the rule chosen in Settings (user, 31 Dec). */
+const ON_WATER = ["rapid", "portage"];
+/** The sign of a cave in a sinkhole takes the place of the hole's, smaller, within so many km. */
+const IN_HOLE = 0.04;
+const SMALL = 0.78;
+/** The signs of the sinkholes by the width of a km on screen, px: none, then half, then whole. */
+const holeSize = (zoom: number) => (zoom < 200 ? 0 : Math.min(1, 0.4 + zoom / 1600));
+/** The places the player acts on: those with a sign, but for the shapes of the land. */
+const acts = (p: Place) => hasSign(signOf(p)) && !["summit", "col"].includes(p.kind);
 const css = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
 export interface TestView {
@@ -125,6 +134,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   const cardBox = boxed("Place", card);
   cardBox.hidden = true;
   const layersBox = boxed("Layers", layers);
+  layersBox.classList.add("layers-box");
 
   const port = el("div", "paper-port test-port");
   const layer = el("div", "paper-layer");
@@ -226,7 +236,16 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   let wanted: [number, number] | null = null;
   let world: ReturnType<typeof worldMap> | null = null;
   let paths: LineHover | null = null;
-  const on = new Set(KINDS.filter((k) => k.on).map((k) => k.kind));
+  const on = new Set(KINDS.filter((k) => k.on || ON_WATER.includes(k.kind)).map((k) => k.kind));
+  /** A canoe or a kayak on the rig; the places used or done, by key. */
+  let boat = false;
+  let progress: Record<string, Progress> = {};
+  /** The sinkholes of the square, km: whether water sinks there, the cave in it. */
+  let holes: { x: number; y: number; sinks: boolean; cave: Place | null }[] = [];
+  /** The signs on the screen, by name, for the Legend. */
+  let signsShown = new Set<string>();
+  let seats = new Seats();
+  let twin = new Set<Place>();
   let chosen: Place | null = null;
   let point: { x: number; y: number } | null = null;
   // view: screen px = (km from the square's corner - origin) * zoom
@@ -348,6 +367,15 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const c = clarity(known, x, y);
     return (only ? c.best : c.now) >= need;
   };
+  /** Whether a place on the water shows: with a boat on the rig, near it, or always. */
+  const afloat = (p: Place): boolean => {
+    if (!ON_WATER.includes(p.kind)) return true;
+    const rule = settings().waterSigns;
+    if (rule !== "near") return rule === "always" || boat;
+    const near = Number((map?.rules?.land_index?.rapid as Record<string, unknown> | undefined)?.sign_near_m ?? 0) / 1000;
+    const at = now ?? map?.state;
+    return !!at && (p.line ?? []).flat().some(([x, y]) => Math.hypot(x - at.x, y - at.y) <= near);
+  };
   const drawMarks = () => {
     if (!map) return;
     const { x0, y0 } = map.state;
@@ -375,29 +403,58 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const shade = (c: string) => (lit === 1 ? c : `rgb(${rgb(c).map((v) => Math.round(v / lit)).join(" ")})`);
     const rim = lit === 1 ? EDGE.day : EDGE.night;
     const edge = shade(rim);
+    const look = { edge: rim, shade };
+    const off = (x: number, y: number) => x < -40 || y < -40 || x > w + 40 || y > h + 40;
+    const found = new Map(looking.finds().map((f) => [keyOf(f), f]));
+    const shown = new Set<string>();
+    seats = new Seats();
+    // the sinkholes, unless the cave in one is found: it has its own sign then, small
+    const inHole = new Set<Place>();
+    const size = holeSize(zoom);
+    for (const q of holes) {
+      if (q.cave && (on.has("cave") || found.has(keyOf(q.cave)))) {
+        inHole.add(q.cave);
+        continue;
+      }
+      const [x, y] = at(q.x, q.y);
+      if (!size || off(x, y) || !inView(q.x, q.y)) continue;
+      const name = q.sinks ? "swallow hole" : "sinkhole";
+      drawSign(g, name, x, y, { ...look, size });
+      shown.add(name);
+    }
     for (const k of KINDS) {
-      if (!on.has(k.kind)) continue;
+      const all = on.has(k.kind);
+      if (!all && !found.size) continue;
       const col = css(k.colour);
       for (const p of places) {
         if (p.kind !== k.kind) continue;
+        const key = keyOf(p);
+        const mine = found.delete(key);
+        if ((!all && !mine) || !afloat(p) || twin.has(p)) continue;
+        const done = progress[stageOf(p)];
         // what is a line has no line on the map: its path shows under the pointer (lines.ts), and
         // some have a mark at each end
-        if (isPath(k.kind) && k.shape === "line") {
-          if (!hasEnds(k.kind)) continue;
+        if (hasEnds(k.kind)) {
           for (const e of endMarks(p, at)) {
-            if (e.x < -20 || e.y < -20 || e.x > w + 20 || e.y > h + 20) continue;
-            if (inView(e.x / zoom + ox + x0, e.y / zoom + oy + y0)) drawSign(g, k.kind, e.x, e.y, rim, k.kind === "portage" ? 0 : e.turn, shade);
+            if (off(e.x, e.y) || !inView(e.x / zoom + ox + x0, e.y / zoom + oy + y0)) continue;
+            drawSign(g, k.kind, e.x, e.y, { ...look, turn: k.kind === "portage" ? 0 : e.turn, progress: done });
+            shown.add(k.kind);
           }
           continue;
         }
-        if (!inView(p.x, p.y, k.kind === "summit" ? 0.8 : 1.5)) continue;
-        if (k.shape === "line" && p.line) {
+        const name = signOf(p);
+        if (isPath(k.kind) && !hasSign(name)) continue;
+        if (!mine && !inView(p.x, p.y, k.kind === "summit" ? 0.8 : 1.5)) continue;
+        if (k.shape === "line" && p.line && !hasSign(name)) {
           trace(p.line, 1.2, col);
           continue;
         }
         const [x, y] = at(p.x, p.y);
-        if (hasSign(k.kind)) {
-          drawSign(g, k.kind, x, y, rim, 0, shade);
+        if (hasSign(name)) {
+          // (the map draws the ring of a big spring itself)
+          if (off(x, y) || (k.kind === "spring" && p.m.on_map && !done)) continue;
+          drawPlace(g, p, x + seats.take(p), y, { ...look, progress: done, size: inHole.has(p) ? SMALL : 1 }, zoom >= SHEETS_FROM);
+          shown.add(name);
           continue;
         }
         g.beginPath();
@@ -434,6 +491,12 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         }
       }
     }
+    // (what was found on another square and lies in view)
+    for (const f of found.values()) drawPlace(g, f, ...at(f.x, f.y), { ...look, progress: progress[stageOf(f)] });
+    if (shown.size !== signsShown.size || [...shown].some((n) => !signsShown.has(n))) {
+      signsShown = shown;
+      relist();
+    }
     // the lines of a scenario replayed, dotted like the way come: the last one full, those before paler
     for (const [i, line] of sceneLines.entries()) {
       g.globalAlpha = i === sceneLines.length - 1 ? 1 : 0.75;
@@ -445,7 +508,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       g.globalAlpha = 1;
     }
     // the places found, then the way drawn and the way come, under the explorer's cross
-    looking.draw(g, at, lit);
+    looking.draw(at);
     walk?.draw(g, at, lit);
     const who = now ?? map.state;
     const [ex, ey] = at(who.x, who.y);
@@ -606,6 +669,25 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     }
   };
 
+  /** Sets how far the player is with a place (sandbox: nothing does it in play yet). */
+  const stages = (p: Place) => {
+    const list = el("div", "live-weather stages");
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "How far the player is with it");
+    for (const [name, to] of [["New", null], ["Used", "used"], ["Done", "done"]] as const) {
+      const b = el("button", "small", name);
+      b.type = "button";
+      const press = () => b.setAttribute("aria-pressed", String((progress[stageOf(p)] ?? null) === to));
+      press();
+      b.addEventListener("click", () => {
+        for (const o of list.querySelectorAll("button")) o.setAttribute("aria-pressed", String(o === b));
+        void tell({ do: "progress", place: stageOf(p), to });
+      });
+      list.append(b);
+    }
+    return list;
+  };
+
   /** The card of a place, or of the point clicked where there is none. */
   const show = (p: Place | null, at: { x: number; y: number } | null = null) => {
     chosen = p;
@@ -640,6 +722,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     } else if (at) card.replaceChildren(el("h3", undefined, `Point ${at.x.toFixed(2)}, ${at.y.toFixed(2)} km`));
     const c = at ?? p;
     if (c) {
+      if (p && acts(p)) card.append(stages(p));
       const put = el("button", "small", "Put the explorer here");
       put.type = "button";
       put.addEventListener("click", () => change({ x: Math.round(c.x * 1000) / 1000, y: Math.round(c.y * 1000) / 1000 }));
@@ -691,7 +774,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     let bd = (MARK * 2) / zoom;
     for (const p of places) {
       if (!on.has(p.kind)) continue;
-      const d = Math.min(Math.hypot(p.x - q.x, p.y - q.y), ...(p.line ?? []).flat().map((c) => Math.hypot(c[0] - q.x, c[1] - q.y)));
+      const d = Math.min(Math.hypot(p.x + seats.of(p) / zoom - q.x, p.y - q.y), ...(p.line ?? []).flat().map((c) => Math.hypot(c[0] - q.x, c[1] - q.y)));
       if (d < bd) [bd, best] = [d, p];
     }
     return best;
@@ -760,6 +843,11 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   // (and, --shot-test-debug, looks at a point)
   port.addEventListener("look", (e) => centreOn(...(e as CustomEvent<[number, number]>).detail));
   // (and, --shot-test-route, draws a way)
+  // (and the places used or done, "kind x y")
+  port.addEventListener("stage", (e) => {
+    const [place, to] = (e as CustomEvent<[string, Progress]>).detail;
+    void tell({ do: "progress", place, to });
+  });
   port.addEventListener("route", (e) => {
     const [x, y] = (e as CustomEvent<[number, number]>).detail;
     walk?.add(x, y);
@@ -793,6 +881,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   const onSettings = () => {
     fitUi();
     light();
+    drawMarks();
   };
   window.addEventListener("settings", onSettings);
 
@@ -812,7 +901,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
         drawMarks();
       });
       const sw = el("span", "swatch");
-      const sign = signIcon(k.kind);
+      const sign = signIcon(signOf({ kind: k.kind, x: 0, y: 0 }));
       if (sign) {
         sw.classList.add("sign");
         sw.append(sign);
@@ -942,6 +1031,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       world?.learnt();
       relist();
     }
+    if (u.gear) boat = u.gear.rig && u.gear.boat;
+    if (u.progress) progress = u.progress;
     if (u.day) table = u.day;
     if (u.state) {
       const s = { ...u.state, ...asked };
@@ -1051,7 +1142,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const { water, n } = here.cells ?? { water: null, n: 0 };
     const dry = String(map.legend.find((r) => r.id === "seasonal")?.value ?? "").split(";").map(Number);
     paths = lineHover(places, x0, y0, km, {
-      shows: (kind) => on.has(kind),
+      shows: (p) => on.has(p.kind) && afloat(p),
       knows: (x, y) => inView(x, y),
       // (a canyon says it itself; the bed of the others is read under their line)
       dries: (p) => {
@@ -1068,6 +1159,16 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     });
     layer.append(paths.layer);
     fillLayers();
+    twin = twins(places);
+    const caves = places.filter((p) => p.kind === "cave");
+    const taken = places.filter((p) => p.kind === "waterfall into a hole");
+    const all = [
+      ...(here.cells?.holes ?? []).map(([x, y, , sinks]) => ({ x: x + x0, y: y + y0, sinks: sinks !== 0 })),
+      ...places.filter((p) => p.kind === "doline far from limestone").map((p) => ({ x: p.x, y: p.y, sinks: false })),
+    ];
+    const near = (list: Place[], q: { x: number; y: number }) => list.find((p) => Math.hypot(p.x - q.x, p.y - q.y) < IN_HOLE);
+    // (a waterfall into a hole is drawn by the map, with its hole)
+    holes = all.filter((q) => !near(taken, q)).map((q) => ({ ...q, cave: near(caves, q) ?? null }));
     const row = about.querySelector("[data-square]");
     if (row) row.textContent = `${km} km at ${x0}, ${y0}`;
     const { cells, plants } = here;
@@ -1079,6 +1180,9 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       sky: () => here?.sky ?? null,
       view: () => ({ x: ox, y: oy, width: area().width / zoom, height: area().height / zoom }),
       knows: (k) => !only || !known || known.best[k] >= 2 * LEVEL,
+      signs: () => signsShown,
+      place: (kind, x, y, wide, high) => places.find((p) => p.kind === kind && p.x - x0 > x && p.y - y0 > y && p.x - x0 < x + wide && p.y - y0 < y + high && inView(p.x, p.y)),
+      corner: [x0, y0],
     });
     gui.key.list.append(keyed.box);
     relist();

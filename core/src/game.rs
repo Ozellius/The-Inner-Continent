@@ -286,6 +286,15 @@ pub struct Entry {
     pub n: u64,
 }
 
+/// How far the player is with a place one acts on (user, 31 Dec): entered, played or collected
+/// once; or all of it done.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Progress {
+    Used,
+    Done,
+}
+
 /// What the window has not been told yet.
 #[derive(Default)]
 struct Fresh {
@@ -307,6 +316,7 @@ struct Fresh {
     doing: bool,
     seen: bool,
     finds: bool,
+    progress: bool,
     log: bool,
 }
 
@@ -323,6 +333,8 @@ pub struct Kept {
     pub rig: Option<bool>,
     #[serde(default)]
     pub lamp: Option<bool>,
+    #[serde(default)]
+    pub boat: bool,
     #[serde(default)]
     pub trail: Vec<Option<[f64; 3]>>,
     #[serde(default)]
@@ -346,6 +358,8 @@ pub struct Kept {
     #[serde(default)]
     pub finds: Vec<Find>,
     #[serde(default)]
+    pub progress: BTreeMap<String, Progress>,
+    #[serde(default)]
     pub voice: speaking::KeptVoice,
 }
 
@@ -356,6 +370,8 @@ pub struct Game {
     skill: f64,
     rig: bool,
     lamp: bool,
+    /// A canoe or a kayak on the rig: the places on the water show (user, 31 Dec).
+    boat: bool,
     /// Straight to each point (sandbox).
     straight: bool,
     /// Only the ground the explorer knows counts for the way; else all of it (sandbox).
@@ -396,6 +412,8 @@ pub struct Game {
     /// What Look, Observe and Analyse said, the last at the end, and the hidden places found.
     seen: Vec<Statement>,
     finds: Vec<Find>,
+    /// The places used or done, by kind and point ("cave 79.510 85.310").
+    progress: BTreeMap<String, Progress>,
     voice: speaking::Voice,
     // what waits for `settle`
     hear: bool,
@@ -414,6 +432,7 @@ impl Game {
             skill: 0.0,
             rig: true,
             lamp: true,
+            boat: false,
             straight: false,
             own_map: false,
             know: sees.then(|| Know::new(land.cv.n)),
@@ -441,6 +460,7 @@ impl Game {
             doing: None,
             seen: Vec::new(),
             finds: Vec::new(),
+            progress: BTreeMap::new(),
             voice: Default::default(),
             hear: true,
             replan: false,
@@ -685,6 +705,21 @@ impl Game {
         }
     }
 
+    /// A canoe or a kayak on the rig, or none.
+    pub fn load_boat(&mut self, yes: bool) {
+        self.boat = yes;
+        self.fresh.gear = true;
+    }
+
+    /// How far the player is with a place, by its key; none: not begun.
+    pub fn progress(&mut self, key: &str, to: Option<Progress>) {
+        match to {
+            Some(p) => self.progress.insert(key.into(), p),
+            None => self.progress.remove(key),
+        };
+        self.fresh.progress = true;
+    }
+
     /// Straight to each point or not; the explorer's own map or the whole one (sandbox).
     pub fn choose(&mut self, straight: bool, own_map: bool) {
         self.straight = straight;
@@ -728,7 +763,8 @@ impl Game {
         }
         self.finds.clear();
         self.seen.clear();
-        (self.fresh.finds, self.fresh.seen) = (true, true);
+        self.progress.clear();
+        (self.fresh.finds, self.fresh.seen, self.fresh.progress) = (true, true, true);
         self.replan();
     }
 
@@ -868,6 +904,7 @@ impl Game {
             skill: Some(self.skill),
             rig: Some(self.rig),
             lamp: Some(self.lamp),
+            boat: self.boat,
             trail: self.trail.clone(),
             log: self.log.clone(),
             known: None,
@@ -877,6 +914,7 @@ impl Game {
             skills: self.skills.clone(),
             seen: self.seen.clone(),
             finds: self.finds.clone(),
+            progress: self.progress.clone(),
             voice: self.voice.keep(),
         })
     }
@@ -914,6 +952,8 @@ impl Game {
             (self.fresh.trail, self.fresh.log) = (true, true);
             (self.skills, self.seen, self.finds) = (k.skills, k.seen, k.finds);
             (self.fresh.finds, self.fresh.seen, self.light) = (true, true, true);
+            (self.boat, self.progress) = (k.boat, k.progress);
+            self.fresh.progress = true;
             self.recall_voice(k.voice);
         }
         Ok(same)
@@ -1404,7 +1444,7 @@ impl Game {
                 "gear",
                 json!({
                     "skill": self.skill, "skills": self.skills, "rig": self.rig, "lamp": self.lamp,
-                    "straight": self.straight, "own_map": self.own_map,
+                    "boat": self.boat, "straight": self.straight, "own_map": self.own_map,
                     "walking": self.walk.is_some(), "again": self.last_trip().is_some(),
                 }),
             );
@@ -1418,6 +1458,9 @@ impl Game {
         }
         if f.finds {
             put("finds", told(&self.finds)?);
+        }
+        if f.progress {
+            put("progress", told(&self.progress)?);
         }
         if let Some(h) = self.voice.news() {
             put("heard", h);

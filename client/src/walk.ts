@@ -170,7 +170,11 @@ export function walker(rules: Record<string, number>, names: string[], others: s
     local = `Walking it ${TIMES} more times…`;
     show();
   });
-  keys.append(rigBtn, lampBtn, againBtn);
+  const boatBtn = el("button", "small", "Boat");
+  boatBtn.type = "button";
+  boatBtn.title = "A canoe or a kayak on the rig: the rapids and the portages show on the map";
+  boatBtn.addEventListener("click", () => ask({ do: "boat", on: !boat }));
+  keys.append(rigBtn, lampBtn, boatBtn, againBtn);
   // the skill, and why the walk slides off its line (sandbox only: the game never says it)
   const hike = el("div", "live-row");
   hike.title = "Hiking: how well the explorer holds their line, and how soon they notice they lost it. Observation: how far they make things out, how fast they Observe. The others let more lines be said";
@@ -204,6 +208,7 @@ export function walker(rules: Record<string, number>, names: string[], others: s
   let speed = SPEEDS[0];
   let rig = true;
   let lamp = true;
+  let boat = false;
   let straight = false;
   let skill = 0;
   let skills: Record<string, number> = {};
@@ -265,6 +270,7 @@ export function walker(rules: Record<string, number>, names: string[], others: s
   const pressed = () => {
     for (const [b, v] of speeds) b.setAttribute("aria-pressed", String(v === speed));
     rigBtn.setAttribute("aria-pressed", String(rig));
+    boatBtn.setAttribute("aria-pressed", String(boat));
     lampBtn.setAttribute("aria-pressed", String(lamp));
     line.setAttribute("aria-pressed", String(straight));
     hikeIn.value = hikeAt.textContent = String(which.value === "Hiking" ? skill : (skills[which.value] ?? 0));
@@ -433,7 +439,7 @@ export function walker(rules: Record<string, number>, names: string[], others: s
       if (u.said !== undefined) [said, local] = [words(u.said), ""];
       if (u.slide !== undefined) tellSlide(u.slide);
       if (u.gear) {
-        ({ skill, skills, rig, lamp, straight } = u.gear);
+        ({ skill, skills, rig, lamp, boat, straight } = u.gear);
         gear = u.gear;
         if (on !== u.gear.walking) {
           on = u.gear.walking;

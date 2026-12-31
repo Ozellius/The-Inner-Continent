@@ -198,6 +198,8 @@ pub struct Rapid {
     pub flow: f64,
     /// The line it is on (index in `Land::lines`).
     pub line: usize,
+    /// Its first and last points on it.
+    pub span: (usize, usize),
 }
 
 /// A point of a river that runs under a glacier: no stretch holds or crosses it.
@@ -318,6 +320,7 @@ pub fn rapids(
                     width: pts[a].w,
                     flow: pts[a..=b].iter().map(|p| p.f).fold(f64::MAX, f64::min),
                     line: li,
+                    span: (h, f),
                 }
             })
             .collect::<Vec<Rapid>>()

@@ -4,6 +4,7 @@
 import type { GroundCells, LegendRow } from "./api";
 import { CLIFF_FROM } from "./debug";
 import { el } from "./places";
+import { signIcon } from "./signs";
 import type { SkyMap } from "./skymap";
 
 /** Size of a sample, css pixels, at 1 m a pixel. */
@@ -19,6 +20,11 @@ export interface LegendHost {
   view(): { x: number; y: number; width: number; height: number };
   /** Whether the explorer knows a cell well enough (always, on the whole map). */
   knows(k: number): boolean;
+  /** The signs in view, by name (signs.ts); a place of a kind the map draws itself, in a part of
+   * the map, km from its corner; that corner. */
+  signs(): Set<string>;
+  place(kind: string, x: number, y: number, wide: number, high: number): { x: number; y: number } | undefined;
+  corner: [number, number];
 }
 
 export function legend(cells: GroundCells, km: number, plants: Uint8Array, rows: LegendRow[], names: { grounds: string[]; covers: string[] }, host: LegendHost): { box: HTMLElement; refresh(): void } {
@@ -113,6 +119,10 @@ export function legend(cells: GroundCells, km: number, plants: Uint8Array, rows:
       else if (r.finds === "plant") {
         const o = codes.flatMap((f) => near.get(f) ?? []).sort((p, q) => p.far - q.far)[0];
         picture = o ? sample(o.x, o.y) : null;
+      } else if (r.finds === "sign") picture = host.signs().has(String(r.value)) ? signIcon(String(r.value)) : null;
+      else if (r.finds === "mark") {
+        const p = host.place(String(r.value), v.x, v.y, v.width, v.height);
+        picture = p ? sample(p.x - host.corner[0], p.y - host.corner[1]) : null;
       } else {
         const f = r.finds === "cliff" ? found.get("cliff") : codes.flatMap((w) => found.get(`w${w}`) ?? []).sort((p, q) => q.like - p.like)[0];
         picture = f ? sample(...mid(f.k)) : null;

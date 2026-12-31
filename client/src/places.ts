@@ -8,8 +8,6 @@ export interface KindStyle {
   shape: "triangle" | "diamond" | "square" | "dot" | "ring" | "cross" | "line";
   /** Drawn from the start. */
   on: boolean;
-  /** Also draws the place's line, thin (a cave's underground river). */
-  track?: boolean;
 }
 
 export const KINDS: KindStyle[] = [
@@ -24,7 +22,7 @@ export const KINDS: KindStyle[] = [
   { kind: "lake", name: "Lakes", colour: 0x2f7fc8, shape: "ring", on: false },
   { kind: "island", name: "Lake islands", colour: 0x3a8a3a, shape: "dot", on: false },
   { kind: "low point", name: "Lowest point", colour: 0x111111, shape: "cross", on: true },
-  { kind: "cave", name: "Caves", colour: 0x3b2a4a, shape: "dot", on: false, track: true },
+  { kind: "cave", name: "Caves", colour: 0x3b2a4a, shape: "dot", on: false },
   { kind: "spring", name: "Karst springs", colour: 0x00a0d0, shape: "diamond", on: false },
   { kind: "cave network", name: "Cave networks", colour: 0x3b2a4a, shape: "ring", on: false },
   { kind: "lava tube", name: "Lava tubes", colour: 0xb03a00, shape: "line", on: false },
@@ -32,8 +30,8 @@ export const KINDS: KindStyle[] = [
   { kind: "gorge", name: "Gorges", colour: 0x6b4a2b, shape: "line", on: false },
   { kind: "canyon", name: "Canyons", colour: 0xd0262e, shape: "line", on: false },
   { kind: "glacier", name: "Glaciers", colour: 0x4fb3d9, shape: "ring", on: false },
-  { kind: "geothermal", name: "Geothermal spots", colour: 0xe08a00, shape: "diamond", on: false, track: true },
-  { kind: "lore", name: "Lost teams (sites, routes)", colour: 0xd0108a, shape: "dot", on: false, track: true },
+  { kind: "geothermal", name: "Geothermal spots", colour: 0xe08a00, shape: "diamond", on: false },
+  { kind: "lore", name: "Lost teams (sites, routes)", colour: 0xd0108a, shape: "dot", on: false },
   { kind: "remains", name: "Single remains", colour: 0x303030, shape: "square", on: false },
   { kind: "landing", name: "Landing spot", colour: 0xd8a000, shape: "cross", on: false },
   { kind: "empty region", name: "Empty regions", colour: 0x606060, shape: "ring", on: false },

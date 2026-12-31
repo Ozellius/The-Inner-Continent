@@ -15,7 +15,8 @@ import { gameKey, keyChip, toolChip, toolKey } from "./keys";
 import { tape } from "./look";
 import { openPaper, type PaperView } from "./paper";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
-import { lineHover } from "./lines";
+import { drawPlace, drawSign, EDGE, hasSign, Seats, signIcon, signOf, twins } from "./signs";
+import { endMarks, hasEnds, isPath, type LineHover, lineHover } from "./lines";
 import { openSettings } from "./settings";
 import { type LiveAt, showTestMap } from "./testmap";
 
@@ -142,6 +143,39 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
   const ring = new Graphics();
   view.addChild(ring);
   app.stage.addChild(view);
+  // the signs of the places, the same as on the live map (user, 31 Dec), and the path under the
+  // pointer
+  const signs = el("canvas", "sign-sheet");
+  app.canvas.after(signs);
+  let paths: LineHover | null = null;
+  const shown = (kind: string) => marks.get(kind)?.visible ?? false;
+  /** Draws the signs of the places of a part of the world: `at` gives their px, `size` their size. */
+  let seated = new Seats();
+  const drawSigns = (sheet: HTMLCanvasElement, w: number, h: number, at: (x: number, y: number) => [number, number], size: number, drawn: boolean) => {
+    const dpr = window.devicePixelRatio;
+    [sheet.width, sheet.height] = [Math.round(w * dpr), Math.round(h * dpr)];
+    const g = sheet.getContext("2d");
+    if (!g || !world) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const off = (x: number, y: number) => x < -40 || y < -40 || x > w + 40 || y > h + 40;
+    const seats = new Seats(15 * size);
+    if (!drawn) seated = seats;
+    const twin = twins(world.index.places);
+    for (const k of KINDS) {
+      if (!shown(k.kind)) continue;
+      for (const p of world.index.places) {
+        if (p.kind !== k.kind) continue;
+        const name = signOf(p);
+        if (!hasSign(name) || twin.has(p) || (drawn && p.kind === "spring" && p.m.on_map)) continue;
+        if (hasEnds(p.kind)) {
+          for (const e of endMarks(p, at)) if (!off(e.x, e.y)) drawSign(g, p.kind, e.x, e.y, { edge: EDGE.day, size, turn: p.kind === "portage" ? 0 : e.turn });
+          continue;
+        }
+        const [x, y] = at(p.x, p.y);
+        if (!off(x, y)) drawPlace(g, p, x + seats.take(p), y, { edge: EDGE.day, size }, size === 1);
+      }
+    }
+  };
 
   let world: World | null = null;
   let chosen: Place | null = null;
@@ -157,6 +191,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     view.position.set(-ox * zoom, -oy * zoom);
     drawMarks();
     drawScale();
+    paths?.layer.setAttribute("viewBox", `${ox} ${oy} ${mapBox.clientWidth / zoom} ${mapBox.clientHeight / zoom}`);
   };
 
   const drawScale = () => {
@@ -170,35 +205,24 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     if (!world) return;
     const r = MARK / zoom;
     const lw = 2 / zoom;
+    drawSigns(signs, mapBox.clientWidth, mapBox.clientHeight, (x, y) => [(x - ox) * zoom, (y - oy) * zoom], zoom < 40 ? 0.6 : 1, false);
     for (const k of KINDS) {
       const g = marks.get(k.kind) as Graphics;
       g.clear();
       if (!g.visible) continue;
       for (const p of world.index.places) {
         if (p.kind !== k.kind) continue;
+        // (their paths show under the pointer; a gorge has no other mark, so its line stays here)
+        if (hasSign(signOf(p))) continue;
+        if (isPath(k.kind) && k.shape === "line" && k.kind !== "gorge") continue;
         if (k.shape === "line" && p.line) {
           for (const seg of p.line) {
             if (seg.length < 2) continue;
             g.moveTo(seg[0][0], seg[0][1]);
             for (const q of seg.slice(1)) g.lineTo(q[0], q[1]);
           }
-          g.stroke({ width: (k.kind === "ridge" ? 1.8 : k.kind === "canyon" || k.kind === "gorge" ? 4 : k.kind === "animal trail" ? 1.2 : 2.5) / zoom, color: k.colour });
-          // a ridge's two ends, A and B (R9)
-          if (k.kind === "ridge" && p.m) {
-            for (const e of ["a", "b"]) {
-              const [ex, ey] = [p.m[`${e}_x`], p.m[`${e}_y`]];
-              if (ex !== undefined && ey !== undefined) g.circle(ex, ey, 3.2 / zoom).fill(0xffffff).stroke({ width: 1.2 / zoom, color: k.colour });
-            }
-          }
+          g.stroke({ width: (k.kind === "animal trail" ? 1.2 : 2) / zoom, color: k.colour });
           continue;
-        }
-        if (k.track && p.line) {
-          for (const seg of p.line) {
-            if (seg.length < 2) continue;
-            g.moveTo(seg[0][0], seg[0][1]);
-            for (const q of seg.slice(1)) g.lineTo(q[0], q[1]);
-          }
-          g.stroke({ width: (k.kind === "lore" ? 2 : 1) / zoom, color: k.kind === "lore" ? k.colour : 0x00a0d0, alpha: 0.8 });
         }
         const { x, y } = p;
         switch (k.shape) {
@@ -385,14 +409,21 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       sc.append(bar, el("span", undefined, step < 1 ? `${step * 1000} m` : `${step} km`));
       const pic = el("div", "detail-pic");
       // the grid square of the point in the corner, as on the game map (PN0, user 20 Dec)
-      // a ridge's path, only while the pointer is on it
-      const ridge = lineHover(world.index.places, d.x0, d.y0, d.km);
+      // the signs of the layers shown, and a place's path only while the pointer is on it
+      const sheet = el("canvas", "sign-sheet");
+      const put = () => {
+        const k = img.clientWidth / d.km;
+        drawSigns(sheet, img.clientWidth, img.clientHeight, (x, y) => [(x - d.x0) * k, (y - d.y0) * k], 1, true);
+      };
+      img.addEventListener("load", put);
+      window.addEventListener("resize", put);
+      const ridge = lineHover(world.index.places, d.x0, d.y0, d.km, { shows: (p) => shown(p.kind), knows: () => true, dries: (p) => p.m.water !== undefined && p.m.water < 2 });
       img.addEventListener("pointermove", (ev) => {
         const r = img.getBoundingClientRect();
         ridge.move(d.x0 + ((ev.clientX - r.left) / r.width) * d.km, d.y0 + ((ev.clientY - r.top) / r.height) * d.km, d.km / r.width);
       });
       img.addEventListener("pointerleave", ridge.clear);
-      pic.append(img, ridge.layer, pin, probePin, sc, el("div", "grid-ref", gridRef(px, py, world.km)));
+      pic.append(img, sheet, ridge.layer, pin, probePin, sc, el("div", "grid-ref", gridRef(px, py, world.km)));
       const probe = el("div", "well probe");
       probe.append(el("p", "count", "Click the map: what the 20 m map holds there, and the places near it."));
       img.addEventListener("click", async (ev) => {
@@ -476,6 +507,10 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
       .rect(km - 1, 1, 1, km - 2)
       .fill({ color: 0x8a8578, alpha: 0.45 });
     point = null;
+    paths?.layer.remove();
+    paths = lineHover(world.index.places, 0, 0, km, { shows: (p) => shown(p.kind), knows: () => true, dries: (p) => p.m.water !== undefined && p.m.water < 2 });
+    paths.layer.setAttribute("preserveAspectRatio", "none");
+    signs.after(paths.layer);
     show(null);
     void fillAbout();
     // layers with their counts
@@ -491,7 +526,11 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
         drawMarks();
       });
       const sw = el("span", "swatch");
-      sw.style.background = `#${k.colour.toString(16).padStart(6, "0")}`;
+      const sign = signIcon(signOf({ kind: k.kind, x: 0, y: 0 }));
+      if (sign) {
+        sw.classList.add("sign");
+        sw.append(sign);
+      } else sw.style.background = `#${k.colour.toString(16).padStart(6, "0")}`;
       lab.append(box, sw, el("span", "layer-name", k.name), el("span", "count", String(n)));
       layers.append(lab);
     }
@@ -553,7 +592,11 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     where.replaceChildren(world ? `${x.toFixed(2)}, ${y.toFixed(2)} km` : "");
     const why = seasonAt(x, y);
     if (why) where.append(el("div", "season-why", why));
-    if (!drag) return;
+    if (!drag) {
+      paths?.move(x, y, 1 / zoom);
+      return;
+    }
+    paths?.clear();
     const dx = ev.clientX - drag.x;
     const dy = ev.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
@@ -574,7 +617,7 @@ export async function showSandbox(root: HTMLElement, app: Application, back: () 
     let bd = (MARK * 2) / zoom;
     for (const p of world.index.places) {
       if (!(marks.get(p.kind)?.visible ?? false)) continue;
-      let d = Math.hypot(p.x - x, p.y - y);
+      let d = Math.hypot(p.x + seated.of(p) / zoom - x, p.y - y);
       for (const seg of p.line ?? []) for (const q of seg) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y));
       if (d < bd) {
         bd = d;

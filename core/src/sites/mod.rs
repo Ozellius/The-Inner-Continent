@@ -7,6 +7,7 @@
 //! and rock shelters. The code sits
 //! outside `worldgen`, so changing it keeps the saved worlds and bakes valid.
 
+pub mod access;
 pub mod beavers;
 pub mod canyons;
 pub mod caves;
@@ -166,6 +167,91 @@ impl Builder<'_> {
             self.places[b].links.push(a as u32);
         }
     }
+}
+
+/// A climbing way added so that a place is reached, outside the budget of the walls. One that goes
+/// down to water starts at its top.
+fn add_way(b: &mut Builder, w: &walls::Line, what: &str) -> usize {
+    let l = b.l;
+    let z = |k: usize| f64::from(l.e[k]) * 1000.0;
+    let from = if l.water[w.foot] == crate::worldgen::tile::DRY {
+        w.foot
+    } else {
+        w.top
+    };
+    let why = format!(
+        "{what}: {:.0} m, {:.0} % on the wall",
+        w.height,
+        w.steep * 100.0
+    );
+    let id = b.add("way", l.pos(from), z(from), why);
+    b.m(id, "ways", 1.0);
+    b.m(id, "height", w.height);
+    b.m(id, "access", 1.0);
+    b.places[id].line = vec![vec![pt(l.pos(w.foot)), pt(l.pos(w.top))]];
+    b.zone(id, &w.cells);
+    id
+}
+
+/// Adds the ways without which places could not be reached (user, 31 Dec), and says which places
+/// stay: those reached, and those one only sees.
+fn opened(
+    b: &mut Builder,
+    ac: &mut access::Access,
+    r: &rules::Rules,
+    lines: &[walls::Line],
+    ridge_node: &std::collections::HashMap<usize, u32>,
+) -> Vec<bool> {
+    let l = b.l;
+    let of = |v: &[String], kind: &str| v.iter().any(|k| k == kind);
+    let c = |v: f64| ((v.max(0.0) / crate::worldgen::tile::CELL_KM) as usize).min(l.side - 1);
+    // the nodes a place is reached from: a summit or a pass by its ridge too, a way by either end
+    let nodes = |b: &Builder, ac: &access::Access, i: usize| -> Vec<u32> {
+        let p = &b.places[i];
+        match p.kind {
+            "ridge" => vec![ridge_node[&i]],
+            "way" | "crag" => (p.line.iter())
+                .flat_map(|s| [s[0], s[s.len() - 1]])
+                .flat_map(|q| ac.touches(f64::from(q[0]), f64::from(q[1])))
+                .collect(),
+            _ => (p.links.iter())
+                .filter(|_| matches!(p.kind, "summit" | "col"))
+                .filter_map(|&q| ridge_node.get(&(q as usize)).copied())
+                .chain(ac.touches(p.x, p.y))
+                .collect(),
+        }
+    };
+    let reached = |b: &Builder, ac: &access::Access, i: usize| {
+        let p = &b.places[i];
+        match p.kind {
+            // (`Access::canyons` saw to it)
+            "canyon" => true,
+            "rapid" | "portage" => p.line.iter().any(|s| ac.along(s)),
+            k if of(&r.access.only_seen, k) => true,
+            _ => nodes(b, ac, i).into_iter().any(|q| ac.is(q)),
+        }
+    };
+    for (any, most) in [(true, r.wall.max_height), (false, r.access.rope_m)] {
+        let out: Vec<(Vec<u32>, usize)> = (0..b.places.len())
+            .filter(|&i| {
+                let k = b.places[i].kind;
+                of(&r.access.any_height, k) == any
+                    && !of(&r.access.only_walked, k)
+                    && !reached(b, ac, i)
+            })
+            .map(|i| {
+                let p = &b.places[i];
+                (nodes(b, ac, i), l.k(c(p.x), c(p.y)))
+            })
+            .collect();
+        if out.is_empty() {
+            continue;
+        }
+        for w in ac.open(lines, &out, most) {
+            add_way(b, &w, "way onto ground ringed by cliffs");
+        }
+    }
+    (0..b.places.len()).map(|i| reached(b, ac, i)).collect()
 }
 
 /// The kinds that may touch a glacier: the ice itself, what rises above it (a wall is bare rock
@@ -1047,6 +1133,28 @@ pub fn index(
     }
     clock.tick("glaciers");
 
+    // where the explorer gets (user, 31 Dec): from the widest ground, by the ways and the ridges
+    let shut: Vec<(usize, usize, usize)> = (rp.iter().filter(|q| q.grade >= 4))
+        .map(|q| (q.line, q.span.0, q.span.1))
+        .collect();
+    let mut ac = access::Access::new(&l, &r, &cmask, &inside, &shut);
+    let no_rope = ac.so_far();
+    let cell = |x: f64, y: f64| {
+        let c = |v: f64| ((v.max(0.0) / ck) as usize).min(n - 1);
+        l.k(c(x), c(y))
+    };
+    for q in (b.places.iter().filter(|p| matches!(p.kind, "way" | "crag"))).flat_map(|p| &p.line) {
+        let e = |q: [f32; 2]| cell(f64::from(q[0]), f64::from(q[1]));
+        ac.way(e(q[0]), e(q[q.len() - 1]));
+    }
+    let ridge_node: std::collections::HashMap<usize, u32> = (ridge_cells.iter())
+        .map(|(id, crest)| {
+            let m = &b.places[*id].m;
+            let ends = [cell(m["a_x"], m["a_y"]), cell(m["b_x"], m["b_y"])];
+            (*id, ac.ridge(ends, crest))
+        })
+        .collect();
+    clock.tick("reached ground");
     // canyons and gorges (slice 2): their cells are closed to caves (PL5)
     let mut closed = vec![false; n * n];
     let mut bed = vec![false; n * n];
@@ -1061,6 +1169,10 @@ pub fn index(
         };
         let (cs, gs) = canyons::find(&l, &r.canyon, &cmask, &inside, &rock_at, &land);
         clock.tick("canyons");
+        // the ways to what stands above cliffs, then into the canyons and out of them
+        opened(&mut b, &mut ac, &r, &wl.lines, &ridge_node);
+        let canyon_ways = ac.canyons(&cs);
+        clock.tick("ways into the canyons");
         let rock_name =
             |q: u8| ["crystalline", "limestone", "soft rock", "volcanic"][q.min(3) as usize];
         let segs = |spans: &[(usize, usize, usize)]| -> Vec<Vec<[f32; 2]>> {
@@ -1095,7 +1207,7 @@ pub fn index(
             b.places[id].line = segs(&go.spans);
             gorge_ids.push((go.spans.clone(), id));
         }
-        for c in &cs {
+        for (c, ways) in cs.iter().zip(canyon_ways) {
             for &(li, a, z) in &c.spans {
                 for q in &l.lines[li][a..=z] {
                     let (i, j) = ((q.x / ck) as usize, (q.y / ck) as usize);
@@ -1104,6 +1216,11 @@ pub fn index(
                     }
                 }
             }
+            for &k in &c.cells {
+                closed[k] = true;
+            }
+            // (one no way opens is a cleft of the land, not a place)
+            let Some(ways) = ways else { continue };
             let (hp, hz) = head(&c.spans);
             let water = ["dry", "seasonal", "wet"][c.water as usize];
             let id = b.add(
@@ -1136,8 +1253,14 @@ pub fn index(
             b.m(id, "rock", f64::from(c.rock));
             b.places[id].line = segs(&c.spans);
             b.zone(id, &c.cells);
-            for &k in &c.cells {
-                closed[k] = true;
+            for w in &ways {
+                // (one way may serve two canyons)
+                let line = vec![pt(l.pos(w.foot)), pt(l.pos(w.top))];
+                let same = |p: &Place| p.kind == "way" && p.line.first() == Some(&line);
+                let wid = b.places.iter().position(same).unwrap_or_else(|| {
+                    add_way(&mut b, w, "way between the rim of a canyon and its bed")
+                });
+                b.link(id, wid);
             }
             // a canyon inside a gorge
             for (gsp, gid) in &gorge_ids {
@@ -1611,7 +1734,11 @@ pub fn index(
             "Very rare" => 4.0,
             _ => 5.0,
         };
-        for f in finds::find(&l, g, &fr, sd, &rock_at, &inside, &covered, &caves, &vents)? {
+        let out = |k: usize| {
+            let (x, y) = l.pos(k);
+            covered(k) || !ac.near(x, y)
+        };
+        for f in finds::find(&l, g, &fr, sd, &rock_at, &inside, &out, &caves, &vents)? {
             let e = &f.entry;
             let kind = if f.fossil { "fossil" } else { "crystal" };
             let num = e.id[3..].parse::<f64>().unwrap_or(0.0);
@@ -1707,7 +1834,7 @@ pub fn index(
             holes,
             forest: &forest,
         };
-        let mut homes: Vec<(&'static str, u8, f64, f64)> = Vec::new();
+        let mut homes: Vec<(&'static str, u8, f64, f64, usize)> = Vec::new();
         for sp in specials::find(&inp, &sr) {
             let k = l.k(
                 ((sp.x / ck) as usize).min(n - 1),
@@ -1720,9 +1847,23 @@ pub fn index(
             b.places[id].line = sp.line;
             b.places[id].marks = sp.marks;
             b.ground(id, &sp.zone);
-            homes.push((sp.kind, sp.rank, sp.x, sp.y));
+            homes.push((sp.kind, sp.rank, sp.x, sp.y, id));
         }
         clock.tick("special places");
+        let stays = opened(&mut b, &mut ac, &r, &wl.lines, &ridge_node);
+        homes.retain(|h| stays[h.4]);
+        // a natural bridge one walks onto from both its ends is a way over the water (RC2)
+        for i in 0..b.places.len() {
+            if b.places[i].kind != "natural bridge" {
+                continue;
+            }
+            let p = &b.places[i];
+            let s = &p.line[0];
+            let deck = p.z + p.m["height_m"];
+            let on = |q: [f32; 2]| ac.stands(f64::from(q[0]), f64::from(q[1]), deck);
+            let crossed = on(s[0]) && on(s[s.len() - 1]);
+            b.m(i, "crossable", f64::from(u8::from(crossed)));
+        }
         // the uniques: the Listening Stone in an arch, the geode in a fissure, the Sleeper in
         // the cave at the foot of a waterfall into a hole; else the rarest special place there is
         let mut taken: Vec<usize> = Vec::new();
@@ -1748,7 +1889,7 @@ pub fn index(
                 continue;
             };
             taken.push(i);
-            let (hk, _, x, y) = homes[i];
+            let (hk, _, x, y, _) = homes[i];
             let kind = if row.id.starts_with("FS") {
                 "fossil"
             } else {
@@ -1768,14 +1909,35 @@ pub fn index(
     }
 
     // nothing in the map-edge tiles: drop the places that sit, start, end or run there; nor under
-    // a glacier (its own place, what stands above the ice or lies on it stays); and renumber the
-    // rest
+    // a glacier (its own place, what stands above the ice or lies on it stays); nor where one
+    // cannot get; and renumber the rest
     {
+        let stays = opened(&mut b, &mut ac, &r, &wl.lines, &ridge_node);
+        // a way whose foot is reached by its rope alone is met at its top: its place is there
+        for i in 0..b.places.len() {
+            let (kind, line) = (b.places[i].kind, &b.places[i].line);
+            if kind != "way" || line.is_empty() {
+                continue;
+            }
+            let e = |q: [f32; 2]| cell(f64::from(q[0]), f64::from(q[1]));
+            let (foot, top) = (e(line[0][0]), e(line[0][line[0].len() - 1]));
+            if ac.from_top(&no_rope, foot, top) {
+                let ((x, y), sd) = (l.pos(top), b.sd);
+                let p = &mut b.places[i];
+                (p.x, p.y) = ((x * 1000.0).round() / 1000.0, (y * 1000.0).round() / 1000.0);
+                p.z = (h(top) * 10.0).round() / 10.0;
+                p.biome = l.biome_at(x, y).to_string();
+                p.seed = seed(sd, "way", x, y);
+                p.m.insert("from_top", 1.0);
+            }
+        }
         let keep: Vec<bool> = b
             .places
             .iter()
-            .map(|p| {
-                inside_pt(p.x, p.y)
+            .zip(&stays)
+            .map(|(p, &stays)| {
+                stays
+                    && inside_pt(p.x, p.y)
                     && p.line
                         .iter()
                         .flatten()
@@ -1910,6 +2072,7 @@ pub fn index(
     for p in &b.places {
         *counts.entry(p.kind.to_string()).or_default() += 1;
         let sub = match p.kind {
+            "way" if p.m.contains_key("access") => Some("way for access".to_string()),
             "summit" => Some(format!(
                 "summit {}",
                 ["", "minor", "notable", "major"][p.m["tier"] as usize]

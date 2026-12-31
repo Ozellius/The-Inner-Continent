@@ -21,6 +21,22 @@ pub struct Rules {
     pub canyon: Canyon,
     pub glacier: Glacier,
     pub geothermal: Geothermal,
+    pub access: Access,
+}
+
+/// Where the explorer can get, and what must be reached (user, 31 Dec).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Access {
+    pub near_m: f64,
+    pub near_up_m: f64,
+    pub bank_m: f64,
+    pub scramble_m: f64,
+    pub rope_m: f64,
+    pub canyon_in_m: f64,
+    pub canyon_out_m: f64,
+    pub any_height: Vec<String>,
+    pub only_walked: Vec<String>,
+    pub only_seen: Vec<String>,
 }
 
 /// The ring of map-edge tiles that cannot be entered (user, 18 Dec).

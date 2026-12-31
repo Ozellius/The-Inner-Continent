@@ -113,9 +113,16 @@ impl Server {
                 g.check(&st)?;
                 g.clear()?;
                 g.equip(num("skill")?, yes("rig"), yes("lamp"));
+                g.load_boat(false);
                 g.set(st)?;
             }
             "equip" => g.equip(num("skill")?, yes("rig"), yes("lamp")),
+            "boat" => g.load_boat(yes("on")),
+            "progress" => {
+                let to = serde_json::from_value(v["to"].clone())
+                    .map_err(|e| format!("progress: {e}"))?;
+                g.progress(v["place"].as_str().ok_or("no place")?, to);
+            }
             "choose" => g.choose(yes("straight"), yes("own_map")),
             "learn" => g.learn(v["skill"].as_str().ok_or("no skill")?, num("level")?),
             // what the menu of a point can offer, and Look, which takes no time
@@ -337,6 +344,51 @@ mod tests {
             assert_eq!(failed, [false, true, true, false, false]);
             assert_eq!(re[4]["ok"]["state"]["day"], 40.0);
             assert_eq!(re[4]["ok"]["state"]["hour"], start.hour);
+        });
+    }
+
+    /// The boat and the places used or done are told as they change, and kept with the game.
+    #[test]
+    fn the_boat_and_the_places_done_are_kept() {
+        crate::land::tests::on_the_test_map("marks", |land| {
+            let (send, lines) = channel();
+            let mut server = Server::new(Path::new("."), land, send.clone());
+            let (a, b) = ("cave 79.510 85.310", "way 79.670 78.050");
+            for l in [
+                json!({"id": 1, "do": "boat", "on": true}),
+                json!({"id": 2, "do": "progress", "place": a, "to": "used"}),
+                json!({"id": 3, "do": "progress", "place": b, "to": "done"}),
+                json!({"id": 4, "do": "progress", "place": b, "to": "eaten"}),
+                json!({"id": 5, "do": "keep"}),
+            ] {
+                send.send(In::Line(l.to_string())).unwrap();
+            }
+            send.send(In::End).unwrap();
+            let mut out = Vec::new();
+            server.serve(&lines, &mut out).unwrap();
+            let all = messages(&out);
+            let last = |k: &str| {
+                let told = all.iter().rev().find(|(v, _)| !v["up"][k].is_null());
+                told.unwrap().0["up"][k].clone()
+            };
+            let done = json!({a: "used", b: "done"});
+            assert_eq!(
+                (last("progress"), last("gear")["boat"].clone()),
+                (done.clone(), json!(true))
+            );
+            let answer = |id: u64| &all.iter().find(|(v, _)| v["re"] == id).unwrap().0;
+            assert!(answer(4)["error"].is_string());
+            let kept = &answer(5)["ok"];
+            assert_eq!((&kept["progress"], &kept["boat"]), (&done, &json!(true)));
+            // a game opened again has them; one begun anew does not
+            let k: Kept = serde_json::from_value(kept.clone()).unwrap();
+            let g = &mut server.game;
+            g.forget();
+            g.load_boat(false);
+            assert!(g.keep().unwrap().progress.is_empty());
+            g.open(k, None).unwrap();
+            let again = g.keep().unwrap();
+            assert!(again.boat && again.progress.len() == 2);
         });
     }
 

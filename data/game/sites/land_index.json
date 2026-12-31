@@ -1,4 +1,17 @@
 {
+ "access": {
+  "_about": "Every place one acts on can be reached (user, 31 Dec; method and values Proposed). On foot everywhere but over cliffs and beside a stream shut in by them, as the walk; over still water and open rivers by boat or swimming; along the bed of a stream between cliffs, but not over a fall or a step of more than the canyons' downclimb_m on a bed steeper than their max_bed_slope, nor over a portage; along a ridge; up or down a climbing way; and down a canyon, never up it. Reached means that such ground, joined to the widest ground of the world, lies within near_m of the place and no more than near_up_m above or below it (a rope from there). A bank is at most bank_m above or below its stream. A place out of reach gets a climbing way outside the budget: the fewest, then the lowest of the lines the walls know, else the shortest line over the closed ground, out of the water, at most rope_m high (any height for the kinds of any_height: no summit is out of reach, user, 27 Nov; no story loses a site, and no rare place is lost). A line lower than scramble_m needs no way. A canyon is entered in its first canyon_in_m and left in its last canyon_in_m, or where the water leads to open ground within canyon_out_m below it; a way goes down its side where it is not. The kinds of only_walked get no way of their own. What still cannot be reached is no place. The kinds of only_seen need not be reached: they are observed, or never shown.",
+  "near_m": 40,
+  "near_up_m": 40,
+  "bank_m": 12,
+  "scramble_m": 6,
+  "rope_m": 120,
+  "canyon_in_m": 150,
+  "canyon_out_m": 300,
+  "any_height": ["summit", "ridge", "glacier", "lore", "natural arch", "inselberg", "natural bridge", "erratic", "rock pillar or sea stack", "open fissure", "oldest tree", "waterfall into a hole", "doline far from limestone", "frost hollow"],
+  "only_walked": ["col", "rapid", "portage"],
+  "only_seen": ["gorge", "lake", "island", "island in a lake", "fall", "cave network", "animal trail", "fossil reveal zone", "empty region", "low point"]
+ },
  "border": {
   "_about": "The 1 km tiles along every map edge cannot be entered: they are there for coherence and display only (user, 18 Dec). No place is found in them, and none starts, ends or runs in them.",
   "km": 1.0
@@ -131,7 +144,8 @@
   }
  },
  "rapid": {
-  "_about": "KC2: a water grade from the slope of the water over window and the width (stream power index: slope times the square root of width over 10 m). Boats need min_width and flowing water all year, at least min_flow of the year-round flow index (1 = never dry; the 20 m streams carry 1 or 0.5, seasonal). Grades I, II, III and IV+ (portage) from the four thresholds. Water steeper than torrent_slope is a torrent of cascades (drawn, not a place; falls.rs). KC10: grades II and III are rapids, places of the collection; runs closer than join are one rapid, kept from min_length. KC2: a stretch of IV+ is a portage, one place for the whole stretch, joined the same way, of any length (it cannot be run, KC6).",
+  "_about": "KC2: a water grade from the slope of the water over window and the width (stream power index: slope times the square root of width over 10 m). Boats need min_width and flowing water all year, at least min_flow of the year-round flow index (1 = never dry; the 20 m streams carry 1 or 0.5, seasonal). Grades I, II, III and IV+ (portage) from the four thresholds. Water steeper than torrent_slope is a torrent of cascades (drawn, not a place; falls.rs). KC10: grades II and III are rapids, places of the collection; runs closer than join are one rapid, kept from min_length. KC2: a stretch of IV+ is a portage, one place for the whole stretch, joined the same way, of any length (it cannot be run, KC6). On the map their signs show once a boat is on the rig, or always, or within sign_near_m of the explorer (Settings; user, 31 Dec; the distance Proposed).",
+  "sign_near_m": 300,
   "min_width": 4,
   "min_flow": 1.0,
   "window": 100,

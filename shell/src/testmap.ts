@@ -225,11 +225,16 @@ export function registerTestMap(d: TestDeps): void {
     return { state, scenarios, walk, paths: table("move/path_levels"), legend: table("map/legend"), index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
   });
   // the cells: heights, grounds, plant covers and how dense, waters, cliffs as drawn
+  /** The sinkholes of a square (none where the world has none). */
+  const holes = (at: string): unknown => {
+    const f = path.join(at, "dolines.json");
+    return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf-8")) : [];
+  };
   ipcMain.handle("test:ground", async (_e, k: unknown) => {
     const at = named(k).dir;
     const cliffs = path.join(await year(at), "cliffs.u8");
     const f = (name: string) => new Uint8Array(fs.readFileSync(path.join(at, name)));
-    return { n: (JSON.parse(fs.readFileSync(path.join(at, "meta.json"), "utf-8")) as { n: number }).n, heights: f("e.f32"), ground: f("ground.u8"), veg: f("veg.u8"), cover: f("vden.u8"), water: f("water.u8"), cliffs: new Uint8Array(fs.readFileSync(cliffs)) };
+    return { n: (JSON.parse(fs.readFileSync(path.join(at, "meta.json"), "utf-8")) as { n: number }).n, heights: f("e.f32"), ground: f("ground.u8"), veg: f("veg.u8"), cover: f("vden.u8"), water: f("water.u8"), cliffs: new Uint8Array(fs.readFileSync(cliffs)), holes: holes(at) };
   });
 
   // the snow and ice of every day of the year, worked out once (about a second)

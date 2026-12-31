@@ -82,6 +82,30 @@ fn sites_counts_hold() {
                 p.id
             );
         }
+        // every place one acts on is reached (user, 31 Dec): the ways added for it are real climbs,
+        // up from their foot, a canyon's no higher than the rope; and no story loses a site
+        let rope = game_core::sites::rules::load().unwrap().access.rope_m;
+        for p in (ix.places.iter()).filter(|p| p.m.contains_key("access")) {
+            let canyon = (p.links.iter()).any(|&q| ix.places[q as usize].kind == "canyon");
+            assert!(
+                p.kind == "way" && p.m["height"] >= 0.0 && (!canyon || p.m["height"] <= rope),
+                "{code}: way {} for access, {} m",
+                p.id,
+                p.m["height"]
+            );
+        }
+        for p in ix.places.iter().filter(|p| p.kind == "lore") {
+            let of = |p: &game_core::sites::Place| -> Option<(f64, usize)> {
+                let (_, s) = p.why.split_once(", site ")?;
+                let n = s.split_once(" of ")?.1.split(':').next()?.parse().ok()?;
+                Some((p.m["team"], n))
+            };
+            let Some((team, sites)) = of(p) else { continue };
+            let got = (ix.places.iter())
+                .filter(|q| q.kind == "lore" && q.m["team"] == team)
+                .count();
+            assert_eq!(got, sites, "{code}: the sites of team {team}");
+        }
         // the traces (slice 4): one landing, at most eight teams per 100 km of side, and the
         // dive team only where more than two caves have a sump (PL8, PL10)
         let n = |k: &str| ix.places.iter().filter(|p| p.kind == k).count();

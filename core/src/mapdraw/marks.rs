@@ -4,6 +4,7 @@
 
 use super::draw::{D, Pic, Rgb, c, *};
 use super::js::{self, Near, fbm, hash, mix};
+use super::symbols::*;
 use super::tint;
 
 const PI: f64 = std::f64::consts::PI;
@@ -1622,8 +1623,7 @@ impl D<'_> {
     /// Rivers, rills, dolines, dams, the special places, geothermal fields, springs, falls.
     fn waters(&self, pic: &mut Pic) {
         let cv = self.cv;
-        let (sc, km_px, scale, n, pn, mpx) =
-            (self.sc, self.km_px, self.scale, self.n, self.px, self.mpx);
+        let (sc, km_px, pn, mpx) = (self.sc, self.km_px, self.px, self.mpx);
         let pf = pn as f64;
         let dryc: Rgb = [127.0, 167.0, 196.0];
         let rbw = 1.3;
@@ -1758,7 +1758,8 @@ impl D<'_> {
             vec![0f32; pn * pn],
             vec![0f32; pn * pn],
         );
-        for rv in self.river_lines(smooth_line) {
+        let streams = self.river_lines(smooth_line);
+        for rv in &streams {
             let mut run = 0.0;
             for s in 1..rv.len() {
                 let [ax, ay, aw, dry] = rv[s - 1];
@@ -1855,46 +1856,33 @@ impl D<'_> {
         }
         // dolines
         if let Some(dol) = &cv.dol {
-            let (dc, swc, swd): (Rgb, Rgb, Rgb) = (
-                [140.0, 123.0, 99.0],
-                [63.0, 134.0, 194.0],
-                [31.0, 79.0, 128.0],
-            );
+            let rim: Rgb = [140.0, 123.0, 99.0];
             for &[dx, dy, r, sw] in dol {
                 let (cx, cy) = (self.ptx(dx), self.pty(dy));
-                let rx = (1.5 * sc).max(r * 0.7 / km_px);
-                let ry = (1.1 * sc).max(r * 0.5 / km_px);
-                if cx < -rx || cy < -ry || cx > pf + rx || cy > pf + ry {
+                let (rx, ry) = (r * 0.7 / km_px, r * 0.5 / km_px);
+                let far = rx.max(8.0 * sc);
+                if cx < -far || cy < -far || cx > pf + far || cy > pf + far {
                     continue;
                 }
-                if sw == 2.0 {
-                    let rr = 3.4 * sc;
-                    for o in [0.0, 0.7] {
-                        pic.line(cx - rr + o, cy - rr, cx + o, cy + rr * 0.6, swc, 1.0);
-                        pic.line(cx + o, cy + rr * 0.6, cx + rr + o, cy - rr, swc, 1.0);
+                // a wide one has its own rim round the sign, its ticks pointing inward: a hollow
+                if rx > 2.0 * chevron_size(sc) {
+                    let nseg = (rx * 2.0).ceil();
+                    let on = |a: f64, k: f64| {
+                        let t = a / nseg * 6.2832;
+                        (cx + (rx - k) * js::cos(t), cy + (ry - k) * js::sin(t))
+                    };
+                    for a in steps_lt(0.0, nseg, 1.0) {
+                        let ((ax, ay), (bx, by)) = (on(a, 0.0), on(a + 1.0, 0.0));
+                        pic.line(ax, ay, bx, by, rim, 0.9);
                     }
-                    pic.disc(cx, cy + 2.0 * sc, 1.3 * sc, swd, 1.0);
-                    continue;
+                    for a in steps_lt(0.0, nseg, nseg / 10.0) {
+                        let ((ax, ay), (bx, by)) = (on(a, 0.0), on(a, 0.9 * sc));
+                        pic.line(ax, ay, bx, by, rim, 0.9);
+                    }
                 }
-                let nseg = 16f64.max((rx * 2.0).ceil());
-                let mut a = 0.0;
-                while a < nseg {
-                    let (t0, t1) = (a / nseg * 6.2832, (a + 1.0) / nseg * 6.2832);
-                    pic.line(
-                        cx + rx * js::cos(t0),
-                        cy + ry * js::sin(t0),
-                        cx + rx * js::cos(t1),
-                        cy + ry * js::sin(t1),
-                        dc,
-                        0.9,
-                    );
-                    a += 1.0;
-                }
-                if sw != 0.0 {
-                    let rr = 2.6 * sc;
-                    pic.line(cx - rr, cy - rr, cx, cy + rr * 0.6, swc, 1.0);
-                    pic.line(cx, cy + rr * 0.6, cx + rr, cy - rr, swc, 1.0);
-                    pic.disc(cx, cy + 1.6 * sc, 1.1 * sc, swd, 1.0);
+                // (the live map's are the client's: the sign of the cave found there replaces it)
+                if !self.opts.live {
+                    chevron(pic, cx, cy, sc, if sw == 0.0 { INK } else { SINKS });
                 }
             }
         }
@@ -1926,12 +1914,6 @@ impl D<'_> {
                     let (ax, ay) = pp(seg[i]);
                     let (bx, by) = pp(seg[i + 1]);
                     match kind.as_str() {
-                        "lake with two outlets" => {
-                            let w = 1f64.max(1.2 * sc);
-                            for o in steps(-w / 2.0, w / 2.0, 0.5) {
-                                pic.line(ax + o, ay, bx + o, by, [94.0, 147.0, 196.0], 0.95);
-                            }
-                        }
                         "open fissure" => {
                             let d0 = js::hypot(bx - ax, by - ay);
                             let d = if d0 != 0.0 { d0 } else { 1.0 };
@@ -1962,6 +1944,29 @@ impl D<'_> {
                                         0.7,
                                     );
                                 }
+                            }
+                        }
+                        // one that is crossed: the bridge of the topographic maps, its two sides
+                        // spread at both ends
+                        "bridge" => {
+                            let d = js::hypot(bx - ax, by - ay).max(1e-9);
+                            let (ux, uy) = ((bx - ax) / d, (by - ay) / d);
+                            let (mx, my) = ((ax + bx) / 2.0, (ay + by) / 2.0);
+                            let (half, w) = ((d / 2.0).max(1.7 * sc), 2f64.max(0.9 * sc));
+                            let at = |t: f64, o: f64| (mx + ux * t - uy * o, my + uy * t + ux * o);
+                            let wide = pen(sc);
+                            for o in steps(-w, w, 0.5) {
+                                let ((ax, ay), (bx, by)) = (at(-half, o), at(half, o));
+                                pic.line(ax, ay, bx, by, HALO, 0.9);
+                            }
+                            for o in [-1.0, 1.0] {
+                                let side = [
+                                    at(-half - 0.8 * w, o * 1.9 * w),
+                                    at(-half, o * w),
+                                    at(half, o * w),
+                                    at(half + 0.8 * w, o * 1.9 * w),
+                                ];
+                                stroke(pic, &side, wide, INK);
                             }
                         }
                         "natural bridge" => {
@@ -1997,97 +2002,67 @@ impl D<'_> {
             for (kind, x, y) in &spl.marks {
                 let (x, y) = (*x, *y);
                 let (px, py) = (self.ptx(x), self.pty(y));
-                let rr0 = 4f64.max(6.0 * sc);
                 if px < -20.0 || py < -20.0 || px > pf + 20.0 || py > pf + 20.0 {
                     continue;
                 }
                 match kind.as_str() {
+                    // two thick arcs, one in the other
                     "arch" => {
-                        let r = rr0;
-                        for a in 0..16 {
-                            let t0 = PI + f64::from(a) / 16.0 * PI;
-                            let t1 = PI + f64::from(a + 1) / 16.0 * PI;
-                            for w in [0.0, 1.0] {
-                                pic.line(
-                                    px + (r - w) * js::cos(t0),
-                                    py + (r - w) * js::sin(t0),
-                                    px + (r - w) * js::cos(t1),
-                                    py + (r - w) * js::sin(t1),
-                                    [50.0, 40.0, 35.0],
-                                    1.0,
-                                );
-                            }
+                        let r = 4f64.max(2.9 * sc);
+                        let wide = 1.3 * pen(sc);
+                        let arc = |r: f64| -> Vec<(f64, f64)> {
+                            let foot = [(px - r, py + 0.45 * r)];
+                            let top = (0..=16).map(|a| {
+                                let t = PI + f64::from(a) / 16.0 * PI;
+                                (px + r * js::cos(t), py + r * js::sin(t))
+                            });
+                            (foot.into_iter().chain(top))
+                                .chain([(px + r, py + 0.45 * r)])
+                                .collect()
+                        };
+                        let arcs = [arc(r), arc(r * 0.45)];
+                        for a in &arcs {
+                            stroke(pic, a, wide + 2.0, HALO);
                         }
-                        pic.line(px - r - 1.0, py, px - r + 2.0, py, [50.0, 40.0, 35.0], 1.0);
-                        pic.line(px + r - 2.0, py, px + r + 1.0, py, [50.0, 40.0, 35.0], 1.0);
+                        for a in &arcs {
+                            stroke(pic, a, wide, INK);
+                        }
                     }
+                    // where a waterfall goes underground
                     "hole" => {
-                        let r0 = 2f64.max(2.4 * sc);
-                        for dy in steps(-r0 - 1.0, r0 + 1.0, 1.0) {
-                            for dx in steps(-r0 - 1.0, r0 + 1.0, 1.0) {
-                                let d = js::hypot(dx, dy * 1.3);
-                                if d <= r0 {
-                                    pic.put(
-                                        px + dx,
-                                        py + dy,
-                                        if d > r0 - 1.0 {
-                                            [110.0, 96.0, 80.0]
-                                        } else {
-                                            [128.0, 116.0, 102.0]
-                                        },
-                                        0.8,
-                                    );
-                                }
-                            }
-                        }
-                        let rr = 2.6 * sc;
-                        let fy = py - r0 - 1.0 * sc - rr * 0.6;
-                        pic.line(
-                            px - rr,
-                            fy - rr * 0.8,
-                            px,
-                            fy + rr * 0.6,
-                            [63.0, 134.0, 194.0],
-                            1.0,
-                        );
-                        pic.line(
-                            px,
-                            fy + rr * 0.6,
-                            px + rr,
-                            fy - rr * 0.8,
-                            [63.0, 134.0, 194.0],
-                            1.0,
-                        );
+                        // (at the end of the stream as drawn)
+                        let ends = streams.iter().filter_map(|l| l.last());
+                        let (x, y) = ends
+                            .map(|p| (self.ptx(p[0]), self.pty(p[1])))
+                            .filter(|&(x, y)| js::hypot(x - px, y - py) < 0.04 / km_px)
+                            .min_by(|a, b| {
+                                let far = |p: &(f64, f64)| js::hypot(p.0 - px, p.1 - py);
+                                far(a).total_cmp(&far(b))
+                            })
+                            .unwrap_or((px, py));
+                        chevron(pic, x, y, sc, SINKS);
                     }
-                    "doline" => {
-                        let r0 = 4f64.max(5.0 * sc);
-                        for a in 0..40 {
-                            let t = f64::from(a) / 40.0 * 2.0 * PI;
-                            pic.put(
-                                px + r0 * js::cos(t),
-                                py + r0 * js::sin(t),
-                                [120.0, 80.0, 45.0],
-                                1.0,
-                            );
-                        }
-                        for a in 0..8 {
-                            let t = f64::from(a) / 8.0 * 2.0 * PI;
-                            pic.line(
-                                px + r0 * js::cos(t),
-                                py + r0 * js::sin(t),
-                                px + (r0 - 2.5) * js::cos(t),
-                                py + (r0 - 2.5) * js::sin(t),
-                                [120.0, 80.0, 45.0],
-                                1.0,
-                            );
-                        }
+                    "doline" if self.opts.live => {}
+                    "doline" => chevron(pic, px, py, sc, INK),
+                    // a lone block of rock: its lit top, its side in shade
+                    "erratic" => {
+                        let r = 3.2f64.max(1.9 * sc);
+                        let at = |q: &[(f64, f64)]| -> Vec<(f64, f64)> {
+                            q.iter().map(|&(x, y)| (px + r * x, py + r * y)).collect()
+                        };
+                        let edge = at(&BLOCK);
+                        stroke(pic, &edge, pen(sc) + 2.0, HALO);
+                        fill(pic, &edge, [150.0, 141.0, 130.0]);
+                        fill(pic, &at(&BLOCK_TOP), [203.0, 196.0, 184.0]);
+                        stroke(pic, &at(&BLOCK_RIDGE), 1f64.max(0.7 * pen(sc)), INK);
+                        stroke(pic, &edge, pen(sc), INK);
                     }
                     "pillar" => {
                         let r0 = 2.5f64.max(3.0 * sc);
                         for dy in steps(-r0 - 3.0, r0 + 3.0, 1.0) {
                             for dx in steps(-r0 - 3.0, r0 + 3.0, 1.0) {
                                 if js::hypot(dx - 2.0, dy - 2.0) <= r0 {
-                                    pic.put(px + dx, py + dy, [40.0, 40.0, 40.0], 0.35);
+                                    pic.put(px + dx, py + dy, [60.0, 56.0, 52.0], 0.22);
                                 }
                             }
                         }
@@ -2099,9 +2074,11 @@ impl D<'_> {
                                         px + dx,
                                         py + dy,
                                         if d < r0 * 0.5 && dx + dy < 0.0 {
-                                            [150.0, 140.0, 130.0]
+                                            [196.0, 188.0, 176.0]
+                                        } else if d > r0 - 1.0 {
+                                            [104.0, 95.0, 86.0]
                                         } else {
-                                            [70.0, 62.0, 55.0]
+                                            [146.0, 136.0, 124.0]
                                         },
                                         1.0,
                                     );
@@ -2383,12 +2360,11 @@ impl D<'_> {
         }
         // waterfalls
         if let Some(falls) = &cv.falls {
-            let (fbl, fd, lb, ld, pool): (Rgb, Rgb, Rgb, Rgb, Rgb) = (
+            let (fbl, fd, lb, ld): (Rgb, Rgb, Rgb, Rgb) = (
                 [31.0, 95.0, 153.0],
                 [122.0, 106.0, 88.0],
                 [42.0, 99.0, 160.0],
                 [106.0, 90.0, 72.0],
-                [63.0, 134.0, 194.0],
             );
             let glyph_of = |ch: char| -> &'static str {
                 match ch {
@@ -2447,7 +2423,7 @@ impl D<'_> {
                 }
             };
             let mut placed: Vec<(f64, f64)> = Vec::new();
-            for &[lx, ly, fx, fy, h, tiers, kind, w, lab] in falls {
+            for &[lx, ly, fx, fy, h, _, kind, _, lab] in falls {
                 let (px, py, qx, qy) = (self.ptx(lx), self.pty(ly), self.ptx(fx), self.pty(fy));
                 if px < -20.0 || py < -20.0 || px > pf + 20.0 || py > pf + 20.0 {
                     continue;
@@ -2455,72 +2431,44 @@ impl D<'_> {
                 let (dx, dy) = (qx - px, qy - py);
                 let dl0 = js::hypot(dx, dy);
                 let dl = if dl0 != 0.0 { dl0 } else { 1.0 };
-                let (ux, uy) = (dx / dl, dy / dl);
-                let (nx, ny) = (-uy, ux);
-                let hl = if self.opts.paper {
-                    (1.6 * sc).max(w / 1000.0 / km_px / 2.0 + 1.0)
-                } else {
-                    (3.2 * sc).max(w / 1000.0 / km_px / 2.0 + 2.4 * sc)
-                };
-                let dry = kind == 3.0;
-                let offs: Vec<f64> = if kind == 0.0 {
-                    vec![0.0, 1.8 * sc]
-                } else if kind == 2.0 {
-                    vec![0.0, dl.min(6.0 * sc) / 2.0, dl.min(6.0 * sc)]
-                } else if kind == 1.0 {
-                    let m = tiers.min(4.0);
-                    let cnt = if m > 0.0 { m as usize } else { 0 };
-                    (0..cnt).map(|t| t as f64 * dl.max(3.0 * sc) / m).collect()
-                } else {
-                    vec![0.0]
-                };
-                let sw = if kind == 2.0 { 0.75 } else { 1.0 };
-                for o in offs {
-                    let (cx, cy) = (px + ux * o, py + uy * o);
-                    let hh = if kind == 2.0 { hl * 0.75 } else { hl };
-                    let ts: &[f64] = if kind == 2.0 || self.opts.paper {
-                        &[0.0]
-                    } else {
-                        &[-0.5, 0.5]
-                    };
-                    for &t in ts {
-                        pic.line(
-                            cx - nx * hh + ux * t,
-                            cy - ny * hh + uy * t,
-                            cx + nx * hh + ux * t,
-                            cy + ny * hh + uy * t,
-                            if dry { fd } else { fbl },
-                            sw,
-                        );
+                let (mut ux, mut uy) = (dx / dl, dy / dl);
+                // on the stream as it is drawn, rounded: its nearest point, the way it goes there
+                let mut best = 0.04 / km_px;
+                let (mut px, mut py) = (px, py);
+                let (ax, ay) = (px, py);
+                for w in streams.iter().flat_map(|l| l.windows(2)) {
+                    let (x, y) = (self.ptx(w[0][0]), self.pty(w[0][1]));
+                    let far = js::hypot(x - ax, y - ay);
+                    if far >= best {
+                        continue;
+                    }
+                    let (gx, gy) = (self.ptx(w[1][0]) - x, self.pty(w[1][1]) - y);
+                    let long = js::hypot(gx, gy);
+                    if long > 0.0 {
+                        (best, px, py, ux, uy) = (far, x, y, gx / long, gy / long);
                     }
                 }
-                let rr = ((1.1 * sc + h / (km_px * 1000.0 * 14.0)).max(1.3 * sc)).min(3.5 * sc);
-                let (ox, oy) = (qx + ux * rr * 0.5, qy + uy * rr * 0.5);
-                let n1 = (n - 1) as f64;
-                let fi = (oy / scale).floor().clamp(0.0, n1) as usize;
-                let fj = (ox / scale).floor().clamp(0.0, n1) as usize;
-                // (as the JavaScript: the water class of the foot's cell read as a cell index)
-                let wet_foot = self.is_water(cv.w[fi * n + fj] as usize);
-                if kind != 2.0 && h >= 15.0 && !wet_foot {
-                    let nseg = 20;
-                    for a in 0..nseg {
-                        if dry && a % 2 == 1 {
-                            continue;
-                        }
-                        let t0 = f64::from(a) / f64::from(nseg) * 6.2832;
-                        let t1 = f64::from(a + 1) / f64::from(nseg) * 6.2832;
-                        pic.line(
-                            ox + rr * js::cos(t0),
-                            oy + rr * 0.75 * js::sin(t0),
-                            ox + rr * js::cos(t1),
-                            oy + rr * 0.75 * js::sin(t1),
-                            if dry { fd } else { pool },
-                            0.8,
-                        );
-                    }
-                    if !dry {
-                        pic.disc(ox, oy, rr * 0.6, c::WATER, 0.7);
-                    }
+                let (nx, ny) = (-uy, ux);
+                // three small tildes side by side, along the water that falls (user, 31 Dec)
+                let (long, gap, bend) = (3.0 + 2.0 * sc, 1.25 + 0.75 * sc, 0.45 + 0.2 * sc);
+                let hl = gap + bend;
+                let dry = kind == 3.0;
+                let tilde = |o: f64| -> Vec<(f64, f64)> {
+                    (0..=12)
+                        .map(|a| {
+                            let t = f64::from(a) / 12.0;
+                            let across = o + bend * js::sin(t * 2.0 * PI);
+                            let along = (t - 0.5) * long + dl.min(long) / 2.0;
+                            (px + ux * along + nx * across, py + uy * along + ny * across)
+                        })
+                        .collect()
+                };
+                let three = [-gap, 0.0, gap].map(tilde);
+                for t in &three {
+                    stroke(pic, t, pen(sc) + 1.6, HALO);
+                }
+                for t in &three {
+                    stroke(pic, t, 0.85 * pen(sc), if dry { fd } else { fbl });
                 }
                 let (tx, ty) = (
                     px + nx * (hl + 3.0 * sc) + 1.0,

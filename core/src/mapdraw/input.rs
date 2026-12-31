@@ -3,11 +3,83 @@
 //! (geothermal fields, beaver ponds, special places), prepared as tools/parity/tiles.mjs does
 //! (lines 101 to 205).
 
+use super::js;
 use serde_json::Value;
 use std::path::Path;
 
 /// One point of a water line: x, y (km from the square's corner), width m, dry 1.
 pub type RPoint = [f64; 4];
+
+/// Adds the second outlet of a lake to the streams. Where it comes to a bed that goes its way, it
+/// runs in it: one stream there, with water all year.
+fn outlet(rivers: &mut Vec<Vec<RPoint>>, new: &[RPoint]) {
+    const SAME_KM: f64 = 0.04;
+    // the nearest point of a line: how far, where, and the way the line goes there
+    let near = |l: &[RPoint], p: &RPoint| -> Option<(f64, RPoint, [f64; 2])> {
+        let on = l.windows(2).map(|s| {
+            let (dx, dy) = (s[1][0] - s[0][0], s[1][1] - s[0][1]);
+            let l2 = (dx * dx + dy * dy).max(1e-12);
+            let t = (((p[0] - s[0][0]) * dx + (p[1] - s[0][1]) * dy) / l2).clamp(0.0, 1.0);
+            let q = [s[0][0] + dx * t, s[0][1] + dy * t, p[2], 0.0];
+            let long = l2.sqrt();
+            (
+                js::hypot(q[0] - p[0], q[1] - p[1]),
+                q,
+                [dx / long, dy / long],
+            )
+        });
+        on.min_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let along = |l: &[RPoint], i: usize| {
+        let (a, b) = (l[i.saturating_sub(2)], l[(i + 2).min(l.len() - 1)]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let long = js::hypot(dx, dy).max(1e-9);
+        [dx / long, dy / long]
+    };
+    let same = |a: [f64; 2], b: [f64; 2]| a[0] * b[0] + a[1] * b[1] > 0.5;
+    if new.len() < 2 {
+        return;
+    }
+    let shared: Vec<Option<RPoint>> = (0..new.len())
+        .map(|i| {
+            let all = rivers.iter().filter_map(|l| near(l, &new[i]));
+            // (it always leaves the lake)
+            all.filter(|(d, _, way)| i > 0 && *d < SAME_KM && same(*way, along(new, i)))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, q, _)| q)
+        })
+        .collect();
+    for l in rivers.iter_mut() {
+        for i in 0..l.len() {
+            if let Some((d, q, way)) = near(new, &l[i])
+                && d < SAME_KM
+                && l[i][3] != 0.0
+                && same(way, along(l, i))
+            {
+                (l[i][2], l[i][3]) = (l[i][2].max(q[2]), 0.0);
+            }
+        }
+    }
+    let mut run: Vec<RPoint> = Vec::new();
+    for (i, q) in shared.iter().enumerate() {
+        match q {
+            None => {
+                if let (true, Some(j)) = (run.is_empty(), i.checked_sub(1)) {
+                    run.extend(shared[j]);
+                }
+                run.push(new[i]);
+            }
+            Some(q) if !run.is_empty() => {
+                run.push(*q);
+                rivers.push(std::mem::take(&mut run));
+            }
+            Some(_) => {}
+        }
+    }
+    if run.len() > 1 {
+        rivers.push(run);
+    }
+}
 
 #[derive(Default, Clone)]
 pub struct Landforms {
@@ -501,6 +573,7 @@ impl Cover {
                     "oldest tree",
                     "doline far from limestone",
                     "rock pillar or sea stack",
+                    "erratic",
                 ]
                 .contains(&kd)
                 {
@@ -526,7 +599,23 @@ impl Cover {
                             ]);
                         }
                     }
+                } else if kd == "lake with two outlets" {
+                    // its second outlet is a stream like the others, that grows on its way
+                    for seg in lines(p) {
+                        let last = (seg.len().max(2) - 1) as f64;
+                        let point = |(i, q): (usize, &[f64; 2])| {
+                            [q[0] - x0, q[1] - y0, 1.2 + 1.3 * i as f64 / last, 0.0]
+                        };
+                        outlet(
+                            &mut c.rivers,
+                            &seg.iter().enumerate().map(point).collect::<Vec<_>>(),
+                        );
+                    }
                 } else {
+                    let kd = match kd {
+                        "natural bridge" if m(p, "crossable") == Some(1.0) => "bridge",
+                        kd => kd,
+                    };
                     for seg in lines(p) {
                         spl.lines.push((
                             kd.to_string(),
@@ -536,6 +625,10 @@ impl Cover {
                 }
                 for (k, x, y) in marks(p) {
                     spl.marks.push((k, x - x0, y - y0));
+                }
+                if kd == "erratic" {
+                    let at = |k: &str| p[k].as_f64().unwrap_or(0.0);
+                    spl.marks.push((kd.to_string(), at("x") - x0, at("y") - y0));
                 }
             }
         }
@@ -563,5 +656,33 @@ impl Cover {
             c.spl = Some(spl);
         }
         Ok(c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_outlet_runs_in_the_bed_it_meets() {
+        // a dry bed eastward, and an outlet that comes down to it and goes its way 20 m beside it
+        let line = |p: &[(f64, f64)], dry: f64| -> Vec<RPoint> {
+            p.iter().map(|&(x, y)| [x, y, 1.0, dry]).collect()
+        };
+        let bed: Vec<_> = (0..=20).map(|i| (0.05 * f64::from(i), 0.5)).collect();
+        let mut rivers = vec![line(&bed, 1.0)];
+        let mut new: Vec<_> = (0..10).map(|i| (0.4, 0.05 * f64::from(i))).collect();
+        new.extend((0..=10).map(|i| (0.42 + 0.05 * f64::from(i), 0.48)));
+        outlet(&mut rivers, &line(&new, 0.0));
+        assert_eq!(rivers.len(), 2);
+        let end = rivers[1][rivers[1].len() - 1];
+        assert!((end[1] - 0.5).abs() < 1e-9, "it ends in the bed: {end:?}");
+        assert!(rivers[1].iter().rev().skip(1).all(|p| p[0] < 0.48));
+        assert_eq!(rivers[0][2][3], 1.0, "dry above");
+        assert_eq!(rivers[0][15][3], 0.0, "water below");
+        // where nothing is near, it is a stream of its own
+        let mut alone = vec![line(&[(0.0, 5.0), (1.0, 5.0)], 1.0)];
+        outlet(&mut alone, &line(&new, 0.0));
+        assert_eq!((alone.len(), alone[1].len()), (2, new.len()));
     }
 }

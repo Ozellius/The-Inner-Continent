@@ -92,5 +92,194 @@
   "section": "Plants",
   "finds": "plant",
   "value": "6"
+ },
+ {
+  "id": "summit",
+  "name": "summit",
+  "section": "Places",
+  "finds": "sign",
+  "value": "summit"
+ },
+ {
+  "id": "col",
+  "name": "pass",
+  "section": "Places",
+  "finds": "sign",
+  "value": "col"
+ },
+ {
+  "id": "ridgeway",
+  "name": "way onto a ridge",
+  "section": "Places",
+  "finds": "sign",
+  "value": "ridge way"
+ },
+ {
+  "id": "crag",
+  "name": "crag with several climbing ways",
+  "section": "Places",
+  "finds": "sign",
+  "value": "crag"
+ },
+ {
+  "id": "way",
+  "name": "climbing way",
+  "section": "Places",
+  "finds": "sign",
+  "value": "way"
+ },
+ {
+  "id": "canyon",
+  "name": "canyon",
+  "section": "Places",
+  "finds": "sign",
+  "value": "canyon"
+ },
+ {
+  "id": "rapid",
+  "name": "rapid",
+  "section": "Places",
+  "finds": "sign",
+  "value": "rapid"
+ },
+ {
+  "id": "portage",
+  "name": "portage",
+  "section": "Places",
+  "finds": "sign",
+  "value": "portage"
+ },
+ {
+  "id": "cave",
+  "name": "cave entrance",
+  "section": "Places",
+  "finds": "sign",
+  "value": "cave"
+ },
+ {
+  "id": "sinkhole",
+  "name": "sinkhole",
+  "section": "Places",
+  "finds": "sign",
+  "value": "sinkhole"
+ },
+ {
+  "id": "swallow",
+  "name": "swallow hole",
+  "section": "Places",
+  "finds": "sign",
+  "value": "swallow hole"
+ },
+ {
+  "id": "spring",
+  "name": "karst spring",
+  "section": "Places",
+  "finds": "sign",
+  "value": "spring"
+ },
+ {
+  "id": "geothermal",
+  "name": "hot spring, geyser or vent",
+  "section": "Places",
+  "finds": "sign",
+  "value": "geothermal"
+ },
+ {
+  "id": "shelter",
+  "name": "rock shelter",
+  "section": "Places",
+  "finds": "sign",
+  "value": "shelter"
+ },
+ {
+  "id": "crystal",
+  "name": "crystal",
+  "section": "Places",
+  "finds": "sign",
+  "value": "crystal"
+ },
+ {
+  "id": "fossil",
+  "name": "fossil",
+  "section": "Places",
+  "finds": "sign",
+  "value": "fossil"
+ },
+ {
+  "id": "lore",
+  "name": "site of a lost team",
+  "section": "Places",
+  "finds": "sign",
+  "value": "lore"
+ },
+ {
+  "id": "remains",
+  "name": "remains",
+  "section": "Places",
+  "finds": "sign",
+  "value": "remains"
+ },
+ {
+  "id": "fall",
+  "name": "waterfall",
+  "section": "Places",
+  "finds": "mark",
+  "value": "fall"
+ },
+ {
+  "id": "holefall",
+  "name": "waterfall into a hole",
+  "section": "Places",
+  "finds": "mark",
+  "value": "waterfall into a hole"
+ },
+ {
+  "id": "arch",
+  "name": "natural arch",
+  "section": "Places",
+  "finds": "mark",
+  "value": "natural arch"
+ },
+ {
+  "id": "bridge",
+  "name": "natural bridge",
+  "section": "Places",
+  "finds": "mark",
+  "value": "natural bridge"
+ },
+ {
+  "id": "pillar",
+  "name": "rock pillar or sea stack",
+  "section": "Places",
+  "finds": "mark",
+  "value": "rock pillar or sea stack"
+ },
+ {
+  "id": "erratic",
+  "name": "erratic block",
+  "section": "Places",
+  "finds": "mark",
+  "value": "erratic"
+ },
+ {
+  "id": "fissure",
+  "name": "open fissure",
+  "section": "Places",
+  "finds": "mark",
+  "value": "open fissure"
+ },
+ {
+  "id": "dam",
+  "name": "beaver dam",
+  "section": "Places",
+  "finds": "mark",
+  "value": "beaver dam"
+ },
+ {
+  "id": "oldtree",
+  "name": "oldest tree",
+  "section": "Places",
+  "finds": "mark",
+  "value": "oldest tree"
  }
 ]

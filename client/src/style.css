@@ -383,7 +383,15 @@ button {
 .pin {
   pointer-events: none;
 }
-/* a ridge's path over a map, on hover (ridges.ts) */
+/* the signs of the places, over a map */
+.sign-sheet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* a path over a map, on hover (lines.ts) */
 .line-hover {
   position: absolute;
   inset: 0;
@@ -1351,6 +1359,21 @@ button {
 .test-box .side th {
   padding-block: 0;
 }
+/* (a square with many kinds of places: the list takes the room left and scrolls by itself) */
+.test-box > .side > .layers-box {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 84px;
+}
+.test-box > .side > .layers-box[hidden] {
+  display: none;
+}
+.layers-box > .well {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
 .test-box .layers {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1373,10 +1396,10 @@ button {
   margin: 0 2px 0 0;
 }
 /* (the sign the map draws, on a map's pale ground) */
-.test-box .layer .swatch.sign {
+.layer .swatch.sign {
   background: #dedbcf;
 }
-.test-box .layer .swatch.sign svg {
+.layer .swatch.sign svg {
   display: block;
   width: 100%;
   height: 100%;

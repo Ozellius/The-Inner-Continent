@@ -181,7 +181,7 @@ export interface LegendRow {
   id: string;
   name: string;
   section: string;
-  finds: "water" | "cliff" | "plant" | "line";
+  finds: "water" | "cliff" | "plant" | "line" | "sign" | "mark";
   value?: string;
   colour?: string;
   width?: number;
@@ -195,6 +195,8 @@ export interface GroundCells {
   cover: Uint8Array;
   water: Uint8Array;
   cliffs: Uint8Array;
+  /** The sinkholes: km from the square's corner, radius (km), other than 0 where water sinks. */
+  holes: [number, number, number, number][];
 }
 /** A row of scenarios.csv. */
 export interface Scenario {
@@ -320,12 +322,14 @@ export interface Update {
   doing?: Doing | null;
   seen?: Statement[];
   finds?: Find[];
+  /** The places used or done, by their key (signs.ts). */
+  progress?: Record<string, Progress>;
   /** The thoughts and the statuses told: the new ones, and all that the Log keeps; the last events
    * of the walks. */
   heard?: { new: Heard[]; kept: Heard[] };
   log?: LogEntry[];
   /** `skills`: those besides Hiking, by name. */
-  gear?: { skill: number; skills: Record<string, number>; rig: boolean; lamp: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean };
+  gear?: { skill: number; skills: Record<string, number>; rig: boolean; lamp: boolean; boat: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean };
 }
 /** A thought, by its line in data/source/text/thoughts.csv, or a status, by its row in
  * data/source/voice/statuses.csv. */
@@ -373,6 +377,8 @@ export interface Statement {
   /** 1 far, 2 rough, 3 well. */
   clarity: number;
 }
+/** How far the player is with a place: used once, or all of it done. */
+export type Progress = "used" | "done";
 export interface Find {
   kind: string;
   x: number;
@@ -412,6 +418,8 @@ export type Intent =
   | ({ do: "set" } & Partial<Pick<TestState, "x" | "y" | "day" | "hour" | "weather">>)
   | { do: "open"; state: TestState; skill: number; rig: boolean; lamp: boolean }
   | { do: "equip"; skill: number; rig: boolean; lamp: boolean }
+  | { do: "boat"; on: boolean }
+  | { do: "progress"; place: string; to: Progress | null }
   | { do: "learn"; skill: string; level: number }
   | { do: "aim" | "look"; x: number; y: number }
   | { do: "observe" | "analyse"; x?: number; y?: number }

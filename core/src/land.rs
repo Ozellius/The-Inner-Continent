@@ -39,6 +39,8 @@ pub struct Land {
     gully: Vec<bool>,
     /// The cells of the world's border (`BORDER_KM`), empty when the square has none.
     edge: Vec<bool>,
+    /// The natural bridges laid over the ground (`walk::bridges`).
+    deck: Vec<usize>,
     /// The square is a part of a world whose next grounds can be made: it follows the explorer.
     pub roams: bool,
     pub(crate) reaches: Vec<Option<Reach>>,
@@ -88,7 +90,7 @@ fn read(dir: &Path, f: &str) -> Result<Vec<u8>, String> {
 
 impl Land {
     pub fn load(root: &Path, dir: &Path, year_dir: &Path) -> Result<Land, String> {
-        let (cv, sky, start) = (
+        let (mut cv, sky, start) = (
             Cover::read(dir, None)?,
             Sky::load(root)?,
             testmap::state(dir)?,
@@ -106,6 +108,17 @@ impl Land {
         marks.extend(crate::drift::sea(&cv));
         let walk = Rules::load(root)?;
         let flow = read(year_dir, "flow.f32")?;
+        let mut cliffs = read(year_dir, "cliffs.u8")?;
+        let crossed: Vec<_> = (index.iter())
+            .filter(|p| p["kind"] == "natural bridge" && p["m"]["crossable"] == 1.0)
+            .filter_map(|p| {
+                let line = p["line"][0].as_array()?;
+                let end = |q: &serde_json::Value| Some([q[0].as_f64()?, q[1].as_f64()?]);
+                let top = p["z"].as_f64()? + p["m"]["height_m"].as_f64()?;
+                Some(([end(line.first()?)?, end(line.last()?)?], top))
+            })
+            .collect();
+        let deck = crate::walk::bridges(&mut cv, &mut cliffs, &crossed);
         Ok(Land {
             climate: sky.climate(&start.code)?,
             drift: crate::drift::Rules::load(root)?,
@@ -114,7 +127,8 @@ impl Land {
             edge: border(&start),
             roams: dir.join(testmap::WIDE).exists(),
             warm: testmap::warmth(&cv)?,
-            cliffs: read(year_dir, "cliffs.u8")?,
+            cliffs,
+            deck,
             reaches: reaches(&cv, &walk),
             gully: gullies(&cv, &walk),
             flow: (flow.as_chunks::<4>().0.iter())
@@ -203,6 +217,7 @@ impl Land {
             paths: q.paths.trod(&r.paths, &self.cv, q.day),
             gully: self.gully.clone(),
             edge: self.edge.clone(),
+            deck: self.deck.clone(),
         })
     }
 

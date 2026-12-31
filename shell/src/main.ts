@@ -959,11 +959,12 @@ async function checkDebug(win: BrowserWindow): Promise<number> {
   await js(pressKey("D"));
   // the map moves so that the point is in the middle, then the pointer rests there
   const [x0, y0] = (await js("game.testOpen(null).then((m) => [m.state.x0, m.state.y0])")) as [number, number];
-  const hover = async (x: number, y: number) => {
-    const cell = `cell ${Math.floor((x - x0) * 50 + 1e-6)}, ${Math.floor((y - y0) * 50 + 1e-6)} `;
+  // (or `right` px beside it, on the sign of another place of that spot)
+  const hover = async (x: number, y: number, right = 0) => {
+    const cell = right ? "cell " : `cell ${Math.floor((x - x0) * 50 + 1e-6)}, ${Math.floor((y - y0) * 50 + 1e-6)} `;
     await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('look', { detail: [${x}, ${y}] }))`);
     await js(`(() => { const p = document.querySelector('.test-port'), r = p.getBoundingClientRect();
-      p.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + p.clientLeft + p.clientWidth / 2, clientY: r.top + p.clientTop + p.clientHeight / 2, bubbles: true })); })()`);
+      p.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + p.clientLeft + p.clientWidth / 2 + ${right}, clientY: r.top + p.clientTop + p.clientHeight / 2, bubbles: true })); })()`);
     let text = "";
     // (the cell is read by the core)
     for (let i = 0; i < 100; i++) {
@@ -977,12 +978,16 @@ async function checkDebug(win: BrowserWindow): Promise<number> {
   const dull = /undefined|null|NaN|\[object/;
   const kinds = Object.entries(there.kinds);
   for (const [kind, list] of kinds) {
-    // (two places may share a point: any one of the first few under its own mark)
+    // (two places may share a point, their signs side by side: any one of the first few under its
+    // own mark)
     let said = "";
     let named = false;
     for (const [id, x, y] of list.slice(0, 4)) {
-      said = await hover(x, y);
-      named = said.startsWith(`${kind} ${id}`) && said.includes("seed ") && !dull.test(said);
+      for (const right of [0, 15, 30, 45]) {
+        said = await hover(x, y, right);
+        named = said.startsWith(`${kind} ${id}`) && said.includes("seed ") && !dull.test(said);
+        if (named) break;
+      }
       if (named) break;
     }
     check(`${kind}: named with its ID, its seed and its measures`, named, said.slice(0, 300));
@@ -1637,6 +1642,15 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
         })()`);
         await new Promise((r) => setTimeout(r, 2000));
       }
+      // --shot-test-boat: a boat on the rig; --shot-test-done=<kind x y>,<used or done>;...: the
+      // player used these places, or is done with them
+      if (process.argv.includes("--shot-test-boat")) await js("[...document.querySelectorAll('.live button')].find((b) => b.textContent === 'Boat').click()");
+      for (const at of argValue("shot-test-done")?.split(";") ?? []) {
+        await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('stage', { detail: ${JSON.stringify(at.split(","))} }))`);
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      // --shot-test-legend: the legend open, at its signs
+      if (process.argv.includes("--shot-test-legend")) await js("(() => { const l = document.querySelector('.legend'); l.scrollTop = 1e5; })()");
       // --shot-test-layers: every layer of the live map on
       if (process.argv.includes("--shot-test-layers")) await js("document.querySelectorAll('.test-page .layer input, .layers .layer input').forEach((b) => { if (b.offsetParent && !b.checked) b.click(); })");
       // --shot-test-on=<layer name start>,...: only these layers of the live map on

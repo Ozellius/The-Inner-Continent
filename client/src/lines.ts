@@ -17,11 +17,14 @@ interface Path {
 const PATHS: Record<string, Path> = {
   ridge: { colour: "#4a3f36" },
   rapid: { colour: "#2468a8" },
-  portage: { colour: "#a3172a" },
+  portage: { colour: "#1a4b7c" },
   gorge: { colour: "#6b4a2b" },
   canyon: { colour: "#6b4a2b" },
   "lava tube": { colour: "#b03a00", dotted: true },
   cave: { colour: "#2468a8", hidden: true, dotted: true },
+  // (from the foot of a wall to its top, or the other way when it goes down)
+  way: { colour: "#2b2622", hidden: true },
+  crag: { colour: "#2b2622", hidden: true },
   lore: { colour: "#d0108a", hidden: true },
   geothermal: { colour: "#c26a00", hidden: true },
 };
@@ -105,13 +108,13 @@ export interface LineHover {
   clear(): void;
 }
 export interface LineRules {
-  /** Whether the paths of a kind are shown; whether the ground at a point (km) is known. */
-  shows(kind: string): boolean;
+  /** Whether the path of a place is shown; whether the ground at a point (km) is known. */
+  shows(p: Place): boolean;
   knows(x: number, y: number): boolean;
   /** Whether the water along a place dries up part of the year. */
   dries(p: Place): boolean;
 }
-const RIDGES: LineRules = { shows: (kind) => kind === "ridge", knows: () => true, dries: () => false };
+const RIDGES: LineRules = { shows: (p) => p.kind === "ridge", knows: () => true, dries: () => false };
 
 /** The path under the pointer among `places`, over the square of `km` km whose corner is (x0, y0). */
 export function lineHover(places: Place[], x0: number, y0: number, km: number, rules = RIDGES): LineHover {
@@ -175,7 +178,7 @@ export function lineHover(places: Place[], x0: number, y0: number, km: number, r
       let best: [Place, Pt[][]] | undefined;
       let bd = Infinity;
       for (const p of paths) {
-        if (!rules.shows(p.kind)) continue;
+        if (!rules.shows(p)) continue;
         const reach = PATHS[p.kind].hidden ? 12 * kmPx : p.kind === "ridge" ? Math.max(0.06, 8 * kmPx) : 8 * kmPx;
         if (PATHS[p.kind].hidden) {
           const d = Math.hypot(p.x - x, p.y - y);

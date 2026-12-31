@@ -25,6 +25,7 @@ pub mod js;
 mod marks;
 pub mod season;
 mod shapes;
+mod symbols;
 pub mod tint;
 
 pub use draw::{Drawn, Opts, PLANT_BYTES, cliffs, draw, draw_over, plants};

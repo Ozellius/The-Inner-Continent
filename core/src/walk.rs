@@ -195,6 +195,8 @@ pub struct Now {
     pub gully: Vec<bool>,
     /// The cells of the world's border; empty where there is none.
     pub edge: Vec<bool>,
+    /// The cells of the natural bridges one can cross (`bridges`).
+    pub deck: Vec<usize>,
 }
 
 impl Now {
@@ -272,6 +274,50 @@ pub struct Way {
     /// The causes the points name: `climb`, `steep climb`, `descent`, `steep descent`, `snow`,
     /// `ford`, or the name of a ground or a plant cover.
     pub causes: Vec<String>,
+}
+
+/// Lays the natural bridges that can be crossed over the ground (RC2; user, 31 Dec): each its two
+/// ends (km) and the height of its top (m). Its cells, from the open ground at one end to that at
+/// the other, are dry ground as high as the bridge. Gives them.
+pub fn bridges(cv: &mut Cover, cliffs: &mut [u8], all: &[([[f64; 2]; 2], f64)]) -> Vec<usize> {
+    /// The ground one walks onto it from: within so many cells of its end, so many m higher or
+    /// lower.
+    const NEAR: i64 = 2;
+    const LEVEL: f64 = 12.0;
+    let n = cv.n as i64;
+    let mut deck = Vec::new();
+    for &(ends, top) in all {
+        let shore = |p: [f64; 2]| -> Option<[i64; 2]> {
+            let [x, y] = [p[0] - cv.x0, p[1] - cv.y0].map(|v| (v * 1000.0 / CELL).floor() as i64);
+            let open = |&[i, j]: &[i64; 2]| {
+                let k = (j * n + i) as usize;
+                (0..n).contains(&i)
+                    && (0..n).contains(&j)
+                    && cv.w[k] == 0
+                    && cliffs[k] == 0
+                    && (f64::from(cv.e[k]) * 1000.0 - top).abs() <= LEVEL
+            };
+            (y - NEAR..=y + NEAR)
+                .flat_map(|j| (x - NEAR..=x + NEAR).map(move |i| [i, j]))
+                .filter(open)
+                .min_by_key(|&[i, j]| (i - x).pow(2) + (j - y).pow(2))
+        };
+        let (Some(a), Some(b)) = (shore(ends[0]), shore(ends[1])) else {
+            continue;
+        };
+        let steps = (b[0] - a[0]).abs().max((b[1] - a[1]).abs());
+        for s in 0..=steps {
+            let at = |c: usize| {
+                let t = s as f64 / steps.max(1) as f64;
+                (a[c] as f64 + (b[c] - a[c]) as f64 * t).round() as i64
+            };
+            deck.push((at(1) * n + at(0)) as usize);
+        }
+        for &k in &deck[deck.len() - (steps as usize + 1)..] {
+            (cv.w[k], cv.e[k], cliffs[k]) = (0, (top / 1000.0) as f32, 0);
+        }
+    }
+    deck
 }
 
 /// The cells of a gully between rock walls: climbed straight, without switchbacks.
@@ -405,6 +451,10 @@ impl<'a> Ground<'a> {
             if wall[k].is_none() && (bank[k] || ford[k] && round(k).any(|q| bank[q])) {
                 wall[k] = Some(Stop::Gorge);
             }
+        }
+        // (a bridge passes over the water and between the walls)
+        for &k in &now.deck {
+            wall[k] = None;
         }
         let mut g = Ground {
             cv,
@@ -1261,6 +1311,7 @@ pub(crate) mod tests {
             paths: Default::default(),
             gully: gullies(cv, r),
             edge: Vec::new(),
+            deck: Vec::new(),
         }
     }
     fn way(cv: &Cover, r: &Rules, known: Option<&[u8]>, ask: &Ask) -> Result<Way, String> {
@@ -1414,6 +1465,33 @@ pub(crate) mod tests {
         (0..N).for_each(|j| cv.w[j * N + 60] = 1);
         let w = way(&cv, &r, None, &ask(&[[1.23, 2.01]])).unwrap();
         assert!(w.stop.is_some());
+    }
+
+    /// A natural bridge leads over a stream shut in by its walls, and only there.
+    #[test]
+    fn a_natural_bridge_is_a_way_over() {
+        let r = rules();
+        // a ravine 60 m deep, a stream in it, straight across the way
+        let mut cv = land(|i, _| if (59..=61).contains(&i) { 40.0 } else { 100.0 });
+        cv.g.fill(1);
+        (0..N).for_each(|j| cv.w[j * N + 60] = 1);
+        let a = ask(&[[2.01, 2.01]]);
+        let mut cl = cliffs(&cv);
+        let now = |cv: &Cover, cl: &[u8], deck: Vec<usize>| Now {
+            cliffs: cl.to_vec(),
+            deck,
+            ..plain(cv, &r)
+        };
+        let w = super::way(&cv, &now(&cv, &cl, Vec::new()), &r, None, &a).unwrap();
+        assert!(w.stop.is_some());
+        // (one that leads from nowhere is not laid)
+        let low = [([[1.19, 2.01], [1.23, 2.01]], 60.0)];
+        assert!(bridges(&mut cv, &mut cl, &low).is_empty());
+        let deck = bridges(&mut cv, &mut cl, &[([[1.19, 2.01], [1.23, 2.01]], 100.0)]);
+        assert!(deck.len() >= 3, "{deck:?}");
+        let w = super::way(&cv, &now(&cv, &cl, deck), &r, None, &a).unwrap();
+        assert!(w.stop.is_none() && w.fords == 0, "{:?}", w.stop);
+        assert!(end(&w).effort < 1.5 * end(&w).m);
     }
 
     /// Hard country slows the walk half as much as it tires, and never below 1.5 km/h (user,

@@ -5,7 +5,6 @@
 import type { Aim, Doing, Find, Intent, Statement, Update } from "./api";
 import { clock, metres } from "./live";
 import { el } from "./places";
-import { drawSign, EDGE } from "./signs";
 
 export interface LooksHost {
   do(intent: Intent): Promise<unknown>;
@@ -41,8 +40,10 @@ export interface Looks {
   /** Takes the menu and the text away (a click elsewhere). */
   close(): void;
   hear(u: Update): void;
-  /** `at`: where a point of the world is on the map, px. */
-  draw(g: CanvasRenderingContext2D, at: At, lit: number): void;
+  /** The hidden places found: the page draws them. */
+  finds(): Find[];
+  /** Puts the bar and the last thing said at their places on the map. */
+  draw(at: At): void;
 }
 
 const NAMES: Record<Statement["act"], string> = { look: "Look", observe: "Observe", analyse: "Analyse", seen: "Seen" };
@@ -220,11 +221,8 @@ export function looks(host: LooksHost): Looks {
         host.said(all.map(written), all);
       }
     },
-    draw(g, at, lit) {
-      g.save();
-      if (lit !== 1) g.filter = `brightness(${1 / lit})`;
-      for (const f of finds) drawSign(g, f.kind, ...at(f.x, f.y), lit === 1 ? EDGE.day : EDGE.night);
-      g.restore();
+    finds: () => finds,
+    draw(at) {
       const put = (e: HTMLElement, p: [number, number], below: number) => {
         const [x, y] = at(...p);
         const [w, h] = [e.offsetWidth, e.offsetHeight];

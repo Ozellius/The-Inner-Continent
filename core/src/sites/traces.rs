@@ -1532,10 +1532,18 @@ pub fn find(l: &Land, places: &mut [Place], r: &Rules, inp: &Input) -> Result<Ve
                         let a = unit(sd, "station", p.x + i as f64, p.y) * std::f64::consts::TAU;
                         let rr =
                             r.station_km * (0.3 + 0.7 * unit(sd, "station r", p.x, p.y + i as f64));
-                        let (x, y) = (p.x + rr * a.cos(), p.y + rr * a.sin());
-                        if let Some(g) = gr.snap(x, y, 1) {
-                            v.push(Pt { x, y, g });
-                        }
+                        // (turned round the first site until it is on the map: a story has all
+                        // its sites)
+                        let spot = (0..8).find_map(|t| {
+                            let a = a + f64::from(t) * std::f64::consts::TAU / 8.0;
+                            let (x, y) = (p.x + rr * a.cos(), p.y + rr * a.sin());
+                            let c = |v: f64| ((v.max(0.0) / CELL_KM) as usize).min(n - 1);
+                            let on = (inp.inside)(l.k(c(x), c(y)));
+                            on.then(|| gr.snap(x, y, 1))
+                                .flatten()
+                                .map(|g| Pt { x, y, g })
+                        });
+                        v.extend(spot);
                     }
                     if v.len() == ns {
                         sites = Some(v);
