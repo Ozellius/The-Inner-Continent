@@ -47,7 +47,7 @@ def main():
         lines = ["# land index counts per test world (tools/parity/land_index_counts.py --write)",
                  "code\t" + "\t".join(COLS)]
         lines += [code + "\t" + "\t".join(str(c.get(k, 0)) for k in COLS) for _, code, c in rows]
-        (ROOT / "tools/parity/land_index_counts.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        (ROOT / "tools/parity/land_index_counts.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
