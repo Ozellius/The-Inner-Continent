@@ -10,11 +10,12 @@ use crate::worldgen::cover::{G_ICE, G_ICEFALL};
 use crate::worldgen::tile::{CELLS, LAKE, OXBOW, POND};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::path::Path;
 
 /// The line along a shape bends at so many points at most.
-const BENDS: usize = 7;
+const BENDS: usize = 14;
 
 /// A row of `names.csv`, as far as it matters here.
 #[derive(Clone, Debug, Deserialize)]
@@ -67,8 +68,8 @@ fn shapes(n: usize, points: &[usize], like: impl Fn(usize) -> bool) -> Vec<Vec<u
     out
 }
 
-/// The cell of a shape farthest from its edge, the nearest to its middle among equals.
-fn heart(n: usize, cells: &[usize]) -> Option<usize> {
+/// How far each cell of a shape is from its edge, in cells.
+fn depths(n: usize, cells: &[usize]) -> HashMap<usize, u32> {
     let mut left: HashMap<usize, u32> = cells.iter().map(|&k| (k, u32::MAX)).collect();
     let mut edge: VecDeque<usize> = VecDeque::new();
     for &k in cells {
@@ -90,6 +91,12 @@ fn heart(n: usize, cells: &[usize]) -> Option<usize> {
             }
         }
     }
+    left
+}
+
+/// The cell of a shape farthest from its edge, the nearest to its middle among equals.
+fn heart(n: usize, cells: &[usize]) -> Option<usize> {
+    let left = depths(n, cells);
     let m = cells.len() as f64;
     let mid = |f: &dyn Fn(usize) -> usize| cells.iter().map(|&k| f(k) as f64).sum::<f64>() / m;
     let (mx, my) = (mid(&|k| k % n), mid(&|k| k / n));
@@ -101,31 +108,59 @@ fn heart(n: usize, cells: &[usize]) -> Option<usize> {
     })
 }
 
-/// The line along a shape, in cells: the middles of its slices across its longest way.
-fn along(n: usize, cells: &[usize]) -> Vec<[f64; 2]> {
-    let m = cells.len() as f64;
-    let at: Vec<[f64; 2]> = (cells.iter())
-        .map(|&k| [(k % n) as f64 + 0.5, (k / n) as f64 + 0.5])
-        .collect();
-    let mid = [0, 1].map(|c| at.iter().map(|p| p[c]).sum::<f64>() / m);
-    let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
-    for p in &at {
-        let d = [p[0] - mid[0], p[1] - mid[1]];
-        (xx, xy, yy) = (xx + d[0] * d[0], xy + d[0] * d[1], yy + d[1] * d[1]);
+/// The ways from a cell to all others of its shape: how long, and the cell before each. A step
+/// near the edge counts for more, so that they keep to the middle.
+fn ways(n: usize, left: &HashMap<usize, u32>, from: usize) -> HashMap<usize, (u32, usize)> {
+    let mut best = HashMap::from([(from, (0, from))]);
+    let mut next = BinaryHeap::from([Reverse((0, from))]);
+    while let Some(Reverse((d, k))) = next.pop() {
+        if best[&k].0 < d {
+            continue;
+        }
+        for q in beside(k, n) {
+            if let Some(deep) = left.get(&q) {
+                let v = d + 10 + 60 / (deep + 1);
+                if best.get(&q).is_none_or(|b| v < b.0) {
+                    best.insert(q, (v, k));
+                    next.push(Reverse((v, q)));
+                }
+            }
+        }
     }
-    let turn = 0.5 * (2.0 * xy).atan2(xx - yy);
-    let (c, s) = (turn.cos(), turn.sin());
-    let on = |p: &[f64; 2]| (p[0] - mid[0]) * c + (p[1] - mid[1]) * s;
-    let (lo, hi) = (at.iter().map(on)).fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
-    let mut part = [([0.0; 2], 0.0); BENDS];
-    for p in &at {
-        let i = ((on(p) - lo) / (hi - lo).max(1e-9) * BENDS as f64) as usize;
-        let q = &mut part[i.min(BENDS - 1)];
+    best
+}
+
+/// The line along a shape, in cells, from the left: the way through its middle between its two
+/// ends the farthest apart. It stays in the shape where that turns round an island of rock.
+fn along(n: usize, cells: &[usize]) -> Vec<[f64; 2]> {
+    let left = depths(n, cells);
+    let Some(k) = heart(n, cells) else {
+        return Vec::new();
+    };
+    let far = |of: &HashMap<usize, (u32, usize)>| of.iter().map(|(&k, v)| (v.0, k)).max();
+    let a = far(&ways(n, &left, k)).map_or(k, |v| v.1);
+    let from = ways(n, &left, a);
+    let mut c = far(&from).map_or(k, |v| v.1);
+    let mut path = vec![c];
+    while c != a {
+        c = from[&c].1;
+        path.push(c);
+    }
+    // (each point the middle of three cells of the way at least, which takes out its small steps)
+    let parts = (path.len() / 3).clamp(2, BENDS);
+    let mut part = vec![([0.0; 2], 0.0); parts];
+    for (i, &k) in path.iter().enumerate() {
+        let q = &mut part[i * parts / path.len()];
+        let p = [(k % n) as f64 + 0.5, (k / n) as f64 + 0.5];
         *q = ([q.0[0] + p[0], q.0[1] + p[1]], q.1 + 1.0);
     }
-    (part.iter().filter(|q| q.1 > 0.0))
+    let mut line: Vec<[f64; 2]> = (part.iter().filter(|q| q.1 > 0.0))
         .map(|(s, m)| [s[0] / m, s[1] / m])
-        .collect()
+        .collect();
+    if line[line.len() - 1][0] < line[0][0] {
+        line.reverse();
+    }
+    line
 }
 
 /// The places of a map that can bear a name, as rows: its row in the table, its key, its point,
@@ -157,9 +192,27 @@ pub fn lay(
             // (split where they flow, as in the index)
             "glacier" if !points.is_empty() => {
                 let all = glaciers::split(n, &cv.e, ice, &rules::load()?.glacier);
-                let of = |k: &usize| all.iter().find(|g| g.cells.contains(k));
-                let own = |k| of(k).map_or(Vec::new(), |g| g.cells.clone());
-                points.iter().map(own).collect()
+                let mut piece = vec![usize::MAX; n * n];
+                for (i, g) in all.iter().enumerate() {
+                    g.cells.iter().for_each(|&k| piece[k] = i);
+                }
+                // (two of the index in one piece, cut where the map ends: each what is nearer)
+                let of = |i: usize| -> Vec<usize> {
+                    let g = piece[points[i]];
+                    let Some(whole) = all.get(g) else {
+                        return Vec::new();
+                    };
+                    let with: Vec<usize> = (0..points.len())
+                        .filter(|&j| piece[points[j]] == g)
+                        .collect();
+                    let off = |j: usize, k: usize| {
+                        let d = |a: usize, b: usize| a.abs_diff(b).pow(2);
+                        (d(points[j] % n, k % n) + d(points[j] / n, k / n), j)
+                    };
+                    let mine = |k: &usize| with.iter().all(|&j| off(i, *k) <= off(j, *k));
+                    whole.cells.iter().copied().filter(mine).collect()
+                };
+                (0..points.len()).map(of).collect()
             }
             "island" => shapes(n, &points, |k| !still(k)),
             _ => Vec::new(),
@@ -253,6 +306,16 @@ mod tests {
                 && l.windows(2)
                     .all(|w| w[1][0] > w[0][0] && w[1][1] >= w[0][1])
         );
+        // two arms around a rock: the line goes round it
+        let ice = cells(&[
+            ".#########..",
+            ".#########..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+        ]);
+        let l = along(12, &ice);
+        assert!(l.iter().all(|p| p[1] < 2.0 || p[0] < 4.0 || p[0] > 7.0));
     }
 
     #[test]
@@ -285,6 +348,31 @@ mod tests {
             let ha = runs.iter().map(|r| r[2] - r[1] + 1.0).sum::<f64>() * 0.04;
             assert!((ha / o["m"].as_f64().unwrap() - 1.0).abs() < 0.2, "{o}");
         }
+        // the names of the glaciers lie on their ice, and no two on the same
+        let mut whole = 0;
+        let mut taken = std::collections::HashSet::new();
+        for o in of("glacier") {
+            let runs: Vec<[usize; 3]> = serde_json::from_value(o["cells"].clone()).unwrap();
+            let own: std::collections::HashSet<[usize; 2]> = (runs.iter())
+                .flat_map(|r| (r[1]..=r[2]).map(|c| [r[0], c]))
+                .collect();
+            assert!(own.iter().all(|c| taken.insert(*c)), "{}", o["key"]);
+            let ha = own.len() as f64 * 0.04;
+            whole += ((ha / o["m"].as_f64().unwrap() - 1.0).abs() < 0.01) as u32;
+            let line: Vec<[f64; 2]> = serde_json::from_value(o["line"].clone()).unwrap();
+            let all = (line.windows(2)).flat_map(|w| {
+                (0..10).map(|i| {
+                    [1, 0].map(|c| {
+                        let v = w[0][c] + (w[1][c] - w[0][c]) * i as f64 / 10.0;
+                        (v * CELLS as f64) as usize
+                    })
+                })
+            });
+            let (on, m) = all.fold((0, 0), |s, c| (s.0 + own.contains(&c) as usize, s.1 + 1));
+            assert!(on * 10 >= m * 9, "{}: {on} of {m}", o["key"]);
+        }
+        // (the others go on beyond the map)
+        assert!(whole >= 12, "{whole} whole glaciers");
         assert!(
             of("ridge")
                 .iter()
