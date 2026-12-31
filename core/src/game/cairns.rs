@@ -199,6 +199,12 @@ impl Game {
         }
     }
 
+    /// Whether the explorer is on an animal trail that was found.
+    pub(super) fn by_trail(&self, p: At) -> bool {
+        let on = self.land.walk.get("path_merge") / 2.0;
+        (self.trails.values().flat_map(BTreeMap::values)).any(|&q| metres(p, q) <= on)
+    }
+
     /// The trails found that the explorer walks like paths: with enough skill only.
     pub(super) fn trails_walked(&self) -> Vec<Vec<At>> {
         if self.skill < self.cairn_rule("trail_skill") {

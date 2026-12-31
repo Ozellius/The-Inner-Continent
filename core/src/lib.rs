@@ -4,6 +4,7 @@
 
 pub mod atlas;
 pub mod cairn;
+pub mod crag;
 pub mod drift;
 pub mod ford;
 pub mod game;
@@ -12,6 +13,7 @@ pub mod land;
 pub mod look;
 pub mod make;
 pub mod mapdraw;
+pub mod names;
 pub mod numbers;
 pub mod paths;
 pub mod play;

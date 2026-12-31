@@ -824,5 +824,11 @@
   "trigger": "N08",
   "lines": "PT-0128; PT-0477",
   "when": "back at a cairn"
+ },
+ {
+  "id": "VL-127",
+  "trigger": "N09",
+  "lines": "PT-0481",
+  "when": "animal trail"
  }
 ]

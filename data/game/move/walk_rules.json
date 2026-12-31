@@ -72,7 +72,7 @@
  {
   "id": "cliff_share",
   "value": 0.5,
-  "meaning": "A cell of 20 m of which the map draws at least this share as a cliff stops the walk (only the cliffs drawn count: decided)."
+  "meaning": "A cell of 20 m of which the map draws at least this share as a cliff counts as one: no bank under it, no path worn through it. The walk itself stops at the rock drawn, wherever it is in the cell (user, 31 Dec, TRANSMISSION 608)."
  },
  {
   "id": "wall_near",
@@ -251,6 +251,11 @@
  },
  {
   "id": "look_again",
+  "value": 20,
+  "meaning": "The walker looks round and listens again every so many metres (user, 31 Dec, TRANSMISSION 609; it was 100)."
+ },
+ {
+  "id": "plan_again",
   "value": 100,
   "meaning": "The walker plans again every so many metres."
  },

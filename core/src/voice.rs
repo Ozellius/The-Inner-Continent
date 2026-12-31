@@ -19,7 +19,7 @@ use std::path::Path;
 pub type Moment = BTreeSet<String>;
 
 /// The facts of a moment besides those of the ground at one's feet (`look::Facts`).
-const FACTS: [&str; 48] = [
+const FACTS: [&str; 49] = [
     "wet weather",
     "whiteout",
     "day",
@@ -63,6 +63,7 @@ const FACTS: [&str; 48] = [
     "analysing",
     "building",
     "back at a cairn",
+    "animal trail",
     "drift:darkness",
     "drift:by eye",
     "drift:low sun ahead",

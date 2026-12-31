@@ -1,7 +1,7 @@
 // The signs of the places laid over the maps, as topographic maps draw them: a dark line or shape
 // on a pale edge (user, 30 and 31 Dec). Each is a path (SVG), in screen pixels round the place. A
 // place already used has an orange dot at its lower left; one that is done, a green check there.
-import type { Progress } from "./api";
+import type { Cairn, Progress } from "./api";
 
 /** The pale edge of the symbols, by day and at night: dim enough not to shine (user, 30 Dec). */
 export const EDGE = { day: "#dedbcf", night: "#8f8e88" };
@@ -43,6 +43,8 @@ const SIGNS: Record<string, Sign> = {
   // the two ends of a stretch of water: ">>" downstream, a cross where no boat may go
   rapid: { d: "M-4 -3.4L-0.6 0L-4 3.4M0.6 -3.4L4 0L0.6 3.4", colour: WATER, light: true },
   portage: { d: "M-3.2 -3.2L3.2 3.2M-3.2 3.2L3.2 -3.2", colour: "#1a4b7c", light: true },
+  // where the way goes through a stream: two waves, on a disc of the colour of its difficulty
+  ford: { d: "M-5 -2C-3.3 -4 -1.7 -4 0 -2S3.3 0 5 -2M-5 2.4C-3.3 0.4 -1.7 0.4 0 2.4S3.3 4.4 5 2.4", colour: WATER, light: true },
   // a canyon between its walls, down the stream
   canyon: { d: "M-6.5 -6H6.5M-6.5 6H6.5M-2 -2.8L1.4 0L-2 2.8", colour: INK, light: true },
   // what is found: a cut stone, a coiled shell, a ruin with a gap in its wall, one object
@@ -50,7 +52,14 @@ const SIGNS: Record<string, Sign> = {
   fossil: { d: "M-1 0.4A1.4 1.4 0 0 1 1.8 0.4A2.9 2.9 0 0 1 -4 0.4A4.6 4.6 0 0 1 5.2 0.4A5.4 5.4 0 0 1 2.4 5", colour: INK, light: true },
   lore: { d: "M-1.6 -5H-5V5H5V-5H2.4", colour: INK },
   remains: { d: "M-3 -3H3V3H-3Z", colour: INK, full: true },
+  // the explorer's own cairns: a pile of flat stones, without its top once worn, then on the ground
+  cairn: { d: "M-5.8 5H5.8L4.9 1.7H-4.9ZM-4 0.9H4.2L3.3 -2H-3.3ZM-2.4 -2.8H2.3L1.2 -5.8H-1.4Z", colour: INK, full: true },
+  "worn cairn": { d: "M-5.8 5H5.8L4.9 1.7H-4.9ZM-3.2 0.9H4.4L3.8 -1.9H-2.4Z", colour: INK, full: true },
+  "fallen cairn": { d: "M-7 5H-2.9L-3.6 2.2H-6ZM-1.6 5H2.4L1.7 1.8H-1ZM3.8 5H7.4L6.8 2.6H4.5Z", colour: "#6b625a", full: true },
 };
+/** The sign of a cairn of the explorer, and its size. */
+export const cairnSign = (c: Cairn): string => (c.state === "whole" ? "cairn" : `${c.state} cairn`);
+export const cairnSize = (c: Cairn): number => (c.kind === "large" ? 1.15 : 0.85);
 const OTHER: Sign = { d: "M-4 -4H4V4H-4Z", colour: INK };
 /** The marks of a place used, and of one that is done (user, 31 Dec): where, from its middle. */
 const MARKS: Record<Progress, Sign & { at: [number, number] }> = {

@@ -26,8 +26,16 @@ fn find(p: &mut [u32], mut a: u32) -> u32 {
 }
 
 pub fn find_all(l: &Land, r: &super::rules::Glacier) -> Vec<Glacier> {
-    let n = l.side;
-    let ice = |k: usize| l.ground[k] == 3;
+    split(l.side, &l.e, |k| l.ground[k] == 3, r)
+}
+
+/// The glaciers of a square of `n` cells a side, of heights `e`, whose ice is where `ice` says.
+pub fn split(
+    n: usize,
+    e: &[f32],
+    ice: impl Fn(usize) -> bool,
+    r: &super::rules::Glacier,
+) -> Vec<Glacier> {
     // each ice cell's next cell down over the ice (itself at a snout or a hollow)
     let down: Vec<u32> = (0..n * n)
         .map(|k| {
@@ -39,7 +47,7 @@ pub fn find_all(l: &Land, r: &super::rules::Glacier) -> Vec<Glacier> {
             for b in y.saturating_sub(1)..=(y + 1).min(n - 1) {
                 for a in x.saturating_sub(1)..=(x + 1).min(n - 1) {
                     let q = b * n + a;
-                    if ice(q) && l.e[q] < l.e[best] {
+                    if ice(q) && e[q] < e[best] {
                         best = q;
                     }
                 }
@@ -172,17 +180,21 @@ pub fn find_all(l: &Land, r: &super::rules::Glacier) -> Vec<Glacier> {
             }
             let low = *cells
                 .iter()
-                .min_by(|&&a, &&c| l.e[a].total_cmp(&l.e[c]).then(a.cmp(&c)))
+                .min_by(|&&a, &&c| e[a].total_cmp(&e[c]).then(a.cmp(&c)))
                 .unwrap();
             let top = *cells
                 .iter()
-                .max_by(|&&a, &&c| l.e[a].total_cmp(&l.e[c]).then(c.cmp(&a)))
+                .max_by(|&&a, &&c| e[a].total_cmp(&e[c]).then(c.cmp(&a)))
                 .unwrap();
-            let (lx, ly) = l.pos(low);
+            let pos = |k: usize| {
+                let c = |v: usize| (v as f64 + 0.5) * CELL_KM;
+                (c(k % n), c(k / n))
+            };
+            let (lx, ly) = pos(low);
             let length_km = cells
                 .iter()
                 .map(|&k| {
-                    let (x, y) = l.pos(k);
+                    let (x, y) = pos(k);
                     (x - lx).hypot(y - ly)
                 })
                 .fold(0.0, f64::max);

@@ -94,11 +94,14 @@ export interface GameUi {
   logOpen(on: boolean): void;
   /** Puts the Route box among the others. */
   route(box: HTMLElement): void;
+  /** Puts the box of the pen there, in the place of the Route; whether the pen is out. */
+  pen(box: HTMLElement): void;
+  penOut(on: boolean): void;
   /** Where the boxes lie, and moving them. */
   readonly boxes: ReturnType<typeof boxes>;
 }
 
-export function gameUi(act: { move(): void; observe(): void; actions(button: HTMLElement): void; map(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void; log(): void }, ids = false): GameUi {
+export function gameUi(act: { move(): void; observe(): void; actions(button: HTMLElement): void; map(): void; settings(): void; centre(): void; zoom(closer: boolean): void; legend(): void; log(): void; note(): void }, ids = false): GameUi {
   const box = el("div", "gui");
   const button = (b: Button): HTMLButtonElement => {
     const e = el("button", "key-btn gui-btn");
@@ -238,7 +241,7 @@ export function gameUi(act: { move(): void; observe(): void; actions(button: HTM
     [{ id: "move", label: "Move", title: "Walks the way drawn by clicking on the map, or stops; Esc takes the last point back", run: act.move },
       { id: "observe", label: "Observe", title: "Looks round for what is hidden in sight, standing still", run: act.observe },
       { id: "actions", label: "Actions", title: "What can be done here; a right click on the map: there", run: () => act.actions(box.querySelector<HTMLElement>("[data-button='Actions']") ?? box) },
-      { id: "note", label: "Note", later: "M3" },
+      { id: "note", label: "Note", title: "Writes and draws on the map", run: act.note },
       { id: "map", label: "Map", title: "The big paper map: the ground discovered so far", run: act.map }],
   );
   const btnsBox = keys("btns", [
@@ -269,6 +272,13 @@ export function gameUi(act: { move(): void; observe(): void; actions(button: HTM
     route(b) {
       box.append(b);
       places.add("route", b);
+    },
+    pen(b) {
+      box.append(b);
+    },
+    penOut(on) {
+      box.classList.toggle("pen-out", on);
+      box.querySelector("[data-button='Note']")?.setAttribute("aria-pressed", String(on));
     },
     press(id) {
       if (id === "farther") act.zoom(false);

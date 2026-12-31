@@ -88,6 +88,9 @@ export interface SkyMap {
   dispose(): void;
 }
 
+/** Ground just seen opens in so many ms. */
+const OPENS_MS = 450;
+
 const VS = `#version 300 es
 in vec2 p; uniform vec4 uBox; uniform vec4 uView; out vec2 vKm; out vec2 vUv;
 void main() { vUv = p; vKm = uBox.xy + p * uBox.zw; vec2 s = (vKm - uView.xy) / uView.zw; gl_Position = vec4(s.x * 2. - 1., 1. - s.y * 2., 0., 1.); }`;
@@ -496,6 +499,9 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
   let altitudes: Altitude[] = [];
   let written = "";
   let only = false;
+  /** What is seen, as it is shown now, and the change under way: its rows, before and after. */
+  let sighted: { n: number; v: Uint8Array } | null = null;
+  let opening: { from: Uint8Array; to: Uint8Array; rows: [number, number]; since: number } | null = null;
   let mapped: { n: number; cover: Uint8Array; detail: Uint8Array } | null = null;
   let coloured = false;
   /** The masks of the ground as last sent. */
@@ -806,6 +812,22 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
     }
     g.bindFramebuffer(g.FRAMEBUFFER, null);
   };
+  /** The ground just seen opens softly, instead of all at once (user, 31 Dec); whether it still
+   * does. */
+  const open = (): boolean => {
+    if (!opening || !sighted) return false;
+    const { n, v } = sighted;
+    const { from, to, rows, since } = opening;
+    const t = Math.min(1, (performance.now() - since) / OPENS_MS);
+    const [a, b] = [4 * n * rows[0], 4 * n * rows[1]];
+    if (t < 1) for (let q = a; q < b; q++) v[q] = from[q - a] + (to[q] - from[q - a]) * t;
+    else v.set(to.subarray(a, b), a);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, sightT);
+    g.texSubImage2D(g.TEXTURE_2D, 0, 0, rows[0], n, rows[1] - rows[0], g.RGBA, g.UNSIGNED_BYTE, v.subarray(a, b));
+    if (t >= 1) opening = null;
+    return t < 1;
+  };
   const draw = () => {
     asked = 0;
     const dpr = window.devicePixelRatio;
@@ -815,7 +837,7 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
       canvas.height = Math.round(h * dpr);
     }
     const css = getComputedStyle(canvas).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [20, 20, 20];
-    const more = now && cells ? follow(now) : false;
+    const more = [now && cells ? follow(now) : false, open()].some(Boolean);
     if (now && cells && now.depth !== "off") hollows();
     if (now && cells && w) grow(at, canvas.width, canvas.height, dpr, only);
     g.viewport(0, 0, canvas.width, canvas.height);
@@ -926,6 +948,7 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
       ask();
     },
     sight(n, seen, cover, detail, symbols, just) {
+      const same = sighted?.n === n && only === just;
       only = just;
       mapped = { n, cover, detail };
       written = "";
@@ -936,9 +959,22 @@ export function skyMap(card: { lost(): void; back(): void }, woods: number[] = W
         v[4 * k + 2] = detail[k];
         v[4 * k + 3] = symbols[k];
       }
-      g.activeTexture(g.TEXTURE0);
-      g.bindTexture(g.TEXTURE_2D, sightT);
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, n, n, 0, g.RGBA, g.UNSIGNED_BYTE, v);
+      if (same && sighted) {
+        // (only the rows that change)
+        const old = sighted.v;
+        let [a, b] = [0, v.length - 1];
+        while (a < v.length && v[a] === old[a]) a++;
+        while (b > a && v[b] === old[b]) b--;
+        opening = null;
+        if (a === v.length) return;
+        const rows: [number, number] = [Math.floor(a / 4 / n), Math.floor(b / 4 / n) + 1];
+        opening = { from: old.slice(4 * n * rows[0], 4 * n * rows[1]), to: v, rows, since: performance.now() };
+      } else {
+        [sighted, opening] = [{ n, v }, null];
+        g.activeTexture(g.TEXTURE0);
+        g.bindTexture(g.TEXTURE_2D, sightT);
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, n, n, 0, g.RGBA, g.UNSIGNED_BYTE, v);
+      }
       ask();
     },
     numbers(all) {

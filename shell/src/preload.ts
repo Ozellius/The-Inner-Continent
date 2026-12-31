@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld("game", {
   testPicture: (name: string, square?: string): Promise<unknown> => ipcRenderer.invoke("test:picture", name, square),
   /** The cells of its ground; the snow and ice of a day. */
   testNumbers: (square?: string): Promise<unknown> => ipcRenderer.invoke("test:numbers", square),
+  testNames: (square?: string): Promise<unknown> => ipcRenderer.invoke("test:names", square),
   testGround: (square?: string): Promise<unknown> => ipcRenderer.invoke("test:ground", square),
   testSnow: (day: number, square?: string): Promise<unknown> => ipcRenderer.invoke("test:snow", day, square),
   /** Starts the game on the square that is open: `up` hears of what changes, and of its end if it

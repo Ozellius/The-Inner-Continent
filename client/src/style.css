@@ -1843,7 +1843,6 @@ select.live-name option {
   margin-bottom: 3px;
   line-height: 1.2;
 }
-.legend-row canvas,
 .legend-row svg {
   flex: none;
   width: 46px;
@@ -2300,6 +2299,7 @@ select.live-name option {
   pointer-events: none;
 }
 .thought,
+.news-pop,
 .status-pop {
   position: absolute;
   white-space: nowrap;
@@ -2364,6 +2364,34 @@ select.live-name option {
 .set-thought .thought {
   position: static;
   animation: none;
+}
+/* what is discovered has a colour of its own, a crossing that of its difficulty */
+.news-pop {
+  color: #dba2ff;
+  font: 600 14px/1.2 var(--ui);
+}
+.news-pop small {
+  margin-left: 6px;
+  font-size: 11.5px;
+}
+.out-arrow {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.out-arrow svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: -12px;
+  overflow: visible;
+}
+.out-arrow path {
+  fill: currentColor;
+  stroke: #f7f4ea;
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 .status-pop {
   color: var(--level);
@@ -2500,4 +2528,108 @@ select.live-name option {
 }
 .live-tools .live-drift {
   margin: 0 0 3px;
+}
+
+/* the pen of the two maps (pen.ts): its box takes the place of the Route, what is being written
+   lies on the map itself */
+.gui .gui-pen {
+  left: 50%;
+  bottom: calc(var(--keys) + 4px);
+  transform: translateX(-50%);
+}
+.gui .gui-pen[hidden],
+.gui.pen-out .gui-route {
+  display: none;
+}
+.pen-keys,
+.pen-group {
+  display: flex;
+  gap: 3px;
+}
+.pen-keys {
+  gap: 12px;
+  white-space: nowrap;
+}
+.gui-pen .small {
+  font-size: 12px;
+}
+.gui-pen .small[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.gui-pen [data-ink] {
+  padding: 0 3px;
+}
+.gui-pen [data-ink] i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--dim);
+  border-radius: 50%;
+}
+.gui-pen [data-ink][aria-pressed="true"] i {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.pen-said {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 11px;
+}
+.pen-said[hidden] {
+  display: none;
+}
+.pen-over {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pen-paper {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  pointer-events: auto;
+}
+.pen-paper[hidden] {
+  display: none;
+}
+.pen-paper textarea {
+  field-sizing: content;
+  min-width: 8ch;
+  max-width: 60ch;
+  padding: 2px 7px 3px;
+  background: rgb(243 241 228 / 88%);
+  border: 1px dashed #6b655a;
+  text-align: center;
+  resize: none;
+  outline: 0;
+}
+.pen-paper[data-ink="white"] textarea {
+  background: rgb(47 44 39 / 78%);
+}
+.pen-paper[data-kind="note"] textarea {
+  line-height: 1.24;
+}
+.pen-paper[data-kind="name"] textarea {
+  line-height: 1.02;
+}
+.pen-paper small {
+  margin-top: 2px;
+  padding: 0 5px;
+  color: #f3f1e4;
+  background: rgb(30 28 25 / 75%);
+  font-size: 10px;
+  white-space: nowrap;
+}
+[data-pen="write"] :is(.test-port, .world-map) {
+  cursor: text;
+}
+:is([data-pen="draw"], [data-pen="area"]) :is(.test-port, .world-map) {
+  cursor: crosshair;
+}
+[data-pen="rub"] :is(.test-port, .world-map) {
+  cursor: cell;
 }

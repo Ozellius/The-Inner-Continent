@@ -3,6 +3,7 @@
 //! cell shows now, and the clearest it was ever seen, which stays on the map for good. Clarity:
 //! 0 nothing, 1 big shapes, 2 map detail, 3 every symbol.
 
+use crate::sites::par::par_map;
 use crate::sky::Ranges;
 
 /// Clarity 0 to 3 in a byte.
@@ -180,8 +181,9 @@ impl Know {
                 }
             }
         }
-        self.detail = self.round(DETAIL);
-        self.symbols = self.round(SYMBOLS);
+        let mut both = par_map(&[SYMBOLS, DETAIL], |&least| self.round(least)).into_iter();
+        self.detail = both.next_back().unwrap_or_default();
+        self.symbols = both.next().unwrap_or_default();
     }
 
     /// Fills cells from the known ground around them inward: each as clear as the mean of its

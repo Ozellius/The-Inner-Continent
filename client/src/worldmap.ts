@@ -1,13 +1,17 @@
 // The big paper map of the game (M; user, 29 Dec, TRANSMISSION 585): blank paper on which only the
 // discovered ground shows, over the whole world. What was read at map detail has the full map;
-// what was only seen from afar, its big shapes. Over it the explorer's cross, the paths worn and
-// the grid. Time goes on while it is open. A click adds no point to the way.
-import { api, type PaperPart, type PathLine, type TestState, type Update, type WorldMaps } from "./api";
+// what was only seen from afar, its big shapes. Over it the places found, the paths, what the
+// player wrote (notes.ts), the explorer's cross and the grid. Time goes on while it is open. A
+// click adds no point to the way; the pen writes there (pen.ts).
+import { api, type Cairn, type Find, type PaperPart, type PathLine, type Progress, type TestState, type Update, type WorldMaps } from "./api";
 import { drawGrid } from "./grid";
+import type { NotesLayer, Sheet } from "./notes";
 import { INKS } from "./paper";
+import type { MenuRow, Pen, Surface } from "./pen";
 import { el } from "./places";
 import { settings } from "./settings";
-import { drawPaths } from "./walk";
+import { cairnSign, cairnSize, drawPlace, drawSign, EDGE, keyOf, stageOf } from "./signs";
+import { drawPaths, drawTrails } from "./walk";
 
 /** Pixels a km of the paper map; cells of a tile of 1 km (the same); pixels of a far cell. */
 const PER_KM = 50;
@@ -18,6 +22,8 @@ const PART_KM = 20;
 const DETAIL = 131;
 /** The zooms, screen pixels a pixel of the map. */
 const [LEAST, MOST] = [0.1, 6];
+/** From so many pixels a km on, the places found and the cairns have their signs. */
+const SIGNS_FROM = 28;
 /** While it is open, what is known is asked for again after so many ms. */
 const AGAIN = 1500;
 
@@ -33,6 +39,20 @@ export interface WorldMapHost {
   scale(px: number, text: string): void;
   /** It was opened, or closed. */
   shown(open: boolean): void;
+  notes: NotesLayer;
+  pen: Pen;
+  /** The hidden places found, and how far the player is with each place, by its key. */
+  finds(): Find[];
+  progress(): Record<string, Progress>;
+  cairns(): Cairn[];
+  /** The animal trails found, and how the Legend draws them. */
+  trails(): { lines: [number, number][][]; colour: string; width: number };
+  /** The menu of a right click. */
+  menu(rows: MenuRow[], at: [number, number]): void;
+  /** A press anywhere on the map: whether it only closed a menu. */
+  pressed(): boolean;
+  /** It was drawn: what is said goes to its place. */
+  placed(): void;
 }
 interface Part {
   at: PaperPart | null;
@@ -74,6 +94,8 @@ export function worldMap(host: WorldMapHost) {
   let timer = 0;
   let framed = false;
   let failed = "";
+  /** The map as it was drawn last. */
+  let drawn: Sheet | null = null;
 
   const levelAt = (x: number, y: number): number => {
     if (!known) return 0;
@@ -233,9 +255,50 @@ export function worldMap(host: WorldMapHost) {
       }
     }
     const at = (x: number, y: number): [number, number] => [(x * PER_KM - ox) * zoom, (y * PER_KM - oy) * zoom];
-    drawPaths(g, [...(known?.lines ?? []), ...host.paths()], at, Math.min(1.2, Math.max(0.55, zoom / 2)));
+    const [size, perKm] = [Math.min(1.2, Math.max(0.55, zoom / 2)), PER_KM * zoom];
+    const trails = host.trails();
+    drawTrails(g, trails.lines, at, size, trails.colour, trails.width);
+    drawPaths(g, [...(known?.lines ?? []), ...host.paths()], at, size);
+    // the signs of the places that can bear a name, of all that was found, of the cairns
+    const finds = host.finds();
+    const keys = new Set(finds.map(keyOf));
+    const parted = [...parts.values()].flatMap((p) => (typeof p === "string" || !p.at ? [] : p.at.names));
+    drawn = {
+      g,
+      at,
+      perKm,
+      width: w,
+      height: h,
+      shade: (c) => c,
+      night: false,
+      knows: (x, y, far) => levelAt(Math.floor(x * PER_KM), Math.floor(y * PER_KM)) >= (far ? 1 : 2),
+      found: (key) => keys.has(key),
+      named: parted,
+    };
+    const look = { edge: EDGE.day, size: Math.min(1, Math.max(0.6, perKm / 90)) };
+    const on = ([x, y]: [number, number]) => x > -20 && y > -20 && x < w + 20 && y < h + 20;
+    const stages = host.progress();
+    for (const [p, rank] of host.notes.points(drawn)) {
+      const q = at(p.x, p.y);
+      const kind = host.notes.row(p)?.kind ?? "";
+      if (on(q) && !keys.has(p.key)) drawPlace(g, { kind, x: p.x, y: p.y, z: p.z, m: { tier: rank < 3 ? 3 : 1 } }, ...q, look, perKm > 90);
+    }
+    if (perKm >= SIGNS_FROM) {
+      for (const f of finds) {
+        const q = at(f.x, f.y);
+        if (on(q)) drawPlace(g, f, ...q, { ...look, progress: stages[stageOf(f)] });
+      }
+      for (const c of host.cairns()) {
+        const q = at(c.x, c.y);
+        if (on(q)) drawSign(g, cairnSign(c), ...q, { ...look, size: cairnSize(c) * look.size });
+      }
+    }
+    host.notes.draw(drawn, host.pen.but());
+    host.pen.draw();
     const [ex, ey] = at(s.x, s.y);
-    for (const [width, colour] of [[6, "#f7f4ea"], [2.5, "#c0182a"]] as const) {
+    crossAt = [ex, ey];
+    host.placed();
+    for (const [width, colour] of [[6, "#f7f4ea"], [2.5, settings().cross]] as const) {
       g.beginPath();
       g.moveTo(ex - 9, ey);
       g.lineTo(ex + 9, ey);
@@ -250,6 +313,8 @@ export function worldMap(host: WorldMapHost) {
     for (const c of [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]) if (c * PER_KM * zoom <= 150) L = c;
     host.scale(L * PER_KM * zoom, L >= 1 ? `${L} km` : `${L * 1000} m`);
   };
+  /** Where the explorer is, px. */
+  let crossAt: [number, number] | null = null;
   const ask = () => {
     if (!frame) frame = requestAnimationFrame(draw);
   };
@@ -288,19 +353,50 @@ export function worldMap(host: WorldMapHost) {
     const r = box.getBoundingClientRect();
     zoomAt(ev.deltaY < 0 ? 1.25 : 0.8, ev.clientX - r.left, ev.clientY - r.top);
   });
-  let drag: { x: number; y: number } | null = null;
+  let drag: { x: number; y: number; moved: boolean } | null = null;
+  /** The pen has the pointer. */
+  let writes = false;
+  const spot = (ev: MouseEvent): [number, number] => {
+    const r = box.getBoundingClientRect();
+    return [ev.clientX - r.left, ev.clientY - r.top];
+  };
+  const surface: Surface = {
+    sheet: () => (box.hidden ? null : drawn),
+    km: (x, y) => [(x / zoom + ox) / PER_KM, (y / zoom + oy) / PER_KM],
+    live: false,
+    redraw: () => ask(),
+  };
+  box.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    host.menu(host.pen.rows(...spot(ev)), spot(ev));
+  });
+  /** The press only closed a menu. */
+  let shut = false;
   box.addEventListener("pointerdown", (ev) => {
+    shut = host.pressed();
+    // (the right button opens the menu, the middle one always moves the map)
+    if (ev.button === 2) return;
     box.setPointerCapture(ev.pointerId);
-    drag = { x: ev.clientX, y: ev.clientY };
+    if (ev.button === 0 && !shut && host.pen.down(...spot(ev))) writes = true;
+    else drag = { x: ev.clientX, y: ev.clientY, moved: false };
   });
   box.addEventListener("pointermove", (ev) => {
-    if (!drag) return;
+    if (writes) return host.pen.move(...spot(ev));
+    if (!drag || (!drag.moved && Math.abs(ev.clientX - drag.x) + Math.abs(ev.clientY - drag.y) <= 3)) return;
     ox -= (ev.clientX - drag.x) / zoom;
     oy -= (ev.clientY - drag.y) / zoom;
-    drag = { x: ev.clientX, y: ev.clientY };
+    drag = { x: ev.clientX, y: ev.clientY, moved: true };
     ask();
   });
-  for (const e of ["pointerup", "pointercancel"]) box.addEventListener(e, () => (drag = null));
+  for (const e of ["pointerup", "pointercancel"] as const) {
+    box.addEventListener(e, (ev) => {
+      const still = e === "pointerup" && drag && !drag.moved;
+      drag = null;
+      if (writes) host.pen.up();
+      writes = false;
+      if (still && !shut) host.pen.click(...spot(ev));
+    });
+  }
   window.addEventListener("resize", ask);
   window.addEventListener("settings", ask);
 
@@ -324,7 +420,11 @@ export function worldMap(host: WorldMapHost) {
 
   return {
     box,
+    surface,
+    /** Draws it again, if it is open. */
+    redraw: () => ask(),
     isOpen: () => !box.hidden,
+    cross: () => crossAt,
     toggle: () => open(box.hidden !== false),
     close: () => open(false),
     centre,

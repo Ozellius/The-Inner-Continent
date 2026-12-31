@@ -2,8 +2,9 @@
 // and 587): the menu of a right click, with only the actions that already work; the text said over
 // the spot; the time an Observe or an Analyse takes, under the explorer's cross; the marks of the
 // hidden places found. What is said, and whether it can be, is the core's (core/src/game/looking.rs).
-import type { Aim, Doing, Find, Intent, Statement, Update } from "./api";
+import type { Aim, CairnKind, Doing, Find, Intent, Statement, Update } from "./api";
 import { clock, metres } from "./live";
+import type { MenuRow } from "./pen";
 import { el } from "./places";
 
 export interface LooksHost {
@@ -20,6 +21,8 @@ export interface LooksHost {
   ids: boolean;
   /** Whether an Observe of all in sight is under way. */
   observing(on: boolean): void;
+  /** The kinds of cairns, as a menu says them. */
+  cairns(): { id: CairnKind; name: string; minutes: number }[];
 }
 type At = (x: number, y: number) => [number, number];
 
@@ -30,24 +33,27 @@ export interface Looks {
   bar(): HTMLElement | null;
   isOpen(): boolean;
   /** Opens the menu of a point (km) at a place of the box, px. */
-  menu(p: { x: number; y: number }, at: [number, number]): Promise<void>;
+  menu(p: { x: number; y: number }, at: [number, number], more: MenuRow[]): Promise<void>;
+  /** Opens a menu of these alone. */
+  offer(rows: MenuRow[], at: [number, number]): void;
   /** The Observe button: all in sight, or leaves the one under way. */
   observe(): void;
   /** The Actions button: the menu of the ground at the explorer's feet, over the button. */
   actions(at: [number, number]): void;
   /** Esc: closes the menu, leaves the action, or takes the text away; false when none was there. */
   back(): boolean;
-  /** Takes the menu and the text away (a click elsewhere). */
-  close(): void;
+  /** Takes the menu and the text away (a click elsewhere); whether the menu was open: that click
+   * does nothing else (user, 31 Dec). */
+  close(): boolean;
   hear(u: Update): void;
   /** The hidden places found: the page draws them. */
   finds(): Find[];
-  /** Puts the bar and the last thing said at their places on the map. */
+  /** Puts the last thing said at its place on the map (the bar goes with the thoughts: voices.ts). */
   draw(at: At): void;
 }
 
 const NAMES: Record<Statement["act"], string> = { look: "Look", observe: "Observe", analyse: "Analyse", seen: "Seen" };
-const DOING: Record<Doing["act"], string> = { observe: "Observing", analyse: "Analysing" };
+const DOING: Record<Doing["act"], string> = { observe: "Observing", analyse: "Analysing", build: "Building a cairn", repair: "Repairing the cairn" };
 const CLARITY = ["", "far", "rough", "well"];
 /** The text over the map goes after so many ms, and a little more for each letter. */
 const STAYS = 4000;
@@ -108,33 +114,24 @@ export function looks(host: LooksHost): Looks {
     return host.do(p ? { do: act, x: p[0], y: p[1] } : { do: act });
   };
 
-  const menu = async (q: { x: number; y: number }, at: [number, number], here = false) => {
-    hideTip();
-    closeMenu();
-    const mine = asked;
-    const p: [number, number] = [q.x, q.y];
-    const a = (await host.do({ do: "aim", x: q.x, y: q.y })) as Aim;
-    if (mine !== asked) return;
-    const row = (name: string, no: string, run: () => Promise<unknown>) => {
-      const b = el("button", "look-row");
-      b.type = "button";
-      b.setAttribute("role", "menuitem");
-      b.dataset.do = name;
-      b.append(el("span", undefined, name), el("small", undefined, no));
-      if (no) b.setAttribute("aria-disabled", "true");
-      b.addEventListener("click", () => {
-        if (no) return;
-        closeMenu();
-        run().catch(failed(p));
-      });
-      return b;
-    };
-    const far = a.analyse === "far" ? `${metres(a.m)} away, reaches ${a.reach} m` : a.analyse === "nothing" ? "nothing to measure" : "";
+  /** Shows these lines at a place of the box; `p`: where what goes wrong is said. */
+  const list = (title: string, rows: MenuRow[], at: [number, number], p: [number, number] | null) => {
     menuBox.replaceChildren(
-      el("div", "look-where", here ? "Here" : metres(a.m)),
-      row("Look", a.best ? "" : "never seen", () => look(p)),
-      row("Observe", a.observe ? "" : "out of sight", () => start("observe", here ? undefined : p)),
-      row("Analyse", far, () => start("analyse", p)),
+      ...(title ? [el("div", "look-where", title)] : []),
+      ...rows.map(({ id, name, more, no, run }) => {
+        const b = el("button", "look-row");
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        b.dataset.do = id;
+        b.append(el("span", undefined, name), el("small", undefined, more ?? ""));
+        if (no) b.setAttribute("aria-disabled", "true");
+        b.addEventListener("click", () => {
+          if (no) return;
+          closeMenu();
+          run().catch(p ? failed(p) : (e) => console.warn(e));
+        });
+        return b;
+      }),
     );
     menuBox.hidden = false;
     // inside the map
@@ -142,6 +139,30 @@ export function looks(host: LooksHost): Looks {
     const [x, y] = [Math.min(at[0], box.clientWidth - w - 4), at[1] + h > box.clientHeight - 4 ? at[1] - h : at[1]];
     menuBox.style.transform = `translate(${Math.max(4, x)}px, ${Math.max(4, y)}px)`;
     menuBox.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  };
+  /** What can be done about a cairn at the feet. */
+  const piles = (c: Aim["cairn"]): MenuRow[] => {
+    if (!c) return [];
+    const long = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${m / 60} h`);
+    if ("state" in c) return [{ id: "Repair", name: "Repair the cairn", more: c.state === "whole" ? "it stands well" : c.state, no: c.state === "whole", run: () => host.do({ do: "repair" }) }];
+    const why = c.no && { stones: "no loose stones near", snow: "the stones are under snow", water: "in the water" }[c.no];
+    return host.cairns().map((k) => ({ id: `Build ${k.id}`, name: `Build a ${k.name}`, more: why ?? long(k.minutes), no: !!why, run: () => host.do({ do: "build", cairn: k.id }) }));
+  };
+  const menu = async (q: { x: number; y: number }, at: [number, number], more: MenuRow[] = [], here = false) => {
+    hideTip();
+    closeMenu();
+    const mine = asked;
+    const p: [number, number] = [q.x, q.y];
+    const a = (await host.do({ do: "aim", x: q.x, y: q.y })) as Aim;
+    if (mine !== asked) return;
+    const row = (name: string, no: string, run: () => Promise<unknown>): MenuRow => ({ id: name, name, more: no, no: !!no, run });
+    const far = a.analyse === "far" ? `${metres(a.m)} away, reaches ${a.reach} m` : a.analyse === "nothing" ? "nothing to measure" : "";
+    const rows = [
+      row("Look", a.best ? "" : "never seen", () => look(p)),
+      row("Observe", a.observe ? "" : "out of sight", () => start("observe", here ? undefined : p)),
+      row("Analyse", far, () => start("analyse", p)),
+    ];
+    list(here ? "Here" : metres(a.m), [...rows, ...piles(a.cairn), ...more], at, p);
   };
   menuBox.addEventListener("keydown", (ev) => {
     const rows = [...menuBox.querySelectorAll("button")];
@@ -176,6 +197,11 @@ export function looks(host: LooksHost): Looks {
     bar: () => (doing ? bar : null),
     isOpen: () => !menuBox.hidden,
     menu,
+    offer(rows, at) {
+      hideTip();
+      closeMenu();
+      if (rows.length) list("", rows, at, null);
+    },
     observe() {
       closeMenu();
       const feet = host.feet();
@@ -185,7 +211,7 @@ export function looks(host: LooksHost): Looks {
     actions(at) {
       const feet = host.feet();
       if (!menuBox.hidden) closeMenu();
-      else if (feet) menu({ x: feet[0], y: feet[1] }, at, true).catch(failed(feet));
+      else if (feet) menu({ x: feet[0], y: feet[1] }, at, [], true).catch(failed(feet));
     },
     back() {
       if (!menuBox.hidden) closeMenu();
@@ -195,8 +221,10 @@ export function looks(host: LooksHost): Looks {
       return true;
     },
     close() {
+      const was = !menuBox.hidden;
       closeMenu();
       hideTip();
+      return was;
     },
     hear(u) {
       if (u.doing !== undefined) {
@@ -229,8 +257,6 @@ export function looks(host: LooksHost): Looks {
         const inside = (v: number, most: number) => Math.min(Math.max(4, v), Math.max(4, most - 4));
         e.style.transform = `translate(${inside(x - w / 2, box.clientWidth - w)}px, ${inside(y + below, box.clientHeight - h)}px)`;
       };
-      const feet = host.feet();
-      if (doing && feet) put(bar, feet, 18);
       if (about) put(tip, about, 14);
     },
   };

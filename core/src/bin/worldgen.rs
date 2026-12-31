@@ -1398,7 +1398,8 @@ fn main() -> ExitCode {
                     ("paper", [out]) => {
                         let index = d.join("index.json");
                         let cv = game_core::mapdraw::Cover::read(d, Some(&index))?;
-                        testmap::paper(&root, &cv, [0, 0], cv.n, Path::new(out))?;
+                        let all = testmap::places(d)?;
+                        testmap::paper(&root, &cv, [0, 0], cv.n, &all, Path::new(out))?;
                     }
                     ("part", [code, index, i, j]) => {
                         let part =
@@ -1423,7 +1424,8 @@ fn main() -> ExitCode {
                         let cv = game_core::mapdraw::Cover::from_files(&files, Some(index))?;
                         let cells = game_core::worldgen::tile::CELLS;
                         let lead = [0, 1].map(|c| (at[c] - o[c]) * cells);
-                        testmap::paper(&root, &cv, lead, km * cells, d)?;
+                        let all = testmap::places_in(index)?;
+                        testmap::paper(&root, &cv, lead, km * cells, &all, d)?;
                     }
                     // (with the folder of the sheets of the whole world)
                     ("draw", [out, x, y, shared @ ..]) => {

@@ -290,6 +290,13 @@
   "value": "cairn"
  },
  {
+  "id": "ford",
+  "name": "stream to wade on your way",
+  "section": "Yours",
+  "finds": "sign",
+  "value": "ford"
+ },
+ {
   "id": "trail",
   "name": "animal trail",
   "section": "Yours",

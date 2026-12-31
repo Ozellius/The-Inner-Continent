@@ -421,8 +421,7 @@ impl Game {
         let (told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Seen, &near)?.into_iter().unzip();
         if !finds.is_empty() {
             self.told_now(told);
-            self.finds.extend(finds);
-            self.fresh.finds = true;
+            self.found_now(finds);
         }
         Ok(())
     }
@@ -482,9 +481,19 @@ impl Game {
         if news.is_empty() {
             news.push(self.statement(Act::Observe, none, at, EXACT));
         }
-        self.fresh.finds |= !finds.is_empty();
-        self.finds.extend(finds);
+        self.found_now(finds);
         Ok(news)
+    }
+
+    /// Places found: they stay on the map, and the window says how many.
+    fn found_now(&mut self, finds: Vec<Find>) {
+        if finds.is_empty() {
+            return;
+        }
+        let n = finds.len();
+        self.fresh.happened.push(json!({"what": "found", "n": n}));
+        self.fresh.finds = true;
+        self.finds.extend(finds);
     }
 
     fn said_today(&self, s: &Statement) -> bool {
@@ -533,7 +542,7 @@ mod tests {
     /// Dry ground beside a cell that holds, with the cell.
     fn beside(land: &Land, is: impl Fn(usize) -> bool) -> (At, At) {
         let n = land.cv.n;
-        let dry = |k: usize| land.cv.w[k] == 0 && f64::from(land.cliffs[k]) < 100.0;
+        let dry = |k: usize| land.cv.w[k] == 0 && land.cliffs[k] == 0;
         let k = (2 * n..n * (n - 2)).find(|&k| is(k) && dry(k + 1)).unwrap();
         (land.middle(k + 1), land.middle(k))
     }

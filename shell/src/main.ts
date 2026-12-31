@@ -370,7 +370,9 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await key("Right");
   const third = await pageShown();
   await key("Right");
-  check("the arrows turn the pages", second === "Map" && third === "Texts" && (await pageShown()) === "Keys");
+  const fourth = await pageShown();
+  await key("Right");
+  check("the arrows turn the pages", second === "Map" && third === "Signs" && fourth === "Texts" && (await pageShown()) === "Keys");
   const rigKey = () => js("document.querySelector('[data-rebind=rig]').textContent");
   check("Tab reaches a key", await reach("Tab", "Key of Rig"));
   await enter();
@@ -425,7 +427,7 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await js("(() => { const i = document.querySelector('[data-set=text] input'); i.value = '#202020'; i.dispatchEvent(new Event('change')); })()");
   check("a text colour too dark is made lighter", (await css("text")) !== "#202020");
   // the keys: Stats takes O, so Observe takes C; Escape leaves a key as it is
-  await turn(4);
+  await turn(5);
   const keys = () => js("[...document.querySelectorAll('.set-key .key-btn')].map((b) => b.textContent).join(' ')").then(String);
   const first3 = await keys();
   await click("[data-rebind=stats]");
@@ -460,7 +462,7 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await key("s");
   check("the changed keys are kept", (await keys()) === mine);
   const inside2 = [];
-  for (const n of [1, 2, 3, 4]) {
+  for (const n of [1, 2, 3, 4, 5]) {
     await turn(n);
     inside2.push(await js("(() => { const r = document.querySelector('.settings').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"));
   }
@@ -468,7 +470,7 @@ async function checkSettings(win: BrowserWindow): Promise<number> {
   await turn(1);
   await click(".set-foot button");
   check("Default values keeps to its page", (await css("text")) === gold && (await cast()) && (await keys()) === mine);
-  for (const n of [2, 3, 4]) {
+  for (const n of [2, 3, 4, 5]) {
     await turn(n);
     await click(".set-foot button");
   }
@@ -1104,7 +1106,7 @@ async function checkLook(win: BrowserWindow, file: string): Promise<number> {
   await slider(1, 12);
   await put(79.77, 84.91);
   check("a right click opens the menu", await menu(14, 9));
-  check("it lists what already works", (await js("[...document.querySelectorAll('.look-row')].map((b) => b.dataset.do).join()")) === "Look,Observe,Analyse");
+  check("it lists what already works", String(await js("[...document.querySelectorAll('.look-row')].map((b) => b.dataset.do).join()")).startsWith("Look,Observe,Analyse,Build small,Build large"));
   check("Analyse says why not", (await refused("Analyse")) === "nothing to measure", await refused("Analyse"));
   await picture("menu");
   await key("Escape");
@@ -1180,6 +1182,399 @@ async function checkLook(win: BrowserWindow, file: string): Promise<number> {
   const ice = (await said())[0];
   check("it lasts 20 seconds and gives the real ice", long > 18 && long < 23 && /^Ice about \d+ cm thick/.test(ice[1]), `${long.toFixed(1)} s, ${ice.join(": ")}`);
   await picture("ice");
+  console.log(bad ? `${bad} failed` : "all as expected");
+  return bad ? 1 : 0;
+}
+
+/** Notes, drawings, names and cairns (--shot-test-notes): written, changed, removed and undone on
+ * both maps with a real pointer and real keys; the clock while writing. A picture of each step is
+ * kept beside the one of --shot. */
+async function checkNotes(win: BrowserWindow, file: string): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${more ? ` (${more})` : ""}`);
+  };
+  const until = async (test: string, s: number) => {
+    for (let i = 0; i < 20 * s; i++) {
+      if ((await js(test)) === true) return true;
+      await pause(50);
+    }
+    return false;
+  };
+  const key = async (k: string) => {
+    await js(pressKey(k));
+    await pause(300);
+  };
+  const picture = async (name: string) => {
+    win.webContents.invalidate();
+    await pause(150);
+    fs.writeFileSync(file.replace(/\.png$/, `_${name}.png`), (await win.webContents.capturePage()).toPNG());
+  };
+  const put = async (x: number, y: number) => {
+    await js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('put', { detail: [${x}, ${y}] }))`);
+    await pause(1500);
+    await key("f");
+    await pause(1200);
+  };
+  const middle = async () => (await js("(() => { const r = document.querySelector('.test-port').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")) as [number, number];
+  // real pointer events, so far from the middle of the map
+  const mouse = async (type: "mouseDown" | "mouseUp" | "mouseMove", dx: number, dy: number, button: "left" | "right" = "left", held = false) => {
+    const [x, y] = await middle();
+    const ev: Electron.MouseInputEvent = { type, x: Math.round(x + dx), y: Math.round(y + dy), button, clickCount: 1 };
+    if (held) ev.modifiers = ["leftbuttondown"];
+    win.webContents.sendInputEvent(ev);
+    await pause(25);
+  };
+  const click = async (dx: number, dy: number, button: "left" | "right" = "left") => {
+    await mouse("mouseMove", dx, dy);
+    await mouse("mouseDown", dx, dy, button);
+    await mouse("mouseUp", dx, dy, button);
+    await pause(500);
+  };
+  const drag = async (points: [number, number][]) => {
+    await mouse("mouseMove", ...points[0]);
+    await mouse("mouseDown", ...points[0]);
+    for (const p of points.slice(1)) await mouse("mouseMove", ...p, "left", true);
+    await mouse("mouseUp", ...points[points.length - 1]);
+    await pause(500);
+  };
+  const round = (cx: number, cy: number, rx: number, ry: number): [number, number][] => Array.from({ length: 41 }, (_, i) => [cx + rx * Math.cos((i / 40) * 6.2) * (1 + 0.08 * Math.sin(i)), cy + ry * Math.sin((i / 40) * 6.2)]);
+  const type = async (text: string, keep = true) => {
+    // (after a shortcut that was used, the page drops a letter that no key goes down for)
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Shift" });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Shift" });
+    for (const c of text) {
+      if (c === "\n") {
+        win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
+        win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
+        win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
+      } else win.webContents.sendInputEvent({ type: "char", keyCode: c });
+      await pause(12);
+    }
+    if (!keep) return;
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter", modifiers: ["control"] });
+    await pause(500);
+  };
+  interface Written {
+    id: number;
+    kind: string;
+    ink: string;
+    text?: string;
+    place?: string;
+    line?: unknown[];
+    scale: number;
+  }
+  const marks = async () => JSON.parse(String((await js("document.querySelector('.test-port').dataset.written")) ?? "[]")) as Written[];
+  const writing = "!document.querySelector('.pen-paper').hidden";
+  const out = "!document.querySelector('.gui-pen').hidden";
+  const tool = async (name: string) => {
+    await js(`document.querySelector('[data-tool=${name}]').click()`);
+    await pause(200);
+  };
+  const ink = async (name: string) => {
+    await js(`document.querySelector('.gui-pen [data-ink=${name}]').click()`);
+    await pause(200);
+  };
+  const menu = async (dx: number, dy: number) => {
+    await click(dx, dy, "right");
+    await until("!document.querySelector('.look-menu').hidden", 3);
+    return (await js("[...document.querySelectorAll('.look-row')].map((b) => [b.dataset.do, b.querySelector('small').textContent, b.getAttribute('aria-disabled') === 'true'])")) as [string, string, boolean][];
+  };
+  const pick = async (id: string) => {
+    await js(`document.querySelector('.look-row[data-do="${id}"]').click()`);
+    await pause(500);
+  };
+  win.setContentSize(1600, 900);
+  win.webContents.focus();
+  await js("(() => { for (const [i, v] of [[0, 196], [1, 12]]) { const e = document.querySelectorAll('.live input[type=range]')[i]; e.value = v; e.dispatchEvent(new Event('input')); } })()");
+  await put(78.4, 83.6);
+
+  // a note: N, a click, a text
+  await key("n");
+  check("N takes the pen out", (await js(out)) === true);
+  await click(-250, -60);
+  check("a click opens a text there", (await js(writing)) === true && (await js("document.activeElement?.tagName")) === "TEXTAREA");
+  await type("dry wood here,\ngood place for a camp", false);
+  await picture("writing");
+  win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter", modifiers: ["control"] });
+  await pause(500);
+  let all = await marks();
+  check("Ctrl+Enter keeps it, with its two lines", all.length === 1 && all[0].text === "dry wood here,\ngood place for a camp" && all[0].kind === "note", JSON.stringify(all));
+  check("the keys of the game did nothing meanwhile", (await js("document.querySelector('.world-map').hidden")) === true && (await js("document.querySelector('.gui-log').hidden")) === true);
+  await click(-250, -60);
+  check("a click on it opens it again", (await js("document.querySelector('.pen-paper textarea').value")) === "dry wood here,\ngood place for a camp");
+  await key("x");
+  win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  await pause(400);
+  all = await marks();
+  check("Esc leaves it as it was, the pen still out", all.length === 1 && (await js(writing)) === false && (await js(out)) === true);
+  await click(200, -170);
+  await ink("cross");
+  await type("up here at dawn", false);
+  await click(330, 60);
+  all = await marks();
+  check("a click beside the text keeps it, in its ink", all.length === 2 && all[1].text === "up here at dawn" && all[1].ink === "cross", JSON.stringify(all[1]));
+
+  // lines, Undo, the rubber
+  await tool("draw");
+  await drag([[-120, 60], [-90, 20], [-40, -10], [20, -30], [70, -80], [100, -140], [150, -160]]);
+  await ink("white");
+  await drag(round(-330, 120, 90, 60));
+  all = await marks();
+  check("two lines are drawn", all.filter((m) => m.kind === "drawing").length === 2 && all[3]?.ink === "white" && (all[3]?.line?.length ?? 0) > 8, `${all.length} marks, ${all[3]?.line?.length} points`);
+  await picture("drawn");
+  await js("[...document.querySelectorAll('.gui-pen button')].find((b) => b.textContent === 'Undo').click()");
+  await pause(400);
+  check("Undo takes the last one back", (await marks()).length === 3);
+  await tool("rub");
+  await drag([[-150, -60], [-60, -40], [-50, 40], [-45, -14]]);
+  all = await marks();
+  check("the rubber removes the line it goes over, and no more", all.length === 2 && all.every((m) => m.kind === "note"), JSON.stringify(all.map((m) => m.text)));
+  await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))");
+  await pause(400);
+  check("Ctrl+Z brings it back", (await marks()).length === 3);
+  await key("Escape");
+  check("Esc puts the pen away", (await js(out)) === false);
+
+  // the name of a waterfall, by a right click (78.39, 83.77; 833 pixels a km in this window)
+  const fall: [number, number] = [-0.01 * 833, 0.17 * 833];
+  let rows = await menu(...fall);
+  check("a right click on a waterfall offers its name", rows.some((r) => r[0] === "Name" && r[1] === "Unnamed Falls"), rows.map((r) => r.join(":")).join(" | "));
+  await picture("menu");
+  await pick("Name");
+  check("the pen comes out for it", (await js(writing)) === true);
+  await type("Veil\nof Ash");
+  all = await marks();
+  check("the fall has its name, and the pen is away again", all.at(-1)?.place === "fall 78.390 83.770" && all.at(-1)?.text === "Veil\nof Ash" && (await js(out)) === false, JSON.stringify(all.at(-1)));
+  rows = await menu(...fall);
+  check("then it offers to change or remove it", ["Edit", "Remove"].every((id) => rows.some((r) => r[0] === id)) && !rows.some((r) => r[0] === "Name"), rows.map((r) => r[0]).join());
+  await key("Escape");
+  await picture("named");
+  rows = await menu(-250, -60);
+  check("a right click on a note too", ["Edit", "Remove"].every((id) => rows.some((r) => r[0] === id)));
+  await pick("Remove");
+  check("and removes it", (await marks()).every((m) => !m.text?.startsWith("dry wood")));
+
+  // the clock while writing
+  const at = () => js("document.querySelector('.test-port .paper-grid').dataset.at");
+  await js("document.querySelector('.test-port').dispatchEvent(new CustomEvent('route', { detail: [78.0, 83.3] }))");
+  await pause(1200);
+  await js("document.querySelector('[data-speed=\"10\"]').click()");
+  const clock = "document.querySelector('[data-pause]')";
+  await js(`${clock}.click()`);
+  await pause(300);
+  check("the clock can stop while one writes", (await js(`${clock}.textContent`)) === "Clock: stops", String(await js(`${clock}.textContent`)));
+  await key("Enter");
+  await pause(800);
+  const far = async (ms: number) => {
+    const a = String(await at()).split(" ").map(Number);
+    await pause(ms);
+    const b = String(await at()).split(" ").map(Number);
+    return 1000 * Math.hypot(a[0] - b[0], a[1] - b[1]);
+  };
+  const goes = await far(1000);
+  await key("n");
+  await click(300, 60);
+  await pause(400);
+  const stops = await far(1000);
+  check("the explorer walks, and stands still while one writes", goes > 5 && stops < 0.01, `${goes.toFixed(1)} m, then ${stops.toFixed(1)} m in a second`);
+  for (let i = 0; i < 2; i++) {
+    await js(`${clock}.click()`);
+    await pause(400);
+  }
+  const slow = await far(1500);
+  check("or goes on slowly", (await js(`${clock}.textContent`)) === "Clock: slowed" && slow > 0.01 && slow < goes, `${slow.toFixed(1)} m in a second and a half`);
+  await js("document.querySelector('.pen-paper textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await pause(500);
+  check("then at its own pace", (await far(1000)) > slow);
+  await key("Escape");
+  for (let i = 0; i < 4 && (await js("document.querySelector('.gui-route').hidden")) === false; i++) await key("Escape");
+
+  // a cairn: stones are needed near, and time
+  await js("document.querySelector('[data-speed=\"1\"]').click()");
+  const feet = async () => {
+    await js("document.querySelector('[data-button=Actions]').click()");
+    await until("!document.querySelector('.look-menu').hidden", 3);
+    return (await js("[...document.querySelectorAll('.look-row')].map((b) => [b.dataset.do, b.querySelector('small').textContent, b.getAttribute('aria-disabled') === 'true'])")) as [string, string, boolean][];
+  };
+  await put(78.15, 83.45);
+  rows = await feet();
+  check("no cairn without loose stones", rows.filter((r) => r[0].startsWith("Build")).length === 2 && rows.filter((r) => r[0].startsWith("Build")).every((r) => r[2] && r[1] === "no loose stones near"), rows.map((r) => r.slice(0, 2).join(":")).join(" | "));
+  await key("Escape");
+  await put(78.45, 83.83);
+  rows = await feet();
+  check("stones near: a small one or a large one", rows.some((r) => r[0] === "Build small" && r[1] === "15 min" && !r[2]) && rows.some((r) => r[0] === "Build large" && r[1] === "1 h" && !r[2]), rows.map((r) => r.slice(0, 2).join(":")).join(" | "));
+  await picture("build");
+  await pick("Build small");
+  const doing = "!document.querySelector('.look-doing').hidden";
+  check("it takes its time", (await until(doing, 3)) && (await js("document.querySelector('.look-doing span').textContent")) === "Building a cairn");
+  await until(`!(${doing})`, 40);
+  await pause(500);
+  const cairns = JSON.parse(String((await js("document.querySelector('.test-port').dataset.cairns")) ?? "[]")) as { kind: string; state: string }[];
+  check("the cairn stands", cairns.length === 1 && cairns[0].kind === "small" && cairns[0].state === "whole", JSON.stringify(cairns));
+  rows = await feet();
+  check("nothing to repair yet", rows.some((r) => r[0] === "Repair" && r[2]), rows.map((r) => r.slice(0, 2).join(":")).join(" | "));
+  await key("Escape");
+  await key("k");
+  await pause(600);
+  check("the Legend has it", (await js("[...document.querySelectorAll('.legend-row')].some((r) => r.textContent === 'your own cairn')")) === true);
+  await key("k");
+  await picture("cairn");
+
+  // the big paper map: the same names and notes, and the areas
+  await key("m");
+  await until("document.querySelector('.world-map').dataset.drawn === 'yes'", 60);
+  await pause(1500);
+  await key("n");
+  await tool("area");
+  await drag(round(60, 40, 150, 95));
+  check("an outline asks for a name", (await js(writing)) === true);
+  await type("Low Woods");
+  all = await marks();
+  check("the area has its name", all.at(-1)?.text === "Low Woods" && (all.at(-1)?.line?.length ?? 0) > 8, JSON.stringify(all.at(-1)).slice(0, 160));
+  await tool("write");
+  await click(-160, -120);
+  await type("what is up there?");
+  check("a note too", (await marks()).at(-1)?.text === "what is up there?" && ((await marks()).at(-1)?.scale ?? 0) > 5, `written at ${(await marks()).at(-1)?.scale.toFixed(1)} m a pixel`);
+  await key("Escape");
+  await picture("paper");
+  check("Esc puts the pen away first, the map stays", (await js(out)) === false && (await js("document.querySelector('.world-map').hidden")) === false);
+  rows = await menu(-160, -120);
+  check("a right click there offers what was written only", rows.map((r) => r[0]).join() === "Edit,Remove", rows.map((r) => r[0]).join());
+  await pick("Remove");
+  await key("Escape");
+  check("then Esc closes the map", (await js("document.querySelector('.world-map').hidden")) === true);
+  await picture("end");
+  console.log(bad ? `${bad} failed` : "all as expected");
+  return bad ? 1 : 0;
+}
+
+/** What happens is told, wherever the explorer is on the screen (--shot-test-news): a menu that a
+ * click only closes, the Legend's symbols, a stream crossed, a discovery, the border arrow. */
+async function checkNews(win: BrowserWindow, file: string): Promise<number> {
+  const js = (s: string): Promise<unknown> => win.webContents.executeJavaScript(s);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let bad = 0;
+  const check = (what: string, ok: boolean, more = "") => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok    " : "FAILED"} ${what}${more ? ` (${more})` : ""}`);
+  };
+  const until = async (test: string, s: number) => {
+    for (let i = 0; i < 20 * s; i++) {
+      if ((await js(test)) === true) return true;
+      await pause(50);
+    }
+    return false;
+  };
+  const key = async (k: string) => {
+    await js(pressKey(k));
+    await pause(300);
+  };
+  const picture = async (name: string) => fs.writeFileSync(file.replace(/\.png$/, `_${name}.png`), (await win.webContents.capturePage()).toPNG());
+  const send = (name: string, x: number, y: number) => js(`document.querySelector('.test-port').dispatchEvent(new CustomEvent('${name}', { detail: [${x}, ${y}] }))`);
+  const put = async (x: number, y: number) => {
+    await send("put", x, y);
+    await pause(700);
+    await key("f");
+  };
+  const click = async (dx: number, dy: number, button: "left" | "right" = "left") => {
+    const [x, y] = (await js("(() => { const r = document.querySelector('.test-port').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")) as [number, number];
+    const p = { x: Math.round(x + dx), y: Math.round(y + dy), button, clickCount: 1 };
+    win.webContents.sendInputEvent({ type: "mouseDown", ...p });
+    win.webContents.sendInputEvent({ type: "mouseUp", ...p });
+    await pause(500);
+  };
+  const menu = "!document.querySelector('.look-menu').hidden";
+  const route = "!document.querySelector('.gui-route').hidden";
+  const pops = "!document.querySelector('.news-pop').hidden";
+  const text = () => js("document.querySelector('.news-pop').innerText").then((t) => String(t).replace(/\s+/g, " "));
+  win.setContentSize(1600, 900);
+  win.webContents.focus();
+  await js("(() => { for (const [i, v] of [[0, 196], [1, 12]]) { const e = document.querySelectorAll('.live input[type=range]')[i]; e.value = v; e.dispatchEvent(new Event('input')); } })()");
+  await put(78.2, 84.44);
+  await pause(1200);
+
+  // the first click out of a menu only closes it (user, 31 Dec)
+  await click(120, -90, "right");
+  check("a right click opens the menu", await until(menu, 3));
+  await click(-60, -120);
+  check("a click elsewhere closes it, and draws no way", (await js(menu)) === false && (await js(route)) === false);
+  await click(-60, -120);
+  check("the next one does", await until(route, 3));
+  await key("Escape");
+  await key("n");
+  await click(120, -90, "right");
+  await until(menu, 3);
+  await click(-60, -120);
+  check("nor does it write, with the pen in hand", (await js(menu)) === false && (await js("document.querySelector('.pen-paper').hidden")) === true);
+  await key("Escape");
+
+  // the Legend: colours and symbols, no piece of the map
+  await send("route", 78.4, 84.38);
+  await pause(1200);
+  await key("k");
+  await pause(900);
+  const rows = (await js("[...document.querySelectorAll('.legend-row')].map((r) => r.textContent)")) as string[];
+  check("the Legend has only symbols and colours", rows.length > 8 && (await js("!document.querySelector('.legend canvas, .legend img') && [...document.querySelectorAll('.legend-row')].every((r) => r.querySelector('svg'))")) === true, `${rows.length} rows`);
+  check("and the crossing of the way drawn", rows.includes("stream to wade on your way"), rows.join(", "));
+  await picture("legend");
+  await js("document.querySelector('.legend').style.maxHeight = 'none'");
+  await pause(200);
+  await picture("legend_all");
+  await js("document.querySelector('.legend').style.maxHeight = ''");
+  await key("k");
+
+  // a stream on the way
+  await picture("way");
+  await key("Enter");
+  check("the stream crossed is told", (await until(pops, 40)) && /^Stream crossing \w+( \w+)?, \d+ min$/.test(await text()), await text());
+  await pause(500);
+  const at = (await js("(() => { const t = document.querySelector('.news-pop').getBoundingClientRect(), r = document.querySelector('.test-port').getBoundingClientRect(); return [t.left + t.width / 2 - r.left, t.bottom - r.top, r.width, r.height]; })()")) as number[];
+  check("near the explorer, without an arrow", at[0] > 100 && at[0] < at[2] - 100 && (await js("document.querySelector('.out-arrow').hidden")) === true, at.map(Math.round).join());
+  await picture("crossing");
+  await until(`!(${route})`, 60);
+  await key("l");
+  check("the Log keeps it", (await js("[...document.querySelectorAll('.gui-log .log-event')].filter((r) => /Crossed a stream, [0-9.]+ m wide/.test(r.textContent)).length")) === 1, String(await js("[...document.querySelectorAll('.gui-log .log-event')].map((r) => r.textContent).join(' | ')")));
+  await key("l");
+
+  // a cave that shows by itself
+  await send("put", 75.64, 83.13);
+  check("a discovery is told, with how many", (await until(pops, 5)) && /^Discovery! ×\d+$/.test(await text()), await text());
+  await key("f");
+  await pause(300);
+  await picture("discovery");
+  const level = await js("getComputedStyle(document.querySelector('.news-pop')).color");
+  const others = (await js("['strong', 'help', 'info', 'watch', 'hinder', 'harm', 'crit'].map((l) => { const e = document.createElement('i'); e.className = 'status-pop lv-' + l; document.querySelector('.voices').append(e); const c = getComputedStyle(e).color; e.remove(); return c; })")) as string[];
+  check("in a colour of its own", !others.includes(String(level)), String(level));
+  await until(`!(${pops})`, 6);
+
+  // the explorer out of the screen: at the border, with an arrow to them
+  await put(77.0, 81.0);
+  const looks = "(() => { const r = document.querySelector('.test-port').getBoundingClientRect(), b = document.querySelector('.look-doing').getBoundingClientRect(), a = document.querySelector('.out-arrow svg').getBoundingClientRect(); const over = [...document.querySelector('.gui').children].map((e) => e.getBoundingClientRect()).filter((q) => q.width && q.width * q.height < 0.6 * r.width * r.height).some((q) => [a, b].some((p) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom)); return [document.querySelector('.out-arrow').hidden, a.left + a.width / 2 - r.left, a.top + a.height / 2 - r.top, Math.min(a.left - r.left, r.right - a.right, b.left - r.left, r.right - b.right, a.top - r.top, r.bottom - a.bottom, b.top - r.top, r.bottom - b.bottom), over, r.width, r.height, Number(/rotate\\(([-0-9.e]+)rad/.exec(document.querySelector('.out-arrow').style.transform)?.[1])]; })()";
+  for (const [name, dx, dy] of [["left", 1.6, 0.2], ["right", -1.6, 0.1], ["top", 0.3, 1.2], ["bottom", -0.2, -1.2], ["corner", 1.5, 1.1]] as const) {
+    await send("look", 77 + dx, 81 + dy);
+    await pause(300);
+    await key("o");
+    await until("!document.querySelector('.look-doing').hidden", 3);
+    await pause(400);
+    const [hidden, x, y, room, over, w, h, turn] = (await js(looks)) as [boolean, number, number, number, boolean, number, number, number];
+    // (the way from the middle of the screen to them)
+    const wanted = Math.atan2(-dy, -dx);
+    const off = Math.abs(Math.atan2(Math.sin(turn - wanted), Math.cos(turn - wanted)));
+    check(`out of the screen, ${name}: an arrow at the border to them, clear of the boxes`, !hidden && room >= 5 && !over && off < 0.02, `arrow at ${Math.round(x)}, ${Math.round(y)} of ${Math.round(w)} by ${Math.round(h)}, ${room.toFixed(0)} px free, ${off.toFixed(3)} rad off${over ? ", over a box" : ""}`);
+    await picture(name);
+    await key("Escape");
+    await pause(200);
+  }
+  await key("f");
+  await pause(300);
+  await key("o");
+  await pause(500);
+  check("back on the screen: no arrow", (await js("document.querySelector('.out-arrow').hidden")) === true);
+  await key("Escape");
   console.log(bad ? `${bad} failed` : "all as expected");
   return bad ? 1 : 0;
 }
@@ -1397,7 +1792,7 @@ async function checkGameUi(win: BrowserWindow): Promise<number> {
   const p1 = await place();
   const later = Number(await js("(() => { const l = [...document.querySelectorAll('.gui [aria-disabled=true]')]; l.forEach((b) => b.click()); return l.filter((b) => /^Comes with M/.test(b.title)).length; })()"));
   await pause();
-  check("the greyed buttons do nothing and say when they come", later === 7 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
+  check("the greyed buttons do nothing and say when they come", later === 6 && (await place()) === p1 && (await js("document.querySelector('.settings')")) === null, String(later));
   await key("X");
   check("X folds the column and the tabs", (await folded()) === true && (await js("document.querySelector('.sb-tabs').offsetHeight + document.querySelector('.test-box > .side').offsetHeight")) === 0);
   await key("Escape");
@@ -1566,6 +1961,14 @@ async function takeShot(win: BrowserWindow, file: string): Promise<void> {
       }
       if (process.argv.includes("--shot-test-look")) {
         app.exit(await checkLook(win, argValue("shot") ?? "look.png"));
+        return;
+      }
+      if (process.argv.includes("--shot-test-news")) {
+        app.exit(await checkNews(win, file));
+        return;
+      }
+      if (process.argv.includes("--shot-test-notes")) {
+        app.exit(await checkNotes(win, file));
         return;
       }
       if (process.argv.includes("--shot-test-voices")) {

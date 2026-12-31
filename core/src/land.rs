@@ -38,6 +38,8 @@ pub struct Land {
     /// Mean yearly temperature of each cell, °C.
     pub(crate) warm: Vec<f64>,
     pub(crate) cliffs: Vec<u8>,
+    /// Where in each cell (`crag::crags`): what stops the walk.
+    crags: Vec<u32>,
     gully: Vec<bool>,
     /// The cells of the world's border (`BORDER_KM`), empty when the square has none.
     edge: Vec<bool>,
@@ -118,7 +120,9 @@ impl Land {
         marks.extend(crate::drift::sea(&cv));
         let walk = Rules::load(root)?;
         let flow = read(year_dir, "flow.f32")?;
-        let mut cliffs = read(year_dir, "cliffs.u8")?;
+        let mut crags: Vec<u32> = (read(year_dir, "crags.u32")?.as_chunks::<4>().0.iter())
+            .map(|b| u32::from_le_bytes(*b))
+            .collect();
         let crossed: Vec<_> = (index.iter())
             .filter(|p| p["kind"] == "natural bridge" && p["m"]["crossable"] == 1.0)
             .filter_map(|p| {
@@ -128,7 +132,8 @@ impl Land {
                 Some(([end(line.first()?)?, end(line.last()?)?], top))
             })
             .collect();
-        let deck = crate::walk::bridges(&mut cv, &mut cliffs, &crossed);
+        let deck = crate::walk::bridges(&mut cv, &mut crags, &crossed);
+        let cliffs = crate::crag::shares(&crags);
         Ok(Land {
             climate: sky.climate(&start.code)?,
             drift: crate::drift::Rules::load(root)?,
@@ -138,6 +143,7 @@ impl Land {
             roams: dir.join(testmap::WIDE).exists(),
             warm: testmap::warmth(&cv)?,
             cliffs,
+            crags,
             deck,
             reaches: reaches(&cv, &walk),
             gully: gullies(&cv, &walk),
@@ -253,7 +259,7 @@ impl Land {
         let most = |k: usize| r.paths.most(self.cv.g[k]);
         paths.lay(self.cv.n, &trails, &most);
         Ok(Now {
-            cliffs: self.cliffs.clone(),
+            crags: self.crags.clone(),
             snow,
             ice,
             fords,

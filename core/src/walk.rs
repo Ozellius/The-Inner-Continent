@@ -178,8 +178,8 @@ impl Rules {
 
 /// What the walker meets at the moment they set off, cell by cell.
 pub struct Now {
-    /// The share of each cell drawn as a cliff (`mapdraw::cliffs`).
-    pub cliffs: Vec<u8>,
+    /// Where the map draws a cliff (`crag::crags`).
+    pub crags: Vec<u32>,
     /// Snow, and the ice a lake carries there, cm.
     pub snow: Vec<f32>,
     pub ice: Vec<f32>,
@@ -281,7 +281,7 @@ pub struct Way {
 /// Lays the natural bridges that can be crossed over the ground (RC2; user, 31 Dec): each its two
 /// ends (km) and the height of its top (m). Its cells, from the open ground at one end to that at
 /// the other, are dry ground as high as the bridge. Gives them.
-pub fn bridges(cv: &mut Cover, cliffs: &mut [u8], all: &[([[f64; 2]; 2], f64)]) -> Vec<usize> {
+pub fn bridges(cv: &mut Cover, crags: &mut [u32], all: &[([[f64; 2]; 2], f64)]) -> Vec<usize> {
     /// The ground one walks onto it from: within so many cells of its end, so many m higher or
     /// lower.
     const NEAR: i64 = 2;
@@ -296,7 +296,7 @@ pub fn bridges(cv: &mut Cover, cliffs: &mut [u8], all: &[([[f64; 2]; 2], f64)]) 
                 (0..n).contains(&i)
                     && (0..n).contains(&j)
                     && cv.w[k] == 0
-                    && cliffs[k] == 0
+                    && crags[k] == 0
                     && (f64::from(cv.e[k]) * 1000.0 - top).abs() <= LEVEL
             };
             (y - NEAR..=y + NEAR)
@@ -316,7 +316,7 @@ pub fn bridges(cv: &mut Cover, cliffs: &mut [u8], all: &[([[f64; 2]; 2], f64)]) 
             deck.push((at(1) * n + at(0)) as usize);
         }
         for &k in &deck[deck.len() - (steps as usize + 1)..] {
-            (cv.w[k], cv.e[k], cliffs[k]) = (0, (top / 1000.0) as f32, 0);
+            (cv.w[k], cv.e[k], crags[k]) = (0, (top / 1000.0) as f32, 0);
         }
     }
     deck
@@ -373,8 +373,10 @@ struct Ground<'a> {
     n: usize,
     /// Share of the speed the snow leaves.
     snow: Vec<f64>,
-    /// What stops a walker at each cell, once known.
+    /// What stops a walker at each cell, once known. Of a cliff only what is drawn does
+    /// (`crags`): here are the cells that are mostly one.
     wall: Vec<Option<Stop>>,
+    crags: &'a [u32],
     ford: Vec<bool>,
     /// The cell whose ground and plants each cell is walked like: its own, but for the streams.
     like: Vec<u32>,
@@ -409,10 +411,8 @@ impl<'a> Ground<'a> {
             })
             .collect();
         // only the cliffs the map draws are walls, however steep the other ground (user, 24 Dec)
-        let rock: Vec<bool> = now
-            .cliffs
-            .iter()
-            .map(|&c| f64::from(c) >= r.often.cliff * 255.0)
+        let rock: Vec<bool> = (crate::crag::shares(&now.crags).into_iter())
+            .map(|c| f64::from(c) >= r.often.cliff * 255.0)
             .collect();
         let round = |k: usize| {
             let (i, j) = ((k % n) as i64, (k / n) as i64);
@@ -464,6 +464,7 @@ impl<'a> Ground<'a> {
             r,
             n,
             wall,
+            crags: &now.crags,
             ford,
             like: Vec::new(),
             gully: &now.gully,
@@ -548,9 +549,19 @@ impl<'a> Ground<'a> {
         self.known.is_none_or(|v| v[k] > 0)
     }
 
-    /// What is known to stop a walker at a cell.
+    /// What is known to stop a walker at a cell, whatever the place in it: anything but a cliff.
     fn stops(&self, k: usize) -> Option<Stop> {
-        if self.knows(k) { self.wall[k] } else { None }
+        self.wall[k].filter(|&s| s != Stop::Cliff && self.knows(k))
+    }
+
+    /// Whether a cliff is drawn at a point, on ground that is known.
+    fn sheer(&self, p: [f64; 2]) -> bool {
+        crate::crag::on(self.crags, self.n, p) && self.knows(self.cell(p))
+    }
+
+    /// What is known to stop a walker at a point.
+    fn stops_at(&self, p: [f64; 2]) -> Option<Stop> {
+        (self.stops(self.cell(p))).or_else(|| self.sheer(p).then_some(Stop::Cliff))
     }
 
     /// Effort and hours of one metre walked onto a cell, at a slope.
@@ -622,14 +633,27 @@ impl<'a> Ground<'a> {
 
     /// What stops a walker on a short straight stretch, if anything known does.
     fn met(&self, p: [f64; 2], q: [f64; 2]) -> Option<Stop> {
-        let stop = self.passed(p, q).into_iter().find_map(|k| self.stops(k))?;
+        let stop = self.first(p, q)?;
         // along a path one walks on the path itself (`onto_paths`), so close by a wall it is
         // the path that counts
         let dir = [0, 1].map(|c| q[c] - p[c]);
         if let (Some(a), Some(b)) = (self.paths.onto(p, dir), self.paths.onto(q, dir)) {
-            return self.passed(a, b).into_iter().find_map(|k| self.stops(k));
+            return self.first(a, b);
         }
         Some(stop)
+    }
+
+    /// The first thing that stops a walker between two points.
+    fn first(&self, p: [f64; 2], q: [f64; 2]) -> Option<Stop> {
+        let cell = self.passed(p, q).into_iter().find_map(|k| self.stops(k));
+        cell.or_else(|| {
+            // (a point every 2 m: no small square of a cliff is stepped over)
+            let parts = ((q[0] - p[0]).hypot(q[1] - p[1]) * 10.0).ceil().max(1.0);
+            (1..=parts as usize)
+                .map(|i| i as f64 / parts)
+                .any(|t| self.sheer([0, 1].map(|c| p[c] + (q[c] - p[c]) * t)))
+                .then_some(Stop::Cliff)
+        })
     }
 
     fn shut(&self, p: [f64; 2], q: [f64; 2]) -> bool {
@@ -684,7 +708,7 @@ impl<'a> Ground<'a> {
                 k / self.n * self.n + last % self.n,
             );
             let both = |f: &dyn Fn(usize) -> bool| f(a) && f(b);
-            if a != k && b != k && (both(&|c| self.ford[c]) || both(&|c| self.wall[c].is_some())) {
+            if a != k && b != k && (both(&|c| self.ford[c]) || both(&|c| self.stops(c).is_some())) {
                 out.push(a);
             }
             out.push(k);
@@ -984,7 +1008,7 @@ fn rough(k: usize) -> f64 {
 fn until_stopped(g: &Ground, line: &[[f64; 2]]) -> (Vec<[f64; 2]>, Option<Stop>) {
     let mut out = vec![line[0]];
     // (from a cliff one is already on, one may climb off it)
-    let mut free = g.stops(g.cell(line[0])).is_none();
+    let mut free = g.stops_at(line[0]).is_none();
     for w in line.windows(2) {
         let (p, q) = (w[0], w[1]);
         let on = |t: f64| [0, 1].map(|c| p[c] + (q[c] - p[c]) * t);
@@ -1001,7 +1025,7 @@ fn until_stopped(g: &Ground, line: &[[f64; 2]]) -> (Vec<[f64; 2]>, Option<Stop>)
                     }
                     return (out, stop);
                 }
-                free |= g.stops(g.cell(on(t))).is_none();
+                free |= g.stops_at(on(t)).is_none();
                 last = t;
             }
             out.push(on(b));
@@ -1077,7 +1101,7 @@ pub fn way(
 ) -> Result<Way, String> {
     let n = cv.n;
     let size = [
-        now.cliffs.len(),
+        now.crags.len(),
         now.snow.len(),
         now.ice.len(),
         now.fords.len(),
@@ -1260,7 +1284,7 @@ pub fn way(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::mapdraw::cliffs;
+    use crate::crag::crags;
 
     pub(crate) const N: usize = 200;
 
@@ -1299,7 +1323,7 @@ pub(crate) mod tests {
             glacier: 1.0,
         };
         Now {
-            cliffs: cliffs(cv),
+            crags: crags(cv),
             snow: vec![0.0; size],
             ice: vec![0.0; size],
             fords: crate::ford::reaches(cv, r)
@@ -1469,6 +1493,60 @@ pub(crate) mod tests {
         assert!(w.stop.is_some());
     }
 
+    /// In the mountains of the test map (user, 31 Dec): a walk never crosses a cliff that is drawn,
+    /// and what stops it for a cliff is one, right before the feet.
+    #[test]
+    fn a_walk_stops_at_the_cliffs_drawn_and_nowhere_else() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sandbox/testmap");
+        let cv = Cover::read(&dir, None).unwrap().crop(60, 210, 120);
+        let r = rules();
+        let now = plain(&cv, &r);
+        let cells = |p: &Point| [(p.x - cv.x0) * 50.0, (p.y - cv.y0) * 50.0];
+        let on = |p: [f64; 2]| crate::crag::on(&now.crags, cv.n, p);
+        let (mut stopped, mut through) = (0, 0);
+        for i in 0..400 {
+            let u = |s: usize| rough(i * 7 + s);
+            let at = [0, 1].map(|c| 12.0 + 96.0 * u(c));
+            let (a, far) = (u(2) * std::f64::consts::TAU, 3.0 + 6.0 * u(3));
+            if on(at) {
+                continue;
+            }
+            let km = |p: [f64; 2]| [cv.x0 + p[0] / 50.0, cv.y0 + p[1] / 50.0];
+            let q = Ask {
+                at: km(at),
+                from: km(at),
+                to: vec![km([at[0] + far * a.cos(), at[1] + far * a.sin()])],
+                rig: false,
+                straight: i % 2 == 0,
+                heading: None,
+            };
+            let w = super::way(&cv, &now, &r, None, &q).unwrap();
+            let p: Vec<[f64; 2]> = w.points.iter().map(cells).collect();
+            for s in p.windows(2) {
+                let part =
+                    |t: usize| [0, 1].map(|c| s[0][c] + (s[1][c] - s[0][c]) * t as f64 / 20.0);
+                through += (1..20).filter(|&t| on(part(t))).count();
+            }
+            if w.stop == Some(Stop::Cliff) {
+                stopped += 1;
+                let e = p[p.len() - 1];
+                // (one step of the search ahead: 2.5 m)
+                let near = (0..32).any(|t| {
+                    let (s, c) = (f64::from(t) * std::f64::consts::TAU / 32.0).sin_cos();
+                    (1..=4).any(|d| {
+                        on([
+                            e[0] + c * 0.05 * f64::from(d),
+                            e[1] + s * 0.05 * f64::from(d),
+                        ])
+                    })
+                });
+                assert!(near, "stopped at {:?}, no cliff there", km(e));
+            }
+        }
+        assert!(stopped > 60, "{stopped}");
+        assert!(through <= 3, "{through} points on a cliff");
+    }
+
     /// A natural bridge leads over a stream shut in by its walls, and only there.
     #[test]
     fn a_natural_bridge_is_a_way_over() {
@@ -1478,9 +1556,9 @@ pub(crate) mod tests {
         cv.g.fill(1);
         (0..N).for_each(|j| cv.w[j * N + 60] = 1);
         let a = ask(&[[2.01, 2.01]]);
-        let mut cl = cliffs(&cv);
-        let now = |cv: &Cover, cl: &[u8], deck: Vec<usize>| Now {
-            cliffs: cl.to_vec(),
+        let mut cl = crags(&cv);
+        let now = |cv: &Cover, cl: &[u32], deck: Vec<usize>| Now {
+            crags: cl.to_vec(),
             deck,
             ..plain(cv, &r)
         };

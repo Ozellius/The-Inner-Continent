@@ -219,10 +219,14 @@ export function registerTestMap(d: TestDeps): void {
     // the debug layer: the tables the cells point into, and the texts of Look
     const table = (p: string): unknown => JSON.parse(fs.readFileSync(path.join(d.root, "data", "game", `${p}.json`), "utf-8"));
     const debug = { ...Object.fromEntries(["ground_types", "vegetation_types", "forest_stands", "shrub_stands"].map((t) => [t, table(`world/${t}`)])), texts: table("text/look") };
-    const walk = Object.fromEntries((table("move/walk_rules") as { id: string; value: number }[]).map((v) => [v.id, v.value]));
+    const numbers = (p: string) => Object.fromEntries((table(p) as { id: string; value: number }[]).map((v) => [v.id, v.value]));
+    const walk = numbers("move/walk_rules");
+    // (the places that are hidden until found)
+    const hidden = new Set((table("look/look_places") as { id: string; seen_from?: number }[]).filter((r) => r.seen_from !== undefined).map((r) => r.id));
+    const names = (table("map/names") as { kind: string }[]).map((r) => ({ ...r, hidden: hidden.has(r.kind) }));
     // (the scenarios are of the fixed map only)
     const scenarios = at ? [] : table("sandbox/scenarios");
-    return { state, scenarios, walk, paths: table("move/path_levels"), legend: table("map/legend"), index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
+    return { state, scenarios, walk, paths: table("move/path_levels"), legend: table("map/legend"), names, notes: numbers("map/note_rules"), cairns: table("move/cairns"), index: readIndex(path.join(dir, "index.json")), hash, expected, rules, weathers, debug };
   });
   // the cells: heights, grounds, plant covers and how dense, waters, cliffs as drawn
   /** The sinkholes of a square (none where the world has none). */
@@ -266,6 +270,8 @@ export function registerTestMap(d: TestDeps): void {
   ipcMain.handle("test:plants", async (_e, k: unknown) => new Uint8Array(fs.readFileSync(path.join(await year(named(k).dir), "plants.bin"))));
   // the altitudes along the contours (core/src/numbers), the farthest scales first
   ipcMain.handle("test:numbers", async (_e, k: unknown) => JSON.parse(fs.readFileSync(path.join(await year(named(k).dir), "numbers.json"), "utf-8")) as unknown);
+  // where the names of its places can lie (core/src/names.rs)
+  ipcMain.handle("test:names", async (_e, k: unknown) => JSON.parse(fs.readFileSync(path.join(await year(named(k).dir), "names.json"), "utf-8")) as unknown);
   // how each kind of ground and each plant is coloured on a day (core/src/mapdraw/tint.rs)
   ipcMain.handle("test:colours", async (_e, v: unknown, k: unknown) => {
     const out = await year(named(k).dir);
@@ -342,7 +348,7 @@ export function registerTestMap(d: TestDeps): void {
     };
     const run = async () => {
       if (game?.id !== id) throw new Error("no game is running");
-      if (typeof intent !== "object" || intent === null || JSON.stringify(intent).length > 10_000) throw new Error("bad intent");
+      if (typeof intent !== "object" || intent === null || JSON.stringify(intent).length > 200_000) throw new Error("bad intent");
       const it = intent as Record<string, unknown>;
       // (the page names a square; its folders are the shell's business)
       if (it.do === "ground" || it.do === "load") throw new Error("bad intent");
@@ -520,9 +526,10 @@ export function registerTestMap(d: TestDeps): void {
       await p;
     }
     const f = (n: string) => new Uint8Array(fs.readFileSync(path.join(out, n)));
+    const rows = (n: string): unknown => JSON.parse(fs.readFileSync(path.join(out, `${n}.json`), "utf-8"));
     const km = w ? Math.min(PART_KM, w.km) : st.km;
     const at = (v: number) => Math.min(v * PART_KM, (w?.km ?? 0) - km);
-    return { x: w ? at(a) : st.x0, y: w ? at(b) : st.y0, km, paper: f("paper.webp"), far: f("far.webp"), numbers: JSON.parse(fs.readFileSync(path.join(out, "numbers.json"), "utf-8")) as unknown };
+    return { x: w ? at(a) : st.x0, y: w ? at(b) : st.y0, km, paper: f("paper.webp"), far: f("far.webp"), numbers: rows("numbers"), names: rows("names") };
   });
   ipcMain.handle("test:cell", async (_e, x: unknown, y: unknown) => {
     const n = (v: unknown) => {

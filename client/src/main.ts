@@ -18,6 +18,8 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/600.css";
 import "@fontsource/share-tech-mono/400.css";
 import "@fontsource/eb-garamond/400.css";
+// (500: the names on the maps, notes.ts)
+import "@fontsource/eb-garamond/500.css";
 import "@fontsource/eb-garamond/600.css";
 import "./style.css";
 import "./look.css";

@@ -188,5 +188,10 @@
   "id": "waist",
   "value": 0.7,
   "meaning": "A crossing is up to the waist from this depth, m."
+ },
+ {
+  "id": "fast_gap",
+  "value": 8,
+  "meaning": "In the sandbox, where the time can go faster, these waits get as much shorter, but never under so many real seconds."
  }
 ]

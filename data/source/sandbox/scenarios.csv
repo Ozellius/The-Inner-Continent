@@ -5,4 +5,4 @@ winter_lake,Winter: snow and lake ice,"The same lake in summer, on thin ice and 
 fog_known,Fog on known ground,"The same 2 km of forest at Hiking 0, 50 and 100, then in short moves, then on a clear day.",78.53,85.15,196,8,fog,0,TRUE,TRUE,FALSE
 lost_night,Lost at night,"The same 2 km of forest at night without a lamp, at Hiking 0, 50 and 100.",78.53,85.15,196,23,clear,0,TRUE,FALSE,FALSE
 looking,"Look, Observe, Analyse","A cave too far to be found, then found by an Observe, another that shows by itself from near, and the ice of a lake measured, from a blank map.",77.61,82.99,196,12,clear,0,TRUE,FALSE,TRUE
-voices,Thoughts and statuses,"Rain sets off a thought, the next one waits its 45 to 90 real seconds; a summit and the night bring theirs; leaving the shelter shows a pop-up.",77.77,81.5,196,11,clear,0,TRUE,TRUE,TRUE
+voices,Thoughts and statuses,"Rain sets off a thought, the next one waits its 45 to 90 real seconds; a summit and the night bring theirs; leaving the shelter shows a pop-up.",75.27,79.89,196,11,clear,0,TRUE,TRUE,TRUE

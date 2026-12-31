@@ -175,6 +175,64 @@ export interface TestMap {
   debug: DebugData;
   /** The scenarios (data/source/sandbox); none in the live view. */
   scenarios: Scenario[];
+  /** What a place without a name is called on the map, and how names lie; the limits of notes. */
+  names: NameRow[];
+  notes: Record<string, number>;
+  /** The kinds of cairns (cairns.csv). */
+  cairns: { id: CairnKind; name: string; minutes: number }[];
+}
+/** A row of data/source/map/names.csv. */
+export interface NameRow {
+  id: string;
+  kind: string;
+  label: string;
+  /** 1 the greatest; one less from `greater` of its measure on. No label under `least`. */
+  rank: number;
+  measure?: string;
+  least?: number;
+  greater?: number;
+  lies: "point" | "line" | "inside";
+  /** It shows once it is found. */
+  hidden: boolean;
+}
+/** A place that can bear a name (core/src/names.rs): its row, its key (signs.ts, keyOf), its
+ * measure, where a name can lie, how wide the shape is there (km), the line along it, its cells
+ * (row, first, last; 50 a km). */
+export interface Named {
+  id: string;
+  key: string;
+  x: number;
+  y: number;
+  z?: number;
+  m?: number | null;
+  at: [number, number];
+  wide?: number;
+  line?: [number, number][] | null;
+  cells?: [number, number, number][];
+}
+/** The inks of the notes: the last one is the colour of the explorer's cross. */
+export type Ink = "graphite" | "white" | "cross";
+/** A note, a name or a line drawn by the player (core/src/game/notes.rs); km. */
+export interface Mark {
+  id: number;
+  kind: "name" | "note" | "drawing";
+  ink: Ink;
+  text?: string;
+  at: [number, number];
+  /** The line drawn; for the name of an area, its outline. */
+  line?: [number, number][];
+  /** The key of the place it names. */
+  place?: string;
+  /** Metres a pixel of the map it was written on. */
+  scale: number;
+}
+export type CairnKind = "small" | "large";
+/** A cairn the explorer built: whole, worn after a season, fallen after two. */
+export interface Cairn {
+  x: number;
+  y: number;
+  kind: CairnKind;
+  state: "whole" | "worn" | "fallen";
 }
 /** A row of data/source/map/legend.csv. */
 export interface LegendRow {
@@ -327,10 +385,23 @@ export interface Update {
   /** The thoughts and the statuses told: the new ones, and all that the Log keeps; the last events
    * of the walks. */
   heard?: { new: Heard[]; kept: Heard[] };
+  /** What is shown once over the explorer. */
+  happened?: Happened[];
   log?: LogEntry[];
+  /** What the player wrote and drew: all of it, or what changed. */
+  marks?: { all: boolean; set: Mark[]; gone: number[] };
+  cairns?: Cairn[];
+  /** The stretches found of the animal trails, by trail: all, or those that changed. */
+  trails?: { all: boolean; set: Record<string, [number, number][][]> };
   /** `skills`: those besides Hiking, by name. */
-  gear?: { skill: number; skills: Record<string, number>; rig: boolean; lamp: boolean; boat: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean };
+  gear?: { skill: number; skills: Record<string, number>; rig: boolean; lamp: boolean; boat: boolean; straight: boolean; own_map: boolean; walking: boolean; again: boolean; pause: Pause; slowed: number };
 }
+/** Places found, and how many; a stream or a river the explorer goes into. */
+export type Happened = { what: "found"; n: number } | ({ what: "crossing"; of: Crossed } & Ford);
+type Crossed = "stream" | "river";
+/** What the clock does while the player writes: it stops, runs slowly (`slowed`: how fast against
+ * its own pace), or runs on. */
+export type Pause = "real" | "slowed" | "none";
 /** A thought, by its line in data/source/text/thoughts.csv, or a status, by its row in
  * data/source/voice/statuses.csv. */
 export interface Heard {
@@ -355,10 +426,12 @@ export interface LogEntry {
   what: string;
   why?: string;
   m: number;
+  /** The kind of cairn built or repaired; the water crossed. */
+  of?: CairnKind | Crossed;
 }
 /** Look, Observe and Analyse (core/src/game/looking.rs). Hours of the game's clock. */
 export interface Doing {
-  act: "observe" | "analyse";
+  act: "observe" | "analyse" | "build" | "repair";
   at: [number, number] | null;
   done: number;
   hours: number;
@@ -394,6 +467,8 @@ export interface Aim {
   observe: boolean;
   analyse: "far" | "nothing" | null;
   reach: number;
+  /** Near the feet: the cairn there, or what keeps the explorer from building one. */
+  cairn: { kind: CairnKind; state: Cairn["state"] } | { no: "stones" | "snow" | "water" | null } | null;
 }
 /** How clearly the explorer sees and knows each cell (core/src/know.rs): clarity from 0 to 3,
  * times 84, now and at best; the edges of the three levels as drawn. */
@@ -426,7 +501,14 @@ export type Intent =
   | { do: "choose"; straight: boolean; own_map: boolean }
   | { do: "speed"; speed: number }
   | { do: "voices"; often: "often" | "sometimes" | "rare" | "off" }
-  | { do: "again"; times: number };
+  | { do: "again"; times: number }
+  | { do: "write"; mark: Partial<Mark> }
+  | { do: "rewrite"; mark_id: number; mark: Partial<Mark> }
+  | { do: "rub"; ids: number[] }
+  | { do: "unwrite" | "repair" }
+  | { do: "writing"; on: boolean }
+  | { do: "pause"; how: Pause }
+  | { do: "build"; cairn: CairnKind };
 
 /** The paths worn on a map (core/src/paths.rs): for each cell its number, where the path runs in
  * it, the crossings, the day of the last one, and the neighbours it goes on to. */
@@ -454,6 +536,8 @@ export interface PaperPart {
   paper: Uint8Array<ArrayBuffer>;
   far: Uint8Array<ArrayBuffer>;
   numbers: Paper["numbers"];
+  /** Its places that can bear a name. */
+  names: Named[];
 }
 
 interface GameApi {
@@ -482,6 +566,8 @@ interface GameApi {
   /** The altitudes along the contours: km east and south of the map's corner, turn (degrees),
    * altitude (m), pixels a km from which it shows; the farthest scales first. */
   testNumbers(square?: string): Promise<Altitude[]>;
+  /** The places that can bear a name, and where it can lie. */
+  testNames(square?: string): Promise<Named[]>;
   testGround(square?: string): Promise<GroundCells>;
   testSnow(day: number, square?: string): Promise<{ n: number; snow: Uint8Array; ice: Uint8Array }>;
   testPlay(up: (told: Update | null, maps: Partial<Knowledge & WorldMaps>, ended?: string) => void): Promise<() => void>;

@@ -8,7 +8,7 @@
 // sandbox's tools take Shift: F for the whole map, R for the grid, N to play the day, V for what
 // the explorer has seen, D for the debug layer, A for the scenarios, X to fold the sandbox's
 // column and tabs away and see the game's screen alone.
-import { api, type GroundCells, type Intent, type Knowledge, type Place, type Progress, type TestDay, type TestMap, type TestState, type Update, type WorldMaps } from "./api";
+import { api, type Cairn, type GroundCells, type Intent, type Knowledge, type Named, type Place, type Progress, type TestDay, type TestMap, type TestState, type Update, type WorldMaps } from "./api";
 import { cellAt, type DebugData, type Drawn, frameTimes, hover, rowsBox, rowsOf, textsBox, textsOf } from "./debug";
 import { gameUi } from "./gameui";
 import { drawGrid, gridRef } from "./grid";
@@ -18,14 +18,16 @@ import { type Live, livePanel, rowAt } from "./live";
 import { rgb, tape } from "./look";
 import { endMarks, hasEnds, isPath, type LineHover, lineHover } from "./lines";
 import { looks } from "./looks";
+import { type NotesLayer, notesLayer, type Sheet } from "./notes";
+import { type Pen, pen as penOf, type Surface } from "./pen";
 import { el, fmt, KINDS, MARK, rulesBox } from "./places";
 import { scenarios } from "./scenarios";
 import { type Play, play } from "./play";
 import { settings } from "./settings";
-import { drawPlace, drawSign, EDGE, hasSign, keyOf, Seats, signIcon, signOf, stageOf, twins } from "./signs";
+import { cairnSign, cairnSize, drawPlace, drawSign, EDGE, hasSign, keyOf, Seats, signIcon, signOf, stageOf, twins } from "./signs";
 import { voices } from "./voices";
 import { type ShadowStyle, type SkyMap, skyMap } from "./skymap";
-import { type Walker, walker } from "./walk";
+import { drawTrails, type Walker, walker } from "./walk";
 import { worldMap } from "./worldmap";
 
 /** Side of a sheet, km (core/src/testmap.rs). */
@@ -95,6 +97,8 @@ interface Ground {
   lay: ((to: SkyMap) => void) | null;
   cells: GroundCells | null;
   plants: Uint8Array | null;
+  /** The places that can bear a name. */
+  names: Named[];
   /** All of it is there. */
   ready?: boolean;
 }
@@ -170,7 +174,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   aboutBox.append(sceneBtn);
   if (at) tools.append(btn("B", "Back to the test map", leave));
   const box = el("div", "test-map");
-  const gui = gameUi({ move: () => walk?.go(), observe: () => looking.observe(), actions: (b) => looking.actions(over(b)), map: () => world?.toggle(), settings: openSettings, centre: () => (world?.isOpen() ? world.centre() : centre()), zoom: (closer) => (world?.isOpen() ? world.zoom(closer) : zoomMiddle(closer)), legend: () => keyed?.refresh(), log: () => talk.toggle() }, true);
+  const gui = gameUi({ move: () => walk?.go(), observe: () => looking.observe(), actions: (b) => looking.actions(over(b)), map: () => world?.toggle(), settings: openSettings, centre: () => (world?.isOpen() ? world.centre() : centre()), zoom: (closer) => (world?.isOpen() ? world.zoom(closer) : zoomMiddle(closer)), legend: () => keyed?.refresh(), log: () => talk.toggle(), note: () => pen?.toggle() }, true);
   // the sandbox's own parts fold away, by X or by the small key beside Surroundings
   const foldBtn = el("button", "small test-fold");
   foldBtn.type = "button";
@@ -214,9 +218,15 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     ids: true,
     observing: gui.observing,
     redraw: () => drawMarks(),
+    cairns: () => map?.cairns ?? [],
   });
   const talk = voices({
-    cross: () => crossAt,
+    cross: () => (world?.isOpen() ? world.cross() : crossAt),
+    boxes: () => {
+      const a = area();
+      const all = [...gui.box.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height && r.width * r.height < 0.6 * a.width * a.height);
+      return all.map((r) => ({ x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height }));
+    },
     bar: looking.bar,
     menu: looking.isOpen,
     redraw: () => drawMarks(),
@@ -235,6 +245,25 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   /** The corner of the square that the walk needs next. */
   let wanted: [number, number] | null = null;
   let world: ReturnType<typeof worldMap> | null = null;
+  /** What the player writes on the maps, and the pen; the explorer's cairns; the animal trails
+   * found, by trail. */
+  let notes: NotesLayer | null = null;
+  let pen: Pen | null = null;
+  let cairns: Cairn[] = [];
+  const trails = new Map<string, [number, number][][]>();
+  /** The live map as it was drawn last. */
+  let drawn: Sheet | null = null;
+  const surface: Surface = {
+    sheet: () => (world?.isOpen() ? null : drawn),
+    km: (x, y) => [(map?.state.x0 ?? 0) + x / zoom + ox, (map?.state.y0 ?? 0) + y / zoom + oy],
+    live: true,
+    redraw: () => drawMarks(),
+  };
+  /** How the Legend draws the animal trails. */
+  const trailLook = () => {
+    const r = map?.legend.find((l) => l.value === "trail");
+    return { lines: [...trails.values()].flat(), colour: r?.colour ?? "#000000", width: r?.width ?? 1 };
+  };
   let paths: LineHover | null = null;
   const on = new Set(KINDS.filter((k) => k.on || ON_WATER.includes(k.kind)).map((k) => k.kind));
   /** A canoe or a kayak on the rig; the places used or done, by key. */
@@ -406,6 +435,10 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const look = { edge: rim, shade };
     const off = (x: number, y: number) => x < -40 || y < -40 || x > w + 40 || y > h + 40;
     const found = new Map(looking.finds().map((f) => [keyOf(f), f]));
+    const mineAll = new Set(found.keys());
+    // the animal trails found, under all signs
+    const trail = trailLook();
+    drawTrails(g, trail.lines, at, Math.min(1.25, Math.max(0.6, zoom / 800)), shade(trail.colour), trail.width);
     const shown = new Set<string>();
     seats = new Seats();
     // the sinkholes, unless the cave in one is found: it has its own sign then, small
@@ -493,6 +526,31 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     }
     // (what was found on another square and lies in view)
     for (const f of found.values()) drawPlace(g, f, ...at(f.x, f.y), { ...look, progress: progress[stageOf(f)] });
+    for (const c of cairns) {
+      const [x, y] = at(c.x, c.y);
+      if (off(x, y)) continue;
+      drawSign(g, cairnSign(c), x, y, { ...look, size: cairnSize(c) });
+      shown.add("cairn");
+    }
+    // the paths worn, then what the player wrote: lines, notes, names
+    walk?.ground(g, at, lit);
+    if (walk?.wades()) shown.add("ford");
+    drawn = {
+      g,
+      at,
+      perKm: zoom,
+      width: w,
+      height: h,
+      shade,
+      night: lit !== 1,
+      knows: (x, y, far) => inView(x, y, far ? 0.8 : 1.5),
+      found: (key) => mineAll.has(key) || (on.has(key.replace(/( [\d.]+){2}$/, "")) && inView(...(key.split(" ").slice(-2).map(Number) as [number, number]))),
+      named: here?.names ?? [],
+    };
+    if (!world?.isOpen()) {
+      notes?.draw(drawn, pen?.but());
+      pen?.draw();
+    }
     if (shown.size !== signsShown.size || [...shown].some((n) => !signsShown.has(n))) {
       signsShown = shown;
       relist();
@@ -512,11 +570,11 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     walk?.draw(g, at, lit);
     const who = now ?? map.state;
     const [ex, ey] = at(who.x, who.y);
-    crossAt = world?.isOpen() ? null : [ex, ey];
-    talk.place();
+    crossAt = [ex, ey];
+    if (!world?.isOpen()) talk.place();
     // (for the window tests)
     marks.dataset.at = `${who.x} ${who.y}`;
-    for (const [width, colour] of [[6, "#f7f4ea"], [2.5, "#c0182a"]] as const) {
+    for (const [width, colour] of [[6, "#f7f4ea"], [2.5, settings().cross]] as const) {
       g.beginPath();
       g.moveTo(ex - 9, ey);
       g.lineTo(ex + 9, ey);
@@ -747,6 +805,9 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     turned = 0;
   });
   let drag: { x: number; y: number; moved: boolean } | null = null;
+  /** The pen has the pointer. */
+  let writes = false;
+  const spot = (ev: MouseEvent): [number, number] => [ev.clientX - area().left, ev.clientY - area().top];
   const under = (ev: MouseEvent) => {
     const r = area();
     return { x: (map?.state.x0 ?? 0) + (ev.clientX - r.left) / zoom + ox, y: (map?.state.y0 ?? 0) + (ev.clientY - r.top) / zoom + oy };
@@ -758,14 +819,21 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   };
   port.addEventListener("contextmenu", (ev) => {
     ev.preventDefault();
-    const [q, r] = [under(ev), area()];
-    if (inside(q) && game) looking.menu(q, [ev.clientX - r.left, ev.clientY - r.top]).catch(fail);
+    const q = under(ev);
+    if (inside(q) && game) looking.menu(q, spot(ev), pen?.rows(...spot(ev)) ?? []).catch(fail);
   });
+  /** The press only closed a menu. */
+  let shut = false;
   port.addEventListener("pointerdown", (ev) => {
-    looking.close();
+    shut = looking.close();
     // (the right button opens the menu)
     if (ev.button === 2) return;
     port.setPointerCapture(ev.pointerId);
+    // (the middle button always moves the map)
+    if (ev.button === 0 && !shut && pen?.down(...spot(ev))) {
+      writes = true;
+      return;
+    }
     drag = { x: ev.clientX, y: ev.clientY, moved: false };
   });
   /** The place marked at a point, if any. */
@@ -815,6 +883,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const q = under(ev);
     where.textContent = map && inside(q) ? `${q.x.toFixed(2)} km E, ${q.y.toFixed(2)} km S · ${gridRef(q.x, q.y, map.state.world_km, true)}` : "";
     read(ev, q);
+    if (writes) return pen?.move(...spot(ev));
     if (!drag) {
       paths?.move(q.x, q.y, 1 / zoom);
       return;
@@ -829,6 +898,12 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   port.addEventListener("pointerup", (ev) => {
     const moved = drag?.moved ?? true;
     drag = null;
+    if (writes) {
+      writes = false;
+      return pen?.up();
+    }
+    if (!moved && shut) return;
+    if (!moved && pen?.click(...spot(ev))) return;
     const q = under(ev);
     if (moved || !inside(q)) return;
     // a click draws the way; with Shift, or with the debug layer on, it says what is there
@@ -856,7 +931,11 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   port.addEventListener("known", () => {
     port.dataset.known = `${here?.key ?? ""} ${known ? [...known.best].map((v) => String.fromCharCode(65 + (v >> 3))).join("") : ""}`;
   });
-  port.addEventListener("pointercancel", () => (drag = null));
+  port.addEventListener("pointercancel", () => {
+    drag = null;
+    if (writes) pen?.up();
+    writes = false;
+  });
   port.addEventListener("pointerleave", () => {
     paths?.clear();
     probe.hide();
@@ -1039,6 +1118,15 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       const same = old && s.x === old.x && s.y === old.y && s.day === old.day && s.hour === old.hour && s.weather === old.weather;
       if (!same || u.day) place(s);
     } else if (u.day && now) place(now);
+    if (u.cairns) cairns = u.cairns;
+    if (u.trails) {
+      if (u.trails.all) trails.clear();
+      for (const [k, l] of Object.entries(u.trails.set)) trails.set(k, l);
+    }
+    if (notes?.hear(u) || u.cairns || u.trails) world?.redraw();
+    // (for the window tests)
+    if (u.marks) port.dataset.written = JSON.stringify(notes?.marks() ?? []);
+    if (u.cairns) port.dataset.cairns = JSON.stringify(cairns);
     walk?.hear(u);
     looking.hear(u);
     talk.hear(u);
@@ -1071,7 +1159,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
   };
 
   let tries = 0;
-  const groundAt = (x0: number, y0: number, of: Place[]): Ground => ({ key: `${x0}_${y0}`, x0, y0, places: of, sky: null, there: new Set(), first: [0, 0], sheets: new Map(), day: 0, white: null, lay: null, cells: null, plants: null });
+  const groundAt = (x0: number, y0: number, of: Place[]): Ground => ({ key: `${x0}_${y0}`, x0, y0, places: of, sky: null, there: new Set(), first: [0, 0], sheets: new Map(), day: 0, white: null, lay: null, cells: null, plants: null, names: [] });
   /** A new map of a square on the graphics card, in place of the one it lost; that of the square
    * ahead lies hidden behind the other. */
   const raise = (q: Ground) => {
@@ -1121,10 +1209,11 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const g = api();
     if (!g || !map) return;
     const { km } = map.state;
-    const [ground, plants, numbers] = await Promise.all([g.testGround(q.key), g.testPlants(q.key), g.testNumbers(q.key)]);
+    const [ground, plants, numbers, names] = await Promise.all([g.testGround(q.key), g.testPlants(q.key), g.testNumbers(q.key), g.testNames(q.key)]);
     if (disposed) return;
     q.cells = ground;
     q.plants = plants;
+    q.names = names;
     q.lay = (to) => {
       to.plants(plants);
       to.numbers(numbers);
@@ -1174,15 +1263,18 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     const { cells, plants } = here;
     if (!cells || !plants || !debugData) return;
     debugData.cliffs = cells.cliffs;
-    const names = (t: string) => (map as TestMap).debug[t as keyof DebugData].map((r) => String((r as Record<string, unknown>).name));
+    const names = (t: string) => (map as TestMap).debug[t as keyof DebugData].map((r) => ({ id: String((r as Record<string, unknown>).id), name: String((r as Record<string, unknown>).name) }));
     keyed?.box.remove();
     keyed = legend(cells, km, plants, map.legend, { grounds: names("ground_types"), covers: names("vegetation_types") }, {
       sky: () => here?.sky ?? null,
       view: () => ({ x: ox, y: oy, width: area().width / zoom, height: area().height / zoom }),
       knows: (k) => !only || !known || known.best[k] >= 2 * LEVEL,
       signs: () => signsShown,
-      place: (kind, x, y, wide, high) => places.find((p) => p.kind === kind && p.x - x0 > x && p.y - y0 > y && p.x - x0 < x + wide && p.y - y0 < y + high && inView(p.x, p.y)),
-      corner: [x0, y0],
+      trails: () => {
+        const [w, h] = [area().width / zoom, area().height / zoom];
+        return [...trails.values()].flat(2).some(([x, y]) => x > x0 + ox && y > y0 + oy && x < x0 + ox + w && y < y0 + oy + h);
+      },
+      place: (kind, x, y, wide, high) => places.some((p) => p.kind === kind && p.x - x0 > x && p.y - y0 > y && p.x - x0 < x + wide && p.y - y0 < y + high && inView(p.x, p.y)),
     });
     gui.key.list.append(keyed.box);
     relist();
@@ -1342,6 +1434,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     });
     gui.route(walk.box);
     live.box.querySelectorAll(".live-weather")[1]?.after(walk.tools);
+    // (beside Play the day, where there is room)
+    live.box.querySelector(".live-acts > button")?.after(walk.pause);
     void live.refresh();
     sceneBtn.hidden = !m.scenarios.length;
     sceneWell.replaceChildren(
@@ -1364,7 +1458,25 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     );
     layer.style.width = layer.style.height = `${s.km * FULL}px`;
     const w = walk;
+    const layerOf = notesLayer(m.names, m.notes, () => {
+      drawMarks();
+      world?.redraw();
+    });
+    const written = penOf({ do: (intent) => game?.do(intent) ?? Promise.reject(new Error("The game is not ready yet")), rules: m.notes, layer: layerOf, shown: gui.penOut });
+    [notes, pen] = [layerOf, written];
+    written.on(surface);
+    gui.pen(written.box);
+    box.insertBefore(written.over, talk.box);
     world = worldMap({
+      notes: layerOf,
+      pen: written,
+      finds: looking.finds,
+      progress: () => progress,
+      cairns: () => cairns,
+      trails: trailLook,
+      menu: looking.offer,
+      pressed: looking.close,
+      placed: talk.place,
       km: s.world_km,
       square: at ? null : s,
       state: () => now,
@@ -1372,6 +1484,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       ask: () => void tell({ do: "world" }),
       scale: gui.scale,
       shown(open) {
+        if (world) written.on(open ? world.surface : surface);
         gui.mapOpen(open);
         if (!open) apply();
         else drawMarks();
@@ -1431,6 +1544,8 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
     },
     onKey(ev) {
       const [k, tool, act] = [ev.key, toolKey(ev), gameKey(ev)];
+      if (k === "Escape" && looking.isOpen()) return looking.back(), ev.preventDefault(), true;
+      if (k === "Escape" && pen?.back()) return ev.preventDefault(), true;
       if (world?.onKey(ev)) return ev.preventDefault(), true;
       if (k === "Escape" && (chosen || point)) show(null);
       else if (k === "Escape" && talk.back()) return ev.preventDefault(), true;
@@ -1462,6 +1577,7 @@ export function showTestMap(host: HTMLElement, openSettings: () => void, at: Liv
       window.clearTimeout(keyLater);
       gui.boxes.dispose();
       talk.dispose();
+      pen?.dispose();
       live?.dispose();
       game?.dispose();
       stopFrames();

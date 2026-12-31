@@ -39,6 +39,8 @@ const AHEAD: f64 = 40.0;
 const TRAIL: f64 = 6.0;
 /// So near is there, m.
 const THERE: f64 = 0.01;
+/// Two crossings that end this near are one, planned again, m.
+const SAME_FORD: f64 = 30.0;
 /// The feet are on the line within this, m.
 const ON_LINE: f64 = 5.0;
 const OBSERVATION: &str = "Observation";
@@ -224,6 +226,8 @@ pub struct Walked {
     pub noticed: bool,
     pub stop: Option<Stop>,
     pub line: Vec<At>,
+    /// Where the crossing told last ends.
+    wades: Option<At>,
 }
 
 /// What the Route box says besides the way.
@@ -284,10 +288,10 @@ pub struct Entry {
     /// What stopped the walk, if anything did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<Stop>,
-    /// What it was done to: the kind of a cairn.
+    /// What it was done to: the kind of a cairn, the water crossed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub of: Option<String>,
-    /// Metres walked.
+    /// Metres walked; of a crossing, how wide it is.
     pub m: f64,
     /// Its place in the Log, among the thoughts and the statuses.
     #[serde(default)]
@@ -341,6 +345,8 @@ struct Fresh {
     progress: bool,
     log: bool,
     cairns: bool,
+    /// What the window shows once over the explorer: places found, a crossing that begins.
+    happened: Vec<Value>,
 }
 
 /// A game as it is kept in a file. What an older file does not have is left as it was.
@@ -1208,6 +1214,10 @@ impl Game {
         let waded = (r.steps.iter())
             .find(|s| s.ford.is_some() && s.m > here.m)
             .map_or(end, |s| s.m);
+        // (and at its edge)
+        let edge = (r.steps.windows(2))
+            .find(|s| s[1].ford.is_some() && s[0].m > here.m)
+            .map_or(end, |s| s[0].m);
         let next = [
             w.plan_at,
             w.look_at,
@@ -1215,6 +1225,7 @@ impl Game {
             notice.unwrap_or(end),
             point,
             waded,
+            edge,
         ];
         // exactly there, so that the walk is the same however the time is cut
         let m = next.into_iter().fold(end, f64::min).max(w.gone);
@@ -1237,7 +1248,13 @@ impl Game {
         let off = far(w.off_at(gone), [0.0; 2]);
         self.walked.off = off;
         [self.at.x, self.at.y] = to.at;
+        let ahead = (r.steps.windows(2)).find(|s| s[0].m <= gone && s[1].m > gone);
+        let ahead = ahead.and_then(|s| Some((s[1].ford?, s[1].at, s[1].m)));
+        let over = ahead.map(|a| a.2);
         self.pass(took);
+        if let Some((f, to, _)) = ahead {
+            self.enters(&f, to);
+        }
         self.fresh.state = true;
         if let Some(deep) = waded.into_iter().reduce(f64::max) {
             self.hear_crossing(deep)?;
@@ -1266,11 +1283,34 @@ impl Game {
                 self.look()?;
                 self.hear()?;
             }
-            if plan {
-                self.plan_on()?;
+            // (not in the middle of a crossing: it would no longer be one)
+            match over {
+                Some(m) if plan => self.walk.as_mut().ok_or("no walk")?.plan_at = m,
+                _ if plan => self.plan_on()?,
+                _ => {}
             }
         }
         Ok(took)
+    }
+
+    /// The explorer goes into the water of a crossing that ends at `to`: told once.
+    fn enters(&mut self, f: &Ford, to: At) {
+        if (self.walked.wades).is_some_and(|o| far(o, to) < SAME_FORD) {
+            return;
+        }
+        self.walked.wades = Some(to);
+        let of = if f.width >= self.land.voices.rule("river_from") {
+            "river"
+        } else {
+            "stream"
+        };
+        let mut told = json!(f);
+        (told["what"], told["of"]) = ("crossing".into(), of.into());
+        self.fresh.happened.push(told);
+        self.log_now("crossing", Some(of.into()));
+        if let Some(e) = self.log.last_mut() {
+            e.m = (f.width * 10.0).round() / 10.0;
+        }
     }
 
     /// Lets the clock run.
@@ -1356,7 +1396,7 @@ impl Game {
             };
             self.set_aimed(Some(a));
         }
-        let again = self.land.walk.get("look_again");
+        let again = self.land.walk.get("plan_again");
         let route = Route::new(way);
         let own_map = self.own_map;
         let w = self.walk.as_mut().ok_or("no walk")?;
@@ -1566,6 +1606,9 @@ impl Game {
         if let Some(t) = trails {
             put("trails", t);
         }
+        if !f.happened.is_empty() {
+            put("happened", json!(f.happened));
+        }
         if f.log {
             let kept = self.land.voices.rule("events_kept") as usize;
             put(
@@ -1729,6 +1772,7 @@ mod tests {
             assert!(*g.state() == at && g.walking() && g.arrive().is_err());
             g.settle(true).unwrap();
             let seen = g.known().unwrap().best.clone();
+            let truly = g.known().unwrap().kept().to_vec();
 
             g.enter(b.clone()).unwrap();
             g.settle(true).unwrap();
@@ -1770,13 +1814,13 @@ mod tests {
             assert!(*c.state() == a.start && !c.walking());
             assert_eq!(worn(&c), paths);
             let back = &c.known().unwrap().best;
-            assert!(
-                back.iter()
-                    .zip(&seen)
-                    .filter(|(b, s)| **b + 1 < **s)
-                    .count()
-                    < 50
-            );
+            let all = 0..seen.len();
+            let kept = c.known().unwrap().kept();
+            assert_eq!(all.clone().filter(|&k| kept[k] < truly[k]).count(), 0);
+            assert!(all.clone().all(|k| seen[k] == 0 || back[k] > 0));
+            // (the small pockets nobody saw are filled in anew, a few a little dimmer)
+            let dimmer = |&k: &usize| u16::from(back[k]) + 1 < u16::from(seen[k]);
+            assert!(all.filter(dimmer).count() < 100);
         });
     }
 

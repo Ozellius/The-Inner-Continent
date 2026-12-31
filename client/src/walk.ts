@@ -3,10 +3,11 @@
 // walk, Esc takes the last point back or stops. The walk itself runs in the core
 // (core/src/game.rs). Here: the line on the map, the Route box with its profile, the paths worn
 // and the line that fades behind.
-import { type Ford, type Intent, type PathLine, type Paths, type Said, type Slide, type TestState, type Update } from "./api";
+import { type Ford, type Intent, type PathLine, type Paths, type Pause, type Said, type Slide, type TestState, type Update } from "./api";
 import { clock, dateOf, metres } from "./live";
 import { tape } from "./look";
 import { el } from "./places";
+import { drawSign } from "./signs";
 
 export interface WalkHost {
   state(): TestState | null;
@@ -24,6 +25,8 @@ export interface Walker {
   /** The Route box, for the game's interface; the sandbox's own keys: the speed and the rig. */
   readonly box: HTMLElement;
   readonly tools: HTMLElement;
+  /** What the clock does while the player writes. */
+  readonly pause: HTMLElement;
   add(x: number, y: number): void;
   /** Starts the walk, or stops it. */
   go(): void;
@@ -41,6 +44,10 @@ export interface Walker {
   rate(): number;
   /** `lit`: how much the page brightens these marks (at night), taken off the colours here. */
   draw(g: CanvasRenderingContext2D, at: At, lit: number): void;
+  /** Whether a stream is waded on the way ahead. */
+  wades(): boolean;
+  /** The paths worn, under what is written on the map. */
+  ground(g: CanvasRenderingContext2D, at: At, lit: number): void;
   /** The paths on the ground around the explorer. */
   paths(): PathLine[];
   /** What the ground of a point remembers. */
@@ -55,6 +62,11 @@ const BANDS = [
   ["very hard", "#c25f68"],
 ] as const;
 const STOPS: Record<string, string> = { cliff: "A cliff is in the way", water: "Deep water is in the way", gorge: "A gorge without banks is in the way", river: "A river too strong to wade is in the way", ice: "Ice too thin to walk on is in the way", edge: "The edge of the world is in the way" };
+const wading = (f: Ford) => Math.min(3, Math.floor(4 * f.difficulty));
+/** How hard a crossing is: its name and colour. */
+export const crossingBand = (f: Ford) => BANDS[wading(f)];
+/** Two marks of crossings are at least so far apart, px: of those nearer, the hardest shows. */
+const APART = 16;
 /** Times the game's own pace; the walk starts at that pace (user, 27 Dec). */
 const SPEEDS = [1, 3, 10, 60];
 /** Paths as topographic maps draw them: width and dashes by level, px, the best one unbroken. */
@@ -65,6 +77,13 @@ const PATHS: [number, number[]][] = [
   [1.6, []],
 ];
 const PATH_INK = "#3a2f29";
+/** What the clock does while the player writes on the map (sandbox; a world has its own). */
+const PAUSES: [Pause, string, string][] = [
+  ["slowed", "Slowed", "runs slowly"],
+  ["real", "Stops", "stops"],
+  ["none", "Runs", "runs on"],
+];
+const inked = (c: string, lit: number) => (lit === 1 ? c : `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) / lit)).join(" ")})`);
 /** Days the walk is done again at a time (sandbox). */
 const TIMES = 10;
 const NO_WEAR = { short: (r: Record<string, number>) => `too short to wear a path (at least ${r.trip_least} m in one go)`, winding: () => "too winding to wear a path", ground: () => "no path forms there (rock, stones, snow, water, or walked already today)" };
@@ -174,6 +193,10 @@ export function walker(rules: Record<string, number>, names: string[], others: s
   boatBtn.type = "button";
   boatBtn.title = "A canoe or a kayak on the rig: the rapids and the portages show on the map";
   boatBtn.addEventListener("click", () => ask({ do: "boat", on: !boat }));
+  const pauseBtn = el("button", "small");
+  pauseBtn.type = "button";
+  pauseBtn.dataset.pause = "";
+  pauseBtn.addEventListener("click", () => ask({ do: "pause", how: PAUSES[(PAUSES.findIndex(([p]) => p === gear.pause) + 1) % PAUSES.length][0] }));
   keys.append(rigBtn, lampBtn, boatBtn, againBtn);
   // the skill, and why the walk slides off its line (sandbox only: the game never says it)
   const hike = el("div", "live-row");
@@ -212,7 +235,7 @@ export function walker(rules: Record<string, number>, names: string[], others: s
   let straight = false;
   let skill = 0;
   let skills: Record<string, number> = {};
-  let gear = { again: false };
+  let gear: { again: boolean; pause: Pause; slowed: number } = { again: false, pause: "slowed", slowed: 1 };
   let points: [number, number][] = [];
   let way: Route | null = null;
   let said = "";
@@ -245,7 +268,7 @@ export function walker(rules: Record<string, number>, names: string[], others: s
     if (!s) return;
     const share = (v: number) => `${v < 0.095 ? Number((100 * v).toFixed(1)) : Math.round(100 * v)} %`;
     const why = [s.causes.map(([n, v]) => `${n} ${share(v)}`), s.cuts.map(([n, v]) => `${n} ×${Number(v.toFixed(2))}`)].filter((l) => l.length).map((l) => l.join(", ")).join("; ");
-    slides.textContent = s.sure ? "Drift: none, on the explorer's own line" : s.share > 0 ? `Drift: ${share(s.share)} of the distance (${why})` : `Drift: none here (${why})`;
+    slides.textContent = s.sure ? `Drift: none, ${s.cuts.some(([n]) => n === "line of cairns") ? "along a line of cairns" : "on the explorer's own line"}` : s.share > 0 ? `Drift: ${share(s.share)} of the distance (${why})` : `Drift: none here (${why})`;
   };
   const words = (s: Said | null): string => {
     switch (s?.what) {
@@ -275,6 +298,9 @@ export function walker(rules: Record<string, number>, names: string[], others: s
     line.setAttribute("aria-pressed", String(straight));
     hikeIn.value = hikeAt.textContent = String(which.value === "Hiking" ? skill : (skills[which.value] ?? 0));
     againBtn.disabled = on || !gear.again;
+    const [, name, does] = PAUSES.find(([p]) => p === gear.pause) ?? PAUSES[0];
+    pauseBtn.textContent = `Clock: ${name.toLowerCase()}`;
+    pauseBtn.title = `While you write on the map the clock ${does}. A click changes it`;
   };
   pressed();
 
@@ -284,7 +310,6 @@ export function walker(rules: Record<string, number>, names: string[], others: s
   };
 
   /** The band of a crossing: even steps of its difficulty. */
-  const wading = (f: Ford) => Math.min(3, Math.floor(4 * f.difficulty));
 
   // ---- the Route box ----
   const show = () => {
@@ -403,6 +428,7 @@ export function walker(rules: Record<string, number>, names: string[], others: s
   return {
     box,
     tools,
+    pause: pauseBtn,
     add: (x, y) => ask({ do: "add", x, y }),
     go: () => ask({ do: "go" }),
     back() {
@@ -457,16 +483,21 @@ export function walker(rules: Record<string, number>, names: string[], others: s
       box.ariaBusy = String(yes);
     },
     choose,
-    rate: () => (rules.game_speed * speed) / 3600,
+    rate: () => (rules.game_speed * speed * gear.slowed) / 3600,
+    ground(g, at, lit) {
+      // the paths, paler as they grow over
+      const [near, km] = [at(0, 0), at(1, 0)];
+      g.save();
+      g.lineCap = g.lineJoin = "round";
+      drawPaths(g, lines, at, Math.min(1.5, Math.max(0.55, (km[0] - near[0]) / 800)), inked(PATH_INK, lit));
+      g.restore();
+    },
     draw(g, at, lit) {
-      const ink = (c: string) => (lit === 1 ? c : `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) / lit)).join(" ")})`);
+      const ink = (c: string) => inked(c, lit);
       const s = host.state();
       if (!s) return;
       g.save();
       g.lineCap = g.lineJoin = "round";
-      // the paths, paler as they grow over
-      const [near, km] = [at(0, 0), at(1, 0)];
-      drawPaths(g, lines, at, Math.min(1.5, Math.max(0.55, (km[0] - near[0]) / 800)), ink(PATH_INK));
       // the line behind the explorer: dots that fade with the hours
       const now = absolute(s);
       let run = 0;
@@ -546,9 +577,14 @@ export function walker(rules: Record<string, number>, names: string[], others: s
         }
         g.setLineDash([]);
         // where a stream is waded, by how hard it is
-        for (let i = from; i < p.length; i++) {
-          const f = p[i].ford;
-          if (f) dot(g, at(p[i].x, p[i].y), 4, ink(BANDS[wading(f)][1]), ink("#f7f4ea"));
+        const fords = p.slice(from).flatMap((q) => (q.ford ? [{ f: q.ford, c: at(q.x, q.y) }] : []));
+        const put: [number, number][] = [];
+        for (const { f, c } of fords.sort((a, b) => b.f.difficulty - a.f.difficulty)) {
+          if (put.some((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) < APART)) continue;
+          put.push(c);
+          dot(g, c, 9.6, ink("#f7f4ea"), ink("#f7f4ea"));
+          dot(g, c, 8, ink("#f7f4ea"), ink(crossingBand(f)[1]));
+          drawSign(g, "ford", ...c, { edge: "#f7f4ea", size: 0.9, shade: ink });
         }
       }
       // the points, and what cannot be walked to
@@ -598,6 +634,7 @@ export function walker(rules: Record<string, number>, names: string[], others: s
       g.restore();
     },
     paths: () => lines,
+    wades: () => !(on && aimed) && !!way?.points.some((q) => q.ford && (!on || q.m > gone)),
     crossings(x, y) {
       const square = host.state();
       if (!square) return "";
@@ -623,6 +660,21 @@ export function drawPaths(g: CanvasRenderingContext2D, lines: PathLine[], at: At
   }
   g.setLineDash([]);
   g.globalAlpha = 1;
+}
+
+/** The animal trails found, dotted. */
+export function drawTrails(g: CanvasRenderingContext2D, lines: [number, number][][], at: At, size: number, colour: string, width: number): void {
+  g.save();
+  g.lineCap = g.lineJoin = "round";
+  g.strokeStyle = colour;
+  g.lineWidth = width * size;
+  g.setLineDash([0.1, 4.6 * size]);
+  for (const l of lines) {
+    g.beginPath();
+    l.forEach((q, i) => (i ? g.lineTo(...at(...q)) : g.moveTo(...at(...q))));
+    g.stroke();
+  }
+  g.restore();
 }
 
 function dot(g: CanvasRenderingContext2D, [x, y]: [number, number], r: number, fill: string, ring: string): void {

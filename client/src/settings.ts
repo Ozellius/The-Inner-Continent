@@ -36,6 +36,10 @@ export interface Settings extends Look {
   fog: string;
   fogPattern: FogPattern;
   fogInk: string;
+  /** The colour of the explorer's cross, which is also the third ink of the notes; whether the
+   * great places without a name say so. */
+  cross: string;
+  unnamed: "on" | "off";
   /** When the rapids and the portages show: with a boat on the rig, near the water, or always. */
   waterSigns: "boat" | "near" | "always";
   /** How many triggers may set off a passing thought, and how it is written over the map; the
@@ -49,7 +53,7 @@ export interface Settings extends Look {
   /** The keys changed by the player, by action (keys.ts). */
   keys: Record<string, string>;
 }
-type Colour = keyof Look | "fog" | "fogInk";
+type Colour = keyof Look | "fog" | "fogInk" | "cross";
 
 /** The interface fonts (user, 28 Dec): every letter as wide as the others, for the read-outs. */
 const FONTS = ["IBM Plex Mono", "Roboto Mono", "JetBrains Mono", "Share Tech Mono"];
@@ -118,13 +122,23 @@ const FOG_INKS: [string, string][] = [
   ["Orange", "#e8762c"],
   ["Graphite", "#2b2f33"],
 ];
+const CROSSES: [string, string][] = [
+  ["Red", "#c0182a"],
+  ["Magenta", "#b5178f"],
+  ["Violet", "#6a35c2"],
+  ["Blue", "#1f55c4"],
+  ["Teal", "#0c6f73"],
+  ["Brown", "#7a3d12"],
+  ["Black", "#1b1a18"],
+];
 const SIZE = { min: 70, max: 130, step: 5 };
 const VIVID = { min: 0, max: 200, step: 10 };
-const DEFAULTS: Settings = { ...DEFAULT_LOOK, font: FONTS[0], size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2", waterSigns: "boat", thoughts: "often", outline: "thick", letters: "medium", popups: "on", places: {}, keys: {} };
+const DEFAULTS: Settings = { ...DEFAULT_LOOK, font: FONTS[0], size: 100, shadows: "flat", sunlit: "on", skyShade: "off", saturation: 100, fog: "#efe6d2", fogPattern: "none", fogInk: "#d7cbb2", cross: CROSSES[0][1], unnamed: "on", waterSigns: "boat", thoughts: "often", outline: "thick", letters: "medium", popups: "on", places: {}, keys: {} };
 /** The pages of the window, and what the default values of each bring back. */
 const PAGES = {
   Interface: ["text", "border", "tape", "font", "size", "places"],
-  Map: ["shadows", "sunlit", "skyShade", "saturation", "fog", "fogPattern", "fogInk", "waterSigns"],
+  Map: ["shadows", "sunlit", "skyShade", "saturation", "fog", "fogPattern", "fogInk"],
+  Signs: ["cross", "unnamed", "waterSigns"],
   Texts: ["thoughts", "outline", "letters", "popups"],
   Keys: ["keys"],
 } as const satisfies Record<string, readonly (keyof Settings)[]>;
@@ -152,13 +166,13 @@ function read(text: string | null): Settings {
   } catch {
     // broken: the defaults
   }
-  for (const k of ["text", "border", "tape", "fog", "fogInk"] as const) {
+  for (const k of ["text", "border", "tape", "fog", "fogInk", "cross"] as const) {
     const c = raw[k];
     if (typeof c === "string" && (/^#[0-9a-f]{6}$/i.test(c) || (k === "border" && c === ""))) out[k] = c;
   }
   if (typeof raw.size === "number" && raw.size >= SIZE.min && raw.size <= SIZE.max) out.size = raw.size;
   if (SHADOWS.some(([, id]) => id === raw.shadows)) out.shadows = raw.shadows as ShadowStyle;
-  for (const k of ["sunlit", "popups"] as const) if (raw[k] === "on" || raw[k] === "off") out[k] = raw[k];
+  for (const k of ["sunlit", "popups", "unnamed"] as const) if (raw[k] === "on" || raw[k] === "off") out[k] = raw[k];
   if (WATER_SIGNS.some(([, id]) => id === raw.waterSigns)) out.waterSigns = raw.waterSigns as Settings["waterSigns"];
   if (THOUGHTS.some(([, id]) => id === raw.thoughts)) out.thoughts = raw.thoughts as Settings["thoughts"];
   if (OUTLINES.some(([, id]) => id === raw.outline)) out.outline = raw.outline as Settings["outline"];
@@ -380,7 +394,7 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
   refresh.push(() => (resetBtn.ariaDisabled = String(!Object.keys(current.places).length)));
 
   // a choice between a few named keys
-  const choice = <K extends "shadows" | "sunlit" | "skyShade" | "fogPattern" | "waterSigns" | "thoughts" | "popups" | "outline" | "letters">(key: K, name: string, list: [string, Settings[K]][]) => {
+  const choice = <K extends "shadows" | "sunlit" | "unnamed" | "skyShade" | "fogPattern" | "waterSigns" | "thoughts" | "popups" | "outline" | "letters">(key: K, name: string, list: [string, Settings[K]][]) => {
     const wrap = el("div", "swatches");
     wrap.dataset.set = key;
     const buttons = list.map(([label, id]) => {
@@ -413,8 +427,13 @@ export function openSettings(root: HTMLElement, move?: (done: () => void) => voi
     swatches("fogInk", "Pattern colour", FOG_INKS, (c) => c),
   );
   const inkRow = rows.lastElementChild as HTMLElement;
-  part("Signs");
-  refresh.push(choice("waterSigns", "Rapids, portages", WATER_SIGNS));
+
+  page("Signs");
+  refresh.push(
+    swatches("cross", "Your cross, your ink", CROSSES, (c) => c),
+    choice("unnamed", "Unnamed places", ON_OFF),
+    choice("waterSigns", "Rapids, portages", WATER_SIGNS),
+  );
 
   page("Texts");
   part("Thoughts");

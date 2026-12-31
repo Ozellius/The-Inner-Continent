@@ -97,6 +97,11 @@ impl Voice {
         Some(json!({"new": new, "kept": self.kept.heard}))
     }
 
+    /// Real seconds to wait: shorter where the time goes faster (sandbox), down to `least`.
+    fn wait(&self, seconds: f64, least: f64) -> f64 {
+        (seconds / self.speed.max(1.0)).max(least.min(seconds))
+    }
+
     /// The next number of the thoughts' own stream, 0 to 1 (each game its own).
     fn draw(&mut self, code: &str) -> f64 {
         self.kept.drawn += 1;
@@ -184,6 +189,7 @@ impl Game {
         on("building", act == Some(Act::Build));
         let near = self.land.walk.get("cairn_line");
         on("back at a cairn", self.cairn_stands(feet, near, 1.0));
+        on("animal trail", self.by_trail(feet));
         for f in &self.finds[self.voice.found.min(self.finds.len())..] {
             on(&format!("found:{}", f.kind), true);
         }
@@ -233,11 +239,12 @@ impl Game {
     /// if it lasts.
     fn tell_status(&mut self, now: &Moment) {
         let is = self.land.voices.status(now);
+        let fast = self.land.voices.rule("fast_gap");
         let v = &mut self.voice;
         if v.before.is_none() {
             v.status = is;
         }
-        let gap = self.land.voices.rule("status_gap");
+        let gap = v.wait(self.land.voices.rule("status_gap"), fast);
         let Some(i) = is.filter(|_| is != v.status && v.clock >= v.status_at + gap) else {
             return;
         };
@@ -291,7 +298,8 @@ impl Game {
             let which = v.draw(&self.at.code) * lines.len() as f64;
             let (id, text) = all.line(lines[which as usize]);
             let (least, most) = (all.rule("gap_least"), all.rule("gap_most"));
-            v.free_at = v.clock + least + (most - least) * v.draw(&self.at.code);
+            let gap = least + (most - least) * v.draw(&self.at.code);
+            v.free_at = v.clock + v.wait(gap, all.rule("fast_gap"));
             v.kept.said.insert(id.into(), v.today);
             self.told_heard(THOUGHT, id.into(), text.into(), None);
             return;
@@ -480,6 +488,41 @@ mod tests {
             let ids = |h: &[Heard]| h.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
             assert!(far > 1000.0 && !a.is_empty(), "{far} m, {a:?}");
             assert_eq!(ids(&a), ids(&b));
+        });
+    }
+
+    #[test]
+    fn a_walk_looks_round_and_tells_as_it_goes() {
+        on_the_test_map("goes", |land| {
+            // (as the window runs it, ten times faster than the game)
+            let mut g = game(&land, Often::Often);
+            g.hurry(10.0);
+            g.quiet();
+            g.settle(true).unwrap();
+            g.news().unwrap();
+            g.add([79.0, 84.0]).unwrap();
+            g.go().unwrap();
+            let (mut last, mut most, mut heard, mut wades) = (0.0, 0.0f64, 0, 0);
+            while g.walking() {
+                g.advance(0.05 / 3600.0 * g.pace() * 10.0).unwrap();
+                let at = g.walked().m;
+                let Some(n) = g.news().unwrap() else { continue };
+                if n.maps.contains_key("best") {
+                    most = most.max(at - last);
+                    last = at;
+                }
+                let of = |k: &str| n.told[k].as_array().cloned().unwrap_or_default();
+                wades += (of("happened").iter())
+                    .filter(|e| e["what"] == "crossing" && e["minutes"].as_f64() > Some(0.0))
+                    .count();
+                let new = n.told["heard"]["new"].as_array().map_or(0, Vec::len);
+                heard += if at > 200.0 { new } else { 0 };
+            }
+            let (m, fords) = (g.walked().m, g.walked().fords);
+            assert!(m > 1500.0 && most < 25.0, "{most} m apart, {m} m");
+            assert!(heard >= 1, "nothing thought on the way");
+            assert!(fords > 0 && wades == fords, "{wades} told of {fords}");
+            assert_eq!(g.log.iter().filter(|e| e.what == "crossing").count(), fords);
         });
     }
 }

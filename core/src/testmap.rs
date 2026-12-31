@@ -58,8 +58,12 @@ pub fn state(dir: &Path) -> Result<State, String> {
 }
 
 pub fn places(dir: &Path) -> Result<Vec<Value>, String> {
-    let p = dir.join("index.json");
-    let s = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+    places_in(&dir.join("index.json"))
+}
+
+/// The places of an index.
+pub fn places_in(p: &Path) -> Result<Vec<Value>, String> {
+    let s = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
     let v: Value = serde_json::from_str(&s).map_err(|e| format!("{}: {e}", p.display()))?;
     v["places"]
         .as_array()
@@ -329,8 +333,10 @@ pub(crate) fn warmth(cv: &Cover) -> Result<Vec<f64>, String> {
 /// Writes the snow and the lake ice of every day of the year (`sky::Year`) into `out`, and the
 /// plants' colours of every day (`mapdraw::tint`): the ground's, `tint.i16`, and the leaves',
 /// `leaves.u8`; the plants to draw, `plants.bin` (`mapdraw::plants`);
-/// the share of each cell drawn as a cliff (`mapdraw::cliffs`), where the walk stops; the flow of
-/// the rivers each day (`flow.f32`); and the altitude numbers of the contours (`numbers.json`).
+/// where it draws its cliffs, which stop the walk (`crags.u32`, `crag::crags`), and the share of
+/// each cell they take (`cliffs.u8`); the flow of
+/// the rivers each day (`flow.f32`); the altitude numbers of the contours (`numbers.json`); and
+/// where the names of its places can lie (`names.json`, `names::lay`).
 pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let (sky, st) = (Sky::load(root)?, state(dir)?);
@@ -373,8 +379,13 @@ pub fn year(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
         write("leaves.u8", &mapdraw::tint::leaves(&mut ssn, sky::DAYS).0)
     };
     let heights = || -> Result<(), String> {
-        let cliffs = mapdraw::cliffs(&cv);
+        let crags = crate::crag::crags(&cv);
+        let cliffs = crate::crag::shares(&crags);
         write("cliffs.u8", &cliffs)?;
+        let bits: Vec<u8> = crags.iter().flat_map(|v| v.to_le_bytes()).collect();
+        write("crags.u32", &bits)?;
+        let named = crate::names::lay(&cv, &places(dir)?, &crate::names::rows(root)?, |_, _| true)?;
+        write("names.json", Value::from(named).to_string().as_bytes())?;
         write("numbers.json", &numbers(&cv, &cliffs, &forest))
     };
     std::thread::scope(|s| {
@@ -393,13 +404,14 @@ pub const PART_KM: usize = 20;
 /// Draws a part of the big paper map at 20 m a pixel into `out`: `paper.webp`; `far.webp`, its big
 /// shapes only, as they show from far away; `numbers.json`, the altitudes on its contours, as rows
 /// (east and south of its corner in pixels, turn, altitude, zoom it shows from, ink, colour of
-/// the ground). The part begins `lead` cells into the cells and is `m` wide: what lies around it
-/// makes the parts join.
+/// the ground); `names.json`, where the names of its `places` can lie. The part begins `lead`
+/// cells into the cells and is `m` wide: what lies around it makes the parts join.
 pub fn paper(
     root: &Path,
     cv: &Cover,
     lead: [usize; 2],
     m: usize,
+    places: &[Value],
     out: &Path,
 ) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -424,6 +436,14 @@ pub fn paper(
         mapdraw::draw(cv, side, &o, Some(&ssn)).0
     };
     let n = cv.n;
+    let first = [cv.x0, cv.y0].map(|v| v * PER_KM as f64);
+    let inside = |x: f64, y: f64| {
+        let c = [0, 1].map(|c| [x, y][c] * PER_KM as f64 - first[c] - lead[c] as f64);
+        c.iter().all(|v| (0.0..m as f64).contains(v))
+    };
+    let named = crate::names::lay(cv, places, &crate::names::rows(root)?, inside)?;
+    std::fs::write(out.join("names.json"), Value::from(named).to_string())
+        .map_err(|e| format!("names.json: {e}"))?;
     // (a pixel a cell)
     let save = |name: &str, rgb: &[u8]| {
         let part: Vec<u8> = (0..m)
