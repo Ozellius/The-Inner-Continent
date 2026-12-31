@@ -1143,5 +1143,75 @@
   "target": "Fossil found, shell",
   "needs": "place:fossil; fossil:shell; day",
   "rank": 85
+ },
+ {
+  "id": "LL-163",
+  "kind": "Observe",
+  "target": "Fossil found, leaf",
+  "needs": "place:fossil; fossil:leaf; day",
+  "rank": 85
+ },
+ {
+  "id": "LL-164",
+  "kind": "Observe",
+  "target": "Fossil found, track",
+  "needs": "place:fossil; fossil:track; day",
+  "rank": 85
+ },
+ {
+  "id": "LL-165",
+  "kind": "Observe",
+  "target": "Fossil found, shape",
+  "needs": "place:fossil; fossil:shape; day",
+  "rank": 85
+ },
+ {
+  "id": "LL-166",
+  "kind": "Look",
+  "target": "Crystal at hand, vein",
+  "needs": "place:crystal; crystal:vein; contact",
+  "rank": 98
+ },
+ {
+  "id": "LL-167",
+  "kind": "Look",
+  "target": "Crystal at hand",
+  "needs": "place:crystal; contact",
+  "rank": 97
+ },
+ {
+  "id": "LL-168",
+  "kind": "Look",
+  "target": "Fossil at hand, bone",
+  "needs": "place:fossil; fossil:bone; contact",
+  "rank": 97
+ },
+ {
+  "id": "LL-169",
+  "kind": "Look",
+  "target": "Fossil at hand, shell",
+  "needs": "place:fossil; fossil:shell; contact",
+  "rank": 97
+ },
+ {
+  "id": "LL-170",
+  "kind": "Look",
+  "target": "Fossil at hand, leaf",
+  "needs": "place:fossil; fossil:leaf; contact",
+  "rank": 97
+ },
+ {
+  "id": "LL-171",
+  "kind": "Look",
+  "target": "Fossil at hand, track",
+  "needs": "place:fossil; fossil:track; contact",
+  "rank": 97
+ },
+ {
+  "id": "LL-172",
+  "kind": "Look",
+  "target": "Fossil at hand, shape",
+  "needs": "place:fossil; fossil:shape; contact",
+  "rank": 97
  }
 ]

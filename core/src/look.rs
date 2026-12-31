@@ -42,9 +42,10 @@ const REEF: u8 = 3;
 /// A lake is walked round for its shore over so many cells at most.
 const SHORE: usize = 4000;
 /// The facts that are true or not; those of a kind are written `kind:value`.
-const FACTS: [&str; 36] = [
+const FACTS: [&str; 37] = [
     "own trail",
     "own cairn",
+    "contact",
     "boiling",
     "hot",
     "hard frost",
@@ -838,8 +839,21 @@ mod tests {
         assert_eq!(say(&["place:crystal"]), "", "only by day");
         assert_eq!(say(&["place:fossil", "fossil:bone", "day"]), "LK-0327");
         assert_eq!(say(&["place:fossil", "fossil:shell", "day"]), "LK-0328");
-        // (no line for it yet)
-        assert_eq!(say(&["place:fossil", "fossil:leaf", "day"]), "");
+        assert_eq!(say(&["place:fossil", "fossil:leaf", "day"]), "LK-0329");
+        // every fossil has its line, from afar and by contact
+        let at_hand = |f: &[&str]| {
+            let all = lib.told("Look", &facts(f), 3, true, &|_| 0.0);
+            all.first().map(|t| t.id.clone()).unwrap_or_default()
+        };
+        for (id, hint) in &lib.hints {
+            let (place, kind) = match &id[..2] {
+                "CR" => ("place:crystal", format!("crystal:{hint}")),
+                _ => ("place:fossil", format!("fossil:{hint}")),
+            };
+            assert_ne!(say(&[place, &kind, "day"]), "", "{id}");
+            assert_ne!(at_hand(&[place, &kind, "contact"]), "", "{id}");
+            assert_eq!(at_hand(&[place, &kind]), "", "{id} is not at hand");
+        }
         assert_eq!(
             (lib.hints["FS-005"].as_str(), lib.hints["CR-003"].as_str()),
             ("bone", "vein")

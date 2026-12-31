@@ -186,6 +186,16 @@ impl Land {
         cell_of(&self.cv, x, y).ok_or_else(|| "the explorer is outside the test map".into())
     }
 
+    /// Whether two points of the square lie on one cell or on cells that touch, by a side or a
+    /// corner.
+    pub fn touch(&self, a: [f64; 2], b: [f64; 2]) -> bool {
+        let n = self.cv.n;
+        match (self.cell(a[0], a[1]), self.cell(b[0], b[1])) {
+            (Ok(a), Ok(b)) => (a % n).abs_diff(b % n) <= 1 && (a / n).abs_diff(b / n) <= 1,
+            _ => false,
+        }
+    }
+
     /// A point (km from the world's corner) in cells from the corner of the square.
     fn in_cells(&self, p: [f64; 2]) -> [f64; 2] {
         [

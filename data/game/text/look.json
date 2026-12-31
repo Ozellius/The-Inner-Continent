@@ -433,13 +433,13 @@
  },
  {
   "id": "LK-0044",
-  "text": "A snow fox, thin from the summer. It follows bears for scraps.",
+  "text": "A snow fox, lean and alert. It follows bears for scraps.",
   "kind": "Look",
   "target_type": "Species",
   "target": "Snow fox",
   "clarity": "Well",
-  "words": 12,
-  "status": "accepted, batch 1"
+  "words": 11,
+  "status": "accepted, batch 1, reread 31 Dec"
  },
  {
   "id": "LK-0045",
@@ -926,13 +926,13 @@
  },
  {
   "id": "LK-0092",
-  "text": "The river is higher than this morning.",
+  "text": "The river has risen since this morning.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Water level",
   "clarity": "Well",
   "words": 7,
-  "status": "accepted, batch 1"
+  "status": "accepted, batch 1, reread 31 Dec"
  },
  {
   "id": "LK-0093",
@@ -1517,13 +1517,13 @@
  },
  {
   "id": "LK-0149",
-  "text": "Reeds and standing water stretch out. The ground looks soft.",
+  "text": "Reeds and standing water. The ground between them looks soft.",
   "kind": "Look",
   "target_type": "Feature",
   "target": "Marsh",
   "clarity": "Well",
   "words": 10,
-  "status": "accepted, batch 2"
+  "status": "accepted, batch 2, reread 31 Dec"
  },
  {
   "id": "LK-0150",
@@ -2170,13 +2170,13 @@
  },
  {
   "id": "LK-0214",
-  "text": "An empty military camp. The racks are empty, every one.",
+  "text": "A deserted military camp. The racks are empty, every one.",
   "kind": "Look",
   "target_type": "Made",
   "target": "Lore place, military camp",
   "clarity": "Well",
   "words": 10,
-  "status": "accepted, batch 2"
+  "status": "accepted, batch 2, reread 31 Dec"
  },
  {
   "id": "LK-0215",
@@ -2666,14 +2666,14 @@
  },
  {
   "id": "LK-0263",
-  "text": "A ring around the sun. Weather is changing.",
+  "text": "A ring around the sun. The weather is about to turn.",
   "kind": "Look",
   "target_type": "Weather",
   "target": "Halo",
   "clarity": "Well",
   "skill": "Weather 40+",
-  "words": 8,
-  "status": "draft, batch 2"
+  "words": 11,
+  "status": "draft, batch 2, reread 31 Dec"
  },
  {
   "id": "LK-0264",
@@ -2741,14 +2741,14 @@
  },
  {
   "id": "LK-0270",
-  "text": "The wind is blowing from the animals towards you, which is good.",
+  "text": "The wind blows from the animals towards you. They can't smell you.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Wind direction",
   "clarity": "Well",
   "skill": "Tracking and hunting 40+",
   "words": 12,
-  "status": "accepted, batch 2"
+  "status": "accepted, batch 2, reread 31 Dec"
  },
  {
   "id": "LK-0271",
@@ -2796,14 +2796,14 @@
  },
  {
   "id": "LK-0275",
-  "text": "The ice looks darker near the stream mouth. Thinner there.",
+  "text": "The ice is darker near the stream mouth, and thinner.",
   "kind": "Observe",
   "target_type": "Area",
   "target": "Hazard, thin ice",
   "clarity": "Well",
   "skill": "Water 40+",
   "words": 10,
-  "status": "accepted, batch 2"
+  "status": "accepted, batch 2, reread 31 Dec"
  },
  {
   "id": "LK-0276",
@@ -3361,5 +3361,105 @@
   "clarity": "Well",
   "words": 10,
   "status": "accepted, batch 4"
+ },
+ {
+  "id": "LK-0329",
+  "text": "There's a leaf printed in the rock to the {DIR}.",
+  "kind": "Observe",
+  "target_type": "Area",
+  "target": "Fossil found, leaf",
+  "clarity": "Well",
+  "words": 10,
+  "status": "accepted, batch 4"
+ },
+ {
+  "id": "LK-0330",
+  "text": "There are old tracks set in the rock to the {DIR}.",
+  "kind": "Observe",
+  "target_type": "Area",
+  "target": "Fossil found, track",
+  "clarity": "Well",
+  "words": 11,
+  "status": "accepted, batch 4"
+ },
+ {
+  "id": "LK-0331",
+  "text": "There's a shape in the rock to the {DIR}. It's too regular to be stone.",
+  "kind": "Observe",
+  "target_type": "Area",
+  "target": "Fossil found, shape",
+  "clarity": "Well",
+  "words": 15,
+  "status": "accepted, batch 4"
+ },
+ {
+  "id": "LK-0332",
+  "text": "Crystals, set in the rock within arm's reach.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Crystal at hand",
+  "clarity": "Well",
+  "words": 8,
+  "status": "draft, batch 5"
+ },
+ {
+  "id": "LK-0333",
+  "text": "A seam of crystal runs through the rock, right at your feet.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Crystal at hand, vein",
+  "clarity": "Well",
+  "words": 12,
+  "status": "draft, batch 5"
+ },
+ {
+  "id": "LK-0334",
+  "text": "It's bone, long since turned to stone. One end sticks out of the ground.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Fossil at hand, bone",
+  "clarity": "Well",
+  "words": 14,
+  "status": "draft, batch 5"
+ },
+ {
+  "id": "LK-0335",
+  "text": "It's a shell, and the rock has grown around it.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Fossil at hand, shell",
+  "clarity": "Well",
+  "words": 10,
+  "status": "draft, batch 5"
+ },
+ {
+  "id": "LK-0336",
+  "text": "A leaf, every vein of it, printed in stone.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Fossil at hand, leaf",
+  "clarity": "Well",
+  "words": 9,
+  "status": "draft, batch 5"
+ },
+ {
+  "id": "LK-0337",
+  "text": "Tracks, in solid rock. It was mud when something crossed it.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Fossil at hand, track",
+  "clarity": "Well",
+  "words": 11,
+  "status": "draft, batch 5"
+ },
+ {
+  "id": "LK-0338",
+  "text": "Something is set in the rock here. No stone grows that evenly.",
+  "kind": "Look",
+  "target_type": "Feature",
+  "target": "Fossil at hand, shape",
+  "clarity": "Well",
+  "words": 12,
+  "status": "draft, batch 5"
  }
 ]

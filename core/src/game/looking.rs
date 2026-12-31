@@ -139,6 +139,9 @@ impl Game {
         if self.cairn_stands(p, self.land.library.rule("own_cairn"), 0.0) {
             f.add("own cairn");
         }
+        if now && self.land.touch(self.feet(), p) {
+            f.add("contact");
+        }
         Ok(f)
     }
 
@@ -373,12 +376,15 @@ impl Game {
             let mut read = self.clarity(k).0;
             // (its ground or the trees over it may show, and not the place itself)
             let high = self.land.library.kinds[&q.kind].height;
-            if read == 0 || !(self.land).shows(&self.at, q.at, high, thinner.as_deref()) {
+            let from = self.land.library.kinds[&q.kind].seen_from;
+            // (what the explorer walks on is found whatever the light)
+            if self.contact(act, q) {
+                read = EXACT;
+            } else if read == 0 || !(self.land).shows(&self.at, q.at, high, thinner.as_deref()) {
                 continue;
             }
             // (farther than it shows by itself, it is made out at best roughly)
-            let from = self.land.library.kinds[&q.kind].seen_from;
-            if from.is_some_and(|m| metres(feet, q.at) > m) {
+            if from.is_some_and(|m| m > 0.0 && metres(feet, q.at) > m) {
                 read = read.min(EXACT - 1);
             }
             // (only what can be told is found)
@@ -400,10 +406,21 @@ impl Game {
         Ok(found)
     }
 
+    /// Whether a place found by contact only (seen from 0 m) is found so now: the explorer stands
+    /// on its square of the map or on one of the eight around it (user, 31 Dec).
+    fn contact(&self, act: Act, q: &Place) -> bool {
+        act == Act::Seen
+            && self.land.library.kinds[&q.kind].seen_from == Some(0.0)
+            && self.land.touch(self.feet(), q.at)
+    }
+
     /// What is said of a place that shows this clearly.
     fn told_of(&self, act: Act, q: &Place, read: u8) -> Result<Option<Statement>, String> {
         let mut f = (self.land).facts(&self.at, q.at, true, &|o| std::ptr::eq(o, q))?;
         f.slots.insert("DIR", side(self.feet(), q.at).into());
+        if self.contact(act, q) {
+            f.add("contact");
+        }
         // (some show only in good light)
         let light = self.land.light_now(&self.at, self.skill_of(OBSERVATION))?;
         (self.land).blind(&mut f, &self.at, light.light, self.lamp)?;
@@ -460,9 +477,8 @@ impl Game {
         self.find_trails();
         let feet = self.feet();
         let near = |q: &Place| {
-            // (0: never by itself, not even from its foot)
             let from = self.land.library.kinds[&q.kind].seen_from;
-            from.is_some_and(|m| metres(feet, q.at) < m)
+            from.is_some_and(|m| metres(feet, q.at) < m) || self.contact(Act::Seen, q)
         };
         let (mut told, finds): (Vec<_>, Vec<_>) = self.finds(Act::Seen, &near)?.into_iter().unzip();
         let (more, seen) = self.first_seen(Act::Seen)?;
@@ -842,9 +858,9 @@ mod tests {
         });
     }
 
-    /// Fog and thin plants hide less from an Observe; thick forest still hides all.
+    /// A crystal is found by an Observe, by day only, or by walking on it, at any hour.
     #[test]
-    fn a_crystal_glints_to_an_observe_by_day_only() {
+    fn a_crystal_is_found_by_day_or_by_contact() {
         on_the_test_map("glint", |land| {
             let c = land.places.iter().find(|p| p.kind == "crystal").unwrap();
             let kind = &land.library.kinds["crystal"];
@@ -866,12 +882,21 @@ mod tests {
             };
             let found = |g: &Game| g.finds.iter().filter(|f| f.kind == "crystal").count();
             let glints = |all: &[Statement]| all.iter().any(|s| s.id == "LK-0325");
-            // it never shows by itself, even from its foot
-            let mut g = at(&land, c.at, 196.0, 12.0);
-            assert_eq!(found(&g), 0);
+            // by contact, on its square and on those around it, even in the dark
+            let step = |i: f64, j: f64| [c.at[0] + 0.02 * i, c.at[1] + 0.02 * j];
+            for (i, j, finds) in [(0.0, 0.0, 1), (1.0, -1.0, 1), (2.0, 0.0, 0), (1.0, 2.0, 0)] {
+                for hour in [0.0, 12.0] {
+                    let mut g = at(&land, step(i, j), 196.0, hour);
+                    (g.lamp, g.light) = (false, true);
+                    g.settle(true).unwrap();
+                    assert_eq!(found(&g), finds, "{i} {j} at {hour}");
+                    let told = |s: &Statement| s.act == Act::Seen && s.id == "LK-0332";
+                    assert_eq!(g.seen.iter().any(told), finds == 1);
+                }
+            }
             // an Observe tells it, up to its limit, and not at night
             let near = spot(120.0, far - 40.0);
-            g = at(&land, near, 196.0, 0.0);
+            let mut g = at(&land, near, 196.0, 0.0);
             g.lamp = false;
             assert!(!glints(&done(&mut g, Act::Observe, None)) && found(&g) == 0);
             g = at(&land, near, 196.0, 12.0);
@@ -885,6 +910,7 @@ mod tests {
         });
     }
 
+    /// Fog and thin plants hide less from an Observe; thick forest still hides all.
     #[test]
     fn an_observe_sees_through_fog_and_thin_plants() {
         on_the_test_map("through", |land| {

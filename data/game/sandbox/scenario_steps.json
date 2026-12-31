@@ -1240,5 +1240,48 @@
   "least": 2,
   "most": 2,
   "text": "The crystals are found"
+ },
+ {
+  "id": "crystals_hand-01",
+  "scenario": "crystals_hand",
+  "do": "check",
+  "measure": "places_found",
+  "least": 1,
+  "most": 1,
+  "text": "At night, 260 m away: only the hot ground shows"
+ },
+ {
+  "id": "crystals_hand-02",
+  "scenario": "crystals_hand",
+  "do": "place",
+  "x": 73.01,
+  "y": 76.73,
+  "text": "Two steps of the map away"
+ },
+ {
+  "id": "crystals_hand-03",
+  "scenario": "crystals_hand",
+  "do": "check",
+  "measure": "places_found",
+  "least": 1,
+  "most": 1,
+  "text": "Still hidden"
+ },
+ {
+  "id": "crystals_hand-04",
+  "scenario": "crystals_hand",
+  "do": "place",
+  "x": 73.01,
+  "y": 76.75,
+  "text": "Beside them"
+ },
+ {
+  "id": "crystals_hand-05",
+  "scenario": "crystals_hand",
+  "do": "check",
+  "measure": "places_found",
+  "least": 2,
+  "most": 2,
+  "text": "The crystals show by themselves"
  }
 ]
