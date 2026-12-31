@@ -546,7 +546,7 @@
   "preparation": "cooked",
   "kcal_per_100_g": 40,
   "toxicity": 1,
-  "encyclopedia_line": "Grows by alpine resting places of animals; a mountain spinach.",
+  "encyclopedia_line": "Grows where animals rest, high in the mountains.",
   "status": "invented species: values to tune in play",
   "biomes": "1"
  },
@@ -582,7 +582,7 @@
   "kcal_per_100_g": 0,
   "toxicity": 3,
   "season_look": "deep blue flowers Jul-Aug",
-  "encyclopedia_line": "One of the most poisonous plants of Europe; do not even handle it.",
+  "encyclopedia_line": "One of the most poisonous plants of the land; do not even handle it.",
   "status": "invented species: values to tune in play",
   "biomes": "1"
  },
@@ -2537,7 +2537,7 @@
   "toxicity": 0,
   "medicinal": "tea: cough and cold",
   "season_look": "pink-white flowers Apr-Jun, low grey cushions",
-  "encyclopedia_line": "Low grey cushions between the stones; the smell of the garrigue when walked on.",
+  "encyclopedia_line": "Low grey cushions between the stones; the smell of the dry hills when walked on.",
   "status": "invented species: values to tune in play",
   "biomes": "9"
  },
@@ -3202,7 +3202,7 @@
   "toxicity": 1,
   "other_uses": "spiny trunk",
   "season_look": "clusters of orange fruit under the crown",
-  "encyclopedia_line": "Orange fruit that must be boiled; a staple of the forest people of old.",
+  "encyclopedia_line": "Orange fruit in heavy bunches; boiled, it fills you up for hours.",
   "status": "invented species: values to tune in play",
   "biomes": "11"
  },
@@ -3392,7 +3392,7 @@
   "kcal_per_100_g": 0,
   "toxicity": 3,
   "season_look": "woody liana with hairy leaves",
-  "encyclopedia_line": "Deadly in every part; the old forest people made arrow poison from it.",
+  "encyclopedia_line": "Deadly in every part; its sap in a cut stops the breath.",
   "status": "invented species: values to tune in play",
   "biomes": "11"
  },

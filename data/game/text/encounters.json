@@ -204,10 +204,10 @@
   "conditions": "Night, camp, valley wolf or wolf in the biome",
   "weight": 5,
   "cooldown": 20,
-  "text": "The first howl comes from the ridge behind the camp, long and falling, and the hair rises along your arms before you have decided anything about it. A second voice answers from across the valley, and a third, and for a while they braid together into something that sounds less like hunting and more like talking.\nYou lie very still in the bag. Nothing comes closer. When they stop, the silence they leave behind is a different silence from the one before: thicker, more attentive, the whole valley listening for your reply.",
+  "text": "The first howl comes from the ridge behind the camp, long and falling, and the hair rises along your arms before you have decided anything about it. A second voice answers from across the valley, and a third, and for a while they braid together into something that sounds less like hunting and more like talking.\nYou lie very still in the bag. Nothing comes closer. When they stop, you notice how hard you have been listening, and that you are listening still.",
   "effects": "Stress +2 (+4 with Fear of the dark), Mind +1 for The silence and Night owl.",
   "journal_line": "Wolves sang on both sides of the valley tonight, and I lay awake listening long after they stopped.",
-  "status": "accepted, encounter library 1"
+  "status": "accepted, encounter library 1, reread 31 Dec"
  },
  {
   "id": "EN-015",
@@ -1104,10 +1104,10 @@
   "conditions": "Warm night in June or July, meadow by water, lamp beetle in the biome",
   "weight": 4,
   "cooldown": 300,
-  "text": "At first it is only a few: green sparks low in the grass, going on and off without hurry. You stop walking, your eyes adjust, and the whole meadow is full of them, hundreds, drifting above the stems and settling and lifting again, so that the dark seems to breathe light.\nYou turn the lamp off and stand there until the dew has soaked your trousers to the knee, and you do not mind at all.",
+  "text": "At first it is only a few: green sparks low in the grass, going on and off without hurry. You stop walking, your eyes adjust, and the whole meadow is full of them, hundreds, drifting above the stems and settling and lifting again.\nYou turn the lamp off and stand there until the dew has soaked your trousers to the knee, and you do not mind at all.",
   "effects": "Mind +4. Wetness +10. Encyclopedia: lamp beetle.",
   "journal_line": "The whole meadow filled with lamp beetles tonight, and I turned off my light to watch.",
-  "status": "draft, encounter library 2"
+  "status": "draft, encounter library 2, reread 31 Dec"
  },
  {
   "id": "EN-075",
@@ -1269,10 +1269,10 @@
   "conditions": "Glacier or ice sheet, night, cold snap",
   "weight": 3,
   "cooldown": 60,
-  "text": "In the night the ice under the tent begins to talk. A long, singing twang runs away from you into the distance, like a wire being plucked a mile long, and a deep knock answers it from somewhere below. Quiet, for a while. After the quiet, a sound almost like a voice, low and wordless, far away under your back.\nYou know it is the cold, and the ice moving. You lie awake anyway, listening to it say whatever it is saying.\nChoice: (a) Get up and look → there is nothing, only the stars and the white flat dark. Warmth −1 stage. (b) Stay in the bag and listen → Stress +3, Mind +1.",
+  "text": "In the night the ice under the tent begins to talk. A long, singing twang runs away from you into the distance, like a mile of wire being plucked, and a deep knock answers it from somewhere below. Quiet, for a while. After the quiet, a sound almost like a voice, low and wordless, far away under your back.\nYou know it is the cold, and the ice moving. You lie awake anyway, listening to it say whatever it is saying.\nChoice: (a) Get up and look → there is nothing, only the stars and the white flat dark. Warmth −1 stage. (b) Stay in the bag and listen → Stress +3, Mind +1.",
   "effects": "by choice.",
   "journal_line": "The ice under the tent sang and knocked all night, and once it almost seemed to speak.",
-  "status": "draft, encounter library 2"
+  "status": "draft, encounter library 2, reread 31 Dec"
  },
  {
   "id": "EN-086",
@@ -1389,10 +1389,10 @@
   "conditions": "Hot afternoon, flat ground, a long way to water",
   "weight": 4,
   "cooldown": 30,
-  "text": "Ahead of you, across the flat, there is a lake: wide and silver and shimmering, with dark islands in it and the reflections of distant hills. You walk towards it for an hour. It stays exactly as far away, and when you finally stop and look properly it has become a band of trembling air above hot gravel, and the islands are bushes.\nYou knew. Of course you knew. It still felt like losing something.",
+  "text": "Ahead of you, across the flat, there is a lake: wide and silver and shimmering, with dark islands in it and the reflections of distant hills. You walk towards it for an hour. It stays exactly as far away, and when you finally stop and look properly it has become a band of trembling air above hot gravel, and the islands are bushes.\nYou have read about mirages. You had still been looking forward to the lake.",
   "effects": "Stress +2. Encyclopedia: mirage.",
   "journal_line": "I walked an hour towards a lake that was never there, and felt its loss anyway.",
-  "status": "draft, encounter library 2"
+  "status": "draft, encounter library 2, reread 31 Dec"
  },
  {
   "id": "EN-094",
@@ -1779,10 +1779,10 @@
   "conditions": "Autumn, dusk, open marsh or estuary, geese or ducks in the biome",
   "weight": 6,
   "cooldown": 60,
-  "text": "As the light goes, the sky over the marsh fills with birds coming in to roost. Skein after skein of geese, calling, in long wavering lines; ducks in fast twisting flocks that whistle as they pass overhead; and last of all, so many small waders at once that they turn the sky dark, and turn again, and flash silver, and are gone into the reeds.\nAfter the last of them the marsh goes quiet. It is not empty. It is full and sleeping.",
+  "text": "As the light goes, the sky over the marsh fills with birds coming in to roost. Skein after skein of geese, calling, in long wavering lines; ducks in fast twisting flocks that whistle as they pass overhead; and last of all, so many small waders at once that they turn the sky dark, and turn again, and flash silver, and are gone into the reeds.\nAfter the last of them the marsh goes quiet, apart from some muttering in the reeds.",
   "effects": "Mind +4.",
   "journal_line": "At dusk the whole sky over the marsh came down into the reeds to sleep.",
-  "status": "draft, encounter library 2"
+  "status": "draft, encounter library 2, reread 31 Dec"
  },
  {
   "id": "EN-120",
@@ -1974,10 +1974,10 @@
   "conditions": "Dusk, cave mouth, colony bat in the biome",
   "weight": 4,
   "cooldown": 60,
-  "text": "Just after sunset a thin stream of black specks comes out of the cave mouth, and thickens, and keeps on thickening until it is a river, a twisting, whispering ribbon of bats pouring out into the evening sky, tens of thousands of them, rising in a long spiral and streaming off over the forest.\nIt goes on for twenty minutes. The air smells of ammonia and the sky is full of soft clicking. When it ends, the silence is enormous.",
+  "text": "Just after sunset a thin stream of black specks comes out of the cave mouth, and thickens, and keeps on thickening until it is a river, a twisting, whispering ribbon of bats pouring out into the evening sky, tens of thousands of them, rising in a long spiral and streaming off over the forest.\nIt goes on for twenty minutes. The air smells of ammonia and the sky is full of soft clicking. When it ends you have a stiff neck, and you would happily watch it again.",
   "effects": "Mind +4. Encyclopedia: colony bat, evening flight.",
   "journal_line": "At dusk a river of bats poured out of the cave mouth for twenty minutes, and the silence after was enormous.",
-  "status": "draft, encounter library 2"
+  "status": "draft, encounter library 2, reread 31 Dec"
  },
  {
   "id": "EN-133",
@@ -2004,10 +2004,10 @@
   "conditions": "Cave, dark zone, battery low or a lamp failure (wear)",
   "weight": 3,
   "cooldown": 30,
-  "text": "The lamp flickers once and goes out. The dark is total, the kind that has weight. You hear the drip of water, your own breathing, and nothing else. You hold your hand in front of your face and see nothing at all.\nChoice (node 1): (a) Find the spare by touch → node 2a. (b) Sit still and wait for your eyes → node 2b.\nNode 2a: Your fingers know the pack well, it turns out. The spare clicks on, and the cave comes back, the same as before and completely different. Stress +6, Mind +1.\nNode 2b: Your eyes do not adjust. There is nothing to adjust to. After a long time you find the spare anyway, by touch. Stress +10. If no spare is carried: the depot or the rope back (cave rules), game time +2 h, Stress +15.",
+  "text": "The lamp flickers once and goes out. The dark is total. You hear the drip of water, your own breathing, and nothing else. You hold your hand in front of your face and see nothing at all.\nChoice (node 1): (a) Find the spare by touch → node 2a. (b) Sit still and wait for your eyes → node 2b.\nNode 2a: Your fingers know the pack well, it turns out. The spare clicks on, and the cave comes back, exactly as you left it. Stress +6, Mind +1.\nNode 2b: Your eyes do not adjust. There is nothing to adjust to. After a long time you find the spare anyway, by touch. Stress +10. If no spare is carried: the depot or the rope back (cave rules), game time +2 h, Stress +15.",
   "effects": "as per node.",
   "journal_line": "My lamp went out deep in the cave, and for a while I sat in a dark so total it had weight.",
-  "status": "draft, encounter library 2"
+  "status": "draft, encounter library 2, reread 31 Dec"
  },
  {
   "id": "EN-135",
@@ -2049,10 +2049,10 @@
   "conditions": "Autumn, first snowfall of the year, camp",
   "weight": 1,
   "cooldown": "once per year",
-  "text": "You wake to a strange light and a silence with a different texture. When you open the tent the world has gone white overnight: the grass, the stones, the branches, the pot, all under a soft, even coat, and the flakes are still coming down, large and slow, out of a sky the colour of milk.\nThere is not a single track anywhere except a bird's, which goes round the tent once, stops at the door, and flies.",
+  "text": "You wake to a strange light and no sound at all. When you open the tent the world has gone white overnight: the grass, the stones, the branches, the pot, all under a soft, even coat, and the flakes are still coming down, large and slow, out of a sky the colour of milk.\nThere is not a single track anywhere except a bird's, which goes round the tent once, stops at the door, and flies.",
   "effects": "Mind +3. Warmth −1 stage until the camp is warm again.",
   "journal_line": "The first snow came in the night, and a single bird had walked round my tent before I woke.",
-  "status": "draft, encounter library 2"
+  "status": "draft, encounter library 2, reread 31 Dec"
  },
  {
   "id": "EN-138",

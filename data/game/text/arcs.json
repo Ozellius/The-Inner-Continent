@@ -436,8 +436,8 @@
   "beat": 4,
   "unlocks_when": "Mind steady 10 days in a row",
   "form": "Journal",
-  "text_or_card": "The quiet has stopped being an absence and become a place I live in.",
-  "status": "accepted, arcs 1"
+  "text_or_card": "The quiet has stopped feeling strange, and I would miss it now if it went.",
+  "status": "accepted, arcs 1, reread 31 Dec"
  },
  {
   "id": "NA3-09-5",
@@ -446,8 +446,8 @@
   "beat": 5,
   "unlocks_when": "Helicopter choice",
   "form": "End page",
-  "text_or_card": "Stayed: The silence was never empty, and I have learned its language. Went back: I am taking some of the quiet home, folded small, for the loud days.",
-  "status": "accepted, arcs 1"
+  "text_or_card": "Stayed: I kept waiting for the quiet to be too much for me, and it never was. Went back: I am taking some of the quiet home, folded small, for the loud days.",
+  "status": "accepted, arcs 1, reread 31 Dec"
  },
  {
   "id": "NA3-10-1",

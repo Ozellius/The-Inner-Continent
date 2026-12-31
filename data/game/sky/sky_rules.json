@@ -10,11 +10,6 @@
   "meaning": "Day of the year when the air is warmest (19 July, a month after midsummer)."
  },
  {
-  "id": "lapse_rate",
-  "value": 6.5,
-  "meaning": "Degrees colder for each km higher."
- },
- {
   "id": "moon_days",
   "value": 29.53,
   "meaning": "Days from one full moon to the next."

@@ -46,12 +46,12 @@
  },
  {
   "id": "JN-0006",
-  "text": "It rained in that patient, unhurried way that tells you it has nowhere else to be.",
+  "text": "It rained patiently all day, and I ran out of patience long before the rain did.",
   "part": "OPEN",
   "event_or_condition": "Rain",
   "register": "Plain",
   "words": 16,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0007",
@@ -73,12 +73,12 @@
  },
  {
   "id": "JN-0009",
-  "text": "It was a clear day, cold in the morning and warm by noon, the sort of weather that makes the legs forget the pack.",
+  "text": "It was a clear day, cold in the morning and warm by noon, and I kept forgetting I had a pack on.",
   "part": "OPEN",
   "event_or_condition": "Clear",
   "register": "Plain",
-  "words": 24,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "words": 22,
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0010",
@@ -181,12 +181,12 @@
  },
  {
   "id": "JN-0021",
-  "text": "The fog peeled back slowly from the lake, a little at a time, like a curtain someone was too shy to open.",
+  "text": "The fog drew back from the lake a little at a time, and the far shore was the last thing to show.",
   "part": "OPEN",
   "event_or_condition": "Fog lifting",
   "register": "Plain",
   "words": 22,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0022",
@@ -217,12 +217,12 @@
  },
  {
   "id": "JN-0025",
-  "text": "Big flakes came down slowly all afternoon, the kind of snow that makes everything look newly made.",
+  "text": "Big flakes came down slowly all afternoon, so quietly that I kept stopping to listen.",
   "part": "OPEN",
   "event_or_condition": "Snow",
   "register": "Plain",
-  "words": 17,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "words": 15,
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0026",
@@ -451,13 +451,13 @@
  },
  {
   "id": "JN-0051",
-  "text": "I found a good rhythm early and kept it all day, the kind of walking where the mind goes quiet.",
+  "text": "I found a good rhythm early and kept it all day, and at some point I stopped thinking about anything at all.",
   "part": "MOVE",
   "event_or_condition": "Long walk",
   "situation_or_trait": "Mind steady or better",
   "register": "Plain",
-  "words": 20,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "words": 22,
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0052",
@@ -742,12 +742,12 @@
  },
  {
   "id": "JN-0083",
-  "text": "Deeper in the cave today, the silence had a weight of its own.",
+  "text": "Deeper in the cave today I stopped to listen, and the only sound was my own breathing.",
   "part": "MOVE",
   "event_or_condition": "Cave",
   "register": "Plain",
-  "words": 13,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "words": 17,
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0084",
@@ -1113,12 +1113,12 @@
  },
  {
   "id": "JN-0124",
-  "text": "On the path a {species} and I both stopped, and in the end it was the one that left first.",
+  "text": "A {species} and I met on the path and both stopped, and in the end it was the first to leave.",
   "part": "ANIMAL",
   "event_or_condition": "Close encounter",
   "register": "Plain",
-  "words": 20,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "words": 21,
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0125",
@@ -1370,13 +1370,13 @@
  },
  {
   "id": "JN-0152",
-  "text": "Two fish on the line this evening means dinner and breakfast too.",
+  "text": "Two fish on the line this evening, so that's dinner and breakfast.",
   "part": "FOOD",
   "event_or_condition": "Catch",
   "also_needs": "two fish caught, evening",
   "register": "Plain",
   "words": 12,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0153",
@@ -1554,12 +1554,12 @@
  },
  {
   "id": "JN-0172",
-  "text": "The cold stayed with me all day, the kind that gets into your bones and decides to stay.",
+  "text": "The cold stayed with me all day, and no amount of walking or stamping would shift it.",
   "part": "BODY",
   "event_or_condition": "Cold day",
   "register": "Plain",
-  "words": 18,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "words": 17,
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0173",
@@ -1729,12 +1729,12 @@
  },
  {
   "id": "JN-0191",
-  "text": "Blisters on both heels this evening, which I taped before carrying on.",
+  "text": "Blisters on both heels today, which I taped before carrying on.",
   "part": "BODY",
   "event_or_condition": "Blisters",
   "register": "Plain",
-  "words": 12,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "words": 11,
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0192",
@@ -1747,12 +1747,12 @@
  },
  {
   "id": "JN-0193",
-  "text": "Since I climbed above the snow line there's been a headache, and the air feels thin.",
+  "text": "I've had a headache since I climbed above the snow line, and the air feels thin.",
   "part": "BODY",
   "event_or_condition": "Altitude",
   "register": "Plain",
   "words": 16,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0194",
@@ -2972,12 +2972,12 @@
  },
  {
   "id": "JN-0322",
-  "text": "I felt lonely today, and it comes and goes, and today it mostly came.",
+  "text": "The loneliness comes and goes, and today it mostly came.",
   "part": "MIND",
   "event_or_condition": "Down",
   "register": "Plain",
-  "words": 14,
-  "status": "draft, revised 27 Nov (full sentences, one style)"
+  "words": 10,
+  "status": "draft, revised 27 Nov (full sentences, one style), reread 31 Dec"
  },
  {
   "id": "JN-0323",
@@ -3416,13 +3416,13 @@
  },
  {
   "id": "JN-0370",
-  "text": "The day went well from the first step, and the evening is quiet and kind.",
+  "text": "The day went well from the first step, and the evening is quiet.",
   "part": "MIND",
   "event_or_condition": "Up",
   "situation_or_trait": "Mind steady or better",
   "register": "Plain",
-  "words": 15,
-  "status": "accepted, batch J2"
+  "words": 13,
+  "status": "accepted, batch J2, reread 31 Dec"
  },
  {
   "id": "JN-0371",
@@ -3550,12 +3550,12 @@
  },
  {
   "id": "JN-0384",
-  "text": "The silence pressed in today, and the wind did nothing to fill it.",
+  "text": "It was too quiet today, and talking to myself didn't help.",
   "part": "MIND",
   "event_or_condition": "Down",
   "register": "Plain",
-  "words": 13,
-  "status": "accepted, batch J2"
+  "words": 11,
+  "status": "accepted, batch J2, reread 31 Dec"
  },
  {
   "id": "JN-0385",
@@ -3672,32 +3672,32 @@
  },
  {
   "id": "JN-0397",
-  "text": "So tired by evening that dinner was eaten cold, straight from the tin.",
+  "text": "I was so tired by evening that I ate dinner cold, straight from the tin.",
   "part": "BODY",
   "event_or_condition": "Tired",
   "also_needs": "tinned food",
   "register": "Plain",
-  "words": 13,
-  "status": "accepted, batch J2"
+  "words": 15,
+  "status": "accepted, batch J2, reread 31 Dec"
  },
  {
   "id": "JN-0398",
-  "text": "A long, deep sleep last night, and the legs were new again by morning.",
+  "text": "A long, deep sleep last night, and no aches at all this morning.",
   "part": "BODY",
   "event_or_condition": "Rested",
   "register": "Plain",
-  "words": 14,
-  "status": "accepted, batch J2"
+  "words": 13,
+  "status": "accepted, batch J2, reread 31 Dec"
  },
  {
   "id": "JN-0399",
-  "text": "Barely three hours of sleep after the night's trouble, and the day felt every lost minute.",
+  "text": "Barely three hours of sleep after the night's trouble, and I felt every lost minute of it all day.",
   "part": "BODY",
   "event_or_condition": "Sleep cut short",
   "also_needs": "camp moved in the night",
   "register": "Plain",
-  "words": 16,
-  "status": "accepted, batch J2"
+  "words": 19,
+  "status": "accepted, batch J2, reread 31 Dec"
  },
  {
   "id": "JN-0400",
@@ -4285,13 +4285,13 @@
  },
  {
   "id": "JN-0459",
-  "text": "Probing every step across the glacier today, slow going but I'm across.",
+  "text": "I probed every step of the glacier today, which was slow, but I'm across.",
   "part": "MOVE",
   "event_or_condition": "Glacier",
   "also_needs": "glacier crossed",
   "register": "Plain",
-  "words": 12,
-  "status": "accepted, batch J2"
+  "words": 14,
+  "status": "accepted, batch J2, reread 31 Dec"
  },
  {
   "id": "JN-0460",
@@ -4414,13 +4414,13 @@
  },
  {
   "id": "JN-0472",
-  "text": "The wind turned in the night as the reading said it would, and the camp stayed sheltered.",
+  "text": "The wind turned in the night, as I'd thought it would, and the camp stayed sheltered.",
   "part": "MORNING",
   "event_or_condition": "Wind change foreseen",
   "also_needs": "spot read; wind change",
   "register": "Plain",
-  "words": 17,
-  "status": "accepted, batch J2"
+  "words": 16,
+  "status": "accepted, batch J2, reread 31 Dec"
  },
  {
   "id": "JN-0473",
@@ -4484,13 +4484,13 @@
  },
  {
   "id": "JN-0479",
-  "text": "The camp sounds are familiar now, and they let me sleep easily.",
+  "text": "I know all the sounds of this camp now, and none of them wake me any more.",
   "part": "CLOSE",
   "event_or_condition": "Night",
   "also_needs": "base camp",
   "register": "Plain",
-  "words": 12,
-  "status": "accepted, batch J2"
+  "words": 17,
+  "status": "accepted, batch J2, reread 31 Dec"
  },
  {
   "id": "JN-0480",
@@ -4619,12 +4619,12 @@
  },
  {
   "id": "JN-0493",
-  "text": "The sky stayed clean and blue all day, the kind of day that makes the miles easy.",
+  "text": "The sky stayed clean and blue all day, and I had nothing to complain about.",
   "part": "OPEN",
   "event_or_condition": "Clear",
   "register": "Plain",
-  "words": 17,
-  "status": "accepted, batch J3"
+  "words": 15,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0494",
@@ -4655,12 +4655,12 @@
  },
  {
   "id": "JN-0497",
-  "text": "The cloud stayed low and still today, and the whole land felt like it was waiting.",
+  "text": "The cloud stayed low and still all day, and it was hard to tell noon from evening.",
   "part": "OPEN",
   "event_or_condition": "Overcast",
   "register": "Plain",
-  "words": 16,
-  "status": "accepted, batch J3"
+  "words": 17,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0498",
@@ -4727,12 +4727,12 @@
  },
  {
   "id": "JN-0505",
-  "text": "A cold wind got up after lunch and never let go of the afternoon.",
+  "text": "A cold wind got up after lunch and blew until dark.",
   "part": "OPEN",
   "event_or_condition": "Wind",
   "register": "Plain",
-  "words": 14,
-  "status": "accepted, batch J3"
+  "words": 11,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0506",
@@ -5024,12 +5024,12 @@
  },
  {
   "id": "JN-0538",
-  "text": "Paddling down the lake today, with the water calm and the shore sliding by.",
+  "text": "I paddled down the lake today, with the water calm and the shore sliding by.",
   "part": "MOVE",
   "event_or_condition": "Paddle",
   "register": "Plain",
-  "words": 14,
-  "status": "accepted, batch J3"
+  "words": 15,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0539",
@@ -5150,12 +5150,12 @@
  },
  {
   "id": "JN-0552",
-  "text": "The summit was crowded with wind and nothing else, and I stayed only a few minutes.",
+  "text": "There was nothing on the summit but wind, and I stayed only a few minutes.",
   "part": "PLACE",
   "event_or_condition": "Summit",
   "register": "Plain",
-  "words": 16,
-  "status": "accepted, batch J3"
+  "words": 15,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0553",
@@ -5168,12 +5168,12 @@
  },
  {
   "id": "JN-0554",
-  "text": "A long blue lake lay in the valley today, so clear that I could see the stones beneath.",
+  "text": "A long blue lake lay in the valley, so clear that I could see the stones on the bottom.",
   "part": "PLACE",
   "event_or_condition": "Lake",
   "register": "Plain",
-  "words": 18,
-  "status": "accepted, batch J3"
+  "words": 19,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0555",
@@ -5240,12 +5240,12 @@
  },
  {
   "id": "JN-0562",
-  "text": "Walking along the beach at low tide today, with the sea far out and quiet.",
+  "text": "I walked along the beach at low tide today, with the sea far out and quiet.",
   "part": "PLACE",
   "event_or_condition": "Coast",
   "register": "Plain",
-  "words": 15,
-  "status": "accepted, batch J3"
+  "words": 16,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0563",
@@ -5555,12 +5555,12 @@
  },
  {
   "id": "JN-0597",
-  "text": "Shellfish from the rocks at low tide tonight, steamed in their own water.",
+  "text": "Shellfish for dinner tonight, picked off the rocks at low tide and steamed in their own water.",
   "part": "FOOD",
   "event_or_condition": "Forage found, shore",
   "register": "Plain",
-  "words": 13,
-  "status": "accepted, batch J3"
+  "words": 17,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0598",
@@ -5618,12 +5618,12 @@
  },
  {
   "id": "JN-0604",
-  "text": "The hunt went right today, and there's more meat here to carry.",
+  "text": "The hunt went well today, and now there's all this meat to carry.",
   "part": "FOOD",
   "event_or_condition": "Hunt success",
   "register": "Plain",
-  "words": 12,
-  "status": "accepted, batch J3"
+  "words": 13,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0605",
@@ -5789,12 +5789,12 @@
  },
  {
   "id": "JN-0623",
-  "text": "My own cairn was still standing on the ridge today, a little more lichen on it.",
+  "text": "My own cairn was still standing on the ridge today, every stone where I'd left it.",
   "part": "FIND",
   "event_or_condition": "Own cairn",
   "register": "Plain",
   "words": 16,
-  "status": "accepted, batch J3"
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0624",
@@ -5861,12 +5861,12 @@
  },
  {
   "id": "JN-0631",
-  "text": "Old bones lay near the path today, and a rusty knife lay among them.",
+  "text": "Old bones lay near the path today, with a rusty knife among them.",
   "part": "FIND",
   "event_or_condition": "Remains",
   "register": "Plain",
-  "words": 14,
-  "status": "accepted, batch J3"
+  "words": 13,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0632",
@@ -5951,21 +5951,21 @@
  },
  {
   "id": "JN-0641",
-  "text": "The evening went on carving a new tent peg, since the old one snapped.",
+  "text": "I spent the evening carving a new tent peg, since the old one snapped.",
   "part": "MAKE",
   "event_or_condition": "Craft",
   "register": "Plain",
   "words": 14,
-  "status": "accepted, batch J3"
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0642",
-  "text": "A new snare from wire and a bent stick, ready to set in the morning.",
+  "text": "I made a new snare from wire and a bent stick, ready to set in the morning.",
   "part": "MAKE",
   "event_or_condition": "Craft",
   "register": "Plain",
-  "words": 15,
-  "status": "accepted, batch J3"
+  "words": 17,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0643",
@@ -6079,13 +6079,13 @@
  },
  {
   "id": "JN-0654",
-  "text": "A whole day passed without a word spoken aloud, and the silence felt full.",
+  "text": "A whole day passed without a word spoken aloud, and I only noticed at bedtime.",
   "part": "ASIDE",
   "event_or_condition": "Any",
   "situation_or_trait": "The silence",
   "register": "Plain",
-  "words": 14,
-  "status": "accepted, batch J3"
+  "words": 15,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0655",
@@ -6259,13 +6259,13 @@
  },
  {
   "id": "JN-0672",
-  "text": "A movement on the far slope caught my eye today, long before anything else did.",
+  "text": "A movement on the far slope caught my eye today, so far off that I doubted it for a while.",
   "part": "ASIDE",
   "event_or_condition": "Any",
   "situation_or_trait": "Keen eye",
   "register": "Plain",
-  "words": 15,
-  "status": "accepted, batch J3"
+  "words": 20,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0673",
@@ -6289,12 +6289,12 @@
  },
  {
   "id": "JN-0675",
-  "text": "Today was steady and unremarkable, and there is a kind of peace in that.",
+  "text": "Today was steady and unremarkable, and I'm grateful for both.",
   "part": "MIND",
   "event_or_condition": "Steady",
   "register": "Plain",
-  "words": 14,
-  "status": "accepted, batch J3"
+  "words": 10,
+  "status": "accepted, batch J3, reread 31 Dec"
  },
  {
   "id": "JN-0676",

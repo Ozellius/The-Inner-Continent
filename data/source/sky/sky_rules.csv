@@ -1,7 +1,6 @@
 ID,Value,Meaning
 axis_tilt,23.44,"Tilt of the world's axis, degrees: it sets how far the days grow and shrink."
 warmest_day,200,"Day of the year when the air is warmest (19 July, a month after midsummer)."
-lapse_rate,6.5,"Degrees colder for each km higher."
 moon_days,29.53,"Days from one full moon to the next."
 moon_start,3,"Age of the moon on 1 January, days."
 moon_light,0.11,"Light of a high full moon in a clear sky (1 is full day)."

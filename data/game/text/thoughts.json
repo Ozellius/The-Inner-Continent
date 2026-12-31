@@ -283,12 +283,12 @@
  },
  {
   "id": "PT-0032",
-  "text": "Wow. Wind's deadly tonight.",
+  "text": "The wind's vicious tonight.",
   "trigger": "S03",
   "conditions": "Wind rises, strong, night",
   "register": "Plain",
   "words": 4,
-  "status": "accepted, batch 1c"
+  "status": "accepted, batch 1c, reread 31 Dec"
  },
  {
   "id": "PT-0033",
@@ -500,22 +500,22 @@
  },
  {
   "id": "PT-0055",
-  "text": "A pinch of salt. That's done right.",
+  "text": "A pinch of salt, and it's real food.",
   "trigger": "S05",
   "conditions": "Cook",
   "situation_or_trait": "Cooking 50+",
   "register": "Plain",
-  "words": 7,
-  "status": "accepted, batch 1c"
+  "words": 8,
+  "status": "accepted, batch 1c, reread 31 Dec"
  },
  {
   "id": "PT-0056",
-  "text": "Only dry wood burns well.",
+  "text": "Dead branches, bone dry. These'll burn.",
   "trigger": "S05",
   "conditions": "Collect wood",
   "register": "Plain",
-  "words": 5,
-  "status": "accepted, batch 1c"
+  "words": 6,
+  "status": "accepted, batch 1c, reread 31 Dec"
  },
  {
   "id": "PT-0057",
@@ -1102,12 +1102,12 @@
  },
  {
   "id": "PT-0120",
-  "text": "Ice ahead. Crampons on.",
+  "text": "Ice from here on. I'll take small steps.",
   "trigger": "N06",
   "conditions": "Any",
   "register": "Plain",
-  "words": 4,
-  "status": "accepted, batch 1c"
+  "words": 8,
+  "status": "accepted, batch 1c, reread 31 Dec"
  },
  {
   "id": "PT-0121",
@@ -1478,12 +1478,12 @@
  },
  {
   "id": "PT-0161",
-  "text": "My head's light. Food would help.",
+  "text": "I'm light-headed. Food would help.",
   "trigger": "S01",
   "conditions": "Energy: Weak",
   "register": "Plain",
-  "words": 6,
-  "status": "draft, batch 2"
+  "words": 5,
+  "status": "draft, batch 2, reread 31 Dec"
  },
  {
   "id": "PT-0162",
@@ -4026,14 +4026,14 @@
  },
  {
   "id": "PT-0438",
-  "text": "{place}, they wrote about this place.",
+  "text": "They wrote about {place}. And here it is.",
   "trigger": "N01",
   "conditions": "Any feature",
   "situation_or_trait": "The trail",
   "register": "Plain",
   "slots": "place",
-  "words": 6,
-  "status": "draft, batch 2"
+  "words": 8,
+  "status": "draft, batch 2, reread 31 Dec"
  },
  {
   "id": "PT-0439",
@@ -4177,12 +4177,12 @@
  },
  {
   "id": "PT-0454",
-  "text": "The top. Worth every step.",
+  "text": "The top. My legs hate me and I'm grinning.",
   "trigger": "N04",
   "conditions": "Any",
   "register": "Plain",
-  "words": 5,
-  "status": "accepted, batch 2"
+  "words": 9,
+  "status": "accepted, batch 2, reread 31 Dec"
  },
  {
   "id": "PT-0455",
@@ -4263,12 +4263,12 @@
  },
  {
   "id": "PT-0463",
-  "text": "Blue ice. Beautiful and dangerous.",
+  "text": "Blue ice. Something deep inside it just cracked.",
   "trigger": "N06",
   "conditions": "Any",
   "register": "Plain",
-  "words": 5,
-  "status": "accepted, batch 2"
+  "words": 8,
+  "status": "accepted, batch 2, reread 31 Dec"
  },
  {
   "id": "PT-0464",
@@ -4759,12 +4759,12 @@
  },
  {
   "id": "PT-0517",
-  "text": "The tide's out. Lots of shore.",
+  "text": "The tide's out. It's a long walk to the water.",
   "trigger": "N16",
   "conditions": "Low tide",
   "register": "Plain",
-  "words": 6,
-  "status": "draft, batch 2"
+  "words": 10,
+  "status": "draft, batch 2, reread 31 Dec"
  },
  {
   "id": "PT-0518",
@@ -5621,12 +5621,12 @@
  },
  {
   "id": "PT-0610",
-  "text": "Another tenth done. My back knows it.",
+  "text": "A bit more done. My back knows it.",
   "trigger": "S06",
   "conditions": "Continue building",
   "register": "Plain",
-  "words": 7,
-  "status": "accepted, batch 4"
+  "words": 8,
+  "status": "accepted, batch 4, reread 31 Dec"
  },
  {
   "id": "PT-0611",
@@ -6471,12 +6471,12 @@
  },
  {
   "id": "PT-0703",
-  "text": "Rain on the hood. That drumming sound.",
+  "text": "Rain drumming on my hood again.",
   "trigger": "S03",
   "conditions": "Rain starts",
   "register": "Plain",
-  "words": 7,
-  "status": "accepted, batch 5"
+  "words": 6,
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0704",
@@ -6609,12 +6609,12 @@
  },
  {
   "id": "PT-0718",
-  "text": "The thunder's grumbling off to the east now.",
+  "text": "The thunder's grumbling a long way off now.",
   "trigger": "S03",
   "conditions": "Storm passes",
   "register": "Plain",
   "words": 8,
-  "status": "accepted, batch 5"
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0719",
@@ -6760,12 +6760,12 @@
  },
  {
   "id": "PT-0734",
-  "text": "The moon's up. Silver on the snow.",
+  "text": "The moon's up. I can see my own hands.",
   "trigger": "S04",
   "conditions": "Moonrise: full",
   "register": "Plain",
-  "words": 7,
-  "status": "accepted, batch 5"
+  "words": 9,
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0735",
@@ -7639,12 +7639,12 @@
  },
  {
   "id": "PT-0827",
-  "text": "The trees all lean the same way. Small help.",
+  "text": "The trees all lean the same way. That helps, a little.",
   "trigger": "S10",
   "conditions": "Forest",
   "register": "Plain",
-  "words": 9,
-  "status": "accepted, batch 5"
+  "words": 11,
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0828",
@@ -8406,12 +8406,12 @@
  },
  {
   "id": "PT-0908",
-  "text": "Tracks in the snow, all heading north.",
+  "text": "Tracks in the snow, all heading the same way.",
   "trigger": "N09",
   "conditions": "Tracks in snow",
   "register": "Plain",
-  "words": 7,
-  "status": "accepted, batch 5"
+  "words": 9,
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0909",
@@ -8473,12 +8473,12 @@
  },
  {
   "id": "PT-0915",
-  "text": "Old bones, picked clean and bleached.",
+  "text": "Old bones. The sun's had them for years.",
   "trigger": "N11",
   "conditions": "Carcass, old",
   "register": "Plain",
-  "words": 6,
-  "status": "accepted, batch 5"
+  "words": 8,
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0916",
@@ -8491,13 +8491,13 @@
  },
  {
   "id": "PT-0917",
-  "text": "Warm water and silence. Pure heaven.",
+  "text": "Warm water and silence. I may never get out.",
   "trigger": "N12",
   "conditions": "Warm pool",
   "situation_or_trait": "The silence",
   "register": "Plain",
-  "words": 6,
-  "status": "accepted, batch 5"
+  "words": 9,
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0918",
@@ -8606,12 +8606,12 @@
  },
  {
   "id": "PT-0929",
-  "text": "A col. Somewhere new on the other side.",
+  "text": "Up one side, down the other. That's a col for you.",
   "trigger": "N17",
   "conditions": "Any",
   "register": "Plain",
-  "words": 8,
-  "status": "accepted, batch 5"
+  "words": 11,
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0930",
@@ -8800,13 +8800,13 @@
  },
  {
   "id": "PT-0949",
-  "text": "Not a sound all night. It was perfect.",
+  "text": "Hours of nothing at all. I loved it.",
   "trigger": "S16",
   "conditions": "Quiet night",
   "situation_or_trait": "The silence",
   "register": "Plain",
   "words": 8,
-  "status": "accepted, batch 5"
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0950",
@@ -9123,13 +9123,13 @@
  },
  {
   "id": "PT-0982",
-  "text": "The air's like an oven door.",
+  "text": "The air's like an open oven.",
   "trigger": "S03",
   "conditions": "Still heat",
   "situation_or_trait": "Biome 7",
   "register": "Plain",
   "words": 6,
-  "status": "accepted, batch 5"
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0983",
@@ -9153,13 +9153,13 @@
  },
  {
   "id": "PT-0985",
-  "text": "The ripples point east. So does the wind.",
+  "text": "The ripples all point one way. So does the wind.",
   "trigger": "S10",
   "conditions": "Dunes",
   "situation_or_trait": "Pattern seeker",
   "register": "Plain",
-  "words": 8,
-  "status": "accepted, batch 5"
+  "words": 10,
+  "status": "accepted, batch 5, reread 31 Dec"
  },
  {
   "id": "PT-0986",
