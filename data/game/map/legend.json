@@ -281,5 +281,21 @@
   "section": "Places",
   "finds": "mark",
   "value": "oldest tree"
+ },
+ {
+  "id": "cairn",
+  "name": "your own cairn",
+  "section": "Yours",
+  "finds": "sign",
+  "value": "cairn"
+ },
+ {
+  "id": "trail",
+  "name": "animal trail",
+  "section": "Yours",
+  "finds": "line",
+  "value": "trail",
+  "colour": "#7a5a34",
+  "width": 1.6
  }
 ]

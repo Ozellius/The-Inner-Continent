@@ -388,5 +388,95 @@
   "id": "drift_told",
   "value": 20,
   "meaning": "A walk that ends this far from its point says so, m."
+ },
+ {
+  "id": "slowed_speed",
+  "value": 0.5,
+  "meaning": "Game hours that pass in one real hour while the player writes on the map, in a world with Slowed time (decided)."
+ },
+ {
+  "id": "cairn_skill",
+  "value": 0.5,
+  "meaning": "What is left of the time a cairn takes at Hiking 100 (decided)."
+ },
+ {
+  "id": "cairn_repair",
+  "value": 0.5,
+  "meaning": "Putting a cairn right again takes this share of the time of building it."
+ },
+ {
+  "id": "cairn_ground",
+  "value": 50,
+  "meaning": "A cairn needs loose stones on the ground within this distance, m (decided)."
+ },
+ {
+  "id": "cairn_snow",
+  "value": 10,
+  "meaning": "Stones under more snow than this cannot be gathered, cm."
+ },
+ {
+  "id": "cairn_apart",
+  "value": 30,
+  "meaning": "No second cairn is built nearer than this to one's own, m."
+ },
+ {
+  "id": "cairn_stands",
+  "value": 91.25,
+  "meaning": "Days a cairn stays as it was built (one season: decided)."
+ },
+ {
+  "id": "cairn_lasts",
+  "value": 2,
+  "meaning": "So many times longer when its builder had Hiking 100 (decided)."
+ },
+ {
+  "id": "cairn_wears",
+  "value": 91.25,
+  "meaning": "Days from then on until it has fallen; meanwhile it is worn, and still seen."
+ },
+ {
+  "id": "cairn_line",
+  "value": 40,
+  "meaning": "Walking this near the straight line between two cairns that show from each other, one keeps to it, m (that a line of cairns guides at any skill: decided)."
+ },
+ {
+  "id": "cairn_goal",
+  "value": 40,
+  "meaning": "A cairn this near the point walked to stands for it, m."
+ },
+ {
+  "id": "rail_near",
+  "value": 40,
+  "meaning": "A stream, a shore or a crest this near can be followed, m."
+ },
+ {
+  "id": "rail_ahead",
+  "value": 100,
+  "meaning": "And it goes the walker's way at least so far ahead, m."
+ },
+ {
+  "id": "rail_side",
+  "value": 60,
+  "meaning": "A crest falls and a valley floor rises on both sides over this distance, m."
+ },
+ {
+  "id": "rail_rise",
+  "value": 8,
+  "meaning": "By at least so much, m."
+ },
+ {
+  "id": "rail_left",
+  "value": 0.5,
+  "meaning": "What is left of the drift along a stream, a shore, a crest or a valley floor (decided)."
+ },
+ {
+  "id": "rail_skill",
+  "value": 80,
+  "meaning": "Hiking from which nothing is left of it (decided)."
+ },
+ {
+  "id": "trail_skill",
+  "value": 90,
+  "meaning": "Hiking from which the animal trails found are walked like a faint path (decided)."
  }
 ]

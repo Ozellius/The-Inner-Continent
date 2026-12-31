@@ -115,6 +115,11 @@ impl Rules {
         })
     }
 
+    /// The highest level a path takes on a ground.
+    pub fn most(&self, ground: u8) -> usize {
+        self.most[usize::from(ground)]
+    }
+
     /// The level so many crossings make.
     fn level(&self, n: u32) -> usize {
         self.levels.iter().take_while(|l| n >= l.crossings).count()
@@ -594,6 +599,49 @@ fn round_off(mut p: Vec<At>) -> Vec<At> {
 }
 
 impl Trod {
+    /// Lays lines (cells from the corner) over these as paths of the first level, on the ground
+    /// that takes a path and has none (`most`: the highest level of a cell).
+    pub fn lay(&mut self, n: usize, lines: &[Vec<At>], most: &dyn Fn(usize) -> usize) {
+        if lines.is_empty() {
+            return;
+        }
+        if self.level.is_empty() {
+            (self.level, self.n) = (vec![0; n * n], n);
+        }
+        for line in lines {
+            let mut last = None;
+            for (k, at) in cells(line, n) {
+                if most(k) == 0 {
+                    last = None;
+                    continue;
+                }
+                if self.level[k] == 0 {
+                    self.level[k] = 1;
+                    let (crossings, day, links) = (0, 0.0, 0);
+                    self.nodes.insert(
+                        k,
+                        Node {
+                            at,
+                            crossings,
+                            day,
+                            links,
+                        },
+                    );
+                }
+                if let Some(q) = last
+                    && let Some(d) = towards(q, k, n)
+                {
+                    for (c, d) in [(q, d), (k, (d + 4) % 8)] {
+                        if let Some(v) = self.nodes.get_mut(&c) {
+                            v.links |= 1 << d;
+                        }
+                    }
+                }
+                last = Some(k);
+            }
+        }
+    }
+
     /// The level of a cell, 0 without a path.
     pub fn at(&self, k: usize) -> usize {
         self.level.get(k).map_or(0, |&l| usize::from(l))
@@ -677,6 +725,27 @@ mod tests {
     fn levels(p: &Paths, cv: &Cover, day: f64) -> Vec<usize> {
         let l = p.lines(&rules().paths, cv, day);
         l.iter().map(|l| l.level).collect()
+    }
+
+    /// An animal trail laid over the paths: a faint path where the ground takes one, and never
+    /// less than the path there is.
+    #[test]
+    fn a_trail_laid_over_the_paths() {
+        let mut t = Trod::default();
+        let line = vec![[2.5, 5.5], [12.5, 5.5]];
+        t.lay(N, std::slice::from_ref(&line), &|k| {
+            if k % N == 7 { 0 } else { 4 }
+        });
+        let row = |t: &Trod| (0..14).map(|i| t.at(5 * N + i)).collect::<Vec<_>>();
+        assert_eq!(row(&t), [0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0]);
+        assert!(t.onto([4.4, 5.4], [1.0, 0.0]).is_some());
+        assert!(
+            t.onto([7.4, 5.4], [1.0, 0.0])
+                .is_none_or(|p| p[0] < 7.0 || p[0] > 8.0)
+        );
+        t.level[5 * N + 3] = 3;
+        t.lay(N, &[line], &|_| 4);
+        assert_eq!(row(&t), [0, 0, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]);
     }
 
     /// A line cut where a square ends keeps the point past the cut, so the parts still join.

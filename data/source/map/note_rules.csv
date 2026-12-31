@@ -1,0 +1,8 @@
+ID,Value,Meaning
+note_longest,400,"A note holds so many characters at most."
+name_longest,60,"A name holds so many characters at most."
+name_lines,4,"A name runs on so many lines at most, broken where the player presses Enter (decided)."
+line_points,2000,"A line drawn keeps so many points at most."
+marks_most,4000,"So many notes, names and drawings on a map at most."
+undo_steps,100,"So many steps can be undone."
+note_shows,4,"A note shows until the map is so many times smaller than where it was written."

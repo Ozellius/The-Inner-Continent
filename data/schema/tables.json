@@ -220,6 +220,16 @@
       "columns": ["ID", "Name", "Section", "Finds", "Value", "Colour", "Width"],
       "as_text": ["Value"]
     },
+    "note_rules": {
+      "source": "data/source/map/note_rules.csv", "out": "map/note_rules.json",
+      "id": "ID", "id_pattern": "^[a-z_]+$",
+      "columns": ["ID", "Value", "Meaning"]
+    },
+    "names": {
+      "source": "data/source/map/names.csv", "out": "map/names.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Kind", "Label", "Rank", "Measure", "Least", "Greater", "Lies"]
+    },
     "path_levels": {
       "source": "data/source/move/path_levels.csv", "out": "move/path_levels.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
@@ -229,6 +239,17 @@
       "source": "data/source/move/path_grounds.csv", "out": "move/path_grounds.json",
       "id": "ID", "id_pattern": "^[a-z]+$",
       "columns": ["ID", "Name", "Highest", "Grounds"],
+      "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
+    },
+    "cairns": {
+      "source": "data/source/move/cairns.csv", "out": "move/cairns.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Minutes", "Seen from (m)", "In bad weather", "Height (m)"]
+    },
+    "cairn_grounds": {
+      "source": "data/source/move/cairn_grounds.csv", "out": "move/cairn_grounds.json",
+      "id": "ID", "id_pattern": "^[a-z]+$",
+      "columns": ["ID", "Name", "Grounds"],
       "refs": [{"column": "Grounds", "to": ["ground_types"], "split": ";\\s*"}]
     },
     "drift_grounds": {

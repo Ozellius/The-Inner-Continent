@@ -1,0 +1,148 @@
+[
+ {
+  "id": "summit",
+  "kind": "summit",
+  "label": "Unnamed Summit",
+  "rank": 3,
+  "measure": "prominence",
+  "greater": 500,
+  "lies": "point"
+ },
+ {
+  "id": "ridge",
+  "kind": "ridge",
+  "label": "Unnamed Ridge",
+  "rank": 3,
+  "measure": "length_km",
+  "greater": 3,
+  "lies": "line"
+ },
+ {
+  "id": "cave",
+  "kind": "cave",
+  "label": "Unnamed Cave",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "glacier",
+  "kind": "glacier",
+  "label": "Unnamed Glacier",
+  "rank": 3,
+  "measure": "area_ha",
+  "least": 10,
+  "greater": 100,
+  "lies": "line"
+ },
+ {
+  "id": "gorge",
+  "kind": "gorge",
+  "label": "Unnamed Gorge",
+  "rank": 3,
+  "measure": "length",
+  "greater": 2000,
+  "lies": "line"
+ },
+ {
+  "id": "canyon",
+  "kind": "canyon",
+  "label": "Unnamed Canyon",
+  "rank": 3,
+  "measure": "length",
+  "greater": 2000,
+  "lies": "line"
+ },
+ {
+  "id": "crag",
+  "kind": "crag",
+  "label": "Unnamed Crag",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "lake",
+  "kind": "lake",
+  "label": "Unnamed Lake",
+  "rank": 3,
+  "measure": "area_ha",
+  "least": 10,
+  "greater": 100,
+  "lies": "inside"
+ },
+ {
+  "id": "island",
+  "kind": "island",
+  "label": "Unnamed Island",
+  "rank": 4,
+  "measure": "area_ha",
+  "least": 0.5,
+  "greater": 10,
+  "lies": "inside"
+ },
+ {
+  "id": "fall",
+  "kind": "fall",
+  "label": "Unnamed Falls",
+  "rank": 4,
+  "measure": "height",
+  "least": 10,
+  "greater": 50,
+  "lies": "point"
+ },
+ {
+  "id": "geothermal",
+  "kind": "geothermal",
+  "label": "Unnamed Hot Springs",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "arch",
+  "kind": "natural arch",
+  "label": "Unnamed Arch",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "bridge",
+  "kind": "natural bridge",
+  "label": "Unnamed Natural Bridge",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "pillar",
+  "kind": "rock pillar or sea stack",
+  "label": "Unnamed Pillar",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "holefall",
+  "kind": "waterfall into a hole",
+  "label": "Unnamed Falls",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "erratic",
+  "kind": "erratic",
+  "label": "Unnamed Boulder",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "fissure",
+  "kind": "open fissure",
+  "label": "Unnamed Fissure",
+  "rank": 4,
+  "lies": "point"
+ },
+ {
+  "id": "oldtree",
+  "kind": "oldest tree",
+  "label": "Unnamed Tree",
+  "rank": 4,
+  "lies": "point"
+ }
+]

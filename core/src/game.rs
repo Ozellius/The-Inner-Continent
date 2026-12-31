@@ -4,6 +4,7 @@
 //! the same hours always give the same game, however often the time is cut.
 
 use crate::atlas::{Atlas, Far, KeptAtlas, Runs, unrolled};
+use crate::cairn::Cairn;
 use crate::drift::{Astray, Slide};
 use crate::ford::Ford;
 use crate::know::Know;
@@ -18,9 +19,13 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+mod cairns;
 mod looking;
+mod notes;
 mod speaking;
+pub use cairns::Trails;
 pub use looking::{Act, Find, Statement};
+pub use notes::{Ink, Kind, Mark};
 pub use speaking::Heard;
 
 type At = [f64; 2];
@@ -279,6 +284,9 @@ pub struct Entry {
     /// What stopped the walk, if anything did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<Stop>,
+    /// What it was done to: the kind of a cairn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     /// Metres walked.
     pub m: f64,
     /// Its place in the Log, among the thoughts and the statuses.
@@ -293,6 +301,20 @@ pub struct Entry {
 pub enum Progress {
     Used,
     Done,
+}
+
+/// What the clock does while the game is paused or the player writes: chosen with the world
+/// (user, 25 Nov).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pause {
+    /// It stops.
+    Real,
+    /// It runs slowly.
+    #[default]
+    Slowed,
+    /// It runs on.
+    None,
 }
 
 /// What the window has not been told yet.
@@ -318,6 +340,7 @@ struct Fresh {
     finds: bool,
     progress: bool,
     log: bool,
+    cairns: bool,
 }
 
 /// A game as it is kept in a file. What an older file does not have is left as it was.
@@ -361,6 +384,15 @@ pub struct Kept {
     pub progress: BTreeMap<String, Progress>,
     #[serde(default)]
     pub voice: speaking::KeptVoice,
+    #[serde(default)]
+    pub pause: Pause,
+    /// What the player wrote and drew, their cairns, the animal trails they found.
+    #[serde(default)]
+    pub notes: Vec<Mark>,
+    #[serde(default)]
+    pub cairns: Vec<Cairn>,
+    #[serde(default)]
+    pub trails: Trails,
 }
 
 pub struct Game {
@@ -415,6 +447,13 @@ pub struct Game {
     /// The places used or done, by kind and point ("cave 79.510 85.310").
     progress: BTreeMap<String, Progress>,
     voice: speaking::Voice,
+    pause: Pause,
+    /// The player writes on the map.
+    writing: bool,
+    notes: notes::Notes,
+    cairns: Vec<Cairn>,
+    trails: Trails,
+    new_trails: cairns::NewTrails,
     // what waits for `settle`
     hear: bool,
     replan: bool,
@@ -462,6 +501,12 @@ impl Game {
             finds: Vec::new(),
             progress: BTreeMap::new(),
             voice: Default::default(),
+            pause: Pause::default(),
+            writing: false,
+            notes: Default::default(),
+            cairns: Vec::new(),
+            trails: Trails::new(),
+            new_trails: Default::default(),
             hear: true,
             replan: false,
             stand: true,
@@ -603,6 +648,28 @@ impl Game {
         self.land.walk.get("game_speed")
     }
 
+    /// How fast the clock goes against its own pace: slower, or not at all, while the player
+    /// writes on the map, by the pause of the world.
+    pub fn slowed(&self) -> f64 {
+        match self.pause {
+            _ if !self.writing => 1.0,
+            Pause::Real => 0.0,
+            Pause::Slowed => self.land.walk.get("slowed_speed") / self.pace(),
+            Pause::None => 1.0,
+        }
+    }
+
+    /// The player begins or ends writing on the map.
+    pub fn writes(&mut self, yes: bool) {
+        self.writing = yes;
+        self.fresh.gear = true;
+    }
+
+    pub fn set_pause(&mut self, p: Pause) {
+        self.pause = p;
+        self.fresh.gear = true;
+    }
+
     /// The window wants to draw what is known of the whole world.
     pub fn show_world(&mut self) {
         self.fresh.atlas = true;
@@ -740,6 +807,7 @@ impl Game {
         self.set_aimed(None);
         self.say(None);
         self.wear(Paths::default());
+        self.raise(Vec::new());
         self.quiet();
         Ok(())
     }
@@ -764,6 +832,8 @@ impl Game {
         self.finds.clear();
         self.seen.clear();
         self.progress.clear();
+        self.trails.clear();
+        self.new_trails.all = true;
         (self.fresh.finds, self.fresh.seen, self.fresh.progress) = (true, true, true);
         self.replan();
     }
@@ -867,6 +937,8 @@ impl Game {
                 weather: &self.at.weather,
                 lamp: self.lamp,
                 paths: &paths,
+                cairns: &self.cairns,
+                trails: self.trails_walked(),
             };
             let w = self.land.way(&q, self.ground())?;
             let line: Vec<At> = w.points.iter().map(|p| [p.x, p.y]).collect();
@@ -916,6 +988,10 @@ impl Game {
             finds: self.finds.clone(),
             progress: self.progress.clone(),
             voice: self.voice.keep(),
+            pause: self.pause,
+            notes: self.notes.keep(),
+            cairns: self.cairns.clone(),
+            trails: self.trails.clone(),
         })
     }
 
@@ -956,6 +1032,10 @@ impl Game {
             self.fresh.progress = true;
             self.recall_voice(k.voice);
         }
+        self.pause = k.pause;
+        self.notes = notes::Notes::recall(k.notes);
+        self.raise(k.cairns);
+        (self.trails, self.new_trails.all) = (k.trails, true);
         Ok(same)
     }
 
@@ -972,6 +1052,8 @@ impl Game {
     fn trace(&mut self) {
         self.lines = self.land.lines(&self.paths, self.at.day);
         self.fresh.paths = true;
+        // (the cairns wear by the day too)
+        self.fresh.cairns |= !self.cairns.is_empty();
     }
 
     /// The ground that counts for the way; none: all of it.
@@ -999,6 +1081,8 @@ impl Game {
             weather: &self.at.weather,
             lamp: self.lamp,
             paths: &self.paths,
+            cairns: &self.cairns,
+            trails: self.trails_walked(),
         }
     }
 
@@ -1320,6 +1404,11 @@ impl Game {
 
     fn said_end(&mut self, what: &str, s: Option<Said>) {
         self.say(s);
+        self.log_now(what, None);
+    }
+
+    fn log_now(&mut self, what: &str, of: Option<String>) {
+        let walk = of.is_none();
         let n = self.count();
         self.log.push(Entry {
             n,
@@ -1328,8 +1417,9 @@ impl Game {
             x: self.at.x,
             y: self.at.y,
             what: what.into(),
-            why: self.walked.stop,
-            m: self.walked.m,
+            why: self.walked.stop.filter(|_| walk),
+            m: if walk { self.walked.m } else { 0.0 },
+            of,
         });
         self.fresh.log = true;
     }
@@ -1385,6 +1475,7 @@ impl Game {
     /// What has changed since the last time, and the maps of clarity that go with it.
     pub fn news(&mut self) -> Result<Option<News<'_>>, String> {
         let f = std::mem::take(&mut self.fresh);
+        let trails = self.trails_told();
         let mut v = serde_json::Map::new();
         let mut put = |k: &str, x: Value| v.insert(k.into(), x);
         if f.land {
@@ -1446,6 +1537,7 @@ impl Game {
                     "skill": self.skill, "skills": self.skills, "rig": self.rig, "lamp": self.lamp,
                     "boat": self.boat, "straight": self.straight, "own_map": self.own_map,
                     "walking": self.walk.is_some(), "again": self.last_trip().is_some(),
+                    "pause": self.pause, "slowed": self.slowed(),
                 }),
             );
         }
@@ -1464,6 +1556,15 @@ impl Game {
         }
         if let Some(h) = self.voice.news() {
             put("heard", h);
+        }
+        if let Some(n) = self.notes.news() {
+            put("marks", n);
+        }
+        if f.cairns {
+            put("cairns", json!(self.cairns_told()));
+        }
+        if let Some(t) = trails {
+            put("trails", t);
         }
         if f.log {
             let kept = self.land.voices.rule("events_kept") as usize;

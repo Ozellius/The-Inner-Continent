@@ -173,5 +173,35 @@
   "id": "flowers_to",
   "value": 235,
   "meaning": "And until this one."
+ },
+ {
+  "id": "trail_near",
+  "value": 150,
+  "meaning": "An animal trail shows from this near, in the line of sight, m (decided)."
+ },
+ {
+  "id": "trail_far",
+  "value": 2500,
+  "meaning": "And from this far at trail_skill, m (decided)."
+ },
+ {
+  "id": "trail_skill",
+  "value": 40,
+  "meaning": "Tracking and hunting from which it shows as far as trail_far; in between, the more skill the farther (decided)."
+ },
+ {
+  "id": "trail_gap",
+  "value": 130,
+  "meaning": "Two stretches found of one trail are joined over ground already seen up to this long, m (decided)."
+ },
+ {
+  "id": "trail_least",
+  "value": 60,
+  "meaning": "A shorter stretch is not drawn yet, m (decided)."
+ },
+ {
+  "id": "own_cairn",
+  "value": 15,
+  "meaning": "One's own cairn is looked at from this near, m."
  }
 ]

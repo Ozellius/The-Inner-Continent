@@ -1,16 +1,20 @@
 //! Getting lost (design, Hiking, HK2): the walk slides off its line where the line is hard to
 //! hold. Nobody walks quite straight by eye, even on a clear day; the other causes add to that:
 //! weather, darkness, a low sun ahead, ground without marks. The goal itself in sight cuts it
-//! most: near and standing out (a hill without trees) it leaves nothing. A landmark in sight, a
-//! path, one's own line and the Hiking skill cut it too. The explorer believes they are
+//! most: near and standing out (a hill without trees) it leaves nothing. A landmark or a cairn in
+//! sight, a path, a stream, a shore or a crest to follow, one's own line and the Hiking skill cut
+//! it too, and a line of cairns leaves nothing (user, 31 Dec, TRANSMISSION 607). The explorer
+//! believes they are
 //! on their line; `off` is how far their feet are from there. The page asks again every 100 m,
 //! each time from where the feet are, so the walk itself (`walk::way`) stays the same: only its
 //! goal moves aside. Rules: `data/source/move/walk_rules.csv` (`drift_*`), `drift_grounds.csv`.
 
+use crate::ford::is_stream;
 use crate::mapdraw::Cover;
 use crate::sky::{Climate, Sky, Weather};
 use crate::walk::{Ask, Way, table};
 use crate::worldgen::cover::G_SNOW;
+use crate::worldgen::tile::{LAKE, OXBOW, POND, SEA};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
@@ -48,7 +52,7 @@ pub struct Slide {
     pub causes: Vec<(String, f64)>,
     /// What cuts it, and the share of the drift each leaves.
     pub cuts: Vec<(String, f64)>,
-    /// Whether the explorer knows where they are: on their own line.
+    /// Whether the explorer knows where they are: on their own line, or on a line of cairns.
     pub sure: bool,
     /// Metres from here where the explorer notices, if they do.
     pub notice: Option<f64>,
@@ -115,6 +119,14 @@ struct Now {
     cuts: Vec<(String, f64)>,
     /// How well the goal shows where to go, 0 to 1: the feet come back towards it by as much.
     known: f64,
+    /// On a line that is known.
+    sure: bool,
+}
+
+/// A cairn that has not fallen.
+pub struct Stones<'a> {
+    pub at: At,
+    pub kind: &'a crate::cairn::Kind,
 }
 
 /// What helps and what hinders a walker on a map, on a day, in a weather.
@@ -131,6 +143,7 @@ pub struct Scene<'a> {
     pub screens: &'a (Vec<f64>, Vec<f64>),
     /// What can be known from afar: the summits, and the sea's cells.
     pub marks: &'a [At],
+    pub cairns: &'a [Stones<'a>],
 }
 
 /// The sea's cells, one in 100, as landmarks.
@@ -204,6 +217,91 @@ impl Scene<'_> {
         near.iter().take(40).any(|m| self.sees(p, m.1))
     }
 
+    /// Whether a cairn shows from a place at an hour: in bad weather and in the dark somewhat
+    /// farther than the map detail does.
+    fn shows(&self, p: At, c: &Stones, hour: f64) -> bool {
+        let far = (c.at[0] - p[0]).hypot(c.at[1] - p[1]) * CELL;
+        far <= c.kind.seen && {
+            let clear = self
+                .sky
+                .ranges(self.light(self.cell(p), hour).1, self.weather)[1];
+            far <= clear * c.kind.bad && {
+                let km = |p: At| (p[0] * CELL / 1000.0, p[1] * CELL / 1000.0);
+                let (tall, dim) = self.screens;
+                let high = (self.sky.rule("eye_height"), c.kind.height);
+                crate::see::shows(
+                    (self.cv.n, &self.cv.e, tall, dim),
+                    [km(p), km(c.at)],
+                    high,
+                    self.sky.rule("dim_most"),
+                    f64::INFINITY,
+                )
+            }
+        }
+    }
+
+    /// Whether a place lies on the line between two cairns that show from each other.
+    fn between_cairns(&self, r: &crate::walk::Rules, p: At, hour: f64) -> bool {
+        let near = r.get("cairn_line") / CELL;
+        let all = self.cairns;
+        (0..all.len()).any(|i| {
+            (i + 1..all.len()).any(|j| {
+                let (a, b) = (&all[i], &all[j]);
+                let on = crate::look::to_line(p, a.at, b.at) / 1000.0 <= near;
+                on && self.shows(a.at, b, hour) && self.shows(b.at, a, hour)
+            })
+        })
+    }
+
+    /// What runs along the way from a place and can be followed, if anything does: a stream, a
+    /// shore, a crest or the floor of a valley.
+    fn rail(&self, r: &crate::walk::Rules, p: At, dir: At) -> Option<&'static str> {
+        if dir == [0.0; 2] {
+            return None;
+        }
+        let ahead = r.get("rail_ahead") / CELL;
+        let spots = [0.0, 0.5, 1.0].map(|t| [0, 1].map(|c| p[c] + dir[c] * ahead * t));
+        let n = self.cv.n as f64;
+        if spots.iter().flatten().any(|v| !(0.0..n).contains(v)) {
+            return None;
+        }
+        let near = r.get("rail_near") / CELL;
+        let beside = |q: At, is: &dyn Fn(u8) -> bool| {
+            let reach = near.ceil() as i64;
+            (-reach..=reach).any(|dj| {
+                (-reach..=reach).any(|di| {
+                    let c = [q[0].floor() + di as f64, q[1].floor() + dj as f64].map(|v| v + 0.5);
+                    c.iter().all(|v| (0.0..n).contains(v))
+                        && (c[0] - q[0]).hypot(c[1] - q[1]) <= near
+                        && is(self.cv.w[self.cell(c)])
+                })
+            })
+        };
+        let kinds: [(&str, &dyn Fn(u8) -> bool); 3] = [
+            ("along a stream", &is_stream),
+            ("along a lake shore", &|w| matches!(w, LAKE | OXBOW | POND)),
+            ("along the coast", &|w| w == SEA),
+        ];
+        if let Some(k) = kinds.iter().find(|k| spots.iter().all(|&q| beside(q, k.1))) {
+            return Some(k.0);
+        }
+        // the ground across the way: its highest or lowest point near, against both sides
+        let (side, rise) = (r.get("rail_side") / CELL, r.get("rail_rise"));
+        let across = |q: At, d: f64| self.ground([q[0] - dir[1] * d, q[1] + dir[0] * d]);
+        let bent = |q: At, way: f64| {
+            (-2..=2).map(|i| f64::from(i) / 2.0 * near).any(|d| {
+                let top = across(q, d);
+                [-side, side]
+                    .iter()
+                    .all(|s| (top - across(q, d + s)) * way >= rise)
+            })
+        };
+        [("along a crest", 1.0), ("along a valley floor", -1.0)]
+            .iter()
+            .find(|k| spots.iter().all(|&q| bent(q, k.1)))
+            .map(|k| k.0)
+    }
+
     /// Whether the goal shows from a place, and how well it is known there, 0 to 1: near, and
     /// higher than the ground around it. A plain spot shows without being known for the goal.
     fn goal(&self, r: &crate::walk::Rules, p: At, to: At, hour: f64) -> Option<f64> {
@@ -212,6 +310,14 @@ impl Scene<'_> {
         let clear = self
             .sky
             .ranges(self.light(self.cell(p), hour).1, self.weather)[1];
+        // (a cairn stands for the goal it is built at)
+        let marked = |c: &Stones| {
+            (c.at[0] - to[0]).hypot(c.at[1] - to[1]) * CELL <= r.get("cairn_goal")
+                && self.shows(p, c, hour)
+        };
+        if self.cairns.iter().any(marked) {
+            return Some(1.0);
+        }
         if far > most.min(clear) || !self.sees(p, to) {
             return None;
         }
@@ -288,14 +394,19 @@ impl Scene<'_> {
         out
     }
 
-    /// How the walk slides at a place; nothing on one's own line.
-    fn slides(&self, r: &crate::walk::Rules, d: &Rules, w: &Walk, p: At, hour: f64) -> Option<Now> {
+    /// How the walk slides at a place; not at all on one's own line or on a line of cairns.
+    fn slides(&self, r: &crate::walk::Rules, d: &Rules, w: &Walk, p: At, hour: f64) -> Now {
         let own = w.own && {
             let near = r.get("drift_own_near") / CELL;
             (w.trail.iter()).any(|q| (q[0] - p[0]).hypot(q[1] - p[1]) <= near)
         };
-        if own {
-            return None;
+        if own || self.between_cairns(r, p, hour) {
+            let cairns = (!own).then(|| ("line of cairns".to_string(), 0.0));
+            return Now {
+                sure: true,
+                cuts: cairns.into_iter().collect(),
+                ..Now::default()
+            };
         }
         let causes = self.causes(r, d, p, w.dir, hour);
         let sum: f64 = causes.iter().map(|c| c.1).sum();
@@ -307,18 +418,29 @@ impl Scene<'_> {
         }
         if self.landmark(p, hour) {
             cuts.push(("landmark in sight".to_string(), r.get("drift_landmark")));
+        } else if self.cairns.iter().any(|c| self.shows(p, c, hour)) {
+            cuts.push(("cairn in sight".to_string(), r.get("drift_landmark")));
+        }
+        if let Some(name) = self.rail(r, p, w.dir) {
+            let left = if w.skill >= r.get("rail_skill") {
+                0.0
+            } else {
+                r.get("rail_left")
+            };
+            cuts.push((name.to_string(), left));
         }
         if let l @ 1.. = self.paths.at(self.cell(p)) {
             cuts.push(("path".to_string(), r.paths.levels[l - 1].drift));
         }
         let left: f64 = cuts.iter().map(|c| c.1).product();
         let skill = 1.0 - (1.0 - r.get("drift_skill")) * (w.skill / 100.0).clamp(0.0, 1.0);
-        Some(Now {
+        Now {
             share: sum.min(r.get("drift_most")) * left * skill,
             causes,
             cuts,
             known,
-        })
+            sure: false,
+        }
     }
 }
 
@@ -398,11 +520,11 @@ pub fn astray(
     let now = s.slides(r, d, &w, cells(ask.at), hour);
     let (per, span) = match &now {
         // back to the line, over some way
-        None => {
+        n if n.sure => {
             let back = r.get("drift_back");
             (a.off.map(|v| -v / back), back.min(long))
         }
-        Some(n) => {
+        n => {
             let luck = r.get("drift_luck");
             let side = if chance(a.began, u64::MAX) < 0.5 {
                 -1.0
@@ -431,10 +553,10 @@ pub fn astray(
     let far = |m: f64| off(m)[0].hypot(off(m)[1]) * 1000.0;
     let notice = (0..=(span / 5.0) as usize)
         .map(|i| i as f64 * 5.0)
-        .find(|&m| now.as_ref().is_some_and(|n| n.known == 0.0) && far(m) > most);
+        .find(|&m| !now.sure && now.known == 0.0 && far(m) > most);
     // how far nothing hinders
     let mut calm = 0.0;
-    if far(0.0) < 1.0 && now.as_ref().is_none_or(|n| n.share == 0.0) {
+    if far(0.0) < 1.0 && now.share == 0.0 {
         for p in &way.points {
             if p.m < calm + EVERY {
                 continue;
@@ -446,14 +568,12 @@ pub fn astray(
                 cells([p.x, p.y]),
                 (hour + p.hours).rem_euclid(24.0),
             );
-            if n.is_some_and(|n| n.share > 0.0) {
+            if n.share > 0.0 {
                 break;
             }
             calm = p.m;
         }
     }
-    let sure = now.is_none();
-    let now = now.unwrap_or_default();
     Ok((
         way,
         Slide {
@@ -462,7 +582,7 @@ pub fn astray(
             share: now.share,
             causes: now.causes,
             cuts: now.cuts,
-            sure,
+            sure: now.sure,
             notice,
             calm,
         },
@@ -480,6 +600,7 @@ mod tests {
         sky: Sky,
         weather: &'static str,
         marks: Vec<At>,
+        cairns: Vec<(At, &'static str)>,
         paths: crate::paths::Trod,
         hour: f64,
     }
@@ -490,6 +611,7 @@ mod tests {
             sky: Sky::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap(),
             weather,
             marks: Vec::new(),
+            cairns: Vec::new(),
             paths: Default::default(),
             hour: 12.0,
         }
@@ -537,6 +659,12 @@ mod tests {
             paths: &t.paths,
             screens: &(wood(18.0), wood(1.0)),
             marks: &t.marks,
+            cairns: &(t.cairns.iter())
+                .map(|&(at, kind)| Stones {
+                    at,
+                    kind: r.cairns.kind(kind).unwrap(),
+                })
+                .collect::<Vec<_>>(),
         };
         let ask = Ask {
             at,
@@ -660,6 +788,107 @@ mod tests {
         );
         t.marks = vec![[180.0, 100.0]];
         assert!(!helped(&t));
+    }
+
+    /// How a walk east from (20.5, 100.5) slides: its share, and what cuts it.
+    fn cut(t: &Test, skill: f64) -> (f64, Vec<String>, bool) {
+        let s = go(t, &walk(skill)).1;
+        let cuts = s.cuts.into_iter().map(|c| c.0).collect();
+        (s.share, cuts, s.sure)
+    }
+
+    #[test]
+    fn a_cairn_in_sight_is_a_landmark_and_one_at_the_goal_leads_there() {
+        // (the goal, 3 km away, is hidden by a wood)
+        let hidden = |weather| {
+            let mut t = test(slope, weather);
+            for j in 0..N {
+                for i in 160..N {
+                    t.cv.v[j * N + i] = V_FOREST;
+                }
+            }
+            t
+        };
+        let mut t = hidden("clear");
+        let alone = cut(&t, 0.0).0;
+        // a small one shows 500 m away, a large one 1.5 km
+        t.cairns = vec![([60.5, 100.5], "small")];
+        assert_eq!(cut(&t, 0.0).0, alone);
+        t.cairns = vec![([60.5, 100.5], "large")];
+        let (share, cuts, _) = cut(&t, 0.0);
+        assert!((share - 0.6 * alone).abs() < 1e-9, "{share} {cuts:?}");
+        assert_eq!(cuts, ["cairn in sight"]);
+        // in the fog the map shows 150 m around: a small one 225 m, a large one 300 m
+        for (kind, near, far) in [("small", 11.0, 12.0), ("large", 15.0, 16.0)] {
+            for (away, seen) in [(near, true), (far, false)] {
+                let mut t = hidden("fog");
+                t.cairns = vec![([20.5 + away, 100.5], kind)];
+                let is = cut(&t, 0.0).1.contains(&"cairn in sight".to_string());
+                assert_eq!(is, seen, "{kind} at {away} cells");
+            }
+        }
+        // one at the goal, in sight: straight to it
+        let mut t = test(slope, "clear");
+        t.cairns = vec![([170.5, 100.5], "large")];
+        let a = Astray {
+            long: 1000.0,
+            ..walk(0.0)
+        };
+        let s = go_from(&t, &a, [2.41, 2.01]).1;
+        assert!(s.share == 0.0 && !s.sure, "{:?}", s.cuts);
+    }
+
+    #[test]
+    fn a_line_of_cairns_is_followed_at_any_skill() {
+        let mut t = test(slope, "clear");
+        t.cairns = vec![([10.5, 100.5], "small"), ([34.5, 100.5], "small")];
+        let (share, cuts, sure) = cut(&t, 0.0);
+        assert!(
+            share == 0.0 && sure && cuts == ["line of cairns"],
+            "{cuts:?}"
+        );
+        // they no longer show from each other in the fog, nor from too far apart
+        t.weather = "fog";
+        assert!(!cut(&t, 0.0).2);
+        t.cairns[0].0[0] = 14.5;
+        t.cairns[1].0[0] = 25.0;
+        assert!(cut(&t, 0.0).2);
+        t.weather = "clear";
+        t.cairns[1].0[0] = 45.5;
+        assert!(!cut(&t, 0.0).2);
+        // nor away from their line
+        t.cairns = vec![([10.5, 105.5], "small"), ([34.5, 105.5], "small")];
+        assert!(!cut(&t, 0.0).2);
+    }
+
+    #[test]
+    fn a_stream_or_a_crest_keeps_to_the_line() {
+        let open = cut(&test(slope, "fog"), 0.0).0;
+        let along = |water: u8, name: &str| {
+            let mut t = test(slope, "fog");
+            for i in 0..N {
+                t.cv.w[101 * N + i] = water;
+            }
+            let (share, cuts, _) = cut(&t, 0.0);
+            assert!((share - open / 2.0).abs() < 1e-9, "{name}: {cuts:?}");
+            assert_eq!(cuts, [name]);
+            // from Hiking 80 nothing is left
+            assert!(cut(&t, 79.0).0 > 0.0 && cut(&t, 80.0).0 == 0.0);
+        };
+        along(1, "along a stream");
+        along(LAKE, "along a lake shore");
+        along(SEA, "along the coast");
+        // a stream to cross is none
+        let mut t = test(slope, "fog");
+        for j in 0..N {
+            t.cv.w[j * N + 21] = 1;
+        }
+        assert_eq!(cut(&t, 0.0).0, open);
+        // 5 m a cell to both sides
+        for (way, name) in [(-5.0, "along a crest"), (5.0, "along a valley floor")] {
+            let t = test(|_, j| 900.0 + way * (j as f64 - 100.0).abs(), "fog");
+            assert_eq!(cut(&t, 0.0).1, [name]);
+        }
     }
 
     #[test]

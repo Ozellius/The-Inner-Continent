@@ -5,3 +5,12 @@ Finds,"How a sample is found on the map: water (cells of these water codes), cli
 Value,"The codes looked for (water codes of the cells, plant forms of core/src/mapdraw/draw.rs), the sign or the kind of place, or for a contour its step in m."
 Colour,"Colour of a line, as the map draws it."
 Width,"Width of a line, pixels at 1 m a pixel."
+note_rules.csv,"Limits of what the player writes and draws on the maps (design, Planning layer and PN0). Values Proposed (Claude, 31 Dec, TRANSMISSION 607) unless marked decided."
+names.csv,"The big landmarks that carry a plain label until the player names them (user, 22 Dec, TRANSMISSION 478; always written, small and pale: 31 Dec, 607). Which ones, beside caves, ridges, glaciers and summits, is Proposed. Cave networks and lava tubes get theirs once caves can be entered."
+Kind,The kind of place of the land index.
+Label,What the map writes until the player gives a name.
+Rank,"How much it counts, 2 the most, 4 the least: the size of its name, and which gives way where they are crowded."
+Measure,The measure of the place that Least and Greater are about.
+Least,A smaller one carries no label (the player can still name it).
+Greater,From here on it counts one rank more.
+Lies,"How the name is written: beside a point, along a line, or inside."

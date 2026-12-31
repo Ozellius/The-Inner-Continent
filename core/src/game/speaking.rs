@@ -181,6 +181,9 @@ impl Game {
         let act = self.doing.as_ref().map(|d| d.act);
         on("observing", act == Some(Act::Observe));
         on("analysing", act == Some(Act::Analyse));
+        on("building", act == Some(Act::Build));
+        let near = self.land.walk.get("cairn_line");
+        on("back at a cairn", self.cairn_stands(feet, near, 1.0));
         for f in &self.finds[self.voice.found.min(self.finds.len())..] {
             on(&format!("found:{}", f.kind), true);
         }

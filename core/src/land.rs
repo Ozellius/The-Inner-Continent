@@ -3,7 +3,8 @@
 //! wear a trip leaves, the light of a day, what shows from a place.
 
 use crate::atlas::Far;
-use crate::drift::{Astray, Scene, Slide};
+use crate::cairn::{self, Cairn};
+use crate::drift::{Astray, Scene, Slide, Stones};
 use crate::ford::{Flow, Reach, ford, glacier_flow, reaches};
 use crate::look::{Library, Place, places};
 use crate::mapdraw::Cover;
@@ -14,6 +15,7 @@ use crate::testmap::{self, PER_KM, State, cell_of, wooded};
 use crate::voice::Voices;
 use crate::walk::{Ask, Now, Rules, Way, gullies, way};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub struct Land {
@@ -51,6 +53,10 @@ pub struct Land {
     /// The passing thoughts and the statuses.
     pub voices: Voices,
     pub(crate) places: Vec<Place>,
+    /// The animal trails, by what finds each again: points every `TRAIL_STEP` metres.
+    pub(crate) trails: Vec<(String, Vec<[f64; 2]>)>,
+    /// The limits of what the player writes on the map.
+    pub(crate) notes: HashMap<String, f64>,
     /// The hash of its files.
     files: u64,
 }
@@ -64,6 +70,10 @@ pub struct Question<'q> {
     pub weather: &'q str,
     pub lamp: bool,
     pub paths: &'q Paths,
+    /// The explorer's cairns, and the stretches of animal trails they can walk like paths (km from
+    /// the world's corner).
+    pub cairns: &'q [Cairn],
+    pub trails: Vec<Vec<[f64; 2]>>,
 }
 
 /// The light of an hour where the explorer stands.
@@ -135,6 +145,8 @@ impl Land {
                 .map(|b| f32::from_le_bytes(*b))
                 .collect(),
             places: places(&index, &library),
+            trails: trails(&index),
+            notes: numbers(root, "map/note_rules.json")?,
             voices: Voices::load(root, &sky, &library)?,
             library,
             files: testmap::hash_files(dir)?,
@@ -161,6 +173,35 @@ impl Land {
     /// The cell of a point, km from the world's corner.
     pub fn cell(&self, x: f64, y: f64) -> Result<usize, String> {
         cell_of(&self.cv, x, y).ok_or_else(|| "the explorer is outside the test map".into())
+    }
+
+    /// A point (km from the world's corner) in cells from the corner of the square.
+    fn in_cells(&self, p: [f64; 2]) -> [f64; 2] {
+        [
+            (p[0] - self.cv.x0) * PER_KM as f64,
+            (p[1] - self.cv.y0) * PER_KM as f64,
+        ]
+    }
+
+    /// Whether there are loose stones for a cairn within reach of a point on a day, and whether
+    /// only the snow keeps them from being gathered.
+    pub fn stones(&self, x: f64, y: f64, day: f64) -> Result<(bool, bool), String> {
+        let (cv, r) = (&self.cv, &self.walk);
+        let (near, most) = (r.get("cairn_ground"), r.get("cairn_snow"));
+        let k = self.cell(x, y)?;
+        let reach = (near / crate::walk::CELL).ceil() as usize;
+        let at = self.in_cells([x, y]);
+        let within = |q: usize| {
+            let c = [(q % cv.n) as f64 + 0.5, (q / cv.n) as f64 + 0.5];
+            (c[0] - at[0]).hypot(c[1] - at[1]) * crate::walk::CELL <= near
+        };
+        let mut stony = crate::look::around(cv, k, reach)
+            .filter(|&q| within(q) && cv.w[q] == 0 && r.cairns.stony(cv.g[q]))
+            .peekable();
+        let any = stony.peek().is_some();
+        let snow = self.snow_day(day)?;
+        let free = stony.any(|q| snow(q) <= most);
+        Ok((free, any && !free))
     }
 
     /// A field of 40 m cells of a day, read for each 20 m cell.
@@ -205,6 +246,12 @@ impl Land {
                 })
             })
             .collect();
+        let mut paths = q.paths.trod(&r.paths, &self.cv, q.day);
+        let trails: Vec<Vec<[f64; 2]>> = (q.trails.iter())
+            .map(|l| l.iter().map(|&p| self.in_cells(p)).collect())
+            .collect();
+        let most = |k: usize| r.paths.most(self.cv.g[k]);
+        paths.lay(self.cv.n, &trails, &most);
         Ok(Now {
             cliffs: self.cliffs.clone(),
             snow,
@@ -214,7 +261,7 @@ impl Land {
             hour: q.hour,
             ice_walk: sky.rule("ice_walk"),
             river_ice: sky.rule("river_ice"),
-            paths: q.paths.trod(&r.paths, &self.cv, q.day),
+            paths,
             gully: self.gully.clone(),
             edge: self.edge.clone(),
             deck: self.deck.clone(),
@@ -234,6 +281,17 @@ impl Land {
         known: Option<&[u8]>,
     ) -> Result<(Way, Slide), String> {
         let now = self.moment(q)?;
+        let wears = self.walk.get("cairn_wears");
+        let cairns: Vec<Stones> = (q.cairns.iter())
+            .filter(|c| c.state(q.day, wears) != cairn::State::Fallen)
+            .filter(|c| self.cell(c.x, c.y).is_ok())
+            .filter_map(|c| {
+                Some(Stones {
+                    at: self.in_cells([c.x, c.y]),
+                    kind: self.walk.cairns.kind(&c.kind)?,
+                })
+            })
+            .collect();
         let scene = Scene {
             cv: &self.cv,
             sky: &self.sky,
@@ -244,6 +302,7 @@ impl Land {
             paths: &now.paths,
             screens: &self.screens,
             marks: &self.marks,
+            cairns: &cairns,
         };
         let find = |ask: &Ask| way(&self.cv, &now, &self.walk, known, ask);
         crate::drift::astray(&scene, &self.walk, &self.drift, a, &q.ask, q.hour, find)
@@ -262,14 +321,7 @@ impl Land {
         let snow = self.field("snow.u8", day, &sky::snow_cm)?;
         let shut =
             |k: usize| f64::from(self.cliffs[k]) >= share || matches!(cv.w[k], 3 | 4 | 6 | 7);
-        let line: Vec<[f64; 2]> = (line.iter())
-            .map(|p| {
-                [
-                    (p[0] - cv.x0) * PER_KM as f64,
-                    (p[1] - cv.y0) * PER_KM as f64,
-                ]
-            })
-            .collect();
+        let line: Vec<[f64; 2]> = line.iter().map(|&p| self.in_cells(p)).collect();
         if (line.iter().flatten()).any(|v| !(0.0..=cv.n as f64).contains(v)) {
             return Err("a trip left the map".into());
         }
@@ -447,6 +499,60 @@ impl Land {
             "rows": rows,
         }))
     }
+}
+
+/// The animal trails have a point every so many metres.
+pub(crate) const TRAIL_STEP: f64 = 20.0;
+
+/// The animal trails of a square, a point every `TRAIL_STEP` metres.
+fn trails(index: &[Value]) -> Vec<(String, Vec<[f64; 2]>)> {
+    let at = |v: &Value| Some([v[0].as_f64()?, v[1].as_f64()?]);
+    let of = |p: &Value| -> Vec<(String, Vec<[f64; 2]>)> {
+        let c = |k: &str| p[k].as_f64().unwrap_or(0.0);
+        (p["line"].as_array().into_iter().flatten().enumerate())
+            .map(|(i, l)| {
+                let key = format!("{:.3} {:.3} {i}", c("x"), c("y"));
+                let l: Vec<_> = l.as_array().into_iter().flatten().filter_map(at).collect();
+                (key, evenly(&l, TRAIL_STEP / 1000.0))
+            })
+            .filter(|t| t.1.len() > 1)
+            .collect()
+    };
+    (index.iter().filter(|p| p["kind"] == "animal trail"))
+        .flat_map(of)
+        .collect()
+}
+
+/// A line with a point every so far, and at its end.
+fn evenly(l: &[[f64; 2]], step: f64) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = l.first().copied().into_iter().collect();
+    let mut left = step;
+    for w in l.windows(2) {
+        let long = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+        while left <= long {
+            let t = left / long;
+            out.push([0, 1].map(|c| w[0][c] + (w[1][c] - w[0][c]) * t));
+            left += step;
+        }
+        left -= long;
+    }
+    if left < step - 1e-9
+        && let Some(&end) = l.last()
+    {
+        out.push(end);
+    }
+    out
+}
+
+/// The numbers of a table of rules, by their names.
+fn numbers(root: &Path, name: &str) -> Result<HashMap<String, f64>, String> {
+    let bad = |v: &Value| format!("{name}: {v}");
+    (crate::walk::table(root, name)?.iter())
+        .map(|v| {
+            let (id, x) = (v["id"].as_str(), v["value"].as_f64());
+            Ok((id.ok_or_else(|| bad(v))?.into(), x.ok_or_else(|| bad(v))?))
+        })
+        .collect()
 }
 
 /// The details seen so many times farther, never past the shapes.

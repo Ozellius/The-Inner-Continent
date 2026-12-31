@@ -1092,5 +1092,21 @@
   "target": "Desert, sand",
   "needs": "ground:sand; !dunes; !snow",
   "rank": 38
+ },
+ {
+  "id": "LL-156",
+  "kind": "Look",
+  "target": "Own cairn",
+  "needs": "own cairn",
+  "rank": 98,
+  "clarity": "Well"
+ },
+ {
+  "id": "LL-157",
+  "kind": "Look",
+  "target": "Cairn",
+  "needs": "own cairn",
+  "rank": 98,
+  "clarity": "Far"
  }
 ]

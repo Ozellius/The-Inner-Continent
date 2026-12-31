@@ -42,8 +42,9 @@ const REEF: u8 = 3;
 /// A lake is walked round for its shore over so many cells at most.
 const SHORE: usize = 4000;
 /// The facts that are true or not; those of a kind are written `kind:value`.
-const FACTS: [&str; 34] = [
+const FACTS: [&str; 35] = [
     "own trail",
+    "own cairn",
     "boiling",
     "hot",
     "hard frost",
@@ -432,7 +433,7 @@ struct Water {
 }
 
 /// Cells of the square within `r` cells of one.
-fn around(cv: &Cover, k: usize, r: usize) -> impl Iterator<Item = usize> {
+pub(crate) fn around(cv: &Cover, k: usize, r: usize) -> impl Iterator<Item = usize> {
     let n = cv.n;
     let (i, j) = (k % n, k / n);
     (j.saturating_sub(r)..=(j + r).min(n - 1))

@@ -9,7 +9,7 @@
 //! it is read; `enter` goes on on it. Without it the walk waits near the edge.
 
 use crate::atlas::Far;
-use crate::game::{Game, Kept, Said};
+use crate::game::{Game, Kept, Mark, Said};
 use crate::land::Land;
 use crate::testmap::State;
 use serde_json::{Value, json};
@@ -39,6 +39,10 @@ struct Server {
     next: Option<Arc<Land>>,
     /// Where a ground being read comes back.
     back: Sender<In>,
+}
+
+fn mark(v: &Value) -> Result<Mark, String> {
+    serde_json::from_value(v["mark"].clone()).map_err(|e| format!("mark: {e}"))
 }
 
 /// What reaches the server: a line of the window, its end, or a ground read for an intent.
@@ -103,6 +107,7 @@ impl Server {
                     g.enter_at(land.ok_or("the ground of the start is missing")?, s.clone())?;
                 }
                 g.wear(Default::default());
+                g.raise(Vec::new());
                 g.quiet();
                 g.set(s.clone())?;
             }
@@ -123,6 +128,21 @@ impl Server {
                     .map_err(|e| format!("progress: {e}"))?;
                 g.progress(v["place"].as_str().ok_or("no place")?, to);
             }
+            // what the player writes and draws
+            "write" => return Ok(json!(g.write(mark(v)?)?)),
+            "rewrite" => g.rewrite(num("mark_id")? as u64, mark(v)?)?,
+            "rub" => {
+                let ids: Vec<u64> =
+                    serde_json::from_value(v["ids"].clone()).map_err(|e| format!("ids: {e}"))?;
+                g.rub_out(&ids);
+            }
+            "unwrite" => return Ok(json!(g.take_back())),
+            "writing" => g.writes(yes("on")),
+            "pause" => g.set_pause(
+                serde_json::from_value(v["how"].clone()).map_err(|e| format!("pause: {e}"))?,
+            ),
+            "build" => g.build_cairn(v["cairn"].as_str().ok_or("no kind of cairn")?)?,
+            "repair" => g.repair_cairn()?,
             "choose" => g.choose(yes("straight"), yes("own_map")),
             "learn" => g.learn(v["skill"].as_str().ok_or("no skill")?, num("level")?),
             // what the menu of a point can offer, and Look, which takes no time
@@ -163,7 +183,8 @@ impl Server {
 
     /// Goes on with the game by so many real seconds; what goes wrong ends the walk and is said.
     fn run(&mut self, seconds: f64, all: bool) {
-        let hours = seconds.min(LONGEST) / 3600.0 * self.game.pace() * self.speed;
+        let hours =
+            seconds.min(LONGEST) / 3600.0 * self.game.pace() * self.speed * self.game.slowed();
         let done = (self.game.advance(hours)).and_then(|()| self.game.settle(all));
         if let Err(text) = done {
             self.game.fail(Said::Failed { text });
@@ -389,6 +410,46 @@ mod tests {
             g.open(k, None).unwrap();
             let again = g.keep().unwrap();
             assert!(again.boat && again.progress.len() == 2);
+        });
+    }
+
+    /// What is written on the map is told back and can be undone; what cannot be done says why.
+    #[test]
+    fn writing_on_the_map() {
+        crate::land::tests::on_the_test_map("write", |land| {
+            let (send, lines) = channel();
+            let mut server = Server::new(Path::new("."), land, send.clone());
+            let note = |t: &str| json!({"kind": "note", "text": t, "at": [77.0, 84.0]});
+            for l in [
+                json!({"id": 1, "do": "writing", "on": true}),
+                json!({"id": 2, "do": "write", "mark": note("water")}),
+                json!({"id": 3, "do": "rewrite", "mark_id": 0, "mark": note("no water")}),
+                json!({"id": 4, "do": "write", "mark": {"kind": "map"}}),
+                json!({"id": 5, "do": "pause", "how": "real"}),
+                json!({"id": 6, "do": "build", "cairn": "snow"}),
+                json!({"id": 7, "do": "rub", "ids": [0]}),
+                json!({"id": 8, "do": "unwrite"}),
+                json!({"id": 9, "do": "keep"}),
+            ] {
+                send.send(In::Line(l.to_string())).unwrap();
+            }
+            send.send(In::End).unwrap();
+            let mut out = Vec::new();
+            server.serve(&lines, &mut out).unwrap();
+            let all = messages(&out);
+            let answer = |id: u64| &all.iter().find(|(v, _)| v["re"] == id).unwrap().0;
+            assert_eq!(
+                (&answer(2)["ok"], &answer(8)["ok"]),
+                (&json!(0), &json!(true))
+            );
+            assert!([4, 6].iter().all(|&id| answer(id)["error"].is_string()));
+            assert_eq!(answer(9)["ok"]["notes"][0]["text"], "no water");
+            let last = |k: &str| {
+                let told = all.iter().rev().find(|(v, _)| !v["up"][k].is_null());
+                told.unwrap().0["up"][k].clone()
+            };
+            assert_eq!(last("marks")["set"][0]["ink"], "graphite");
+            assert_eq!(last("gear")["slowed"], 0.0);
         });
     }
 

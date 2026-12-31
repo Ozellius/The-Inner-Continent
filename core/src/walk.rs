@@ -41,6 +41,7 @@ pub struct Rules {
     /// The numbers the search reads at every step.
     often: Often,
     pub paths: crate::paths::Rules,
+    pub cairns: crate::cairn::Rules,
 }
 
 struct Often {
@@ -126,6 +127,7 @@ impl Rules {
             ],
             often,
             paths,
+            cairns: crate::cairn::Rules::load(root)?,
             grounds,
             beds,
             walk,

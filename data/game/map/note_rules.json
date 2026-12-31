@@ -1,0 +1,37 @@
+[
+ {
+  "id": "note_longest",
+  "value": 400,
+  "meaning": "A note holds so many characters at most."
+ },
+ {
+  "id": "name_longest",
+  "value": 60,
+  "meaning": "A name holds so many characters at most."
+ },
+ {
+  "id": "name_lines",
+  "value": 4,
+  "meaning": "A name runs on so many lines at most, broken where the player presses Enter (decided)."
+ },
+ {
+  "id": "line_points",
+  "value": 2000,
+  "meaning": "A line drawn keeps so many points at most."
+ },
+ {
+  "id": "marks_most",
+  "value": 4000,
+  "meaning": "So many notes, names and drawings on a map at most."
+ },
+ {
+  "id": "undo_steps",
+  "value": 100,
+  "meaning": "So many steps can be undone."
+ },
+ {
+  "id": "note_shows",
+  "value": 4,
+  "meaning": "A note shows until the map is so many times smaller than where it was written."
+ }
+]

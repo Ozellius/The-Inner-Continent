@@ -812,5 +812,17 @@
   "lines": "PT-0761",
   "when": "crossing:deep",
   "needs": "river:strong current"
+ },
+ {
+  "id": "VL-125",
+  "trigger": "S05",
+  "lines": "PT-0326",
+  "when": "building"
+ },
+ {
+  "id": "VL-126",
+  "trigger": "N08",
+  "lines": "PT-0128; PT-0477",
+  "when": "back at a cairn"
  }
 ]

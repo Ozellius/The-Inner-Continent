@@ -1,0 +1,19 @@
+ID,Kind,Label,Rank,Measure,Least,Greater,Lies
+summit,summit,Unnamed Summit,3,prominence,,500,point
+ridge,ridge,Unnamed Ridge,3,length_km,,3,line
+cave,cave,Unnamed Cave,4,,,,point
+glacier,glacier,Unnamed Glacier,3,area_ha,10,100,line
+gorge,gorge,Unnamed Gorge,3,length,,2000,line
+canyon,canyon,Unnamed Canyon,3,length,,2000,line
+crag,crag,Unnamed Crag,4,,,,point
+lake,lake,Unnamed Lake,3,area_ha,10,100,inside
+island,island,Unnamed Island,4,area_ha,0.5,10,inside
+fall,fall,Unnamed Falls,4,height,10,50,point
+geothermal,geothermal,Unnamed Hot Springs,4,,,,point
+arch,natural arch,Unnamed Arch,4,,,,point
+bridge,natural bridge,Unnamed Natural Bridge,4,,,,point
+pillar,rock pillar or sea stack,Unnamed Pillar,4,,,,point
+holefall,waterfall into a hole,Unnamed Falls,4,,,,point
+erratic,erratic,Unnamed Boulder,4,,,,point
+fissure,open fissure,Unnamed Fissure,4,,,,point
+oldtree,oldest tree,Unnamed Tree,4,,,,point

@@ -28,24 +28,29 @@ pub enum Act {
     Analyse,
     /// A hidden place that showed by itself, from near.
     Seen,
+    /// Building a cairn, and putting it right.
+    Build,
+    Repair,
 }
 
 impl Act {
     fn kind(self) -> &'static str {
         match self {
-            Act::Look | Act::Seen => "Look",
             Act::Observe => "Observe",
             Act::Analyse => "Analyse",
+            _ => "Look",
         }
     }
 }
 
-/// An Observe or an Analyse under way.
+/// An action done standing under way.
 #[derive(Clone, Debug, Serialize)]
 pub(super) struct Doing {
     pub(super) act: Act,
     /// What it is about; none: all in sight.
     at: Option<At>,
+    /// The kind of cairn.
+    of: Option<String>,
     /// Hours of the game's clock it has taken, and takes.
     done: f64,
     hours: f64,
@@ -130,6 +135,9 @@ impl Game {
         if now && self.trail[..old].iter().flatten().any(own) {
             f.add("own trail");
         }
+        if self.cairn_stands(p, self.land.library.rule("own_cairn"), 0.0) {
+            f.add("own cairn");
+        }
         Ok(f)
     }
 
@@ -182,9 +190,16 @@ impl Game {
             None
         };
         let sees = self.observes(k)?;
-        Ok(
-            json!({"m": m.round(), "now": now, "best": best, "observe": sees, "analyse": no, "reach": reach}),
-        )
+        // (a cairn is built where the explorer stands)
+        let cairn = if m <= reach {
+            self.cairn_here()?
+        } else {
+            Value::Null
+        };
+        Ok(json!({
+            "m": m.round(), "now": now, "best": best, "observe": sees, "analyse": no,
+            "reach": reach, "cairn": cairn,
+        }))
     }
 
     /// Whether an Observe reaches a cell: in sight, or behind thin plants or bad weather only.
@@ -232,9 +247,9 @@ impl Game {
         self.settle(true)?;
         let lib = &self.land.library;
         let seconds = match act {
-            Act::Look | Act::Seen => return Err("Look takes no time".into()),
             Act::Observe => lib.rule("observe_seconds"),
             Act::Analyse => lib.rule("analyse_seconds"),
+            _ => return Err("not an action of the eyes that takes time".into()),
         };
         if act == Act::Analyse {
             let no = self.aim(at.ok_or("nothing to analyse")?)?["analyse"].clone();
@@ -248,10 +263,26 @@ impl Game {
         }
         let less = (1.0 - lib.rule("time_skill")) * self.skill_of(OBSERVATION) / 100.0;
         let hours = seconds * (1.0 - less) / 3600.0 * self.pace();
+        self.begin_at(act, at, None, hours)
+    }
+
+    /// Starts an action done standing where the explorer is; the walk stops.
+    pub(super) fn begin(&mut self, act: Act, of: Option<String>, hours: f64) -> Result<(), String> {
+        self.begin_at(act, None, of, hours)
+    }
+
+    fn begin_at(
+        &mut self,
+        act: Act,
+        at: Option<At>,
+        of: Option<String>,
+        hours: f64,
+    ) -> Result<(), String> {
         self.halt()?;
         self.doing = Some(Doing {
             act,
             at,
+            of,
             done: 0.0,
             hours,
         });
@@ -259,7 +290,7 @@ impl Game {
         self.hear()
     }
 
-    /// Leaves an Observe or an Analyse without its result.
+    /// Leaves an action without its result.
     pub(super) fn give_up(&mut self) {
         self.fresh.doing |= self.doing.take().is_some();
     }
@@ -276,11 +307,17 @@ impl Game {
         self.pass(took);
         if over && let Some(d) = self.doing.take() {
             self.settle(true)?;
-            let all = match (d.act, d.at) {
-                (Act::Analyse, Some(p)) => self.analysed(p)?,
-                (_, at) => self.observed(at)?,
-            };
-            self.told_now(all);
+            match (d.act, d.at) {
+                (Act::Build | Act::Repair, _) => self.cairn_done(d.act, &d.of.unwrap_or_default()),
+                (Act::Analyse, Some(p)) => {
+                    let all = self.analysed(p)?;
+                    self.told_now(all);
+                }
+                (_, at) => {
+                    let all = self.observed(at)?;
+                    self.told_now(all);
+                }
+            }
             self.hear()?;
         }
         Ok(took)
@@ -375,6 +412,7 @@ impl Game {
 
     /// The hidden places near enough to show by themselves (user, 29 Dec, TRANSMISSION 589).
     pub(super) fn notice(&mut self) -> Result<(), String> {
+        self.find_trails();
         let feet = self.feet();
         let near = |q: &Place| {
             let from = self.land.library.kinds[&q.kind].seen_from;

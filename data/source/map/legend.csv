@@ -39,3 +39,5 @@ erratic,erratic block,Places,mark,erratic,,
 fissure,open fissure,Places,mark,open fissure,,
 dam,beaver dam,Places,mark,beaver dam,,
 oldtree,oldest tree,Places,mark,oldest tree,,
+cairn,your own cairn,Yours,sign,cairn,,
+trail,animal trail,Yours,line,trail,#7a5a34,1.6

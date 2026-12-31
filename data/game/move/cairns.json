@@ -1,0 +1,18 @@
+[
+ {
+  "id": "small",
+  "name": "small cairn",
+  "minutes": 15,
+  "seen_from": 500,
+  "in_bad_weather": 1.5,
+  "height": 0.8
+ },
+ {
+  "id": "large",
+  "name": "large cairn",
+  "minutes": 60,
+  "seen_from": 1500,
+  "in_bad_weather": 2,
+  "height": 1.8
+ }
+]

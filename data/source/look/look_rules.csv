@@ -34,3 +34,9 @@ kept,200,So many of the last observations are kept with the game.
 deep_cave,100,"A cave at least this deep goes deep, m."
 flowers_from,130,"Meadows flower from this day of the year."
 flowers_to,235,And until this one.
+trail_near,150,"An animal trail shows from this near, in the line of sight, m (decided)."
+trail_far,2500,"And from this far at trail_skill, m (decided)."
+trail_skill,40,"Tracking and hunting from which it shows as far as trail_far; in between, the more skill the farther (decided)."
+trail_gap,130,"Two stretches found of one trail are joined over ground already seen up to this long, m (decided)."
+trail_least,60,"A shorter stretch is not drawn yet, m (decided)."
+own_cairn,15,"One's own cairn is looked at from this near, m."
