@@ -1895,10 +1895,14 @@ pub(crate) mod tests {
                     off += usize::from(!on);
                 } else {
                     // (stepped over, dry, or of a run of water that has its crossing already)
-                    let k = (q[1] as usize) * cv.n + q[0] as usize;
-                    let deep = now.fords[k].is_some_and(|f| f.state == State::Wade);
+                    let water = |p: [f64; 2]| now.fords[p[1] as usize * cv.n + p[0] as usize];
+                    // (the stream where it is met: a brook stepped over may run into the next one)
+                    let deep = |t: f64| {
+                        let at = [0, 1].map(|c| p[c] + (q[c] - p[c]) * t);
+                        (water(at).or(water(q))).is_some_and(|f| f.state == State::Wade)
+                    };
                     // (what is met at the very start was, at the end of the step before)
-                    lost += usize::from(met.iter().any(|&t| t > 1e-6) && deep);
+                    lost += usize::from(met.iter().any(|&t| t > 1e-6 && deep(t)));
                 }
             }
             assert_eq!(
