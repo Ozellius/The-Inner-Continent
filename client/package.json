@@ -13,7 +13,7 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/roboto-mono": "^5.3.1",
     "@fontsource/share-tech-mono": "^5.3.1",
-    "pixi.js": "^8.23.0"
+    "pixi.js": "^8.24.0"
   },
   "devDependencies": {
     "typescript": "^7.1.2",
